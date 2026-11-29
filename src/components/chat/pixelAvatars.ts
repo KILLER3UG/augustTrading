@@ -63,9 +63,9 @@ export const PIXEL_PALETTE: Record<PixelToken, string> = {
     T: '#e4e4e7',     // zinc-200 — tie/collar (overridden per role)
     E: '#fafafa',     // zinc-50  — eyes
     P: '#09090b',     // zinc-950 — pupils
-    W: '#fbbf24',     // amber-400 (overridden per role)
-    '1': '#0c4a6e',   // sky-900 — monitor bezel
-    '2': '#0e7490',   // cyan-700 — monitor screen
+    W: '#fbbf24',     // warm gold hex (overridden per role)
+    '1': '#0c4a6e',   // deep blue hex - monitor bezel
+    '2': '#0e7490',   // teal hex - monitor screen
     '3': '#1e293b',   // slate-800 — desk
     '4': '#334155',   // slate-700 — desk highlight
 };

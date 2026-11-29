@@ -33,8 +33,8 @@ export const RUN_STATUS_PRESENTATION: Record<AnalysisStepStatus, RunStatusPresen
         srLabel: 'Queued, not started',
     },
     running: {
-        dot: 'bg-cyan-400',
-        text: 'text-cyan-300',
+        dot: 'bg-zinc-400',
+        text: 'text-zinc-300',
         label: 'Running',
         srLabel: 'Running',
     },

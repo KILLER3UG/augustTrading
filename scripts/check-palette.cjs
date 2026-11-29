@@ -11,8 +11,8 @@
  * for forbidden Tailwind hue utilities and fails on any hit, so the sweep stays
  * swept. It is a ratchet locked at ZERO: the baseline is 0 and only goes down.
  *
- * WHAT IT SCANS. `src/components/**\/*.tsx` and `src/App.tsx` — the rendered
- * chrome. A hue utility is a forbidden hue name followed by a scale step
+ * WHAT IT SCANS. `src/components/**\/*.{ts,tsx}` and `src/App.tsx` — the
+ * rendered chrome, including .ts helpers that return class strings. A hue utility is a forbidden hue name followed by a scale step
  * (`amber-300`, `cyan-500/10`, `accent-pink-400`). Semantic `emerald-*`/`rose-*`
  * and the neutral `zinc-*` ramp are NOT forbidden. The legacy `--color-cyan-*`
  * CSS tokens in `src/index.css` are out of scope: this gate reads component
@@ -44,7 +44,7 @@ const HUE_TOKEN = new RegExp(`\\b(?:${FORBIDDEN_HUES.join('|')})-\\d{2,3}\\b`, '
 
 const SCAN_ROOTS = ['src/components'];
 const SCAN_FILES = ['src/App.tsx'];
-const TSX = /\.tsx$/;
+const TSX = /\.(ts|tsx)$/;
 
 const rel = (file) => path.relative(ROOT, file).split(path.sep).join('/');
 
