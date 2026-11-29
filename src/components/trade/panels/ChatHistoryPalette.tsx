@@ -14,6 +14,7 @@
  */
 
 import React, { useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { Pencil, Trash2 } from '../../shared/Icons';
 import * as chatStore from '../../../services/trade/chatStore';
 import type { LiveSession } from '../../../services/trade/chatStore';
@@ -72,9 +73,10 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
         setRenamingId(null);
     };
 
-    return (
-        <div className="motion-backdrop-in absolute inset-0 z-40 flex items-start justify-center bg-black/55 px-6 pt-20 backdrop-blur-[2px]" data-testid="chat-history-backdrop" onClick={onClose}>
-        <div className="motion-dialog-in w-full max-w-md overflow-hidden rounded-2xl border border-white/[0.08] bg-zinc-900/95 shadow-elevated backdrop-blur-md" data-testid="chat-history" onClick={e => e.stopPropagation()}>
+    // Portaled to body: a full-viewport overlay must not be clipped by <main>.
+    const palette = (
+        <div className="motion-backdrop-in fixed inset-0 z-40 flex items-start justify-center bg-black/70 px-6 pt-20" data-testid="chat-history-backdrop" onClick={onClose}>
+        <div className="motion-dialog-in w-full max-w-md overflow-hidden rounded-xl border border-hairline bg-zinc-950 shadow-elevated" data-testid="chat-history" onClick={e => e.stopPropagation()}>
             <input
                 autoFocus
                 value={query}
@@ -161,6 +163,7 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
         </div>
     </div>
     );
+    return createPortal(palette, document.body);
 };
 
 export default ChatHistoryPalette;

@@ -217,7 +217,7 @@ export function useConfirmDialog() {
                 confirmed delete; without a live region a screen reader never
                 hears "Action completed", and the 5s grace window closes. */}
             {undoVisible && (
-                <div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[101] animate-fade-in">
+                <div role="status" className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[130] animate-fade-in">
                     <div className="flex items-center gap-4 px-4 py-3 bg-zinc-800 border border-hairline rounded-bubble">
                         <span className="text-ui-base text-zinc-200">Action completed</span>
                         <button
