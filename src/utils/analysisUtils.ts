@@ -17,6 +17,7 @@ import { clipNote } from './harnessMarks';
 import { FAMILY_UI_DATA } from '../constants/models';
 import { CLARIFICATION_MARKERS_RE, MODERATOR_RETRY_RE } from '../constants/debateMarkers';
 import { escapeRegExp } from './escapeRegExp';
+import { probabilityToConfidence } from './confidenceLadder';
 
 // Shared cleaners, re-exported for consumers (autopilot, metrics).
 export { cleanPriceField } from './sanitizers';
@@ -1439,7 +1440,7 @@ export type ConfidenceLabel = 'High' | 'Medium' | 'Low' | 'Avoid';
 /** The word a probability earns. Same floors the one-step version used, so a
  *  label only ever moves when the number genuinely crosses a band. */
 const confidenceBand = (probability: number): ConfidenceLabel =>
-    probability < 55 ? 'Low' : probability < 70 ? 'Medium' : 'High';
+    probabilityToConfidence(probability);
 
 /**
  * Stamp the word onto the number that survived the gate cap.

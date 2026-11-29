@@ -4516,7 +4516,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 if (formatIssues.length > 0) {
                     content = `Out of format — this skill is NOT loaded into the prompt and must not be applied as procedure. `
                         + `Missing: ${formatIssues.map(i => i.what).join('; ')}. `
-                        + `Repair it with skill_write against this slug (read skill_index first), not a new skill.\n\n` + content;
+                        + `Repair it with skill_manage (action: patch) against this slug (read skill_index first), not a new skill.\n\n` + content;
                 }
                 return { toolCallId: call.id, name: call.name, ok: true, content, skillRead: { slug: skill.slug, version: skill.version } };
             }

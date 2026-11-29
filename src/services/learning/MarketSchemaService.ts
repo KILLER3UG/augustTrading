@@ -258,7 +258,7 @@ export const learnedSchemaTraps = (coin: string, trades: LoggedTrade[]): SchemaT
         if (!r) continue;
         if (r.slHitThenReversedToTp === true) swept += 1;
         const regime = (r.regimeAtEntry ?? '').toLowerCase().trim();
-        if (RANGE_REGIME_WORDS.has(regime) && typeof r.maeR === 'number' && r.maeR >= 0.9) rangeNoise += 1;
+        if (RANGE_REGIME_WORDS.has(regime) && typeof r.maeR === 'number' && Math.abs(r.maeR) >= 0.9) rangeNoise += 1;
     }
     const out: SchemaTrap[] = [];
     if (swept >= SCHEMA_TRAP_MIN_COUNT) {

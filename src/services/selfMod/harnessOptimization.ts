@@ -358,7 +358,7 @@ export const kindsForSummary = (s: ResolutionSummary): HarnessFailureKind[] => {
     if (s.gapAdjusted === true) kinds.push('stop-gap');
     if (s.stopSwept === true) kinds.push('stop-swept');
     const regime = (s.regimeAtEntry ?? '').toLowerCase().trim();
-    if (RANGE_REGIME_WORDS.has(regime) && typeof s.maeR === 'number' && s.maeR >= 0.9) kinds.push('regime-trap');
+    if (RANGE_REGIME_WORDS.has(regime) && typeof s.maeR === 'number' && Math.abs(s.maeR) >= 0.9) kinds.push('regime-trap');
     if (s.schemaPresentAtDecision === false) kinds.push('schema-gap');
     return kinds;
 };

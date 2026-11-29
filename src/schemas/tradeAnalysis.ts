@@ -14,6 +14,7 @@ import { z } from 'zod';
 import { cleanPriceField, sanitizeJSONString } from '../utils/sanitizers';
 import { classifyStrategyFamily } from '../utils/strategyFamily';
 import { sanitizeLevelOrdering } from '../utils/levelOrder';
+import { CONFIDENCE_LADDER } from '../utils/confidenceLadder';
 // DELIBERATE CYCLE: utils/analysisUtils imports THIS file (parseTradeAnalysis).
 // The cycle is safe because `analysisUtils.parsePrice` is only touched at CALL
 // time inside `parseLevelPrice` (below) — never during module evaluation — so
@@ -724,8 +725,8 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
     // on the right branch.
     if (normalizeConfidence(raw.confidence) === 'Avoid') {
       analysis.confidence = 'Avoid';
-    } else if (analysis.probability >= 80) analysis.confidence = 'High';
-    else if (analysis.probability >= 60) analysis.confidence = 'Medium';
+    } else if (analysis.probability >= CONFIDENCE_LADDER.high) analysis.confidence = 'High';
+    else if (analysis.probability >= CONFIDENCE_LADDER.medium) analysis.confidence = 'Medium';
     else analysis.confidence = 'Low'; // genuine 1-59% → Low, not Avoid
   } else {
     // Fallback: derive probability from the confidence string. Normalized

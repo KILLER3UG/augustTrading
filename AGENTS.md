@@ -125,14 +125,16 @@ docs/                             the reading path and the plan (see docs/README
 9. **The desktop shell is not type-checked.** Run `node --check` after editing `electron/*.cjs`.
 10. **A skill is a document, and there is one pen.** A skill is a folder
     (`skills/<slug>/SKILL.md` + `references/ templates/ scripts/ assets/`), written only through
-    `writeSkillFile` (`services/learning/SkillFileService.ts`) — by the model's `skill_write` tool or
-    the trader's library. The redundancy scan runs on **creates and updates**: a write whose trigger
+    `writeSkillFile` (`services/learning/SkillFileService.ts`) — by the model's reachable `skill_manage` tool
+    (action `patch`), which calls that pen, or by the trader's library. The older `skill_write` schema is a
+    silently retired legacy alias and cannot be loaded; never direct the model to it. The redundancy scan
+    runs on **creates and updates**: a write whose trigger
     or procedure overlaps another skill is REFUSED (containment, not Jaccard — a reworded subset is a
     copy), and the refusal names the skill to update or merge. Before a model write, the tool loop
     requires a `skill_index` from an EARLIER round (this turn's own or one already in the
     conversation) and a `skill_view` of every target it updates or merges, and an existing skill must
-    come back with the version it read — review is enforced in code, not in a prompt. `skill_write`
-    also writes support files (`files: [{path, content}]`, under the four roles); scripts are stored
+    come back with the version it read — review is enforced in code, not in a prompt. The library editor
+    and the retired `skill_write` schema write support files (`files: [{path, content}]`, under the four roles); scripts are stored
     and never executed. Do not re-add a status, approval stamp, win/loss ledger, tentative channel
     or body cap to the file, and do not let a skill veto or size a trade — it is context.
 11. **Writing a ref during render is deliberate here.** See

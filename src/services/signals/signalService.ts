@@ -46,6 +46,9 @@ import { baseRateFor, scoreSignals, type SignalScorecard } from './signalAccurac
 import { momentumBaselineFor } from './baselineLane';
 import { calibrationVerdict, type CalibrationVerdict } from './signalCalibration';
 import { calibrateByDimensions, type SignalCalibrationBucket } from './signalCalibration';
+import type { LoggedTrade } from '../../types/trade';
+import type { GateInput } from '../validation/GateKeeperService';
+import { filterTradesBySimulationMode } from '../tracking/paperExecution';
 
 /** Bump when the emit_signal description or parameter semantics change. The
  *  value is stored on every emission, so a later accuracy comparison can tell
@@ -253,10 +256,34 @@ export const shadowGrounding = (refs: readonly string[], at: number = Date.now()
     return { at, verdict: missing.length > 0 ? 'missing' : 'cited', missing };
 };
 
-const shadowGate = async (signal: SignalRecord, user: string): Promise<void> => {
+const loadLiveGateHistory = async (user: string): Promise<LoggedTrade[]> => {
+    try {
+        const { getUserProfile } = await import('../infrastructure/dbService');
+        const profile = await getUserProfile(user);
+        // The shadow gate grades the same real population as present_trade;
+        // simulated paper rows are not pattern-memory evidence.
+        return filterTradesBySimulationMode(profile?.tradeLog ?? [], 'real');
+    } catch {
+        return [];
+    }
+};
+
+/** Dependencies are injectable so the real-history contract stays testable offline. */
+export const shadowGate = async (
+    signal: SignalRecord,
+    user: string,
+    deps: {
+        history?: LoggedTrade[];
+        fetchInput?: (symbol: string, history: LoggedTrade[]) => Promise<GateInput | null>;
+    } = {},
+): Promise<void> => {
     let shadow: SignalGateShadow;
     try {
-        const { fetchGateInputData, runProgrammaticGate } = await import('../validation/GateKeeperService');        const input = await fetchGateInputData(signal.coin, []);
+        const gateKeeper = await import('../validation/GateKeeperService');
+        const fetchInput = deps.fetchInput ?? gateKeeper.fetchGateInputData;
+        const runProgrammaticGate = gateKeeper.runProgrammaticGate;
+        const tradeHistory = deps.history ?? await loadLiveGateHistory(user);
+        const input = await fetchInput(signal.coin, tradeHistory);
         if (!input) {
             shadow = { status: 'unavailable', at: Date.now(), reason: 'market data fetch returned nothing' };
         } else {

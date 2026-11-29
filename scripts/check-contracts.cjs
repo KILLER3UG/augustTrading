@@ -7421,11 +7421,11 @@ const checkDiaryRetrieval = async () => {
     const rangeLoss = (id) => ({
         id, outcome: 'LOSS', timestamp: new Date(now).toISOString(),
         analysis: { coinName: 'BTCUSDT', direction: 'Long' },
-        resolutionRecord: { regimeAtEntry: 'ranging', maeR: 1.1 },
+        resolutionRecord: { regimeAtEntry: 'ranging', maeR: -1.1 },
     });
     ok('market-schema: the regime trap is entry-knowable (regime + ≥0.9R excursion)',
         ms.learnedSchemaTraps('BTC', [rangeLoss('g1'), rangeLoss('g2')]).some(t => /range\/compression/.test(t.line))
-        && ms.learnedSchemaTraps('BTC', [{ ...rangeLoss('g3'), resolutionRecord: { regimeAtEntry: 'trending', maeR: 1.1 } }, rangeLoss('g4')]).length === 0);
+        && ms.learnedSchemaTraps('BTC', [{ ...rangeLoss('g3'), resolutionRecord: { regimeAtEntry: 'trending', maeR: -1.1 } }, rangeLoss('g4')]).length === 0);
 
     // ── OFFLOAD: the session digest is real-only and bounded ──
     const sessionTrade = (id, outcome, simulated) => ({
@@ -7464,6 +7464,7 @@ const checkDiaryRetrieval = async () => {
         && ho.kindsForSummary({ ...lossSummary, outcomeR: 0.2 }).length === 0);
     ok('map-reduce kinds: the memory-policy kinds are entry-knowable facts',
         ho.kindsForSummary({ ...lossSummary, entryOpenR: -0.4 }).includes('entry-slippage')
+        && ho.kindsForSummary({ ...lossSummary, regimeAtEntry: 'ranging', maeR: -1.2 }).includes('regime-trap')
         && ho.kindsForSummary({ ...lossSummary, regimeAtEntry: 'ranging', maeR: 1.2 }).includes('regime-trap')
         && ho.kindsForSummary({ ...lossSummary, schemaPresentAtDecision: false }).includes('schema-gap')
         && ho.kindsForSummary({ ...lossSummary, schemaPresentAtDecision: true }).length === 0);
