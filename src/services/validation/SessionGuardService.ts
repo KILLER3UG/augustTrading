@@ -23,6 +23,7 @@
 import { LoggedTrade } from '../../types/trade';
 import { TradeOutcome } from '../../types/enums';
 import { getActiveUsername } from '../../utils/activeUser';
+import { filterTradesBySimulationMode, isSimulatedTrade } from '../tracking/paperExecution';
 
 export interface SessionGuardConfig {
     /** Daily loss limit as a fraction of equity (0.02 = 2%). */
@@ -130,7 +131,7 @@ const isOpenOfDay = (ts: string | undefined, dayStart: number, now: number): boo
  */
 const dayPnl = (trades: LoggedTrade[], dayStart: number, now: number, equityUsd: number, tradeRiskPercent = 1): number => {
     let total = 0;
-    for (const t of trades) {
+    for (const t of filterTradesBySimulationMode(trades, 'real')) {
         if (!isOpenOfDay(t.timestamp, dayStart, now)) continue;
         total += rowPnlUsd(t, equityUsd, tradeRiskPercent);
     }
@@ -156,11 +157,15 @@ const currentLossStreak = (trades: LoggedTrade[], now: number): number => {
  * parameters (not reads) so tests can pin the UTC boundary.
  */
 export const assessSession = (
-    trades: LoggedTrade[],
+    allTrades: LoggedTrade[],
     equityUsd: number,
     config: SessionGuardConfig = DEFAULT_SESSION_GUARD,
     now: Date = new Date(),
 ): SessionGuardVerdict => {
+    // Paper rows never consume the LIVE day-loss budget, trade cap or streak
+    // pause. One filter here covers every consumer below; the private helpers
+    // repeat it so no future caller can reintroduce simulated evidence.
+    const trades = filterTradesBySimulationMode(allTrades, 'real');
     // Fail closed: with no configured equity there is no loss budget to
     // measure, so the guard cannot honestly say 'clear'. The old $10,000
     // stand-in handed a confident verdict to a user who never set an
@@ -216,6 +221,7 @@ export const assessSession = (
     // Post-loss cooldown: the most recent CLOSED trade is a loss and it is
     // younger than the cooldown window.
     const closed = trades
+        .filter(t => !isSimulatedTrade(t))
         .filter(t => t.timestamp && Date.parse(t.timestamp) <= nowMs
             && (t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS))
         .sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));

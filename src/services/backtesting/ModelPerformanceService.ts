@@ -13,6 +13,7 @@ import {
     PREF_KEYS
 } from '../infrastructure/PreferencesService';
 import { ReinforcementSignalService } from '../learning/ReinforcementSignalService';
+import { isSimulatedTrade } from '../tracking/paperExecution';
 
 /**
  * Performance statistics for a specific condition
@@ -738,9 +739,12 @@ ${rankingTable}
 export const syncFromTradeLog = (trades: LoggedTrade[]): void => {
     // Reset data (entries are created on demand per provider id)
     const data: AllModelPerformances = {};
+    // Defense in depth: a future caller must not be able to seed live model
+    // weights from simulated paper settlements.
+    const liveTrades = trades.filter(t => !isSimulatedTrade(t));
 
     // Process each trade
-    for (const trade of trades) {
+    for (const trade of liveTrades) {
         if (trade.outcome === 'WIN' || trade.outcome === 'LOSS') {
             const isWin = trade.outcome === 'WIN';
             const family = trade.analysis?.detectedPatternFamily || '';
@@ -1148,6 +1152,7 @@ export const syncRollingWindowFromTradeLog = (trades: LoggedTrade[]): void => {
 
     // Sort trades by timestamp (oldest first) and take last N
     const sortedTrades = [...trades]
+        .filter(t => !isSimulatedTrade(t))
         .filter(t => t.outcome === 'WIN' || t.outcome === 'LOSS')
         .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
@@ -1264,7 +1269,7 @@ export const recordProviderConfidenceCalibration = (
  */
 export const syncConfidenceCalibrationFromTradeLog = (trades: LoggedTrade[]): void => {
     const rebuilt: ModelConfidenceCalibrationData['providers'] = {};
-    for (const trade of trades) {
+    for (const trade of trades.filter(t => !isSimulatedTrade(t))) {
         if (trade.outcome !== 'WIN' && trade.outcome !== 'LOSS') continue;
         const isWin = trade.outcome === 'WIN';
         // The incremental writer credits NOTHING for a mirrored plan

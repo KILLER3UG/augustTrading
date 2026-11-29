@@ -31,6 +31,7 @@ import GlobalLearningService from '../services/learning/GlobalLearningService';
 import { PriceAlertService } from '../services/ui/PriceAlertService';
 import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';
 import { initTracker, resetTracker } from '../services/tracking/trackerService';
+import { filterTradesBySimulationMode } from '../services/tracking/paperExecution';
 
 import { storageService } from '../services/infrastructure/StorageService';
 import { offlineQueue } from '../services/infrastructure/OfflineQueueService';
@@ -503,12 +504,16 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                 }
 
                 const tradeLogData = (profile.tradeLog || []).map(t => withTradeSource({ ...t, leverage: t.leverage || LEGACY_LEVERAGE }));
-                syncFromTradeLog(tradeLogData);
-                syncRollingWindowFromTradeLog(tradeLogData);
+                // Paper rows are simulated experiments, not live accuracy evidence.
+                // One filter at the boot boundary keeps every live model bucket
+                // (weights, rolling window, confidence calibration) real-only.
+                const liveTradeLog = filterTradesBySimulationMode(tradeLogData, 'real');
+                syncFromTradeLog(liveTradeLog);
+                syncRollingWindowFromTradeLog(liveTradeLog);
                 // The confidence buckets are counters with no entry log, so a
                 // re-settled trade never un-counted; rebuild them from the same
                 // rows (legacy-only providers are preserved, not dropped).
-                syncConfidenceCalibrationFromTradeLog(tradeLogData);
+                syncConfidenceCalibrationFromTradeLog(liveTradeLog);
 
                 const lastActive = convs.find(c => c.id === profile.lastActiveConversationId) || convs[0];
                 setActiveConversationId(lastActive.id);
