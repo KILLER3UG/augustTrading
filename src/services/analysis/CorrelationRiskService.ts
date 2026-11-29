@@ -16,6 +16,9 @@ import { COINGECKO_API_BASE } from '../../config/exchangeEndpoints';
 
 // Cache for BTC dominance data
 let btcDominanceCache: { value: number; timestamp: number } | null = null;
+
+/** Offline test seam: a stale successful reading must not mask a cache regression. */
+export const __resetBtcDominanceCacheForTests = (): void => { btcDominanceCache = null; };
 const DOMINANCE_CACHE_TTL = 300000; // 5 minutes
 
 // Cache for BTC levels

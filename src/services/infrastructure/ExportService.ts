@@ -302,7 +302,7 @@ const redactForgedTools = (value: unknown): unknown => {
  * listed is a judgement about which owner reads the key, not a property a
  * scanner can infer.
  */
-const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
+export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'profile_memory_v1',
     'learning_rules_v2',
     'agents_bots_v1',
@@ -664,7 +664,7 @@ const hasImageBytes = (s: unknown): boolean => {
  * would subtract rows that exist on the device, which is the failure this function
  * exists to prevent; `chatSessions` trims on its next write.
  */
-const mergeChatSessionsWithLive = async (key: string, backupValue: unknown): Promise<unknown> => {
+export const mergeChatSessionsWithLive = async (key: string, backupValue: unknown): Promise<unknown> => {
     if (!Array.isArray(backupValue)) return backupValue;
     let live: unknown = null;
     // On desktop the live sessions are in storeBackend files, not localStorage;
