@@ -282,7 +282,9 @@ export const shadowGate = async (
         const gateKeeper = await import('../validation/GateKeeperService');
         const fetchInput = deps.fetchInput ?? gateKeeper.fetchGateInputData;
         const runProgrammaticGate = gateKeeper.runProgrammaticGate;
-        const tradeHistory = deps.history ?? await loadLiveGateHistory(user);
+        // Filter at the call site too: an injected history must obey the same
+        // real-only contract as the profile-backed default.
+        const tradeHistory = filterTradesBySimulationMode(deps.history ?? await loadLiveGateHistory(user), 'real');
         const input = await fetchInput(signal.coin, tradeHistory);
         if (!input) {
             shadow = { status: 'unavailable', at: Date.now(), reason: 'market data fetch returned nothing' };
