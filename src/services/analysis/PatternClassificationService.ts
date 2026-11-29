@@ -77,7 +77,7 @@ export const classifyPattern = (
     const ind1h = data.indicators['1h'];
     const ind4h = data.indicators['4h'];
     const rsi1h = ind1h?.rsi?.rsi14 || 50;
-    const adx1h = data.regime.adx;
+    const adx1h = data.regime.adx ?? 0;
     const volumeRatio = data.advancedVolume.relativeVolume;
     const regime = data.regime.regime; // 'strong_trend_up' | 'ranging' | etc.
 

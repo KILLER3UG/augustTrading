@@ -62,8 +62,8 @@ export interface GranularCalibration {
  * Correlation risk assessment result
  */
 export interface CorrelationRiskResult {
-  btcDominance: number;             // Current BTC dominance %
-  btcDominanceTrend: 'rising' | 'falling' | 'stable';
+  btcDominance: number | null;      // null = CoinGecko unavailable, NOT 50%
+  btcDominanceTrend: 'rising' | 'falling' | 'stable' | 'unavailable';
   btcAtMajorLevel: boolean;
   btcLevelType: 'support' | 'resistance' | 'none';
   btcLevelPrice: number | null;

@@ -481,7 +481,7 @@ export const fetchHybridData = async (symbol: string): Promise<HybridDataPacket>
 
     console.log(`[HybridIntelligence] Enhanced data fetched for ${symbol}`);
     console.log(`  - Confluence: ${confluence.score}/100 ${confluence.direction}`);
-    console.log(`  - Regime: ${regime.regime} (ADX: ${regime.adx})`);
+    console.log(`  - Regime: ${regime.regime} (ADX: ${regime.adx ?? 'unavailable'})`);
     console.log(`  - Derivatives Sentiment: ${derivatives.overallSentiment} (Score: ${derivatives.sentimentScore})`);
     console.log(`  - Order Book: ${orderBook.dominantSide} (Imbalance: ${orderBook.depthImbalance.toFixed(2)})`);
     console.log(`  - Liquidations: ${liquidations.liquidationPressure} pressure`);
@@ -993,7 +993,11 @@ export const generateHybridPromptInjection = (data: HybridDataPacket, options?: 
     if (mc?.week) weekMonthRows.push(['week', fmtPx(mc.week.open), fmtPx(mc.week.high), fmtPx(mc.week.low), mc.prevWeek ? `${fmtPx(mc.prevWeek.low)}–${fmtPx(mc.prevWeek.high)}` : '—']);
     if (mc?.month) weekMonthRows.push(['month', fmtPx(mc.month.open), fmtPx(mc.month.high), fmtPx(mc.month.low), mc.prevMonth ? `${fmtPx(mc.prevMonth.low)}–${fmtPx(mc.prevMonth.high)}` : '—']);
 
-    const adxRule = data.regime.adx >= 40
+    const ratioCell = (ratio: number | null, word: string): string =>
+        ratio === null ? 'unavailable' : `${ratio.toFixed(2)} (${word.replace(/_/g, ' ')})`;
+    const adxRule = data.regime.adx === null
+        ? 'ADX unavailable (insufficient candle history) - do not infer trend direction; rely on chart structure.'
+        : data.regime.adx >= 40
         ? `ADX ${data.regime.adx} strong trend — trade with ${data.regime.trendDirection} only; counter-trend = no trade.`
         : data.regime.adx >= 25
             ? `ADX ${data.regime.adx} moderate trend — prefer with-trend; counter-trend only at major structure.`
@@ -1032,9 +1036,9 @@ export const generateHybridPromptInjection = (data: HybridDataPacket, options?: 
             ['ADX regime', 'ADX', '+DI', '-DI', 'Trend', 'Bias', 'Family', 'Fam conf', 'MTF score', 'MTF dir'],
             [[
                 data.regime.regime.replace(/_/g, ' '),
-                data.regime.adx,
-                data.regime.plusDI,
-                data.regime.minusDI,
+                data.regime.adx ?? 'unavailable',
+                data.regime.plusDI ?? 'unavailable',
+                data.regime.minusDI ?? 'unavailable',
                 `${data.regime.trendDirection} (${data.regime.trendStrength})`,
                 data.regime.tradingBias.replace(/_/g, ' '),
                 data.patternClassification.family,
@@ -1087,13 +1091,14 @@ export const generateHybridPromptInjection = (data: HybridDataPacket, options?: 
         mdTable(
             ['OI', 'OI 24h', 'L/S', 'Top trader', 'Taker', 'Overall', 'Score'],
             [[
-                mil(data.derivatives.openInterestValue),
-                typeof data.derivatives.oiChange24h === 'number' ? chg(data.derivatives.oiChange24h) : '—',
-                `${data.derivatives.longShortRatio.ratio.toFixed(2)} (${data.derivatives.longShortRatio.sentiment.replace(/_/g, ' ')})`,
-                `${data.derivatives.topTraderRatio.ratio.toFixed(2)} (${data.derivatives.topTraderRatio.sentiment.replace(/_/g, ' ')})`,
-                `${data.derivatives.takerBuySell.ratio.toFixed(2)} (${data.derivatives.takerBuySell.pressure.replace(/_/g, ' ')})`,
+                data.derivatives.available === false || data.derivatives.openInterestValue === null
+                    ? 'unavailable' : mil(data.derivatives.openInterestValue),
+                typeof data.derivatives.oiChange24h === 'number' ? chg(data.derivatives.oiChange24h) : 'unavailable',
+                ratioCell(data.derivatives.longShortRatio.ratio, data.derivatives.longShortRatio.sentiment),
+                ratioCell(data.derivatives.topTraderRatio.ratio, data.derivatives.topTraderRatio.sentiment),
+                ratioCell(data.derivatives.takerBuySell.ratio, data.derivatives.takerBuySell.pressure),
                 data.derivatives.overallSentiment.replace(/_/g, ' '),
-                data.derivatives.sentimentScore,
+                data.derivatives.sentimentScore ?? 'unavailable',
             ]]
         ),
         // Positioning TREND — the conviction/crowding the snapshot can't show.
@@ -1240,8 +1245,9 @@ export const generateEnhancedHybridPromptInjection = (
     const baseInjection = generateHybridPromptInjection(data);
 
     // Determine regime from hybrid data
-    const regime = data.regime.regime.includes('trend') ? 'trending' as const :
-        data.regime.regime === 'ranging' ? 'ranging' as const : 'volatile' as const;
+    const regime = data.regime.unavailable ? 'volatile' as const
+        : data.regime.regime.includes('trend') ? 'trending' as const
+            : data.regime.regime === 'ranging' ? 'ranging' as const : 'volatile' as const;
 
     // Use enhanced calibration if available (with AI-adjusting features)
     let calibrationInjection = '';
@@ -1374,8 +1380,9 @@ export const tryFetchHybridDataFromPromptWithCalibration = async (
         const granularContext = {
             coin: symbol,
             timeframe: '4h', // Primary analysis timeframe
-            regime: data.regime.regime.includes('trend') ? 'trending' as const :
-                data.regime.regime === 'ranging' ? 'ranging' as const : 'volatile' as const
+            regime: data.regime.unavailable ? 'volatile' as const
+                : data.regime.regime.includes('trend') ? 'trending' as const
+                    : data.regime.regime === 'ranging' ? 'ranging' as const : 'volatile' as const
         };
 
         // Generate correlation risk prompt if available
@@ -1569,6 +1576,6 @@ const buildMonteCarloConfig = (
             trendBias,
             numSimulations: 1000,
             maxSteps: 100,
-            marketRegime: hybridData.regime?.regime
+            marketRegime: hybridData.regime && hybridData.regime.regime !== 'unavailable' ? hybridData.regime.regime : undefined
         };
     };

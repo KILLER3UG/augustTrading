@@ -3432,6 +3432,8 @@ async function runDerivatives(symbol: string, signal?: AbortSignal): Promise<str
         takerBuySell: derivatives.takerBuySell,
         overallSentiment: derivatives.overallSentiment,
         sentimentScore: derivatives.sentimentScore,
+        available: derivatives.available,
+        ...(derivatives.unavailableReason ? { unavailableReason: derivatives.unavailableReason } : {}),
         checkedAt: new Date().toISOString(),
     }, null, 2);
 }
@@ -3953,7 +3955,8 @@ export async function runAllTimeframes(
         markNow !== null
             ? `Mark ${markNow}${canvasMark !== null ? ' (live from the chart feed)' : ' (REST)'} · Index ${mi?.indexPrice ?? '—'} · Funding ${mi ? `${(mi.lastFundingRate * 100).toFixed(4)}%` : '—'}`
             : 'Mark/Index unavailable',
-        deriv ? `Open interest $${Math.round((deriv.openInterestValue ?? 0) / 1e6)}M` : 'OI unavailable',
+        deriv && deriv.available !== false && typeof deriv.openInterestValue === 'number'
+            ? `Open interest ${Math.round(deriv.openInterestValue / 1e6)}M` : 'OI unavailable',
         liq && Array.isArray(liq.recentEvents) && liq.recentEvents.length > 0
             ? `Liquidations (${Math.min(liq.recentEvents.length, 5)} recent): ${(liq.recentEvents as Array<{ side?: string; price?: number; usdValue?: number }>).slice(0, 5).map(e => `${e.side ?? '?'} ${e.price ?? '?'}${
                 e.usdValue ? `($${Math.round(e.usdValue / 1000)}k)` : ''

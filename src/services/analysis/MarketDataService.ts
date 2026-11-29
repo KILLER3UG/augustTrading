@@ -80,32 +80,32 @@ export interface MarketData {
  */
 export interface DerivativesData {
     // Open Interest
-    openInterest: number;              // OI in contracts
-    openInterestValue: number;         // OI in USDT
-    oiChange24h: number;               // % change in OI over 24h (approximated)
+    openInterest: number | null;       // null = feed unavailable, NOT zero contracts
+    openInterestValue: number | null;  // null = feed unavailable, NOT $0M
+    oiChange24h: number | null;
 
     // Long/Short Account Ratio (Global)
     longShortRatio: {
-        longAccount: number;           // % of accounts that are long
-        shortAccount: number;          // % of accounts that are short
-        ratio: number;                 // long/short ratio
-        sentiment: 'extreme_long' | 'long_bias' | 'neutral' | 'short_bias' | 'extreme_short';
+        longAccount: number | null;
+        shortAccount: number | null;
+        ratio: number | null;          // null = feed unavailable, NOT a neutral 50/50
+        sentiment: 'extreme_long' | 'long_bias' | 'neutral' | 'short_bias' | 'extreme_short' | 'unavailable';
     };
 
     // Top Trader Long/Short Ratio
     topTraderRatio: {
-        longAccount: number;
-        shortAccount: number;
-        ratio: number;
-        sentiment: 'extreme_long' | 'long_bias' | 'neutral' | 'short_bias' | 'extreme_short';
+        longAccount: number | null;
+        shortAccount: number | null;
+        ratio: number | null;
+        sentiment: 'extreme_long' | 'long_bias' | 'neutral' | 'short_bias' | 'extreme_short' | 'unavailable';
     };
 
     // Taker Buy/Sell Volume Ratio
     takerBuySell: {
-        buyVolume: number;
-        sellVolume: number;
-        ratio: number;                 // buy/sell ratio
-        pressure: 'strong_buying' | 'buying' | 'neutral' | 'selling' | 'strong_selling';
+        buyVolume: number | null;
+        sellVolume: number | null;
+        ratio: number | null;
+        pressure: 'strong_buying' | 'buying' | 'neutral' | 'selling' | 'strong_selling' | 'unavailable';
     };
 
     // --- Positioning TREND (the conviction/crowding the snapshot can't show) ---
@@ -122,11 +122,12 @@ export interface DerivativesData {
     basisRateNow?: number;             // latest annualized-ish basis rate %
 
     // Combined sentiment analysis
-    overallSentiment: 'very_bullish' | 'bullish' | 'neutral' | 'bearish' | 'very_bearish';
-    sentimentScore: number;            // -100 to +100
+    overallSentiment: 'very_bullish' | 'bullish' | 'neutral' | 'bearish' | 'very_bearish' | 'unavailable';
+    sentimentScore: number | null;     // null = feed unavailable, NOT neutral 0
 
     dataTimestamp: string;
     available?: boolean;
+    unavailableReason?: string;
 }
 
 /**
@@ -1500,7 +1501,7 @@ export const fetchSymbolUnits = async (symbol: string): Promise<SymbolUnits | nu
 /**
  * Fetch Open Interest from Binance Futures (PUBLIC - No API Key Required)
  */
-export const fetchOpenInterest = async (symbol: string): Promise<{ oi: number; oiValue: number }> => {
+export const fetchOpenInterest = async (symbol: string): Promise<{ oi: number; oiValue: number } | null> => {
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `oi_${normalizedSymbol}`;
@@ -1513,7 +1514,8 @@ export const fetchOpenInterest = async (symbol: string): Promise<{ oi: number; o
         // robustFuturesFetch throws on non-ok responses
 
         const data = await response.json();
-        const oi = parseFloat(data.openInterest) || 0;
+        const oi = parseFloat(data.openInterest);
+        if (!Number.isFinite(oi)) return null;
         // OI is FUTURES contracts — valuing it at the SPOT last price made
         // openInterestValue a cross-market figure (the same mixing class as
         // the order book below). Price it at the futures mark; fall back to
@@ -1539,7 +1541,7 @@ export const fetchOpenInterest = async (symbol: string): Promise<{ oi: number; o
     } catch (error) {
         if (error instanceof Error && error.message.startsWith('unknown symbol')) throw error;
         console.warn(`Failed to fetch OI for ${normalizedSymbol}:`, error);
-        return { oi: 0, oiValue: 0 };
+        return null;
     }
 };
 
@@ -1552,7 +1554,7 @@ export const fetchLongShortRatio = async (symbol: string): Promise<{
     shortAccount: number;
     ratio: number;
     sentiment: 'extreme_long' | 'long_bias' | 'neutral' | 'short_bias' | 'extreme_short';
-}> => {
+} | null> => {
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `lsr_${normalizedSymbol}`;
@@ -1566,7 +1568,7 @@ export const fetchLongShortRatio = async (symbol: string): Promise<{
 
         const data = await response.json();
         if (!data || data.length === 0) {
-            return { longAccount: 50, shortAccount: 50, ratio: 1, sentiment: 'neutral' };
+            return null;
         }
 
         const latest = data[0];
@@ -1588,7 +1590,7 @@ export const fetchLongShortRatio = async (symbol: string): Promise<{
     } catch (error) {
         if (error instanceof Error && error.message.startsWith('unknown symbol')) throw error;
         console.warn(`Failed to fetch Long/Short ratio for ${normalizedSymbol}:`, error);
-        return { longAccount: 50, shortAccount: 50, ratio: 1, sentiment: 'neutral' };
+        return null;
     }
 };
 
@@ -1601,7 +1603,7 @@ export const fetchTopTraderRatio = async (symbol: string): Promise<{
     shortAccount: number;
     ratio: number;
     sentiment: 'extreme_long' | 'long_bias' | 'neutral' | 'short_bias' | 'extreme_short';
-}> => {
+} | null> => {
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `ttr_${normalizedSymbol}`;
@@ -1615,7 +1617,7 @@ export const fetchTopTraderRatio = async (symbol: string): Promise<{
 
         const data = await response.json();
         if (!data || data.length === 0) {
-            return { longAccount: 50, shortAccount: 50, ratio: 1, sentiment: 'neutral' };
+            return null;
         }
 
         const latest = data[0];
@@ -1636,7 +1638,7 @@ export const fetchTopTraderRatio = async (symbol: string): Promise<{
     } catch (error) {
         if (error instanceof Error && error.message.startsWith('unknown symbol')) throw error;
         console.warn(`Failed to fetch Top Trader ratio for ${normalizedSymbol}:`, error);
-        return { longAccount: 50, shortAccount: 50, ratio: 1, sentiment: 'neutral' };
+        return null;
     }
 };
 
@@ -1649,7 +1651,7 @@ export const fetchTakerBuySellRatio = async (symbol: string): Promise<{
     sellVolume: number;
     ratio: number;
     pressure: 'strong_buying' | 'buying' | 'neutral' | 'selling' | 'strong_selling';
-}> => {
+} | null> => {
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `tbs_${normalizedSymbol}`;
@@ -1663,7 +1665,7 @@ export const fetchTakerBuySellRatio = async (symbol: string): Promise<{
 
         const data = await response.json();
         if (!data || data.length === 0) {
-            return { buyVolume: 0, sellVolume: 0, ratio: 1, pressure: 'neutral' };
+            return null;
         }
 
         const latest = data[0];
@@ -1684,7 +1686,7 @@ export const fetchTakerBuySellRatio = async (symbol: string): Promise<{
     } catch (error) {
         if (error instanceof Error && error.message.startsWith('unknown symbol')) throw error;
         console.warn(`Failed to fetch Taker Buy/Sell for ${normalizedSymbol}:`, error);
-        return { buyVolume: 0, sellVolume: 0, ratio: 1, pressure: 'neutral' };
+        return null;
     }
 };
 
@@ -1788,6 +1790,20 @@ const fundingStreakOf = (rows: { t: number; rate: number }[]): number => {
  * Fetch all derivatives data in one call
  * Combines Open Interest, Long/Short Ratios, and Taker Buy/Sell data
  */
+const unavailableDerivatives = (): DerivativesData => ({
+    openInterest: null,
+    openInterestValue: null,
+    oiChange24h: null,
+    longShortRatio: { longAccount: null, shortAccount: null, ratio: null, sentiment: 'unavailable' },
+    topTraderRatio: { longAccount: null, shortAccount: null, ratio: null, sentiment: 'unavailable' },
+    takerBuySell: { buyVolume: null, sellVolume: null, ratio: null, pressure: 'unavailable' },
+    overallSentiment: 'unavailable',
+    sentimentScore: null,
+    dataTimestamp: new Date().toISOString(),
+    available: false,
+    unavailableReason: 'fetch_failed',
+});
+
 export const fetchDerivativesData = async (symbol: string): Promise<DerivativesData> => {
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
@@ -1806,6 +1822,7 @@ export const fetchDerivativesData = async (symbol: string): Promise<DerivativesD
             fetchOpenInterestHistory(normalizedSymbol).catch(() => [] as { t: number; oi: number; value: number }[]),
             fetchBasisHistory(normalizedSymbol).catch(() => [] as { t: number; basis: number; basisRate: number }[]),
         ]);
+        if (!oi || !lsr || !ttr || !tbs) return unavailableDerivatives();
         // OI % change over the history window (oldest→newest) — the conviction
         // read; 0 when there's no usable series.
         let oiChangePct = 0;
@@ -1869,19 +1886,8 @@ export const fetchDerivativesData = async (symbol: string): Promise<DerivativesD
     } catch (error) {
         if (error instanceof Error && error.message.startsWith('unknown symbol')) throw error;
         console.error(`Failed to fetch derivatives data for ${normalizedSymbol}:`, error);
-        // Return neutral defaults
-        return {
-            openInterest: 0,
-            openInterestValue: 0,
-            oiChange24h: 0,
-            longShortRatio: { longAccount: 50, shortAccount: 50, ratio: 1, sentiment: 'neutral' },
-            topTraderRatio: { longAccount: 50, shortAccount: 50, ratio: 1, sentiment: 'neutral' },
-            takerBuySell: { buyVolume: 0, sellVolume: 0, ratio: 1, pressure: 'neutral' },
-            overallSentiment: 'neutral',
-            sentimentScore: 0,
-            dataTimestamp: new Date().toISOString(),
-            available: false
-        };
+        // A failed feed is a measurement gap, never a neutral observation.
+        return unavailableDerivatives();
     }
 };
 

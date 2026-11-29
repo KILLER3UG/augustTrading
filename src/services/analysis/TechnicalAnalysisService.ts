@@ -126,15 +126,17 @@ export type MarketRegime =
     | 'weak_trend_down'
     | 'ranging'
     | 'volatile_chop'
-    | 'compression';
+    | 'compression'
+    | 'unavailable';
 
 export interface RegimeAnalysis {
     regime: MarketRegime;
-    adx: number;               // 0-100, >25 = trending
-    plusDI: number;            // +DI (bullish pressure)
-    minusDI: number;           // -DI (bearish pressure)
+    adx: number | null;        // null = insufficient candle history, NOT a weak trend
+    plusDI: number | null;
+    minusDI: number | null;
     trendDirection: 'bullish' | 'bearish' | 'neutral';
-    trendStrength: 'strong' | 'moderate' | 'weak' | 'none';
+    trendStrength: 'strong' | 'moderate' | 'weak' | 'none' | 'unavailable';
+    unavailable?: true;
     tradingBias: 'trend_following' | 'mean_reversion' | 'avoid';
     recommendation: string;
 }
@@ -1106,9 +1108,13 @@ const wilderSmooth = (values: number[], period: number): number[] => {
 /**
  * Calculate ADX, +DI, -DI
  */
-export const calculateADX = (klines: Kline[], period: number = 14): { adx: number; plusDI: number; minusDI: number } => {
+export const calculateADX = (klines: Kline[], period: number = 14): {
+    adx: number | null; plusDI: number | null; minusDI: number | null; unavailable?: true
+} => {
     if (klines.length < period * 2) {
-        return { adx: 25, plusDI: 25, minusDI: 25 }; // Default neutral
+        // A short tape is a measurement gap. Printing 25 here used to read
+        // as a real weak trend in the prompt and in the accuracy ledger.
+        return { adx: null, plusDI: null, minusDI: null, unavailable: true };
     }
 
     const tr = calculateTR(klines);
@@ -1164,6 +1170,14 @@ export const calculateADX = (klines: Kline[], period: number = 14): { adx: numbe
  */
 export const calculateRegime = (klines: Kline[]): RegimeAnalysis => {
     const { adx, plusDI, minusDI } = calculateADX(klines);
+    if (adx === null || plusDI === null || minusDI === null) {
+        return {
+            regime: 'unavailable', adx: null, plusDI: null, minusDI: null,
+            trendDirection: 'neutral', trendStrength: 'unavailable', tradingBias: 'avoid',
+            recommendation: 'ADX unavailable - insufficient candle history; do not infer trend direction.',
+            unavailable: true,
+        };
+    }
     const atrValues = ATR.calculate({ high: klines.map(k => k.high), low: klines.map(k => k.low), close: klines.map(k => k.close), period: 14 });
     const currentATR = atrValues[atrValues.length - 1] || 0;
     const avgATR = atrValues.length > 0

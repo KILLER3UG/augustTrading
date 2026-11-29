@@ -576,7 +576,7 @@ const generateIndicatorComparisonBlock = (
     const o = outcomeSnapshot;
 
     // Helper to format indicator change
-    const fmt = (val: number, decimals = 2): string => val?.toFixed(decimals) ?? 'N/A';
+    const fmt = (val: number | null | undefined, decimals = 2): string => val?.toFixed(decimals) ?? 'N/A';
     const fmtPrice = (val: number): string => val ? `$${val.toLocaleString()}` : 'N/A';
 
     // RSI trend interpretation

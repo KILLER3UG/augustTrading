@@ -392,7 +392,7 @@ export const validateMarketRegime = (
 
     // Check for counter-trend trades in strong trends
     if (regime.regime === 'strong_trend_up' && proposedDirection === 'Short') {
-        errors.push(` COUNTER-TREND WARNING: Shorting in a STRONG UPTREND (ADX: ${regime.adx}). High failure rate.`);
+        errors.push(` COUNTER-TREND WARNING: Shorting in a STRONG UPTREND (ADX: ${regime.adx ?? 'unavailable'}). High failure rate.`);
         validationScore -= 30;
     }
 
@@ -403,7 +403,7 @@ export const validateMarketRegime = (
 
     // Check for breakout trades in ranging markets
     if (regime.regime === 'ranging' && tradeType === 'breakout') {
-        warnings.push(`Breakout trade in ranging market (ADX: ${regime.adx}). Wait for range resolution or use mean-reversion strategy.`);
+        warnings.push(`Breakout trade in ranging market (ADX: ${regime.adx ?? 'unavailable'}). Wait for range resolution or use mean-reversion strategy.`);
         validationScore -= 15;
     }
 

@@ -357,12 +357,12 @@ export const detectCrowdedTrade = (
     // validation gate + confidence cap + MC + backtest for the run.
     const lsRatio = hybridData.derivatives?.longShortRatio?.ratio;
 
-    if (proposedDirection === 'Long' && lsRatio > LS_RATIO_EXTREME_LONG_THRESHOLD) {
+    if (proposedDirection === 'Long' && typeof lsRatio === 'number' && lsRatio > LS_RATIO_EXTREME_LONG_THRESHOLD) {
         warnings.push(`L/S Ratio ${lsRatio.toFixed(2)} - Extreme long positioning, contrarian signal`);
         shouldDowngrade = true;
     }
 
-    if (proposedDirection === 'Short' && lsRatio < LS_RATIO_EXTREME_SHORT_THRESHOLD) {
+    if (proposedDirection === 'Short' && typeof lsRatio === 'number' && lsRatio < LS_RATIO_EXTREME_SHORT_THRESHOLD) {
         warnings.push(`L/S Ratio ${lsRatio.toFixed(2)} - Extreme short positioning, squeeze risk`);
         shouldDowngrade = true;
     }

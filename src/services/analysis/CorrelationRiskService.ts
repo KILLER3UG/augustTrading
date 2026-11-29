@@ -29,7 +29,7 @@ const COINGECKO_TIMEOUT_MS = 8000;
 /**
  * Fetch BTC dominance from CoinGecko (free, no API key required)
  */
-export const fetchBTCDominance = async (): Promise<number> => {
+export const fetchBTCDominance = async (): Promise<number | null> => {
     // Check cache first
     if (btcDominanceCache && Date.now() - btcDominanceCache.timestamp < DOMINANCE_CACHE_TTL) {
         return btcDominanceCache.value;
@@ -47,17 +47,17 @@ export const fetchBTCDominance = async (): Promise<number> => {
 
         if (!response.ok) {
             console.warn('[CorrelationRiskService] CoinGecko API failed, using fallback');
-            return btcDominanceCache?.value ?? 50; // Return cached or default
+            return btcDominanceCache?.value ?? null; // No fresh reading: report unavailable
         }
 
         const data = await response.json();
-        const dominance = data.data?.market_cap_percentage?.btc ?? 50;
+        const dominance = data.data?.market_cap_percentage?.btc ?? null;
 
         btcDominanceCache = { value: dominance, timestamp: Date.now() };
         return dominance;
     } catch (error) {
         console.error('[CorrelationRiskService] Failed to fetch BTC dominance:', error);
-        return btcDominanceCache?.value ?? 50;
+        return btcDominanceCache?.value ?? null;
     }
 };
 
@@ -143,12 +143,12 @@ export const detectBTCMajorLevels = async (): Promise<{
 /**
  * Determine BTC dominance trend (rising = alts underperform, falling = alts outperform)
  */
-export const getBTCDominanceTrend = async (): Promise<'rising' | 'falling' | 'stable'> => {
+export const getBTCDominanceTrend = async (): Promise<'rising' | 'falling' | 'stable' | 'unavailable'> => {
     try {
         const response = await fetch(`${COINGECKO_API_BASE}/global`, {
             signal: AbortSignal.timeout(COINGECKO_TIMEOUT_MS),
         });
-        if (!response.ok) return 'stable';
+        if (!response.ok) return 'unavailable';
 
         const data = await response.json();
         // Use the REAL dominance change when the API reports it. The old code
@@ -164,12 +164,12 @@ export const getBTCDominanceTrend = async (): Promise<'rising' | 'falling' | 'st
         // signal". Deriving one from a different metric is how the inversion
         // happened in the first place.
         const dominanceChange = data?.data?.btc_dominance_change_percentage_24h;
-        if (typeof dominanceChange !== 'number' || !Number.isFinite(dominanceChange)) return 'stable';
+        if (typeof dominanceChange !== 'number' || !Number.isFinite(dominanceChange)) return 'unavailable';
         if (dominanceChange > 0.5) return 'rising';
         if (dominanceChange < -0.5) return 'falling';
         return 'stable';
     } catch {
-        return 'stable';
+        return 'unavailable';
     }
 };
 
@@ -214,7 +214,7 @@ export const calculateCorrelationRisk = async (symbol: string): Promise<Correlat
     }
 
     // Risk Factor 2: BTC dominance rising (alts typically underperform)
-    if (dominanceTrend === 'rising') {
+    if (dominance !== null && dominanceTrend === 'rising') {
         riskScore += 20;
         warnings.push(
             ` BTC dominance rising (${dominance.toFixed(1)}%). ` +
@@ -223,7 +223,7 @@ export const calculateCorrelationRisk = async (symbol: string): Promise<Correlat
     }
 
     // Risk Factor 3: High BTC dominance environment (>55%)
-    if (dominance > 55) {
+    if (dominance !== null && dominance > 55) {
         riskScore += 15;
         warnings.push(
             ` High BTC dominance environment (${dominance.toFixed(1)}%). ` +
@@ -232,7 +232,7 @@ export const calculateCorrelationRisk = async (symbol: string): Promise<Correlat
     }
 
     // Risk Factor 4: Extreme dominance levels
-    if (dominance > 60) {
+    if (dominance !== null && dominance > 60) {
         riskScore += 15;
         warnings.push(
             ` Extreme BTC dominance (${dominance.toFixed(1)}%). ` +
@@ -241,7 +241,7 @@ export const calculateCorrelationRisk = async (symbol: string): Promise<Correlat
     }
 
     // Risk Factor 5: BTC volatility spillover risk
-    if (btcLevels.atResistance && dominanceTrend === 'rising') {
+    if (btcLevels.atResistance && dominance !== null && dominanceTrend === 'rising') {
         riskScore += 10;
         warnings.push(
             ` Double risk: BTC at resistance + rising dominance. ` +
@@ -298,14 +298,15 @@ export const generateCorrelationWarnings = (
  * Generate a prompt injection for AI context with correlation risk data
  */
 export const generateCorrelationRiskPrompt = (risk: CorrelationRiskResult): string => {
-    if (risk.correlationRiskScore === 0) {
+    const unavailable = risk.btcDominance === null || risk.btcDominanceTrend === 'unavailable';
+    if (risk.correlationRiskScore === 0 && !unavailable) {
         return ''; // No correlation risk to report
     }
 
     let prompt = `
  **CORRELATION RISK ASSESSMENT** (Score: ${risk.correlationRiskScore}/100)
 
-**BTC Dominance:** ${risk.btcDominance.toFixed(1)}% (${risk.btcDominanceTrend})
+**BTC Dominance:** ${risk.btcDominance === null ? 'unavailable' : `${risk.btcDominance.toFixed(1)}%`} (${risk.btcDominanceTrend})
 **BTC at Major Level:** ${risk.btcAtMajorLevel ? `YES - ${risk.btcLevelType} at $${risk.btcLevelPrice?.toLocaleString()}` : 'No'}
 
 `;
