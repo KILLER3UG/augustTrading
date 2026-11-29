@@ -168,7 +168,9 @@ const exportWeb = async (
         document.body.appendChild(a);
         a.click();
         document.body.removeChild(a);
-        URL.revokeObjectURL(url);
+        // Some WebViews cancel the download if the blob URL is revoked in the
+        // same tick as click(). ActionsTab uses the same deferred revoke.
+        setTimeout(() => URL.revokeObjectURL(url), 10_000);
 
         console.log('[ExportService] Web download initiated');
         return { success: true };
@@ -198,7 +200,7 @@ export const canShare = async (): Promise<boolean> => {
 };
 
 
-import { getAllKeys, getPreferenceObject, setPreference, setPreferenceObject, PREF_KEYS } from './PreferencesService';
+import { getAllKeys, getPreference, getPreferenceObject, setPreference, setPreferenceObject, PREF_KEYS } from './PreferencesService';
 import { readStore } from './storeBackend';
 import { getActiveUsername } from '../../utils/activeUser';
 import { ProviderConfig } from '../../types/provider';
@@ -367,6 +369,17 @@ const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'trade_level_hits_v1',
     'trade_drawings_v1',
     'trade_session_drawings_v1',
+    // Owner-written layout/state preferences that live in raw localStorage on
+    // every platform. Left out, a restore silently reset the chart's favorites
+    // bar position, the desk/chat mode, indicator visibility, pinned threads,
+    // the day-latch and the trajectory-capture toggle.
+    'august_chart_favorites_v1',
+    'august_chart_favbar_pos_v1',
+    'august_trade_mode_v1',
+    'chart_indicators_v1',
+    'conversation_pins_v1',
+    'guard_day_latch_v1',
+    'training_capture_v1_enabled',
     // NOT 'trade_chat_active_v1': chatStore.ts:160 stores a PLAIN session-id
     // string, which this sweep cannot JSON.parse (so it exports nothing) and a
     // mirrored `JSON.stringify` would write as `"s-1"` where the owner reads the
@@ -651,12 +664,21 @@ const hasImageBytes = (s: unknown): boolean => {
  * would subtract rows that exist on the device, which is the failure this function
  * exists to prevent; `chatSessions` trims on its next write.
  */
-const mergeChatSessionsWithLive = (key: string, backupValue: unknown): unknown => {
+const mergeChatSessionsWithLive = async (key: string, backupValue: unknown): Promise<unknown> => {
     if (!Array.isArray(backupValue)) return backupValue;
-    let live: unknown;
+    let live: unknown = null;
+    // On desktop the live sessions are in storeBackend files, not localStorage;
+    // the localStorage copy is a deliberate legacy mirror and can be older.
+    // Read the canonical preference/store path first, then fall back to web.
     try {
-        live = typeof localStorage === 'undefined' ? null : JSON.parse(localStorage.getItem(key) ?? 'null');
+        const stored = await getPreference(key);
+        if (stored !== null) live = JSON.parse(stored);
     } catch { live = null; }
+    if (live === null || live === undefined) {
+        try {
+            live = typeof localStorage === 'undefined' ? null : JSON.parse(localStorage.getItem(key) ?? 'null');
+        } catch { live = null; }
+    }
     if (!Array.isArray(live) || live.length === 0) return backupValue;
 
     const merged: unknown[] = [...live];
@@ -881,6 +903,16 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'trade_session_drawings_v1_',
     'trade_session_model_v1_',
     'trade_tf_bar_v1',
+    // Raw layout/state owners added to the export sweep: a restore must accept
+    // the same bytes it wrote for favorites, desk mode, studies, pins, the
+    // day-loss latch and the trajectory-capture toggle.
+    'august_chart_favorites_v1',
+    'august_chart_favbar_pos_v1',
+    'august_trade_mode_v1',
+    'chart_indicators_v1',
+    'conversation_pins_v1',
+    'guard_day_latch_v1',
+    'training_capture_v1_enabled',
     // Bots / agents / desk
     'agents_bots_v1',
     'agents_groups_v1',
@@ -1093,7 +1125,7 @@ export const importPreferencesData = async (
             // Reconciled ONCE and written to BOTH stores, so neither holds a copy
             // the other does not.
             const writeValue = key.startsWith('trade_chat_sessions_v1')
-                ? mergeChatSessionsWithLive(key, value)
+                ? await mergeChatSessionsWithLive(key, value)
                 : value;
             if (isRawStringEnvelope(writeValue)) {
                 // The owner reads the raw bytes. Write those, not the JSON

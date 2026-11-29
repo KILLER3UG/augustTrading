@@ -53,7 +53,11 @@ export const fetchBTCDominance = async (): Promise<number | null> => {
         const data = await response.json();
         const dominance = data.data?.market_cap_percentage?.btc ?? null;
 
-        btcDominanceCache = { value: dominance, timestamp: Date.now() };
+        // A missing/short payload is not a measurement: never cache null for
+        // the whole TTL, or one bad response silences every later read.
+        if (typeof dominance === 'number' && Number.isFinite(dominance)) {
+            btcDominanceCache = { value: dominance, timestamp: Date.now() };
+        }
         return dominance;
     } catch (error) {
         console.error('[CorrelationRiskService] Failed to fetch BTC dominance:', error);

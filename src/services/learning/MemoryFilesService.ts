@@ -356,11 +356,16 @@ export const restoreNotebookFromCorruptSidecar = async (username: string, key: s
         if (!key.startsWith(`${CORRUPT_KEY_PREFIX}${username}_`)) return false;
         const rec = await getPreferenceObject<{ raw?: string }>(key);
         if (!rec || typeof rec.raw !== 'string') return false;
-        const parsed = JSON.parse(rec.raw) as MemoryFilesStore;
+        const raw = rec.raw;
+        const parsed = JSON.parse(raw) as MemoryFilesStore;
         if (!Array.isArray(parsed.folders) || !Array.isArray(parsed.files)) return false;
-        await setPreference(`${MEMORY_KEY_PREFIX}${username}`, rec.raw);
-        await initMemoryFiles(username);
-        return true;
+        // Only the write half needs the lock: initMemoryFiles() would acquire
+        // it again from inside this function and deadlock on the chain.
+        return withNotebookWriteLock(async () => {
+            await setPreference(`${MEMORY_KEY_PREFIX}${username}`, raw);
+            await initMemoryFilesUnlocked(username);
+            return true;
+        });
     } catch {
         return false;
     }
