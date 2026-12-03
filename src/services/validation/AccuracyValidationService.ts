@@ -15,7 +15,7 @@
  * - Named constants for all thresholds
  */
 
-import { TechnicalIndicators, ConfluenceResult, RegimeAnalysis, AdvancedVolumeAnalysis } from '../analysis/TechnicalAnalysisService';
+import { ConfluenceResult, RegimeAnalysis, AdvancedVolumeAnalysis } from '../analysis/TechnicalAnalysisService';
 import { clamp100 } from '../../utils/math';
 import { firstTargetDistance, plannedRiskRewardSigned } from '../../utils/riskReward';
 import { MIN_RATIO_BY_CONFIDENCE } from './ValidationConstants';

@@ -9,7 +9,7 @@
  * 4. Prompt injection with historical context
  */
 
-import { LoggedTrade, TradeAnalysis, TradeOutcome } from '../../types';
+import { LoggedTrade, TradeAnalysis } from '../../types';
 import { MarketRegime } from '../analysis/TechnicalAnalysisService';
 import { parsePrice } from '../../utils/analysisUtils';
 import { nearestTargetPrice } from '../../utils/riskReward';

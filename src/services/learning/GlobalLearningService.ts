@@ -1,10 +1,9 @@
 
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
-import { ConfidenceCalibration, TradeOutcome, GranularCalibrationEntry } from '../../types';
+import { ConfidenceCalibration, GranularCalibrationEntry } from '../../types';
 import {
     initializeCalibration,
     updateGranularCalibration,
-    updateCalibration
 } from '../validation/calibrationStore';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 

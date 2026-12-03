@@ -1,31 +1,26 @@
 import React, { useState, useRef, useCallback, useEffect } from 'react';
 import {
     Message, MessageRole, TradeOutcome, LoggedTrade, ImageMetadata,
-    DebateTurn, Conversation, TradeAnalysis, TradeSummary,
-    GlobalMemory, CustomInstructionsMap, CustomInstruction,
-    PatternMemoryGateView,
+    Conversation, TradeAnalysis, TradeSummary,
+    GlobalMemory, CustomInstructionsMap,
 } from '../types';
 
 import { ProviderConfig } from '../types/provider';
 import { readyProviderModels, isProviderReady } from '../utils/providerUtils';
-import type { ToolAction } from '../types/message';
-import { WireAuditEntry, type ReasoningEffort } from '../services/providers/reasoningControls';
+import type { ReasoningEffort } from '../services/providers/reasoningControls';
 import { getActiveUsername } from '../utils/activeUser';
-import { getBots, getGroups } from '../services/agents/agentRoster';
 
 // Analysis / validation / backtesting services
 import type { HybridDataPacket } from '../services/analysis/HybridIntelligenceService';
 import { extractSymbolFromPrompt } from '../services/analysis/MarketDataService';
 import { LabeledMonteCarloResult } from '../services/analysis/MonteCarloService';
-import { type LiveBacktestResult } from '../services/backtesting/LiveBacktestService';
 
 // Utils
-import { TokenUsage, estimateCostUsd } from '../utils/tokenUsage';
+import { estimateCostUsd } from '../utils/tokenUsage';
 import { offlineQueue } from '../services/infrastructure/OfflineQueueService';
 import { splitThinkingFromOutput } from '../utils/thinkingSplit';
 import { chatModelIdOf, resolveChatModelSelection } from '../utils/providerUtils';
 import { buildDecisionReflectionContext } from '../services/learning/DecisionReflectionService';
-import { getEnabledStrategiesText } from '../services/infrastructure/StrategyService';
 import { useStreamThrottlers } from './analysisPipeline/streamThrottlers';
 import { createDeltaCoalescer } from '../utils/streamCoalescerCore';
 import { isNotebookQuickSaveRequest, runNotebookQuickSave } from './analysisPipeline/notebookQuickSave';
@@ -63,8 +58,7 @@ const RATE_LIMIT_COOLDOWN_MS = 60_000;
 
 // Learning services
 import { threadForProvider } from '../utils/agentThreads';
-import { formatInvokedSkillSection, resolveInvokedSkills } from '../services/learning/SkillFileService';
-import { extractDebateTemplate, DebateTemplate } from '../utils/debateTemplates';
+import { extractDebateTemplate } from '../utils/debateTemplates';
 import { parseComposerIntent, formatComposerSteer } from '../utils/composerMentions';
 import { parseDmMarkers } from '../services/agents/botMailbox';
 import { notify } from '../services/infrastructure/notify';
@@ -222,53 +216,6 @@ export interface UseAnalysisPipelineParams {
 
 
 
-const MAX_INITIAL_ANALYSIS_RETRIES = 1;
-
-/**
- * Wraps analyzeTradingView with one bounded retry for transient failures
- * (429/5xx/network blip). The debate rounds already retry via
- * streamWithTransientRetry, but the initial analyst streams ran bare — a
- * single rate-limit blip silently dropped an analyst before the debate
- * started (two rate-limited analysts killed the whole run). A retry re-runs
- * the full call (a partial stream is discarded, never resumed), so a
- * genuinely failing provider still surfaces its error.
- */
-/** Stable per-seat temperature (0.55–0.85) so Normal-mode ensemble seats that
- *  share one prompt sample differently. Deterministic per key — not random —
- *  so a seat keeps the same temperature across re-runs/replacements. */
-
-async function analyzeTradingViewWithTransientRetry(
-    config: ProviderConfig,
-    params: Parameters<typeof import('../services/providers/GenericAnalysisService')['analyzeTradingView']>[1],
-): Promise<Awaited<ReturnType<typeof import('../services/providers/GenericAnalysisService')['analyzeTradingView']>>> {
-    let lastError: unknown;
-    for (let attempt = 0; attempt <= MAX_INITIAL_ANALYSIS_RETRIES; attempt++) {
-        if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
-        try {
-            if (params.signal?.aborted) {
-                const err = new Error('Aborted');
-                err.name = 'AbortError';
-                throw err;
-            }
-            // Lazy: the hybrid analysis engine (Technical/MonteCarlo/Candle
-            // detectors) stays out of the eager startup graph — it loads on
-            // the first Full-analysis run (CI entry-chunk ratchet).
-            const { analyzeTradingView } = await import('../services/providers/GenericAnalysisService');
-            return await analyzeTradingView(config, params);
-        } catch (e: any) {
-            const isAbort = e?.name === 'AbortError' || e?.code === 'ABORT_ERR' || e?.name === 'TimeoutError';
-            const transient = !isAbort && (
-                e?.status === 429 || e?.status === 502 || e?.status === 503 || e?.status === 504 ||
-                /network|econnrefused|failed to fetch|fetch failed|socket hang up/i.test(e?.message || '')
-            );
-            lastError = e;
-            if (!transient) throw e;
-            console.warn(`[Analysis] Transient failure (${e?.status ?? e?.message ?? e}); retrying once.`);
-        }
-    }
-    throw lastError;
-}
-
 // ─── Hook ──────────────────────────────────────────────────────────────────────
 
 export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
@@ -281,9 +228,8 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         finalTradeSummary, loggedTrades, tradeSummaries,
         globalMemory,
         currentHybridData, setCurrentHybridData,
-        setHybridConnectionStatus,
         isAnalysisInProgress, setIsAnalysisInProgress,
-        isHybridLoading, setIsHybridLoading,
+        setIsHybridLoading,
         isRateLimited, setIsRateLimited,
         isGlobalMemoryEnabled, isStrategiesEnabled, customInstructions,
         isHybridIntelligenceEnabled, activeFrameworks,
@@ -293,43 +239,6 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         toast,
         confirmDialog,
     } = params;
-
-    // Every analysis request goes to the configured provider. Keeping this
-    // wrapper preserves one typed call shape for the ensemble, solo, and
-    // replacement paths without replaying a locally cached AI response.
-    interface AnalysisRequestParams {
-        imageSummaries: string[];
-        chatHistory: Message[];
-        finalTradeSummary: string | null;
-        recentInsights: string | null;
-        activeFrameworks: string[];
-        deepenAnalysis: boolean;
-        globalMemory: GlobalMemory | undefined;
-        threadSummary: string | undefined;
-        customInstructions: string;
-        systemPromptOverride: string | undefined;
-        /** Per-seat independence directive — rendered into the system prompt head. */
-        seatDirective?: string;
-        // The seat's tool grant is NOT a parameter here, and that is on purpose.
-        // It used to be: `allowedTools?: string[]`, documented as "undefined =
-        // full toolset" - and it was never forwarded to anything, so it read
-        // like a grant and did nothing. A grant that does not grant is worse
-        // than no grant at all. The seats that run tools state their grant
-        // where they are configured (the Chat surface's curated list, the
-        // trade seat's), and the desk's own rule fails closed for a seat that
-        // states none.
-        /** Per-seat sampling temperature (ensemble Normal mode). */
-        temperature?: number;
-        /** Summaries of user-uploaded strategy books (Settings → Strategies). */
-        userStrategies: string | undefined;
-        onReasoning: (reasoning: string) => void;
-        /** Visible content deltas — surfaces the answer forming live. */
-        onPartialOutput: (chunk: string) => void;
-        /** Wire-audit sink (P5) — applied reasoning-route label per call. */
-        onWireAudit?: (entry: WireAuditEntry) => void;
-        /** model side-effects from this seat's desk tools. */
-        onToolAction?: (action: ToolAction) => void;
-    }
 
     
     // ─── State ─────────────────────────────────────────────────────────────
@@ -1186,13 +1095,11 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             const taskContext: 'scan' | 'plan' = options?.fullAnalysis === true ? 'plan' : 'scan';
             const {
                 detectedLearningCoin,
-                pendingDirection,
                 pendingPattern,
                 memoryFilesContext,
                 similarSetupsContext,
                 regimeWeightingContext,
                 lossPrimingRows,
-                asOfMs: memoryAsOfMs,
                 recipe: sliceRecipe,
             } = await assemblePipelineMemoryContext(
                 effectiveInput,

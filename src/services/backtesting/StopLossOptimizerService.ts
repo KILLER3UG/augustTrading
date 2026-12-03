@@ -279,7 +279,6 @@ export const trackSLOutcome = (
     if (!entry || !stopLoss) return undefined;
 
     const slDistance = Math.abs(entry - stopLoss);
-    const slDistancePercent = (slDistance / entry) * 100;
     const extendedSL = direction === 'Long'
         ? entry - (slDistance * 1.5)
         : entry + (slDistance * 1.5);

@@ -185,7 +185,7 @@ export const calculateEntryTimingScore = (
 // KEY LEVEL COLLECTION
 // ============================================================================
 
-function collectKeyLevels(data: HybridDataPacket, direction: string | undefined): KeyLevel[] {
+function collectKeyLevels(data: HybridDataPacket, _direction: string | undefined): KeyLevel[] {
     const levels: KeyLevel[] = [];
 
     // EnhancedKeyLevel.source is a level KIND ('pivot' | 'fibonacci' |

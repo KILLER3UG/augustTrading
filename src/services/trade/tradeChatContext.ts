@@ -10,7 +10,6 @@
 import { phtFullStamp, phtStamp } from '../../utils/timezone';
 import { clipNote, dataUnavailable } from '../../utils/harnessMarks';
 import { charsForTokens, windowBudgetTokens } from '../../utils/tokenEstimate';
-import type { SkillIndexRow } from '../../services/learning/SkillFileService';
 import { getActiveUsername } from '../../utils/activeUser';
 import { formatSessionPlanContextSummary } from './sessionPlan';
 import { formatActiveRulesContextSummary } from '../learning/candidateRuleLoop';
@@ -290,7 +289,6 @@ export const TRADE_CHAT_SYSTEM_PROMPT = buildTradeChatSystemPrompt('standard');
  *  through it, so a record cannot name a skill the model was not shown and a
  *  pointer cannot point at a note. Re-exported here for the prompt layer. */
 export { usableSkillRows } from '../learning/SkillFileService';
-import { usableSkillRows } from '../learning/SkillFileService';
 
 /**
  * Compact skills-library index for a seat's system prompt. The ONE canonical

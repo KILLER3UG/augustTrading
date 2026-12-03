@@ -25,15 +25,13 @@ import {
     checkCandleConfirmation,
     ConfidenceLevel,
     TradeDirection,
-    ValidationResult,
     DevilsAdvocateResult
 } from './AccuracyValidationService';
 import { HybridDataPacket } from '../analysis/HybridIntelligenceService';
 import { baseOf } from '../../utils/symbol';
-import { TradeAnalysis, ConfidenceCalibration, LoggedTrade, TradeOutcome, AIProvider } from '../../types';
+import { TradeAnalysis, ConfidenceCalibration, LoggedTrade, TradeOutcome } from '../../types';
 import {
     getCalibrationSummary,
-    getCalibratedWinRate,
     ConfidenceLevel as CalibrationConfidenceLevel
 } from './calibrationStore';
 import {

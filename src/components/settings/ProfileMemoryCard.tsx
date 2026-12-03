@@ -62,7 +62,7 @@ const detailUpdatedOf = (entry: ProfileMemoryEntry): string => {
     return Number.isFinite(at) ? phtDayYear(at) : 'Unknown';
 };
 
-const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel, onOpenNotebook, onDetailOpenChange }) => {
+const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _memoryModel, onOpenNotebook, onDetailOpenChange }) => {
     const [entries, setEntries] = useState<ProfileMemoryEntry[]>([]);
     const [deleted, setDeleted] = useState<ProfileMemoryEntry[]>([]);
     const [selected, setSelected] = useState<string | null>(null);

@@ -99,7 +99,7 @@ import {
 // grows it for every boot). Types are erased, so they may import statically.
 import type { ProfileAnchor } from './marketTools';
 import { candleAlignedTtlMs } from '../../utils/candleTtl';
-import { CHART_INTERVALS, intervalSeconds, type ChartInterval } from '../../utils/chartIntervals';
+import { CHART_INTERVALS } from '../../utils/chartIntervals';
 
 /** The one lazy door to the market-structure tool adapters. */
 const importMarketTools = (): Promise<typeof import('./marketTools')> => import('./marketTools');

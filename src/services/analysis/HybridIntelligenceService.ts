@@ -51,7 +51,6 @@ import {
 import {
     classifyPattern,
     ClassificationResult,
-    PatternFamily
 } from './PatternClassificationService';
 
 import {

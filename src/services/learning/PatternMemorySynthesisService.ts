@@ -888,9 +888,6 @@ export function generateMandatoryPatternCheck(
 
     // Count similar losses
     const losses = relevantTrades.filter(t => t.outcome === 'LOSS');
-    const lossRate = relevantTrades.length > 0
-        ? (losses.length / relevantTrades.length) * 100
-        : 0;
 
     const mandatoryQuestions: string[] = [];
     let gateResult: PatternMemoryGate['gateResult'];

@@ -35,7 +35,6 @@ import {
     paperAccountView,
     paperEquity,
     isolatedLiquidationPrice,
-    utcFundingSlotsBetween,
     PAPER_ORDER_ACTIONS,
     type PaperAccount,
     type PaperAccountConfig,

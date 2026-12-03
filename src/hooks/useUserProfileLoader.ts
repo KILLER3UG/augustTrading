@@ -36,7 +36,6 @@ import { filterTradesBySimulationMode } from '../services/tracking/paperExecutio
 import { storageService } from '../services/infrastructure/StorageService';
 import { offlineQueue } from '../services/infrastructure/OfflineQueueService';
 import { runMigrations, checkDataIntegrity, createStartupBackup, logIntegrityEvent } from '../services/validation/DataIntegrityService';
-import { getPreferenceObject, PREF_KEYS } from '../services/infrastructure/PreferencesService';
 import { primeChatSessions } from '../services/trade/chatSessions';
 import * as chatStore from '../services/trade/chatStore';
 import { createNewConversation, LEGACY_LEVERAGE } from '../utils/conversationUtils';
@@ -46,7 +45,7 @@ import { getFirstReadyProvider } from '../utils/providerUtils';
 import { withTradeSource } from '../utils/tradeSource';
 import { DEFAULT_FRAMEWORKS } from '../constants/models';
 import { MAX_TRADE_SUMMARIES } from './useTradeLogging';
-import type { Message, Conversation, LoggedTrade, CustomInstruction, CustomInstructionsMap, TradeSummary, UserProfile } from '../types';
+import type { Conversation, LoggedTrade, CustomInstruction, CustomInstructionsMap, TradeSummary, UserProfile } from '../types';
 import type { ProviderConfig } from '../types/provider';
 
 export interface UseUserProfileLoaderArgs {

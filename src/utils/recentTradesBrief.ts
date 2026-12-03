@@ -13,7 +13,7 @@
  * two counts a $150 win as 150R. A row shows whichever it has, labelled.
  */
 
-import { LoggedTrade, TradeOutcome } from '../types';
+import { LoggedTrade } from '../types';
 import { computeJournalStats, decidedAtOf } from './journalAnalytics';
 import { phtDayKey } from './timezone';
 

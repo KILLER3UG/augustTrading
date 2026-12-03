@@ -10,7 +10,7 @@
  */
 
 import { CorrelationRiskResult } from '../../types';
-import { fetchOHLCV, fetchMarketData, Kline } from './MarketDataService';
+import { fetchOHLCV, fetchMarketData } from './MarketDataService';
 import { calculateKeyLevels } from './TechnicalAnalysisService';
 import { COINGECKO_API_BASE } from '../../config/exchangeEndpoints';
 

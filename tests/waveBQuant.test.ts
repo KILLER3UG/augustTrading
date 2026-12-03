@@ -12,7 +12,7 @@ import {
     reversalOverlapTrap, ema20GapStreak, climaxBar,
 } from '../src/services/market/volRegimeCore';
 import {
-    barCountPullback, compositeCandle, insideClusters, readStructure,
+    barCountPullback, compositeCandle, insideClusters,
 } from '../src/services/market/swingStructureCore';
 import { microMeasuringGaps } from '../src/services/market/imbalanceCore';
 import type { Kline } from '../src/types/message';

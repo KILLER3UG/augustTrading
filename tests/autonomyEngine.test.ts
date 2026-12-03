@@ -349,7 +349,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
     it('an exhausted background budget degrades to the deterministic path', async () => {
         const engine = await import('../src/services/trade/autonomyEngine');
         const { __forceBudgetForTests } = engine;
-        const { getPendingSentinelNotices, drainSentinelNoticesWhenIdle, __resetSentinelForTests } = await import('../src/services/trade/sentinelLoop');
+        const { drainSentinelNoticesWhenIdle, __resetSentinelForTests } = await import('../src/services/trade/sentinelLoop');
         __resetSentinelForTests();
         __forceBudgetForTests(USER);
         const callsBefore = requests.length;

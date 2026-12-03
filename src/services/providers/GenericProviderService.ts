@@ -29,7 +29,6 @@ import {
     extractReasoningPayload,
     extractReasoningFields,
     mergeReasoningParts,
-    splitChatContentPayload,
     geminiThinkingParams,
     MIN_EFFECTIVE_THINKING_TOKENS,
     requestReasoningSideChannel,

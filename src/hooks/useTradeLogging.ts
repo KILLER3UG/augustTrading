@@ -176,18 +176,6 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
 
     // ─── Helpers ──────────────────────────────────────────────────────────
 
-    const calculateTimeDifference = (originalDate: string): string => {
-        const now = new Date();
-        const original = new Date(originalDate);
-        const diffMs = now.getTime() - original.getTime();
-        const diffMins = Math.floor(diffMs / 60000);
-
-        if (diffMins < 60) return `${diffMins}m`;
-        const hours = Math.floor(diffMins / 60);
-        const mins = diffMins % 60;
-        return `${hours}h ${mins}m`;
-    };
-
     // Auto-learn from trade outcome (Phase 1 AI Learning)
     const autoLearnFromOutcome = (trade: LoggedTrade) => {
         if (trade.outcome !== TradeOutcome.WIN && trade.outcome !== TradeOutcome.LOSS) return;

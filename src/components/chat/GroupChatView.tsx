@@ -16,7 +16,6 @@ import type { AgentBot, AgentGroup } from '../../services/agents/agentRoster';
 import { findBotById, groupDisplayName } from '../../services/agents/agentRoster';
 import type { GroupActivityEntry } from '../../hooks/useAgentGroups';
 import { GroupThread, splitGroupThreads, threadForGroup } from '../../utils/agentThreads';
-import { MessageRole } from '../../types/enums';
 import { Message } from '../../types/message';
 import MarkdownContent from '../shared/MarkdownContent';
 import { formatModelDisplayName } from '../../utils/providerUtils';
@@ -84,7 +83,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
     workingBotId,
     isRunning,
     onSendThread,
-    onOpenTeam,
+    onOpenTeam: _onOpenTeam,
     onEditGroup,
     onDeleteGroup,
     onReplyInThread,

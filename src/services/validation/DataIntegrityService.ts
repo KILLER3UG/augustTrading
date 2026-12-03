@@ -3,7 +3,6 @@
  * Protects against data loss during updates and provides recovery options
  */
 
-import { getUserProfile, saveUserProfile } from '../infrastructure/dbService';
 import { getPreference, setPreference, removePreference, getPreferenceObject, setPreferenceObject, PREF_KEYS } from '../infrastructure/PreferencesService';
 import type { BackupMetadata } from '../infrastructure/BackupService';
 import { selectRecoveryBackup } from '../../utils/backupSelection';

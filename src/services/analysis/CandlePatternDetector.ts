@@ -70,7 +70,6 @@ export interface CandlePatternScan {
 const DEFAULT_WINDOW = 30;
 
 const bodyPct = (k: Kline): number => (k.open === 0 ? 0 : ((k.close - k.open) / k.open) * 100);
-const rangePct = (k: Kline): number => (k.open === 0 ? 0 : ((k.high - k.low) / k.open) * 100);
 const upperWickPct = (k: Kline): number => {
     const r = k.high - k.low;
     return r === 0 ? 0 : ((k.high - Math.max(k.open, k.close)) / r) * 100;

@@ -40,7 +40,6 @@ const core = await import('../src/services/paper/paperCore');
 const {
     createPaperAccount, placePaperOrder, evaluatePaperTick,
     isolatedLiquidationPrice, PAPER_LIQUIDATION_SLIPPAGE_BPS,
-    PAPER_TAKER_FEE_BPS, PAPER_MAKER_FEE_BPS,
 } = core as typeof import('../src/services/paper/paperCore') & {
     PAPER_LIQUIDATION_SLIPPAGE_BPS: number;
 };

@@ -9,7 +9,7 @@
  */
 
 import { Capacitor } from '@capacitor/core';
-import { getUserProfile, saveUserProfile, overwriteUserProfile } from './dbService';
+import { getUserProfile, overwriteUserProfile } from './dbService';
 import { isValidUserProfile } from '../../utils/profileUtils';
 import { phtDayKey } from '../../utils/timezone';
 
@@ -443,7 +443,7 @@ export const restoreBackup = async (
         let profile: unknown;
         try {
             profile = JSON.parse(record.profileJson);
-        } catch (e) {
+        } catch {
             return { success: false, error: 'Backup file is corrupted (invalid JSON)' };
         }
         if (!isValidUserProfile(profile)) {

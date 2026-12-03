@@ -1761,8 +1761,6 @@ const detectGenericDivergence = (klines: Kline[], indicatorValues: number[], per
     // Indicator Peaks/Valleys
     const indFirstHalf = recentInd.slice(0, half);
     const indSecondHalf = recentInd.slice(half);
-    const indTrend = Math.max(...indSecondHalf) > Math.max(...indFirstHalf) ? 'higher_high' :
-        Math.min(...indSecondHalf) < Math.min(...indFirstHalf) ? 'lower_low' : 'neutral';
 
     // Bearish Divergence: Price Higher High + Indicator Lower High
     if (priceTrend === 'higher_high' && Math.max(...indSecondHalf) < Math.max(...indFirstHalf)) {
@@ -1812,8 +1810,6 @@ export const calculateMomentum = (klines: Kline[]): MomentumIndicators => {
 
     // Calculate Divergences (RSI & MACD)
     // We calculate these locally here to avoid dependency injection issues
-    const high = klines.map(k => k.high);
-    const low = klines.map(k => k.low);
     const close = klines.map(k => k.close);
 
     const rsiValues = RSI.calculate({ values: close, period: 14 });

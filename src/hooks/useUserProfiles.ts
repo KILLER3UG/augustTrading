@@ -67,7 +67,7 @@ export const useUserProfiles = (params: UseUserProfilesParams) => {
             } else {
                 toast.error("Import Failed", "Invalid profile data format.");
             }
-        } catch (e) {
+        } catch {
             toast.error("Import Failed", "Failed to parse import file.");
         }
     };

@@ -190,7 +190,7 @@ export const detectPattern = (bars: ChartBar[]): ChartPattern => {
         return { type: 'none', strength: 0, barsInvolved: 0 };
     }
 
-    const [current, prev, prev2, prev3] = bars;
+    const [current, prev] = bars;
 
     // Consecutive pattern (3+ same direction)
     if (bars.length >= 3) {
@@ -299,7 +299,6 @@ export const classifyTrend = (bars: ChartBar[]): {
     // Calculate price changes
     const closes = bars.map(b => b.close);
     const change5 = (closes[0] - closes[4]) / closes[4] * 100;
-    const change10 = bars.length >= 10 ? (closes[0] - closes[9]) / closes[9] * 100 : change5;
 
     // Count consecutive directions
     let consecutiveUp = 0;

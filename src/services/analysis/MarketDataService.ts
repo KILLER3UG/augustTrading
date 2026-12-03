@@ -13,8 +13,6 @@ import {
 } from '../../config/exchangeEndpoints';
 
 
-const BINANCE_API_BASE = BINANCE_SPOT_REST_BASES[0];
-const BINANCE_FUTURES_API = BINANCE_FUTURES_REST_BASES[0];
 
 // Simple in-memory cache with eviction
 const cache: Map<string, { data: any; timestamp: number }> = new Map();
@@ -757,7 +755,7 @@ export const pingBinanceAPI = async (): Promise<boolean> => {
 
             clearTimeout(timeoutId);
             return response.ok;
-        } catch (error) {
+        } catch {
             return false;
         }
     };

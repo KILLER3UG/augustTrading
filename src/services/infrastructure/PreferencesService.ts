@@ -229,7 +229,7 @@ export const migrateLocalStorageToPreferences = async (): Promise<number> => {
                 migratedCount++;
                 console.log(`[PreferencesService] Migrated key: ${key}`);
             }
-        } catch (e) {
+        } catch {
             // localStorage may not be accessible
         }
     }

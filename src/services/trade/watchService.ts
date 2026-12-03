@@ -55,7 +55,6 @@ import {
 } from './watchdogCore';
 import {
     drainSentinelNoticesWhenIdle,
-    evaluateSentinelEvent,
     type SentinelMinimalContext,
     type SentinelNotice,
 } from './sentinelLoop';

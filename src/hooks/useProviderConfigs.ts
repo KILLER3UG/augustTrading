@@ -7,7 +7,6 @@ import { useState, useEffect, useCallback, useMemo } from 'react';
 import { ProviderConfig, ApiFormat, ModelOverride, ProviderRetryPolicy } from '../types/provider';
 import {
     loadProviderConfigs,
-    saveProviderConfigs,
     updateProviderConfig,
     addCustomProvider,
     removeCustomProvider,

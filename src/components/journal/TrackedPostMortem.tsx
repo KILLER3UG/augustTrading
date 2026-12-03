@@ -23,7 +23,6 @@ import {
     readDiagnosisQueue,
     readTrackedPositions,
 } from '../../services/tracking/positionStore';
-import { humanizeSkillName } from '../../utils/skillNames';
 import { phtStamp } from '../../utils/timezone';
 import { getActiveUsername } from '../../utils/activeUser';
 import {
