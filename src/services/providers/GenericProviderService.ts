@@ -57,6 +57,12 @@ import type { ElectronUpdateStatus } from '../../types/electron';
 import { chatMessagesToGemini, googleGenerateUrl, parseGeminiResponse } from '../../utils/googleGeminiFormat';
 import { createThinkingStreamGate, extractAndStripThinkBlocks } from '../../utils/thinkingSplit';
 import { REASONING_CHANNEL_PROMPT } from '../../constants/prompts/chatPrompts';
+/** The fields this module stamps on a thrown Error for retry/quota classification. */
+type ProviderError = Error & { status?: unknown; code?: unknown; providerMessage?: string };
+
+/** `status` off anything thrown, read exactly as `error?.status` would. */
+const statusOf = (error: unknown): unknown => (error as { status?: unknown } | null | undefined)?.status;
+
 interface ElectronProviderBridge {
     isElectron?: boolean;
         providerChat?: (request: {
@@ -475,7 +481,7 @@ export const readWireBody = (
     const stated = statedReasoning || '';
     if (format === 'messages') {
         const rawText = Array.isArray(data.content)
-            ? data.content.filter((block: any) => block?.type === 'text').map((block: any) => block.text).join('\n')
+            ? data.content.filter((block: { type?: unknown; text?: unknown } | null) => block?.type === 'text').map((block: { text?: unknown }) => block.text).join('\n')
             : data.text || '';
         const stripped = extractAndStripThinkBlocks(rawText);
         const rawThinking = stated || extractMessagesThinking(data.content);
@@ -807,15 +813,15 @@ async function chatCompletionsTurn(
     const client = createOpenAIClient(config);
     const params: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming = {
         model: config.selectedModel,
-        messages: reasoningPreambleMessages(config, messages, options) as any,
+        messages: reasoningPreambleMessages(config, messages, options) as unknown as OpenAI.Chat.Completions.ChatCompletionMessageParam[],
         max_tokens: resolveEffectiveMaxTokens(config, options?.maxTokens),
         temperature: options?.temperature ?? 0.7,
     };
     const rf = buildJsonResponseFormat(config, options);
-    if (rf) (params as any).response_format = rf;
+    if (rf) (params as unknown as Record<string, unknown>).response_format = rf;
     if (options?.tools?.length) {
-        (params as any).tools = options.tools;
-        (params as any).tool_choice = options.toolChoice ?? 'auto';
+        (params as unknown as Record<string, unknown>).tools = options.tools;
+        (params as unknown as Record<string, unknown>).tool_choice = options.toolChoice ?? 'auto';
     }
     requestReasoningSideChannel(config, params, options?.reasoningEffort);
     applyReasoningToChatParams(config, params as unknown as Record<string, unknown>, options);
@@ -831,10 +837,10 @@ async function chatCompletionsTurn(
     let refusal: unknown;
     for (const body of ladder) {
         try {
-            response = await client.chat.completions.create(body as any, { signal: withTimeoutSignal(options?.signal) });
+            response = await client.chat.completions.create(body as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming, { signal: withTimeoutSignal(options?.signal) });
             break;
-        } catch (error: any) {
-            if (error?.status !== 400 && error?.status !== 422) throw error;
+        } catch (error) {
+            if (statusOf(error) !== 400 && statusOf(error) !== 422) throw error;
             refusal = error;
         }
     }
@@ -849,7 +855,7 @@ async function chatCompletionsTurn(
     }
     if (reasoning.trim()) options?.onReasoning?.(reasoning.trim());
     reportUsage(config, response, options, messages);
-    const toolCalls = (message?.tool_calls || []).map((tc: any, i: number) => {
+    const toolCalls = (message?.tool_calls || []).map((tc: { id?: string; function?: { name?: unknown; arguments?: string } } | null, i: number) => {
         let args: Record<string, unknown>;
         try {
             args = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {};
@@ -894,36 +900,36 @@ async function* chatCompletionsStream(
     const client = createOpenAIClient(config);
     const params: OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming = {
         model: config.selectedModel,
-        messages: reasoningPreambleMessages(config, messages, options) as any,
+        messages: reasoningPreambleMessages(config, messages, options) as unknown as OpenAI.Chat.Completions.ChatCompletionMessageParam[],
         max_tokens: resolveEffectiveMaxTokens(config, options?.maxTokens),
         temperature: options?.temperature ?? 0.7,
         stream: true,
         stream_options: { include_usage: true },
     };
     const streamRf = buildJsonResponseFormat(config, options);
-    if (streamRf) (params as any).response_format = streamRf;
+    if (streamRf) (params as unknown as Record<string, unknown>).response_format = streamRf;
     if (options?.tools?.length) {
-        (params as any).tools = options.tools;
-        (params as any).tool_choice = options.toolChoice ?? 'auto';
+        (params as unknown as Record<string, unknown>).tools = options.tools;
+        (params as unknown as Record<string, unknown>).tool_choice = options.toolChoice ?? 'auto';
     }
     requestReasoningSideChannel(config, params, options?.reasoningEffort);
     applyReasoningToChatParams(config, params as unknown as Record<string, unknown>, options);
     let stream: AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
     try {
         stream = await client.chat.completions.create(params, { signal: withStreamTimeoutSignal(options?.signal) });
-    } catch (error: any) {
-        if (error?.status !== 400 && error?.status !== 422) throw error;
+    } catch (error) {
+        if (statusOf(error) !== 400 && statusOf(error) !== 422) throw error;
         let activeParams: Record<string, unknown> = { ...params };
         let opened: AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk> | undefined;
         let lastErr: unknown = error;
         const tryParams = async (candidate: Record<string, unknown>): Promise<boolean> => {
             try {
-                opened = await client.chat.completions.create(candidate as any, { signal: withStreamTimeoutSignal(options?.signal) }) as unknown as AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
+                opened = await client.chat.completions.create(candidate as unknown as OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming, { signal: withStreamTimeoutSignal(options?.signal) }) as unknown as AsyncIterable<OpenAI.Chat.Completions.ChatCompletionChunk>;
                 activeParams = candidate;
                 return true;
-            } catch (err: any) {
+            } catch (err) {
                 lastErr = err;
-                if (err?.status !== 400 && err?.status !== 422) throw err;
+                if (statusOf(err) !== 400 && statusOf(err) !== 422) throw err;
                 return false;
             }
         };
@@ -1026,7 +1032,7 @@ async function messagesCall(
     const systemMsg = messages.find(m => m.role === 'system');
     const nonSystemMsgs = messages.filter(m => m.role !== 'system');
 
-    const body: any = {
+    const body: Record<string, unknown> = {
         model: config.selectedModel,
         max_tokens: resolveEffectiveMaxTokens(config, options?.maxTokens),
         messages: nonSystemMsgs.map(m => ({ role: m.role, content: toAnthropicContent(m.content) })),
@@ -1096,8 +1102,8 @@ async function messagesCall(
         const err = new Error(providerMessage
             ? `${config.name || 'Provider'} (${status}): ${providerMessage}`
             : `${config.name || 'Provider'} request failed (${status}).`);
-        (err as any).status = status; // Preserve for retry/quota classification
-        (err as any).providerMessage = providerMessage;
+        (err as ProviderError).status = status; // Preserve for retry/quota classification
+        (err as ProviderError).providerMessage = providerMessage;
         throw err;
     }
 
@@ -1112,8 +1118,8 @@ async function messagesCall(
     observeFinishReason(config, data, options);
     if (data.content && Array.isArray(data.content)) {
         return data.content
-            .filter((block: any) => block.type === 'text')
-            .map((block: any) => block.text)
+            .filter((block: { type?: unknown }) => block.type === 'text')
+            .map((block: { text?: unknown }) => block.text)
             .join('\n');
     }
     return data.text || JSON.stringify(data);
@@ -1173,8 +1179,8 @@ async function responsesCall(
         const err = new Error(providerMessage
             ? `${config.name || 'Provider'} (${status}): ${providerMessage}`
             : `${config.name || 'Provider'} request failed (${status}).`);
-        (err as any).status = status; // Preserve for retry/quota classification
-        (err as any).providerMessage = providerMessage;
+        (err as ProviderError).status = status; // Preserve for retry/quota classification
+        (err as ProviderError).providerMessage = providerMessage;
         throw err;
     }
 
@@ -1373,7 +1379,7 @@ function toFriendlyProviderError(error: unknown, providerName: string): unknown 
         : '';
     if (real) {
         const wrapped = new Error(`${name} (HTTP ${status ?? '—'}): ${real}`);
-        if (status !== undefined) (wrapped as any).status = status;
+        if (status !== undefined) (wrapped as ProviderError).status = status;
         return wrapped;
     }
 
@@ -1454,14 +1460,18 @@ function toFriendlyProviderError(error: unknown, providerName: string): unknown 
     console.warn(`[GenericProviderService] ${name} request failed with status ${status ?? 'unknown'}`);
     const wrapped = new Error(friendly);
     if (status !== undefined) {
-        (wrapped as any).status = status;
+        (wrapped as ProviderError).status = status;
     }
     return wrapped;
 }
 
 function parseProviderErrorBody(raw: string): string {
     try {
-        const parsed = JSON.parse(raw) as any;
+        const parsed = JSON.parse(raw) as {
+            error?: { message?: unknown; error?: { message?: unknown } };
+            message?: unknown;
+            detail?: unknown;
+        } | null;
         const message = parsed?.error?.message || parsed?.error?.error?.message || parsed?.message || parsed?.detail;
         return typeof message === 'string' ? message.trim().slice(0, 300) : '';
     } catch {
@@ -1630,8 +1640,8 @@ async function sendChatRequestOnce(
                     }).then(result => {
                         if (!result.ok) {
                             const error = new Error(result.message || 'Provider request failed.');
-                            if (result.status !== undefined) (error as any).status = result.status;
-                            if (result.code !== undefined) (error as any).code = result.code;
+                            if (result.status !== undefined) (error as ProviderError).status = result.status;
+                            if (result.code !== undefined) (error as ProviderError).code = result.code;
                             throw error;
                         }
                         const stripped = extractAndStripThinkBlocks(result.text || '');
@@ -1777,8 +1787,8 @@ async function sendChatTurnOnce(
                         });
                         if (!bridge.ok) {
                             const error = new Error(bridge.message || 'Provider request failed.');
-                            if (bridge.status !== undefined) (error as any).status = bridge.status;
-                            if (bridge.code !== undefined) (error as any).code = bridge.code;
+                            if (bridge.status !== undefined) (error as ProviderError).status = bridge.status;
+                            if (bridge.code !== undefined) (error as ProviderError).code = bridge.code;
                             throw error;
                         }
                         const stripped = extractAndStripThinkBlocks(bridge.text || '');
@@ -2424,9 +2434,9 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
             || `Provider stream error (${errObj?.code ?? 'unknown'})`;
         const error = new Error(String(message));
         const code = errObj?.code ?? chunk.status;
-        if (typeof code === 'number') (error as any).status = code;
-        else if (typeof code === 'string' && /^\d{3}$/.test(code)) (error as any).status = Number(code);
-        if (errObj?.status !== undefined) (error as any).status = errObj.status;
+        if (typeof code === 'number') (error as ProviderError).status = code;
+        else if (typeof code === 'string' && /^\d{3}$/.test(code)) (error as ProviderError).status = Number(code);
+        if (errObj?.status !== undefined) (error as ProviderError).status = errObj.status;
         return error;
     };
 
@@ -2682,7 +2692,7 @@ async function* streamViaProxy(
             // filed as a generic failure, so the backoff branch never ran
             // (the 2026-10-27 audit L-1b, reproduced in the browser). A body that states
             // its own status still wins — some gateways are more specific.
-            (error as any).status = result?.status ?? attempt.status;
+            (error as ProviderError).status = result?.status ?? attempt.status;
             throw error;
         }
         return attempt;
@@ -2708,7 +2718,7 @@ async function* streamViaProxy(
         observeFinishReason(config, data, options);
         const toolCalls = data?.choices?.[0]?.message?.tool_calls;
         if (Array.isArray(toolCalls) && toolCalls.length > 0) {
-            const calls = toolCalls.map((tc: any, i: number) => ({
+            const calls = toolCalls.map((tc: { id?: string; function?: { name?: unknown; arguments?: unknown } } | null, i: number) => ({
                 id: tc?.id || `call_${i}`,
                 name: String(tc?.function?.name || ''),
                 arguments: parseStreamedToolArguments(String(tc?.function?.arguments || '')),
@@ -2818,7 +2828,7 @@ export async function testConnection(config: ProviderConfig): Promise<{ success:
             return { success: false, message: `${config.name} · ${model} responded without the expected 'OK'.` };
         }
         return { success: true, message: `${config.name} · ${model} replied OK` };
-    } catch (error: any) {
-        return { success: false, message: error.message || 'Connection failed' };
+    } catch (error) {
+        return { success: false, message: (error as { message?: string }).message || 'Connection failed' };
     }
 }
