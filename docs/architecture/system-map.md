@@ -143,7 +143,7 @@ duplicate or hide it.
   the same defect `FadingText` records.
 - The thread exists before the first write. A solo dock turn resolves its
   conversation at send (`turnConversationId`, `src/services/trade/chatTurnRunner.ts › createChatTurnRunner`)
-  through `ensureDockTurnConversation` (`src/App.tsx › App`), handed to the runner as
+  through `ensureDockTurnConversation` (`src/hooks/useDockConversationSync.ts › useDockConversationSync`), handed to the runner as
   `onSyncConversation`, which adopts the unused blank conversation or mints one
   and makes it active — a session that never had a thread used to keep its
   transcript entirely to itself.
