@@ -212,10 +212,10 @@ export const runMigrations = async (username: string): Promise<void> => {
 /**
  * Log integrity event for debugging
  */
-export const logIntegrityEvent = async (event: string, data?: any): Promise<void> => {
+export const logIntegrityEvent = async (event: string, data?: unknown): Promise<void> => {
     const logKey = PREF_KEYS.DATA_INTEGRITY_LOG;
     try {
-        const existingLog = await getPreferenceObject<any[]>(logKey);
+        const existingLog = await getPreferenceObject<Array<{ timestamp: string; event: string; data?: unknown }>>(logKey);
         const log = existingLog || [];
 
         log.push({

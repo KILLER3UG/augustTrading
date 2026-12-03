@@ -59,8 +59,8 @@ const open = (over: Record<string, unknown> = {}, nowMs = NOW) => placePaperOrde
 });
 
 beforeEach(() => {
-    (streams as any).resetPaperFrameCache?.();
-    (svc as any).resetPaperCorruptionWarning?.();
+    streams.resetPaperFrameCache?.();
+    svc.resetPaperCorruptionWarning?.();
 });
 
 // ─── 1. signed funding + cash invariant ────────────────────────────────────
@@ -292,7 +292,7 @@ describe('pass4 · item 7 — the closed ledger keeps every settlement', () => {
             openedAt: NOW, closedAt: NOW + i, leverage: 5,
         }));
         const account = createPaperAccount(null, NOW);
-        account.closedTrades = seed as any;
+        account.closedTrades = seed;
         const made = placePaperOrder({
             account,
             input: { action: 'open_market', symbol: SYMBOL, side: 'long', notional_usd: 500,
@@ -321,7 +321,8 @@ describe('pass4 · item 8 — fresh WS frames drive ticks with intra-window wick
         assert.ok(frame, 'a just-published frame is fresh');
         assert.equal(frame.high, 101.5);
         assert.equal(frame.low, 90, 'the intra-window wick is preserved (REST poll would synthesize low=last)');
-        const tick = await (svc as any).livePaperTick(SYMBOL, at + 20);
+        const tick = await svc.livePaperTick(SYMBOL, at + 20);
+        assert.ok(tick, 'a fresh frame yields a tick');
         assert.equal(tick.high, 101.5);
         assert.equal(tick.low, 90);
         assert.equal(tick.markPrice, 100);

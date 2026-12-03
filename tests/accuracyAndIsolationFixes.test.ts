@@ -142,7 +142,7 @@ describe('B2 - signed MAE triggers the regime-trap detections', () => {
 
 describe('B3 - shadowGate sends real history to the programmatic gate', () => {
     it('the second fetchGateInputData argument contains only real rows', async () => {
-        let seen: any = null;
+        let seen = null as { symbol: string; history: unknown[] } | null;
         await shadowGate(
             {
                 id: 'sig-b3', coin: 'BTCUSDT', direction: 'long',

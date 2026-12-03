@@ -1,5 +1,6 @@
 
-export const isQuotaError = (error: any): boolean => {
+export const isQuotaError = (thrown: unknown): boolean => {
+  const error = thrown as { status?: unknown; message?: string } | null | undefined;
   if (error && error.status === 429) return true;
   const message = (error?.message || '').toLowerCase();
   // More specific check for Gemini quota errors
