@@ -1,4 +1,5 @@
-import { defineConfig } from 'vite';
+import { defineConfig, type Plugin, type ViteDevServer } from 'vite';
+import type { IncomingMessage, ServerResponse } from 'http';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import dns from 'dns';
@@ -76,7 +77,12 @@ const SHARED_POLICY_EXPORTS = [
   'PROVIDER_DISCOVERY_TIMEOUT_MS',
 ];
 
-function sharedProviderPolicyEsmInterop(): any {
+/** A chat message as the renderer posts it to the dev proxy. */
+type WireMessage = { role?: string; content?: string | WirePart[] | null };
+/** One content part of a WireMessage (text or image_url). */
+type WirePart = { type?: string; text?: string; image_url?: { url?: string } };
+
+function sharedProviderPolicyEsmInterop(): Plugin {
   return {
     name: 'shared-provider-policy-esm',
     enforce: 'pre' as const,
@@ -91,7 +97,7 @@ function sharedProviderPolicyEsmInterop(): any {
 function devProviderProxy() {
   return {
     name: 'dev-provider-proxy',
-    configureServer(server: any) {
+    configureServer(server: ViteDevServer) {
       // Degrade chain shared with the renderer + Electron main:
       // json_schema → json_object (only when jsonMode was also asked) → none.
       const stepDownResponseFormat = (b: Record<string, unknown>, jsonMode?: unknown): void => {
@@ -99,7 +105,7 @@ function devProviderProxy() {
         if (rf?.type === 'json_schema' && jsonMode) b.response_format = { type: 'json_object' };
         else delete b.response_format;
       };
-      server.middlewares.use(DEV_PROVIDER_PROXY_PATH, async (req: any, res: any, next: any) => {
+      server.middlewares.use(DEV_PROVIDER_PROXY_PATH, async (req: IncomingMessage, res: ServerResponse, next: () => void) => {
         if (req.method !== 'POST') return next();
         try {
           const chunks: Buffer[] = [];
@@ -161,9 +167,9 @@ function devProviderProxy() {
                 if (upstream.ok || upstream.status !== 404) {
                   break;
                 }
-              } catch (err: any) {
+              } catch (err) {
                 lastStatus = 500;
-                lastBody = err?.message || 'Discovery request failed';
+                lastBody = (err as { message?: string } | null | undefined)?.message || 'Discovery request failed';
                 lastOk = false;
               }
             }
@@ -201,8 +207,8 @@ function devProviderProxy() {
             url = `${baseUrl}/messages`;
             if (apiKey) headers['x-api-key'] = apiKey;
             headers['anthropic-version'] = ANTHROPIC_API_VERSION;
-            const system = messages.find((message: any) => message?.role === 'system');
-            body = { model: config.selectedModel, max_tokens: request.maxTokens ?? 4096, messages: messages.filter((message: any) => message?.role !== 'system').map((message: any) => ({ role: message.role, content: toAnthropicContent(message.content) })) };
+            const system = messages.find((message: WireMessage | null) => message?.role === 'system');
+            body = { model: config.selectedModel, max_tokens: request.maxTokens ?? 4096, messages: messages.filter((message: WireMessage | null) => message?.role !== 'system').map((message: WireMessage) => ({ role: message.role, content: toAnthropicContent(message.content) })) };
             // Cache breakpoint on the stable system block (shared policy, O-58).
             if (system) body.system = anthropicCachedSystem(contentToText(system.content));
             // Extended thinking + temperature come from the SHARED policy
@@ -226,15 +232,15 @@ function devProviderProxy() {
           } else if (config.apiFormat === 'responses') {
             url = `${baseUrl}/responses`;
             if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-            const responsesMessages = messages.filter((message: any) => message?.role !== 'system');
-            const responsesSystem = messages.find((message: any) => message?.role === 'system');
+            const responsesMessages = messages.filter((message: WireMessage | null) => message?.role !== 'system');
+            const responsesSystem = messages.find((message: WireMessage | null) => message?.role === 'system');
             body = {
               model: config.selectedModel,
-              input: responsesMessages.map((message: any) => ({
+              input: responsesMessages.map((message: WireMessage) => ({
                 role: message.role,
                 content: typeof message.content === 'string'
                   ? message.content
-                  : (message.content || []).map((part: any) => part?.type === 'text'
+                  : (message.content || []).map((part: WirePart | null) => part?.type === 'text'
                     ? { type: 'input_text', text: part.text }
                     : { type: 'input_image', image_url: part?.image_url?.url || '' })
               })),
@@ -484,13 +490,13 @@ function devProviderProxy() {
 function contentToText(content: unknown): string {
   if (typeof content === 'string') return content;
   if (!Array.isArray(content)) return '';
-  return content.filter((part: any) => part?.type === 'text').map((part: any) => part.text).join('');
+  return content.filter((part: WirePart | null) => part?.type === 'text').map((part: WirePart) => part.text).join('');
 }
 
-function toAnthropicContent(content: unknown): any[] {
+function toAnthropicContent(content: unknown): Array<Record<string, unknown>> {
   if (typeof content === 'string') return [{ type: 'text', text: content }];
   if (!Array.isArray(content)) return [];
-  return content.map((part: any) => {
+  return content.map((part: WirePart | null) => {
     if (part?.type === 'text') return { type: 'text', text: part.text };
     const url = part?.image_url?.url || '';
     const commaIndex = url.indexOf(',');
