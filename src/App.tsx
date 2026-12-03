@@ -57,13 +57,11 @@ const SettingsMenu = React.lazy(() => import('./components/settings/SettingsMenu
 const DataCaptureModal = React.lazy(() => import('./components/modals/DataCaptureModal').then(m => ({ default: m.DataCaptureModal })));
 const EntryNotHitCaptureModal = React.lazy(() => import('./components/modals/EntryNotHitCaptureModal').then(m => ({ default: m.EntryNotHitCaptureModal })));
 const UpdateOverlay = React.lazy(() => import('./components/shared/UpdateOverlay'));
-const StrategyStudio = React.lazy(() => import('./components/dashboards/StrategyStudio'));
 const NewBotDialog = React.lazy(() => import('./components/chat/NewBotDialog'));
 const NewGroupDialog = React.lazy(() => import('./components/chat/NewGroupDialog'));
 const GroupChatView = React.lazy(() => import('./components/chat/GroupChatView'));
-const LearnView = React.lazy(() => import('./components/learn/LearnView'));
-import SkillsLibrary from './components/skills/SkillsLibrary';
-import SurfaceOutlet, { SurfaceSkeleton } from './components/shell/SurfaceOutlet';
+import SurfaceOutlet from './components/shell/SurfaceOutlet';
+import { renderSettingsSection as renderSettingsSectionFor } from './components/settings/settingsSections';
 import { effortDialUp } from './components/shared/effortDial';
 import { nextEffortTier } from './components/shared/effortScale';
 import { chatModelIdOf, isProviderReady } from './utils/providerUtils';
@@ -116,11 +114,6 @@ import {
 import { NAV_RAIL_AUTO_COLLAPSE_PX, NAV_RAIL_EXPANDED_PX } from './components/shell/shellChrome';
 import ShellRail from './components/shell/ShellRail';
 import TitleBar from './components/shell/TitleBar';
-// The Journal pulls recharts + react-virtuoso into its chunk — statically
-// importing it put both on the startup path for a surface most users open
-// after days of logging. Lazy-once like the other surfaces; the deep-link
-// (hash router + openJournal) only mounts it, so Suspense below is enough.
-const Journal = React.lazy(() => import('./components/journal/Journal').then(m => ({ default: m.Journal })));
 import { useModelCatalogRefresh } from './hooks/useModelCatalogRefresh';
 
 /**
@@ -1732,80 +1725,32 @@ const App: React.FC = () => {
         return newConv.id;
     }, [conversationHistory, activeConversationId, setActiveConversationId, activeConversation, setConversationHistory]);
 
-    // Settings → Journal's launcher cards route to the JOURNAL SURFACE.
-    // They used to call a handler that re-opened Settings at its own Journal
-    // tab — a launcher loop the audit caught (the surface was never reachable
-    // from Settings). One route now, the same one every other affordance uses.
-    /** The four former surfaces render as sections of the Settings modal.
-     *  Same components, same props — a section of the modal instead of a
-     *  rail route. */
-    const renderSettingsSection = (): React.ReactNode => {
-        switch (settingsSection) {
-            case 'journal':
-                return <React.Suspense fallback={<SurfaceSkeleton />}>
-                    <Journal
-                        isVisible
-                        onClose={() => setIsSettingsMenuVisible(false)}
-                        initialTab={journalTab}
-                        openNonce={journalOpenNonce}
-                        username={activeUsername || undefined}
-                        trades={loggedTrades}
-                        onDeleteTrades={handleDeleteTrades}
-                        onRestoreTrades={handleRestoreTrades}
-                        onClearAllTrades={handleClearAllTrades}
-                        modelIdToName={modelIdToName}
-                        onUpdateInsights={handleManualInsightsUpdate}
-                        isSummarizing={isSummaryInProgress}
-                        currentInsightIds={currentInsightIds}
-                    />
-                </React.Suspense>;
-            case 'learn':
-                return <React.Suspense fallback={<SurfaceSkeleton />}>
-                    <LearnView
-                        username={activeUsername || 'default'}
-                        trades={loggedTrades}
-                        memoryConfig={effectiveMemoryConfig}
-                        isGlobalMemoryEnabled={isGlobalMemoryEnabled}
-                        setIsGlobalMemoryEnabled={setIsGlobalMemoryEnabled}
-                        tab={learnViewTab}
-                        reviewSummary={finalTradeSummary}
-                        reviewLoading={isLoading}
-                        onRegenerateReview={handleRegenerateFinalSummary}
-                    />
-                </React.Suspense>;
-            case 'skills':
-                return <React.Suspense fallback={<SurfaceSkeleton />}>
-                    <LearnView
-                        username={activeUsername || 'default'}
-                        trades={loggedTrades}
-                        memoryConfig={effectiveMemoryConfig}
-                        tab="skills"
-                        renderSkills={() => (
-                            <SkillsLibrary studio={(
-                                <React.Suspense fallback={<SurfaceSkeleton />}>
-                                    <StrategyStudio
-                                        trades={loggedTrades}
-                                        username={activeUsername || undefined}
-                                        memoryConfig={effectiveMemoryConfig}
-                                        providers={providerConfigs}
-                                        formatModel={skillFormatPair}
-                                        currentRegime={(currentHybridData as { regime?: { regime?: string } } | null)?.regime?.regime ?? undefined}
-                                    />
-                                </React.Suspense>
-                            )} />
-                        )}
-                    />
-                </React.Suspense>;
-            case 'memory':
-                // The modal renders its OWN Memory page here (the organized
-                // behavior card + folder cards + entries index) — renderSection
-                // returning null is the "this section is the modal's own"
-                // signal the pane falls through on.
-                return null;
-            default:
-                return null;
-        }
-    };
+    // The four former surfaces render as sections of the Settings modal
+    // (extracted to components/settings/settingsSections.tsx).
+    const renderSettingsSection = (): React.ReactNode => renderSettingsSectionFor(settingsSection, {
+        onClose: () => setIsSettingsMenuVisible(false),
+        username: activeUsername,
+        trades: loggedTrades,
+        journalTab,
+        journalOpenNonce,
+        onDeleteTrades: handleDeleteTrades,
+        onRestoreTrades: handleRestoreTrades,
+        onClearAllTrades: handleClearAllTrades,
+        modelIdToName,
+        onUpdateInsights: handleManualInsightsUpdate,
+        isSummarizing: isSummaryInProgress,
+        currentInsightIds,
+        memoryConfig: effectiveMemoryConfig,
+        isGlobalMemoryEnabled,
+        setIsGlobalMemoryEnabled,
+        learnViewTab,
+        reviewSummary: finalTradeSummary,
+        reviewLoading: isLoading,
+        onRegenerateReview: handleRegenerateFinalSummary,
+        providers: providerConfigs,
+        skillFormatModel: skillFormatPair,
+        currentRegime: (currentHybridData as { regime?: { regime?: string } } | null)?.regime?.regime ?? undefined,
+    });
 
     const handleOpenJournal = useCallback((tab: JournalUIState['tab'] = 'log') => {
         openJournal(tab);
