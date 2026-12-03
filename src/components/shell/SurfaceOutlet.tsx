@@ -27,10 +27,8 @@ import type { TradeMode } from '../trade/TradeView';
 import type { Message, LoggedTrade, TradeAnalysis } from '../../types';
 import type { ProviderConfig, ReasoningEffort } from '../../types/provider';
 import type { AgentBot } from '../../services/agents/agentRoster';
-import type { TradeProposal } from '../../services/trade/proposedTrade';
 import type { SoloTurnRow } from '../../services/trade/chatTurnMirror';
-import type { SettlementCorrectionProposal } from '../../services/trade/settlementCorrection';
-import type { TradeActionProposal } from '../../services/trade/tradeActionProposal';
+import type { DecisionCardHandlers } from '../../hooks/useDecisionCardHandlers';
 
 const TradeView = React.lazy(() => import('../trade/TradeView'));
 
@@ -84,35 +82,9 @@ export interface SurfaceOutletProps {
     onAnalysisError: (message: string) => void;
     onCancelAnalysis: () => void;
     getAnalysisMessage: (messageId: string) => Message | undefined;
-    /** Approve on the decision card → App's gated log path; resolves to the
-     *  journal ROW id (the undo handle) or false on refusal/cancel. */
-    onLogProposedTrade: (proposal: TradeProposal, sessionId?: string) => Promise<string | false>;
-    /** Reject on the decision card → App records the decline (HOLD ledger);
-     *  returns whether the record landed. */
-    onRejectProposedTrade: (proposal: TradeProposal, reason?: string) => boolean;
-    /** Undo inside the approval window → App reverses the approval. */
-    onUndoApproval: (decision: { rowId: string; planId?: string; entryId: string; sessionId?: string }) => void;
-    /** Confirm / dismiss / revert a PROPOSED risk-limit or guard-preset
-     *  change — App writes through the settings path the trader owns. */
-    onConfirmRiskChange: (proposal: import('../../services/trade/riskChangeProposal').RiskChangeProposal, sessionId?: string) => void;
-    onDismissRiskChange: (proposal: import('../../services/trade/riskChangeProposal').RiskChangeProposal) => void;
-    onRevertRiskChange: (proposal: import('../../services/trade/riskChangeProposal').RiskChangeProposal, sessionId?: string) => void;
-    onConfirmAiSettingChange: (proposal: import('../../services/trade/aiSettingProposal').AiSettingProposal, sessionId?: string) => void;
-    onDismissAiSettingChange: (proposal: import('../../services/trade/aiSettingProposal').AiSettingProposal) => void;
-    onRevertAiSettingChange: (proposal: import('../../services/trade/aiSettingProposal').AiSettingProposal, sessionId?: string) => void;
-    onConfirmStrategyActivation: (proposal: import('../../services/trade/strategyActivation').StrategyActivationProposal, sessionId?: string) => void;
-    onDismissStrategyActivation: (proposal: import('../../services/trade/strategyActivation').StrategyActivationProposal) => void;
-    onRevertStrategyActivation: (proposal: import('../../services/trade/strategyActivation').StrategyActivationProposal, sessionId?: string) => void;
-    /** Confirm / dismiss / revert a proposed session plan. App persists the
-     *  plan only when the trader confirms; the card itself writes nothing. */
-    onConfirmSessionPlan: (proposal: import('../../services/trade/sessionPlan').SessionPlanProposal, sessionId?: string) => void;
-    onDismissSessionPlan: (proposal: import('../../services/trade/sessionPlan').SessionPlanProposal) => void;
-    onRevertSessionPlan: (proposal: import('../../services/trade/sessionPlan').SessionPlanProposal, sessionId?: string) => void;
-    /** Confirm / dismiss / revert a proposed trading rule. Confirm starts its
-     *  TTL; a new log also prunes expired rules. */
-    onConfirmRuleProposal: (proposal: import('../../services/learning/candidateRuleLoop').RuleProposal, sessionId?: string) => void;
-    onDismissRuleProposal: (proposal: import('../../services/learning/candidateRuleLoop').RuleProposal) => void;
-    onRevertRuleProposal: (proposal: import('../../services/learning/candidateRuleLoop').RuleProposal, sessionId?: string) => void;
+    /** Every decision card's handler, as the ONE object App builds in
+     *  `useDecisionCardHandlers` — forwarded whole, never prop by prop. */
+    decisionCards: DecisionCardHandlers;
     registerScrollToMessage: (fn: ((messageId: string) => void) | null) => void;
     onToggleWatch: (messageId: string) => void;
     onOpenWatchList: () => void;
@@ -120,14 +92,6 @@ export interface SurfaceOutletProps {
      *  rotated edge strip's replacement (2026-11-23). */
     onToggleUtilityRail?: () => void;
     utilityRailOpen?: boolean;
-    /** The dock's decision-card handlers (audit P-6): confirm/dismiss a
-     *  PROPOSED settlement fix or trade action. Confirm applies through the
-     *  SAME journal/watch writers the Chat surface's card used. */
-    onConfirmSettlementCorrection: (proposal: SettlementCorrectionProposal) => void;
-    onDismissSettlementCorrection: (proposal: SettlementCorrectionProposal) => void;
-    onVoidSettlementCorrection: (proposal: SettlementCorrectionProposal) => void;
-    onConfirmTradeAction: (proposal: TradeActionProposal) => void;
-    onDismissTradeAction: (proposal: TradeActionProposal) => void;
     watchOpenCount: number;
     watchOpenR: string | undefined;
     pinnedMessageIds: ReadonlySet<string>;
@@ -142,11 +106,9 @@ const SurfaceOutlet: React.FC<SurfaceOutletProps> = ({
     activeUsername, onTradeModeChange, botThreadRows, onBotTurnCommit, onSoloTurnCommit,
     onSyncConversation, conversationRows, activeConversationId, onNewChat, onNewGroup, verdict, bots, trades, groupTabs,
     botSessionRequest, groupSessionRequest, onRunAnalysisFromChat, onAnalysisError,
-    onCancelAnalysis, getAnalysisMessage, onLogProposedTrade, onRejectProposedTrade, onUndoApproval, onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange, onConfirmAiSettingChange, onDismissAiSettingChange, onRevertAiSettingChange, onConfirmStrategyActivation, onDismissStrategyActivation, onRevertStrategyActivation, onConfirmSessionPlan, onDismissSessionPlan, onRevertSessionPlan, onConfirmRuleProposal, onDismissRuleProposal, onRevertRuleProposal, registerScrollToMessage,
+    onCancelAnalysis, getAnalysisMessage, decisionCards, registerScrollToMessage,
     onToggleWatch, onOpenWatchList, watchOpenCount, watchOpenR, pinnedMessageIds,
     onToggleUtilityRail, utilityRailOpen,
-    onConfirmSettlementCorrection, onDismissSettlementCorrection, onVoidSettlementCorrection,
-    onConfirmTradeAction, onDismissTradeAction,
     renderGroupSurface,
 }) => {
     // One workspace: whichever of the two desk routes is showing, the same
@@ -198,34 +160,12 @@ const SurfaceOutlet: React.FC<SurfaceOutletProps> = ({
                         onAnalysisError={onAnalysisError}
                         onStopRun={onCancelAnalysis}
                         getAnalysisMessage={getAnalysisMessage}
-                        onLogProposedTrade={onLogProposedTrade}
-                        onRejectProposedTrade={onRejectProposedTrade}
-                        onUndoApproval={onUndoApproval}
-                        onConfirmRiskChange={onConfirmRiskChange}
-                        onDismissRiskChange={onDismissRiskChange}
-                        onRevertRiskChange={onRevertRiskChange}
-                        onConfirmAiSettingChange={onConfirmAiSettingChange}
-                        onDismissAiSettingChange={onDismissAiSettingChange}
-                        onRevertAiSettingChange={onRevertAiSettingChange}
-                        onConfirmStrategyActivation={onConfirmStrategyActivation}
-                        onDismissStrategyActivation={onDismissStrategyActivation}
-                        onRevertStrategyActivation={onRevertStrategyActivation}
-                        onConfirmSessionPlan={onConfirmSessionPlan}
-                        onDismissSessionPlan={onDismissSessionPlan}
-                        onRevertSessionPlan={onRevertSessionPlan}
-                        onConfirmRuleProposal={onConfirmRuleProposal}
-                        onDismissRuleProposal={onDismissRuleProposal}
-                        onRevertRuleProposal={onRevertRuleProposal}
+                        decisionCards={decisionCards}
                         registerScrollToMessage={registerScrollToMessage}
                         onToggleWatch={onToggleWatch}
                         onOpenWatchList={onOpenWatchList}
                         onToggleUtilityRail={onToggleUtilityRail}
                         utilityRailOpen={utilityRailOpen}
-                        onConfirmSettlementCorrection={onConfirmSettlementCorrection}
-                        onDismissSettlementCorrection={onDismissSettlementCorrection}
-                        onVoidSettlementCorrection={onVoidSettlementCorrection}
-                        onConfirmTradeAction={onConfirmTradeAction}
-                        onDismissTradeAction={onDismissTradeAction}
                         watchOpenCount={watchOpenCount}
                         watchOpenR={watchOpenR}
                         pinnedMessageIds={pinnedMessageIds}

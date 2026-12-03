@@ -30,9 +30,7 @@ import {
     type ChartDrawing,
 } from '../../services/trade/chartDrawings';
 import { drawingsControl, capDrawings } from '../../services/trade/drawingsControl';
-import type { TradeProposal } from '../../services/trade/proposedTrade';
-import type { SettlementCorrectionProposal } from '../../services/trade/settlementCorrection';
-import type { TradeActionProposal } from '../../services/trade/tradeActionProposal';
+import type { DecisionCardHandlers } from '../../hooks/useDecisionCardHandlers';
 import { getActiveUsername } from '../../utils/activeUser';
 import { fmtPercent, fmtPrice } from '../../utils/formatters';
 import * as levelWatch from '../../services/trade/levelWatchService';
@@ -126,31 +124,11 @@ interface TradeViewProps {
      *  Forwarded rather than copied: the dock keeps a message id, not a stored
      *  duplicate of the analysis. */
     getAnalysisMessage?: (messageId: string) => Message | undefined;
-    /** Approve on a decision card → App records the OPEN trade, queues the
-     *  approval receipt and opens the undo window (see TradeChatPanel). */
-    onLogProposedTrade?: (proposal: TradeProposal, sessionId?: string) => Promise<string | false> | string | false | void;
-    /** Reject on a decision card → App records the decline (HOLD ledger);
-     *  returns whether the record landed. */
-    onRejectProposedTrade?: (proposal: TradeProposal, reason?: string) => boolean;
-    /** Undo inside the approval window → App reverses the approval. */
-    onUndoApproval?: (decision: { rowId: string; planId?: string; entryId: string; sessionId?: string }) => void;
-    /** Confirm / dismiss / revert a PROPOSED risk-limit or guard-preset
-     *  change (see TradeChatPanel). */
-    onConfirmRiskChange?: (proposal: import('../../services/trade/riskChangeProposal').RiskChangeProposal, sessionId?: string) => void;
-    onDismissRiskChange?: (proposal: import('../../services/trade/riskChangeProposal').RiskChangeProposal) => void;
-    onRevertRiskChange?: (proposal: import('../../services/trade/riskChangeProposal').RiskChangeProposal, sessionId?: string) => void;
-    onConfirmAiSettingChange?: (proposal: import('../../services/trade/aiSettingProposal').AiSettingProposal, sessionId?: string) => void;
-    onDismissAiSettingChange?: (proposal: import('../../services/trade/aiSettingProposal').AiSettingProposal) => void;
-    onRevertAiSettingChange?: (proposal: import('../../services/trade/aiSettingProposal').AiSettingProposal, sessionId?: string) => void;
-    onConfirmStrategyActivation?: (proposal: import('../../services/trade/strategyActivation').StrategyActivationProposal, sessionId?: string) => void;
-    onDismissStrategyActivation?: (proposal: import('../../services/trade/strategyActivation').StrategyActivationProposal) => void;
-    onRevertStrategyActivation?: (proposal: import('../../services/trade/strategyActivation').StrategyActivationProposal, sessionId?: string) => void;
-    onConfirmSessionPlan?: (proposal: import('../../services/trade/sessionPlan').SessionPlanProposal, sessionId?: string) => void;
-    onDismissSessionPlan?: (proposal: import('../../services/trade/sessionPlan').SessionPlanProposal) => void;
-    onRevertSessionPlan?: (proposal: import('../../services/trade/sessionPlan').SessionPlanProposal, sessionId?: string) => void;
-    onConfirmRuleProposal?: (proposal: import('../../services/learning/candidateRuleLoop').RuleProposal, sessionId?: string) => void;
-    onDismissRuleProposal?: (proposal: import('../../services/learning/candidateRuleLoop').RuleProposal) => void;
-    onRevertRuleProposal?: (proposal: import('../../services/learning/candidateRuleLoop').RuleProposal, sessionId?: string) => void;
+    /** Every decision card's confirm / dismiss / revert (and the gated log
+     *  path), as ONE object App builds in `useDecisionCardHandlers`. Spread
+     *  into the Chart AI dock unchanged, so a new card's handler never needs
+     *  a new prop here. */
+    decisionCards?: DecisionCardHandlers;
     /** Group rooms the Chart AI dock embeds as a session. The Coach inbox used
      *  to be handed through here for the dock's Chat | Coach switch; it is a
      *  tab on the Learning surface now. */
@@ -186,14 +164,6 @@ interface TradeViewProps {
      *  rotated edge strip's replacement (2026-11-23). Forwarded to the dock. */
     onToggleUtilityRail?: () => void;
     utilityRailOpen?: boolean;
-    /** The dock's decision-card handlers (audit P-6): confirm/dismiss a
-     *  PROPOSED settlement fix or trade action, applied through App's own
-     *  journal/watch writers. Forwarded to the Chart AI dock. */
-    onConfirmSettlementCorrection?: (proposal: SettlementCorrectionProposal) => void;
-    onDismissSettlementCorrection?: (proposal: SettlementCorrectionProposal) => void;
-    onVoidSettlementCorrection?: (proposal: SettlementCorrectionProposal) => void;
-    onConfirmTradeAction?: (proposal: TradeActionProposal) => void;
-    onDismissTradeAction?: (proposal: TradeActionProposal) => void;
     /** Compact collapsed-rail controls injected inline on Web so collapsing
      *  the sidebar never adds a separate blank top strip. */
     leadingChrome?: React.ReactNode;
@@ -396,9 +366,8 @@ const ChartFooterClock: React.FC = () => {
 };
 
 const TradeView: React.FC<TradeViewProps> = ({
-    memoryEnabled, strategiesEnabled, providers, selectedChatModel, onSelectChatModel, onRefreshModels, verdict, bots = [], trades = [], botSessionRequest, groupSessionRequest, onRunAnalysis, onAnalysisError, onStopRun, botThreadRows, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, conversationRows, activeConversationId, onNewChat, onNewGroup, getAnalysisMessage, onLogProposedTrade, onRejectProposedTrade, onUndoApproval, onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange, onConfirmAiSettingChange, onDismissAiSettingChange, onRevertAiSettingChange, onConfirmStrategyActivation, onDismissStrategyActivation, onRevertStrategyActivation, onConfirmSessionPlan, onDismissSessionPlan, onRevertSessionPlan, onConfirmRuleProposal, onDismissRuleProposal, onRevertRuleProposal, renderGroupSurface, groups = [], registerScrollToMessage, modeRequest, activeUsername, onTradeModeChange,    onToggleWatch, onOpenWatchList, watchOpenCount = 0, pinnedMessageIds, onToggleUtilityRail, utilityRailOpen,
-    onConfirmSettlementCorrection, onDismissSettlementCorrection, onVoidSettlementCorrection,
-    onConfirmTradeAction, onDismissTradeAction, leadingChrome }) => {
+    memoryEnabled, strategiesEnabled, providers, selectedChatModel, onSelectChatModel, onRefreshModels, verdict, bots = [], trades = [], botSessionRequest, groupSessionRequest, onRunAnalysis, onAnalysisError, onStopRun, botThreadRows, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, conversationRows, activeConversationId, onNewChat, onNewGroup, getAnalysisMessage, decisionCards, renderGroupSurface, groups = [], registerScrollToMessage, modeRequest, activeUsername, onTradeModeChange,    onToggleWatch, onOpenWatchList, watchOpenCount = 0, pinnedMessageIds, onToggleUtilityRail, utilityRailOpen,
+    leadingChrome }) => {
     // The chart opens on the coin the SHARED chat session carries. Adopting only
     // from an effect is not enough: the dock mounts in the same commit, a child's
     // effect runs before its parent's, and the dock can re-bind the active session
@@ -1058,24 +1027,7 @@ const TradeView: React.FC<TradeViewProps> = ({
         onAnalysisError,
         onStopRun,
         getAnalysisMessage,
-        onLogProposedTrade,
-        onRejectProposedTrade,
-        onUndoApproval,
-        onConfirmRiskChange,
-        onDismissRiskChange,
-        onRevertRiskChange,
-        onConfirmAiSettingChange,
-        onDismissAiSettingChange,
-        onRevertAiSettingChange,
-        onConfirmStrategyActivation,
-        onDismissStrategyActivation,
-        onRevertStrategyActivation,
-        onConfirmSessionPlan,
-        onDismissSessionPlan,
-        onRevertSessionPlan,
-        onConfirmRuleProposal,
-        onDismissRuleProposal,
-        onRevertRuleProposal,
+        ...decisionCards,
         onPlanPresented: handlePlanPresented,
         onChatLevelsChange: handleChatLevels,
         renderGroupSurface,
@@ -1086,11 +1038,6 @@ const TradeView: React.FC<TradeViewProps> = ({
         utilityRailOpen,
         onRefreshModels,
         registerScrollToMessage,
-        onConfirmSettlementCorrection,
-        onDismissSettlementCorrection,
-        onVoidSettlementCorrection,
-        onConfirmTradeAction,
-        onDismissTradeAction,
     };
 
     return (
