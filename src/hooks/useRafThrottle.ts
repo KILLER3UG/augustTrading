@@ -11,7 +11,7 @@ import { useRef, useCallback, useEffect } from 'react';
  */
 const COALESCE_MS = 24;
 
-export function useRafThrottle<T extends (...args: any[]) => void>(
+export function useRafThrottle<T extends (...args: never[]) => void>(
     fn: T,
     keyOf?: (...args: Parameters<T>) => string,
 ): T & { flush: () => void } {
@@ -19,7 +19,7 @@ export function useRafThrottle<T extends (...args: any[]) => void>(
     fnRef.current = fn; // always call the latest closure
 
     const timerRef = useRef<number | null>(null);
-    const pendingRef = useRef<Map<string, any[]>>(new Map());
+    const pendingRef = useRef<Map<string, Parameters<T>>>(new Map());
     const DEFAULTS = '';
 
     // Cancel any pending timer on unmount.
@@ -39,8 +39,8 @@ export function useRafThrottle<T extends (...args: any[]) => void>(
         for (const args of batch) fnRef.current(...args);
     }, []);
 
-    const throttled = useCallback((...args: any[]) => {
-        const key = keyOf ? keyOf(...(args as Parameters<T>)) : DEFAULTS;
+    const throttled = useCallback((...args: Parameters<T>) => {
+        const key = keyOf ? keyOf(...args) : DEFAULTS;
         if (timerRef.current === null) {
             fnRef.current(...args);
             timerRef.current = window.setTimeout(() => {

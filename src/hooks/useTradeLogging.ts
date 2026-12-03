@@ -1,5 +1,6 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Message, MessageRole, TradeOutcome, LoggedTrade, TradeSummary, ImageMetadata, AIProvider, BenchmarkAlpha } from '../types';
+import type { HybridDataPacket } from '../services/analysis/HybridIntelligenceService';
 import { captureOutcomeComparison } from '../services/ui/AutoCaptureService';
 import { toLeveragedExcursionPct } from '../services/backtesting/outcomeEngine';
 import * as MemoryService from '../services/learning/MemoryService';
@@ -134,7 +135,7 @@ export interface UseTradeLoggingParams {
     isAutoCapturing?: boolean;
     setIsInsightGenerating: (v: boolean) => void;
     // Market data setters:
-    setCurrentHybridData: (v: any) => void;
+    setCurrentHybridData: (v: HybridDataPacket | null) => void;
     // Analysis trigger:
     handleSendMessage: (text?: string, images?: ImageMetadata[], context?: string, options?: any) => void;
     // Toast:
@@ -899,7 +900,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
                 console.log('[AutoCapture] Comparison block length:', autoCaptureSummary.length);
 
                 // Log the trade AFTER successful capture
-                logTradeWithFeedback(dataCaptureCandidate.message, dataCaptureCandidate.outcome as any, {
+                logTradeWithFeedback(dataCaptureCandidate.message, dataCaptureCandidate.outcome as TradeOutcome.WIN | TradeOutcome.LOSS, {
                     // Detection facts ride the candidate; the verification that
                     // just ran has the better excursion read. `...feedback`
                     // stays last so the trader's own numbers win.
@@ -927,7 +928,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
     const handleDataCaptureSkip = (feedback: { pnlAmount: number; correctedStopLoss?: string; correctedTakeProfit?: string; journalTags?: CaptureJournalTags; }) => {
         // User chose to skip - log the trade without additional market capture.
         if (dataCaptureCandidate) {
-            logTradeWithFeedback(dataCaptureCandidate.message, dataCaptureCandidate.outcome as any, {
+            logTradeWithFeedback(dataCaptureCandidate.message, dataCaptureCandidate.outcome as TradeOutcome.WIN | TradeOutcome.LOSS, {
                 ...dataCaptureCandidate.feedback,
                 ...feedback,
             }, dataCaptureCandidate.conversationId);

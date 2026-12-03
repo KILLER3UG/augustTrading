@@ -105,15 +105,13 @@ export function useUIState() {
         const map = {} as { [K in keyof UIStateShape as `set${Capitalize<string & K>}`]: (value: boolean | ((prev: boolean) => boolean)) => void };
         for (const key of Object.keys(initialState) as (keyof UIStateShape)[]) {
             const setterName = `set${key.charAt(0).toUpperCase()}${key.slice(1)}` as keyof typeof map;
-            // The cast is required: the mapped type keys can't be narrowed to
-            // a concrete call signature per setter.
             map[setterName] = ((value: boolean | ((prev: boolean) => boolean)) => {
                 if (typeof value === 'function') {
                     dispatch({ type: 'SET_FUNCTIONAL', key, fn: value });
                 } else {
                     dispatch({ type: 'SET', key, value });
                 }
-            }) as any;
+            });
         }
         return map;
     }, [dispatch]);

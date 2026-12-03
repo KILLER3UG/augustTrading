@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import * as dbService from '../services/infrastructure/dbService';
 import { storageService } from '../services/infrastructure/StorageService';
 import { useSaveOnUnload } from './useSaveOnUnload';
-import type { UserProfile, Conversation, LoggedTrade, TradeSummary } from '../types';
+import type { UserProfile, Conversation, LoggedTrade, TradeSummary, GlobalMemory } from '../types';
 import type { ProviderConfig } from '../types/provider';
 
 export interface ProfileSettingsState {
@@ -33,7 +33,7 @@ export interface UseProfilePersistenceArgs extends ProfileSettingsState {
     loggedTrades: LoggedTrade[];
     tradeSummaries: TradeSummary[];
     finalTradeSummary: string | null;
-    globalMemory: any;
+    globalMemory: GlobalMemory | undefined;
     memoryConfig: ProviderConfig | null;
     memoryModel: string;
 
