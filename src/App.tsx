@@ -2480,43 +2480,48 @@ const App: React.FC = () => {
                         onToggleNavRail={toggleNavRail}
                         navRailExpanded={isNavRailOpen}
                         isElectron={isElectronApp}
-                        memoryEnabled={isGlobalMemoryEnabled}
-                        strategiesEnabled={isStrategiesEnabled}
-                        providers={providerConfigs}
-                        selectedChatModel={selectedChatModel}
-                        onSelectChatModel={setSelectedChatModel}
-                        onRefreshModels={refreshModelCatalog}
-                        tradeModeRequest={tradeModeRequest}
-                        activeUsername={activeUsername}
-                        onTradeModeChange={handleTradeModeChange}
-                        botThreadRows={tradeBotThread}
-                        onBotTurnCommit={commitDockBotTurn}
-                        onSoloTurnCommit={commitSoloChatTurn}
-                        onSyncConversation={ensureDockTurnConversation}
-                        conversationRows={messages}
-                        activeConversationId={activeConversationId}
-                        onNewChat={startDockNewChat}
-                        onNewGroup={() => setIsNewGroupOpen(true)}
-                        verdict={chartVerdict}
-                        bots={bots}
-                        trades={loggedTrades}
-                        groupTabs={groups.map(g => ({ id: g.id, name: groupDisplayName(g, bots) }))}
-                        botSessionRequest={tradeBotRequest}
-                        groupSessionRequest={tradeGroupRequest}
-                        onRunAnalysisFromChat={handleRunAnalysisFromChat}
-                        onAnalysisError={(message) => toast.error(message)}
-                        onCancelAnalysis={handleCancelAnalysis}
-                        getAnalysisMessage={getAnalysisMessage}
-                        decisionCards={decisionCards}
-                        registerScrollToMessage={registerScrollToMessage}
-                        onToggleWatch={handleToggleWatch}
-                        onOpenWatchList={() => setIsWatchListVisible(true)}
-                        onToggleUtilityRail={() => setUtilityRailOpen(v => !v)}
-                        utilityRailOpen={utilityRailOpen}
-                        watchOpenCount={watchedSignals.filter(s => !s.outcome || s.outcome === TradeOutcome.PENDING).length}
-                        watchOpenR={watchOpenR}
-                        pinnedMessageIds={pinnedMessageIds}
-                        renderGroupSurface={renderGroupSurface}
+                        workspace={{
+                            memoryEnabled: isGlobalMemoryEnabled,
+                            strategiesEnabled: isStrategiesEnabled,
+                            providers: providerConfigs,
+                            selectedChatModel,
+                            onSelectChatModel: setSelectedChatModel,
+                            onRefreshModels: refreshModelCatalog,
+                            modeRequest: tradeModeRequest ?? undefined,
+                            activeUsername: activeUsername ?? undefined,
+                            onTradeModeChange: handleTradeModeChange,
+                            /* The same handlers the Chat rail got, so the
+                               dock is the Chat's form rather than a reduced
+                               one: it can open a room, not just list rooms. */
+                            botThreadRows: tradeBotThread,
+                            onBotTurnCommit: commitDockBotTurn,
+                            onSoloTurnCommit: commitSoloChatTurn,
+                            onSyncConversation: ensureDockTurnConversation,
+                            conversationRows: messages,
+                            activeConversationId,
+                            onNewChat: startDockNewChat,
+                            onNewGroup: () => setIsNewGroupOpen(true),
+                            verdict: chartVerdict,
+                            bots,
+                            trades: loggedTrades,
+                            groups: groups.map(g => ({ id: g.id, name: groupDisplayName(g, bots) })),
+                            botSessionRequest: tradeBotRequest ?? undefined,
+                            groupSessionRequest: tradeGroupRequest ?? undefined,
+                            onRunAnalysis: (prompt, images) => handleRunAnalysisFromChat(prompt, images, true),
+                            onAnalysisError: (message) => toast.error(message),
+                            onStopRun: handleCancelAnalysis,
+                            getAnalysisMessage,
+                            decisionCards,
+                            registerScrollToMessage,
+                            onToggleWatch: handleToggleWatch,
+                            onOpenWatchList: () => setIsWatchListVisible(true),
+                            onToggleUtilityRail: () => setUtilityRailOpen(v => !v),
+                            utilityRailOpen,
+                            watchOpenCount: watchedSignals.filter(s => !s.outcome || s.outcome === TradeOutcome.PENDING).length,
+                            watchOpenR,
+                            pinnedMessageIds,
+                            renderGroupSurface,
+                        }}
                     />
                 </main>
                 {/* The right utility rail sits BESIDE the chat/desk stage, not

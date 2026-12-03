@@ -59,7 +59,7 @@ import type { ReasoningEffort } from '../../types/provider';
 import SymbolPicker from './SymbolPicker';
 import type { AgentBot } from '../../services/agents/agentRoster';
 
-interface TradeViewProps {
+export interface TradeViewProps {
     /** The Settings memory toggle, forwarded to the dock's seat prompt. */
     memoryEnabled?: boolean;
     /** The Settings → Strategies master switch, forwarded to the dock seat. */
