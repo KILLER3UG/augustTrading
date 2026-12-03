@@ -826,7 +826,7 @@ export const sqliteListConversations = async (
 
     const limit = options?.limit || 20;
     let query = 'SELECT * FROM conversations WHERE username = ?';
-    const params: any[] = [username];
+    const params: (string | number)[] = [username];
 
     if (options?.before) {
         query += ' AND createdAt < ?';

@@ -100,9 +100,9 @@ const ensureNativeDir = async (): Promise<void> => {
             directory: Directory.Documents,
             recursive: true,
         });
-    } catch (err: any) {
+    } catch (err) {
         // Already-exists is expected; rethrow real failures.
-        if (!String(err?.message || '').toLowerCase().includes('exist')) {
+        if (!String((err as { message?: unknown } | null | undefined)?.message || '').toLowerCase().includes('exist')) {
             throw err;
         }
     }
@@ -263,7 +263,7 @@ export const getBackups = async (username: string): Promise<BackupMetadata[]> =>
 
             request.onsuccess = () => {
                 const backups = request.result
-                    .map((b: any) => ({
+                    .map((b: BackupMetadata) => ({
                         id: b.id,
                         username: b.username,
                         timestamp: b.timestamp,
@@ -333,7 +333,7 @@ const readBackupProfile = async (backupId: string): Promise<{ username: string; 
     }
 
     const db = await initBackupDB();
-    const backup = await new Promise<any>((resolve, reject) => {
+    const backup = await new Promise<{ username: string; timestamp: string; profile: string; preferences?: string | null } | undefined>((resolve, reject) => {
         const tx = db.transaction(BACKUP_STORE_NAME, 'readonly');
         const store = tx.objectStore(BACKUP_STORE_NAME);
         const request = store.get(backupId);
@@ -631,12 +631,13 @@ export const stopAutoBackup = (): void => {
 /**
  * Validate import data structure
  */
-export const validateImportData = (data: any): { valid: boolean; errors: string[] } => {
+export const validateImportData = (input: unknown): { valid: boolean; errors: string[] } => {
     const errors: string[] = [];
 
-    if (!data || typeof data !== 'object') {
+    if (!input || typeof input !== 'object') {
         return { valid: false, errors: ['Invalid data format - expected JSON object'] };
     }
+    const data = input as { username?: unknown; conversations?: unknown; tradeLog?: unknown; settings?: unknown };
 
     // Check required fields
     if (!data.username || typeof data.username !== 'string') {
@@ -657,7 +658,7 @@ export const validateImportData = (data: any): { valid: boolean; errors: string[
 
     // Validate conversation structure
     if (Array.isArray(data.conversations)) {
-        data.conversations.forEach((conv: any, index: number) => {
+        data.conversations.forEach((conv: { id?: unknown; title?: unknown; messages?: unknown }, index: number) => {
             if (!conv.id || !conv.title) {
                 errors.push(`Conversation at index ${index} missing id or title`);
             }
@@ -676,20 +677,23 @@ export const validateImportData = (data: any): { valid: boolean; errors: string[
 /**
  * Get import preview (summary of what will be imported)
  */
-export const getImportPreview = (data: any): {
+export const getImportPreview = (data: { username?: string; conversations?: unknown; tradeLog?: unknown }): {
     username: string;
     conversationCount: number;
     messageCount: number;
     tradeCount: number;
 } => {
-    const messageCount = data.conversations?.reduce((sum: number, conv: any) =>
+    // Shapes as validateImportData has already checked them.
+    const conversations = data.conversations as Array<{ messages?: unknown[] }> | undefined;
+    const tradeLog = data.tradeLog as unknown[] | undefined;
+    const messageCount = conversations?.reduce((sum: number, conv) =>
         sum + (conv.messages?.length || 0), 0) || 0;
 
     return {
         username: data.username || 'Unknown',
-        conversationCount: data.conversations?.length || 0,
+        conversationCount: conversations?.length || 0,
         messageCount,
-        tradeCount: data.tradeLog?.length || 0
+        tradeCount: tradeLog?.length || 0
     };
 };
 

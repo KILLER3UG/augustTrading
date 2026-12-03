@@ -39,7 +39,7 @@ export const exportTextAsFile = async (
 };
 
 export const exportDataAsFile = async (
-    data: any,
+    data: unknown,
     filename: string
 ): Promise<{ success: boolean; error?: string }> => {
     const jsonContent = JSON.stringify(data, null, 2);
@@ -84,9 +84,9 @@ const exportNative = async (
 
             console.log('[ExportService] Share dialog opened successfully');
             return { success: true };
-        } catch (shareError: any) {
+        } catch (shareError) {
             // Check for share cancellation (not an error)
-            if (shareError.message?.includes('cancel') || shareError.message?.includes('abort') || shareError.message?.includes('dismiss')) {
+            if ((shareError as { message?: string }).message?.includes('cancel') || (shareError as { message?: string }).message?.includes('abort') || (shareError as { message?: string }).message?.includes('dismiss')) {
                 return { success: true }; // User cancelled, not an error
             }
 
@@ -94,13 +94,13 @@ const exportNative = async (
             console.warn('[ExportService] Share failed, trying fallback copy:', shareError);
             return await fallbackCopyToDownloads(content, filename);
         }
-    } catch (error: any) {
+    } catch (error) {
         console.error('[ExportService] Native export failed:', error);
 
         // Final fallback: Try text-based share with truncation warning
         return {
             success: false,
-            error: `Export failed: ${error.message || 'Unknown error'}. Try reducing trade log size.`,
+            error: `Export failed: ${(error as { message?: string }).message || 'Unknown error'}. Try reducing trade log size.`,
         };
     }
 };
@@ -126,7 +126,7 @@ const fallbackCopyToDownloads = async (
             success: true,
             error: `Saved to Downloads folder: ${filename}`
         };
-    } catch (downloadError: any) {
+    } catch (downloadError) {
         console.error('[ExportService] Fallback also failed:', downloadError);
 
         // Last resort: Copy to clipboard
@@ -174,11 +174,11 @@ const exportWeb = async (
 
         console.log('[ExportService] Web download initiated');
         return { success: true };
-    } catch (error: any) {
+    } catch (error) {
         console.error('[ExportService] Web export failed:', error);
         return {
             success: false,
-            error: `Export failed: ${error.message || 'Unknown error'}`,
+            error: `Export failed: ${(error as { message?: string }).message || 'Unknown error'}`,
         };
     }
 };
@@ -696,8 +696,8 @@ export const mergeChatSessionsWithLive = async (key: string, backupValue: unknow
  * Export all preference keys as a supplementary backup
  * This captures settings that aren't in database
  */
-export const exportPreferencesData = async (): Promise<Record<string, any>> => {
-    const backup: Record<string, any> = {};
+export const exportPreferencesData = async (): Promise<Record<string, unknown>> => {
+    const backup: Record<string, unknown> = {};
     const notices: string[] = [];
 
     // Get all values from PreferencesService (handles native/web abstraction)
@@ -1076,7 +1076,7 @@ const mergeProviderConfigsForImport = async (
  * a partial restore instead of it being silent.
  */
 export const importPreferencesData = async (
-    backup: Record<string, any>,
+    backup: Record<string, unknown>,
 ): Promise<ImportPreferencesReport> => {
     const report: ImportPreferencesReport = {
         keysWritten: 0,
