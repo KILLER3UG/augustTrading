@@ -15,7 +15,22 @@ import {
 
 
 // Simple in-memory cache with eviction
-const cache: Map<string, { data: any; timestamp: number }> = new Map();
+const cache: Map<string, { data: unknown; timestamp: number }> = new Map();
+
+/** One Binance kline row as it arrives on the wire (spot /api/v3 and futures
+ *  /fapi/v1 share the layout): times and the trade count are numbers, every
+ *  price and volume is a decimal STRING. */
+type BinanceKlineRow = [
+    openTime: number, open: string, high: string, low: string, close: string, volume: string,
+    closeTime: number, quoteVolume: string, trades: number, takerBuyBaseVolume: string,
+    ...rest: unknown[],
+];
+
+/** A 24h ticker row from /fapi/v1/ticker/24hr (decimals as strings). */
+type BinanceTickerRow = { symbol: string; lastPrice: string; priceChangePercent: string; quoteVolume: string };
+
+/** A forced-liquidation order from /fapi/v1/forceOrders (decimals as strings). */
+type BinanceForceOrder = { symbol: string; side: string; origQty: string; price: string; time: number };
 const CACHE_TTL = 30000; // 30 seconds
 // mark/index is THE live price the chart streams at 1s (markPrice@1s). Caching
 // it for the full 30s made every "Live mark" line in the model's packet lag
@@ -373,7 +388,7 @@ const getCached = <T>(key: string, ttlMs: number = CACHE_TTL): T | null => {
     return null;
 };
 
-const setCache = (key: string, data: any): void => {
+const setCache = (key: string, data: unknown): void => {
     // Evict expired entries first
     if (cache.size >= MAX_CACHE_SIZE) {
         const now = Date.now();
@@ -784,7 +799,7 @@ export const pingBinanceAPI = async (): Promise<boolean> => {
  */
 /** Shared row parser — spot (/api/v3) and futures (/fapi/v1) klines have the
  *  identical array layout, so both fetchers map through this. */
-const toKlines = (data: any[][]): Kline[] => data.map((k: any[]) => ({
+const toKlines = (data: BinanceKlineRow[]): Kline[] => data.map((k) => ({
     time: k[0],
     open: parseFloat(k[1]),
     high: parseFloat(k[2]),
@@ -941,7 +956,7 @@ export const fetchOHLCVFromTime = async (
             const response = await robustBinanceFetch(url);
             const data = await response.json();
 
-            const klines: Kline[] = gateCandles(data.map((k: any[]) => ({
+            const klines: Kline[] = gateCandles(data.map((k: BinanceKlineRow) => ({
                 time: k[0],
                 open: parseFloat(k[1]),
                 high: parseFloat(k[2]),
@@ -1006,7 +1021,7 @@ export const fetchFuturesOHLCVFromTime = async (
             const response = await robustFuturesFetch(url);
             const data = await response.json();
 
-            const klines: Kline[] = gateCandles(data.map((k: any[]) => ({
+            const klines: Kline[] = gateCandles(data.map((k: BinanceKlineRow) => ({
                 time: k[0],
                 open: parseFloat(k[1]),
                 high: parseFloat(k[2]),
@@ -1385,7 +1400,7 @@ export const fetchAllFuturesSymbols = async (): Promise<SymbolMeta[]> => {
                 }
             }
         }
-        const fromTicker = (t: any, baseAsset: string): SymbolMeta => ({
+        const fromTicker = (t: BinanceTickerRow, baseAsset: string): SymbolMeta => ({
             symbol: t.symbol,
             baseAsset,
             lastPrice: parseFloat(t.lastPrice) || 0,
@@ -1393,12 +1408,12 @@ export const fetchAllFuturesSymbols = async (): Promise<SymbolMeta[]> => {
             quoteVolume: parseFloat(t.quoteVolume) || 0,
         });
         const rows: SymbolMeta[] = baseByName.size > 0
-            ? (tickers as any[])
-                .filter((t: any) => typeof t?.symbol === 'string' && baseByName.has(t.symbol))
-                .map((t: any) => fromTicker(t, baseByName.get(t.symbol)!))
-            : (tickers as any[])
-                .filter((t: any) => typeof t?.symbol === 'string' && t.symbol.endsWith('USDT') && !/[_-]/.test(t.symbol))
-                .map((t: any) => fromTicker(t, t.symbol.replace(/USDT$/, '')));
+            ? (tickers as BinanceTickerRow[])
+                .filter((t) => typeof t?.symbol === 'string' && baseByName.has(t.symbol))
+                .map((t) => fromTicker(t, baseByName.get(t.symbol)!))
+            : (tickers as BinanceTickerRow[])
+                .filter((t) => typeof t?.symbol === 'string' && t.symbol.endsWith('USDT') && !/[_-]/.test(t.symbol))
+                .map((t) => fromTicker(t, t.symbol.replace(/USDT$/, '')));
         rows.sort((a, b) => b.quoteVolume - a.quoteVolume);
         if (rows.length > 0) setCache(cacheKey, rows);
         return rows;
@@ -1472,12 +1487,12 @@ export const fetchSymbolUnits = async (symbol: string): Promise<SymbolUnits | nu
         const response = await robustFuturesFetch('/fapi/v1/exchangeInfo', POINT_IN_TIME_FETCH_MS);
         const info = await response.json();
         const row = Array.isArray(info?.symbols)
-            ? info.symbols.find((s: any) => s?.symbol === normalizedSymbol)
+            ? info.symbols.find((s: { symbol?: unknown } | null) => s?.symbol === normalizedSymbol)
             : null;
         if (!row) return null;
         const filters = Array.isArray(row.filters) ? row.filters : [];
-        const price = filters.find((f: any) => f?.filterType === 'PRICE_FILTER');
-        const lot = filters.find((f: any) => f?.filterType === 'LOT_SIZE');
+        const price = filters.find((f: { filterType?: unknown; tickSize?: unknown; stepSize?: unknown } | null) => f?.filterType === 'PRICE_FILTER');
+        const lot = filters.find((f: { filterType?: unknown; tickSize?: unknown; stepSize?: unknown } | null) => f?.filterType === 'LOT_SIZE');
         const num = (v: unknown): number | null => {
             const n = Number(v);
             return Number.isFinite(n) && n > 0 ? n : null;
@@ -1705,7 +1720,7 @@ export const fetchFundingRateHistory = async (
         const response = await robustFuturesFetch(`/fapi/v1/fundingRate?symbol=${normalizedSymbol}&limit=${limit}`);
         const data = await response.json();
         const rows = (Array.isArray(data) ? data : [])
-            .map((r: any) => ({ t: Number(r.fundingTime), rate: parseFloat(r.fundingRate) }))
+            .map((r: { fundingTime: unknown; fundingRate: string }) => ({ t: Number(r.fundingTime), rate: parseFloat(r.fundingRate) }))
             .filter((r: { t: number; rate: number }) => Number.isFinite(r.t) && Number.isFinite(r.rate))
             .reverse(); // newest first
         setCache(cacheKey, rows);
@@ -1735,7 +1750,7 @@ export const fetchOpenInterestHistory = async (
         const response = await robustFuturesFetch(`/futures/data/openInterestHist?symbol=${normalizedSymbol}&period=${period}&limit=${limit}`);
         const data = await response.json();
         const rows = (Array.isArray(data) ? data : [])
-            .map((r: any) => ({ t: Number(r.timestamp), oi: parseFloat(r.sumOpenInterest), value: parseFloat(r.sumOpenInterestValue) }))
+            .map((r: { timestamp: unknown; sumOpenInterest: string; sumOpenInterestValue: string }) => ({ t: Number(r.timestamp), oi: parseFloat(r.sumOpenInterest), value: parseFloat(r.sumOpenInterestValue) }))
             .filter((r: { t: number; oi: number }) => Number.isFinite(r.t) && Number.isFinite(r.oi));
         setCache(cacheKey, rows);
         return rows;
@@ -1763,7 +1778,7 @@ export const fetchBasisHistory = async (
         const response = await robustFuturesFetch(`/futures/data/basis?symbol=${normalizedSymbol}&period=${period}&limit=${limit}`);
         const data = await response.json();
         const rows = (Array.isArray(data) ? data : [])
-            .map((r: any) => ({ t: Number(r.timestamp), basis: parseFloat(r.basis), basisRate: parseFloat(r.basisRate) }))
+            .map((r: { timestamp: unknown; basis: string; basisRate: string }) => ({ t: Number(r.timestamp), basis: parseFloat(r.basis), basisRate: parseFloat(r.basisRate) }))
             .filter((r: { t: number; basis: number }) => Number.isFinite(r.t) && Number.isFinite(r.basis));
         setCache(cacheKey, rows);
         return rows;
@@ -2132,7 +2147,7 @@ export const fetchRecentLiquidations = async (symbol: string): Promise<Liquidati
     try {
         // Try fetching all recent force orders (without symbol - this is public)
         // Then filter for our symbol client-side
-        let data: any[] = [];
+        let data: BinanceForceOrder[] = [];
 
         try {
             // First try with symbol (may fail without auth)
@@ -2152,7 +2167,7 @@ export const fetchRecentLiquidations = async (symbol: string): Promise<Liquidati
             try {
                 const allResponse = await robustFuturesFetch(`/fapi/v1/allForceOrders?limit=100`);
                 const allData = await allResponse.json();
-                data = (allData || []).filter((o: any) => o.symbol === normalizedSymbol);
+                data = (allData || []).filter((o: BinanceForceOrder) => o.symbol === normalizedSymbol);
                 console.log(`[MarketDataService] Filtered ${data.length} liquidations for ${normalizedSymbol} from all`);
             } catch (allError) {
                 if (isRetiredSourceError(allError)) {
@@ -2168,9 +2183,9 @@ export const fetchRecentLiquidations = async (symbol: string): Promise<Liquidati
 
         // Filter to last hour
         const oneHourAgo = Date.now() - (60 * 60 * 1000);
-        const recentOrders = (data || []).filter((o: any) => o.time >= oneHourAgo);
+        const recentOrders = (data || []).filter((o) => o.time >= oneHourAgo);
 
-        const eventOf = (o: any): LiquidationData['recentEvents'][number] => {
+        const eventOf = (o: BinanceForceOrder): LiquidationData['recentEvents'][number] => {
             const side: 'LONG' | 'SHORT' = o.side === 'BUY' ? 'SHORT' : 'LONG'; // Buy to close = was short, Sell to close = was long
             const qty = parseFloat(o.origQty) || 0;
             const price = parseFloat(o.price) || 0;
