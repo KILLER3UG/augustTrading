@@ -212,8 +212,8 @@ export const probeWireSupport = async (
         } else {
             evidence = `no knob sent (fail-closed: ${audit.reason})`;
         }
-    } catch (error: any) {
-        const message = String(error?.message || error);
+    } catch (error) {
+        const message = String((error as { message?: unknown } | null | undefined)?.message || error);
         const knobField = audit.route === 'xai-effort' || audit.route === 'openai-effort' ? 'reasoning_effort'
             : audit.route === 'glm-thinking' || audit.route === 'deepseek-thinking' ? 'thinking'
                 : audit.route === 'responses-effort' ? 'reasoning'

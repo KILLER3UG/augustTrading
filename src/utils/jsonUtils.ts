@@ -140,7 +140,7 @@ export const robustJsonParse = (jsonString: string): any => {
 
     try {
         return JSON.parse(cleanedString);
-    } catch (finalError: any) {
+    } catch (finalError) {
         console.error("All JSON parsing and repair attempts failed.", { inputLength: jsonString.length, repairedLength: cleanedString.length });
         throw new Error('Failed to parse JSON even after cleaning and repairs.', { cause: finalError });
     }

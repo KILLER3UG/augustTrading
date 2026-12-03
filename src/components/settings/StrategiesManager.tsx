@@ -150,8 +150,9 @@ const StrategiesManager: React.FC<StrategiesManagerProps> = ({
             setExpandedId(doc.id);
             setDrafts(prev => ({ ...prev, [doc.id]: doc.summary }));
             toast.success('Strategies added', `"${file.name}" summarized — edit it below and enable the master switch.`);
-        } catch (e: any) {
-            const isAbort = e?.name === 'AbortError' || e?.code === 'ABORT_ERR';
+        } catch (e) {
+            const thrown = e as { name?: unknown; code?: unknown } | null | undefined;
+            const isAbort = thrown?.name === 'AbortError' || thrown?.code === 'ABORT_ERR';
             if (isAbort) return;
             console.error('[StrategiesManager] Upload failed:', e);
             toast.error('Could not process PDF', e instanceof Error ? e.message : 'Unknown error');
