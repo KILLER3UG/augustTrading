@@ -144,8 +144,11 @@ const runRecall = (m, label, stream, seed, report) => {
             new Map(r.rows.map(x => [x.index, (x.pRecord - x.worked) ** 2])),
             seed,
         );
-        // The shipped rule (the O-154 holdout kept it): the floor alone.
-        const shipped = floor === m.cb.MIN_SIMILARITY && !differs && shrink === 0;
+        // The shipped rule after the 2026-12-07 live run: the similarity floor
+        // AND the record separating from the base rate (caseBook › recallHoldPasses),
+        // at RECALL_HOLD_MIN_CASES. The older floor-alone candidates stay in the
+        // sweep as the comparison the change is judged against.
+        const shipped = floor === m.cb.MIN_SIMILARITY && differs && shrink === 0;
         const verdict = verdictOf(pairs, 'the record PREDICTS (keep the hold)', 'the record MISLEADS (cut or re-key the hold)');
         const name = `floor${floor}${differs ? '+differs' : ''}${shrink ? '+shrunk' : ''}`;
         console.log(`  ${name}${shipped ? ' (shipped)' : ''}: hold fires on ${r.held}/${r.graded} (${pct(r.graded ? r.held / r.graded : null)}); Brier record ${fmt(r.brierRecord)} vs base ${fmt(r.brierBase)}; base − record = ${fmt(pairs.mean, 4)} CI [${fmt(pairs.ci?.[0], 4)}, ${fmt(pairs.ci?.[1], 4)}] → ${verdict}`);

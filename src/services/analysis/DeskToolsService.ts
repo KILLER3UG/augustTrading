@@ -3356,7 +3356,10 @@ export const recallHoldFor = async (
         const summary = cb.similarCases(await cb.readAllCases(), query);
         const { adoptedRulesFor, deskRuleLine } = await import('../learning/deskRules');
         const rules = adoptedRulesFor({ dir: query.dir, situation: query.situation });
-        if (summary.n < cb.RECALL_HOLD_MIN_CASES && rules.length === 0) return null;
+        // A matched adopted rule is the trader's own decision and holds at any
+        // bucket size. A raw similar-case hold needs evidence: the floor AND a
+        // record that separates from the base rate (caseBook › recallHoldPasses).
+        if (rules.length === 0 && !cb.recallHoldPasses(summary)) return null;
         return {
             toolCallId: call.id,
             name: call.name,

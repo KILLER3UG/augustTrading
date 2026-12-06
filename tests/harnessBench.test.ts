@@ -29,14 +29,14 @@ const sc = (i: number, worked: boolean, over: { at?: number; resolvedAt?: number
 };
 
 test('recall signal: the record holds only cases resolved before the decision', () => {
-    // Three earlier cases resolve AFTER the 4th decision: nothing to show, no hold.
-    const stream = [sc(0, true), sc(1, true), sc(2, true), sc(3, false, { at: T0 + 13 * H })];
+    // Six earlier cases resolve AFTER the 7th decision: nothing to show, no hold.
+    const stream = [...Array.from({ length: 6 }, (_, i) => sc(i, true)), sc(6, false)];
     assert.equal(hb.recallSignal(stream).held, 0);
-    // Resolved in time: the 4th case is held and scored.
-    const early = stream.map((s, i) => (i < 3 ? { ...s, resolvedAt: T0 + 12 * H } : s));
+    // Resolved in time, the 7th case clears the shipped floor and is scored.
+    const early = stream.map((s, i) => (i < 6 ? { ...s, resolvedAt: T0 + 23 * H } : s));
     const r = hb.recallSignal(early);
     assert.equal(r.held, 1);
-    assert.equal(r.rows[0].n, 3);
+    assert.equal(r.rows[0].n, 6);
     assert.equal(r.rows[0].worked, 0);
 });
 

@@ -143,7 +143,7 @@ test('graded skips become cases; a skipped winner reads as "worked"', () => {
     assert.equal(cases[0].situation.session, 'Asia');
 });
 
-test('the recall hold fires once per coin+direction when the record holds 3+ similar cases', async (t) => {
+test('the recall hold fires on an evidence-separated bucket, not on small or base-rate noise', async (t) => {
     const user = 'recall-user';
     // Tests share one process: put the active user back for the next file.
     const previousUser = localStorage.getItem('last_active_user');
@@ -154,8 +154,20 @@ test('the recall hold fires once per coin+direction when the record holds 3+ sim
     localStorage.setItem('last_active_user', user);
     const { recallHoldFor } = await import('../src/services/analysis/DeskToolsService');
     const { recordDecline, writeDeclineGrades, listDeclines } = await import('../src/services/trade/declineLog');
-    for (let i = 0; i < 3; i += 1) recordDecline({ symbol: 'ARBUSDT', direction: 'Long', reason: `skip ${i}`, session: 'Asia', source: 'desk' }, user);
-    const grades = new Map(listDeclines(user).map(d => [d.id, { at: 1, kind: 'move' as const, verdict: 'skip_right' as const, movePct: -1.2 }]));
+    // The ARBUSDT/Asia bucket: 8 similar declines, 7 of them graded skip_cost
+    // (the skipped long WOULD have worked). A noisy 3-case bucket no longer
+    // clears RECALL_HOLD_MIN_CASES, and the base rate needs a wider book.
+    const arbs = Array.from({ length: 8 }, (_, i) =>
+        recordDecline({ symbol: 'ARBUSDT', direction: 'Long', reason: `skip ${i}`, session: 'Asia', source: 'desk' }, user)!.id);
+    // 20 unrelated long declines (another coin, another session) that all cost
+    // the skip — the direction base rate the bucket must separate FROM.
+    const others = Array.from({ length: 20 }, (_, i) =>
+        recordDecline({ symbol: 'BTCUSDT', direction: 'Long', reason: `other ${i}`, session: 'NewYork', source: 'desk' }, user)!.id);
+    type Grade = { at: number; kind: 'move'; verdict: 'skip_cost' | 'skip_right'; movePct: number };
+    const grades = new Map<string, Grade>([
+        ...arbs.map((id, i): [string, Grade] => [id, { at: 1, kind: 'move', verdict: i < 7 ? 'skip_cost' : 'skip_right', movePct: 1.2 }]),
+        ...others.map((id): [string, Grade] => [id, { at: 1, kind: 'move', verdict: 'skip_right', movePct: -1.2 }]),
+    ]);
     assert.ok(writeDeclineGrades(grades, user));
 
     const { getActiveUsername } = await import('../src/utils/activeUser');
@@ -163,9 +175,9 @@ test('the recall hold fires once per coin+direction when the record holds 3+ sim
     const shown = new Set<string>();
     const call = { id: 'c1', name: 'emit_signal', arguments: { coin: 'ARBUSDT', direction: 'Long', entry: 1, stop: 0.9, target: 1.2 } };
     const held = await recallHoldFor(call, 'ARBUSDT', shown, undefined, []);
-    assert.ok(held, 'the first call is held');
+    assert.ok(held, 'the evidence-separated bucket holds the first call');
     assert.match(held.content, /HELD — emit_signal was NOT executed/);
-    assert.match(held.content, /3 similar case\(s\), 0 went the called way/);
+    assert.match(held.content, /8 similar case\(s\), 7 went the called way/);
     assert.equal(await recallHoldFor({ ...call, id: 'c2' }, 'ARBUSDT', shown, undefined, []), null, 'the re-issued call runs');
     assert.equal(await recallHoldFor({ ...call, id: 'c3', arguments: { ...call.arguments, direction: 'Neutral' } }, 'ARBUSDT', new Set(), undefined, []), null);
 });

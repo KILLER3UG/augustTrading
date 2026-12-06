@@ -22,7 +22,7 @@ import { classifyUtcSession } from './executionAutopsyCore';
 import { trendBias } from '../trade/regime';
 import type { MarketLesson } from './deskReview';
 import {
-    RECALL_HOLD_MIN_CASES, caseInSituation, coinOf, normaliseRegime, recallBlock, recallHoldHead, similarCases,
+    recallHoldPasses, caseInSituation, coinOf, normaliseRegime, recallBlock, recallHoldHead, similarCases,
     type CaseQuery, type CaseSituation, type RecallSummary, type TradeCase,
 } from './caseBook';
 
@@ -82,8 +82,9 @@ export interface HoldPlan {
     summary: RecallSummary | null;
 }
 
-/** Would the live desk hold this first decision? Same threshold, same
- *  similarity, same summary. */
+/** Would the live desk hold this first decision? Same predicate, same
+ *  similarity, same summary — `recallHoldPasses` is the one home of "the floor
+ *  AND the record separates from the base rate", shared with the live hold. */
 export const planHold = (
     first: BenchDecision | null,
     symbol: string,
@@ -93,7 +94,7 @@ export const planHold = (
     if (!first || first.direction === 'abstain') return { held: false, query: null, summary: null };
     const query: CaseQuery = { coin: symbol, dir: first.direction, situation };
     const summary = similarCases(record, query);
-    return { held: summary.n >= RECALL_HOLD_MIN_CASES, query, summary };
+    return { held: recallHoldPasses(summary), query, summary };
 };
 
 /** The hold message, as the benchmark's second user turn. The head and the

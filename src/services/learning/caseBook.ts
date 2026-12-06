@@ -339,8 +339,27 @@ const baseLine = (q: CaseQuery, s: RecallSummary): string => {
 
 /** Past similar calls needed before a commit is held for recall. Below this
  *  the record is an anecdote and holding would only cost a round. ONE number
- *  for the live desk hold and the recall benchmark (scripts/learning-benchmark.cjs). */
-export const RECALL_HOLD_MIN_CASES = 3;
+ *  for the live desk hold and the recall benchmark (scripts/learning-benchmark.cjs).
+ *
+ *  Raised from 3 after the 2026-12-07 live run: at 3 the shipped hold fired on
+ *  98% of stand-in decisions (1516/1554), and the record it showed was within
+ *  noise of the base rate — 24 extra tokens per decision for no information,
+ *  and stacked with the review's lessons it pushed the `full` arm to 93%
+ *  abstention (2/40 scored). Six is the smallest floor that still leaves a
+ *  bucket able to separate from the base rate. A matched adopted rule still
+ *  holds immediately at any bucket size — that is the trader's own decision,
+ *  not a statistical one. */
+export const RECALL_HOLD_MIN_CASES = 6;
+
+/** Does this record earn a hold round? Only when the bucket clears the floor
+ *  AND its 95% Wilson interval actually excludes the direction's base rate:
+ *  a record that agrees with the base rate tells the seat nothing it did not
+ *  already know (O-154), and holding for it costs a round for no information. */
+export const recallHoldPasses = (s: RecallSummary): boolean => {
+    if (s.n < RECALL_HOLD_MIN_CASES) return false;
+    if (!s.base || s.base.n < MIN_BASE_CASES) return false;
+    return recordDiffersFromBase({ worked: s.worked, n: s.n }, s.base);
+};
 
 
 
