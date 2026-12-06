@@ -1748,7 +1748,13 @@ const App: React.FC = () => {
     // then rebuild the model-performance ledger from the same canonical list.
     const handleImportTrades = useCallback(async (rows: LoggedTrade[]): Promise<void> => {
         const seen = new Set(loggedTradesRef.current.map(t => t.id));
-        const fresh = rows.filter(row => !seen.has(row.id));
+        // The set grows as rows are accepted: two identical rows inside one
+        // imported file are one trade, not a duplicate key in the journal.
+        const fresh = rows.filter(row => {
+            if (seen.has(row.id)) return false;
+            seen.add(row.id);
+            return true;
+        });
         if (fresh.length === 0) return;
         const next = [...fresh, ...loggedTradesRef.current];
         loggedTradesRef.current = next;

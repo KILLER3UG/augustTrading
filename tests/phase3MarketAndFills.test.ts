@@ -29,6 +29,24 @@ import {
 } from '../src/services/market/exchangeAdapterCore';
 import { RAW_LOCAL_STORAGE_PREFIXES } from '../src/services/infrastructure/ExportService';
 import { TradeOutcome } from '../src/types/enums';
+import {
+    getSelectedMarketVenue,
+    setSelectedMarketVenue,
+} from '../src/utils/marketVenue';
+
+// The desk reads the venue preference from localStorage; give the offline run
+// a real (in-memory) Storage rather than depending on a Node flag.
+const backing = new Map<string, string>();
+const storageShim: Storage = {
+    get length() { return backing.size; },
+    clear: () => backing.clear(),
+    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
+    key: (i: number) => Array.from(backing.keys())[i] ?? null,
+    removeItem: (k: string) => { backing.delete(k); },
+    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
+};
+const g = globalThis as unknown as Record<string, unknown>;
+if (!g.localStorage) g.localStorage = storageShim;
 
 // ---------------------------------------------------------------------------
 // Equity basis — the live context never borrows the paper number.
@@ -330,5 +348,127 @@ describe('exchange adapter core', () => {
 describe('backup parity', () => {
     it('registers the venue preference for backup and restore', () => {
         assert.ok(RAW_LOCAL_STORAGE_PREFIXES.includes('august_market_venue_v1'));
+    });
+});
+
+// ---------------------------------------------------------------------------
+// Audit fixes (2026-12-07) — opening fees, position-transition directions,
+// intra-file dedup, OKX OI units, and the live venue dispatch.
+// ---------------------------------------------------------------------------
+describe('CSV opening fills and directions', () => {
+    it('never turns an opening fill fee into a LOSS row (Binance + OKX)', () => {
+        const binance = parseExchangeFillsCsv([
+            'Symbol,Side,Realized Profit,Price,Qty,Fee,Date(UTC)',
+            'BTCUSDT,BUY,0,64000,0.01,1.25,2026-11-03 14:21:07',
+        ].join('\n'));
+        assert.equal(binance.skippedZeroPnlOpenings, 1);
+        assert.equal(binance.rows.length, 0);
+
+        const okx = parseExchangeFillsCsv([
+            'Instrument,PosSide,Realized PnL,Fill Price,Fill Size,Fee,Time',
+            'BTC-USDT-SWAP,long,0,67000,0.01,1.25,2026-11-06T02:15:00Z',
+        ].join('\n'));
+        assert.equal(okx.skippedZeroPnlOpenings, 1);
+        assert.equal(okx.rows.length, 0);
+        assert.equal(okx.rows.filter(row => row.outcome === TradeOutcome.LOSS).length, 0);
+    });
+
+    it('reads Hyperliquid position-transition directions and skips the opening fill', () => {
+        const text = [
+            'coin,dir,closedPnl,px,sz,fee,time',
+            'BTC,Close Long,150.25,68000,0.005,0.45,2026-11-06T08:00:00Z',
+            'ETH,Close Short,80,3100,0.1,0.45,2026-11-06T09:00:00Z',
+            'BTC,Open Long,0,69000,0.005,0.45,2026-11-06T10:00:00Z',
+        ].join('\n');
+        const result = parseExchangeFillsCsv(text);
+        assert.equal(result.detectedFormat, 'hyperliquid');
+        assert.equal(result.skippedZeroPnlOpenings, 1);
+        assert.equal(result.rows.length, 2);
+        const [longClose, shortClose] = result.rows;
+        assert.equal(longClose.analysis.direction, 'Long');
+        assert.equal(longClose.pnlAmount, 149.8);
+        assert.equal(shortClose.analysis.direction, 'Short');
+        assert.equal(shortClose.pnlAmount, 79.55);
+    });
+
+    it('collapses two identical rows inside one file to a single trade', () => {
+        const row = 'BTCUSDT,BUY,125.50,64000,0.01,1.25,2026-11-03 14:21:07';
+        const text = [
+            'Symbol,Side,Realized Profit,Price,Qty,Fee,Date(UTC)',
+            row,
+            row,
+        ].join('\n');
+        const result = parseExchangeFillsCsv(text);
+        assert.equal(result.rows.length, 1);
+        assert.equal(result.duplicateCount, 1);
+    });
+
+    it('never relabels OKX base-coin open interest as a USD value', () => {
+        const ccYOnly = normalizeOkxFundingAndOi(
+            { data: [{ fundingRate: '0.0001' }] },
+            { data: [{ oiCcy: '123456' }] },
+        );
+        assert.equal(ccYOnly.openInterestValue, null);
+        assert.equal(ccYOnly.fundingRate, 0.0001);
+        assert.equal(ccYOnly.available, true);
+    });
+});
+
+describe('live venue dispatch', () => {
+    const BINANCE_ROWS = [[1700000000000, '64000', '64100', '63900', '64050', '9.1']];
+    const BYBIT_ROWS = [['1700000000000', '65000', '65100', '64900', '65050', '8.8']];
+
+    const jsonResponse = (body: unknown): Response => new Response(JSON.stringify(body), {
+        status: 200,
+        headers: { 'content-type': 'application/json' },
+    });
+
+    const installFetch = (): { urls: string[]; fetch: (url: string) => Promise<Response>; restore: () => void } => {
+        const urls: string[] = [];
+        const original = globalThis.fetch;
+        const mock = async (input: RequestInfo | URL): Promise<Response> => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+            urls.push(url);
+            if (url.includes('api.bybit.com')) return jsonResponse({ result: { list: BYBIT_ROWS } });
+            if (url.includes('ticker/24hr')) {
+                return jsonResponse([{ symbol: 'BTCUSDT', lastPrice: '64000', priceChangePercent: '1.5', quoteVolume: '1000000' }]);
+            }
+            if (url.includes('exchangeInfo')) {
+                return jsonResponse({ symbols: [{ symbol: 'BTCUSDT', status: 'TRADING', contractType: 'PERPETUAL', quoteAsset: 'USDT', baseAsset: 'BTC' }] });
+            }
+            if (url.includes('/klines')) return jsonResponse(BINANCE_ROWS);
+            return jsonResponse({});
+        };
+        globalThis.fetch = mock as typeof fetch;
+        return { urls, fetch: mock, restore: () => { globalThis.fetch = original; } };
+    };
+
+    it('reads Bybit candles when that venue is selected, and Binance otherwise', async () => {
+        const { fetchFuturesOHLCV, __futuresRateLimitTestHooks } = await import('../src/services/analysis/MarketDataService');
+        const probe = installFetch();
+        // The Binance path uses the service's INJECTABLE transport (never
+        // globalThis.fetch), so both legs are mocked with zero real network.
+        __futuresRateLimitTestHooks.reset();
+        __futuresRateLimitTestHooks.setFetchImpl(probe.fetch);
+        try {
+            setSelectedMarketVenue('bybit');
+            assert.equal(getSelectedMarketVenue(), 'bybit');
+            const venueCandles = await fetchFuturesOHLCV('BTCUSDT', '15m', 2);
+            assert.equal(venueCandles.length, 1);
+            assert.equal(venueCandles[0].close, 65050);
+            assert.ok(probe.urls.some(url => url.includes('api.bybit.com')));
+
+            probe.urls.length = 0;
+            setSelectedMarketVenue('binance');
+            const binanceCandles = await fetchFuturesOHLCV('BTCUSDT', '15m', 3);
+            assert.equal(binanceCandles.length, 1);
+            assert.equal(binanceCandles[0].close, 64050);
+            assert.ok(probe.urls.some(url => url.includes('/fapi/') && url.includes('/klines')));
+            assert.ok(!probe.urls.some(url => url.includes('api.bybit.com')));
+        } finally {
+            __futuresRateLimitTestHooks.reset();
+            probe.restore();
+            setSelectedMarketVenue('binance');
+        }
     });
 });

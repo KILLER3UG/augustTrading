@@ -5,6 +5,7 @@
 
 // Using fetch directly instead of ccxt for better browser/mobile compatibility
 import { coerceCandles } from '../../utils/candleShape';
+import { getSelectedMarketVenue } from '../../utils/marketVenue';
 import { yangZhangVol } from '../market/volRegimeCore';
 import {
     BINANCE_FUTURES_REST_BASES,
@@ -845,6 +846,17 @@ export const fetchFuturesOHLCV = async (
     timeframe: string = '1h',
     limit: number = 100
 ): Promise<Kline[]> => {
+    // The trader's chosen public tape. Binance is the default and keeps the
+    // exact path below untouched; any other venue is answered by the public
+    // adapter, which is imported LAZILY — it calls back into this module for
+    // Binance, and a static edge would be a cycle.
+    const venue = getSelectedMarketVenue();
+    if (venue !== 'binance') {
+        const { fetchVenueKlines } = await import('../market/ExchangeAdapterService');
+        const read = await fetchVenueKlines(symbol, timeframe, limit, venue);
+        if (!read.ok) throw new Error(`[${venue}] ${read.error}`);
+        return read.klines;
+    }
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `futohlcv_${normalizedSymbol}_${timeframe}_${limit}`;
@@ -1311,6 +1323,21 @@ export interface MarkIndexData {
 }
 
 export const fetchMarkIndex = async (symbol: string): Promise<MarkIndexData> => {
+    // `available: false` is the honest answer when the chosen venue cannot
+    // supply a mark: the empty shape's zeros are only ever read behind that
+    // flag, exactly as on a failed Binance call.
+    const venue = getSelectedMarketVenue();
+    if (venue !== 'binance') {
+        const { fetchVenueFuturesSnapshot } = await import('../market/ExchangeAdapterService');
+        const snap = await fetchVenueFuturesSnapshot(symbol, venue);
+        return {
+            markPrice: snap.markPrice ?? 0,
+            indexPrice: snap.indexPrice ?? 0,
+            lastFundingRate: snap.fundingRate ?? 0,
+            nextFundingTime: 0,
+            available: snap.available,
+        };
+    }
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `markindex_${normalizedSymbol}`;
@@ -1502,6 +1529,16 @@ export const fetchSymbolUnits = async (symbol: string): Promise<SymbolUnits | nu
  * Fetch Open Interest from Binance Futures (PUBLIC - No API Key Required)
  */
 export const fetchOpenInterest = async (symbol: string): Promise<{ oi: number; oiValue: number } | null> => {
+    // Non-Binance venues publish a USD notional, not a contract count. `oi`
+    // carries that same USD figure rather than a fabricated contract number;
+    // every consumer reads `oiValue`, and `null` means genuinely unavailable.
+    const venue = getSelectedMarketVenue();
+    if (venue !== 'binance') {
+        const { fetchVenueFuturesSnapshot } = await import('../market/ExchangeAdapterService');
+        const snap = await fetchVenueFuturesSnapshot(symbol, venue);
+        if (snap.openInterestValue === null) return null;
+        return { oi: snap.openInterestValue, oiValue: snap.openInterestValue };
+    }
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `oi_${normalizedSymbol}`;
@@ -1805,6 +1842,28 @@ const unavailableDerivatives = (): DerivativesData => ({
 });
 
 export const fetchDerivativesData = async (symbol: string): Promise<DerivativesData> => {
+    // Long/short, top-trader, taker-buy and OI/basis HISTORY are Binance-only
+    // endpoints. On another venue those slots stay explicitly unavailable —
+    // never a neutral 50/50 and never a 0 that reads as a measurement — while
+    // the snapshot fields the venue DOES publish (funding, OI notional) are
+    // filled from it.
+    const venue = getSelectedMarketVenue();
+    if (venue !== 'binance') {
+        const { fetchVenueFuturesSnapshot } = await import('../market/ExchangeAdapterService');
+        const snap = await fetchVenueFuturesSnapshot(symbol, venue);
+        const rate = snap.fundingRate;
+        const anyValue = snap.openInterestValue !== null || rate !== null || snap.markPrice !== null;
+        return {
+            ...unavailableDerivatives(),
+            openInterestValue: snap.openInterestValue,
+            fundingHistory: rate === null ? undefined : [{ t: Date.now(), rate }],
+            fundingStreak: rate === null ? 0 : Math.sign(rate),
+            available: anyValue,
+            unavailableReason: anyValue
+                ? `long/short ratios, taker-buy volume and OI history are Binance-only; absent on ${venue}`
+                : `no derivatives fields published by ${venue} for this symbol`,
+        };
+    }
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `derivatives_${normalizedSymbol}`;

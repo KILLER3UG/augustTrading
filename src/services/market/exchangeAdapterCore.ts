@@ -8,8 +8,12 @@
  */
 
 import type { Kline } from '../../types/message';
+// The venue vocabulary lives in `utils/marketVenue` so the fetch choke points
+// (MarketDataService, KlineService) can read the preference without importing
+// this adapter — the adapter already calls them for Binance.
+import type { MarketVenue } from '../../utils/marketVenue';
 
-export type MarketVenue = 'binance' | 'okx' | 'bybit' | 'hyperliquid';
+export type { MarketVenue } from '../../utils/marketVenue';
 
 export type VenueInterval = '1m' | '5m' | '15m' | '1h' | '4h' | '1d';
 
@@ -167,7 +171,9 @@ export const normalizeOkxFundingAndOi = (fundingPayload: unknown, oiPayload?: un
         ? oi[0] as Record<string, unknown>
         : null;
     const fundingRate = fundingRow ? finite(fundingRow.fundingRate) : null;
-    const openInterestValue = oiRow ? positive(oiRow.oiUsd ?? oiRow.oiCcy) : null;
+    // `oiUsd` is a USD notional; `oiCcy` is base-coin contracts. Reading the
+    // latter as USD would misprice open interest by the coin's price.
+    const openInterestValue = oiRow ? positive(oiRow.oiUsd) : null;
     return {
         venue: 'okx',
         fundingRate,

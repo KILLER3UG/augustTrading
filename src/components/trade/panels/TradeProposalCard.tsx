@@ -154,8 +154,11 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     const liquidated = computeLiquidationBuffer(String(proposal.entry), String(proposal.stopLoss), lev);
     const settings = getHarnessSettings();
     // The ticket must say which equity base it used. Live is the trader's
-    // configured equity; when it is unset, a paper account may size it, but the
-    // tag names that instead of letting the two bases blur together.
+    // configured equity, and an unset one stays UNSET — a cached paper account
+    // exists (`enabled` defaults true) long before the trader sizes anything in
+    // it, so borrowing its default 10k silently sized a live ticket from a
+    // simulation. Only a paper ticket (`simulated !== false`) may use the paper
+    // account, and then the tag names it.
     const paperView = getCachedPaperAccountView();
     const liveBasis = resolveEquityBasis({
         mode: 'live',
@@ -167,9 +170,10 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         paperEquityUsd: paperView?.equity,
         paperOpenPositions: paperView?.openPositions,
     });
+    const paperTicket = proposal.simulated !== false;
     const equityBasis = liveBasis.kind === 'live_manual'
         ? liveBasis
-        : paperBasis.kind === 'paper_account' ? paperBasis : liveBasis;
+        : paperTicket && paperBasis.kind === 'paper_account' ? paperBasis : liveBasis;
     const refused = proposal.gate?.refusal;
     // The gate's plan-shape bands (E-57 §5). These never disable the Log button:
     // a stop distance is the trader's judgement, so the app PROPOSES a caution

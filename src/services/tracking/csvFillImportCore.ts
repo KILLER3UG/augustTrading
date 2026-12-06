@@ -55,7 +55,12 @@ const normalizeSymbol = (raw: string): string => {
 };
 
 const normalizeDirection = (raw: string): 'Long' | 'Short' | null => {
-    const text = raw.trim().toLowerCase();
+    const text = raw.trim().toLowerCase().replace(/\s+/g, ' ');
+    // Hyperliquid / OKX / Bybit export the position TRANSITION, not a side:
+    // "Close Long" closes a long, "Long > Short" flips one. Both are reads of
+    // a long position, so both map to Long — the same as the plain labels.
+    if (text === 'close long' || text === 'open long' || text === 'long > short') return 'Long';
+    if (text === 'close short' || text === 'open short' || text === 'short > long') return 'Short';
     if (text === 'buy' || text === 'long' || text === 'b' || text === 'l') return 'Long';
     if (text === 'sell' || text === 'short' || text === 's') return 'Short';
     return null;
@@ -179,7 +184,10 @@ const buildRow = (
     const symbolRaw = pick('symbol', 'instrument', 'instid', 'coin');
     const directionRaw = pick('position side', 'direction', 'side', 'dir', 'posside');
     const entryRaw = pick('entry price', 'avg entry price', 'avgpx', 'fill price', 'price', 'px', 'entry');
-    const exitRaw = pick('exit price', 'close price', 'avg close price', 'fill price', 'exit');
+    // Explicit exit columns only. `fill price` describes whichever leg the row
+    // is about, so reading it as an exit turned every single-price opening fill
+    // into a closed trade at exactly its own entry.
+    const exitRaw = pick('exit price', 'close price', 'avg close price', 'exit');
     const qtyRaw = pick('qty', 'quantity', 'size', 'sz', 'filled', 'fill size', 'contracts');
     const pnlRaw = pick('realized profit', 'realized pnl', 'closed p&l', 'closed pnl', 'closedpnl', 'pnl', 'profit', 'net pnl');
     const feeRaw = pick('fee', 'fees', 'commission', 'trading fee');
@@ -198,7 +206,6 @@ const buildRow = (
     const gross = numberFrom(pnlRaw);
     if (gross === null) return { error: `unrecognized PnL "${pnlRaw}"` };
     const fee = Math.abs(numberFrom(feeRaw) ?? 0);
-    const net = Math.round((gross - fee) * 1e8) / 1e8;
     const entry = numberFrom(entryRaw);
     const exit = numberFrom(exitRaw);
     const entryPrice = entry && entry > 0 ? entry : exit && exit > 0 ? exit : null;
@@ -207,7 +214,11 @@ const buildRow = (
     const hasExit = !!exit && exit > 0;
     const qty = numberFrom(qtyRaw);
 
-    if (net === 0 && !hasExit) return { skipOpening: true };
+    // Opening detection reads the realized PnL BEFORE the fee: an opening fill
+    // has zero realized PnL and still pays its trading fee, and subtracting
+    // that fee first invented a LOSS row for every entry the trader took.
+    if (gross === 0 && !hasExit) return { skipOpening: true };
+    const net = Math.round((gross - fee) * 1e8) / 1e8;
     const outcome = net > 0 ? TradeOutcome.WIN : net < 0 ? TradeOutcome.LOSS : TradeOutcome.BREAKEVEN;
     const symbol = normalizeSymbol(symbolRaw);
     const fingerprint = `csv:${format}:${fnv1a([
@@ -256,7 +267,14 @@ export const dedupeImportedTrades = (
     existingTradeLog: readonly LoggedTrade[],
 ): { newRows: LoggedTrade[]; duplicateCount: number } => {
     const ids = new Set(existingTradeLog.map(t => t.id));
-    const newRows = parsedTrades.filter(t => !ids.has(t.id));
+    // The set grows with every accepted row, so two identical rows inside the
+    // SAME file collapse to one — a re-export that repeats a fill is not two
+    // trades, and duplicate React keys are not a rendering detail.
+    const newRows = parsedTrades.filter(t => {
+        if (ids.has(t.id)) return false;
+        ids.add(t.id);
+        return true;
+    });
     return { newRows, duplicateCount: parsedTrades.length - newRows.length };
 };
 

@@ -25,7 +25,12 @@ import {
     fetchMarkIndex,
     fetchOpenInterest,
 } from '../analysis/MarketDataService';
-import { getActiveUsername } from '../../utils/activeUser';
+import {
+    MARKET_VENUE_OPTIONS,
+    getSelectedMarketVenue,
+    isMarketVenue,
+    setSelectedMarketVenue,
+} from '../../utils/marketVenue';
 import {
     normalizeBybitKlines,
     normalizeBybitTicker,
@@ -40,42 +45,12 @@ import {
 } from './exchangeAdapterCore';
 
 export type { MarketVenue, VenueSnapshot } from './exchangeAdapterCore';
+// Same preference, same single home; re-exported so callers that already
+// import the adapter keep one path.
+export { MARKET_VENUE_OPTIONS, getSelectedMarketVenue, setSelectedMarketVenue, isMarketVenue };
 
 const VENUE_TIMEOUT_MS = 8_000;
 const MAX_KLINE_LIMIT = 500;
-
-const venueKey = (username?: string): string => {
-    const user = (username || getActiveUsername() || 'default').trim() || 'default';
-    return `august_market_venue_v1_${user.toLowerCase()}`;
-};
-
-const isVenue = (value: unknown): value is MarketVenue =>
-    value === 'binance' || value === 'okx' || value === 'bybit' || value === 'hyperliquid';
-
-/** The trader's chosen public feed. Defaults to Binance — the venue every
- *  existing analysis path already reads. */
-export const getSelectedMarketVenue = (username?: string): MarketVenue => {
-    try {
-        const raw = typeof localStorage !== 'undefined' ? localStorage.getItem(venueKey(username)) : null;
-        return isVenue(raw) ? raw : 'binance';
-    } catch {
-        return 'binance';
-    }
-};
-
-export const setSelectedMarketVenue = (venue: MarketVenue, username?: string): void => {
-    if (!isVenue(venue)) return;
-    try {
-        if (typeof localStorage !== 'undefined') localStorage.setItem(venueKey(username), venue);
-    } catch { /* quota / private mode — the caller keeps the in-memory choice */ }
-};
-
-export const MARKET_VENUE_OPTIONS: ReadonlyArray<{ value: MarketVenue; label: string }> = [
-    { value: 'binance', label: 'Binance USD-M' },
-    { value: 'okx', label: 'OKX Perps' },
-    { value: 'bybit', label: 'Bybit Linear' },
-    { value: 'hyperliquid', label: 'Hyperliquid' },
-];
 
 export type VenueKlinesResult =
     | { ok: true; venue: MarketVenue; klines: Kline[] }
@@ -215,22 +190,32 @@ export const fetchVenueFuturesSnapshot = async (
         }
         if (venue === 'okx') {
             const instId = encodeURIComponent(toVenueSymbol(symbol, 'okx'));
-            const [funding, oi] = await Promise.all([
+            // The index ticker is keyed by the SPOT instrument (`BTC-USDT`), not
+            // the swap; the base coin comes from the same translator, so the two
+            // ids can never disagree about which coin this is.
+            const indexId = encodeURIComponent(`${toVenueSymbol(symbol, 'hyperliquid')}-USDT`);
+            const [funding, oi, mark, index] = await Promise.all([
                 getJson(`${OKX_API_BASE}/api/v5/public/funding-rate?instId=${instId}`).catch(() => null),
                 getJson(`${OKX_API_BASE}/api/v5/public/open-interest?instType=SWAP&instId=${instId}`).catch(() => null),
+                // `/market/ticker` has no markPx/idxPx at all; the dedicated
+                // per-instrument endpoints are the only honest source.
+                getJson(`${OKX_API_BASE}/api/v5/public/mark-price?instType=SWAP&instId=${instId}`).catch(() => null),
+                getJson(`${OKX_API_BASE}/api/v5/market/index-tickers?instId=${indexId}`).catch(() => null),
             ]);
             const normalized = normalizeOkxFundingAndOi(funding, oi);
-            // OKX's public mark/index quote lives on the ticker endpoint; only
-            // its `markPx`/`idxPx` fields are used, and a payload without them
-            // leaves those slots null rather than borrowing `last`.
-            const ticker = await getJson(`${OKX_API_BASE}/api/v5/market/ticker?instId=${instId}`).catch(() => null);
-            const row = (ticker as { data?: Array<Record<string, unknown>> } | null)?.data?.[0];
-            const num = (v: unknown): number | null => {
-                const x = Number(v);
-                return Number.isFinite(x) && x > 0 ? x : null;
+            const firstRow = (payload: unknown): Record<string, unknown> | null => {
+                const row = (payload as { data?: Array<Record<string, unknown>> } | null)?.data?.[0];
+                return row && typeof row === 'object' ? row : null;
             };
-            const markPrice = row ? num(row.markPx) ?? num(row.markPrice) : null;
-            const indexPrice = row ? num(row.idxPx) ?? num(row.indexPrice) : null;
+            const num = (v: unknown): number | null => {
+                if (v === undefined || v === null || (typeof v === 'string' && v.trim() === '')) return null;
+                const n = Number(v);
+                return Number.isFinite(n) && n > 0 ? n : null;
+            };
+            const markRow = firstRow(mark);
+            const indexRow = firstRow(index);
+            const markPrice = markRow ? num(markRow.markPx) : null;
+            const indexPrice = indexRow ? num(indexRow.idxPx) : null;
             return {
                 ok: true,
                 venue,

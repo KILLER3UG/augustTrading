@@ -24,6 +24,7 @@
 
 import { Kline } from '../../types';
 import { coerceCandles } from '../../utils/candleShape';
+import { getSelectedMarketVenue, type MarketVenue } from '../../utils/marketVenue';
 import { candleAlignedTtlMs } from '../../utils/candleTtl';
 import {
     BINANCE_FUTURES_REST_BASES,
@@ -243,7 +244,7 @@ const buildBinanceSources = (symbol: string, interval: string, limit: number): F
  *  as a price move). Every consumer that hands candles to the model must
  *  carry this tag through to its receipt, or the degraded read silently
  *  feeds perp analysis (open-items O-63). */
-export type KlineFeedSource = 'futures' | 'spot-mirror' | 'unavailable';
+export type KlineFeedSource = 'futures' | 'spot-mirror' | 'venue' | 'unavailable';
 
 export interface TaggedKlines {
     candles: Kline[];
@@ -261,12 +262,51 @@ export const spotMirrorSourceNote = (source: KlineFeedSource): string | null => 
     return null;
 };
 
+const fetchVenueTaggedKlines = async (
+    symbol: string,
+    venue: MarketVenue,
+    interval: string,
+    limit: number,
+    opts?: { noCache?: boolean },
+): Promise<TaggedKlines> => {
+    const key = `kline_v_${venue}_${symbol}_${interval}_${limit}`;
+    if (!opts?.noCache) {
+        const cached = klineCache.get(key);
+        if (cached && Date.now() - cached.at < cached.ttl) return { candles: cached.data, source: cached.data.length > 0 ? 'venue' : 'unavailable' };
+    }
+    const inFlightKey = `kline_v_inflight_${venue}_${symbol}_${interval}_${limit}`;
+    const inFlight = klineInFlight.get(inFlightKey);
+    if (inFlight) return inFlight;
+    const promise = (async (): Promise<TaggedKlines> => {
+        try {
+            const { fetchVenueKlines } = await import('../market/ExchangeAdapterService');
+            const read = await fetchVenueKlines(symbol, interval, limit, venue);
+            const data = read.ok ? read.klines : [];
+            klineCache.set(key, { at: Date.now(), ttl: candleAlignedTtlMs(interval, Date.now()), data });
+            trimKlineCache();
+            return { candles: data, source: data.length > 0 ? 'venue' : 'unavailable' };
+        } finally {
+            klineInFlight.delete(inFlightKey);
+        }
+    })();
+    klineInFlight.set(inFlightKey, promise);
+    return promise;
+};
+
 export const fetchKlinesTagged = async (
     symbol: string,
     interval: string,
     limit: number = 300,
     opts?: { noCache?: boolean },
 ): Promise<TaggedKlines> => {
+    // The trader's chosen public tape. Binance is the default and the whole
+    // path below is byte-identical for it; any other venue is answered by the
+    // public adapter, tagged `venue` so no consumer mistakes it for the perp
+    // this app's live websocket watches.
+    const venue = getSelectedMarketVenue();
+    if (venue !== 'binance') {
+        return fetchVenueTaggedKlines(symbol, venue, interval, limit, opts);
+    }
     const inFlightKey = `kline_${symbol}_${interval}_${limit}`;
     const futuresKey = `kline_f_${symbol}_${interval}_${limit}`;
     const spotKey = `kline_s_${symbol}_${interval}_${limit}`;
