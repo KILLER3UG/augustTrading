@@ -13,6 +13,7 @@ import { HarnessControls } from '../SessionUsagePanel';
 import { SettingsGroup, SettingsPageHeader, SettingsRow } from './shared';
 import Disclosure from '../../shared/Disclosure';
 import DeskToolCatalogue from './DeskToolCatalogue';
+import { McpServersCard } from '../McpServersCard';
 import { setIdleMotionEnabled } from '../../../services/desk/idleMotion';
 import { getHarnessSettings, saveHarnessSettings, subscribeHarnessSettings } from '../../../utils/harnessSettings';
 import { askDesk } from '../../../utils/askDesk';
@@ -173,6 +174,8 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                 named; the rest were not, and the ones nobody names are
                 exactly the ones that write. */}
             <DeskToolCatalogue />
+
+            <McpServersCard />
 
             {/* ADVANCED — fine-tuning; most users never touch these. */}
             {/* The shared disclosure, like every other expander in the app: one
