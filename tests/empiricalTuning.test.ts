@@ -126,6 +126,24 @@ describe('ATR clearance on a close-confirmed cross', () => {
         assert.equal(two.fire, null, 'a grazing close is chop, not acceptance');
     });
 
+    it('a grazing close never swallows the breakout that follows (close2 and close)', async () => {
+        const c = await core();
+        for (const confirm of ['close2', 'close'] as const) {
+            const t = trigger('above', confirm);
+            // Two grazing closes inside the deadband: no fire, and the armed
+            // side must NOT move to the breakout side.
+            const one = c.stepTrigger(t, { nowMs: T, close5m: bar(0, 100.1), atr5m: 2 });
+            assert.equal(one.fire, null, `${confirm}: first grazing close records`);
+            assert.equal(one.state.side, 'below', `${confirm}: the side stays armed after a graze`);
+            const two = c.stepTrigger({ ...t, state: one.state }, { nowMs: T + 1, close5m: bar(1, 100.2), atr5m: 2 });
+            assert.equal(two.fire, null, `${confirm}: a second graze is still chop`);
+            assert.equal(two.state.side, 'below', `${confirm}: the graze did not consume the transition`);
+            // The next bar genuinely clears 100 + 0.5 × 2 ATR and must fire.
+            const three = c.stepTrigger({ ...t, state: two.state }, { nowMs: T + 2, close5m: bar(2, 101.6), atr5m: 2 });
+            assert.ok(three.fire, `${confirm}: the decisive close fires after the grazes`);
+        }
+    });
+
     it('a decisive close beyond the clearance fires (up and down)', async () => {
         const c = await core();
         const up = trigger('above');

@@ -169,14 +169,15 @@ const defaultIo: TriggerIo = {
         const { okxInstId, fetchOkxCandles, fetchBinanceCandles } = await import('../signals/signalMarketData');
         const { atrOf } = await import('./chartIndicators');
         const inst = okxInstId(symbol);
-        // 20 bars so ATR(14) is computable from the SAME closed tape the close
-        // read comes from; three bars (the old fetch) is not enough.
+        // 50 bars in ONE call: ATR(14) is computable from the same closed tape
+        // the close read comes from, and Wilder's smoothing has converged by
+        // then (the benchmark replays the same period over a long tape).
         let bars: { time: number; high: number; low: number; close: number }[] | null = null;
         if (inst) {
-            const r = await fetchOkxCandles(inst, '5m', 20);
+            const r = await fetchOkxCandles(inst, '5m', 50);
             if (r.ok) bars = r.candles;
         }
-        if (!bars || bars.length === 0) bars = await fetchBinanceCandles(symbol.replace(/USDT$/, ''), '5m', 20);
+        if (!bars || bars.length === 0) bars = await fetchBinanceCandles(symbol.replace(/USDT$/, ''), '5m', 50);
         const closed = (bars ?? []).filter(b => b.time + BAR_5M <= nowMs).sort((a, b) => a.time - b.time);
         const last = closed[closed.length - 1];
         if (!last) return null;

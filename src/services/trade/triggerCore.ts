@@ -48,10 +48,12 @@ export const DEFAULT_CROSS_CONFIRM: CrossConfirm = 'close2';
 /** How far beyond the level a confirming 5m CLOSE must land, in ATR(14) on the
  *  same 5m tape: a close that only grazes the level is chop, not acceptance.
  *  Chosen on the 2026-12-07 replay — the default close2 rule whipsawed 62% of
- *  its wakes (declared line <= 50%) — by sweeping 0.25/0.35/0.50 (0.50 cleared the line: see the AFTER run); see
- *  docs/engineering/benchmarks.md. No usable ATR means no filter: the close
- *  confirmation runs exactly as before rather than inventing a distance. */
-export const ATR_CLEARANCE_FRACTION = 0.5;
+ *  its wakes (declared line <= 50%) — by sweeping 0.25/0.35/0.50, then 0.6
+ *  after the deadband state fix let genuine breakouts fire again: 0.5 read
+ *  51% with the fix, 0.6 reads 49% at 0.91 wakes/day and 0.54 ATR follow-
+ *  through. No usable ATR means no filter: the close confirmation runs exactly
+ *  as before rather than inventing a distance. */
+export const ATR_CLEARANCE_FRACTION = 0.6;
 
 /** `retest` (opt-in): a close this close to the level, in % of it, counts as
  *  the retest, and the wake needs a close farther than this beyond it. Fixed
@@ -210,7 +212,22 @@ export const stepTrigger = (
                 if (s.side !== undefined && raw !== s.side && lastRaw !== raw) side = s.side;
             }
             const prev = s.side;
-            s.side = side;
+            // ATR DEADBAND, BEFORE THE STATE MOVES. A close that flips the
+            // confirmed side but only grazes the level has not been accepted —
+            // and committing `s.side = side` here would swallow the genuine
+            // breakout that comes next (the armed prev !== side transition
+            // exists only once). Keep the old side so the trigger stays armed;
+            // the next decisive close then fires normally.
+            // Only the close-confirmed modes use the ATR deadband; `touch` has
+            // its first-print rule and `retest` has its own band, and neither
+            // should inherit this gate.
+            const deadband = mode === 'close2' || mode === 'close';
+            const usableAtr = deadband && typeof obs.atr5m === 'number' && Number.isFinite(obs.atr5m) && obs.atr5m > 0
+                ? obs.atr5m : null;
+            const beyond = c.side === 'above' ? px - c.level : c.level - px;
+            const cleared = !deadband || usableAtr === null || beyond >= usableAtr * ATR_CLEARANCE_FRACTION;
+            const grazing = !cleared && prev !== undefined && prev !== side && side === c.side;
+            s.side = grazing ? prev : side;
             if (mode === 'retest') {
                 const barTime = s.barTime as number;
                 if (prev !== undefined && prev !== side && side === c.side) {
@@ -240,11 +257,9 @@ export const stepTrigger = (
             }
             // A close-confirmed cross must CLEAR the level, not graze it: a
             // shallow close is the chop the 62% whipsaw reading was made of.
-            // `touch` keeps its own rule; `retest` has its band above.
-            const usableAtr = typeof obs.atr5m === 'number' && Number.isFinite(obs.atr5m) && obs.atr5m > 0
-                ? obs.atr5m : null;
-            const beyond = c.side === 'above' ? px - c.level : c.level - px;
-            const cleared = mode === 'touch' || usableAtr === null || beyond >= usableAtr * ATR_CLEARANCE_FRACTION;
+            // `touch` keeps its own rule; `retest` has its band above. The
+            // deadband already ran above, so `s.side` only reaches here when
+            // the transition is genuine (or already confirmed).
             if (prev !== undefined && prev !== side && side === c.side && !cooling && cleared) {
                 const clearance = usableAtr !== null ? `; cleared ${(beyond / usableAtr).toFixed(2)} ATR` : '';
                 const how = mode === 'touch' ? `crossed ${c.side} ${c.level} (mark ${px})`

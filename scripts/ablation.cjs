@@ -323,9 +323,8 @@ const callModel = async (cfg, messages) => {
     let lastError = null;
     for (let attempt = 0; attempt < 3; attempt++) {
         if (attempt > 0) await new Promise(r => setTimeout(r, 10_000 * attempt + Math.floor(Math.random() * 1_500)));
-        let res;
         try {
-            res = await fetch(url, {
+            const res = await fetch(url, {
                 method: 'POST',
                 headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
                 body: JSON.stringify({
@@ -335,25 +334,29 @@ const callModel = async (cfg, messages) => {
                     max_tokens: 8000,
                 }),
             });
+            if (res.ok) {
+                // A body can drop mid-stream too (`res.json()` throwing is the
+                // same transport failure as the request never answering); the
+                // surrounding catch retries it.
+                const data = await res.json();
+                const msg = data?.choices?.[0]?.message ?? {};
+                // Reasoning models put the thinking in `reasoning` and may leave
+                // `content` null when the budget cut them mid-thought — parse
+                // whichever carries the JSON.
+                const text = msg.content ?? msg.reasoning ?? '';
+                const tokens = data?.usage?.total_tokens ?? 0;
+                return { text, tokens };
+            }
+            if (res.status === 429) providerStats.http429 += 1;
+            lastError = new Error(`provider ${res.status}: ${(await res.text()).slice(0, 200)}`);
+            if (res.status !== 429 && res.status < 500) break; // auth/shape errors do not retry
         } catch (e) {
             lastError = e instanceof Error ? e : new Error(String(e));
             if (!isTransportError(e)) break;
-            providerStats.networkRetries += 1;
+            // Count the retry only when another attempt will actually run.
+            if (attempt < 2) providerStats.networkRetries += 1;
             continue;
         }
-        if (res.ok) {
-            const data = await res.json();
-            const msg = data?.choices?.[0]?.message ?? {};
-            // Reasoning models put the thinking in `reasoning` and may leave
-            // `content` null when the budget cut them mid-thought — parse
-            // whichever carries the JSON.
-            const text = msg.content ?? msg.reasoning ?? '';
-            const tokens = data?.usage?.total_tokens ?? 0;
-            return { text, tokens };
-        }
-        if (res.status === 429) providerStats.http429 += 1;
-        lastError = new Error(`provider ${res.status}: ${(await res.text()).slice(0, 200)}`);
-        if (res.status !== 429 && res.status < 500) break; // auth/shape errors do not retry
     }
     providerStats.failedCalls += 1;
     throw lastError;
