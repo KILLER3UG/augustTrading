@@ -1744,6 +1744,21 @@ const App: React.FC = () => {
         chatStore.queueHarnessSignal(formatApprovalUndoneForModel({ planId, rowId }), sessionId);
     }, [loggedTrades, handleDeleteTrades, updateMessages, toast]);
 
+    // Exchange CSV fills arrive as real journal rows: append by fingerprint,
+    // then rebuild the model-performance ledger from the same canonical list.
+    const handleImportTrades = useCallback(async (rows: LoggedTrade[]): Promise<void> => {
+        const seen = new Set(loggedTradesRef.current.map(t => t.id));
+        const fresh = rows.filter(row => !seen.has(row.id));
+        if (fresh.length === 0) return;
+        const next = [...fresh, ...loggedTradesRef.current];
+        loggedTradesRef.current = next;
+        setLoggedTrades(next);
+        try {
+            const { syncFromTradeLog } = await import('./services/backtesting/ModelPerformanceService');
+            syncFromTradeLog(next);
+        } catch { /* the journal write already landed; ledger rebuild is best-effort */ }
+    }, [setLoggedTrades]);
+
     // ── The risk-limit / guard-preset card (Phase 3) ────────────────────────
     // The agent PROPOSES (propose_risk_change records a card); this is the only
     // place a confirm turns into a write, and it goes through the SAME
@@ -2767,6 +2782,7 @@ const App: React.FC = () => {
                 onRemoveModel={handleRemoveModel}
                 onUpdateModel={handleUpdateModel}
                 loggedTrades={loggedTrades}
+                onImportTrades={handleImportTrades}
                 onOpenJournal={handleOpenJournal}
             />
             </React.Suspense>

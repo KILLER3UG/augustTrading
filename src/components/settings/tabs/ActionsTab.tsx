@@ -6,6 +6,7 @@ import React from 'react';
 import { BackupManager } from '../BackupManager';
 import { StorageLocationCard } from '../StorageLocationCard';
 import { AgentAccessCard } from '../AgentAccessCard';
+import { CsvFillImportCard } from '../CsvFillImportCard';
 import { ToggleSwitch } from '../../shared/ToggleSwitch';
 import { SettingsPageHeader } from './shared';
 import { exportTrainingDataJSONL, trainingRecordFor } from '../../../utils/reportExport';
@@ -27,6 +28,8 @@ import type { SettingsTabProps } from './types';
 export interface ActionsTabProps extends SettingsTabProps {
     /** Called after a backup restore replaces the profile (App reloads it). */
     onProfileRestored?: (username: string) => void;
+    /** Append deduped real fills to the active journal, then sync the model ledger. */
+    onImportTrades?: (trades: import('../../../types/trade').LoggedTrade[]) => void | Promise<void>;
 }
 
 const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
@@ -263,6 +266,8 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
                     <p className="mt-2 text-ui-xs text-zinc-400" role="status">{diagNote}</p>
                 )}
             </section>
+
+            <CsvFillImportCard loggedTrades={props.loggedTrades} onImportTrades={props.onImportTrades} />
 
             {/* Backups — list/export/restore/delete the 30-min auto-backups */}
             {username && onProfileRestored && (

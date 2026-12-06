@@ -88,6 +88,8 @@ interface SettingsMenuProps {
      *  is rendered by the shell (renderSection); App hands the same restore
      *  handler here so the settings route stays in sync with the surface. */
     onRestoreTrades?: (trades: LoggedTrade[]) => void;
+    /** Append deduped exchange CSV fills to the real journal. */
+    onImportTrades?: (trades: LoggedTrade[]) => void | Promise<void>;
     onClearAllTrades?: () => void;
     modelIdToName?: Record<string, string>;
     onUpdateInsights?: (ids: string[]) => void;
@@ -881,6 +883,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                         username: props.username,
                                         loggedTrades: props.loggedTrades,
                                         onProfileRestored: props.onProfileRestored,
+                                        onImportTrades: props.onImportTrades,
                                     }} />
                                 </Suspense>
                             )}
