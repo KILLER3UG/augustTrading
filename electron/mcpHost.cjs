@@ -314,7 +314,7 @@ const createMcpHost = (opts = {}) => {
         state.status = 'disconnected';
         rejectPending(state, new Error('MCP server disconnected'));
         if (state.child) {
-            try { state.child.stdin.end(); } catch { /* already closed */ }
+            try { state.child.stdin.destroy(); } catch { /* already closed */ }
             try { state.child.kill(); } catch { /* already gone */ }
         }
         servers.delete(state.config.id);
