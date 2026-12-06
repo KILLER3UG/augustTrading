@@ -415,6 +415,11 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'august_model_picker_free_only_v1',
     'trade_tf_bar_v1',
     'harness_settings_v1',
+    // The public market-feed choice (services/market/ExchangeAdapterService):
+    // `august_market_venue_v1_<user>`. A preference, but read straight from
+    // localStorage — a restored backup that silently switched the trader's
+    // tape back to Binance would be a data illusion, not a default.
+    'august_market_venue_v1',
     // The signal ledger (services/signals/signalLedger.ts): emitted calls and
     // their resolutions, `signal_ledger_v1:<user>`. Raw owner like the rest —
     // leaving it out would make a restored profile forget every call the desk
@@ -967,6 +972,7 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'conversation_pins_v1',
     'guard_day_latch_v1',
     'training_capture_v1_enabled',
+    'august_market_venue_v1_',
     'workspace_layout_v1',
     'august_bulk_delete_audit_v1',
     'august_model_picker_free_only_v1',

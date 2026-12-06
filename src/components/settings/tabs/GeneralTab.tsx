@@ -6,8 +6,8 @@
 // they must stay in SettingsMenu so a choice survives leaving and re-entering
 // the tab. The service setter `setIdleMotionEnabled` is imported here because
 // only this body writes through it.
-import React, { useSyncExternalStore } from 'react';
-import { Activity, ChevronDown, ClipboardCheck, Layers, Target, Wrench } from '../../shared/Icons';
+import React, { useState, useSyncExternalStore } from 'react';
+import { Activity, ChevronDown, ClipboardCheck, Layers, Server, Target, Wrench } from '../../shared/Icons';
 import { ToggleSwitch } from '../../shared/ToggleSwitch';
 import { HarnessControls } from '../SessionUsagePanel';
 import { SettingsGroup, SettingsPageHeader, SettingsRow } from './shared';
@@ -16,6 +16,12 @@ import DeskToolCatalogue from './DeskToolCatalogue';
 import { McpServersCard } from '../McpServersCard';
 import { setIdleMotionEnabled } from '../../../services/desk/idleMotion';
 import { getHarnessSettings, saveHarnessSettings, subscribeHarnessSettings } from '../../../utils/harnessSettings';
+import {
+    MARKET_VENUE_OPTIONS,
+    getSelectedMarketVenue,
+    setSelectedMarketVenue,
+    type MarketVenue,
+} from '../../../services/market/ExchangeAdapterService';
 import { askDesk } from '../../../utils/askDesk';
 import type { SettingsTabProps } from './types';
 
@@ -38,6 +44,7 @@ export interface GeneralTabProps extends SettingsTabProps {
 
 const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
     const harness = useSyncExternalStore(subscribeHarnessSettings, getHarnessSettings, getHarnessSettings);
+    const [venue, setVenue] = useState<MarketVenue>(() => getSelectedMarketVenue());
     const {
         isHybridIntelligenceEnabled,
         deskToolsEnabled,
@@ -105,6 +112,28 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                                 Change in chat
                             </button>
                         </div>
+                    }
+                />
+                <SettingsRow
+                    icon={<Server className="h-4 w-4" aria-hidden="true" />}
+                    title="Market data venue"
+                    description="Which public tape the analysis reads. Public unauthenticated feeds only — no keys, no account. Binance stays the default because the deep orderflow and long/short metrics are Binance-only."
+                    control={
+                        <select
+                            data-testid="market-venue-select"
+                            aria-label="Market data venue"
+                            value={venue}
+                            onChange={event => {
+                                const next = event.target.value as MarketVenue;
+                                setVenue(next);
+                                setSelectedMarketVenue(next);
+                            }}
+                            className="h-8 shrink-0 rounded-control border border-hairline bg-zinc-900/60 px-2 font-mono text-ui-xs tabular-nums text-zinc-200 transition-colors hover:bg-zinc-800"
+                        >
+                            {MARKET_VENUE_OPTIONS.map(option => (
+                                <option key={option.value} value={option.value}>{option.label}</option>
+                            ))}
+                        </select>
                     }
                 />
                 <SettingsRow

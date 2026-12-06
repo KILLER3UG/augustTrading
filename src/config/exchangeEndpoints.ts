@@ -59,6 +59,12 @@ export const DERIBIT_API_BASE = primary('VITE_DERIBIT_API', 'https://www.deribit
 /** OKX public API (signal market data). */
 export const OKX_API_BASE = primary('VITE_OKX_API', 'https://www.okx.com');
 
+/** Bybit v5 public linear-perp REST. */
+export const BYBIT_API_BASE = primary('VITE_BYBIT_API_BASE', 'https://api.bybit.com');
+
+/** Hyperliquid public info endpoint (POST JSON). */
+export const HYPERLIQUID_API_BASE = primary('VITE_HYPERLIQUID_API_BASE', 'https://api.hyperliquid.xyz');
+
 /** CoinGecko public API (global market caps for correlation risk). */
 export const COINGECKO_API_BASE = primary('VITE_COINGECKO_API', 'https://api.coingecko.com/api/v3');
 
