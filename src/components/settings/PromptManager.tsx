@@ -182,6 +182,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
             message: `This restores all ${PROMPT_REGISTRY.length} prompts to their built-in defaults. Your edits are lost.`,
             confirmLabel: 'Reset all',
             destructive: true,
+            holdToConfirm: true,
         });
         if (!ok) return;
         await resetAllPromptOverrides(activeUser);

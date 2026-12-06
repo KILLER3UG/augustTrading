@@ -119,7 +119,7 @@ const ShellRail: React.FC<ShellRailProps> = ({
                     aria-label="Close navigation"
                     data-testid="shell-rail-backdrop"
                     onClick={onCloseOverlay}
-                    className="motion-backdrop-in fixed inset-0 z-30 bg-black/60 backdrop-blur-[2px]"
+                    className="motion-backdrop-in fixed inset-0 z-30 bg-black/60"
                 />
             )}
             <aside

@@ -28,6 +28,9 @@ import {
     MAX_BACKGROUND_CALLS_PER_HOUR,
 } from '../../../services/trade/autonomySettings';
 import { activeModelPair } from '../../../services/infrastructure/ActiveModelConfig';
+import { listTriggers, removeTrigger, subscribeTriggers } from '../../../services/trade/triggerService';
+import { describeTriggerCondition, type StandingTrigger } from '../../../services/trade/triggerCore';
+import { cancelTask, readTasks, subscribeTasks, type BackgroundTask } from '../../../services/trade/backgroundTasks';
 
 const timeAgo = (at: number): string => {
     const s = Math.max(1, Math.floor((Date.now() - at) / 1000));
@@ -44,6 +47,56 @@ const SUBSYSTEM_TAG: Record<AutonomyRecord['subsystem'], string> = {
     chart: 'CHART',
     watch: 'WATCH',
     sentinel: 'SENTINEL',
+    learning: 'LEARNING',
+    agent: 'AGENT',
+};
+
+/** The trader's standing triggers and running hand-off tasks — what the desk
+ *  is doing on their behalf right now, each removable in one tap. Renders
+ *  nothing when nothing is armed. */
+const StandingWork: React.FC = () => {
+    const [items, setItems] = useState<{ triggers: StandingTrigger[]; tasks: BackgroundTask[] }>({ triggers: [], tasks: [] });
+    useEffect(() => {
+        const load = (): void => setItems({
+            triggers: listTriggers(),
+            tasks: readTasks().filter(t => t.status === 'running'),
+        });
+        load();
+        const offA = subscribeTriggers(load);
+        const offB = subscribeTasks(load);
+        return () => { offA(); offB(); };
+    }, []);
+    if (items.triggers.length === 0 && items.tasks.length === 0) return null;
+    const rowBtn = 'shrink-0 rounded-control border border-hairline px-1.5 py-0.5 text-ui-2xs text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100';
+    return (
+        <div className="border-t border-hairline px-3 py-2" data-testid="autonomy-standing-work">
+            <p className="mb-1.5 text-ui-2xs text-zinc-600">Standing work · yours to stop</p>
+            <ul className="space-y-1.5">
+                {items.triggers.map(t => (
+                    <li key={t.id} className="flex items-start justify-between gap-2 rounded-control bg-zinc-950/60 px-2 py-1.5" data-testid="standing-trigger-row">
+                        <div className="min-w-0 flex-1">
+                            <p className="text-ui-2xs text-zinc-500"><span className="font-mono">WHENEVER</span> · fired {t.fires}×</p>
+                            <p className="text-ui-dense leading-4 text-zinc-300">{describeTriggerCondition(t.condition)} → {t.instruction}</p>
+                        </div>
+                        <button type="button" className={rowBtn} data-testid={`standing-trigger-remove-${t.id}`} onClick={() => { removeTrigger(t.id); }}>
+                            Remove
+                        </button>
+                    </li>
+                ))}
+                {items.tasks.map(t => (
+                    <li key={t.id} className="flex items-start justify-between gap-2 rounded-control bg-zinc-950/60 px-2 py-1.5" data-testid="background-task-row">
+                        <div className="min-w-0 flex-1">
+                            <p className="text-ui-2xs text-zinc-500"><span className="font-mono">TASK</span> · {t.symbol} · {Math.max(0, Math.round((t.untilAt - Date.now()) / 60_000))}m left</p>
+                            <p className="text-ui-dense leading-4 text-zinc-300">{t.title}</p>
+                        </div>
+                        <button type="button" className={rowBtn} data-testid={`background-task-cancel-${t.id}`} onClick={() => { cancelTask(t.id); }}>
+                            Cancel
+                        </button>
+                    </li>
+                ))}
+            </ul>
+        </div>
+    );
 };
 
 export const AutonomyDrawer: React.FC<{
@@ -110,6 +163,8 @@ export const AutonomyDrawer: React.FC<{
                         {snap.backoffUntil ? ` · backing off ${Math.ceil((snap.backoffUntil - Date.now()) / 1000)}s` : ''}
                     </p>
                 </div>
+
+                <StandingWork />
 
                 <div className="max-h-72 overflow-y-auto border-t border-hairline px-3 py-2 custom-scrollbar" data-testid="autonomy-feed">
                     <p className="mb-1.5 text-ui-2xs text-zinc-600">Activity · reversible</p>

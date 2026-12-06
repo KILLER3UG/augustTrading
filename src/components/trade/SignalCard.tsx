@@ -68,6 +68,14 @@ const timeLeft = (expiresAt: number): string => {
     return h > 0 ? `${h}h ${min}m left` : `${min}m left`;
 };
 
+/** The outcome edge's tone: direction colour for a result, zinc otherwise. */
+const EDGE_TONE: Record<string, string> = {
+    won: 'bg-emerald-400',
+    lost: 'bg-rose-400',
+    expired: 'bg-zinc-500',
+    never_triggered: 'bg-zinc-600',
+};
+
 export interface SignalCardProps {
     signal: SignalRecord;
     row?: SignalRow;
@@ -79,6 +87,7 @@ export interface SignalCardProps {
 
 export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnChart, onLogPlan }) => {
     const [copied, setCopied] = useState(false);
+    const status = row?.status ?? 'open';
     const rr = plannedRiskReward({ entry: signal.entry, stopLoss: signal.stop, takeProfits: [signal.target] });
     const dirLabel = signal.direction === 'long' ? 'LONG' : 'SHORT';
     const conviction = signal.conviction as Conviction | undefined;
@@ -97,7 +106,13 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
     }, [signal, rr, dirLabel]);
 
     return (
-        <div className="overflow-hidden rounded-card border border-hairline bg-white/[0.015]" data-testid="signal-card">
+        <div className="motion-card-enter relative overflow-hidden rounded-card border border-hairline bg-white/[0.015]" data-testid="signal-card" data-status={status}>
+            {/* The outcome edge: keyed by status, so each change draws it once
+                (emerald won, rose lost, zinc for the neutral exits). An open
+                signal carries none. */}
+            {status !== 'open' && (
+                <span key={status} aria-hidden="true" className={`signal-edge ${EDGE_TONE[status] ?? 'bg-zinc-500'}`} />
+            )}
             <div className="flex items-center gap-2 px-3 pt-3">
                 <span
                     className={`inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ui-dense font-bold ${signal.direction === 'long' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}`}
@@ -141,7 +156,7 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
             </div>
 
             <div className="px-3 pt-1 text-ui-xs text-zinc-500">
-                <span className="mr-2">Trigger: shown on chart when armed</span>
+                <span className="mr-2" data-testid="signal-trigger">Trigger: {signal.trigger ?? `price reaches ${fmtPrice(signal.entry)}`}</span>
                 <span>Invalidation: stop {fmtPrice(signal.stop)}</span>
             </div>
 
@@ -178,7 +193,7 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
             </div>
 
             <div className="border-t border-hairline px-3 py-1.5 font-mono text-ui-2xs text-zinc-600" data-testid="signal-meta">
-                {shortId(signal.id)} · {ago(signal.emittedAt)} · {timeLeft(signal.expiresAt)} · {signal.coin} · {row?.status ?? 'open'}
+                {shortId(signal.id)} · {ago(signal.emittedAt)} · {timeLeft(signal.expiresAt)} · {signal.coin} · <span key={status} className="motion-value inline-block">{status}</span>
             </div>
         </div>
     );
@@ -200,11 +215,11 @@ export const DeskScorecard: React.FC<{ className?: string }> = ({ className }) =
     const hit = summary.hitRate !== null ? `${(summary.hitRate * 100).toFixed(0)}%` : '—';
     const base = summary.baseRate !== null ? `${(summary.baseRate * 100).toFixed(0)}%` : '—';
     return (
-        <details className={className ?? ''} data-testid="desk-scorecard">
+        <details className={`disclosure-smooth ${className ?? ''}`.trim()} data-testid="desk-scorecard">
             <summary className="cursor-pointer px-3 py-1.5 text-ui-dense text-zinc-500" data-testid="desk-scorecard-summary">
                 Scorecard · {hit} vs {base} base (n={n}{scorecard.thin ? ', thin' : ''})
             </summary>
-            <div className="px-3 pb-2 text-ui-dense leading-relaxed text-zinc-400">
+            <div className="disclosure-body px-3 pb-2 text-ui-dense leading-relaxed text-zinc-400">
                 <span className="font-mono tabular-nums">
                     {summary.won}W / {summary.lost}L / {summary.expired} expired
                     {scorecard.hitCi ? ` · 95% CI ${(scorecard.hitCi.low * 100).toFixed(0)}–${(scorecard.hitCi.high * 100).toFixed(0)}%` : ''}

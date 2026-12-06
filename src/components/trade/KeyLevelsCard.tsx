@@ -20,7 +20,10 @@
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { deriveChartLines, formatDist, KEY_LEVEL_COLORS, type MessageLevelLines, type ModelKeyLevel } from '../../services/trade/keyLevels';
 import { fmtPrice } from '../../utils/formatters';
+import { isLevelArmed } from '../../utils/levelProximity';
 import Disclosure from '../shared/Disclosure';
+import { BellIcon } from '../shared/Icons';
+import { armLevelWatch } from '../../services/trade/watchService';
 
 interface KeyLevelsCardProps {
     levels: ModelKeyLevel[];
@@ -36,6 +39,9 @@ interface KeyLevelsCardProps {
      *  argument is this card's id, so the channel owner can arbitrate whose
      *  clears count (card A unmounting must not null card B's live lines). */
     onChatLevels?: (payload: MessageLevelLines | null, ownerId?: string) => void;
+    /** The thread a level alert wakes when it fires — the desk comes back in
+     *  the conversation that drew the levels. */
+    sessionId?: string;
 }
 
 /** Text tone per kind — CATEGORICAL markers (which kind of level), never a
@@ -49,7 +55,21 @@ const KIND_TEXT: Record<ModelKeyLevel['kind'], string> = {
     level: 'text-zinc-300',
 };
 
-const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId, getMark, onChatLevels }) => {
+const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId, getMark, onChatLevels, sessionId }) => {
+    /** Per-row alert outcome, so the bell says what happened: armed, or
+     *  refused because the mark is already through the level (stale is not news). */
+    const [alerts, setAlerts] = useState<ReadonlyMap<string, 'armed' | 'refused'>>(() => new Map());
+    const armAlert = useCallback((level: ModelKeyLevel): void => {
+        const out = armLevelWatch({
+            symbol,
+            price: level.price,
+            liveMark: getMark?.() ?? null,
+            note: `Key level ${level.label} @ ${fmtPrice(level.price)} — ${level.context}`.slice(0, 200),
+            sid: sessionId,
+        });
+        if (!out) return;
+        setAlerts(prev => new Map(prev).set(level.id, out.result));
+    }, [symbol, getMark, sessionId]);
     const [allOn, setAllOn] = useState(false);
     const [pinned, setPinned] = useState<ReadonlySet<string>>(() => new Set());
     const [hoverId, setHoverId] = useState<string | null>(null);
@@ -128,7 +148,7 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
             summary={`Key levels · ${levels.length}`}
             label={`Key levels, ${levels.length} levels, disclosure`}
             testId="key-levels-disclosure"
-            className="mt-2 overflow-hidden rounded-control border border-hairline bg-white/[0.015]"
+            className="disclosure-smooth mt-2 overflow-hidden rounded-control border border-hairline bg-white/[0.015]"
             summaryClassName="flex items-center justify-between px-3 py-2 text-ui-xs font-bold uppercase tracking-[0.09em] text-zinc-400"
             bodyClassName=""
         >
@@ -166,7 +186,9 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
                 <span>Level</span><span>Price</span><span>Dist</span><span>Context</span>
             </div>
             <div className="py-0.5">
-                {levels.map((l, i) => (
+                {levels.map((l, i) => {
+                    const armed = isLevelArmed(l.price, mark);
+                    return (
                     <React.Fragment key={l.id}>
                         {i === splitAt && (
                             <div className="my-0.5 flex items-center justify-center gap-2 border-y border-dashed border-hairline bg-white/[0.04] py-1 text-ui-dense text-zinc-300" data-testid="key-levels-last">
@@ -174,6 +196,7 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
                                 last <span className="font-mono font-bold tabular-nums">{fmtPrice(mark!)}</span>
                             </div>
                         )}
+                        <div className="relative">
                         <button
                             type="button"
                             onClick={() => togglePin(l.id)}
@@ -182,18 +205,48 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
                             aria-pressed={pinned.has(l.id)}
                             title={pinned.has(l.id) ? 'Unpin this level' : 'Pin this level — stays drawn with the switch off'}
                             style={{ borderLeftColor: KEY_LEVEL_COLORS[l.kind] }}
-                            className={`grid w-full grid-cols-[42px_80px_52px_1fr] items-center gap-x-2 border-l-[3px] px-3 py-1.5 text-left transition-colors hover:bg-white/[0.04] ${pinned.has(l.id) ? 'bg-white/[0.05]' : ''}`}
+                            data-armed={armed ? 'true' : undefined}
+                            className={`grid w-full grid-cols-[42px_80px_52px_1fr] items-center gap-x-2 border-l-[3px] py-1.5 pl-3 pr-9 text-left transition-colors hover:bg-white/[0.04] ${pinned.has(l.id) || armed ? 'bg-white/[0.05]' : ''}`}
                         >
-                            <span className={`text-ui-dense font-bold ${KIND_TEXT[l.kind]}`}>{l.label}{pinned.has(l.id) && <span className="ml-0.5 text-zinc-300" aria-hidden="true">⌖</span>}</span>
+                            <span className={`flex items-center gap-1 text-ui-dense font-bold ${KIND_TEXT[l.kind]}`}>
+                                {l.label}
+                                {pinned.has(l.id) && <span className="text-zinc-300" aria-hidden="true">⌖</span>}
+                                {/* Armed: the mark is within ARMED_LEVEL_BPS. The ring fires
+                                    once on arming, then the dot holds — no loop. */}
+                                {armed && <span className="beacon is-once text-zinc-200" title="Price is at this level" data-testid="key-level-armed" />}
+                            </span>
                             <span className="font-mono text-ui-dense tabular-nums text-zinc-200">{fmtPrice(l.price)}</span>
                             <span className={`font-mono text-ui-2xs tabular-nums ${KIND_TEXT[l.kind]}`}>{formatDist(l.price, mark)}</span>
                             <span className="line-clamp-2 text-ui-dense leading-4 text-zinc-400" title={l.context}>{l.context}</span>
                         </button>
+                        {/* Alert: arms the same price watch the desk's watch_price
+                            uses, so when price reaches the level the desk wakes in
+                            this thread and reads it — the trader does not stare. */}
+                        <button
+                            type="button"
+                            onClick={() => armAlert(l)}
+                            disabled={alerts.get(l.id) === 'armed'}
+                            aria-label={alerts.get(l.id) === 'armed'
+                                ? `Alert armed at ${fmtPrice(l.price)}`
+                                : `Alert me when price reaches ${l.label} ${fmtPrice(l.price)}`}
+                            title={alerts.get(l.id) === 'armed'
+                                ? 'Alert armed — the desk wakes here when price reaches this level'
+                                : alerts.get(l.id) === 'refused'
+                                    ? 'Price is already through this level — nothing to wait for'
+                                    : 'Alert me when price reaches this level'}
+                            data-testid="key-level-alert"
+                            data-alert={alerts.get(l.id)}
+                            className={`absolute right-1.5 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-control transition-colors hover:bg-white/[0.08] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/70 disabled:cursor-default disabled:hover:bg-transparent ${alerts.get(l.id) === 'armed' ? 'text-zinc-100' : alerts.get(l.id) === 'refused' ? 'text-zinc-600' : 'text-zinc-500'}`}
+                        >
+                            <BellIcon className={`h-3.5 w-3.5 ${alerts.get(l.id) === 'armed' ? 'motion-settle' : ''}`} aria-hidden="true" />
+                        </button>
+                        </div>
                     </React.Fragment>
-                ))}
+                    );
+                })}
             </div>
             <div className="border-t border-hairline px-3 py-1.5 text-ui-xs text-zinc-600">
-                hover = preview on chart · click = pin / unpin
+                hover = preview on chart · click = pin / unpin · bell = alert
                 {drawing && <span className="ml-2 text-zinc-400">· {drawnCount} drawn</span>}
             </div>
         </div>

@@ -125,6 +125,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
       message: `Restore the backup from ${new Date(backups.find(b => b.id === id)?.timestamp || '').toLocaleString()}?\n\nThis REPLACES the profile of "${backupUsername}" with the backed-up snapshot. This cannot be undone.`,
       confirmLabel: 'Restore',
       destructive: true,
+      holdToConfirm: true,
     })) return;
     setBusyId(id);
     setStatus(null);
@@ -152,7 +153,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
   };
 
   const handleDelete = async (id: string) => {
-    if (!await confirm({ title: 'Delete Backup', message: 'Delete this backup permanently?', destructive: true })) return;
+    if (!await confirm({ title: 'Delete Backup', message: 'Delete this backup permanently?', destructive: true, holdToConfirm: true })) return;
     setBusyId(id);
     setStatus(null);
     try {

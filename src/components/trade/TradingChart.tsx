@@ -1273,23 +1273,17 @@ const TradingChart: React.FC<TradingChartProps> = ({
     }, [symbol, interval, color, lineWidth, markPrice, lastPrice, commitDrawingChange, showChartNotice]);
 
     const handleArmWatchAtPrice = useCallback((price: number, notePrefix = 'Chart level'): void => {
-        if (!Number.isFinite(price) || price <= 0) return;
-        const liveMark = markPrice ?? lastPrice ?? null;
-        const condition: 'above' | 'below' = liveMark !== null && price < liveMark ? 'below' : 'above';
-        const now = Date.now();
-        const res = watchService.arm({
-            kind: 'price',
-            id: `w-${now}-${Math.random().toString(36).slice(2, 6)}`,
-            symbol: symbol.toUpperCase(),
-            condition,
+        const armed = watchService.armLevelWatch({
+            symbol,
             price,
+            liveMark: markPrice ?? lastPrice ?? null,
             note: `${notePrefix} @ $${fmtPriceForChart(price)}`,
-            expiresAt: now + 24 * 60 * 60 * 1000,
-            createdAt: now,
             sid: sessionId,
-        }, liveMark);
+        });
+        if (!armed) return;
+        const { condition } = armed;
         showChartNotice(
-            res === 'armed'
+            armed.result === 'armed'
                 ? `Watch armed: ${symbol.replace(/USDT$/i, '')} ${condition} $${fmtPriceForChart(price)}`
                 : `Watch refused — mark already ${condition} $${fmtPriceForChart(price)}`,
         );

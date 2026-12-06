@@ -5,6 +5,7 @@
 
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle, Info, X } from './Icons';
+import { useFlipList } from '../../hooks/useFlipList';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -96,6 +97,8 @@ const ToastContainer: React.FC = () => {
     const [expanded, setExpanded] = useState(false);
     const visibleToasts = expanded ? toasts : toasts.slice(-MAX_VISIBLE_TOASTS);
     const hiddenCount = toasts.length - visibleToasts.length;
+    // A dismissed toast's neighbours slide into its place instead of jumping.
+    const flipRef = useFlipList<HTMLDivElement>(visibleToasts.map(t => t.id).join('|'));
 
     return (
         /* BOTTOM-LEFT, compact, and out of the reading columns.
@@ -106,7 +109,7 @@ const ToastContainer: React.FC = () => {
            message covers neither the figure a trader is reading nor a panel's
            header/composer. Toasts join the bottom of the stack, so the newest
            message is the one nearest the corner. */
-        <div className="toast-stack pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)] left-4 z-confirm flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3">
+        <div ref={flipRef} className="toast-stack pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom,0px)+1rem)] left-4 z-confirm flex w-[min(24rem,calc(100vw-2rem))] flex-col gap-3">
             {hiddenCount > 0 && !expanded && (
                 <button
                     type="button"
@@ -117,7 +120,9 @@ const ToastContainer: React.FC = () => {
                 </button>
             )}
             {visibleToasts.map(toast => (
-                <ToastItem key={toast.id} toast={toast} onDismiss={() => removeToast(toast.id)} />
+                <div key={toast.id} data-flip-key={toast.id} className="pointer-events-none flex flex-col">
+                    <ToastItem toast={toast} onDismiss={() => removeToast(toast.id)} />
+                </div>
             ))}
         </div>
     );
@@ -181,7 +186,7 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
 
     return (
         <div
-            className={`pointer-events-auto relative overflow-hidden rounded-card border border-hairline bg-zinc-900/95 p-4 shadow-elevated backdrop-blur-xl ${leaving ? 'motion-toast-out' : 'motion-toast-in'}`}
+            className={`pointer-events-auto relative overflow-hidden rounded-card border border-hairline bg-zinc-900 p-4 shadow-elevated ${leaving ? 'motion-toast-out' : 'motion-toast-in'}`}
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
             onFocus={() => setPaused(true)}

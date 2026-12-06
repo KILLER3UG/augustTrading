@@ -41,14 +41,20 @@ export interface ConfirmOptions {
     typedConfirm?: string;
     /** Override the default hint text shown above the input. */
     typedConfirmHint?: string;
+    /** Irreversible actions: the confirm button must be HELD for
+     *  HOLD_TO_CONFIRM_MS (pointer or Enter/Space) while a fill tracks it.
+     *  Friction exactly where a slip cannot be undone, and nowhere else. */
+    holdToConfirm?: boolean;
 }
+
+export const HOLD_TO_CONFIRM_MS = 600;
 
 interface ConfirmState extends ConfirmOptions {
     open: boolean;
     resolve?: (ok: boolean) => void;
 }
 
-const DEFAULTS: Required<Omit<ConfirmOptions, 'onUndo' | 'message' | 'typedConfirm' | 'typedConfirmHint'>> = {
+const DEFAULTS: Required<Omit<ConfirmOptions, 'onUndo' | 'message' | 'typedConfirm' | 'typedConfirmHint' | 'holdToConfirm'>> = {
     title: 'Confirm',
     confirmLabel: 'Confirm',
     cancelLabel: 'Cancel',
@@ -119,6 +125,34 @@ export function useConfirmDialog() {
         }
     }, []);
 
+    // Hold-to-confirm. The timer is the gate; the CSS fill only shows it.
+    const [holding, setHolding] = useState(false);
+    const holdTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
+    const cancelHold = useCallback(() => {
+        if (holdTimerRef.current) {
+            clearTimeout(holdTimerRef.current);
+            holdTimerRef.current = null;
+        }
+        setHolding(false);
+    }, []);
+    const startHold = useCallback(() => {
+        if (holdTimerRef.current) return;
+        setHolding(true);
+        holdTimerRef.current = setTimeout(() => {
+            holdTimerRef.current = null;
+            setHolding(false);
+            handleConfirm();
+        }, HOLD_TO_CONFIRM_MS);
+    }, [handleConfirm]);
+    // A dialog closed mid-hold (Escape, Cancel, backdrop) must never confirm.
+    useEffect(() => {
+        if (!state.open) cancelHold();
+    }, [state.open, cancelHold]);
+    useEffect(() => () => {
+        if (holdTimerRef.current) clearTimeout(holdTimerRef.current);
+    }, []);
+    const isHoldKey = (e: React.KeyboardEvent): boolean => e.key === 'Enter' || e.key === ' ';
+
     // One shared trap, not a second implementation: it cycles Tab, focuses the
     // first control on open AND restores focus to whatever opened the dialog —
     // the hand-rolled handler it replaces did the first two and stranded focus
@@ -138,10 +172,10 @@ export function useConfirmDialog() {
             {state.open && (
                 <div className="fixed inset-0 z-confirm flex items-center justify-center p-4">
                     <div
-                        className="motion-backdrop-in absolute inset-0 bg-black/60 backdrop-blur-[2px]"
+                        className="motion-backdrop-in absolute inset-0 bg-black/60"
                         onClick={handleCancel}
                     />
-                    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="motion-dialog-in relative w-full max-w-md bg-zinc-900/95 border border-white/[0.08] rounded-2xl shadow-elevated backdrop-blur-md overflow-hidden">
+                    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="motion-dialog-in relative w-full max-w-md bg-zinc-900 border border-white/[0.08] rounded-2xl shadow-elevated overflow-hidden">
                         <div className="p-6">
                             <div className="flex items-start gap-4">
                                 {state.destructive && (
@@ -192,6 +226,9 @@ export function useConfirmDialog() {
                             </div>
                         </div>
                         <div className="px-6 py-4 bg-zinc-900 border-t border-hairline flex items-center justify-end gap-3">
+                            {state.holdToConfirm && (
+                                <span id="confirm-hold-hint" className="mr-auto text-ui-xs text-zinc-500">Hold to confirm</span>
+                            )}
                             <button
                                 onClick={handleCancel}
                                 className="px-4 py-2 text-ui-base font-medium text-zinc-300 hover:text-white rounded-control hover:bg-zinc-800 transition-colors"
@@ -199,15 +236,30 @@ export function useConfirmDialog() {
                                 {state.cancelLabel}
                             </button>
                             <button
-                                onClick={handleConfirm}
+                                onClick={state.holdToConfirm ? undefined : handleConfirm}
+                                onPointerDown={state.holdToConfirm ? startHold : undefined}
+                                onPointerUp={state.holdToConfirm ? cancelHold : undefined}
+                                onPointerLeave={state.holdToConfirm ? cancelHold : undefined}
+                                onPointerCancel={state.holdToConfirm ? cancelHold : undefined}
+                                onKeyDown={state.holdToConfirm ? e => {
+                                    if (!isHoldKey(e)) return;
+                                    e.preventDefault();
+                                    if (!e.repeat) startHold();
+                                } : undefined}
+                                onKeyUp={state.holdToConfirm ? e => { if (isHoldKey(e)) cancelHold(); } : undefined}
                                 disabled={state.typedConfirm !== undefined && typedInput !== state.typedConfirm}
                                 data-testid="confirm-dialog-confirm"
-                                className={`px-4 py-2 text-ui-base font-semibold rounded-control transition-colors ${state.destructive
+                                data-hold={state.holdToConfirm ? 'true' : undefined}
+                                aria-describedby={state.holdToConfirm ? 'confirm-hold-hint' : undefined}
+                                className={`relative overflow-hidden touch-none select-none px-4 py-2 text-ui-base font-semibold rounded-control transition-colors ${state.destructive
                                     ? 'bg-rose-500 enabled:hover:bg-rose-600 text-white disabled:bg-zinc-700 disabled:text-zinc-500'
                                     : 'bg-accent enabled:hover:bg-zinc-500 text-accent-ink disabled:bg-zinc-700 disabled:text-zinc-500'
                                     }`}
                             >
-                                {state.confirmLabel}
+                                {state.holdToConfirm && (
+                                    <span aria-hidden="true" className="hold-fill bg-white/25" data-holding={holding ? 'true' : 'false'} />
+                                )}
+                                <span className="relative">{state.confirmLabel}</span>
                             </button>
                         </div>
                     </div>

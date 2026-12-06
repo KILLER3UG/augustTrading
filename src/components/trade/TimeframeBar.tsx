@@ -97,7 +97,7 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                                 for the same reason. */}
                             <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setMenuOpen(false)} />
                             <div role="menu" data-testid="tf-compact-menu"
-                                className={`absolute left-0 ${menuUp ? 'motion-popover-in bottom-8' : 'motion-popover-down top-8'} z-flyout w-28 rounded-xl border border-white/[0.08] bg-zinc-900/95 p-1 shadow-elevated backdrop-blur-md`}>
+                                className={`absolute left-0 ${menuUp ? 'motion-popover-in bottom-8' : 'motion-popover-down top-8'} z-flyout w-28 rounded-xl border border-white/[0.08] bg-zinc-900 p-1 shadow-elevated`}>
                                 {shownIntervals.map(tf => (
                                     <button key={tf} type="button" role="menuitem"
                                         onClick={() => { onIntervalChange(tf); setMenuOpen(false); }}
@@ -149,7 +149,7 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                         backdrop must clear the dock (z-drawer) and the panel
                         must clear its own backdrop. */}
                     <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setOpen(false)} />
-                    <div className={`absolute left-2 ${pickerUp ? 'motion-popover-in bottom-9' : 'motion-popover-down top-9'} z-flyout w-40 rounded-xl border border-white/[0.08] bg-zinc-900/95 p-1 shadow-elevated backdrop-blur-md`} data-testid="tf-picker">
+                    <div className={`absolute left-2 ${pickerUp ? 'motion-popover-in bottom-9' : 'motion-popover-down top-9'} z-flyout w-40 rounded-xl border border-white/[0.08] bg-zinc-900 p-1 shadow-elevated`} data-testid="tf-picker">
                         {/* A SECTION HEADING, so it takes the reference's rule:
                             small, muted, sentence case — not the uppercase
                             letter-spaced eyebrow the data readouts keep. */}

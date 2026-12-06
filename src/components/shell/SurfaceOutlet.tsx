@@ -42,7 +42,7 @@ const TradeView = React.lazy(() => import('../trade/TradeView'));
  * shift to the real screen.
  */
 export const SurfaceSkeleton: React.FC = () => (
-    <div className="flex h-full min-h-0 w-full flex-col gap-3 bg-zinc-950 p-4" role="status" aria-label="Loading">
+    <div className="motion-skeleton-delay flex h-full min-h-0 w-full flex-col gap-3 bg-zinc-950 p-4" role="status" aria-label="Loading">
         <div className="h-8 w-40 animate-pulse rounded-control bg-zinc-900" />
         <div className="flex-1 animate-pulse rounded-bubble border border-hairline bg-zinc-900" />
     </div>

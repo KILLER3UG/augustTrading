@@ -25,7 +25,8 @@
  * user nothing and costs a row of height.
  */
 
-import React from 'react';
+import React, { useLayoutEffect, useRef } from 'react';
+import { playMotion } from '../../utils/motion';
 import { X } from '../shared/Icons';
 import type { RightPanelDock, RightPanelPresentation } from '../../hooks/useRightPanel';
 
@@ -65,6 +66,21 @@ const RightPanel: React.FC<RightPanelProps> = ({
     label, children, className, style, testId, focusMode = false,
 }) => {
     const openDocks = docks.filter(d => openIds.includes(d.id));
+    // Reopening the dock slides its interior in from the right edge it lives
+    // on. Hiding stays instant: a panel the trader dismissed should be gone.
+    // Web Animations on the interior only — the aside's width and scroll box
+    // are untouched, which is what the hide-vs-close contract protects.
+    const interiorRef = useRef<HTMLDivElement>(null);
+    const wasHiddenRef = useRef(isHidden);
+    useLayoutEffect(() => {
+        if (wasHiddenRef.current && !isHidden) {
+            playMotion(interiorRef.current, [
+                { opacity: 0, transform: 'translate3d(12px, 0, 0)' },
+                { opacity: 1, transform: 'translate3d(0, 0, 0)' },
+            ], { duration: 200 });
+        }
+        wasHiddenRef.current = isHidden;
+    }, [isHidden]);
     const showStrip = !focusMode && openDocks.length > 1;
 
     return (
@@ -143,7 +159,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
                 </div>
             )}
 
-            <div className="flex min-h-0 flex-1 flex-row">
+            <div ref={interiorRef} className="flex min-h-0 flex-1 flex-row">
                 {/* The handle is hidden when the panel is closed — there is nothing
                     to resize — and in fullscreen, where there is no edge to drag. */}
                 {!focusMode && !isHidden && presentation === 'push' && (

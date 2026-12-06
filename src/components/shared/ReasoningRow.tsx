@@ -8,6 +8,9 @@ import { subscribeSharedTicker } from '../../hooks/useSharedTicker';
 import { useLetterReveal } from '../../hooks/useLetterReveal';
 import Disclosure from './Disclosure';
 import MarkdownContent from './MarkdownContent';
+import { appendStreamChunk, type StreamFadeChunk } from '../../utils/markdownBlocksCore';
+
+const MAX_TRACE_FADE_SPANS = 8;
 
 export interface ReasoningRowProps {
     /** Full thinking / chain-of-thought text. */
@@ -128,6 +131,24 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
     const rawReveal = useLetterReveal(revealSource, running && open);
     const visibleTrace = useMemo(() => stripTraceMarkers(rawReveal), [rawReveal]);
 
+    // The watched trace dissolves in by word, like the answer. The peel can
+    // drop characters mid-trace (a marker completing), so a non-append resets
+    // to ONE settled prefix (id 0, no fade) — never re-fading the whole trace.
+    // Written during render: the derived-cache idiom (conventions.md).
+    const traceChunksRef = useRef<StreamFadeChunk[]>([]);
+    let traceChunks: StreamFadeChunk[] = [];
+    if (running && open) {
+        const prev = traceChunksRef.current;
+        const joined = prev.map(c => c.text).join('');
+        // The trace received before the row was opened is shown at once.
+        traceChunks = prev.length === 0 || !visibleTrace.startsWith(joined)
+            ? [{ id: 0, text: visibleTrace, createdAt: Date.now() }]
+            : appendStreamChunk(prev, visibleTrace, Date.now(), 60, MAX_TRACE_FADE_SPANS);
+        traceChunksRef.current = traceChunks;
+    } else if (traceChunksRef.current.length > 0) {
+        traceChunksRef.current = [];
+    }
+
     useLayoutEffect(() => {
         if (!running || !open || !bodyPinnedRef.current) return;
         const body = bodyRef.current;
@@ -206,7 +227,11 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
                     // re-parse per revealed letter is expensive and flickers,
                     // and the reveal caret belongs to plain text.
                     <div className={`whitespace-pre-wrap break-words text-ui-caption leading-[1.75] text-zinc-500 stream-typing`}>
-                        {visibleTrace}
+                        {traceChunks.map(seg => (
+                            seg.id === 0
+                                ? <React.Fragment key="prefix">{seg.text}</React.Fragment>
+                                : <span key={seg.id} className="motion-stream-chunk">{seg.text}</span>
+                        ))}
                     </div>
                 ) : (
                     // Settled (or expanded-before-running) traces read as

@@ -82,7 +82,7 @@ const Disclosure: React.FC<DisclosureProps> = ({
         <summary className={summaryClassName.trim()} aria-label={label}>
             {summary}
         </summary>
-        <div className={bodyClassName.trim()} ref={bodyRef} onScroll={onBodyScroll} {...bodyProps}>
+        <div className={`disclosure-body ${bodyClassName}`.trim()} ref={bodyRef} onScroll={onBodyScroll} {...bodyProps}>
             {children}
         </div>
     </details>

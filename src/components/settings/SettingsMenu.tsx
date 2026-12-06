@@ -252,7 +252,7 @@ const NAV_GROUPS: NavGroup[] = [
             { id: 'profile', label: 'Profile', icon: <User className={NAV_ICON} />, keywords: 'account trader switch export data version about' },
             { id: 'journal', label: 'Trade Log', icon: <HistoryIcon className={NAV_ICON} />, keywords: 'trades log summary insights statistics win rate' },
             { id: 'paper', label: 'Paper Trading', icon: <FileText className={NAV_ICON} />, keywords: 'paper trading simulation broker orders positions balance risk fees' },
-            { id: 'actions', label: 'Data', icon: <Database className={NAV_ICON} />, keywords: 'usage backup restore session tokens' },
+            { id: 'actions', label: 'Data', icon: <Database className={NAV_ICON} />, keywords: 'usage backup restore session tokens agent access mcp claude codex cli' },
         ],
     },
 ];
@@ -286,6 +286,7 @@ const SETTINGS_SEARCH_ROWS: SettingsSearchHit[] = [
     { id: 'storage', label: 'Storage location', tab: 'actions', keywords: 'sqlite indexeddb journal disk path' },
     { id: 'backup', label: 'Backups', tab: 'actions', keywords: 'backup restore export import json' },
     { id: 'usage', label: 'Session usage', tab: 'actions', keywords: 'tokens usage cost training export' },
+    { id: 'agent-access', label: 'Agent access', tab: 'actions', keywords: 'agent mcp claude code codex gemini cli external connect token bridge' },
 ];
 
 const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
@@ -522,7 +523,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
 
     return (
         <>
-            <div className="motion-backdrop-in fixed inset-0 z-modal bg-black/70 backdrop-blur-[2px]" onClick={requestClose} aria-hidden="true" />
+            <div className="motion-backdrop-in fixed inset-0 z-modal bg-black/70" onClick={requestClose} aria-hidden="true" />
             <div
                 ref={dialogRef}
                 role="dialog"

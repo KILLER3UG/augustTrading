@@ -178,7 +178,7 @@ export const HoverLegend: React.FC<{
                the bottom 18% volume pane (bottom-[19%]…), never in this top
                row, so a reserved max-width only ever clipped the VOL token
                off the collapsed line at desk widths. */
-            className="pointer-events-none absolute left-2 top-1.5 z-10 max-w-[calc(100%-16px)] overflow-hidden rounded-control bg-zinc-950/80 px-2 py-1 font-mono text-ui-dense tabular-nums text-zinc-500 [contain:layout]"
+            className="motion-readout-in pointer-events-none absolute left-2 top-1.5 z-10 max-w-[calc(100%-16px)] overflow-hidden rounded-control bg-zinc-950/80 px-2 py-1 font-mono text-ui-dense tabular-nums text-zinc-500 [contain:layout]"
         >
             {/* ONE compact OHLCV line: time, the four prices and the volume.
                 whitespace-nowrap keeps the tokens whole: a narrowed legend

@@ -21,7 +21,9 @@ import { settleDueSignals, settleRefusedSignals } from '../../services/signals/s
 import { exportTrajectoryJsonl } from '../../services/learning/trajectoryExport';
 import { summariseSignals } from '../../services/signals/signalResolver';
 import { FEE_TAKER_BPS } from '../../utils/netRiskReward';
-import { MIN_ACCURACY_FILLS, scoreSignals } from '../../services/signals/signalAccuracy';
+import { MIN_ACCURACY_FILLS, MIN_RULE_PAIRS, scoreSignals } from '../../services/signals/signalAccuracy';
+/** The fixed rule in a few words, for the stat's caption (baselineLane holds the full rule). */
+const BASELINE_RULE_SHORT = 'SMA20 cross long, 1:2';
 import { getActiveUsername } from '../../utils/activeUser';
 import { phtStamp } from '../../utils/timezone';
 import { excursionR, signedR, trackedPrice, TRACKED_STATUS_WORD } from '../../utils/trackingLabels';
@@ -210,6 +212,7 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
                                 <div className="grid grid-cols-2 gap-3">
                                     <DetailKV label="Planned" value={`${rr.toFixed(2)}R`} />
                                     <DetailKV label="Expires" value={phtStamp(s.expiresAt)} />
+                                    <DetailKV label="Trigger" value={s.trigger ?? `price reaches ${trackedPrice(s.entry)}`} />
                                     {resolution && <DetailKV label="Fill" value={resolution.triggeredAt !== undefined ? phtStamp(resolution.triggeredAt) : 'recorded'} />}
                                     {resolution && <DetailKV label="Read" value={resolution.path === '1m' ? '1m drill-down' : `${resolution.usedBarTimes.length} closed bar${resolution.usedBarTimes.length === 1 ? '' : 's'}`} />}
                                 </div>
@@ -433,6 +436,13 @@ const SignalFeed: React.FC<SignalFeedProps> = ({ user }) => {
                                 ? 'no same-levels baseline yet'
                                 : `lift ${summary.lift >= 0 ? '+' : ''}${(summary.lift * 100).toFixed(1)} pts · N=${fills}${fills < MIN_ACCURACY_FILLS ? ' · thin' : ''}`
                                     + (ruleBaseline === null ? '' : ` · rule ${pct(ruleBaseline)}`)}
+                        />
+                        <Stat
+                            label="vs fixed rule"
+                            value={scorecard.vsRule.diffR === null ? '—' : `${signedR(scorecard.vsRule.diffR)}/call`}
+                            sub={scorecard.vsRule.verdict === 'thin'
+                                ? `${scorecard.vsRule.n} of ${MIN_RULE_PAIRS} paired calls · ${BASELINE_RULE_SHORT}`
+                                : `${scorecard.vsRule.verdict === 'beats_rule' ? 'beats the rule' : scorecard.vsRule.verdict === 'loses_to_rule' ? 'the rule does better' : 'cannot tell yet'} · 95% CI ${signedR(scorecard.vsRule.ci!.low)} to ${signedR(scorecard.vsRule.ci!.high)} · N=${scorecard.vsRule.n}`}
                         />
                         <Stat
                             label="Slugging"

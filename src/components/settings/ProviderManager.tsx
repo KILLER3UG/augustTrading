@@ -73,6 +73,7 @@ import {
 } from '../shared/Icons';
 import ChooseModelsModal from './ChooseModelsModal';
 import ProviderConfigJsonModal from './ProviderConfigJsonModal';
+import { LocalModelsCard } from './LocalModelsCard';
 
 export interface ProviderManagerProps {
     configs: ProviderConfig[];
@@ -889,7 +890,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                 type={showKey ? 'text' : 'password'}
                                 value={draft.apiKey}
                                 onChange={e => setDraft(prev => prev ? { ...prev, apiKey: e.target.value } : prev)}
-                                placeholder={draft.presetId === 'ollama' ? 'Optional for localhost Ollama' : 'sk-...'}
+                                placeholder={findProviderPreset(draft.presetId)?.requiresKey === false ? 'Not needed for a local server' : 'sk-...'}
                                 autoComplete="off"
                                 className={inputCls}
                             />
@@ -1527,6 +1528,10 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                         Add model provider
                     </button>
                 </div>
+            )}
+
+            {isLoaded && (
+                <LocalModelsCard configs={configs} onAddCustomProvider={onAddCustomProvider} onUpdateProvider={onUpdateProvider} />
             )}
 
             {showConfigJson && (

@@ -2,7 +2,7 @@
  * CommandBarModal — the unified Ctrl+K command palette (v1.8.1).
  *
  * Strictly matte per DESIGN.md: `rounded-xl` on the deepest surface
- * (`bg-zinc-950`), 1px hairlines, zero glassmorphism (no backdrop-blur), rows
+ * (`bg-zinc-950`), 1px hairlines, zero glassmorphism (no backdrop blur), rows
  * at the >= 28px hit-target floor, right-aligned monospace hotkey hints, and
  * GPU-only motion (`motion-popover-in`: opacity + translate3d).
  *

@@ -145,6 +145,7 @@ const PaperTab: React.FC<{ tab: PaperTabProps }> = ({ tab }) => {
             message: 'This clears every simulated position, pending limit and closed trade. Your settings stay. This cannot be undone.',
             confirmLabel: 'Reset paper account',
             destructive: true,
+            holdToConfirm: true,
         });
         if (!ok) return;
         setBusy(true);

@@ -1967,7 +1967,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                                     the ONE click-outside rung, index.css
                                     --z-shield. */}
                                 <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setShowNewMenu(false)} />
-                                <div className="motion-popover-down absolute right-0 top-9 z-shield max-h-96 w-56 overflow-y-auto rounded-xl border border-white/[0.08] bg-zinc-900/95 p-1 shadow-elevated backdrop-blur-md" data-testid="chat-new-menu">
+                                <div className="motion-popover-down absolute right-0 top-9 z-shield max-h-96 w-56 overflow-y-auto rounded-xl border border-white/[0.08] bg-zinc-900 p-1 shadow-elevated" data-testid="chat-new-menu">
                                     {isPanel && (
                                         <button type="button" onClick={() => { setShowNewMenu(false); setPanelPickerFor(activeId); }}
                                             className="block w-full rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-300 hover:bg-white/[0.06]">

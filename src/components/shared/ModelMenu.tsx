@@ -350,7 +350,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
             onPointerDownCapture={(e) => e.stopPropagation()}
             onKeyDown={onProviderPanelKeyDown}
             style={{ top: providerPanelPos.top, left: providerPanelPos.left, width: PROVIDER_W }}
-            className="fixed z-flyout rounded-xl border border-white/[0.08] bg-zinc-900/95 p-1 shadow-elevated backdrop-blur-md motion-popover-in"
+            className="fixed z-flyout rounded-xl border border-white/[0.08] bg-zinc-900 p-1 shadow-elevated motion-popover-in"
         >
             <div className="custom-scrollbar max-h-64 overflow-y-auto">
                 {readyProviders.map(p => (
@@ -432,7 +432,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                 onPointerDownCapture={(e) => e.stopPropagation()}
                 onKeyDown={onMainKeyDown}
                 style={{ top: pos.top, left: pos.left, width: MAIN_W, maxHeight: pos.maxHeight }}
-                className={`fixed z-flyout flex flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900/95 shadow-elevated backdrop-blur-md outline-none ${pos.openUp ? 'motion-popover-in' : 'motion-popover-down'}`}
+                className={`fixed z-flyout flex flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900 shadow-elevated outline-none ${pos.openUp ? 'motion-popover-in' : 'motion-popover-down'}`}
             >
                 <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={providersOpen}
                     data-testid="model-menu-provider-row"

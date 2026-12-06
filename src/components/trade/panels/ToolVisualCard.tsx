@@ -4,7 +4,7 @@
  * (`scout_market`, `spot_vs_perp`, `setup_replay`).
  *
  * Strictly zero LLM calls, zero raw SVG generation, zero forbidden hues, zero
- * `backdrop-blur-*`, and every interactive control is `>= 24px`.
+ * backdrop blur, and every interactive control is `>= 24px`.
  */
 
 import React, { useMemo, useState } from 'react';

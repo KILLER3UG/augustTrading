@@ -148,7 +148,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
     return (
         <div className="flex min-h-0 flex-1 flex-col bg-zinc-950" data-testid="group-chat-view">
             {/* Header — Back, stacked faces, title, hybrid toggle, actions */}
-            <div className="flex items-center gap-3 border-b border-hairline bg-zinc-950/80 px-4 py-2.5 backdrop-blur">
+            <div className="flex items-center gap-3 border-b border-hairline bg-zinc-950 px-4 py-2.5">
                 <span className="relative flex shrink-0">
                     {members.slice(0, 2).map((m, i) => (
                         <span key={m.id} className={i === 0 ? 'z-10' : '-ml-2.5'}>

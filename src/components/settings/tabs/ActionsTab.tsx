@@ -5,6 +5,7 @@
 import React from 'react';
 import { BackupManager } from '../BackupManager';
 import { StorageLocationCard } from '../StorageLocationCard';
+import { AgentAccessCard } from '../AgentAccessCard';
 import { ToggleSwitch } from '../../shared/ToggleSwitch';
 import { SettingsPageHeader } from './shared';
 import { exportTrainingDataJSONL, trainingRecordFor } from '../../../utils/reportExport';
@@ -140,10 +141,12 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
         <div className="space-y-5 animate-fade-in">
             <SettingsPageHeader
                 title="Data"
-                description="Session usage and the profile's automatic backups."
+                description="Session usage, backups, and which agents may use the desk."
             />
 
             <StorageLocationCard />
+
+            <AgentAccessCard />
 
             {/* Training data — the journal as one model-ready JSON record per
                 trade. A local download of the trader's own rows; nothing here

@@ -56,7 +56,7 @@ export const NewGroupDialog: React.FC<NewGroupDialogProps> = ({ open, onClose, o
     const saveDisabled = selected.size < 2 || (editing && !membershipChanged);
 
     return (
-        <div className="motion-backdrop-in fixed inset-0 z-modal flex items-center justify-center bg-black/60 p-4 backdrop-blur-[2px]" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New Group Chat">
+        <div className="motion-backdrop-in fixed inset-0 z-modal flex items-center justify-center bg-black/60 p-4" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New Group Chat">
             <div className="motion-dialog-in w-full max-w-md rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 shadow-elevated" data-testid="new-group-dialog">
                 <div className="flex items-start justify-between">
                     <div>

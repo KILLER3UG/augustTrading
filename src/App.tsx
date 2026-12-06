@@ -650,6 +650,19 @@ const App: React.FC = () => {
     const [isNavViewportNarrow, setIsNavViewportNarrow] = useState(
         () => typeof window !== 'undefined' && window.innerWidth < NAV_RAIL_AUTO_COLLAPSE_PX,
     );
+    // Agent access (desktop): answer external agents' requests with the desk's
+    // own executor. A no-op in the browser build and while access is off
+    // (main has no endpoint then, so nothing is ever forwarded).
+    useEffect(() => {
+        let cancelled = false;
+        void import('./services/infrastructure/agentBridgeService').then((m) => {
+            if (!cancelled) m.startAgentBridge();
+        });
+        return () => {
+            cancelled = true;
+            void import('./services/infrastructure/agentBridgeService').then(m => m.stopAgentBridge());
+        };
+    }, []);
     useEffect(() => {
         const onResize = () => setIsNavViewportNarrow(window.innerWidth < NAV_RAIL_AUTO_COLLAPSE_PX);
         window.addEventListener('resize', onResize);
@@ -2806,7 +2819,7 @@ const App: React.FC = () => {
                     data-testid="search-drawer"
                     role="dialog"
                     aria-label="Search conversations and sessions"
-                    className="motion-popover-down fixed right-4 top-16 z-shield flex max-h-[70vh] w-[380px] max-w-[calc(100vw-32px)] flex-col rounded-xl border border-white/[0.08] bg-zinc-900/95 p-3 shadow-elevated backdrop-blur-md"
+                    className="motion-popover-down fixed right-4 top-16 z-shield flex max-h-[70vh] w-[380px] max-w-[calc(100vw-32px)] flex-col rounded-xl border border-white/[0.08] bg-zinc-900 p-3 shadow-elevated"
                 >
                     <div className="flex items-center justify-between gap-2">
                         <h2 className="text-ui-sm font-semibold text-zinc-100">Search</h2>

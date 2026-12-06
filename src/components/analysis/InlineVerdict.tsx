@@ -57,7 +57,10 @@ const VerdictLine: React.FC<{
     <div className="flex items-baseline justify-between gap-3">
         <span className="font-mono text-ui-xs uppercase tracking-wider text-zinc-500">{label}</span>
         <span className="flex min-w-0 items-baseline gap-1.5 font-mono text-ui-dense font-medium tabular-nums text-zinc-100">
-            <span className="truncate">{value}</span>
+            {/* Keyed by value: a cell the moderator fills or revises
+                crossfades. No count-up — an intermediate number is a price
+                that never existed. */}
+            <span key={typeof value === 'string' || typeof value === 'number' ? String(value) : undefined} className="motion-value truncate">{value}</span>
             {mark && <LevelTag mark={mark} />}
         </span>
     </div>

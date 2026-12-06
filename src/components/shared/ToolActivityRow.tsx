@@ -127,10 +127,14 @@ const ToolRowGroupView: React.FC<{ group: ToolRowGroup; running: boolean }> = ({
 
     const line = (
         <div className="group/tool flex min-w-0 items-center gap-2 text-ui-caption leading-5 text-zinc-500" data-kind={kind}>
+            {/* Keyed by state: the settled glyph POPS in where the running
+                dot was, so "done" reads at a glance. A failure takes rose. */}
             {anyCalling ? (
-                <span className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-400 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
+                <span key="calling" className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-400 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
             ) : (
-                <Glyph className={`h-3.5 w-3.5 shrink-0 ${anyFailed ? 'text-zinc-400' : 'text-zinc-600'}`} aria-hidden="true" />
+                <span key={anyFailed ? 'failed' : 'done'} className="motion-settle inline-flex shrink-0">
+                    <Glyph className={`h-3.5 w-3.5 shrink-0 ${anyFailed ? 'text-rose-400/80' : 'text-zinc-600'}`} aria-hidden="true" />
+                </span>
             )}
             <span className={`min-w-0 ${detail ? 'shrink-0 max-w-full truncate' : 'break-words'} transition-colors group-hover/tool:text-zinc-200 ${anyCalling ? 'text-zinc-400' : anyFailed ? 'text-zinc-300' : 'text-zinc-300'}`}>
                 {group.label}
@@ -141,9 +145,9 @@ const ToolRowGroupView: React.FC<{ group: ToolRowGroup; running: boolean }> = ({
             {anyCalling ? (
                 <span className="motion-tool-shimmer min-w-0 truncate" title="calling…">calling…</span>
             ) : detail ? (
-                <span className="min-w-0 truncate text-zinc-500 transition-colors group-hover/tool:text-zinc-300" title={detail}>{detail}</span>
+                <span key="detail" className="motion-value min-w-0 truncate text-zinc-500 transition-colors group-hover/tool:text-zinc-300" title={detail}>{detail}</span>
             ) : anyFailed ? (
-                <span className="min-w-0 truncate text-rose-400/90" title="failed">failed</span>
+                <span key="failed" className="motion-value min-w-0 truncate text-rose-400/90" title="failed">failed</span>
             ) : null}
             {expandable && (
                 <ChevronRight

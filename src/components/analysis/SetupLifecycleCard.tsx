@@ -47,8 +47,13 @@ export const SetupLifecycleCard: React.FC<SetupLifecycleCardProps> = ({ analysis
                 <div className="mt-3 grid grid-cols-4 gap-1" aria-label="Lifecycle progress">
                     {STEPS.map(step => (
                         <div key={step.stage} className="min-w-0">
-                            <div className={`h-1 rounded-full ${isStepComplete(lifecycle.stage, step.stage) ? 'bg-zinc-300' : 'bg-zinc-800'}`} />
-                            <span className={`mt-1 block truncate text-ui-2xs ${isStepComplete(lifecycle.stage, step.stage) ? 'text-zinc-200' : 'text-zinc-600'}`} title={step.label}>{step.label}</span>
+                            {/* The fill scales in from the left when the stage is
+                                reached, so the step the setup just advanced to
+                                is the one that moves. */}
+                            <div className="h-1 overflow-hidden rounded-full bg-zinc-800">
+                                <span className="step-fill bg-zinc-300" data-on={isStepComplete(lifecycle.stage, step.stage) ? 'true' : 'false'} />
+                            </div>
+                            <span className={`mt-1 block truncate text-ui-2xs transition-colors duration-200 ${isStepComplete(lifecycle.stage, step.stage) ? 'text-zinc-200' : 'text-zinc-600'}`} title={step.label}>{step.label}</span>
                         </div>
                     ))}
                 </div>

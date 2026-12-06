@@ -61,6 +61,7 @@ import type { LoggedTrade } from '../../../types';
 import VerdictAudit, { verdictNeedsAudit } from '../../analysis/VerdictAudit';
 import InlineVerdict from '../../analysis/InlineVerdict';
 import KeyLevelsCard from '../KeyLevelsCard';
+import NextStepStrip from './NextStepStrip';
 import SignalCard, { DeskScorecard, signalIdFromActions, signalRowById } from '../SignalCard';
 import Disclosure from '../../shared/Disclosure';
 import { JUMP_AWAY_PX } from '../../shared/JumpToLatestFab';
@@ -423,6 +424,14 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                     })()}
                     <ChatWorkTimeline entry={e} symbol={symbol} interval={interval} />
                     <ToolVisualsRow toolIds={e.toolIds} onChangeSymbol={act.onChangeSymbol} />
+                    {isLast && !e.streaming && (
+                        <NextStepStrip
+                            toolIds={e.toolIds}
+                            sessionId={sessionId}
+                            getMark={act.getMark}
+                            send={(text) => act.send(text)}
+                        />
+                    )}
                     {e.interrupted && !e.streaming && (
                         <InterruptedRunNotice
                             cause={e.error}
@@ -506,6 +515,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                             symbol={symbol}
                             getMark={act.getMark}
                             onChatLevels={act.onChatLevels}
+                            sessionId={sessionId}
                         />
                     )}
                     {(() => {

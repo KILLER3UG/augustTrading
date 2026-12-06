@@ -36,7 +36,7 @@ import type { TradeActionProposal } from '../../services/trade/tradeActionPropos
 import { getActiveUsername } from '../../utils/activeUser';
 import { fmtPercent, fmtPrice } from '../../utils/formatters';
 import * as levelWatch from '../../services/trade/levelWatchService';
-import type { WatchPlan } from '../../services/trade/tradePlanLevels';
+import { planValidityMs, type WatchPlan } from '../../services/trade/tradePlanLevels';
 import * as watchService from '../../services/trade/watchService';
 import { ensureNotifyPermission } from '../../services/infrastructure/notify';
 import * as chatStore from '../../services/trade/chatStore';
@@ -865,7 +865,10 @@ const TradeView: React.FC<TradeViewProps> = ({
         // background turn's plan gets a null anchor (plain first-tick touch
         // test) rather than another coin's price.
         const at = plan.symbol === symbolRef.current ? markPriceRef.current : undefined;
-        levelWatch.arm({ ...plan, ...(turn?.sid ? { sid: turn.sid } : {}) }, typeof at === 'number' && Number.isFinite(at) ? at : null);
+        // The entry window follows the timeframe the plan was made on (O-26):
+        // an untouched entry expires as a no-fill instead of riding forever.
+        const validUntil = plan.validUntil ?? Date.now() + planValidityMs(intervalRef.current);
+        levelWatch.arm({ ...plan, validUntil, ...(turn?.sid ? { sid: turn.sid } : {}) }, typeof at === 'number' && Number.isFinite(at) ? at : null);
     }, []);
     // Tick the level-watch AND the model's price watches on every live mark
     // print (~1s while the socket is up; the polled strip value drives it
@@ -1158,8 +1161,8 @@ const TradeView: React.FC<TradeViewProps> = ({
                 {/* The chart head is ONE quiet line (v3): the symbol picker,
                     the hero price, the change, the funding countdown and the
                     feed dot. The 24h high/low/volume/OI/oracle fields live in
-                    the chart's crosshair readout, and the market tools (market
-                    screener, pinned signals) live in the symbol picker's foot —
+                    the chart's crosshair readout, and pinned signals live in
+                    the symbol picker's foot —
                     so no metrics band and no tool buttons ride this row. */}
                 <span
                     data-testid="feed-status"
@@ -1200,7 +1203,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                         <span
                             aria-hidden="true"
                             className="seg-thumb"
-                            style={{ left: thumb.left, width: thumb.width }}
+                            style={{ transform: `translate3d(${thumb.left}px, 0, 0)`, width: thumb.width }}
                         />
                     )}
                     {TRADE_MODES.map(m => (

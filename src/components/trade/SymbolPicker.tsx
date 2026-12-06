@@ -13,6 +13,7 @@ import type { SymbolMeta } from '../../services/analysis/MarketDataService';
 import { display as symbolDisplay } from '../../utils/symbol';
 import { shouldOpenUpward } from '../../utils/popoverPlacement';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { useFlipList } from '../../hooks/useFlipList';
 
 export interface SymbolPickerProps {
     symbols: SymbolMeta[];
@@ -20,8 +21,8 @@ export interface SymbolPickerProps {
     onChange: (symbol: string) => void;
     /** The chart head is the symbol, the price and the funding (v3) — the
      *  market TOOLS that used to sit there live in this menu's foot, so they
-     *  keep a door without decorating the head. The screener is one of them:
-     *  without this door the full-screen panel is mounted but unreachable. */
+     *  keep a door without decorating the head. Pinned signals are the one
+     *  left; the screener panel was retired for the desk's `find_best_setups`. */
     onOpenWatchList?: () => void;
     watchOpenCount?: number;
 }
@@ -37,7 +38,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
     const [anchor, setAnchor] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
     const triggerRef = useRef<HTMLButtonElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
-    const listRef = useRef<HTMLDivElement>(null);
+    const listRef = useRef<HTMLDivElement | null>(null);
 
     // Escape closes the picker wherever focus sits. The search field's own
     // onKeyDown handles Escape while it is focused; without this document-level
@@ -58,6 +59,9 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
         }
         return [...starts, ...includes];
     }, [symbols, query]);
+    // Rows that survive a narrowing query slide up into place instead of jumping.
+    const flipSignature = useMemo(() => filtered.map(s => s.symbol).join('|'), [filtered]);
+    const flipRef = useFlipList<HTMLDivElement>(flipSignature);
 
     // Fresh search + cursor every open; the field takes focus after paint.
     useEffect(() => {
@@ -139,7 +143,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                     <div className="fixed inset-0 z-shield" aria-hidden="true" onClick={() => setOpen(false)} />
                     <div
                         data-testid="symbol-picker"
-                        className={`fixed z-flyout w-80 overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900/95 shadow-elevated backdrop-blur-md ${anchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
+                        className={`fixed z-flyout w-80 overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900 shadow-elevated ${anchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
                         style={anchor}
                     >
                         <div className="flex items-center gap-2 border-b border-white/[0.05] px-3 py-2">
@@ -159,7 +163,11 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                                 className="min-w-0 flex-1 bg-transparent text-ui-caption text-zinc-100 placeholder-zinc-500 focus:outline-none"
                             />
                         </div>
-                        <div ref={listRef} className="max-h-80 overflow-y-auto custom-scrollbar" data-testid="symbol-picker-list">
+                        <div
+                            ref={el => { listRef.current = el; flipRef.current = el; }}
+                            className="relative max-h-80 overflow-y-auto custom-scrollbar"
+                            data-testid="symbol-picker-list"
+                        >
                             {filtered.length === 0 ? (
                                 <p className="px-3 py-6 text-center text-ui-dense text-zinc-500" data-testid="symbol-picker-empty">
                                     No symbol matches &quot;{query}&quot;.
@@ -167,6 +175,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                             ) : filtered.map((s, i) => (
                                 <button
                                     key={s.symbol}
+                                    data-flip-key={s.symbol}
                                     type="button"
                                     data-idx={i}
                                     data-testid={`symbol-row-${s.symbol}`}

@@ -89,7 +89,7 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
                     data-testid="turn-plan-progress-list"
                     role="list"
                     aria-label="Turn plan steps"
-                    className="motion-popover-down absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-60 overflow-y-auto custom-scrollbar rounded-xl border border-white/[0.08] bg-zinc-900/95 p-2.5 shadow-elevated backdrop-blur-md"
+                    className="motion-popover-down absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-60 overflow-y-auto custom-scrollbar rounded-xl border border-white/[0.08] bg-zinc-900 p-2.5 shadow-elevated"
                 >
                     <div className="mb-1.5 flex items-center justify-between border-b border-hairline px-1 pb-1.5">
                         <span className="flex items-center gap-2 text-ui-xs font-medium text-zinc-200">
@@ -109,17 +109,18 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
                         {plan.steps.map(step => (
                             <div key={step.id} role="listitem" className="flex items-start gap-2.5 rounded-control px-1.5 py-1">
                                 <span aria-hidden="true" className="mt-1 flex h-3.5 w-3.5 shrink-0 items-center justify-center">
+                                    {/* Keyed by status: a step that completes pops its check in. */}
                                     {step.status === 'completed' ? (
-                                        <Check className="h-3.5 w-3.5 text-zinc-400" />
+                                        <Check key="done" className="motion-settle h-3.5 w-3.5 text-zinc-400" />
                                     ) : step.status === 'in_progress' ? (
-                                        <span className="h-2 w-2 rounded-full bg-zinc-100" />
+                                        <span key="active" className="motion-settle h-2 w-2 rounded-full bg-zinc-100" />
                                     ) : (
-                                        <span className="h-2.5 w-2.5 rounded-full border border-zinc-600" />
+                                        <span key="pending" className="h-2.5 w-2.5 rounded-full border border-zinc-600" />
                                     )}
                                 </span>
-                                <span className={`min-w-0 flex-1 text-ui-caption leading-5 ${
+                                <span className={`min-w-0 flex-1 text-ui-caption leading-5 transition-colors duration-150 ${
                                     step.status === 'in_progress'
-                                        ? 'font-medium text-zinc-100'
+                                        ? 'motion-tool-shimmer font-medium'
                                         : step.status === 'completed'
                                             ? 'text-zinc-400'
                                             : 'text-zinc-500'

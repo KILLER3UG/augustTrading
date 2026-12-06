@@ -630,8 +630,7 @@
 /* ===== UPDATE OVERLAY (desktop auto-update; React-mounted) =====
    Same vocabulary as the boot splash above — the wordmark shimmer and the
    candle row are literally the .splash-* classes; this block adds only the
-   pieces the splash never needed: a determinate progress bar, the status
-   cycler, and the downloaded-check pop. */
+   one piece the splash never needed: the status cycler. */
 
 .update-phase {
   display: flex;
@@ -639,37 +638,6 @@
   flex-direction: column;
   align-items: center;
   text-align: center;
-}
-
-/* Determinate counterpart of .splash-track/.splash-bar: width tracks the
-   real download percent, with a light shimmer riding the fill. */
-.update-track {
-  position: relative;
-  width: 100%;
-  max-width: 280px;
-  height: 3px;
-  border-radius: 2px;
-  overflow: hidden;
-  background: var(--color-zinc-700);
-}
-
-.update-bar {
-  position: absolute;
-  top: 0;
-  left: 0;
-  height: 100%;
-  border-radius: 2px;
-  background: linear-gradient(90deg, var(--color-zinc-100), var(--color-zinc-400));
-  transition: width 0.35s var(--ease-snappy);
-}
-
-.update-bar::after {
-  content: '';
-  position: absolute;
-  inset: 0;
-  background: linear-gradient(100deg, transparent 30%, rgba(255, 255, 255, 0.45) 50%, transparent 70%);
-  background-size: 200% 100%;
-  animation: shimmer 2s linear infinite;
 }
 
 /* Same cycling-line trick as .splash-status on the restart screen. */
@@ -694,15 +662,6 @@
 .update-status span:nth-child(2) { animation-delay: 1.8s; }
 .update-status span:nth-child(3) { animation-delay: 3.6s; }
 
-@keyframes update-check-pop {
-  0% { opacity: 0; transform: scale(0.5); }
-  60% { opacity: 1; transform: scale(1.08); }
-  100% { opacity: 1; transform: scale(1); }
-}
-
-.update-check-pop {
-  animation: update-check-pop 0.45s var(--ease-snappy) both;
-}
 
 /* ===== BASE STYLES ===== */
 
@@ -805,13 +764,19 @@ body {
 /* A turn still in flight breathes at its edge. This is the one "it's working"
    read that survives when the row is collapsed under a tip line, where the
    caret and the trace body are both hidden. */
-@keyframes reasoning-live-edge {
-  0%, 100% { border-color: var(--color-hairline); }
-  50% { border-color: var(--color-line); }
+/* The breathing edge is a second, brighter border on a pseudo-element whose
+   OPACITY breathes — the compositor fades it; nothing repaints the row. */
+.reasoning-row { position: relative; }
+.reasoning-row[data-state="running"]::after {
+  content: '';
+  position: absolute;
+  inset: -1px;
+  border: 1px solid var(--color-line);
+  border-radius: inherit;
+  pointer-events: none;
+  animation: motion-live-edge 1.8s ease-in-out infinite;
 }
-.reasoning-row[data-state="running"] {
-  animation: reasoning-live-edge 1.8s ease-in-out infinite;
-}
+.thinking-row[data-state="running"]::after { display: none; }
 .reasoning-row-summary {
   position: relative;
   display: flex;
@@ -985,7 +950,7 @@ body {
    mounted; the class change is what starts the fade. */
 .thinking-row.is-open .reasoning-row-body,
 .analyzed-row.is-open > .reasoning-row-body {
-  animation: chat-fade-in 180ms ease-out;
+  animation: motion-disclose 220ms var(--ease-out-quart) both;
 }
 /* A live trace gets the same letter-by-letter reveal and caret through
    `.stream-typing` on its body; a settled trace is read, not watched. */
@@ -1203,31 +1168,12 @@ body {
   color: var(--color-zinc-200);
   font-weight: 600;
 }
-/* Skeleton-fill verdict card — unfilled rows shimmer while the moderator
-   is still writing the plan. */
-.verdict-skeleton-bar {
-  display: inline-block;
-  width: 5.5rem;
-  height: 0.7rem;
-  border-radius: 999px;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0.06) 25%, rgba(255, 255, 255, 0.14) 50%, rgba(255, 255, 255, 0.06) 75%);
-  background-size: 200% 100%;
-  animation: verdict-skeleton-shimmer 1.4s ease-in-out infinite;
-}
-.verdict-skeleton-bar-sm {
-  width: 3.25rem;
-  height: 0.6rem;
-}
-@keyframes verdict-skeleton-shimmer {
-  0% { background-position: 200% 0; }
-  100% { background-position: -200% 0; }
-}
 
 /* The infinite indicators. `animate-pulse` is applied directly in JSX (the
    nav working dot, the reasoning row), where no rule of this file could
    otherwise reach it, so it is matched by attribute selector. */
 @media (prefers-reduced-motion: reduce) {
-  .reasoning-row[data-state="running"] { animation: none; border-color: var(--color-hairline); }
+  .reasoning-row[data-state="running"]::after { display: none; }
   .beacon::after { display: none; }
   [class*="animate-pulse"] { animation: none; }
 }
@@ -1237,7 +1183,7 @@ body {
    writes it through services/desk/idleMotion, which puts `motion-reduced` on
    <body> when the preference is off. */
 body.motion-reduced {
-  .reasoning-row[data-state="running"] { animation: none; border-color: var(--color-hairline); }
+  .reasoning-row[data-state="running"]::after { display: none; }
   .beacon::after { display: none; }
   [class*="animate-pulse"] { animation: none; }
 }
@@ -1347,12 +1293,12 @@ body.motion-reduced {
   from { background-color: color-mix(in srgb, var(--color-rose-500) 22%, transparent); }
   to { background-color: transparent; }
 }
-.tick-up { animation: tick-flash-up 0.55s var(--ease-snappy); }
-.tick-down { animation: tick-flash-down 0.55s var(--ease-snappy); }
+.tick-up { animation: tick-flash-up 0.4s var(--ease-out-quart); }
+.tick-down { animation: tick-flash-down 0.4s var(--ease-out-quart); }
 
 /* ===== SEGMENTED CONTROL =====
    The thumb is a sibling that slides to the measured bounds of the active
-   tab (inline left/width + this transition), so the tabs themselves stay
+   tab (inline translateX + width; only the transform eases), so the tabs stay
    plain buttons and the selected read is one moving surface instead of
    three independently recoloring backgrounds. */
 .seg-thumb {
@@ -1362,7 +1308,8 @@ body.motion-reduced {
   border-radius: 999px;
   background: var(--color-zinc-700);
   box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.07);
-  transition: left 0.18s var(--ease-snappy), width 0.18s var(--ease-snappy);
+  left: 0;
+  transition: transform 180ms var(--ease-out-quart);
 }
 
 /* `form-checkbox` is a Tailwind **v3 forms-plugin** class and this app never
@@ -1509,7 +1456,7 @@ code,
 }
 
 .animate-fade-in {
-  animation: fadeIn var(--motion-slow) var(--motion-ease) forwards;
+  animation: fadeIn var(--motion-base) var(--motion-ease) both;
 }
 
 /* ===== MESSAGE ENTRANCE ===== */
@@ -2259,6 +2206,106 @@ body {
   from { background-position: 160% 0; }
   to { background-position: -160% 0; }
 }
+@keyframes motion-stream-dissolve {
+  from { opacity: 0; filter: blur(3px); }
+  to { opacity: 1; filter: blur(0); }
+}
+/* A disclosure body opening: content settles down 4px out of a soft blur. */
+@keyframes motion-disclose {
+  from { opacity: 0; transform: translate3d(0, -4px, 0); filter: blur(2px); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); filter: blur(0); }
+}
+/* A state glyph arriving (✓, kind icon, status dot): a short pop from 80%. */
+@keyframes motion-settle {
+  from { opacity: 0; transform: scale(0.8); }
+  to { opacity: 1; transform: scale(1); }
+}
+/* A value replacing another (verdict cell, status chip): crossfade, no motion. */
+@keyframes motion-value-in {
+  from { opacity: 0; filter: blur(2px); }
+  to { opacity: 1; filter: blur(0); }
+}
+/* A signal's outcome edge draws down the card once. */
+@keyframes motion-edge-draw {
+  from { transform: scaleY(0); }
+  to { transform: scaleY(1); }
+}
+@keyframes motion-toast-rise {
+  from { opacity: 0; transform: translate3d(0, 8px, 0) scale(0.985); }
+  to { opacity: 1; transform: translate3d(0, 0, 0) scale(1); }
+}
+@keyframes motion-toast-sink {
+  from { opacity: 1; transform: translate3d(0, 0, 0); }
+  to { opacity: 0; transform: translate3d(0, 4px, 0); }
+}
+@keyframes motion-live-edge {
+  0%, 100% { opacity: 0; }
+  50% { opacity: 1; }
+}
+
+.motion-disclose { animation: motion-disclose 220ms var(--ease-out-quart) both; }
+.motion-settle { animation: motion-settle 160ms var(--ease-out-expo) both; }
+.motion-value { animation: motion-value-in 160ms var(--ease-out-quart) both; }
+.motion-readout-in { animation: motion-fade 120ms ease-out both; }
+
+/* Every Disclosure body: opening is an appearance, not a jump cut. The body
+   is always mounted, so the [open] attribute is what starts the animation. */
+details[open] > .disclosure-body {
+  animation: motion-disclose 220ms var(--ease-out-quart) both;
+}
+
+/* Signal outcome edge — 2px, left, drawn top-down once per status change.
+   The tone (emerald / rose / zinc) is a utility class at the call site. */
+.signal-edge {
+  position: absolute;
+  inset-block: 0;
+  left: 0;
+  width: 2px;
+  transform-origin: top;
+  animation: motion-edge-draw 220ms var(--ease-out-quart) both;
+  pointer-events: none;
+}
+
+/* Lifecycle step fill — scales in from the left when a stage is reached. */
+.step-fill {
+  display: block;
+  height: 100%;
+  border-radius: inherit;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 220ms var(--ease-out-quart);
+}
+.step-fill[data-on='true'] { transform: scaleX(1); }
+
+/* Hold-to-confirm: the fill tracks the hold linearly (it IS the countdown),
+   and drains back fast on release. Duration is HOLD_TO_CONFIRM_MS. */
+.hold-fill {
+  position: absolute;
+  inset: 0;
+  transform: scaleX(0);
+  transform-origin: left;
+  transition: transform 150ms var(--ease-out-quart);
+  pointer-events: none;
+}
+.hold-fill[data-holding='true'] {
+  transform: scaleX(1);
+  transition: transform 600ms linear;
+}
+/* The fill is a COUNTDOWN, not decoration: it moves only while the trader is
+   holding, and without it the 600ms gate looks like a dead button. So it keeps
+   its timing when motion is reduced (both switches below collapse every other
+   transition to ~0ms). */
+@media (prefers-reduced-motion: reduce) {
+  .hold-fill[data-holding='true'] { transition: transform 600ms linear !important; }
+}
+body.motion-reduced .hold-fill[data-holding='true'] { transition-duration: 600ms !important; }
+
+/* A surface loading skeleton waits 300ms before it shows, so a fast lazy
+   chunk never flashes a placeholder. */
+.motion-skeleton-delay { animation: motion-fade 200ms ease-out 300ms both; }
+
+/* A level the mark is about to touch: the beacon rings ONCE, then holds. */
+.beacon.is-once::after { animation-iteration-count: 1; }
 
 /* Page / tab / panel / list / chart entrances. */
 .motion-page { animation: motion-rise var(--motion-base) var(--motion-ease) both; }
@@ -2282,14 +2329,18 @@ body {
 .motion-fade { animation: motion-fade var(--motion-base) var(--motion-ease) both; }
 .motion-enter-right { animation: motion-enter-right var(--motion-base) var(--motion-ease) both; }
 .motion-enter-left { animation: motion-enter-left var(--motion-base) var(--motion-ease) both; }
-.motion-toast-in { animation: motion-enter-right var(--motion-base) var(--motion-ease) both; }
-.motion-toast-out { animation: motion-panel-out var(--motion-fast) var(--motion-ease) both; }
+.motion-toast-in { animation: motion-toast-rise 180ms var(--ease-out-expo) both; }
+.motion-toast-out { animation: motion-toast-sink var(--motion-fast) var(--motion-ease) both; }
 .motion-highlight { animation: motion-rise var(--motion-slow) var(--motion-ease) both; }
 
 /* Streaming text trailing-edge dissolve, settled action bar, tool steps, cards,
    monochrome active shimmer, and 3-line rolling live thinking peek. */
+/* Newly arrived words DISSOLVE in: opacity plus a 3px blur that clears as
+   they land, so the answer reads as ink settling rather than a typewriter
+   jump cut. Filter and opacity only — inline text is never translated, so
+   wrapping cannot jitter. At most MAX_ACTIVE_FADE_SPANS spans carry it at once. */
 .motion-stream-chunk {
-  animation: motion-stream-fade 180ms var(--ease-out-quart) both;
+  animation: motion-stream-dissolve 220ms var(--ease-out-quart) both;
 }
 .motion-action-bar {
   animation: motion-stream-fade 180ms var(--ease-out-quart) both;
@@ -2344,12 +2395,14 @@ body {
 @supports (interpolate-size: allow-keywords) {
   details.thinking-row,
   details.tool-row,
-  details.analyzed-row {
+  details.analyzed-row,
+  details.disclosure-smooth {
     interpolate-size: allow-keywords;
   }
   details.thinking-row::details-content,
   details.tool-row::details-content,
-  details.analyzed-row::details-content {
+  details.analyzed-row::details-content,
+  details.disclosure-smooth::details-content {
     opacity: 0;
     block-size: 0;
     overflow: hidden;
@@ -2359,7 +2412,8 @@ body {
   }
   details.thinking-row[open]::details-content,
   details.tool-row[open]::details-content,
-  details.analyzed-row[open]::details-content {
+  details.analyzed-row[open]::details-content,
+  details.disclosure-smooth[open]::details-content {
     opacity: 1;
     block-size: auto;
   }
@@ -2413,7 +2467,9 @@ body[data-settings-open='true'] .toast-stack {
   .motion-tool-enter, .motion-card-enter, .motion-thinking-peek,
   .motion-fade, .motion-enter-right, .motion-enter-left,
   .motion-toast-in, .motion-toast-out, .motion-highlight, .motion-list > *,
-  .motion-press, .motion-lift, .motion-icon {
+  .motion-press, .motion-lift, .motion-icon,
+  .motion-disclose, .motion-settle, .motion-value, .motion-readout-in,
+  details[open] > .disclosure-body, .signal-edge, .step-fill, .motion-skeleton-delay {
     animation: none !important;
     transition: none !important;
   }
