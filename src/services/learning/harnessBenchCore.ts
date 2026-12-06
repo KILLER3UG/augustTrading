@@ -25,6 +25,7 @@ import type { ChatMessage } from '../providers/GenericProviderService';
 import { caseInSituation, caseSimilarity, coinOf, MIN_SIMILARITY, RECALL_HOLD_MIN_CASES, recordDiffersFromBase, shrunkRecordRate, situationTable, type TradeCase } from './caseBook';
 import { gradeDeskRule, type DeskRule } from './deskRules';
 import { stepTrigger, TRIGGER_COOLDOWN_MS, type StandingTrigger, type TriggerCondition, type TriggerObservation } from '../trade/triggerCore';
+import { atrSeries } from '../trade/chartIndicators';
 
 // ── recall signal ─────────────────────────────────────────────────────────
 
@@ -238,6 +239,9 @@ export const replayTrigger = (
 ): TriggerReplayFire[] => {
     let t: StandingTrigger = { id: 'bench', condition, instruction: 'bench', createdAt: armedAt, expiresAt, fires: 0, state: {} };
     const fires: TriggerReplayFire[] = [];
+    // ATR(14) over the SAME 5m tape, bar-aligned — the clearance filter the
+    // shipped triggerCore applies to a close-confirmed cross.
+    const atr = atrSeries(bars.map(b => b.high), bars.map(b => b.low), bars.map(b => b.close), 14);
     bars.forEach((b, barIndex) => {
         if (b.time < armedAt || b.time >= expiresAt) return;
         // While bar i prints, the last CLOSED 5m bar is i−1.
@@ -246,7 +250,11 @@ export const replayTrigger = (
         const byClose = condition.kind === 'price_cross' && condition.confirm !== 'touch';
         intrabarMarks(b).forEach((mark, k) => {
             const nowMs = b.time + k * 75_000;
-            const step = stepTrigger(t, { nowMs, mark, close5m, range: opts.range?.(nowMs) ?? null });
+            const step = stepTrigger(t, {
+                nowMs, mark, close5m,
+                atr5m: byClose && prev ? atr[barIndex - 1] ?? null : null,
+                range: opts.range?.(nowMs) ?? null,
+            });
             t = { ...t, state: step.state };
             if (step.fire) {
                 fires.push({ at: nowMs, barIndex: byClose ? barIndex - 1 : barIndex, detail: step.fire.detail });

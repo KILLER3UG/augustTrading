@@ -145,8 +145,9 @@ The trader's standing instruction: "${t.instruction}". Do it now, with fresh rea
 
 export interface TriggerIo {
     mark: (symbol: string) => Promise<number | null>;
-    /** The last CLOSED 5m bar — what a close-confirmed price_cross reads. */
-    close5m: (symbol: string, nowMs: number) => Promise<{ time: number; close: number } | null>;
+    /** The last CLOSED 5m bar — what a close-confirmed price_cross reads —
+     *  plus the same tape's ATR(14) for the clearance filter. */
+    close5m: (symbol: string, nowMs: number) => Promise<{ time: number; close: number; atr?: number | null } | null>;
     funding: (symbol: string) => Promise<number | null>;
     range: (symbol: string, session: TriggerSession, nowMs: number) => Promise<SessionRange | null>;
     resolutions: (user: string) => Promise<NonNullable<TriggerObservation['resolutions']>>;
@@ -154,7 +155,7 @@ export interface TriggerIo {
 }
 
 const fundingCache = new Map<string, { at: number; value: number | null }>();
-const closeCache = new Map<string, { time: number; close: number }>();
+const closeCache = new Map<string, { time: number; close: number; atr: number | null }>();
 const BAR_5M = 300_000;
 const rangeCache = new Map<string, SessionRange | null>();
 
@@ -166,17 +167,21 @@ const defaultIo: TriggerIo = {
         const hit = closeCache.get(symbol);
         if (hit && hit.time >= want) return hit;
         const { okxInstId, fetchOkxCandles, fetchBinanceCandles } = await import('../signals/signalMarketData');
+        const { atrOf } = await import('./chartIndicators');
         const inst = okxInstId(symbol);
-        let bars: { time: number; close: number }[] | null = null;
+        // 20 bars so ATR(14) is computable from the SAME closed tape the close
+        // read comes from; three bars (the old fetch) is not enough.
+        let bars: { time: number; high: number; low: number; close: number }[] | null = null;
         if (inst) {
-            const r = await fetchOkxCandles(inst, '5m', 3);
+            const r = await fetchOkxCandles(inst, '5m', 20);
             if (r.ok) bars = r.candles;
         }
-        if (!bars || bars.length === 0) bars = await fetchBinanceCandles(symbol.replace(/USDT$/, ''), '5m', 3);
+        if (!bars || bars.length === 0) bars = await fetchBinanceCandles(symbol.replace(/USDT$/, ''), '5m', 20);
         const closed = (bars ?? []).filter(b => b.time + BAR_5M <= nowMs).sort((a, b) => a.time - b.time);
         const last = closed[closed.length - 1];
         if (!last) return null;
-        const out = { time: last.time, close: last.close };
+        const atr = atrOf(closed.map(b => b.high), closed.map(b => b.low), closed.map(b => b.close), 14);
+        const out = { time: last.time, close: last.close, atr: atr !== null && atr > 0 ? atr : null };
         closeCache.set(symbol, out);
         return out;
     },
@@ -240,7 +245,7 @@ export const tickTriggers = async (nowMs = Date.now(), io: TriggerIo = defaultIo
         for (const sym of new Set(armed.map(t => needsMark(t.condition)).filter((s): s is string => !!s))) {
             try { marks.set(sym, await io.mark(sym)); } catch { marks.set(sym, null); }
         }
-        const closes = new Map<string, { time: number; close: number } | null>();
+        const closes = new Map<string, { time: number; close: number; atr?: number | null } | null>();
         for (const sym of new Set(armed.map(t => needsClose(t.condition)).filter((s): s is string => !!s))) {
             try { closes.set(sym, await io.close5m(sym, nowMs)); } catch { closes.set(sym, null); }
         }
@@ -258,7 +263,13 @@ export const tickTriggers = async (nowMs = Date.now(), io: TriggerIo = defaultIo
             const sym = needsMark(c);
             if (sym) obs.mark = marks.get(sym) ?? null;
             const closeSym = needsClose(c);
-            if (closeSym) obs.close5m = closes.get(closeSym) ?? null;
+            if (closeSym) {
+                const bar = closes.get(closeSym) ?? null;
+                obs.close5m = bar ? { time: bar.time, close: bar.close } : null;
+                // No usable ATR is an honest absence, not a zero: triggerCore
+                // then falls back to the close confirmation alone.
+                obs.atr5m = bar?.atr ?? null;
+            }
             try {
                 if (c.kind === 'funding') obs.funding = await io.funding(c.symbol);
                 if (c.kind === 'session_sweep') obs.range = await io.range(c.symbol, c.session, nowMs);

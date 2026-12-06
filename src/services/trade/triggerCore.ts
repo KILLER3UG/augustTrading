@@ -45,6 +45,14 @@ export type TriggerSession = 'Asia' | 'London' | 'NewYork';
 export type CrossConfirm = 'close2' | 'close' | 'touch' | 'retest';
 export const DEFAULT_CROSS_CONFIRM: CrossConfirm = 'close2';
 
+/** How far beyond the level a confirming 5m CLOSE must land, in ATR(14) on the
+ *  same 5m tape: a close that only grazes the level is chop, not acceptance.
+ *  Chosen on the 2026-12-07 replay — the default close2 rule whipsawed 62% of
+ *  its wakes (declared line <= 50%) — by sweeping 0.25/0.35/0.50 (0.50 cleared the line: see the AFTER run); see
+ *  docs/engineering/benchmarks.md. No usable ATR means no filter: the close
+ *  confirmation runs exactly as before rather than inventing a distance. */
+export const ATR_CLEARANCE_FRACTION = 0.5;
+
 /** `retest` (opt-in): a close this close to the level, in % of it, counts as
  *  the retest, and the wake needs a close farther than this beyond it. Fixed
  *  before the trial (benchmarks.md), not tuned. */
@@ -153,6 +161,10 @@ export interface TriggerObservation {
     mark?: number | null;
     /** The last CLOSED 5m bar for the trigger's symbol (open time, close). */
     close5m?: { time: number; close: number } | null;
+    /** ATR(14) of the same closed 5m tape, for the close-clearance filter.
+     *  Absent/null/0 is "no usable ATR": the confirmation falls back to the
+     *  close rule alone rather than fabricating a distance. */
+    atr5m?: number | null;
     /** Funding rate as a FRACTION (0.0005 = 0.05%), when read. */
     funding?: number | null;
     /** The last completed session range, for session_sweep. */
@@ -226,10 +238,18 @@ export const stepTrigger = (
                 }
                 return { state: s, fire: null };
             }
-            if (prev !== undefined && prev !== side && side === c.side && !cooling) {
+            // A close-confirmed cross must CLEAR the level, not graze it: a
+            // shallow close is the chop the 62% whipsaw reading was made of.
+            // `touch` keeps its own rule; `retest` has its band above.
+            const usableAtr = typeof obs.atr5m === 'number' && Number.isFinite(obs.atr5m) && obs.atr5m > 0
+                ? obs.atr5m : null;
+            const beyond = c.side === 'above' ? px - c.level : c.level - px;
+            const cleared = mode === 'touch' || usableAtr === null || beyond >= usableAtr * ATR_CLEARANCE_FRACTION;
+            if (prev !== undefined && prev !== side && side === c.side && !cooling && cleared) {
+                const clearance = usableAtr !== null ? `; cleared ${(beyond / usableAtr).toFixed(2)} ATR` : '';
                 const how = mode === 'touch' ? `crossed ${c.side} ${c.level} (mark ${px})`
-                    : mode === 'close2' ? `closed ${c.side} ${c.level} twice in a row (5m close ${px}); a retest of the level is expected after a break, so judge acceptance by closes, not this wake`
-                        : `closed ${c.side} ${c.level} (5m close ${px})`;
+                    : mode === 'close2' ? `closed ${c.side} ${c.level} twice in a row (5m close ${px}${clearance}); a retest of the level is expected after a break, so judge acceptance by closes, not this wake`
+                        : `closed ${c.side} ${c.level} (5m close ${px}${clearance})`;
                 return { state: s, fire: { detail: `${c.symbol} ${how}` } };
             }
             return { state: s, fire: null };
