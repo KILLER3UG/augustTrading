@@ -22,6 +22,7 @@
  */
 
 import { TradeOutcome } from '../../types/enums';
+import { createPendingDecisionStore } from './proposalStoreFactory';
 
 /** One proposed correction. Every field except `tradeId` and `reason` is
  *  optional, but at least ONE of outcome / pnlAmount / pnlPercent must be set:
@@ -59,11 +60,10 @@ export type SettlementCorrectionCheck =
 
 const MAX_CORRECTIONS = 500;
 
-/** row id → the live proposal. Insertion-ordered; oldest dropped at the cap. */
-const pending = new Map<string, SettlementCorrectionProposal>();
-/** row id → what the trader decided. Kept after the proposal is applied, so a
- *  re-proposed correction does not silently become confirmable twice. */
-const decided = new Map<string, SettlementCorrectionState>();
+/** row id → the live proposal; row id → what the trader decided. Kept after
+ *  the proposal is applied, so a re-proposed correction does not silently
+ *  become confirmable twice. */
+const store = createPendingDecisionStore<string, SettlementCorrectionProposal, SettlementCorrectionState>(MAX_CORRECTIONS);
 
 /** Validate a proposal BEFORE it reaches a card. Pure and exported: the executor
  *  refuses on this, and the contract check pins it, so a proposal that would
@@ -90,41 +90,36 @@ export const checkSettlementCorrection = (input: unknown): SettlementCorrectionC
 export const proposeSettlementCorrection = (input: unknown): SettlementCorrectionCheck => {
     const checked = checkSettlementCorrection(input);
     if (!checked.ok) return checked;
-    if (decided.get(checked.proposal.tradeId) === 'confirmed') {
+    if (store.state(checked.proposal.tradeId) === 'confirmed') {
         return { ok: false, refused: 'a correction needs a trade row to correct' };
     }
-    pending.set(checked.proposal.tradeId, checked.proposal);
-    while (pending.size > MAX_CORRECTIONS) {
-        const oldest = pending.keys().next().value;
-        if (oldest === undefined) break;
-        pending.delete(oldest);
-    }
+    store.stage(checked.proposal.tradeId, checked.proposal);
     return checked;
 };
 
 /** The live proposal for a row, or undefined. This is what the card renders. */
 export const pendingSettlementCorrection = (tradeId: string): SettlementCorrectionProposal | undefined =>
-    pending.get(tradeId);
+    store.pending(tradeId);
 
 /** What the trader decided, or undefined while the card is still open. */
 export const settlementCorrectionStateOf = (tradeId: string): SettlementCorrectionState | undefined =>
-    decided.get(tradeId);
+    store.state(tradeId);
 
 /** The trader confirmed. Clears the proposal so the card resolves — the ROW is
  *  the record from here, and this map is only the card's memory. */
 export const confirmSettlementCorrection = (tradeId: string): boolean => {
-    if (!pending.has(tradeId)) return false;
-    pending.delete(tradeId);
-    decided.set(tradeId, 'confirmed');
+    if (!store.has(tradeId)) return false;
+    store.take(tradeId);
+    store.decide(tradeId, 'confirmed');
     return true;
 };
 
 /** The trader declined. Same contract as confirm: it resolves the card, and the
  *  row is untouched. */
 export const dismissSettlementCorrection = (tradeId: string): boolean => {
-    if (!pending.has(tradeId)) return false;
-    pending.delete(tradeId);
-    decided.set(tradeId, 'dismissed');
+    if (!store.has(tradeId)) return false;
+    store.take(tradeId);
+    store.decide(tradeId, 'dismissed');
     return true;
 };
 
@@ -133,16 +128,15 @@ export const dismissSettlementCorrection = (tradeId: string): boolean => {
  *  confirm. */
 export const seedSettlementCorrectionForHydration = (proposal: SettlementCorrectionProposal, decidedState?: SettlementCorrectionState): void => {
     if (decidedState) {
-        decided.set(proposal.tradeId, decidedState!);
+        store.seedDecided(proposal.tradeId, decidedState);
         return;
     }
-    pending.set(proposal.tradeId, proposal);
+    store.seedPending(proposal.tradeId, proposal);
 };
 
 /** Every open proposal, for a surface that renders a queue rather than a card. */
-export const openSettlementCorrections = (): SettlementCorrectionProposal[] => [...pending.values()];
+export const openSettlementCorrections = (): SettlementCorrectionProposal[] => store.open();
 
 export const __clearSettlementCorrectionsForTests = (): void => {
-    pending.clear();
-    decided.clear();
+    store.clear();
 };

@@ -25,6 +25,7 @@
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { getActiveUsername } from '../../utils/activeUser';
 import { harnessTurn } from '../../utils/harnessMarks';
+import { createPendingDecisionStore, createRevertWindowStore } from './proposalStoreFactory';
 
 export type AiSettingTarget = 'hybridIntelligence' | 'deskToolsEnabled';
 
@@ -82,10 +83,10 @@ export const currentHybridIntelligenceEnabled = async (): Promise<boolean> => {
 };
 
 const MAX_PROPOSALS = 200;
-const pending = new Map<AiSettingTarget, AiSettingProposal>();
-/** Keyed by the PROPOSAL id — a second proposal for the same setting is a new
- *  decision and must not inherit the previous one's state. */
-const decided = new Map<string, AiSettingChangeState>();
+/** Pending is keyed by target; the decision by the PROPOSAL id — a second
+ *  proposal for the same setting is a new decision and must not inherit the
+ *  previous one's state. */
+const store = createPendingDecisionStore<AiSettingTarget, AiSettingProposal, AiSettingChangeState>(MAX_PROPOSALS);
 
 /** The one classifier — the card's tap count and the model receipt read it. */
 export const classifyAiSettingChange = (
@@ -152,37 +153,32 @@ export const proposeAiSettingChange = (input: {
         currentValue,
     });
     if (!checked.ok) return checked;
-    pending.set(target, checked.proposal);
-    while (pending.size > MAX_PROPOSALS) {
-        const oldest = pending.keys().next().value;
-        if (oldest === undefined) break;
-        pending.delete(oldest);
-    }
+    store.stage(target, checked.proposal);
     return checked;
 };
 
-export const pendingAiSettingChange = (target: AiSettingTarget): AiSettingProposal | undefined => pending.get(target);
+export const pendingAiSettingChange = (target: AiSettingTarget): AiSettingProposal | undefined => store.pending(target);
 
-export const aiSettingChangeStateOf = (proposalId: string): AiSettingChangeState | undefined => decided.get(proposalId);
+export const aiSettingChangeStateOf = (proposalId: string): AiSettingChangeState | undefined => store.state(proposalId);
 
 /** `expectedId` is the id of the card that was tapped. A pending proposal is
  *  superseded in place, so resolving by target alone could apply an OLD change
  *  while marking the NEW proposal decided. A mismatch is a no-op. */
 export const confirmAiSettingChange = (target: AiSettingTarget, expectedId?: string): AiSettingProposal | undefined => {
-    const proposal = pending.get(target);
+    const proposal = store.pending(target);
     if (!proposal) return undefined;
     if (expectedId !== undefined && proposal.id !== expectedId) return undefined;
-    pending.delete(target);
-    decided.set(proposal.id, 'confirmed');
+    store.take(target);
+    store.decide(proposal.id, 'confirmed');
     return proposal;
 };
 
 export const dismissAiSettingChange = (target: AiSettingTarget, expectedId?: string): boolean => {
-    const proposal = pending.get(target);
+    const proposal = store.pending(target);
     if (!proposal) return false;
     if (expectedId !== undefined && proposal.id !== expectedId) return false;
-    pending.delete(target);
-    decided.set(proposal.id, 'dismissed');
+    store.take(target);
+    store.decide(proposal.id, 'dismissed');
     return true;
 };
 
@@ -191,9 +187,8 @@ export const dismissAiSettingChange = (target: AiSettingTarget, expectedId?: str
 /** Same 60s window the risk and strategy cards use. */
 export const AI_SETTING_REVERT_WINDOW_MS = 60_000;
 
-const revertWindows = new Map<string, {
+const revertWindows = createRevertWindowStore<{
     previousValue: boolean;
-    deadline: number;
     target: AiSettingTarget;
 }>();
 
@@ -203,28 +198,21 @@ export const markAiSettingRevertWindow = (
     nowMs = Date.now(),
     target?: AiSettingTarget,
 ): void => {
-    revertWindows.set(proposalId, {
+    revertWindows.open(proposalId, {
         previousValue,
-        deadline: nowMs + AI_SETTING_REVERT_WINDOW_MS,
         target: target ?? 'deskToolsEnabled',
-    });
+    }, AI_SETTING_REVERT_WINDOW_MS, nowMs);
 };
 
 export const aiSettingRevertOf = (
     proposalId: string,
     nowMs = Date.now(),
 ): { previousValue: boolean; msLeft: number } | undefined => {
-    const w = revertWindows.get(proposalId);
-    if (!w) return undefined;
-    const msLeft = w.deadline - nowMs;
-    if (msLeft <= 0) {
-        revertWindows.delete(proposalId);
-        return undefined;
-    }
-    return { previousValue: w.previousValue, msLeft };
+    const w = revertWindows.read(proposalId, nowMs);
+    return w ? { previousValue: w.previousValue, msLeft: w.msLeft } : undefined;
 };
 
-export const clearAiSettingRevertWindow = (proposalId: string): void => { revertWindows.delete(proposalId); };
+export const clearAiSettingRevertWindow = (proposalId: string): void => { revertWindows.clear(proposalId); };
 
 /** The newest live revert, for a Settings UI that wants to offer "Undo" after
  *  a card was confirmed on the dock. Never returns an expired window. */
@@ -234,15 +222,10 @@ export const latestAiSettingRevert = (nowMs = Date.now()): {
     previousValue: boolean;
     msLeft: number;
 } | undefined => {
-    let best: { proposalId: string; target: AiSettingTarget; previousValue: boolean; msLeft: number } | undefined;
-    for (const [proposalId, w] of revertWindows) {
-        const msLeft = w.deadline - nowMs;
-        if (msLeft <= 0) { revertWindows.delete(proposalId); continue; }
-        if (!best || msLeft > best.msLeft) {
-            best = { proposalId, target: w.target, previousValue: w.previousValue, msLeft };
-        }
-    }
-    return best;
+    const best = revertWindows.latest(nowMs);
+    return best
+        ? { proposalId: best.id, target: best.target, previousValue: best.previousValue, msLeft: best.msLeft }
+        : undefined;
 };
 
 /** Hydration: a pending card mirrored into a persisted Message comes back
@@ -252,16 +235,15 @@ export const seedAiSettingChangeForHydration = (
     decidedState?: AiSettingChangeState,
 ): void => {
     if (decidedState) {
-        decided.set(proposal.id, decidedState);
+        store.seedDecided(proposal.id, decidedState);
         return;
     }
-    pending.set(proposal.target, proposal);
+    store.seedPending(proposal.target, proposal);
 };
 
 export const __clearAiSettingChangesForTests = (): void => {
-    pending.clear();
-    decided.clear();
-    revertWindows.clear();
+    store.clear();
+    revertWindows.clearAll();
     hybridMirror = undefined;
 };
 

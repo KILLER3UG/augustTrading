@@ -26,6 +26,7 @@
 
 import { getStrategy, type StrategyStatus } from '../learning/strategyStore';
 import { harnessTurn } from '../../utils/harnessMarks';
+import { createPendingDecisionStore, createRevertWindowStore } from './proposalStoreFactory';
 
 export type StrategyAction = 'activate' | 'retire';
 
@@ -97,10 +98,10 @@ export const checkStrategyActivation = (input: {
 };
 
 const MAX_PROPOSALS = 100;
-const pending = new Map<string, StrategyActivationProposal>();
-/** Keyed by the PROPOSAL id — a new proposal for the same slug is a new
- *  decision and must not inherit the previous one's state. */
-const decided = new Map<string, StrategyActivationState>();
+/** Pending is keyed by slug; the decision by the PROPOSAL id — a new proposal
+ *  for the same slug is a new decision and must not inherit the previous one's
+ *  state. */
+const store = createPendingDecisionStore<string, StrategyActivationProposal, StrategyActivationState>(MAX_PROPOSALS);
 
 /** Record a proposal for `slug`. Reads the plan's CURRENT status itself, so
  *  the card's "before" is stamped from the live notebook at propose time. A
@@ -116,18 +117,13 @@ export const proposeStrategyActivation = (input: { slug: unknown; action: unknow
         slugExists: !!meta,
     });
     if (!checked.ok) return checked;
-    pending.set(checked.proposal.slug, { ...checked.proposal, name: meta?.name ?? checked.proposal.name });
-    while (pending.size > MAX_PROPOSALS) {
-        const oldest = pending.keys().next().value;
-        if (oldest === undefined) break;
-        pending.delete(oldest);
-    }
+    store.stage(checked.proposal.slug, { ...checked.proposal, name: meta?.name ?? checked.proposal.name });
     return checked;
 };
 
-export const pendingStrategyActivation = (slug: string): StrategyActivationProposal | undefined => pending.get(slug);
+export const pendingStrategyActivation = (slug: string): StrategyActivationProposal | undefined => store.pending(slug);
 
-export const strategyActivationStateOf = (proposalId: string): StrategyActivationState | undefined => decided.get(proposalId);
+export const strategyActivationStateOf = (proposalId: string): StrategyActivationState | undefined => store.state(proposalId);
 
 /** The trader confirmed. Clears the proposal — the applied status is the
  *  record from here. Returns the proposal so the applier knows what to write. */
@@ -138,30 +134,29 @@ export const strategyActivationStateOf = (proposalId: string): StrategyActivatio
  *  by slug alone let the older card's tap apply the older change while
  *  marking the newer proposal confirmed. A mismatch refuses — a no-op. */
 export const confirmStrategyActivation = (slug: string, expectedId?: string): StrategyActivationProposal | undefined => {
-    const proposal = pending.get(slug);
+    const proposal = store.pending(slug);
     if (!proposal) return undefined;
     if (expectedId !== undefined && proposal.id !== expectedId) return undefined;
-    pending.delete(slug);
-    decided.set(proposal.id, 'confirmed');
+    store.take(slug);
+    store.decide(proposal.id, 'confirmed');
     return proposal;
 };
 
 /** The trader declined. Resolves the card; the plan is untouched. Same id
  *  check as confirm. */
 export const dismissStrategyActivation = (slug: string, expectedId?: string): boolean => {
-    const proposal = pending.get(slug);
+    const proposal = store.pending(slug);
     if (!proposal) return false;
     if (expectedId !== undefined && proposal.id !== expectedId) return false;
-    pending.delete(slug);
-    decided.set(proposal.id, 'dismissed');
+    store.take(slug);
+    store.decide(proposal.id, 'dismissed');
     return true;
 };
 
 /** A confirm whose WRITE failed puts the proposal back, so the card can be
  *  retried instead of a resolved card sitting over an unchanged plan. */
 export const restorePendingStrategyActivation = (proposal: StrategyActivationProposal): void => {
-    pending.set(proposal.slug, proposal);
-    decided.delete(proposal.id);
+    store.restore(proposal.slug, proposal, proposal.id);
 };
 
 // ── The revert window ────────────────────────────────────────────────────────
@@ -170,45 +165,36 @@ export const restorePendingStrategyActivation = (proposal: StrategyActivationPro
  *  "revert" never reads as a second decision path. */
 export const STRATEGY_REVERT_WINDOW_MS = 60_000;
 
-const revertWindows = new Map<string, { previousStatus: StrategyStatus; deadline: number }>();
+const revertWindows = createRevertWindowStore<{ previousStatus: StrategyStatus }>();
 
 export const markStrategyRevertWindow = (proposalId: string, previousStatus: StrategyStatus, nowMs = Date.now()): void => {
-    revertWindows.set(proposalId, { previousStatus, deadline: nowMs + STRATEGY_REVERT_WINDOW_MS });
+    revertWindows.open(proposalId, { previousStatus }, STRATEGY_REVERT_WINDOW_MS, nowMs);
 };
 
-export const strategyRevertOf = (proposalId: string, nowMs = Date.now()): { previousStatus: StrategyStatus; msLeft: number } | undefined => {
-    const w = revertWindows.get(proposalId);
-    if (!w) return undefined;
-    const msLeft = w.deadline - nowMs;
-    if (msLeft <= 0) {
-        revertWindows.delete(proposalId);
-        return undefined;
-    }
-    return { previousStatus: w.previousStatus, msLeft };
-};
+export const strategyRevertOf = (proposalId: string, nowMs = Date.now()): { previousStatus: StrategyStatus; msLeft: number } | undefined =>
+    revertWindows.read(proposalId, nowMs);
 
-export const clearStrategyRevertWindow = (proposalId: string): void => { revertWindows.delete(proposalId); };
+export const clearStrategyRevertWindow = (proposalId: string): void => { revertWindows.clear(proposalId); };
 
 /** Hydration (F10): seed a mirrored pending card back into the store, or
  *  record the decision evidence says already landed. */
 export const seedStrategyActivationForHydration = (proposal: StrategyActivationProposal, decidedState?: StrategyActivationState): void => {
     if (decidedState) {
-        decided.set(proposal.id, decidedState!);
+        store.seedDecided(proposal.id, decidedState);
         return;
     }
-    pending.set(proposal.slug, proposal);
+    store.seedPending(proposal.slug, proposal);
 };
 
 export const __clearStrategyActivationsForTests = (): void => {
-    pending.clear();
-    decided.clear();
-    revertWindows.clear();
+    store.clear();
+    revertWindows.clearAll();
 };
 
 /** Test/contract seed: the propose wrapper reads the live notebook (which a
  *  sandbox has none of), so the pure check + this seed stand in for it. */
 export const __seedPendingStrategyForTests = (proposal: StrategyActivationProposal): void => {
-    pending.set(proposal.slug, proposal);
+    store.seedPending(proposal.slug, proposal);
 };
 
 // ── The notes the model reads after the trader decides ──────────────────────

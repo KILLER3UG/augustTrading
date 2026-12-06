@@ -91,6 +91,28 @@ export const runMemoryHygiene = async (
             lines.push('Skipped the notebook review — no ready provider.');
         }
 
+        // Cross-store overlap: the fact store and USER.md/MEMORY.md are
+        // different stores on purpose. Report a preference that appears in
+        // both; nothing is merged or deleted automatically.
+        try {
+            const [{ listProfileMemories }, { getCuratedMemoryText }, crossCheck] = await Promise.all([
+                import('./profileMemory'),
+                import('./curatedMemory'),
+                import('./memoryCrossCheckCore'),
+            ]);
+            const curated = [
+                await getCuratedMemoryText('user', username),
+                await getCuratedMemoryText('memory', username),
+            ].join('\n');
+            const duplicates = crossCheck.findCrossStoreMemoryDuplicates(listProfileMemories(username), curated);
+            if (duplicates.length > 0) {
+                lines.push(`Cross-store overlap: ${duplicates.length} fact(s) also appear in USER.md/MEMORY.md — review before editing; nothing was deleted.`);
+                lines.push(...crossCheck.formatCrossStoreDuplicatesForReport(duplicates));
+            }
+        } catch (e) {
+            lines.push(`Cross-store overlap check skipped: ${e instanceof Error ? e.message : String(e)}.`);
+        }
+
         if (notebookWantsCleanup()) {
             lines.push('Notebook is over its size budget — new files are refused until space is freed in Settings → Memory.');
         }

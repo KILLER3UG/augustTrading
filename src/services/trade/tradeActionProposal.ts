@@ -17,6 +17,8 @@
  * is the confirm's job, through the journal's own writers.
  */
 
+import { createPendingDecisionStore } from './proposalStoreFactory';
+
 /** What the agent is proposing to do to an armed plan. */
 export type TradeActionKind = 'update' | 'close';
 
@@ -102,8 +104,7 @@ export const checkTradeActionProposal = (input: unknown): TradeActionCheck => {
     };
 };
 
-const pending = new Map<string, TradeActionProposal>();
-const decided = new Map<string, TradeActionState>();
+const store = createPendingDecisionStore<string, TradeActionProposal, TradeActionState>(MAX_PROPOSALS);
 
 /** Record a proposal. A plan the trader already CONFIRMED an action on is not
  *  re-opened: the decision they made is the record, and a second card for it
@@ -111,55 +112,49 @@ const decided = new Map<string, TradeActionState>();
 export const proposeTradeAction = (input: unknown): TradeActionCheck => {
     const checked = checkTradeActionProposal(input);
     if (!checked.ok) return checked;
-    if (decided.get(checked.proposal.planId) === 'confirmed') {
+    if (store.state(checked.proposal.planId) === 'confirmed') {
         return { ok: false, refused: 'an action needs the plan id it acts on' };
     }
-    pending.set(checked.proposal.planId, checked.proposal);
-    while (pending.size > MAX_PROPOSALS) {
-        const oldest = pending.keys().next().value;
-        if (oldest === undefined) break;
-        pending.delete(oldest);
-    }
+    store.stage(checked.proposal.planId, checked.proposal);
     return checked;
 };
 
 /** The live proposal for a plan, or undefined. This is what the card renders. */
 export const pendingTradeAction = (planId: string): TradeActionProposal | undefined =>
-    pending.get(planId);
+    store.pending(planId);
 
 /** What the trader decided, or undefined while the card is still open. */
 export const tradeActionStateOf = (planId: string): TradeActionState | undefined =>
-    decided.get(planId);
+    store.state(planId);
 
 /** The trader confirmed. Clears the proposal — the row is the record from here. */
 export const confirmTradeAction = (planId: string): boolean => {
-    if (!pending.has(planId)) return false;
-    pending.delete(planId);
-    decided.set(planId, 'confirmed');
+    if (!store.has(planId)) return false;
+    store.take(planId);
+    store.decide(planId, 'confirmed');
     return true;
 };
 
 /** The trader declined. Resolves the card; the plan is untouched. */
 export const dismissTradeAction = (planId: string): boolean => {
-    if (!pending.has(planId)) return false;
-    pending.delete(planId);
-    decided.set(planId, 'dismissed');
+    if (!store.has(planId)) return false;
+    store.take(planId);
+    store.decide(planId, 'dismissed');
     return true;
 };
 
-export const openTradeActionProposals = (): TradeActionProposal[] => [...pending.values()];
+export const openTradeActionProposals = (): TradeActionProposal[] => store.open();
 
 /** Hydration (F10): seed a mirrored pending action back into the store, or
  *  record the decision evidence says already landed. Keyed by plan id. */
 export const seedTradeActionForHydration = (proposal: TradeActionProposal, decidedState?: TradeActionState): void => {
     if (decidedState) {
-        decided.set(proposal.id, decidedState!);
+        store.seedDecided(proposal.id, decidedState);
         return;
     }
-    pending.set(proposal.planId, proposal);
+    store.seedPending(proposal.planId, proposal);
 };
 
 export const __clearTradeActionProposalsForTests = (): void => {
-    pending.clear();
-    decided.clear();
+    store.clear();
 };
