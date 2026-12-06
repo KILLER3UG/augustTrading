@@ -123,6 +123,20 @@ interface ElectronProviderBridge {
         apply: () => Promise<{ ok: boolean; code?: number; output?: string; error?: string; applied?: string }>;
         setup: () => Promise<{ ok: boolean; root?: string; step?: string; note?: string; output?: string; error?: string }>;
     };
+    /** Outbound MCP host in main (electron/mcpHost.cjs). Public shapes only —
+     *  headers/env never cross this bridge. */
+    mcp?: {
+        connect: (config: Record<string, unknown>) => Promise<{ ok: boolean; status?: Record<string, unknown>; error?: string }>;
+        disconnect: (id: string) => Promise<{ ok: boolean }>;
+        listTools: (id: string) => Promise<{ ok: boolean; tools?: Array<Record<string, unknown>>; error?: string }>;
+        callTool: (
+            serverId: string,
+            toolName: string,
+            args: Record<string, unknown>,
+            timeoutMs?: number,
+        ) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
+        status: () => Promise<Array<Record<string, unknown>>>;
+    };
 }
 
 declare global {

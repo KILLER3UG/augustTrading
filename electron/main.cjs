@@ -16,6 +16,7 @@ const {
 } = require('../shared/updaterStateMachine.cjs');
 const { createSseParser } = require('./sseParser.cjs');
 const { createAgentBridge } = require('./agentBridge.cjs');
+const { createMcpHost } = require('./mcpHost.cjs');
 const pkgPublish = (() => {
     try {
         // electron-builder strips build.publish from the packaged package.json;
@@ -1951,6 +1952,20 @@ app.whenReady().then(() => {
         });
         void agentBridge.start();
         app.on('before-quit', () => { void agentBridge.stop(); });
+
+        // Outbound MCP: main owns the sockets and child processes. The renderer
+        // only sees public status and tool results; headers/env stay here.
+        const mcpHost = createMcpHost({
+            fetchImpl: (url, init) => policy.fetchFollowingSafeRedirects(net.fetch, url, init),
+        });
+        const mcpRefused = () => ({ ok: false, error: 'Refused — the request did not come from the app window.' });
+        trustedHandle('mcp:connect', (_event, config) => mcpHost.connectServer(config), mcpRefused);
+        trustedHandle('mcp:disconnect', (_event, id) => mcpHost.disconnectServer(id), mcpRefused);
+        trustedHandle('mcp:listTools', (_event, id) => mcpHost.listTools(id), mcpRefused);
+        trustedHandle('mcp:callTool', (_event, serverId, toolName, args, timeoutMs) =>
+            mcpHost.callTool(serverId, toolName, args, timeoutMs), mcpRefused);
+        trustedHandle('mcp:status', () => mcpHost.getStatus(), () => []);
+        app.on('before-quit', () => { void mcpHost.disconnectAll(); });
     }
 
     // Check for updates on startup (production only, non-blocking). The

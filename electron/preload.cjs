@@ -49,6 +49,16 @@ contextBridge.exposeInMainWorld('electronAPI', {
         configure: (opts) => ipcRenderer.invoke('agent-bridge:configure', opts),
     },
 
+    // Outbound MCP servers. Main owns the socket/child process; the renderer
+    // sends configs and receives public status/tool results only.
+    mcp: {
+        connect: (config) => ipcRenderer.invoke('mcp:connect', config),
+        disconnect: (id) => ipcRenderer.invoke('mcp:disconnect', id),
+        listTools: (id) => ipcRenderer.invoke('mcp:listTools', id),
+        callTool: (serverId, toolName, args, timeoutMs) => ipcRenderer.invoke('mcp:callTool', serverId, toolName, args, timeoutMs),
+        status: () => ipcRenderer.invoke('mcp:status'),
+    },
+
     // Auto-update
     checkForUpdates: () => ipcRenderer.invoke('update:check'),
     downloadUpdate: () => ipcRenderer.invoke('update:download'),
