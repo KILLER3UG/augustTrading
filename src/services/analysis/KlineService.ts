@@ -282,8 +282,12 @@ const fetchVenueTaggedKlines = async (
             const { fetchVenueKlines } = await import('../market/ExchangeAdapterService');
             const read = await fetchVenueKlines(symbol, interval, limit, venue);
             const data = read.ok ? read.klines : [];
-            klineCache.set(key, { at: Date.now(), ttl: candleAlignedTtlMs(interval, Date.now()), data });
-            trimKlineCache();
+            // A transient venue failure must not be pinned for a whole candle
+            // interval: only a real, non-empty read earns the cache.
+            if (read.ok && data.length > 0) {
+                klineCache.set(key, { at: Date.now(), ttl: candleAlignedTtlMs(interval, Date.now()), data });
+                trimKlineCache();
+            }
             return { candles: data, source: data.length > 0 ? 'venue' : 'unavailable' };
         } finally {
             klineInFlight.delete(inFlightKey);

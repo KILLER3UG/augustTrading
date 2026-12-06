@@ -1335,7 +1335,9 @@ export const fetchMarkIndex = async (symbol: string): Promise<MarkIndexData> => 
             indexPrice: snap.indexPrice ?? 0,
             lastFundingRate: snap.fundingRate ?? 0,
             nextFundingTime: 0,
-            available: snap.available,
+            // Availability is about the MARK: funding alone must never make a
+            // markPrice of 0 read as a live price.
+            available: snap.markPrice !== null,
         };
     }
     const normalizedSymbol = normalizeSymbol(symbol);

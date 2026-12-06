@@ -471,4 +471,57 @@ describe('live venue dispatch', () => {
             setSelectedMarketVenue('binance');
         }
     });
+
+    it('never caches a failed venue kline read for the candle interval', async () => {
+        const { fetchKlinesTagged } = await import('../src/services/analysis/KlineService');
+        const original = globalThis.fetch;
+        let calls = 0;
+        globalThis.fetch = (async (input: RequestInfo | URL) => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+            if (!url.includes('api.bybit.com')) return jsonResponse({});
+            calls += 1;
+            if (calls === 1) return new Response('upstream unavailable', { status: 502 });
+            return jsonResponse({ result: { list: BYBIT_ROWS } });
+        }) as typeof fetch;
+        setSelectedMarketVenue('bybit');
+        try {
+            const failed = await fetchKlinesTagged('BTCUSDT', '15m', 2);
+            assert.equal(failed.candles.length, 0);
+            assert.equal(failed.source, 'unavailable');
+            // The failure was NOT pinned: the very next read retries the venue
+            // instead of serving an empty series until the bar closes.
+            const recovered = await fetchKlinesTagged('BTCUSDT', '15m', 2);
+            assert.equal(recovered.candles.length, 1);
+            assert.equal(recovered.source, 'venue');
+            assert.equal(calls, 2);
+        } finally {
+            globalThis.fetch = original;
+            setSelectedMarketVenue('binance');
+        }
+    });
+
+    it('reports a non-Binance mark as unavailable when the venue has no mark price', async () => {
+        const { fetchMarkIndex } = await import('../src/services/analysis/MarketDataService');
+        const original = globalThis.fetch;
+        let body: unknown = { result: { list: [{ fundingRate: '0.0001' }] } };
+        globalThis.fetch = (async (input: RequestInfo | URL) => {
+            const url = typeof input === 'string' ? input : input instanceof URL ? input.toString() : input.url;
+            return url.includes('api.bybit.com') ? jsonResponse(body) : jsonResponse({});
+        }) as typeof fetch;
+        setSelectedMarketVenue('bybit');
+        try {
+            const fundingOnly = await fetchMarkIndex('BTCUSDT');
+            assert.equal(fundingOnly.available, false);
+            assert.equal(fundingOnly.markPrice, 0);
+            assert.equal(fundingOnly.lastFundingRate, 0.0001);
+
+            body = { result: { list: [{ markPrice: '65100.5', indexPrice: '65090.1', fundingRate: '0.0001' }] } };
+            const full = await fetchMarkIndex('ETHUSDT');
+            assert.equal(full.available, true);
+            assert.equal(full.markPrice, 65100.5);
+        } finally {
+            globalThis.fetch = original;
+            setSelectedMarketVenue('binance');
+        }
+    });
 });

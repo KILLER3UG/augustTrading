@@ -170,7 +170,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         paperEquityUsd: paperView?.equity,
         paperOpenPositions: paperView?.openPositions,
     });
-    const paperTicket = proposal.simulated !== false;
+    const paperTicket = proposal.simulated === true;
     const equityBasis = liveBasis.kind === 'live_manual'
         ? liveBasis
         : paperTicket && paperBasis.kind === 'paper_account' ? paperBasis : liveBasis;
