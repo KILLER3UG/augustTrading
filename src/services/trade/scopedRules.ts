@@ -9,6 +9,8 @@
  * Pure: zero React, DOM, window, storage, or network imports.
  */
 
+import { formatEquityBasisCaption, type EquityBasis } from './equityBaseCore';
+
 export type ScopedRuleId = 'chop_discipline' | 'extreme_funding' | 'drawdown_cooldown';
 
 export interface ScopedRule {
@@ -144,6 +146,7 @@ export interface LiveTapeHeaderInput {
     regimesByTf?: Partial<Record<'15m' | '1h' | '4h', string>> | null;
     fundingRate?: number | null;
     paperHeat?: LiveTapePaperHeat | null;
+    equityBasis?: EquityBasis | null;
     drawings?: readonly LiveTapeDrawingDistance[] | null;
 }
 
@@ -176,6 +179,10 @@ export const formatLiveTapeHeader = (input: LiveTapeHeaderInput): string => {
     }
 
     const lines: string[] = [headParts.join(' · ')];
+
+    if (input.equityBasis) {
+        lines.push(`equity: ${formatEquityBasisCaption(input.equityBasis)}`);
+    }
 
     const tfOrder: ReadonlyArray<'15m' | '1h' | '4h'> = ['15m', '1h', '4h'];
     const tfParts = tfOrder

@@ -29,6 +29,7 @@ import { CheckCircle } from '../../shared/Icons';
 import Disclosure from '../../shared/Disclosure';
 import type { TradeProposal } from '../../../services/trade/proposedTrade';
 import { computeRrRatio, buildTradePlan, modelStatedSize, proposedTicketSize } from '../../../services/trade/proposedTrade';
+import { formatEquityBasisCaption, formatEquityBasisTag, resolveEquityBasis } from '../../../services/trade/equityBaseCore';
 import { formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../../../services/tracking/paperExecution';
 import { assessProposalStaleness, undoWindowOf } from '../../../services/trade/tradeDecision';
 import { fmtRiskReward } from '../../../utils/riskReward';
@@ -42,7 +43,7 @@ import {
 import { humanizeSkillTitle } from '../../../utils/uiFormatting';
 import { computeProposalLiveDrift } from '../../../services/trade/toolVisualCore';
 import { getHarnessSettings } from '../../../utils/harnessSettings';
-import { getPaperAccount, submitPaperOrder, subscribePaperAccount } from '../../../services/paper/PaperBrokerService';
+import { getCachedPaperAccountView, getPaperAccount, submitPaperOrder, subscribePaperAccount } from '../../../services/paper/PaperBrokerService';
 import type { PaperOrderInput, PaperReceipt } from '../../../services/paper/paperCore';
 
 /** Build a deterministic PaperOrderInput from a TradeProposal + trader risk/leverage. */
@@ -152,6 +153,23 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     const lev = leverage ?? defaultLeverage();
     const liquidated = computeLiquidationBuffer(String(proposal.entry), String(proposal.stopLoss), lev);
     const settings = getHarnessSettings();
+    // The ticket must say which equity base it used. Live is the trader's
+    // configured equity; when it is unset, a paper account may size it, but the
+    // tag names that instead of letting the two bases blur together.
+    const paperView = getCachedPaperAccountView();
+    const liveBasis = resolveEquityBasis({
+        mode: 'live',
+        manualEquityUsd: settings.equityUsd,
+        paperEquityUsd: paperView?.equity,
+    });
+    const paperBasis = resolveEquityBasis({
+        mode: 'paper',
+        paperEquityUsd: paperView?.equity,
+        paperOpenPositions: paperView?.openPositions,
+    });
+    const equityBasis = liveBasis.kind === 'live_manual'
+        ? liveBasis
+        : paperBasis.kind === 'paper_account' ? paperBasis : liveBasis;
     const refused = proposal.gate?.refusal;
     // The gate's plan-shape bands (E-57 §5). These never disable the Log button:
     // a stop distance is the trader's judgement, so the app PROPOSES a caution
@@ -159,7 +177,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     // or an inverted plan — stops a click.
     const cautions = proposal.gate?.warnings ?? [];
     const size = plan && !refused
-        ? proposedTicketSize(proposal, settings.equityUsd, lev, settings.riskPercent)
+        ? proposedTicketSize(proposal, equityBasis.equityUsd, lev, settings.riskPercent)
         : null;
     // What the MODEL said about size, kept separate from the suggestion: the
     // trader's ticket is the app's number, and the model's is a claim to
@@ -438,6 +456,13 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                             : size && size.equityUsd > 0
                                 ? formatProposalUsd(size.equityUsd * (size.riskPercent / 100))
                                 : '—'}
+                    </div>
+                    <div
+                        className="mt-0.5 truncate text-ui-2xs text-zinc-600"
+                        data-testid="proposal-equity-basis"
+                        title={formatEquityBasisCaption(equityBasis)}
+                    >
+                        {formatEquityBasisTag(equityBasis)}
                     </div>
                 </div>
                 <div data-testid="proposal-size">

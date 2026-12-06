@@ -14,6 +14,7 @@ import type { ProposalReplayBaseRateInput } from './proposalConflictSensorCore';
 import { getCachedPaperAccountView } from '../paper/PaperBrokerService';
 import { computeCorrelatedPortfolioHeat } from '../paper/preTradeHooksCore';
 import { getHarnessSettings } from '../../utils/harnessSettings';
+import { resolveEquityBasis, type EquityBasis } from './equityBaseCore';
 import { evaluateScopedRules, type LiveTapePaperHeat, type ScopedRulesResult } from './scopedRules';
 import { classifyUtcSession } from '../learning/executionAutopsyCore';
 
@@ -29,6 +30,8 @@ export interface LiveMarketContextSnapshot {
     killSwitchActive: boolean | null;
     maxDailyDrawdownPct: number | null;
     paperHeat: LiveTapePaperHeat | null;
+    /** Which equity base the live tape is reading (live manual, paper, or unset). */
+    equityBasis?: EquityBasis;
     session: string;
     nowMs: number;
 }
@@ -189,10 +192,24 @@ export const collectLiveMarketContextForSymbol = (
                 ? frame.mark
                 : null;
     const paperView = getCachedPaperAccountView();
+    const settings = getHarnessSettings();
+    const liveBasis = resolveEquityBasis({
+        mode: 'live',
+        manualEquityUsd: settings.equityUsd,
+        paperEquityUsd: paperView?.equity,
+    });
+    const paperBasis = resolveEquityBasis({
+        mode: 'paper',
+        paperEquityUsd: paperView?.equity,
+        paperOpenPositions: paperView?.openPositions,
+    });
+    const equityBasis = liveBasis.kind === 'live_manual'
+        ? liveBasis
+        : paperBasis.kind === 'paper_account' ? paperBasis : liveBasis;
 
     let paperHeat: LiveTapePaperHeat | null = null;
     if (paperView) {
-        const capPct = getHarnessSettings().preTradeHooks.maxCorrelatedHeatPct;
+        const capPct = settings.preTradeHooks.maxCorrelatedHeatPct;
         const heat = computeCorrelatedPortfolioHeat({
             positions: paperView.openPositions.map(p => ({
                 symbol: p.symbol,
@@ -219,6 +236,7 @@ export const collectLiveMarketContextForSymbol = (
         killSwitchActive: paperView?.killSwitchActive ?? null,
         maxDailyDrawdownPct: paperView?.riskLimits?.dailyDrawdownKillSwitchPct ?? null,
         paperHeat,
+        equityBasis,
         session: classifyUtcSession(nowMs),
         nowMs,
     };

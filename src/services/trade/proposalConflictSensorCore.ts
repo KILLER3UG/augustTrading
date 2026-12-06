@@ -60,6 +60,9 @@ export interface ProposalConflictSensorInput {
     /** Open paper positions for BTC-beta correlated heat projection. */
     openPositions?: readonly HeatPositionInput[] | null;
     equityUsd?: number | null;
+    /** Which equity base `equityUsd` and `openPositions` belong to. Named in
+     *  the heat flag so a live-sized ticket can never be read against paper heat. */
+    equityBasisLabel?: string | null;
     candidateRiskPct?: number | null;
     maxCorrelatedHeatPct?: number | null;
     betaOverrides?: Readonly<Record<string, number>>;
@@ -204,7 +207,7 @@ export const evaluateProposalConflicts = (
                 id: 'correlated_heat_conflict',
                 severity: breachesCap ? 'high' : 'warn',
                 label: breachesCap ? 'BTC-beta heat breaches cap' : 'BTC-beta heat near cap',
-                detail: `Projected net BTC-beta heat ${heat.projectedAbsNetBetaHeatPct.toFixed(2)}% vs ${capPct.toFixed(1)}% cap (${openPositions.length} open).`,
+                detail: `Projected net BTC-beta heat ${heat.projectedAbsNetBetaHeatPct.toFixed(2)}% vs ${capPct.toFixed(1)}% cap (${openPositions.length} open${input.equityBasisLabel ? `, measured against ${input.equityBasisLabel}` : ''}).`,
             });
         }
     }

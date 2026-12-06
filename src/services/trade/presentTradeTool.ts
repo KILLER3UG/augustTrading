@@ -35,6 +35,7 @@ import {
 } from './scopedRulesRuntime';
 import { getCachedPaperAccountView } from '../paper/PaperBrokerService';
 import { getHarnessSettings } from '../../utils/harnessSettings';
+import { plannedRiskUsdOf, resolveEquityBasis, type PendingLiveTrade } from './equityBaseCore';
 import type { Kline } from '../../types/message';
 import type { WatchPlan } from './tradePlanLevels';
 
@@ -337,11 +338,59 @@ export const runPresentTrade = async (
     try {
         const liveCtx = collectLiveMarketContextForSymbol(proposal.symbol);
         const paperView = getCachedPaperAccountView();
+        const settings = getHarnessSettings();
         const overrideInputs = mathDeps.getConflictInputs?.(proposal.symbol) ?? null;
-        const maxHeatPct = getHarnessSettings().preTradeHooks.maxCorrelatedHeatPct;
-        const riskPct = paperView && paperView.equity > 0 && math.snapshot.riskUsd !== null
-            ? (math.snapshot.riskUsd / paperView.equity) * 100
-            : (paperView?.riskLimits?.maxRiskPerTradePct ?? 1.0);
+        const maxHeatPct = settings.preTradeHooks.maxCorrelatedHeatPct;
+        // PENDING is the live book. A simulated row is paper practice and never
+        // contributes to a live heat read.
+        const livePendingRows = (ctx.trades ?? []).filter(t =>
+            t.outcome === 'PENDING' && t.simulated !== true);
+        const livePending: PendingLiveTrade[] = livePendingRows.map(t => ({
+            outcome: t.outcome,
+            simulated: t.simulated,
+            suggestedRiskUsd: t.suggestedRiskUsd,
+            investmentAmount: t.investmentAmount,
+            entry: Number.parseFloat(t.analysis?.entryPoints?.[0]?.price ?? ''),
+            stopLoss: Number.parseFloat(t.analysis?.stopLoss ?? ''),
+        }));
+        const liveBasis = resolveEquityBasis({
+            mode: 'live',
+            manualEquityUsd: settings.equityUsd,
+            paperEquityUsd: paperView?.equity,
+            livePendingTrades: livePending,
+        });
+        const paperBasis = resolveEquityBasis({
+            mode: 'paper',
+            paperEquityUsd: paperView?.equity,
+            paperOpenPositions: paperView?.openPositions,
+        });
+        const basis = liveBasis.kind === 'live_manual'
+            ? liveBasis
+            : paperBasis.kind === 'paper_account' ? paperBasis : liveBasis;
+        const livePositions = livePendingRows.map(t => ({
+            symbol: t.analysis?.coinName || proposal.symbol,
+            side: t.analysis?.direction === 'Short' ? 'short' as const : 'long' as const,
+            riskUsd: plannedRiskUsdOf({
+                outcome: t.outcome,
+                simulated: t.simulated,
+                suggestedRiskUsd: t.suggestedRiskUsd,
+                investmentAmount: t.investmentAmount,
+                entry: Number.parseFloat(t.analysis?.entryPoints?.[0]?.price ?? ''),
+                stopLoss: Number.parseFloat(t.analysis?.stopLoss ?? ''),
+            }),
+        }));
+        const openPositions = basis.kind === 'live_manual'
+            ? livePositions
+            : (paperView?.openPositions.map(p => ({
+                symbol: p.symbol,
+                side: p.side,
+                riskUsd: p.riskUsd,
+            })) ?? []);
+        const riskPct = basis.equityUsd > 0 && math.snapshot.riskUsd !== null
+            ? (math.snapshot.riskUsd / basis.equityUsd) * 100
+            : basis.kind === 'paper_account'
+                ? (paperView?.riskLimits?.maxRiskPerTradePct ?? 1.0)
+                : settings.riskPercent;
         const sensor = evaluateProposalConflicts({
             symbol: proposal.symbol,
             direction: proposal.direction,
@@ -354,12 +403,9 @@ export const runPresentTrade = async (
             spotPerpRegime: getCachedSpotVsPerp(proposal.symbol),
             replayStats: getCachedReplayStats(proposal.symbol),
             fundingRate: math.snapshot.fundingRate ?? liveCtx.fundingRate,
-            openPositions: paperView?.openPositions.map(p => ({
-                symbol: p.symbol,
-                side: p.side,
-                riskUsd: p.riskUsd,
-            })),
-            equityUsd: paperView?.equity,
+            openPositions,
+            equityUsd: basis.equityUsd,
+            equityBasisLabel: basis.label,
             candidateRiskPct: riskPct,
             maxCorrelatedHeatPct: maxHeatPct,
             ...(overrideInputs ?? {}),

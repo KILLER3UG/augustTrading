@@ -1543,6 +1543,7 @@ Entry window: ${Math.round(planValidityMs(turn.interval) / 3_600_000)} h; untouc
             regimesByTf: liveCtx.regimesByTf,
             fundingRate: liveCtx.fundingRate,
             paperHeat: liveCtx.paperHeat,
+            equityBasis: liveCtx.equityBasis,
             drawings: liveTapeDrawings,
         });
         const scopedTail = evaluateScopedRules({

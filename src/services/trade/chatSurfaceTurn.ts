@@ -997,6 +997,7 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
             regimesByTf: liveCtx.regimesByTf,
             fundingRate: liveCtx.fundingRate,
             paperHeat: liveCtx.paperHeat,
+            equityBasis: liveCtx.equityBasis,
         })
         : '';
     const scopedTail = liveCtx
