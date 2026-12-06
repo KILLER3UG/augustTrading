@@ -834,6 +834,12 @@ export const seatAllows = (grant: SeatToolGrant | undefined, name: string): bool
     return (name === 'skill_reader' || name === 'read_skill') && grant.includes('skill_view');
 };
 
+/** MCP tools are trader-configured, so only a full or unrestricted seat may
+ *  see or call them. A restricted list (adversary, background review, or a
+ *  goal-narrowed seat) never gains them by name. */
+export const seatAllowsMcp = (grant: SeatToolGrant | undefined): boolean =>
+    grant === undefined || grant === 'all';
+
 /**
  * Cut `body` to at most `visible` characters without breaking it.
  *
@@ -3440,7 +3446,9 @@ export const loadableDeskToolNamesFor = (
     const extras = extraNames.filter(name => !staticNames.includes(name)
         && !INITIAL_DESK_TOOL_NAMES.includes(name)
         && (!planMode || !isBlockedInPlanMode(name))
-        && (seatAllows(allowedTools, name) || name.startsWith('mcp__')));
+        && (name.startsWith('mcp__')
+            ? seatAllowsMcp(allowedTools)
+            : seatAllows(allowedTools, name)));
     return [...staticNames, ...extras];
 };
 
@@ -4377,6 +4385,9 @@ export async function executeDeskTool(
     // granted by the trader's server config, not the static seat list. Plan
     // Mode and the write gate are re-checked here, at the one executor.
     if (call.name.startsWith('mcp__')) {
+        if (!seatAllowsMcp(context.allowedTools)) {
+            return rejectedResult(call, `${call.name} rejected: MCP tools are not available on this restricted seat.`);
+        }
         try {
             const { executeMcpTool, getMcpServerForTool } = await import('../infrastructure/mcpClientService');
             const { mcpToolAllowedInContext } = await import('../../utils/mcpClientCore');
@@ -8325,7 +8336,7 @@ export async function runDeskToolLoop(params: {
             // out: it is the mechanism by which the rest of the list arrives.
             // MCP names are dynamic and granted by the trader's server config.
             ? allDefs.filter(d => (d.function.name === 'load_tools'
-                || d.function.name.startsWith('mcp__')
+                || (d.function.name.startsWith('mcp__') && seatAllowsMcp(allowedTools))
                 || seatAllows(allowedTools, d.function.name))
                 && (!planMode || !isBlockedInPlanMode(d.function.name)))
             : undefined;

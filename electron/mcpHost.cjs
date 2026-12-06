@@ -153,8 +153,12 @@ const createMcpHost = (opts = {}) => {
         const headers = {
             'Content-Type': 'application/json',
             Accept: 'application/json, text/event-stream',
-            ...asObject(state.config.headers),
         };
+        // A redacted backup restores header NAMES with empty values; sending a
+        // blank Authorization is worse than sending none.
+        for (const [name, value] of Object.entries(asObject(state.config.headers))) {
+            if (typeof value === 'string' && value !== '') headers[name] = value;
+        }
         if (state.sessionId) headers['Mcp-Session-Id'] = state.sessionId;
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), Math.max(1_000, timeoutMs));
@@ -250,6 +254,7 @@ const createMcpHost = (opts = {}) => {
             protocolVersion: undefined,
             child: null,
             stdout: '',
+            stderr: '',
             error: undefined,
         };
         servers.set(id, state);
@@ -296,8 +301,12 @@ const createMcpHost = (opts = {}) => {
                 });
             }
             await initialize(state);
-            await listTools(id);
+            // listTools refuses anything not already connected, so the status
+            // must be live before discovery — and a failed discovery is a
+            // failed connect, not a 0-tool success.
             state.status = 'connected';
+            const listed = await listTools(id);
+            if (!listed.ok) throw new Error(listed.error || 'MCP tool discovery failed');
             return { ok: true, status: publicStatus(state) };
         } catch (error) {
             state.status = 'error';

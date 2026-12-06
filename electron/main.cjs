@@ -1956,7 +1956,7 @@ app.whenReady().then(() => {
         // Outbound MCP: main owns the sockets and child processes. The renderer
         // only sees public status and tool results; headers/env stay here.
         const mcpHost = createMcpHost({
-            fetchImpl: (url, init) => policy.fetchFollowingSafeRedirects(net.fetch, url, init),
+            fetchImpl: net.fetch,
         });
         const mcpRefused = () => ({ ok: false, error: 'Refused — the request did not come from the app window.' });
         trustedHandle('mcp:connect', (_event, config) => mcpHost.connectServer(config), mcpRefused);

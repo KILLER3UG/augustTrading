@@ -136,6 +136,7 @@ export const saveMcpServers = async (
     username = getActiveUsername() || 'default',
 ): Promise<{ ok: boolean; error?: string }> => {
     if (!isMcpAvailable()) return { ok: false, error: 'External MCP servers require the August Desktop app.' };
+    const previous = await loadMcpServers(username);
     const clean: McpServerConfig[] = [];
     for (const row of servers) {
         const validated = validateMcpServerConfig(row);
@@ -148,6 +149,18 @@ export const saveMcpServers = async (
     }
     try {
         localStorage.setItem(storageKey(username), JSON.stringify(clean));
+        // A disabled or deleted stdio server must not keep its child alive.
+        const api = bridge();
+        if (api) {
+            const enabled = new Set(clean.filter(s => s.enabled).map(s => s.id));
+            const live = await api.status().catch(() => [] as McpServerStatus[]);
+            const ids = new Set([...previous.map(s => s.id), ...live.map(s => s.id)]);
+            for (const id of ids) {
+                if (!enabled.has(id)) {
+                    await api.disconnect(id).catch(() => ({ ok: false }));
+                }
+            }
+        }
         cache = null;
         return { ok: true };
     } catch {
@@ -192,6 +205,15 @@ const build = async (): Promise<McpCache> => {
     const api = bridge();
     if (!api) return { servers: [], definitions: [], catalog: [], byName: new Map(), statuses: [] };
     const servers = await loadMcpServers();
+    // Drop hosts for anything no longer enabled/present. The host is the only
+    // place with a live child process, so it must hear the removal.
+    const desired = new Set(servers.filter(s => s.enabled).map(s => s.id));
+    const live = await api.status().catch(() => [] as McpServerStatus[]);
+    for (const row of live) {
+        if (!desired.has(row.id)) {
+            await api.disconnect(row.id).catch(() => ({ ok: false }));
+        }
+    }
     const definitions: McpToolDefinition[] = [];
     const catalog: McpToolCatalogEntry[] = [];
     const byName = new Map<string, { server: McpServerConfig; tool: McpDiscoveredTool }>();
@@ -292,6 +314,7 @@ export const executeMcpTool = async (
     const text = Array.isArray(content?.content)
         ? content!.content.map(part => (typeof part?.text === 'string' ? part.text : JSON.stringify(part))).join('\n')
         : (typeof content === 'string' ? content : JSON.stringify(content ?? ''));
+    if (content?.isError === true) return { ok: false, error: text || 'MCP tool returned an error' };
     return { ok: true, content: text || '(MCP tool returned no text)' };
 };
 

@@ -373,15 +373,17 @@ export const McpServersCard: React.FC = () => {
                                 </div>
                             )}
 
-                            <label className="mt-2 block text-ui-2xs uppercase tracking-wider text-zinc-500">
-                                Env (KEY=value per line, stdio)
-                                <textarea
-                                    className={`${FIELD} mt-1 min-h-[48px] font-mono`}
-                                    value={draft.env}
-                                    onChange={e => setDraft({ ...draft, env: e.target.value })}
-                                    placeholder="API_KEY=…"
-                                />
-                            </label>
+                            {draft.transport === 'stdio' && (
+                                <label className="mt-2 block text-ui-2xs uppercase tracking-wider text-zinc-500">
+                                    Env (KEY=value per line, stdio)
+                                    <textarea
+                                        className={`${FIELD} mt-1 min-h-[48px] font-mono`}
+                                        value={draft.env}
+                                        onChange={e => setDraft({ ...draft, env: e.target.value })}
+                                        placeholder={draft.id ? 'API_KEY=… (leave blank to keep)' : 'API_KEY=…'}
+                                    />
+                                </label>
+                            )}
 
                             <label className="mt-2 flex min-h-[28px] items-center gap-2 text-ui-xs text-zinc-300">
                                 <input

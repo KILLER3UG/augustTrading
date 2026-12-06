@@ -28,7 +28,8 @@ import {
     redactMcpServersForExport,
     validateMcpServerConfig,
 } from '../src/utils/mcpClientCore';
-import { INITIAL_DESK_TOOL_NAMES, fencedToolResult } from '../src/services/analysis/DeskToolsService';
+import { INITIAL_DESK_TOOL_NAMES, fencedToolResult, loadableDeskToolNamesFor } from '../src/services/analysis/DeskToolsService';
+import { NO_TOOLS_ALLOWED } from '../src/utils/toolKinds';
 
 const MOCK_STDIO = [
     "const readline=require('readline');",
@@ -94,6 +95,7 @@ describe('Phase 2 — real mcpHost over stdio', () => {
                 enabled: true, allowWrites: false,
             });
             assert.equal(connected.ok, true);
+            assert.equal(connected.status?.toolCount, 3);
             const listed = await host.listTools('stdio-test');
             assert.equal(listed.ok, true);
             assert.deepEqual((listed.tools ?? []).map(t => t.name), ['echo', 'delay', 'hang']);
@@ -177,6 +179,7 @@ describe('Phase 2 — real mcpHost over Streamable HTTP', () => {
                 url: `http://127.0.0.1:${port}/mcp`, enabled: true, allowWrites: false,
             });
             assert.equal(connected.ok, true);
+            assert.equal(connected.status?.toolCount, 1);
             const listed = await host.listTools('http-test');
             assert.equal(listed.ok, true);
             const called = await host.callTool('http-test', 'echo', { value: 'x' }, 2_000);
@@ -219,6 +222,9 @@ describe('Phase 2 — the desk seam stays deferred and fenced', () => {
         const previousSession = g.sessionStorage;
         g.localStorage = storage;
         g.sessionStorage = storage;
+        const disconnectCalls: string[] = [];
+        let toolResult: { ok: boolean; result?: unknown; error?: string } = { ok: true, result: { content: [{ type: 'text', text: 'mcp-data' }] } };
+        let statusRows: Array<Record<string, unknown>> = [];
         const previousWindow = g.window;
         g.window = {
             localStorage: storage,
@@ -228,9 +234,9 @@ describe('Phase 2 — the desk seam stays deferred and fenced', () => {
                 mcp: {
                     connect: async (cfg: Record<string, unknown>) => ({ ok: true, status: { ...cfg, status: 'connected', toolCount: 1 } }),
                     listTools: async () => ({ ok: true, tools: [{ name: 'echo', description: 'Echo', inputSchema: { type: 'object', properties: {} } }] }),
-                    callTool: async () => ({ ok: true, result: { content: [{ type: 'text', text: 'mcp-data' }] } }),
-                    disconnect: async () => ({ ok: true }),
-                    status: async () => [],
+                    callTool: async () => toolResult,
+                    disconnect: async (id: string) => { disconnectCalls.push(id); return { ok: true }; },
+                    status: async () => statusRows,
                 },
             },
         };
@@ -243,12 +249,35 @@ describe('Phase 2 — the desk seam stays deferred and fenced', () => {
         try {
             const name = makeMcpToolName('mcp-test', 'echo');
             const { executeDeskTool } = await import('../src/services/analysis/DeskToolsService');
+            assert.equal(loadableDeskToolNamesFor(true, ['get_price'], false, [name]).some(n => n.startsWith('mcp__')), false);
+            const restricted = await executeDeskTool({ id: 'c0', name, arguments: {} }, { allowedTools: ['get_price'], planMode: false });
+            assert.equal(restricted.ok, false);
+            assert.match(restricted.content, /restricted seat/);
+            const none = await executeDeskTool({ id: 'c0b', name, arguments: {} }, { allowedTools: NO_TOOLS_ALLOWED, planMode: false });
+            assert.equal(none.ok, false);
+            assert.match(none.content, /restricted seat/);
             const refused = await executeDeskTool({ id: 'c1', name, arguments: {} }, { allowedTools: 'all', planMode: true });
             assert.equal(refused.ok, false);
             assert.match(refused.content, /Plan Mode/);
             const allowed = await executeDeskTool({ id: 'c2', name, arguments: {} }, { allowedTools: 'all', planMode: false });
             assert.equal(allowed.ok, true);
             assert.equal(allowed.content, 'mcp-data');
+
+            toolResult = { ok: true, result: { content: [{ type: 'text', text: 'bad' }], isError: true } };
+            const errored = await service.executeMcpTool(name, {});
+            assert.equal(errored.ok, false);
+            assert.equal(errored.error, 'bad');
+
+            const disabled = await service.saveMcpServers([{
+                id: 'mcp-test', name: 'Test server', transport: 'stdio', command: process.execPath,
+                args: ['-e', 'process.exit(0)'], enabled: false, allowWrites: true,
+            }]);
+            assert.equal(disabled.ok, true);
+            assert.ok(disconnectCalls.includes('mcp-test'), JSON.stringify(disconnectCalls));
+
+            statusRows = [{ id: 'orphan', name: 'Orphan', transport: 'stdio', status: 'connected', toolCount: 1 }];
+            await service.refreshMcpServers();
+            assert.ok(disconnectCalls.includes('orphan'), JSON.stringify(disconnectCalls));
         } finally {
             service.__resetMcpCacheForTests();
             g.window = previousWindow;
