@@ -302,6 +302,19 @@ const redactForgedTools = (value: unknown): unknown => {
  * listed is a judgement about which owner reads the key, not a property a
  * scanner can infer.
  */
+/**
+ * Keys a raw `localStorage.setItem` writes that are deliberately NOT in the
+ * backup: navigation state and crash breadcrumbs. The audit in
+ * `tests/phase1CoreHygiene.test.ts` (through `localStorageKeyAuditCore`) scans
+ * every writer and fails on a key that is neither backed up nor listed here.
+ */
+export const EPHEMERAL_LOCAL_STORAGE_KEYS: readonly string[] = [
+    'august_surface_v1',
+    'lastPromiseError',
+    'lastGlobalError',
+    'lastCrashError',
+];
+
 export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'profile_memory_v1',
     'learning_rules_v2',
@@ -394,6 +407,9 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'trade_tool_payloads_v1',
     'desk_tools_forged_v1',
     'trading_checklist_v1',
+    'workspace_layout_v1',
+    'august_bulk_delete_audit_v1',
+    'august_model_picker_free_only_v1',
     'trade_tf_bar_v1',
     'harness_settings_v1',
     // The signal ledger (services/signals/signalLedger.ts): emitted calls and
@@ -940,7 +956,7 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'trade_tf_bar_v1',
     // Raw layout/state owners added to the export sweep: a restore must accept
     // the same bytes it wrote for favorites, desk mode, studies, pins, the
-    // day-loss latch and the trajectory-capture toggle.
+    // day-loss latch, the trajectory-capture toggle and the Phase-1 audit keys.
     'august_chart_favorites_v1',
     'august_chart_favbar_pos_v1',
     'august_trade_mode_v1',
@@ -948,6 +964,9 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'conversation_pins_v1',
     'guard_day_latch_v1',
     'training_capture_v1_enabled',
+    'workspace_layout_v1',
+    'august_bulk_delete_audit_v1',
+    'august_model_picker_free_only_v1',
     // Bots / agents / desk
     'agents_bots_v1',
     'agents_groups_v1',

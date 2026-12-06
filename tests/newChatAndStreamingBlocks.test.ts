@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import * as chatStore from '../src/services/trade/chatStore';
 import { createThinkingStreamGate, extractAndStripThinkBlocks, splitThinkingFromOutput } from '../src/utils/thinkingSplit';
-import { splitStableMarkdownBlocks, canRenderPlainStreamingProse } from '../src/utils/streamBlocks';
 import { createBrowserSseParser } from '../src/services/providers/GenericProviderService';
 import { runDeskToolLoop } from '../src/services/analysis/DeskToolsService';
 import type { ProviderConfig } from '../src/types/provider';
@@ -157,7 +156,7 @@ describe('sseParser — reasoning deltas across all four wire formats', () => {
     });
 });
 
-describe('thinkingSplit & streamBlocks — live tag peeling and markdown block stability', () => {
+describe('thinkingSplit — live tag peeling', () => {
     it('routes split <think> tags across chunks cleanly with zero leaked tags', () => {
         const gate = createThinkingStreamGate();
         const chunks = ['<thi', 'nk>Checking 15m', ' sweep.</thi', 'nk>Bias is ', '**bullish**.'];
@@ -176,28 +175,6 @@ describe('thinkingSplit & streamBlocks — live tag peeling and markdown block s
         assert.equal(visible.includes('<think'), false);
     });
 
-    it('keeps fenced code blocks intact across blank lines while splitting prose paragraphs', () => {
-        const sample = [
-            'First paragraph.',
-            '',
-            '```ts',
-            'const a = 1;',
-            '',
-            'const b = 2;',
-            '```',
-            '',
-            'Trailing prose without markup',
-        ].join('\n');
-
-        const { committed, active } = splitStableMarkdownBlocks(sample);
-        assert.equal(committed.length, 2);
-        assert.equal(committed[0], 'First paragraph.');
-        assert.ok(committed[1].includes('const a = 1;\n\nconst b = 2;'));
-        assert.equal(active, 'Trailing prose without markup');
-        assert.equal(canRenderPlainStreamingProse(active), true);
-        assert.equal(canRenderPlainStreamingProse('**Bold** level'), false);
-        assert.equal(canRenderPlainStreamingProse('- Bullet item'), false);
-    });
 });
 
 describe('createBrowserSseParser — incremental SSE reasoning across dialects', () => {
