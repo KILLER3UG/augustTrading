@@ -5,6 +5,8 @@
 
 import { Stochastic } from 'technicalindicators';
 import { atrSeries, bollingerSeries, emaSeries, lastOf, macdSeries, rsiSeries, smaSeries } from '../trade/chartIndicators';
+import { deltaSeries } from '../market/orderFlowCore';
+import { adxRead } from '../market/regimeCore';
 import { clamp100 } from '../../utils/math';
 import { Kline } from './MarketDataService';
 
@@ -794,25 +796,13 @@ const detectOBVDivergence = (klines: Kline[], obvValues: number[]): 'bullish' | 
 };
 
 /**
- * Calculate Cumulative Volume Delta (approximated from candle structure)
- * Uses candle body position to estimate buying/selling pressure
+ * Cumulative Volume Delta — the ONE arithmetic is `orderFlowCore.deltaSeries`
+ * (taker-buy volume, not a close-position estimate). A tape whose candles do
+ * not carry the taker-buy field has no measured delta; this legacy numeric
+ * return has no unavailable channel, so it reads 0 (neutral) instead of
+ * inventing a value from candle geometry.
  */
-const calculateCVD = (klines: Kline[]): number => {
-    let cvd = 0;
-
-    for (const kline of klines) {
-        const range = kline.high - kline.low;
-        if (range === 0) continue;
-
-        // Estimate delta based on where the close is within the range
-        const closePosition = (kline.close - kline.low) / range; // 0 to 1
-        // If close is at top (1), all volume is buying; at bottom (0), all is selling
-        const delta = kline.volume * (2 * closePosition - 1);
-        cvd += delta;
-    }
-
-    return cvd;
-};
+const calculateCVD = (klines: Kline[]): number => deltaSeries(klines)?.cvd ?? 0;
 
 /**
  * Calculate Volume Profile (simplified - POC, Value Area + distribution shape)
@@ -1008,140 +998,22 @@ export const calculateAdvancedVolume = (klines: Kline[]): AdvancedVolumeAnalysis
 // ============================================================================
 
 /**
- * Calculate True Range
- */
-const calculateTR = (klines: Kline[]): number[] => {
-    const tr: number[] = [];
-    for (let i = 0; i < klines.length; i++) {
-        if (i === 0) {
-            tr.push(klines[i].high - klines[i].low);
-        } else {
-            const hl = klines[i].high - klines[i].low;
-            const hpc = Math.abs(klines[i].high - klines[i - 1].close);
-            const lpc = Math.abs(klines[i].low - klines[i - 1].close);
-            tr.push(Math.max(hl, hpc, lpc));
-        }
-    }
-    return tr;
-};
-
-/**
- * Calculate +DM and -DM
- */
-const calculateDM = (klines: Kline[]): { plusDM: number[]; minusDM: number[] } => {
-    const plusDM: number[] = [];
-    const minusDM: number[] = [];
-
-    for (let i = 0; i < klines.length; i++) {
-        if (i === 0) {
-            plusDM.push(0);
-            minusDM.push(0);
-        } else {
-            const upMove = klines[i].high - klines[i - 1].high;
-            const downMove = klines[i - 1].low - klines[i].low;
-
-            if (upMove > downMove && upMove > 0) {
-                plusDM.push(upMove);
-            } else {
-                plusDM.push(0);
-            }
-
-            if (downMove > upMove && downMove > 0) {
-                minusDM.push(downMove);
-            } else {
-                minusDM.push(0);
-            }
-        }
-    }
-
-    return { plusDM, minusDM };
-};
-
-/**
- * Smooth values using Wilder's smoothing.
- * Wilder: Smooth = Prev - Prev/period + Current/period. The incoming value
- * MUST be divided by period — without it each series converges to
- * period x its true level (for TR/DM the factor cancels in the DI ratio,
- * but ADX = smoothed DX would be amplified ~14x, e.g. 411 instead of ~29).
- */
-const wilderSmooth = (values: number[], period: number): number[] => {
-    const smoothed: number[] = [];
-    let sum = 0;
-
-    for (let i = 0; i < values.length; i++) {
-        if (i < period) {
-            sum += values[i];
-            if (i === period - 1) {
-                smoothed.push(sum / period);
-            } else {
-                smoothed.push(0);
-            }
-        } else {
-            const prev = smoothed[i - 1];
-            smoothed.push(prev - (prev / period) + values[i] / period);
-        }
-    }
-
-    return smoothed;
-};
-
-/**
- * Calculate ADX, +DI, -DI
+ * Calculate ADX, +DI, -DI — through `regimeCore.adxRead`, the ONE Wilder ADX
+ * arithmetic shared with `get_regime`. A short tape is a measurement gap, not
+ * a weak trend.
  */
 export const calculateADX = (klines: Kline[], period: number = 14): {
     adx: number | null; plusDI: number | null; minusDI: number | null; unavailable?: true
 } => {
     if (klines.length < period * 2) {
-        // A short tape is a measurement gap. Printing 25 here used to read
-        // as a real weak trend in the prompt and in the accuracy ledger.
         return { adx: null, plusDI: null, minusDI: null, unavailable: true };
     }
-
-    const tr = calculateTR(klines);
-    const { plusDM, minusDM } = calculateDM(klines);
-
-    const smoothedTR = wilderSmooth(tr, period);
-    const smoothedPlusDM = wilderSmooth(plusDM, period);
-    const smoothedMinusDM = wilderSmooth(minusDM, period);
-
-    // Calculate +DI and -DI
-    const plusDI: number[] = [];
-    const minusDI: number[] = [];
-    const dx: number[] = [];
-
-    for (let i = 0; i < smoothedTR.length; i++) {
-        if (smoothedTR[i] === 0) {
-            plusDI.push(0);
-            minusDI.push(0);
-            dx.push(0);
-        } else {
-            const pdi = (smoothedPlusDM[i] / smoothedTR[i]) * 100;
-            const mdi = (smoothedMinusDM[i] / smoothedTR[i]) * 100;
-            plusDI.push(pdi);
-            minusDI.push(mdi);
-
-            const diSum = pdi + mdi;
-            if (diSum === 0) {
-                dx.push(0);
-            } else {
-                dx.push((Math.abs(pdi - mdi) / diSum) * 100);
-            }
-        }
-    }
-
-    // Smooth DX to get ADX. dx[0..period-2] are the zero-padded DI warmup,
-    // dx[period-1] is the first real DX — keep it in the seed average.
-    const adxValues = wilderSmooth(dx.slice(period - 1), period);
-    // `?? 25` (not `|| 25`): a legitimate 0 reading (e.g. symmetric range)
-    // must not be replaced by the neutral default.
-    const latestADX = adxValues[adxValues.length - 1] ?? 25;
-    const latestPlusDI = plusDI[plusDI.length - 1] ?? 25;
-    const latestMinusDI = minusDI[minusDI.length - 1] ?? 25;
-
+    const read = adxRead(klines, period);
+    if (!read) return { adx: null, plusDI: null, minusDI: null, unavailable: true };
     return {
-        adx: Math.round(latestADX * 10) / 10,
-        plusDI: Math.round(latestPlusDI * 10) / 10,
-        minusDI: Math.round(latestMinusDI * 10) / 10
+        adx: Math.round(read.adx * 10) / 10,
+        plusDI: Math.round(read.plusDI * 10) / 10,
+        minusDI: Math.round(read.minusDI * 10) / 10,
     };
 };
 

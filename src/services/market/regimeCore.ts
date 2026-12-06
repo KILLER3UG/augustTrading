@@ -50,9 +50,15 @@ export const atrSeries = (candles: Kline[], period = 14): number[] => {
     ).filter((v): v is number => v !== null);
 };
 
-/** Wilder ADX series aligned with the tail of `candles`. */
-export const adxSeries = (candles: Kline[], period = 14): number[] => {
-    if (candles.length < period * 2 + 1) return [];
+interface AdxParts {
+    adx: number[];
+    plusDI: number[];
+    minusDI: number[];
+}
+
+/** Wilder ADX, +DI and -DI series — the ONE ADX arithmetic in the app. */
+const adxParts = (candles: Kline[], period: number): AdxParts => {
+    if (candles.length < period * 2) return { adx: [], plusDI: [], minusDI: [] };
     const plusDM: number[] = [];
     const minusDM: number[] = [];
     const trs: number[] = [];
@@ -78,11 +84,20 @@ export const adxSeries = (candles: Kline[], period = 14): number[] => {
     const strP = smooth(plusDM);
     const strM = smooth(minusDM);
     const strTr = smooth(trs);
+    const plusDI: number[] = [];
+    const minusDI: number[] = [];
     const dxs: number[] = [];
     for (let i = 0; i < strP.length; i++) {
-        if (strTr[i] <= 0) { dxs.push(0); continue; }
+        if (strTr[i] <= 0) {
+            plusDI.push(0);
+            minusDI.push(0);
+            dxs.push(0);
+            continue;
+        }
         const diP = (100 * strP[i]) / strTr[i];
         const diM = (100 * strM[i]) / strTr[i];
+        plusDI.push(diP);
+        minusDI.push(diM);
         const sum = diP + diM;
         dxs.push(sum > 0 ? (100 * Math.abs(diP - diM)) / sum : 0);
     }
@@ -96,7 +111,32 @@ export const adxSeries = (candles: Kline[], period = 14): number[] => {
             adx.push(acc);
         }
     }
-    return adx;
+    return { adx, plusDI, minusDI };
+};
+
+const lastValue = (xs: readonly number[]): number | null =>
+    xs.length > 0 ? xs[xs.length - 1] : null;
+
+/** Wilder ADX series aligned with the tail of `candles`. */
+export const adxSeries = (candles: Kline[], period = 14): number[] =>
+    candles.length < period * 2 + 1 ? [] : adxParts(candles, period).adx;
+
+export interface AdxRead {
+    adx: number;
+    plusDI: number;
+    minusDI: number;
+}
+
+/** Latest Wilder ADX, +DI and -DI — the packet's and the regime read's ONE
+ *  source. `null` when there is not enough history to measure (the caller
+ *  reports unavailable rather than a neutral 25). */
+export const adxRead = (candles: Kline[], period = 14): AdxRead | null => {
+    if (candles.length < period * 2) return null;
+    const parts = adxParts(candles, period);
+    const adx = lastValue(parts.adx);
+    const plusDI = lastValue(parts.plusDI);
+    const minusDI = lastValue(parts.minusDI);
+    return adx === null || plusDI === null || minusDI === null ? null : { adx, plusDI, minusDI };
 };
 
 /** Kaufman efficiency ratio: net move ÷ sum of moves, over `n` bars. */
