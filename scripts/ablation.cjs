@@ -179,17 +179,62 @@ const fmtPx = (v) => Number(v.toPrecision(6));
  *  the decision and the filter removed. That count is the evidence the filter
  *  did work; the closed tape alone cannot show it (the filter is what makes it
  *  clean). */
+// ── as-of tape cache (bench runs only) ────────────────────────────────
+// A live learning run fetches the SAME historical windows again and again
+// (history and eval samples share symbols and overlapping lookbacks); on
+// 2026-12-07 that was 240+ REST round-trips and ~70 of the 72 minutes. The
+// cache stores exactly the RAW rows the fetcher returned, keyed by the window,
+// under the gitignored `.probe-artifacts/bench-tape-cache/`. The as-of filter
+// still runs on every read — a cached tape is filtered exactly like a fresh
+// one, so `0 as-of invariant failure(s)` is checked on the same path.
+const TAPE_CACHE_DIR = path.join(ROOT, '.probe-artifacts', 'bench-tape-cache');
+const tapeCacheStats = { hits: 0, misses: 0 };
+let tapeCacheEnabled = true;
+
+const setTapeCache = (on) => { tapeCacheEnabled = on !== false; };
+const tapeCacheStatsSnapshot = () => ({ hits: tapeCacheStats.hits, misses: tapeCacheStats.misses });
+
+const tapeCacheKey = (kind, symbol, interval, startMs, endMs) =>
+    `${kind}-${symbol}-${interval}-${startMs}-${endMs}`.replace(/[^A-Za-z0-9_.-]/g, '_');
+
+const readTapeCache = (file) => {
+    try {
+        const rows = JSON.parse(fs.readFileSync(file, 'utf8'));
+        if (!Array.isArray(rows) || rows.length === 0) return null;
+        if (!rows.every(r => r && Number.isFinite(r.time) && Number.isFinite(r.close))) return null;
+        return rows;
+    } catch { return null; }
+};
+
+const writeTapeCache = (file, rows) => {
+    if (!Array.isArray(rows) || rows.length === 0) return;
+    try { fs.mkdirSync(TAPE_CACHE_DIR, { recursive: true }); fs.writeFileSync(file, JSON.stringify(rows)); } catch { /* cache is best effort */ }
+};
+
+const cachedFetchFromTime = async (md, kind, symbol, interval, startMs, endMs) => {
+    const file = path.join(TAPE_CACHE_DIR, `${tapeCacheKey(kind, symbol, interval, startMs, endMs)}.json`);
+    if (tapeCacheEnabled) {
+        const cached = readTapeCache(file);
+        if (cached) { tapeCacheStats.hits += 1; return cached; }
+        tapeCacheStats.misses += 1;
+    }
+    const rows = await md.fetchFuturesOHLCVFromTime(symbol, interval, startMs, endMs);
+    if (tapeCacheEnabled) writeTapeCache(file, rows);
+    return rows;
+};
+
 const asOfTape = async (md, symbol, decisionTime, bars = 100) => {
     const start = decisionTime - bars * HOUR - HOUR;
-    const raw = await md.fetchFuturesOHLCVFromTime(symbol, '1h', start, decisionTime);
+    const raw = await cachedFetchFromTime(md, 'asof', symbol, '1h', start, decisionTime);
     const closed = raw.filter(c => c.time + HOUR <= decisionTime);
     return { tape: closed, rawCount: raw.length, dropped: raw.length - closed.length };
 };
 
 /** The post-decision 5m tape the resolver labels against. */
 const postTape = async (md, symbol, decisionTime, horizonHours) => {
-    const raw = await md.fetchFuturesOHLCVFromTime(symbol, '5m', decisionTime, decisionTime + horizonHours * HOUR);
-    return raw.filter(c => c.time + 5 * 60_000 <= decisionTime + horizonHours * HOUR);
+    const end = decisionTime + horizonHours * HOUR;
+    const raw = await cachedFetchFromTime(md, 'post', symbol, '5m', decisionTime, end);
+    return raw.filter(c => c.time + 5 * 60_000 <= end);
 };
 
 /** The volume/auction pack, from the as-of tape only. */
@@ -253,24 +298,49 @@ const buildRegimePack = (m, tape, atr, symbol) => {
 
 // ─── the model call ─────────────────────────────────────────────────────
 
+// Provider call diagnostics. Printed by the learning benchmark and written
+// into its artifact, so a run can say what the gateway did to it instead of
+// silently losing a sample (the 2026-12-07 run lost eval #30 to a thrown
+// "fetch failed" that the status-only retry loop never saw).
+const providerStats = { http429: 0, networkRetries: 0, failedCalls: 0 };
+const providerStatsSnapshot = () => ({ ...providerStats });
+
+/** A transport failure (DNS, socket reset, offline) as opposed to an HTTP
+ *  answer. Those are the errors `fetch` THROWS; they used to bypass retries. */
+const isTransportError = (e) => {
+    const code = String(e && e.code || '');
+    const msg = String(e && e.message || e || '');
+    return /fetch failed|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EPIPE|UND_ERR|socket hang up|network/i.test(`${code} ${msg}`);
+};
+
 const callModel = async (cfg, messages) => {
     // Gateways hand you either the API root or the full completions URL —
     // accept both.
     const url = `${cfg.baseUrl.replace(/\/$/, '').replace(/\/chat\/completions$/, '')}/chat/completions`;
-    // Free-tier gateways throttle: a 429/5xx is a WAIT, not a failed sample.
+    // Free-tier gateways throttle: a 429/5xx is a WAIT, not a failed sample;
+    // so is a thrown transport error. Three attempts, exponential backoff with
+    // jitter so parallel workers do not retry in lockstep.
     let lastError = null;
     for (let attempt = 0; attempt < 3; attempt++) {
-        if (attempt > 0) await new Promise(r => setTimeout(r, 10_000 * attempt));
-        const res = await fetch(url, {
-            method: 'POST',
-            headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
-            body: JSON.stringify({
-                model: cfg.model,
-                messages,
-                temperature: 0.2,
-                max_tokens: 8000,
-            }),
-        });
+        if (attempt > 0) await new Promise(r => setTimeout(r, 10_000 * attempt + Math.floor(Math.random() * 1_500)));
+        let res;
+        try {
+            res = await fetch(url, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${cfg.apiKey}` },
+                body: JSON.stringify({
+                    model: cfg.model,
+                    messages,
+                    temperature: 0.2,
+                    max_tokens: 8000,
+                }),
+            });
+        } catch (e) {
+            lastError = e instanceof Error ? e : new Error(String(e));
+            if (!isTransportError(e)) break;
+            providerStats.networkRetries += 1;
+            continue;
+        }
         if (res.ok) {
             const data = await res.json();
             const msg = data?.choices?.[0]?.message ?? {};
@@ -281,9 +351,11 @@ const callModel = async (cfg, messages) => {
             const tokens = data?.usage?.total_tokens ?? 0;
             return { text, tokens };
         }
+        if (res.status === 429) providerStats.http429 += 1;
         lastError = new Error(`provider ${res.status}: ${(await res.text()).slice(0, 200)}`);
         if (res.status !== 429 && res.status < 500) break; // auth/shape errors do not retry
     }
+    providerStats.failedCalls += 1;
     throw lastError;
 };
 
@@ -691,6 +763,7 @@ module.exports = {
     // Shared with scripts/learning-benchmark.cjs — one scorer, one prompt, one
     // as-of tape for every harness that grades a model on the past.
     loadModules, parseArgs, asOfTape, postTape, buildRegimePack, callModel, parseDecision,
+    setTapeCache, tapeCacheStatsSnapshot, providerStatsSnapshot,
     SYSTEM_PROMPT, userPrompt, scoreDecision, armStats, pairedBootstrap, installStorage,
     SYMBOLS, DECISION_GRID_HOURS, HORIZON_HOURS, HOUR,
 };

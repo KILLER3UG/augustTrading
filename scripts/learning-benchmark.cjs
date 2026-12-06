@@ -51,6 +51,9 @@
  *     AUGUST_EVAL_BASE_URL=... AUGUST_EVAL_API_KEY=... AUGUST_EVAL_MODEL=... \
  *     node scripts/learning-benchmark.cjs --samples 40 --history 80
  *   Reproduce: --seed <n> --anchor <iso> (both are in the artifact).
+ *   --no-cache bypasses the local as-of tape cache
+ *   (`.probe-artifacts/bench-tape-cache/`); the as-of filter runs on cached
+ *   candles exactly as on fresh ones.
  */
 'use strict';
 
@@ -59,6 +62,7 @@ const path = require('path');
 const ab = require('./ablation.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
+const TAPE_CACHE_HINT = path.join(ROOT, '.probe-artifacts', 'bench-tape-cache');
 const LOOKBACK_EVAL_DAYS = 30;
 const GAP_DAYS = 2; // history calls resolve (48h horizon) before eval starts
 const HISTORY_DAYS = 30;
@@ -167,6 +171,8 @@ const main = async () => {
     const historyN = Math.max(2, Number(args.history) || 80);
     const seed = Number(args.seed) || 20261203;
     const concurrency = Math.max(1, Math.min(12, Number(args.concurrency) || 6));
+    const noCache = args['no-cache'] === true;
+    ab.setTapeCache(!noCache);
     const cfg = { baseUrl: process.env.AUGUST_EVAL_BASE_URL, apiKey: process.env.AUGUST_EVAL_API_KEY, model: process.env.AUGUST_EVAL_MODEL };
     if (!dryRun && (!cfg.baseUrl || !cfg.apiKey || !cfg.model)) {
         console.error('learning-benchmark: a real run needs AUGUST_EVAL_BASE_URL, AUGUST_EVAL_API_KEY and AUGUST_EVAL_MODEL (or use --dry-run).');
@@ -195,6 +201,7 @@ const main = async () => {
     console.log(`learning-benchmark: ${historySamples.length} history + ${evalSamples.length} eval samples, seed ${seed}, anchor ${new Date(anchorMs).toISOString()}, horizon ${HORIZON_HOURS}h, hold at ≥${m.cb.RECALL_HOLD_MIN_CASES} similar cases`);
     console.log(`  history window ${new Date(histStart).toISOString().slice(0, 10)} → ${new Date(histEnd).toISOString().slice(0, 10)}; eval window ${new Date(evalStart).toISOString().slice(0, 10)} → ${new Date(evalEnd).toISOString().slice(0, 10)}`);
     console.log(`  comparisons (PRE-DECLARED): ${COMPARISONS.map(c => c.label).join('; ')}`);
+    console.log(`  tape cache: ${noCache ? 'DISABLED (--no-cache)' : `on (${path.relative(ROOT, TAPE_CACHE_HINT)})`}`);
 
     const skipLog = [];
     let integrityFailures = 0;
@@ -315,11 +322,23 @@ const main = async () => {
     console.log(`leakage guard: every recall record and the review hold only history cases resolved before the decision (history ends ${GAP_DAYS}d before eval starts; horizon ${HORIZON_HOURS}h)`);
     console.log(`skipped: ${skipLog.length}${skipLog.length ? ` — ${[...new Set(skipLog.map(s => s.reason.split(':')[0]))].join(', ')}` : ''}`);
 
+    const provider = ab.providerStatsSnapshot();
+    const tape = ab.tapeCacheStatsSnapshot();
+    const counters = {
+        http429: provider.http429,
+        networkRetries: provider.networkRetries,
+        failedCalls: provider.failedCalls,
+        tapeCacheHits: tape.hits,
+        tapeCacheMisses: tape.misses,
+    };
+    console.log(`retries: http429=${counters.http429}, networkRetries=${counters.networkRetries}, failedCalls=${counters.failedCalls}; tape cache: hits=${counters.tapeCacheHits}, misses=${counters.tapeCacheMisses}`);
+
     const artifact = {
         kind: 'learning-benchmark', seed, anchor: new Date(anchorMs).toISOString(), anchorIsDefault: args.anchor === undefined, dryRun,
         model: dryRun ? null : cfg.model, perArm, historyN, holdMinCases: m.cb.RECALL_HOLD_MIN_CASES,
         windows: { histStart, histEnd, evalStart, evalEnd },
         historySamples, evalSamples, history, review, lessons, rows, holds, stats, comparisons, skipped: skipLog, integrityFailures,
+        counters,
     };
     const dir = path.join(ROOT, '.probe-artifacts');
     const file = path.join(dir, `learning-bench-${Date.now()}.json`);
