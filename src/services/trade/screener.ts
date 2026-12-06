@@ -15,6 +15,7 @@
 import { fetchAllFuturesSymbols } from '../analysis/MarketDataService';
 import { fetchKlinesTagged, spotMirrorSourceNote } from '../analysis/KlineService';
 import { rsiSeries, scanSetups } from './setupScan';
+import { emaSeries, lastOf } from './chartIndicators';
 import { computeSetupClusterStats } from '../learning/setupClusterStats';
 import { baseOf } from '../../utils/symbol';
 import type { Kline } from '../analysis/MarketDataService';
@@ -55,13 +56,10 @@ export interface ScreenerOptions {
     signal?: AbortSignal;
 }
 
-const ema = (closes: number[], period: number): number => {
-    if (closes.length < period) return NaN;
-    let acc = closes.slice(0, period).reduce((a, b) => a + b, 0) / period;
-    const k = 2 / (period + 1);
-    for (let i = period; i < closes.length; i += 1) acc = closes[i] * k + acc * (1 - k);
-    return acc;
-};
+/** The last EMA value, from the ONE indicator module the chart draws with
+ *  (O-150): same SMA seed, so the regime the screener prints is the regime
+ *  the chart's EMA lines show. NaN until the window fills. */
+const ema = (closes: number[], period: number): number => lastOf(emaSeries(closes, period)) ?? NaN;
 
 const regimeOf = (candles: Kline[]): 'up' | 'down' | 'range' => {
     const closes = candles.map(c => c.close);

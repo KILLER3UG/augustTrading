@@ -47,28 +47,30 @@ const sma20 = (closes: readonly number[]): number[] => {
     return out;
 };
 
-/** The fixed rule, resolved per entry by the ledger's own resolver.
- *  Null when the tape is too short to be a sample. */
-export const momentumBaselineFor = (candles: readonly SignalCandle[]): BaselineLane | null => {
-    if (candles.length < MIN_TAPE_BARS) return null;
-    const closes = candles.map(c => c.close);
-    const sma = sma20(closes);
+/** One lane's entries, each a long at bar `i`'s close under the baseline's
+ *  bracket, resolved by the ledger's own resolver. The ONE place a fixed lane
+ *  is graded: the baseline and every candidate lane (`candidateLanes`) share
+ *  it, so they differ only in WHEN they enter. `outcomeRs` is per fill, in
+ *  entry order, for a caller that needs the spread (a benchmark's CI). */
+export const resolveLongLane = (
+    rule: string,
+    candles: readonly SignalCandle[],
+    entryIndices: readonly number[],
+): BaselineLane & { outcomeRs: number[] } => {
     let signals = 0;
     let fills = 0;
     let wins = 0;
     const outcomeRs: number[] = [];
-    for (let i = SMA_PERIOD; i < candles.length; i += 1) {
-        const now = candles[i].time;
-        // A cross, not a state: close moved from at-or-below to above its
-        // SMA20 this bar. Entering on every above-bar would stack dozens of
-        // overlapping brackets on one trend and read a rate off one move.
-        if (!(closes[i] > sma[i]) || !(closes[i - 1] <= sma[i - 1])) continue;
-        const entry = closes[i];
-        if (!(entry > 0)) continue;
+    // The resolver filters the tape it is given; a window of the bars the
+    // bracket can live in keeps a 30-day replay linear, not quadratic.
+    const span = BASELINE_HORIZON_BARS + 2;
+    for (const i of entryIndices) {
+        const entry = candles[i]?.close;
+        if (!(typeof entry === 'number' && entry > 0)) continue;
         signals += 1;
         // The position opens with the NEXT bar: emittedAt just before it, so
         // the signal bar's own close tick cannot grade its own entry.
-        const emittedAt = now + SIGNAL_BAR_MS - 1;
+        const emittedAt = candles[i].time + SIGNAL_BAR_MS - 1;
         const bracket: SignalBracket = {
             direction: 'long',
             entry,
@@ -77,17 +79,40 @@ export const momentumBaselineFor = (candles: readonly SignalCandle[]): BaselineL
             emittedAt,
             expiresAt: emittedAt + BASELINE_HORIZON_BARS * SIGNAL_BAR_MS,
         };
-        const draft = resolveSignal(bracket, candles, [], bracket.expiresAt);
+        const draft = resolveSignal(bracket, candles.slice(i, i + span), [], bracket.expiresAt);
         if (!draft || draft.status === 'never_triggered') continue;
         fills += 1;
         if (draft.status === 'won') wins += 1;
         outcomeRs.push(draft.outcomeR);
     }
     return {
-        rule: BASELINE_RULE,
+        rule,
         signals,
         fills,
         hitRate: fills > 0 ? wins / fills : null,
         expectancyR: fills > 0 ? outcomeRs.reduce((a, b) => a + b, 0) / fills : null,
+        outcomeRs,
     };
+};
+
+/** The bars where the fixed rule enters: a 5m close crossing above SMA20. */
+export const momentumEntryIndices = (candles: readonly SignalCandle[]): number[] => {
+    const closes = candles.map(c => c.close);
+    const sma = sma20(closes);
+    const out: number[] = [];
+    for (let i = SMA_PERIOD; i < candles.length; i += 1) {
+        // A cross, not a state: close moved from at-or-below to above its
+        // SMA20 this bar. Entering on every above-bar would stack dozens of
+        // overlapping brackets on one trend and read a rate off one move.
+        if (closes[i] > sma[i] && closes[i - 1] <= sma[i - 1]) out.push(i);
+    }
+    return out;
+};
+
+/** The fixed rule, resolved per entry by the ledger's own resolver.
+ *  Null when the tape is too short to be a sample. */
+export const momentumBaselineFor = (candles: readonly SignalCandle[]): BaselineLane | null => {
+    if (candles.length < MIN_TAPE_BARS) return null;
+    const lane = resolveLongLane(BASELINE_RULE, candles, momentumEntryIndices(candles));
+    return { rule: lane.rule, signals: lane.signals, fills: lane.fills, hitRate: lane.hitRate, expectancyR: lane.expectancyR };
 };

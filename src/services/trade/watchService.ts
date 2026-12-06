@@ -326,6 +326,46 @@ export const arm = (w: WatchItem, liveMark: number | null = null): 'armed' | 're
     return 'armed';
 };
 
+/** The price watch a trader arms by hand on a level — from the chart's level
+ *  menu or a Key Levels row. ONE builder so both places pick the side the
+ *  same way (a level under the mark waits for price to come DOWN to it), give
+ *  the same 24h life, and tag the thread that should wake when it fires. */
+export const LEVEL_WATCH_TTL_MS = 24 * 60 * 60 * 1000;
+
+export interface LevelWatchRequest {
+    symbol: string;
+    price: number;
+    liveMark: number | null;
+    note: string;
+    sid?: string;
+    nowMs?: number;
+}
+
+export const buildLevelWatch = (req: LevelWatchRequest): Extract<WatchItem, { kind: 'price' }> | null => {
+    if (!Number.isFinite(req.price) || req.price <= 0) return null;
+    const now = req.nowMs ?? Date.now();
+    const mark = req.liveMark !== null && Number.isFinite(req.liveMark) ? req.liveMark : null;
+    return {
+        kind: 'price',
+        id: `w-${now}-${Math.random().toString(36).slice(2, 6)}`,
+        symbol: req.symbol.toUpperCase(),
+        condition: mark !== null && req.price < mark ? 'below' : 'above',
+        price: req.price,
+        note: req.note,
+        expiresAt: now + LEVEL_WATCH_TTL_MS,
+        createdAt: now,
+        ...(req.sid ? { sid: req.sid } : {}),
+    };
+};
+
+/** Arm `buildLevelWatch`. Returns the outcome and the side it chose, or null
+ *  for a price that cannot be watched. */
+export const armLevelWatch = (req: LevelWatchRequest): { result: 'armed' | 'refused'; condition: 'above' | 'below' } | null => {
+    const w = buildLevelWatch(req);
+    if (!w) return null;
+    return { result: arm(w, req.liveMark), condition: w.condition };
+};
+
 export const cancel = (id: string): boolean => {
     loadWatches();
     const had = watches.delete(id);

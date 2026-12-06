@@ -77,7 +77,58 @@ export interface SignalScorecard {
      *  excursion readings. Null when no fill has recorded them. */
     meanMfeR?: number | null;
     meanMaeR?: number | null;
+    /** O-08: does the desk beat a rule with no model at all? */
+    vsRule: VsRuleVerdict;
 }
+
+/**
+ * O-08, the paired comparison. Each filled call carries the fixed rule's mean
+ * net R on the SAME tape (baselineLane, resolved by the same resolver), so the
+ * per-call difference `outcomeR − ruleExpectancyR` controls for the market the
+ * call was made in. The verdict reads the 95 % interval on the mean
+ * difference, declared before any run: low > 0 → the desk beats the rule;
+ * high < 0 → the rule beats the desk; otherwise it cannot tell. Under
+ * `MIN_RULE_PAIRS` pairs the verdict is `thin` — no interval is drawn.
+ */
+export const MIN_RULE_PAIRS = 20;
+export interface VsRuleVerdict {
+    n: number;
+    modelR: number | null;
+    ruleR: number | null;
+    diffR: number | null;
+    ci: { low: number; high: number } | null;
+    verdict: 'thin' | 'beats_rule' | 'loses_to_rule' | 'cannot_tell';
+}
+
+/** Two-sided 95 % t critical value; exact for the small df a ledger lives at,
+ *  1.96 from df 120. */
+const T95: Record<number, number> = { 19: 2.093, 24: 2.064, 29: 2.045, 39: 2.023, 59: 2.001, 119: 1.98 };
+const tCrit95 = (df: number): number => {
+    const keys = Object.keys(T95).map(Number).sort((a, b) => a - b);
+    for (const k of keys) if (df <= k) return T95[k];
+    return 1.96;
+};
+
+export const compareToRule = (rows: readonly SignalRow[]): VsRuleVerdict => {
+    const pairs = rows
+        .filter(r => r.status === 'won' || r.status === 'lost' || r.status === 'expired')
+        .map(r => ({ model: r.resolution?.outcomeR, rule: r.resolution?.base?.ruleExpectancyR }))
+        .filter((p): p is { model: number; rule: number } =>
+            typeof p.model === 'number' && Number.isFinite(p.model)
+            && typeof p.rule === 'number' && Number.isFinite(p.rule));
+    const n = pairs.length;
+    if (n === 0) return { n, modelR: null, ruleR: null, diffR: null, ci: null, verdict: 'thin' };
+    const modelR = pairs.reduce((a, p) => a + p.model, 0) / n;
+    const ruleR = pairs.reduce((a, p) => a + p.rule, 0) / n;
+    const diffs = pairs.map(p => p.model - p.rule);
+    const diffR = diffs.reduce((a, b) => a + b, 0) / n;
+    if (n < MIN_RULE_PAIRS) return { n, modelR, ruleR, diffR, ci: null, verdict: 'thin' };
+    const sd = Math.sqrt(diffs.reduce((a, d) => a + (d - diffR) ** 2, 0) / (n - 1));
+    const half = tCrit95(n - 1) * (sd / Math.sqrt(n));
+    const ci = { low: diffR - half, high: diffR + half };
+    const verdict = ci.low > 0 ? 'beats_rule' : ci.high < 0 ? 'loses_to_rule' : 'cannot_tell';
+    return { n, modelR, ruleR, diffR, ci, verdict };
+};
 
 /**
  * What the same levels would have done entering at every bar of this tape.
@@ -173,6 +224,7 @@ export const scoreSignals = (rows: readonly SignalRow[]): SignalScorecard => {
         // two different denominators — and the floor it applies is its own,
         // because a mean over three gaps is a rumour.
         fillRealism: fillRealismSummary(fills),
+        vsRule: compareToRule(fills),
         meanMfeR: excursionSummary(fills).meanMfeR,
         meanMaeR: excursionSummary(fills).meanMaeR,
     };

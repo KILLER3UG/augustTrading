@@ -189,7 +189,7 @@ export const macdSeries = (closes: number[], fast = 12, slow = 26, signal = 9): 
 /** EMA over a series that may start with `null`s: the seed is the SMA of the
  *  first `period` NON-NULL values, so a composed study (EMA of an EMA) warms up
  *  after the inner study, not from bar 0. */
-const emaFromSeries = (series: readonly (number | null)[], period: number): Series => {
+export const emaFromSeries = (series: readonly (number | null)[], period: number): Series => {
     const out: Series = new Array(series.length).fill(null);
     const first = series.findIndex(v => v !== null);
     if (period <= 0 || first < 0 || series.length - first < period) return out;

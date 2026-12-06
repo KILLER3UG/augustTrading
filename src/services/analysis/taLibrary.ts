@@ -24,6 +24,7 @@
  */
 import type { Kline } from './MarketDataService';
 import { classifyBar } from '../../utils/htfPhase';
+import { emaFromSeries } from '../trade/chartIndicators';
 
 export type TaSource = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4' | 'hlcc4';
 
@@ -63,15 +64,18 @@ export const smaOf = (values: number[], period: number): number[] => {
     return out;
 };
 
-export const emaOf = (values: number[], period: number): number[] => {
-    const out: number[] = [];
-    const k = 2 / (period + 1);
-    let prev: number | null = null;
-    for (const v of values) {
-        prev = prev === null ? v : v * k + prev * (1 - k);
-        out.push(prev);
-    }
-    return out;
+/** EMA seeded like the chart (D2): the SMA of the first `period` finite
+ *  values, NaN before it. Delegates to the one implementation
+ *  (`chartIndicators` › `emaFromSeries`), which skips a leading warm-up, so an
+ *  EMA of an EMA (DEMA, TEMA, TSI) warms up after its inner pass. Readers use
+ *  `lastFinite` and return 0 while a study is still warming up. */
+export const emaOf = (values: number[], period: number): number[] =>
+    emaFromSeries(values.map(v => (Number.isFinite(v) ? v : null)), period).map(v => (v === null ? NaN : v));
+
+/** The last finite value, or `fallback` (a warming-up study reads as such). */
+export const lastFinite = (arr: readonly number[], fallback: number): number => {
+    for (let i = arr.length - 1; i >= 0; i -= 1) if (Number.isFinite(arr[i])) return arr[i];
+    return fallback;
 };
 
 /** Wilder's smoothing (RMA) — ATR/ADX/RSI all use it, not a plain EMA. */
@@ -141,8 +145,8 @@ export const zlema = (bars: readonly Kline[], period = 20, source: TaSource = 'c
     // price.
     const lag = Math.max(1, Math.round((period - 1) / 2));
     const i = v.length - 1;
-    const lagged = ema[i - lag] ?? ema[i];
-    return rounded(2 * v[i] - lagged);
+    const lagged = Number.isFinite(ema[i - lag]) ? ema[i - lag] : lastFinite(ema, NaN);
+    return Number.isFinite(lagged) ? rounded(2 * v[i] - lagged) : 0;
 };
 
 /** Variable Index Dynamic Average — CMO-scaled smoothing. */
@@ -244,18 +248,18 @@ export const hma = (bars: readonly Kline[], period = 21, source: TaSource = 'clo
 /** Double exponential MA. */
 export const dema = (bars: readonly Kline[], period = 20, source: TaSource = 'close'): number => {
     const v = resolveSource(bars, source);
-    const e1 = emaOf(v, period);
-    const e2 = emaOf(e1, period);
-    return rounded(2 * last(e1, 0) - last(e2, 0));
+    const e1 = lastFinite(emaOf(v, period), NaN);
+    const e2 = lastFinite(emaOf(emaOf(v, period), period), NaN);
+    return Number.isFinite(e1) && Number.isFinite(e2) ? rounded(2 * e1 - e2) : 0;
 };
 
 /** Triple exponential MA. */
 export const tema = (bars: readonly Kline[], period = 20, source: TaSource = 'close'): number => {
     const v = resolveSource(bars, source);
-    const e1 = emaOf(v, period);
-    const e2 = emaOf(e1, period);
-    const e3 = emaOf(e2, period);
-    return rounded(3 * last(e1, 0) - 3 * last(e2, 0) + last(e3, 0));
+    const s1 = emaOf(v, period);
+    const s2 = emaOf(s1, period);
+    const [e1, e2, e3] = [s1, s2, emaOf(s2, period)].map(s => lastFinite(s, NaN));
+    return [e1, e2, e3].every(Number.isFinite) ? rounded(3 * e1 - 3 * e2 + e3) : 0;
 };
 
 /** Kaufman's adaptive MA — efficiency-ratio scaled smoothing. */
@@ -364,8 +368,8 @@ export const alligator = (bars: readonly Kline[], source: TaSource = 'hlc3'): { 
 /** Percentage Price Oscillator — MACD without the signal line, as %. */
 export const ppo = (bars: readonly Kline[], fast = 12, slow = 26, source: TaSource = 'close'): number => {
     const v = resolveSource(bars, source);
-    const f = last(emaOf(v, fast), 0);
-    const s = last(emaOf(v, slow), 0);
+    const f = lastFinite(emaOf(v, fast), 0);
+    const s = lastFinite(emaOf(v, slow), 0);
     return rounded(s === 0 ? 0 : ((f - s) / s) * 100, 3);
 };
 
@@ -453,8 +457,8 @@ export const tsi = (bars: readonly Kline[], long = 25, short = 13, source: TaSou
     const momentum = v.map((x, i) => (i === 0 ? 0 : x - v[i - 1]));
     const d1 = emaOf(emaOf(momentum, long), short);
     const abs = emaOf(emaOf(momentum.map(Math.abs), long), short);
-    const num = last(d1, 0);
-    const den = last(abs, 0);
+    const num = lastFinite(d1, 0);
+    const den = lastFinite(abs, 0);
     return rounded(den === 0 ? 0 : (num / den) * 100, 3);
 };
 

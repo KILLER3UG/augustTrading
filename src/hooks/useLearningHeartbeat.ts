@@ -36,6 +36,11 @@ import { migrateSkillLibrary } from '../services/learning/SkillFileService';
 import { expireSelfChanges } from '../services/selfMod/SelfModificationService';
 import { runHarnessOptimizationPass } from '../services/selfMod/harnessOptimization';
 import { runMemoryOffloadIfDue } from '../services/learning/memoryOffload';
+import { runCandidateScanIfDue } from '../services/signals/candidateLog';
+import { gradeDueDeclines } from '../services/learning/declineGrading';
+import { runDeskLearningPass } from '../services/learning/deskReview';
+import { startTriggerService, stopTriggerService } from '../services/trade/triggerService';
+import { ensureTaskClock, stopTaskClock } from '../services/trade/backgroundTasks';
 
 /** How often a foreground session wakes the loop. Frequent enough that a
  *  trader sees a stale-skill proposal inside the hour; rare enough that four
@@ -54,6 +59,11 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // Captured, not read from the closure of a changing value: a sweep that
         // started under one profile must finish under that profile.
         const username = activeUsername;
+
+        // The trader's standing triggers and hand-off tasks run on their own
+        // clocks (15s / 60s) while anything is armed; adopt this user's now.
+        startTriggerService(username);
+        ensureTaskClock();
 
         // E4 (2026-11-03): one bounded ledger-settlement pass at boot. The
         // signal ledger used to settle only when Journal → Signals mounted, so
@@ -115,9 +125,43 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             })
             .catch(e => console.warn('[MemoryOffload] boot pass failed:', e instanceof Error ? e.message : e));
 
+        // O-51: the scheduled candidate scan + its 4h/24h grading. Deterministic
+        // (screener + bestSetups + klines, no model call), skipped while autonomy
+        // is Paused, and its own 4h clock makes a 15-minute sweep a cheap no-op.
+        const candidateCycle = (): void => {
+            void runCandidateScanIfDue(username, tradesRef.current)
+                .then(res => {
+                    if (res.recorded > 0 || res.graded > 0) console.log(`[CandidateScan] recorded ${res.recorded}, graded ${res.graded}`);
+                })
+                .catch(e => console.warn('[CandidateScan] pass failed:', e instanceof Error ? e.message : e));
+            // Skips are graded on the same clock: what taking each declined
+            // setup would have made, once its 12h window has played out.
+            void gradeDueDeclines(username)
+                .then(res => { if (res.graded > 0) console.log(`[DeclineGrading] graded ${res.graded} skip(s)`); })
+                .catch(e => console.warn('[DeclineGrading] pass failed:', e instanceof Error ? e.message : e));
+            // The desk's own learning: shadow rules graded on every pass
+            // (deterministic), and the model-run daily/weekly review when due
+            // and the autonomy budget allows a background call.
+            void runDeskLearningPass(username)
+                .then(res => {
+                    for (const t of res.transitions) console.log(`[DeskRules] ${t.from} → ${t.to}: ${t.rule.situation} (${t.reason})`);
+                    if (res.review) console.log(`[DeskReview] ${res.review.kind}: ${res.review.lessons} lesson(s), ${res.review.rules.length} rule(s) staged`);
+                })
+                .catch(e => console.warn('[DeskReview] pass failed:', e instanceof Error ? e.message : e));
+        };
+        candidateCycle();
+
         const sweep = (): void => {
             const log = tradesRef.current;
             expireWindows();
+            candidateCycle();
+            // Settle the desk's own calls on the clock too, not only at boot or
+            // when the Signals feed mounts: in a long session an expired call
+            // otherwise stayed ungraded until the next restart, and every reader
+            // of the record (scorecard, calibration, failure episodes) lagged.
+            void settleDueSignals(username)
+                .then(out => { if (out.resolved > 0) console.log('[SignalSettle] sweep settled', out.resolved); })
+                .catch(e => console.warn('[SignalSettle] sweep failed:', e instanceof Error ? e.message : e));
             // Enhancement 3 (2026-11-18): the trader-gated harness-optimization
             // pass rides the same clock. It PROPOSES at most one revision (the
             // card lives in Journal → analytics); nothing applies without the
@@ -155,6 +199,8 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         document.addEventListener('visibilitychange', onVisibility);
 
         return () => {
+            stopTriggerService();
+            stopTaskClock();
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', onVisibility);
         };

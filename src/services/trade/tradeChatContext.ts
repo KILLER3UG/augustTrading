@@ -14,6 +14,7 @@ import type { SkillIndexRow } from '../../services/learning/SkillFileService';
 import { getActiveUsername } from '../../utils/activeUser';
 import { formatSessionPlanContextSummary } from './sessionPlan';
 import { formatActiveRulesContextSummary } from '../learning/candidateRuleLoop';
+import { deskKnowledgeBlock } from '../learning/deskReview';
 import { formatTier0ChartManifest, type Tier0ManifestInput } from './chartGeometry';
 import { buildTradeChatSystemPrompt } from '../../constants/prompts/tradingKernel';
 
@@ -113,7 +114,12 @@ export const buildTradeChatContext = ({ symbol, interval, packetMarkdown, fetche
     // Both formatters return '' when there is nothing in force, so the context
     // stays quiet for a trader who has not confirmed either kind of card.
     const sessionPlanBlock = formatSessionPlanContextSummary();
-    const activeRulesBlock = formatActiveRulesContextSummary(getActiveUsername(), currentTradeCount ?? 0, nowMs ?? Date.now());
+    // What the desk's own reviews taught it rides beside the trader-confirmed
+    // rules: the seat opens every turn already knowing it (learning/deskReview).
+    const activeRulesBlock = [
+        formatActiveRulesContextSummary(getActiveUsername(), currentTradeCount ?? 0, nowMs ?? Date.now()),
+        deskKnowledgeBlock(getActiveUsername(), nowMs ?? Date.now()),
+    ].filter(Boolean).join('\n\n');
     // A failed fetch is the app's OWN sentinel, not a parenthetical: the same
     // marker every other withheld read uses, so the seat cannot file an outage
     // as "there was nothing to find" and the cache/evidence paths can test it.
@@ -154,8 +160,10 @@ export const buildTradeChatContext = ({ symbol, interval, packetMarkdown, fetche
         activeRulesBlock,
         (postMortemBrief || '').trim(),
         (drawingsDescription || '').trim(),
-        'If you need data newer than this packet, CALL THE DESK TOOLS — get_chart_view (everything on screen: candles, timeframe, live mark, verdict levels, order book and the user\'s own drawings), get_all_timeframes (every timeframe at once: candles, structure, formations per TF + book/spread/funding/OI/liquidations), get_market_packet (the full hybrid pull: every timeframe, indicators, funding, OI, book walls, liquidations, session), scan_setups (the strategy-book scanner: live breakouts, pin bars, inside-bar resolutions, gaps, divergences, band plays, pullbacks and failed breaks with evidence + matching skills), or the granular ones (get_price_snapshot, get_order_book, get_liquidations, get_session_context) — never invent a number the packet lacks.',
-        'You can also GROW with this desk: write_memory_note saves a durable lesson straight into the trader notebook, get_notebook_map shows what you already know before you write, and skill_index / skill_write are the ONLY skill writer — read the index first, then UPDATE or MERGE an existing skill instead of creating a near-duplicate; a create that overlaps an existing skill is refused. amend_memory / forge_tool write directly too. And you can DRAW on this chart like the user does: mark_trade_levels lays an Entry/Stop/TP plan as labeled lines, draw_on_chart adds a trendline/ray/zone/fib/text, get_all_timeframes pulls every timeframe plus the book at once. The drawings block stamps when each shape was drawn and how far the mark has moved since — honour a "POSSIBLY STALE" flag by re-checking the level before you lean on it.',
+        // The two static tool paragraphs that rode here on EVERY message now
+        // live once in the cached system prompt (tradingKernel › DESK TOOLS):
+        // re-sending them cost tokens per turn, and they still named retired
+        // writers (skill_write, write_memory_note, amend_memory, forge_tool).
     ].filter(Boolean).join('\n\n');
 };
 
@@ -258,7 +266,10 @@ export const buildTier0UserTurnContext = (
 ): string => {
     const now = input.nowMs ?? Date.now();
     const sessionPlanBlock = formatSessionPlanContextSummary();
-    const activeRulesBlock = formatActiveRulesContextSummary(getActiveUsername(), input.currentTradeCount ?? 0, now);
+    const activeRulesBlock = [
+        formatActiveRulesContextSummary(getActiveUsername(), input.currentTradeCount ?? 0, now),
+        deskKnowledgeBlock(getActiveUsername(), now),
+    ].filter(Boolean).join('\n\n');
     return formatTier0ChartManifest({
         ...input,
         sessionPlanBlock,

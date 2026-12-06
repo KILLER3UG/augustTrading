@@ -363,6 +363,21 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
         deskGrant: true, memoryGated: true,
     },
     {
+        name: 'suggest_next', label: 'next step', kind: 'present', activity: 'Offering the next step',
+    },
+    {
+        name: 'standing_trigger', label: 'standing trigger', kind: 'write', activity: 'Setting a standing trigger',
+        stateful: true,
+    },
+    {
+        name: 'background_task', label: 'background task', kind: 'write', activity: 'Handing off a background task',
+        stateful: true,
+    },
+    {
+        name: 'desk_rules', label: 'desk rules', kind: 'read', activity: 'Reading what the desk learned',
+        deskGrant: true,
+    },
+    {
         name: 'skill_manage', label: 'skill manage', kind: 'write', activity: 'Managing skill lifecycle',
         deskGrant: true, memoryGated: true, stateful: true, actionable: { verb: 'updated', failNoun: 'skill manage' },
     },

@@ -3,7 +3,8 @@
  * Calculates precise indicator values from OHLCV data
  */
 
-import { RSI, MACD, EMA, BollingerBands, ATR, SMA, Stochastic } from 'technicalindicators';
+import { Stochastic } from 'technicalindicators';
+import { atrSeries, bollingerSeries, emaSeries, lastOf, macdSeries, rsiSeries, smaSeries } from '../trade/chartIndicators';
 import { clamp100 } from '../../utils/math';
 import { Kline } from './MarketDataService';
 
@@ -231,21 +232,6 @@ export interface MomentumIndicators {
     macdDivergence?: 'bullish' | 'bearish' | 'none';
 }
 
-/**
- * Safe calculation wrapper - returns default if not enough data
- */
-/**
- * Safely run a calculation, returning a fallback if it throws or yields
- * undefined/null.
- */
-function safeCalc<T>(calc: () => T, defaultValue: T): T {
-    try {
-        const result = calc();
-        return result !== undefined && result !== null ? result : defaultValue;
-    } catch {
-        return defaultValue;
-    }
-}
 
 // ============================================================================
 // Timestamp helpers (session/day anchoring)
@@ -361,58 +347,58 @@ const computeIndicators = (klines: Kline[]): TechnicalIndicators => {
     const currentPrice = closes[closes.length - 1];
     const currentVolume = volumes[volumes.length - 1];
 
-    // RSI - Multiple periods
-    const rsi6Values = RSI.calculate({ values: closes, period: 6 });
-    const rsi12Values = RSI.calculate({ values: closes, period: 12 });
-    const rsi14Values = RSI.calculate({ values: closes, period: 14 });
-    const rsi24Values = RSI.calculate({ values: closes, period: 24 });
-
-    const rsi6 = safeCalc(() => rsi6Values[rsi6Values.length - 1], 50);
-    const rsi12 = safeCalc(() => rsi12Values[rsi12Values.length - 1], 50);
-    const rsi14 = safeCalc(() => rsi14Values[rsi14Values.length - 1], 50);
-    const rsi24 = safeCalc(() => rsi24Values[rsi24Values.length - 1], 50);
+    // RSI / MACD / EMA / SMA / Bollinger — the CHART's arithmetic
+    // (trade/chartIndicators, O-150), so the packet the model reads quotes the
+    // numbers the chart draws. Value-identical to the library calls it
+    // replaces (pinned in tests/accuracyPins.test.ts), except RSI, which the
+    // library rounded to two decimals. Stochastic stays on the library: the
+    // chart has no stochastic study to agree with.
+    const n = closes.length;
+    const lastOr = (series: (number | null)[], fallback: number): number => {
+        const v = lastOf(series);
+        return v !== null && Number.isFinite(v) ? v : fallback;
+    };
+    const rsi6 = lastOr(rsiSeries(closes, 6), 50);
+    const rsi12 = lastOr(rsiSeries(closes, 12), 50);
+    const rsi14 = lastOr(rsiSeries(closes, 14), 50);
+    const rsi24 = lastOr(rsiSeries(closes, 24), 50);
     const rsiTrend = rsi14 > 70 ? 'overbought' : rsi14 < 30 ? 'oversold' : 'neutral';
 
     // MACD (12, 26, 9)
-    const macdValues = MACD.calculate({
-        values: closes,
-        fastPeriod: 12,
-        slowPeriod: 26,
-        signalPeriod: 9,
-        SimpleMAOscillator: false,
-        SimpleMASignal: false
-    });
-    const lastMacd = macdValues[macdValues.length - 1] || { MACD: 0, signal: 0, histogram: 0 };
-    const prevMacd = macdValues[macdValues.length - 2] || { histogram: 0 };
+    const macdSet = macdSeries(closes, 12, 26, 9);
+    const lastMacd = {
+        MACD: macdSet.macd[n - 1] ?? 0,
+        signal: macdSet.signal[n - 1] ?? 0,
+        histogram: macdSet.histogram[n - 1] ?? 0,
+    };
+    const prevMacd = { histogram: (n >= 2 ? macdSet.histogram[n - 2] : null) ?? 0 };
     const macdTrend = (lastMacd.histogram || 0) > 0
         ? ((lastMacd.histogram || 0) > (prevMacd.histogram || 0) ? 'bullish' : 'neutral')
         : ((lastMacd.histogram || 0) < (prevMacd.histogram || 0) ? 'bearish' : 'neutral');
 
     // EMAs - All periods
-    const ema5: number = safeCalc(() => EMA.calculate({ values: closes, period: 5 }).pop() ?? currentPrice, currentPrice);
-    const ema9: number = safeCalc(() => EMA.calculate({ values: closes, period: 9 }).pop() ?? currentPrice, currentPrice);
-    const ema13: number = safeCalc(() => EMA.calculate({ values: closes, period: 13 }).pop() ?? currentPrice, currentPrice);
-    const ema20: number = safeCalc(() => EMA.calculate({ values: closes, period: 20 }).pop() ?? currentPrice, currentPrice);
-    const ema21: number = safeCalc(() => EMA.calculate({ values: closes, period: 21 }).pop() ?? currentPrice, currentPrice);
-    const ema50: number = safeCalc(() => EMA.calculate({ values: closes, period: 50 }).pop() ?? currentPrice, currentPrice);
-    const ema200: number = safeCalc(() => EMA.calculate({ values: closes, period: 200 }).pop() ?? currentPrice, currentPrice);
+    const ema5: number = lastOr(emaSeries(closes, 5), currentPrice);
+    const ema9: number = lastOr(emaSeries(closes, 9), currentPrice);
+    const ema13: number = lastOr(emaSeries(closes, 13), currentPrice);
+    const ema20: number = lastOr(emaSeries(closes, 20), currentPrice);
+    const ema21: number = lastOr(emaSeries(closes, 21), currentPrice);
+    const ema50: number = lastOr(emaSeries(closes, 50), currentPrice);
+    const ema200: number = lastOr(emaSeries(closes, 200), currentPrice);
 
     // SMAs (MA) - All periods
-    const ma5: number = safeCalc(() => SMA.calculate({ values: closes, period: 5 }).pop() ?? currentPrice, currentPrice);
-    const ma10: number = safeCalc(() => SMA.calculate({ values: closes, period: 10 }).pop() ?? currentPrice, currentPrice);
-    const ma20: number = safeCalc(() => SMA.calculate({ values: closes, period: 20 }).pop() ?? currentPrice, currentPrice);
-    const ma30: number = safeCalc(() => SMA.calculate({ values: closes, period: 30 }).pop() ?? currentPrice, currentPrice);
-    const ma50: number = safeCalc(() => SMA.calculate({ values: closes, period: 50 }).pop() ?? currentPrice, currentPrice);
-    const ma60: number = safeCalc(() => SMA.calculate({ values: closes, period: 60 }).pop() ?? currentPrice, currentPrice);
-    const ma200: number = safeCalc(() => SMA.calculate({ values: closes, period: 200 }).pop() ?? currentPrice, currentPrice);
+    const ma5: number = lastOr(smaSeries(closes, 5), currentPrice);
+    const ma10: number = lastOr(smaSeries(closes, 10), currentPrice);
+    const ma20: number = lastOr(smaSeries(closes, 20), currentPrice);
+    const ma30: number = lastOr(smaSeries(closes, 30), currentPrice);
+    const ma50: number = lastOr(smaSeries(closes, 50), currentPrice);
+    const ma60: number = lastOr(smaSeries(closes, 60), currentPrice);
+    const ma200: number = lastOr(smaSeries(closes, 200), currentPrice);
 
-    // Bollinger Bands (20, 2)
-    const bbValues = BollingerBands.calculate({
-        values: closes,
-        period: 20,
-        stdDev: 2
-    });
-    const lastBB = bbValues[bbValues.length - 1] || { upper: currentPrice, middle: currentPrice, lower: currentPrice };
+    // Bollinger Bands (20, 2) — population SD, the chart's band
+    const bands = bollingerSeries(closes, 20, 2);
+    const lastBB = bands.mid[n - 1] !== null && bands.mid[n - 1] !== undefined
+        ? { upper: bands.upper[n - 1] as number, middle: bands.mid[n - 1] as number, lower: bands.lower[n - 1] as number }
+        : { upper: currentPrice, middle: currentPrice, lower: currentPrice };
     const bandwidth = lastBB.middle > 0 ? ((lastBB.upper - lastBB.lower) / lastBB.middle) * 100 : 0;
     const percentB = lastBB.upper !== lastBB.lower
         ? ((currentPrice - lastBB.lower) / (lastBB.upper - lastBB.lower)) * 100
@@ -441,13 +427,7 @@ const computeIndicators = (klines: Kline[]): TechnicalIndicators => {
             : 'normal';
 
     // ATR (14 period)
-    const atrValues = ATR.calculate({
-        high: highs,
-        low: lows,
-        close: closes,
-        period: 14
-    });
-    const atr = safeCalc(() => atrValues[atrValues.length - 1], 0);
+    const atr = lastOr(atrSeries(highs, lows, closes, 14), 0);
     const atrPercent = currentPrice > 0 ? (atr / currentPrice) * 100 : 0;
 
     // Price Position
@@ -1178,7 +1158,8 @@ export const calculateRegime = (klines: Kline[]): RegimeAnalysis => {
             unavailable: true,
         };
     }
-    const atrValues = ATR.calculate({ high: klines.map(k => k.high), low: klines.map(k => k.low), close: klines.map(k => k.close), period: 14 });
+    const atrValues = atrSeries(klines.map(k => k.high), klines.map(k => k.low), klines.map(k => k.close), 14)
+        .filter((v): v is number => v !== null);
     const currentATR = atrValues[atrValues.length - 1] || 0;
     const avgATR = atrValues.length > 0
         ? atrValues.slice(-50).reduce((a, b) => a + b, 0) / Math.min(50, atrValues.length)
@@ -1816,15 +1797,10 @@ export const calculateMomentum = (klines: Kline[]): MomentumIndicators => {
     const low = klines.map(k => k.low);
     const close = klines.map(k => k.close);
 
-    const rsiValues = RSI.calculate({ values: close, period: 14 });
-    const macdValues = MACD.calculate({
-        values: close,
-        fastPeriod: 12,
-        slowPeriod: 26,
-        signalPeriod: 9,
-        SimpleMAOscillator: false,
-        SimpleMASignal: false
-    }).map(m => m.histogram || 0);
+    // Tail-aligned compact arrays, the shape the library returned: RSI from bar
+    // 14, MACD from bar 25 (histogram 0 until the signal line exists).
+    const rsiValues = rsiSeries(close, 14).filter((v): v is number => v !== null);
+    const macdValues = macdSeries(close, 12, 26, 9).histogram.slice(25).map(h => h ?? 0);
 
     const rsiDivergence = detectGenericDivergence(klines, rsiValues);
     const macdDivergence = detectGenericDivergence(klines, macdValues);

@@ -50,7 +50,7 @@ import { getActiveUsername } from '../../utils/activeUser';
 import { fetchMarkPrice } from './markPricePoll';
 import * as chatStore from './chatStore';
 import {
-    buildPlanLevels, detectLevelHits, formatLevelHitForModel, staleLevelsAtArm,
+    buildPlanLevels, detectLevelHits, formatLevelHitForModel, formatPlanExpiryForModel, planValidityMs, staleLevelsAtArm,
     type LevelHit, type PlanLevel, type WatchPlan,
 } from './tradePlanLevels';
 import { shouldRearmEntryWithHysteresis } from './watchdogCore';
@@ -93,6 +93,20 @@ const MAX_ARMS = 10;
  */
 export const PRICE_POLL_INTERVAL_MS = 5_000;
 
+/** Fill record (O-26): one row per plan — its entry was reached, or its
+ *  window closed untouched. Without the expired rows the fill rate counts only
+ *  the plans that triggered, which flatters every plan the desk presents. */
+const FILLS_KEY_PREFIX = 'trade_plan_fills_v1';
+const MAX_FILL_ROWS = 300;
+export interface PlanFillRow {
+    planId: string;
+    symbol: string;
+    direction: 'Long' | 'Short';
+    armedAt: number;
+    at: number;
+    kind: 'filled' | 'expired';
+}
+const fillsKey = (user: string): string => `${FILLS_KEY_PREFIX}_${user}`;
 const hitsKey = (user: string): string => `${HITS_KEY_PREFIX}_${user}`;
 const armsKey = (user: string): string => `${ARMS_KEY_PREFIX}_${user}`;
 
@@ -108,6 +122,57 @@ let priceBySymbol = new Map<string, { price: number; at: number }>();
 const lastPollAttempt = new Map<string, number>();
 const pollInFlight = new Set<string>();
 let clock: ReturnType<typeof setInterval> | null = null;
+
+export const readPlanFills = (): PlanFillRow[] => {
+    try {
+        const raw = localStorage.getItem(fillsKey(getActiveUsername()));
+        const parsed: unknown = raw ? JSON.parse(raw) : [];
+        return Array.isArray(parsed)
+            ? parsed.filter((r): r is PlanFillRow => !!r && typeof r === 'object'
+                && typeof (r as PlanFillRow).planId === 'string'
+                && ((r as PlanFillRow).kind === 'filled' || (r as PlanFillRow).kind === 'expired'))
+            : [];
+    } catch { return []; }
+};
+
+const recordFill = (plan: WatchPlan, kind: PlanFillRow['kind'], at: number): void => {
+    try {
+        const rows = readPlanFills();
+        if (rows.some(r => r.planId === plan.planId)) return; // one row per plan
+        rows.push({ planId: plan.planId, symbol: plan.symbol, direction: plan.direction, armedAt: plan.armedAt ?? at, at, kind });
+        localStorage.setItem(fillsKey(firedFor), JSON.stringify(rows.slice(-MAX_FILL_ROWS)));
+    } catch { /* private mode — the record lives nowhere, the watch still works */ }
+};
+
+/** How many presented plans reached their entry, against how many expired
+ *  untouched. `fillRate` is null below 5 settled plans — a rate over four
+ *  plans is a rumour. */
+export const planFillStats = (): { filled: number; expired: number; fillRate: number | null } => {
+    const rows = readPlanFills();
+    const filled = rows.filter(r => r.kind === 'filled').length;
+    const expired = rows.filter(r => r.kind === 'expired').length;
+    const n = filled + expired;
+    return { filled, expired, fillRate: n >= 5 ? filled / n : null };
+};
+
+/** Disarm every plan whose entry window closed with the entry never fired,
+ *  record it as a no-fill, and tell the thread that armed it. A plan whose
+ *  entry fired is a live position: SL/TP still matter, so it stays. */
+const sweepExpired = (nowMs: number): void => {
+    let changed = false;
+    for (const [id, a] of armed) {
+        const until = a.plan.validUntil;
+        if (typeof until !== 'number' || nowMs < until) continue;
+        const entry = a.levels.find(l => l.kind === 'entry');
+        if (entry && fired.has(entry.id)) continue;
+        if (readPlanFills().some(r => r.planId === id && r.kind === 'filled')) continue;
+        armed.delete(id);
+        changed = true;
+        recordFill(a.plan, 'expired', nowMs);
+        chatStore.queueHarnessSignal(formatPlanExpiryForModel(a.plan, nowMs), a.plan.sid);
+    }
+    if (changed) { persistArmed(); syncClock(); }
+};
 
 const validPlan = (p: unknown): p is WatchPlan => {
     const v = p as WatchPlan & Record<string, unknown>;
@@ -129,9 +194,15 @@ const loadArmed = (): void => {
         const raw = localStorage.getItem(armsKey(firedFor));
         const parsed: unknown = raw ? JSON.parse(raw) : [];
         if (!Array.isArray(parsed)) return;
+        const now = Date.now();
         for (const p of parsed.slice(-MAX_ARMS)) {
             if (!validPlan(p)) continue;
-            armed.set(p.planId, { plan: p, levels: buildPlanLevels(p), prev: null });
+            // A plan persisted before the validity window existed gets one from
+            // the moment it is adopted, never an instant expiry on reload.
+            const plan: WatchPlan = typeof p.validUntil === 'number'
+                ? p
+                : { ...p, armedAt: p.armedAt ?? now, validUntil: now + planValidityMs() };
+            armed.set(plan.planId, { plan, levels: buildPlanLevels(plan), prev: null });
         }
     } catch { /* fresh arms set */ }
 };
@@ -181,6 +252,7 @@ const persistFired = (): void => {
  *  so a polled hit routes exactly as a view-fed one does. */
 const pollStaleSymbols = (nowMs: number): void => {
     loadFired(); // a user switch mid-watch replaces `armed` (and may end the clock)
+    sweepExpired(nowMs);
     if (armed.size === 0) { syncClock(); return; }
     const targets = new Set<string>();
     for (const a of armed.values()) {
@@ -224,7 +296,14 @@ export const arm = (plan: WatchPlan, priceAtArm: number | null): void => {
         persistFired();
         return;
     }
-    armed.set(plan.planId, { plan, levels: buildPlanLevels(plan), prev: null });
+    // The window is stamped ONCE: a re-arm (an amended stop, an override)
+    // keeps the original deadline, so editing a plan cannot extend its life.
+    const now = Date.now();
+    const prior = armed.get(plan.planId)?.plan;
+    const armedAt = plan.armedAt ?? prior?.armedAt ?? now;
+    const validUntil = plan.validUntil ?? prior?.validUntil ?? armedAt + planValidityMs();
+    const stamped: WatchPlan = { ...plan, armedAt, validUntil };
+    armed.set(plan.planId, { plan: stamped, levels: buildPlanLevels(stamped), prev: null });
     persistArmed();
     // The arm may have introduced a symbol the live feed never ticks — make
     // sure the REST poll clock exists to cover it.
@@ -279,6 +358,7 @@ export const tick = (symbol: string, price: number, opts?: LevelTickOptions): vo
         const hits = detectLevelHits(a.levels, a.plan.direction, a.prev, price, isFired);
         a.prev = price;
         for (const h of hits) fired.add(h.levelId);
+        if (hits.some(h => h.kind === 'entry')) recordFill(a.plan, 'filled', Date.now());
         // ENTRY re-touch: require ATR-scaled hysteresis (`>= 0.5 * ATR(14)`)
         // when ATR is available so chop near entry never storms alerts; fall
         // back to plain far-side check when ATR is unknown.
@@ -323,6 +403,7 @@ export const subscribe = (cb: (hit: LevelHit, plan: WatchPlan) => void): (() => 
  *  user switch adopted here re-reads the incoming user's persisted arms. */
 export const getArmedPlans = (): WatchPlan[] => {
     loadFired();
+    sweepExpired(Date.now());
     return [...armed.values()].map(a => a.plan);
 };
 

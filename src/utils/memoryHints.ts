@@ -2,7 +2,7 @@
  * memoryHints — the deterministic pre-read, on every model.
  *
  * A plain string match of the trader's message against the memory index and the
- * skill slugs. No model call, no vector anything. On a match the harness does
+ * skill slugs and descriptions. No model call, no vector anything. On a match the harness does
  * the remembering the seat might not bother to do: it attaches the matched
  * record's own body (at most two, never a sensitive one) so the answer is
  * decided WITH the fact in front of it, and for a skill it names the slug and
@@ -39,6 +39,26 @@ const matches = (messageTokens: Set<string>, slug: string, description?: string)
     return descWords.some(w => messageTokens.has(w));
 };
 
+/** A skill matches on its slug (every word, as above) OR on its description:
+ *  at least two distinct ≥5-char words of the description's POSITIVE part — the
+ *  text before a "Do NOT use" exclusion — appear in the message. Slug-only was
+ *  how this read before, and it almost never fired: a trader asks "is this sweep
+ *  a reclaim long?", not "liquidity sweep reclaim". Two words, not one, because
+ *  a single shared word like "price" would name every skill in the library. */
+const SKILL_DESC_MIN_HITS = 2;
+
+const skillMatches = (messageTokens: Set<string>, slug: string, description?: string): boolean => {
+    if (matches(messageTokens, slug)) return true;
+    const desc = description ?? '';
+    const cut = desc.search(/\bdo\s+not\s+use\b/i);
+    const positive = cut >= 0 ? desc.slice(0, cut) : desc;
+    const words = [...tokensOf(positive)].filter(w => w.length >= 5 && !STOP_WORDS.has(w));
+    return words.filter(w => messageTokens.has(w)).length >= SKILL_DESC_MIN_HITS;
+};
+
+/** A skill as the hint reads it: a bare slug, or the slug with its index description. */
+export type SkillHintRow = string | { slug: string; description?: string };
+
 export interface MemoryHintRow {
     slug: string;
     description?: string;
@@ -69,7 +89,7 @@ const clip = (text: string, max: number): string =>
 export const buildMemoryHints = (
     message: string,
     memories: readonly MemoryHintRow[],
-    skillSlugs: readonly string[],
+    skillRows: readonly SkillHintRow[],
 ): string[] => {
     const msg = tokensOf(message);
     if (msg.size === 0) return [];
@@ -81,12 +101,14 @@ export const buildMemoryHints = (
         const body = (m.body ?? '').trim();
         lines.push(body
             ? `memory you already hold — "${m.slug}": ${clip(body, MEMORY_PRE_READ_CHARS)}`
-            : `read_memory "${m.slug}" before answering — the index says it may change this answer.`);
+            : `memory_read {"slugs":["${m.slug}"]} before answering (load it with load_tools if it is not on this turn) — the index says it may change this answer.`);
     }
     const skills: string[] = [];
-    for (const slug of skillSlugs.slice(0, 60)) {
+    for (const row of skillRows.slice(0, 60)) {
         if (skills.length >= SKILL_HINT_MAX) break;
-        if (matches(msg, slug)) skills.push(`skill_view {"skill":"${slug}"} before acting — its description matches this task.`);
+        const slug = typeof row === 'string' ? row : row.slug;
+        const description = typeof row === 'string' ? undefined : row.description;
+        if (skillMatches(msg, slug, description)) skills.push(`skill_view {"skill":"${slug}"} before acting — its description matches this task.`);
     }
     return [...lines, ...skills];
 };

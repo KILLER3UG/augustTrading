@@ -14,6 +14,20 @@
 
 import { getActiveUsername } from '../../utils/activeUser';
 
+/** The tape's verdict on a skip. `bracket`: the declined entry/stop/target run
+ *  through the signal resolver (`r` = what taking it would have made after
+ *  costs). `move`: no bracket, so the signed % move in the declined direction
+ *  at the horizon. `skip_cost` = the skipped trade would have worked. */
+export interface DeclineGrade {
+    at: number;
+    kind: 'bracket' | 'move';
+    verdict: 'skip_right' | 'skip_cost' | 'ungradable';
+    outcome?: 'would_win' | 'would_lose' | 'would_expire' | 'never_triggered';
+    r?: number;
+    movePct?: number;
+    reason?: string;
+}
+
 export interface DeclineRecord {
     id: string;
     symbol: string;
@@ -27,6 +41,12 @@ export interface DeclineRecord {
     regime?: string;
     /** UTC session bucket when the setup was declined (optional, backwards-compatible). */
     session?: string;
+    /** The skill/playbook the turn had open when it declined — the situation
+     *  key recall matches on. */
+    skillSlug?: string;
+    /** What the skip cost or saved, written by `learning/declineGrading` once
+     *  the tape has played out. Code's grade, never the model's. */
+    grade?: DeclineGrade;
     /** Who declined: a live desk turn or a scheduled run. */
     /** `automation` is historical: the scheduled run that wrote it was
      *  deleted on 2026-10-24, and stored rows still carry the value. */
@@ -115,6 +135,7 @@ export const recordDecline = (
         invalidation?: unknown;
         regime?: unknown;
         session?: unknown;
+        skillSlug?: unknown;
         source?: 'desk' | 'automation';
     },
     username?: string,
@@ -143,6 +164,7 @@ export const recordDecline = (
             : {}),
         ...(regime ? { regime } : {}),
         ...(session ? { session } : {}),
+        ...(typeof input.skillSlug === 'string' && input.skillSlug.trim() ? { skillSlug: input.skillSlug.trim().slice(0, 80) } : {}),
         source: input.source ?? 'desk',
         createdAt: new Date().toISOString(),
     };
@@ -156,4 +178,22 @@ export const recordDecline = (
         return null;
     }
     return record;
+};
+
+/** Attach grades to stored declines (by id). Only the grade field changes —
+ *  a decline's reason and levels are history. Returns false when the store
+ *  could not be read or written, so a caller never reports a grade that
+ *  did not land. */
+export const writeDeclineGrades = (grades: ReadonlyMap<string, DeclineGrade>, username?: string): boolean => {
+    if (grades.size === 0) return true;
+    if (typeof localStorage === 'undefined') return false;
+    const read = tryListDeclines(username);
+    if (read.error) return false;
+    try {
+        const next = read.rows.map(r => (grades.has(r.id) ? { ...r, grade: grades.get(r.id) } : r));
+        localStorage.setItem(keyFor(username ?? getActiveUsername()), JSON.stringify(next));
+        return true;
+    } catch {
+        return false;
+    }
 };

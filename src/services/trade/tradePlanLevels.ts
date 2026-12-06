@@ -14,7 +14,7 @@
  * from ever pinging twice, across reloads.
  */
 
-import { phtClock } from '../../utils/timezone';
+import { phtClock, phtStamp } from '../../utils/timezone';
 // The canonical price reader. The drawing tools were the one place that used a
 // bare Number(), which is why "69,000" parsed everywhere else and not here.
 import { parsePrice } from '../../utils/analysisUtils';
@@ -46,7 +46,41 @@ export interface WatchPlan {
     entry: number;
     stopLoss: number;
     takeProfits: number[];
+    /** Epoch ms the watch was first armed (stamped by levelWatchService.arm). */
+    armedAt?: number;
+    /** Epoch ms after which a plan whose ENTRY never fired is expired as a
+     *  no-fill (O-26). A plan whose entry fired is a live position and is
+     *  never expired by this window. */
+    validUntil?: number;
 }
+
+/** How long a presented plan's entry stays valid, by the chart timeframe it
+ *  was planned on: 24 bars of that timeframe, floored at 2 h and capped at
+ *  7 days. An unknown timeframe gets 24 h. One rule, so the card, the watch
+ *  and the model's context all quote the same deadline. */
+export const PLAN_VALIDITY_BARS = 24;
+const PLAN_VALIDITY_MIN_MS = 2 * 3_600_000;
+const PLAN_VALIDITY_MAX_MS = 7 * 86_400_000;
+const PLAN_VALIDITY_DEFAULT_MS = 86_400_000;
+const INTERVAL_MS: Record<string, number> = {
+    '1m': 60_000, '3m': 180_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000,
+    '1h': 3_600_000, '2h': 7_200_000, '4h': 14_400_000, '6h': 21_600_000, '8h': 28_800_000,
+    '12h': 43_200_000, '1d': 86_400_000, '3d': 259_200_000, '1w': 604_800_000,
+};
+export const planValidityMs = (interval?: string | null): number => {
+    const bar = interval ? INTERVAL_MS[interval.trim().toLowerCase()] ?? INTERVAL_MS[interval.trim()] : undefined;
+    if (!bar) return PLAN_VALIDITY_DEFAULT_MS;
+    return Math.min(PLAN_VALIDITY_MAX_MS, Math.max(PLAN_VALIDITY_MIN_MS, bar * PLAN_VALIDITY_BARS));
+};
+
+/** The note the model reads when a plan's entry window closes untouched. */
+export const formatPlanExpiryForModel = (p: WatchPlan, nowMs: number): string => {
+    const hours = p.armedAt ? Math.max(1, Math.round((nowMs - p.armedAt) / 3_600_000)) : null;
+    return [
+        `[HARNESS SIGNAL — plan expired, not the user] Plan ${p.planId} (${p.direction} ${p.symbol}): entry ${p.entry} was never reached${hours ? ` in ${hours} h` : ''}. The watch is disarmed and the plan is recorded as a no-fill.`,
+        'Tell the user in one sentence, and say whether the setup is still worth re-planning at a new level or is gone.',
+    ].join('\n');
+};
 
 export interface LevelHit {
     levelId: string;
@@ -389,13 +423,18 @@ export const describePlanForModel = (p: WatchPlan, firedIds: string[]): string =
     const levels = buildPlanLevels(p);
     const fired = new Set(firedIds);
     const rows = levels.map(l => `${l.label} ${l.price}${fired.has(l.id) ? ' — FIRED' : ''} [${l.id}]`);
+    const entryFired = levels.some(l => l.kind === 'entry' && fired.has(l.id));
+    const window = !entryFired && typeof p.validUntil === 'number'
+        ? `Entry valid until ${phtStamp(p.validUntil)} PHT; untouched by then, it expires as a no-fill.`
+        : '';
     return [
         `[ARMED PLAN — harness level watch on ${p.direction} ${p.symbol}, plan ${p.planId}. Advisory only: the harness warns, it never places or closes anything.]`,
         rows.join(' · '),
+        window,
         fired.size > 0
             ? `Already fired: ${levels.filter(l => fired.has(l.id)).map(l => l.id).join(', ')} — never re-announce these.`
             : 'No level has fired yet.',
-    ].join('\n');
+    ].filter(Boolean).join('\n');
 };
 
 /** The exact text a level hit sends to the model (the harness signal). The

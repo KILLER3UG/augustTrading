@@ -21,7 +21,8 @@
 import { getActiveUsername } from '../../utils/activeUser';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 
-export type AutonomySubsystem = 'memory' | 'skill' | 'chart' | 'watch' | 'sentinel';
+/** `agent`: an external agent's write through the agent bridge (services/infrastructure/agentBridgeService). */
+export type AutonomySubsystem = 'memory' | 'skill' | 'chart' | 'watch' | 'sentinel' | 'learning' | 'agent';
 
 /** The persisted revert instruction. One variant per subsystem seam. */
 export type AutonomyUndo =

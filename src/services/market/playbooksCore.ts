@@ -18,6 +18,7 @@
  */
 
 import type { Kline } from '../../types/message';
+import { emaSeries as chartEmaSeries } from '../trade/chartIndicators';
 import type { FailedExtensionRead, InitialBalanceRead, VaRotationRead } from './auctionCore';
 import type { FlowEventsRead } from './orderFlowCore';
 import type { RegimeRead } from './regimeCore';
@@ -62,19 +63,11 @@ export interface PlaybookMatch {
 
 const r4 = (v: number): number => Number(v.toPrecision(6));
 
-/** EMA series (standard k = 2/(n+1), seeded with the first n-bar SMA). */
-export const emaSeries = (values: number[], period = 20): number[] => {
-    if (values.length < period) return [];
-    const k = 2 / (period + 1);
-    const out: number[] = [];
-    let ema = values.slice(0, period).reduce((s, v) => s + v, 0) / period;
-    out.push(ema);
-    for (let i = period; i < values.length; i++) {
-        ema = values[i] * k + ema * (1 - k);
-        out.push(ema);
-    }
-    return out;
-};
+/** EMA series (k = 2/(n+1), SMA seed) WITHOUT the warm-up: element 0 is the
+ *  value at bar `period-1`. Computed by the chart's indicator module (O-150) —
+ *  this is only the dense shape the playbooks index into. */
+export const emaSeries = (values: number[], period = 20): number[] =>
+    chartEmaSeries(values, period).filter((v): v is number => v !== null);
 
 const near = (a: number, b: number, tol: number): boolean => Math.abs(a - b) <= tol;
 

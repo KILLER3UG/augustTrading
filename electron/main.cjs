@@ -15,6 +15,7 @@ const {
     toPublicUpdateInfo,
 } = require('../shared/updaterStateMachine.cjs');
 const { createSseParser } = require('./sseParser.cjs');
+const { createAgentBridge } = require('./agentBridge.cjs');
 const pkgPublish = (() => {
     try {
         // electron-builder strips build.publish from the packaged package.json;
@@ -1780,6 +1781,88 @@ function setupAutoUpdater() {
         }
     }, () => ({ ok: false, message: 'Refused — the request did not come from the app window.' }));
 
+    // =========================================================================
+    // LOCAL MODELS — pull a model into a local Ollama server (O-161)
+    // =========================================================================
+    // August is the client; the local server owns the weights. A pull is a
+    // streamed POST {root}/api/pull that main relays as throttled progress
+    // over `local-models:progress`. Refused for anything but a local / private
+    // address (the same isLocalBaseUrl the keyless rule uses), and for a model
+    // name outside Ollama's charset, so this cannot become a general fetcher.
+    const activeLocalPulls = new Map();
+    trustedHandle('local-models:pull', async (event, req) => {
+        if (isInstallerSmoke) return { ok: false, message: 'Disabled during installer smoke.' };
+        const baseUrl = String(req?.baseUrl ?? '').trim();
+        const model = String(req?.model ?? '').trim();
+        const requestId = String(req?.requestId ?? '');
+        if (!policy.isLocalBaseUrl(baseUrl)) return { ok: false, message: 'Pull is only allowed from a local model server.' };
+        if (!/^[A-Za-z0-9][A-Za-z0-9._:/-]{0,199}$/.test(model)) return { ok: false, message: 'That is not a model name Ollama accepts (e.g. qwen2.5:7b).' };
+        if (!requestId) return { ok: false, message: 'Missing request id.' };
+        const root = baseUrl.replace(/\/+$/, '').replace(/\/v1$/, '');
+        const controller = new AbortController();
+        activeLocalPulls.set(requestId, controller);
+        const sender = event.sender;
+        let lastSent = 0;
+        let lastStatus = '';
+        const send = (p, force = false) => {
+            const now = Date.now();
+            if (!force && p.status === lastStatus && now - lastSent < 250) return;
+            lastSent = now;
+            lastStatus = p.status;
+            if (!sender.isDestroyed()) sender.send('local-models:progress', { requestId, ...p });
+        };
+        try {
+            const response = await fetchUpstream(`${root}/api/pull`, {
+                method: 'POST',
+                headers: { 'Content-Type': 'application/json' },
+                body: JSON.stringify({ model, stream: true }),
+                signal: controller.signal,
+            });
+            if (!response.ok || !response.body) {
+                const text = await response.text().catch(() => '');
+                return { ok: false, status: response.status, message: text.slice(0, 300) || `The server answered HTTP ${response.status}.` };
+            }
+            const reader = response.body.getReader();
+            const decoder = new TextDecoder();
+            let buf = '';
+            for (;;) {
+                const { value, done } = await reader.read();
+                if (done) break;
+                buf += decoder.decode(value, { stream: true });
+                let nl;
+                while ((nl = buf.indexOf('\n')) >= 0) {
+                    const line = buf.slice(0, nl).trim();
+                    buf = buf.slice(nl + 1);
+                    if (!line) continue;
+                    let ev;
+                    try { ev = JSON.parse(line); } catch { continue; }
+                    if (ev && typeof ev.error === 'string') return { ok: false, message: ev.error.slice(0, 300) };
+                    const status = typeof ev?.status === 'string' ? ev.status : '';
+                    send({
+                        status,
+                        total: typeof ev?.total === 'number' ? ev.total : undefined,
+                        completed: typeof ev?.completed === 'number' ? ev.completed : undefined,
+                    }, status === 'success');
+                    if (status === 'success') return { ok: true };
+                }
+            }
+            return { ok: true };
+        } catch (error) {
+            if (error?.name === 'AbortError') return { ok: false, cancelled: true, message: 'Pull cancelled.' };
+            return { ok: false, message: error instanceof Error ? error.message : 'Pull failed.' };
+        } finally {
+            activeLocalPulls.delete(requestId);
+        }
+    }, () => ({ ok: false, message: 'Refused — the request did not come from the app window.' }));
+
+    trustedHandle('local-models:cancel', (_event, requestId) => {
+        const controller = activeLocalPulls.get(String(requestId ?? ''));
+        if (!controller) return false;
+        controller.abort();
+        activeLocalPulls.delete(String(requestId));
+        return true;
+    }, () => false);
+
     trustedHandle('provider:cancel', (_event, requestId) => {
         if (typeof requestId !== 'string') return false;
         const controller = activeProviderRequests.get(requestId);
@@ -1855,6 +1938,20 @@ app.whenReady().then(() => {
     createWindow();
     const updateGate = setupAutoUpdater();
     setupRepoBridge();
+    // Agent access: a token-gated loopback endpoint for external agents
+    // (electron/agentBridge.cjs). Off until the trader switches it on; never
+    // started for the installer smoke.
+    if (!isInstallerSmoke) {
+        const agentBridge = createAgentBridge({
+            userDataDir: app.getPath('userData'),
+            getWindow: () => mainWindow,
+            ipcMain,
+            trustedHandle,
+            isTrustedSenderFrame,
+        });
+        void agentBridge.start();
+        app.on('before-quit', () => { void agentBridge.stop(); });
+    }
 
     // Check for updates on startup (production only, non-blocking). The
     // installer-smoke probe sets AUGUST_SMOKE_TEST=1 to skip this entirely:

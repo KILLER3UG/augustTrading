@@ -65,6 +65,7 @@ tests/test_output.txt
 .gate-*.log
 
 # Local agent tooling and caches
+.claude/
 .zcode/
 .zcodeignore
 .review/

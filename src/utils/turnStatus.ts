@@ -56,6 +56,7 @@ const HARNESS_NOTICE_PREFIXES = [
     'TOOL FAILURE',
     'UNGROUNDED CLAIM',
     'CHART NOT UPDATED',
+    'PLAUSIBILITY CHECK',
 ];
 
 export const isHarnessNoticeLine = (raw: string): boolean => {

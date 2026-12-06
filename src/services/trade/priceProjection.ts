@@ -2,9 +2,9 @@
  * priceProjection — a deterministic "what could come next" cone the models
  * can pull through the project_future_price desk tool.
  *
- * Pure + dependency-free (like setupScan): no React, no network, unit
- * testable. The math is deliberately humble — an ATR cone around a clamped
- * drift line, NOT a prediction:
+ * Pure (like setupScan): no React, no network, unit testable; its EMA is
+ * the chart's (`chartIndicators`, SMA-seeded). The math is deliberately
+ * humble — an ATR cone around a clamped drift line, NOT a prediction:
  * - ATR(14, Wilder) sets the width; the cone grows with sqrt(horizon), the
  *   way random-walk dispersion actually scales.
  * - Drift is the EMA20 slope over the last 5 bars, clamped to half an ATR
@@ -14,6 +14,7 @@
  * The receipt labels itself a projection with an uncertainty note so the
  * model can show possible paths without stating them as forecasts.
  */
+import { emaSeries, lastOf } from './chartIndicators';
 
 export interface ProjectionCandle {
     time: number;
@@ -57,24 +58,6 @@ export const averageTrueRange = (candles: ProjectionCandle[], period = 14): numb
     return atr;
 };
 
-const emaLast = (values: number[], period: number): number => {
-    const k = 2 / (period + 1);
-    let e = values[0];
-    for (let i = 1; i < values.length; i += 1) e = values[i] * k + e * (1 - k);
-    return e;
-};
-
-const emaSeries = (values: number[], period: number): number[] => {
-    const k = 2 / (period + 1);
-    const out: number[] = [];
-    let e = values[0];
-    out.push(e);
-    for (let i = 1; i < values.length; i += 1) {
-        e = values[i] * k + e * (1 - k);
-        out.push(e);
-    }
-    return out;
-};
 
 export const projectPrices = (candles: ProjectionCandle[], horizonBars = 24): ProjectionPath => {
     if (candles.length < PROJECTION_MIN_CANDLES) {
@@ -84,14 +67,16 @@ export const projectPrices = (candles: ProjectionCandle[], horizonBars = 24): Pr
     const closes = candles.map(c => c.close);
     const lastClose = closes[closes.length - 1];
     const atr = averageTrueRange(candles);
-    const ema20 = emaSeries(closes, Math.min(20, closes.length));
-    const ema50 = emaLast(closes, Math.min(50, closes.length));
+    // The chart's EMA (SMA-seeded, D2), so the cone's trend agrees with the
+    // EMA the trader sees. A short tape uses its own length as the period.
+    const ema20 = emaSeries(closes, Math.min(20, closes.length)).filter((x): x is number => x !== null);
+    const ema50 = lastOf(emaSeries(closes, Math.min(50, closes.length))) ?? lastClose;
     const gap = atr > 0 ? (ema20[ema20.length - 1] - ema50) / atr : 0;
     const trend: ProjectionTrend = gap > 0.1 ? 'up' : gap < -0.1 ? 'down' : 'range';
     // EMA20 slope over the last 5 bars, clamped so a stretched tape cannot
     // project a straight line to the moon.
     const lookback = Math.min(5, ema20.length - 1);
-    const rawDrift = (ema20[ema20.length - 1] - ema20[ema20.length - 1 - lookback]) / lookback;
+    const rawDrift = lookback > 0 ? (ema20[ema20.length - 1] - ema20[ema20.length - 1 - lookback]) / lookback : 0;
     const cap = atr > 0 ? atr * 0.5 : Math.abs(lastClose) * 0.005;
     const driftPerBar = Math.min(Math.max(rawDrift, -cap), cap);
     const base: number[] = [];

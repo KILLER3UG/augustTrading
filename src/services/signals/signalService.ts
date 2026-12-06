@@ -53,7 +53,7 @@ import { filterTradesBySimulationMode } from '../tracking/paperExecution';
 /** Bump when the emit_signal description or parameter semantics change. The
  *  value is stored on every emission, so a later accuracy comparison can tell
  *  two prompt generations apart without guessing from dates. */
-export const EMIT_SIGNAL_PROMPT_VERSION = 'emit-signal-v1';
+export const EMIT_SIGNAL_PROMPT_VERSION = 'emit-signal-v2';
 
 export const MIN_EXPIRY_MINUTES = 15;
 export const MAX_EXPIRY_MINUTES = 24 * 60;
@@ -80,6 +80,8 @@ export interface EmitSignalInput {
     expiresInMinutes?: unknown;
     thesis?: unknown;
     evidence?: unknown;
+    /** Optional: the condition that arms the entry, in words. */
+    trigger?: unknown;
     /** The model's self-reported evidence conviction, 1-4 (the written
      *  rubric in the tool description). Optional; a PROVIDED-but-invalid
      *  value refuses rather than clamping, so the calibration ledger never
@@ -142,6 +144,8 @@ export const emitSignal = (input: EmitSignalInput, context: EmitSignalContext = 
         .slice(0, 8)
         .map(e => (e.length > 120 ? `${e.slice(0, 117)}…` : e));
     if (refs.length === 0) return { ok: false, error: 'evidence is required — name the readings or levels the call rests on' };
+    const rawTrigger = String(input.trigger ?? '').replace(/\s+/g, ' ').trim();
+    const trigger = rawTrigger.length > 160 ? `${rawTrigger.slice(0, 157)}…` : rawTrigger;
     const conviction = input.conviction === undefined || input.conviction === null
         ? null
         : parseConviction(input.conviction);
@@ -222,6 +226,7 @@ export const emitSignal = (input: EmitSignalInput, context: EmitSignalContext = 
         ...(typeof context.hadUserDrawings === 'boolean' ? { hadUserDrawings: context.hadUserDrawings } : {}),
         source: 'signal',
         thesis: thesis.length > 280 ? `${thesis.slice(0, 277)}…` : thesis,
+        ...(trigger ? { trigger } : {}),
     };
 
     const wrote = appendSignalEvent({ v: 1, type: 'emit', at: now, id, signal }, user);
@@ -409,7 +414,12 @@ export const settleDueSignals = async (
         const lane = momentumBaselineFor(primary);
         const base = baseRate
             ? (lane && lane.hitRate !== null
-                ? { ...baseRate, ruleHitRate: lane.hitRate, ruleFills: lane.fills }
+                ? {
+                    ...baseRate,
+                    ruleHitRate: lane.hitRate,
+                    ruleFills: lane.fills,
+                    ...(lane.expectancyR !== null ? { ruleExpectancyR: lane.expectancyR } : {}),
+                }
                 : baseRate)
             : undefined;
         const resolution: SignalResolution = {

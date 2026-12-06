@@ -83,6 +83,7 @@ import { saveToolPayload } from './toolPayloadStore';
 import { appendToolActions } from '../../utils/toolActions';
 import { recordToolTurnUsage } from '../../utils/sessionUsage';
 import { truncationNotice, withTruncationWindow } from '../../utils/finishReason';
+import { plausibilityNotice } from './replyPlausibility';
 import { maybeRunAgentLearningPass, maybeRunMemoryDreamIfDue } from '../learning/learningPassWiring';
 
 // ─── Pass 5: market grounding on an ordinary Chat turn ──────────────────────
@@ -1060,14 +1061,16 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
             maxItems: 2,
         }).promptTailBlock
         : '';
+    // Same layout as the dock (chatTurnRunner): facts in trust order first,
+    // the turn's directive (Plan Mode) last, next to the question it governs.
     const dynamicTailBlocks = [
-        planMode ? PLAN_MODE_MANDATE : '',
         liveTapeTail,
         scopedTail,
         skillRoutingTail,
         memoryRecallTail,
         failureRecallTail,
         invokedSkillBlock,
+        planMode ? PLAN_MODE_MANDATE : '',
     ].filter(Boolean);
     const prompt = req.systemPrompt
         ? {
@@ -1179,6 +1182,15 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
             answer: out.text,
         });
         if (grounding) final = { ...out, notice: grounding };
+        // The numbers in the prose, checked in code against the live mark and
+        // the stated direction (O-162). Silent unless something is plainly wrong.
+        const implausible = plausibilityNotice({
+            answer: out.text,
+            mark: liveCtx?.markPrice ?? null,
+            symbol: req.symbol ?? null,
+            interrupted: out.interrupted,
+        });
+        if (implausible) final = { ...final, notice: final.notice ? `${final.notice} ${implausible}` : implausible };
     }
     // FIRE-AND-FORGET on the SETTLED turn, off the streaming critical path.
     // The dock does this from `maybeReviewSessions` in chatTurnRunner; until

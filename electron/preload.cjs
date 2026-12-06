@@ -34,6 +34,21 @@ contextBridge.exposeInMainWorld('electronAPI', {
         setup: () => ipcRenderer.invoke('repo:setup'),
     },
 
+    // Agent access — external agents reach the desk through main's loopback
+    // endpoint (electron/agentBridge.cjs); the renderer answers each request
+    // with the desk's own executor (services/infrastructure/agentBridgeService).
+    agentBridge: {
+        onRequest: (callback) => {
+            const handler = (_event, req) => callback(req);
+            ipcRenderer.on('agent-bridge:request', handler);
+            ipcRenderer.send('agent-bridge:ready');
+            return () => ipcRenderer.removeListener('agent-bridge:request', handler);
+        },
+        respond: (res) => ipcRenderer.send('agent-bridge:response', res),
+        status: () => ipcRenderer.invoke('agent-bridge:status'),
+        configure: (opts) => ipcRenderer.invoke('agent-bridge:configure', opts),
+    },
+
     // Auto-update
     checkForUpdates: () => ipcRenderer.invoke('update:check'),
     downloadUpdate: () => ipcRenderer.invoke('update:download'),
@@ -53,6 +68,19 @@ contextBridge.exposeInMainWorld('electronAPI', {
     providerChat: (request) => ipcRenderer.invoke('provider:chat', request),
     cancelProviderChat: (requestId) => ipcRenderer.invoke('provider:cancel', requestId),
     discoverModels: (config) => ipcRenderer.invoke('provider:discover', config),
+
+    // Local models (O-161): pull a model into a local Ollama server. Main
+    // refuses any non-local address; progress arrives over
+    // `local-models:progress` as { requestId, status, total?, completed? }.
+    localModels: {
+        pull: (req) => ipcRenderer.invoke('local-models:pull', req),
+        cancel: (requestId) => ipcRenderer.invoke('local-models:cancel', requestId),
+        onProgress: (callback) => {
+            const handler = (_event, p) => callback(p);
+            ipcRenderer.on('local-models:progress', handler);
+            return () => ipcRenderer.removeListener('local-models:progress', handler);
+        },
+    },
 
     // Live streaming deltas for a providerChat call that set stream:true.
     // Payload: { requestId, type: 'text' | 'reasoning', delta }. The

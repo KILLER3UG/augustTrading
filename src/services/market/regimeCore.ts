@@ -17,6 +17,7 @@
  */
 
 import type { Kline } from '../../types/message';
+import { atrSeries as chartAtrSeries } from '../trade/chartIndicators';
 
 export interface RegimeRead {
     /** Stable, taggable id: `<state>:<vol>:<barsUsed>`. */
@@ -36,22 +37,17 @@ export interface RegimeRead {
 
 const r4 = (v: number): number => Math.round(v * 10000) / 10000;
 
-/** Wilder ATR series (one value per bar from index `period`). */
+/** Wilder ATR series (one value per bar from index `period`). The arithmetic
+ *  is `chartIndicators.atrSeries` (O-150) — value-identical; this wrapper keeps
+ *  the compact shape (warmup dropped) regime callers index into. */
 export const atrSeries = (candles: Kline[], period = 14): number[] => {
     if (candles.length < period + 1) return [];
-    const trs: number[] = [];
-    for (let i = 1; i < candles.length; i++) {
-        const c = candles[i];
-        const prev = candles[i - 1];
-        trs.push(Math.max(c.high - c.low, Math.abs(c.high - prev.close), Math.abs(c.low - prev.close)));
-    }
-    let atr = trs.slice(0, period).reduce((s, t) => s + t, 0) / period;
-    const out: number[] = [atr];
-    for (let i = period; i < trs.length; i++) {
-        atr = (atr * (period - 1) + trs[i]) / period;
-        out.push(atr);
-    }
-    return out;
+    return chartAtrSeries(
+        candles.map(c => c.high),
+        candles.map(c => c.low),
+        candles.map(c => c.close),
+        period,
+    ).filter((v): v is number => v !== null);
 };
 
 /** Wilder ADX series aligned with the tail of `candles`. */

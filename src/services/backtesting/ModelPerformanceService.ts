@@ -6,6 +6,7 @@
 import { AIProvider, LoggedTrade } from '../../types';
 import type { TradeAnalysis } from '../../types/analysis';
 import { clamp100 } from '../../utils/math';
+import { wilsonInterval95 } from '../signals/signalAccuracy';
 import { MarketRegime } from '../analysis/TechnicalAnalysisService';
 import {
     getPreferenceObject,
@@ -528,6 +529,23 @@ export const trackTradeOutcome = (
 };
 
 /**
+ * A win rate shrunk toward 50 % by a fixed prior of 10 trades (5 wins, 5
+ * losses), in percent. O-115: the raw rate let ONE loss brand a provider 0 %
+ * (the worst, equal to a provider with no trades) and one lucky win 100 % (the
+ * best), and the arbiter was told to favour the top. Shrunk, 1 loss reads
+ * 45 %, 1 win 55 %, and only a real sample moves a provider far from even.
+ */
+export const RANKING_PRIOR_TRADES = 10;
+export const MIN_RANKED_TRADES = 5;
+export const shrunkWinRate = (winRatePct: number, total: number): number => {
+    const n = Math.max(0, Math.round(total));
+    const wins = n > 0 && Number.isFinite(winRatePct) ? Math.round((winRatePct / 100) * n) : 0;
+    return ((wins + RANKING_PRIOR_TRADES / 2) / (n + RANKING_PRIOR_TRADES)) * 100;
+};
+const winsOf = (winRatePct: number, total: number): number =>
+    total > 0 && Number.isFinite(winRatePct) ? Math.round((winRatePct / 100) * total) : 0;
+
+/**
  * Calculate dynamic weights based on current conditions
  */
 export const calculateDynamicWeights = (
@@ -553,7 +571,7 @@ export const calculateDynamicWeights = (
         const regimeStats = modelData.byRegime[regimeKey];
         if (regimeStats.total >= minTradesRequired) {
             hasEnoughData = true;
-            score += (regimeStats.winRate - 50) * 0.6; // Up to ±30
+            score += (shrunkWinRate(regimeStats.winRate, regimeStats.total) - 50) * 0.6; // Up to ±30
         }
 
         // Add family performance bonus (0-20 points)
@@ -561,14 +579,14 @@ export const calculateDynamicWeights = (
             const familyStats = modelData.byFamily[familyKey];
             if (familyStats.total >= minTradesRequired) {
                 hasEnoughData = true;
-                score += (familyStats.winRate - 50) * 0.4; // Up to ±20
+                score += (shrunkWinRate(familyStats.winRate, familyStats.total) - 50) * 0.4; // Up to ±20
             }
         }
 
         // Add overall performance factor
         if (modelData.overallStats.total >= minTradesRequired) {
             hasEnoughData = true;
-            const overallBonus = (modelData.overallStats.winRate - 50) * 0.3;
+            const overallBonus = (shrunkWinRate(modelData.overallStats.winRate, modelData.overallStats.total) - 50) * 0.3;
             score += overallBonus;
         }
 
@@ -641,25 +659,33 @@ export const generateWeightedVotingContext = (
     if (enabledProviders.length === 0) return '';
 
     const data = loadPerformanceData();
-    const providerStats: { provider: AIProvider; winRate: number; total: number; trend: string; coldStreak: number }[] = [];
+    const allStats: { provider: AIProvider; winRate: number; rawWinRate: number; total: number; ci: { low: number; high: number } | null; trend: string; coldStreak: number }[] = [];
 
     for (const provider of enabledProviders) {
         const perf = ensureProviderEntry(data, provider);
         const rollingStats = getRollingWindowStats(provider);
-        providerStats.push({
+        const total = perf.overallStats.total;
+        allStats.push({
             provider,
-            winRate: perf.overallStats.total >= 3 ? perf.overallStats.winRate : 0,
-            total: perf.overallStats.total,
+            // Ranked on the SHRUNK rate (O-115) — never on a raw rate over a
+            // handful of trades, and never 0 % for "no trades".
+            winRate: shrunkWinRate(perf.overallStats.winRate, total),
+            rawWinRate: perf.overallStats.winRate,
+            total,
+            ci: wilsonInterval95(winsOf(perf.overallStats.winRate, total), total),
             trend: perf.recentTrend,
             coldStreak: rollingStats.coldStreakCount
         });
     }
 
-    // Sort by win rate descending
-    providerStats.sort((a, b) => b.winRate - a.winRate);
+    // Only a provider with a real sample is ranked; the rest are listed as
+    // unranked instead of being sorted to the bottom as "worst".
+    const providerStats = allStats.filter(s => s.total >= MIN_RANKED_TRADES)
+        .sort((a, b) => b.winRate - a.winRate);
+    const unranked = allStats.filter(s => s.total < MIN_RANKED_TRADES);
 
-    // Identify best and worst performers
-    const hasEnoughData = providerStats.some(s => s.total >= 5);
+    // Identify best and worst performers — a ranking needs two ranked providers.
+    const hasEnoughData = providerStats.length >= 2;
     if (!hasEnoughData) {
         return `
 **⚖️ WEIGHTED VOTING: INSUFFICIENT DATA**
@@ -671,6 +697,9 @@ Treat all analyst opinions with equal weight until more data is available.
     const best = providerStats[0];
     const worst = providerStats[providerStats.length - 1];
     const spreadPct = best.winRate - worst.winRate;
+    // "Strong" only when the two 95 % intervals do not overlap: a spread the
+    // sample cannot tell apart from noise is not a reason to discount a seat.
+    const separated = !!best.ci && !!worst.ci && best.ci.low > worst.ci.high;
 
     // Build ranking table
     let rankingTable = '';
@@ -678,8 +707,11 @@ Treat all analyst opinions with equal weight until more data is available.
         const rank = idx + 1;
         const streakWarning = s.coldStreak >= 3 ? ` COLD STREAK (${s.coldStreak})` : '';
         const trendIcon = s.trend === 'improving' ? '' : s.trend === 'declining' ? '' : '';
-        rankingTable += `${rank}. **${s.provider.toUpperCase()}**: ${s.winRate.toFixed(1)}% (${s.total} trades) ${trendIcon} ${streakWarning}\n`;
+        rankingTable += `${rank}. **${s.provider.toUpperCase()}**: ${s.winRate.toFixed(1)}% adjusted (raw ${s.rawWinRate.toFixed(1)}% over ${s.total} trades) ${trendIcon} ${streakWarning}\n`;
     });
+    if (unranked.length > 0) {
+        rankingTable += `Unranked (fewer than ${MIN_RANKED_TRADES} trades — weigh on argument only): ${unranked.map(s => `${s.provider.toUpperCase()} (${s.total})`).join(', ')}\n`;
+    }
 
     // Generate context
     let context = `
@@ -691,11 +723,11 @@ ${rankingTable}
 `;
 
     // Add specific instructions based on spread
-    if (spreadPct > 20) {
+    if (spreadPct > 20 && separated) {
         context += `- **Strong differentiation detected**: Weight ${best.provider.toUpperCase()}'s analysis significantly higher (${spreadPct.toFixed(0)}% accuracy advantage).
 - Be skeptical of ${worst.provider.toUpperCase()}'s recommendations unless strongly corroborated.
 `;
-    } else if (spreadPct > 10) {
+    } else if (spreadPct > 10 && separated) {
         context += `- **Moderate differentiation**: Favor ${best.provider.toUpperCase()}'s analysis when opinions conflict.
 `;
     } else {

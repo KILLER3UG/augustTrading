@@ -3,8 +3,10 @@
  *
  *   USER.md    — durable trader DNA (risk limits, preferred pairs/sessions,
  *                style/verbosity preferences, hard personal rules).  CAP 1,500.
- *   MEMORY.md  — durable workflow corrections, post-mortem lessons, tool
- *                quirks, active market reminders.                    CAP 2,500.
+ *   MEMORY.md  — durable workflow corrections, tool quirks, standing
+ *                reminders.                                          CAP 2,500.
+ *                Market lessons are NOT here: the desk review writes
+ *                them from the graded record (learning/deskReview).
  *
  * WHY A SECOND STORE NEXT TO profileMemory. profileMemory is the open
  * collaboration-facts ledger (unbounded rows, indexed per prompt). These two

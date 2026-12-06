@@ -1,0 +1,79 @@
+AUGUST TRADING - LICENSE AGREEMENT AND RISK DISCLOSURE
+
+Please read this agreement before installing. Installing or using August
+Trading means you accept both parts below. If you do not accept them, cancel
+the installation.
+
+==============================================================================
+PART 1 - SOFTWARE LICENSE (MIT)
+==============================================================================
+
+MIT License
+
+Copyright (c) 2026-present August Trading contributors
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.
+
+==============================================================================
+PART 2 - TRADING AND FINANCIAL RISK DISCLOSURE
+==============================================================================
+
+1. Not financial advice. August Trading is an analysis and journaling tool.
+   Nothing it shows - including analyses, signals, plans, levels, scores,
+   backtests or statistics - is investment, financial, legal or tax advice,
+   or a recommendation to buy, sell or hold any instrument. The authors are
+   not licensed advisers, brokers or dealers.
+
+2. AI output can be wrong. Parts of the analysis are produced by AI models
+   that you configure. Model output can be incomplete, outdated, inconsistent
+   or simply wrong, even when it looks precise or confident. Verify every
+   number and claim yourself before acting on it.
+
+3. You decide, and you act. August Trading places no orders and holds no
+   exchange account access or trading keys. Every trading decision, and every
+   order you place elsewhere, is yours alone, made at your own risk.
+
+4. Trading carries substantial risk of loss. Trading futures, derivatives,
+   leveraged products and digital assets involves a high risk of losing some,
+   all, or (with leverage) more than all of the money you commit. Only trade
+   with money you can afford to lose.
+
+5. Past performance does not predict future results. Backtests, replays,
+   signal hit rates and journal statistics describe the past, are subject to
+   data gaps and modelling assumptions, and do not guarantee any future
+   outcome.
+
+6. Market data is provided as-is. Prices and other data come from third-party
+   sources and may be delayed, incomplete or inaccurate. The authors make no
+   guarantee about their availability or correctness.
+
+7. Third-party services. AI providers, data feeds and any other services you
+   connect are governed by their own terms and privacy policies. You are
+   responsible for your accounts, keys and usage costs with them.
+
+8. Your data stays local. Your notebook, journal and settings are stored on
+   this computer. You are responsible for keeping backups of them.
+
+9. Limitation of liability. To the fullest extent permitted by law, the
+   authors and contributors are not liable for any trading losses, lost
+   profits or other direct or indirect damages arising from the use of, or
+   reliance on, this software or its output.
+
+By clicking "I Agree" (or by installing with --accept-license), you confirm
+that you have read, understood and accepted this agreement.

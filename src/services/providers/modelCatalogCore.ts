@@ -215,6 +215,15 @@ export const PROVIDER_PRESETS: readonly ProviderPresetDef[] = [
         defaultModels: [],
     },
     {
+        id: 'lmstudio',
+        name: 'LM Studio (Local)',
+        baseUrl: 'http://127.0.0.1:1234/v1',
+        apiFormat: 'chat_completions',
+        requiresKey: false,
+        description: 'LM Studio local server (Developer → Start Server) — no API key required',
+        defaultModels: [],
+    },
+    {
         id: 'nvidia',
         name: 'NVIDIA NIM',
         baseUrl: 'https://integrate.api.nvidia.com/v1',

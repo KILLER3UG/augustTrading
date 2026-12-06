@@ -727,7 +727,7 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
       analysis.confidence = 'Avoid';
     } else if (analysis.probability >= CONFIDENCE_LADDER.high) analysis.confidence = 'High';
     else if (analysis.probability >= CONFIDENCE_LADDER.medium) analysis.confidence = 'Medium';
-    else analysis.confidence = 'Low'; // genuine 1-59% → Low, not Avoid
+    else analysis.confidence = 'Low'; // genuine 1–54 % → Low, not Avoid (CONFIDENCE_LADDER)
   } else {
     // Fallback: derive probability from the confidence string. Normalized
     // case-insensitively ("high", "High (85%)") — previously any variant

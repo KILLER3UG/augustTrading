@@ -63,6 +63,11 @@ export interface SignalRecord extends SignalLevels {
     memoryRecipe?: SignalMemoryRecipe;
     source: 'signal';
     thesis: string;
+    /** The condition the call waits for before the entry counts, in the
+     *  model's words ("15m close back above 99.5k"). Display and review only:
+     *  the resolver still fills at `entry`, so a row without one reads
+     *  "price reaches entry". Absent on rows emitted before the field shipped. */
+    trigger?: string;
     /** The model's own evidence-anchored conviction (1-4, the written rubric
      *  in the tool description), when it self-reported one. Calibration reads
      *  this against outcomeR; absent on rows emitted before the field shipped.
@@ -110,6 +115,10 @@ export interface SignalBaseRate {
      *  tape was too short to sample. */
     ruleHitRate?: number;
     ruleFills?: number;
+    /** The fixed rule's mean net R per filled entry on the same tape — what
+     *  the model's own outcomeR is compared against (O-08: the rule trades a
+     *  1:2 bracket, so a hit rate alone would compare different geometries). */
+    ruleExpectancyR?: number;
 }
 
 export interface SignalResolution {

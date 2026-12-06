@@ -128,6 +128,7 @@ import type { ChartSnapshot } from '../../components/trade/TradingChart';
 import type { DiagnosisBrief } from '../tracking/diagnosisBrief';
 import { PANEL_MAIL_TOOLS, type PanelMailbox } from './PanelMailbox';
 import { intersectGoalPolicy, type SeatToolGrant } from '../../utils/toolKinds';
+import { recordUsage, sameCommitArgs } from '../learning/featureUsage';
 
 /**
  * Classify a desk-tool result into a persisted model side-effect:
@@ -1507,7 +1508,7 @@ export const DESK_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'memory',
             description:
-                'Curate the two BOUNDED memory files: target "user" = USER.md (who the trader is: risk limits, preferred pairs/sessions, style, hard rules; cap 1,500 chars) and target "memory" = MEMORY.md (workflow corrections, post-mortem lessons, tool quirks, active market reminders; cap 2,500 chars). Each operation: "add" (content becomes a dated ## [YYYY-MM-DD] entry), "patch" (old_text is replaced by content — old_text must occur exactly once), "remove" (delete old_text exactly once). A write that would overflow the cap is REFUSED with capacity_exceeded — patch or remove stale entries first; nothing is ever silently truncated. These files are HINTS about the trader, never live market data: do not store prices, funding, positions or one-conversation details here.',
+                'Curate the two BOUNDED memory files: target "user" = USER.md (who the trader is: risk limits, preferred pairs/sessions, style, hard rules; cap 1,500 chars) and target "memory" = MEMORY.md (workflow corrections, tool quirks, standing reminders the trader gave you; cap 2,500 chars). Market lessons do NOT go here: your daily/weekly review writes them from the graded record (desk_rules list). Each operation: "add" (content becomes a dated ## [YYYY-MM-DD] entry), "patch" (old_text is replaced by content — old_text must occur exactly once), "remove" (delete old_text exactly once). A write that would overflow the cap is REFUSED with capacity_exceeded — patch or remove stale entries first; nothing is ever silently truncated. These files are HINTS about the trader, never live market data: do not store prices, funding, positions or one-conversation details here.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -1548,6 +1549,104 @@ export const DESK_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                     window: { type: 'number', description: 'Neighboring turns before/after each hit (0–3, default 1).' },
                 },
                 required: ['query'],
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'suggest_next',
+            description:
+                'End a turn that leaves the trader a DECISION with one short question and 1-3 buttons under your reply, so they tap instead of typing. kind "reply" sends the button text as their next message; kind "watch" arms a price alert at a level when tapped. First option = your recommendation. Call it once, last, only when a real choice is pending — not after a plain answer. Never list the options again in prose.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    question: { type: 'string', description: 'The one decision, ≤120 chars, no recommendation in it.' },
+                    options: {
+                        type: 'array',
+                        description: '1-3 buttons, recommendation first.',
+                        items: {
+                            type: 'object',
+                            properties: {
+                                label: { type: 'string', description: '1-4 words, ≤28 chars.' },
+                                kind: { type: 'string', enum: ['reply', 'watch'] },
+                                text: { type: 'string', description: 'reply: the message sent when tapped (default: the label).' },
+                                symbol: { type: 'string', description: 'watch: instrument (default: the chart symbol).' },
+                                price: { type: 'number', description: 'watch: the level to alert at.' },
+                            },
+                            required: ['label', 'kind'],
+                            additionalProperties: false,
+                        },
+                    },
+                },
+                required: ['question', 'options'],
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'standing_trigger',
+            description:
+                'The trader\'s standing "whenever X, do Y" rules, run by the harness so they never depend on you remembering. Use when the trader says whenever / every time / each time / before every. action "create" arms one: kind price_cross (symbol, level, side above|below; fires when TWO 5m bars in a row close beyond the level — confirm "close" for one bar, "touch" for the first print, only when the trader asks for faster; "retest" wakes only after the break comes back to the level and closes away again, when the trader wants break-and-retest), funding (symbol, threshold_pct in percent, e.g. 0.05), session_open (session Asia|London|NewYork), session_sweep (symbol, session, side high|low — fires when price trades through that session\'s completed range), signal_resolved (symbol optional), before_commit (require_tool — the harness holds every emit_signal/present_trade until that tool ran this turn). instruction = what you must do when it fires, in the trader\'s words. Fires on the transition, never on a state that already held; 30-min cooldown; expires after days (default 14, max 60). "list" shows them; "remove" deletes one by id.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    action: { type: 'string', enum: ['create', 'list', 'remove'] },
+                    kind: { type: 'string', enum: ['price_cross', 'funding', 'session_open', 'session_sweep', 'signal_resolved', 'before_commit'] },
+                    symbol: { type: 'string' },
+                    level: { type: 'number' },
+                    side: { type: 'string', enum: ['above', 'below', 'high', 'low'] },
+                    threshold_pct: { type: 'number' },
+                    session: { type: 'string', enum: ['Asia', 'London', 'NewYork'] },
+                    require_tool: { type: 'string' },
+                    confirm: { type: 'string', enum: ['close2', 'close', 'touch', 'retest'], description: 'price_cross: close2 (default) = two 5m closes in a row beyond the level; close = one 5m close; touch = the first mark through it; retest = wake only after the break comes back to the level and closes away again (fewer, cleaner wakes; misses breaks that never retest).' },
+                    instruction: { type: 'string', description: 'What to do when it fires.' },
+                    days: { type: 'number' },
+                    id: { type: 'string', description: 'remove: the trigger id.' },
+                },
+                required: ['action'],
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'background_task',
+            description:
+                'Hand off a job that runs while the trader does something else: "watch SOL into the NY open and tell me if it reclaims 180". The background model checks a fresh snapshot of the symbol every every_min minutes until the job is done or hours pass, then the result is posted back into this chat. action "start" (title, instruction = what to watch for and what counts as done, symbol, every_min 5-60 default 15, hours ≤24 default 4), "list", "cancel" (id). At most 4 running. Use a watch_price instead when the job is just one price level.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    action: { type: 'string', enum: ['start', 'list', 'cancel'] },
+                    title: { type: 'string' },
+                    instruction: { type: 'string' },
+                    symbol: { type: 'string' },
+                    every_min: { type: 'number' },
+                    hours: { type: 'number' },
+                    id: { type: 'string' },
+                },
+                required: ['action'],
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'desk_rules',
+            description:
+                'The rules YOU wrote in your daily/weekly reviews of your graded record, and what you learned. action "list" shows every rule (shadow = being tested on the tape, adopted = passed its test, retired = unlearned, with the reason) plus your lessons and latest review note. action "retire" removes a shadow or adopted rule — use it when the TRADER says a rule is wrong; give their reason. Rules are adopted and retired by the evidence in code; you cannot adopt one by hand.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    action: { type: 'string', enum: ['list', 'retire'], description: 'list (default) or retire.' },
+                    id: { type: 'string', description: 'The rule id to retire (from list).' },
+                    reason: { type: 'string', description: 'Why it is retired — the trader\'s words.' },
+                },
                 additionalProperties: false,
             },
         },
@@ -2812,6 +2911,7 @@ export const DESK_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                     target: { type: 'number', description: 'Target price.' },
                     expiresInMinutes: { type: 'number', description: 'How long the call stays live: 15-1440 minutes.' },
                     thesis: { type: 'string', description: 'One sentence on what the call rests on.' },
+                    trigger: { type: 'string', description: 'The condition that arms the entry, as the trader would watch for it, e.g. "15m close back above 99,500 after the sweep". Omit when the entry is a plain resting limit.' },
                     evidence: { type: 'array', items: { type: 'string' }, description: 'The readings, levels or tool results behind it (1-8).' },
                     conviction: {
                         type: 'integer',
@@ -3188,6 +3288,84 @@ export const INITIAL_DESK_TOOL_NAMES: readonly string[] = [
     'paper_account',
     'paper_order',
 ];
+
+/** A standing before_commit trigger whose tool has not run this turn holds
+ *  the commit with the trader's own words. Never throws. */
+export const beforeCommitHoldFor = async (
+    call: DeskToolCall,
+    ranThisTurn: ReadonlySet<string>,
+): Promise<DeskToolResult | null> => {
+    try {
+        const { beforeCommitRequirements } = await import('../trade/triggerService');
+        const missing = beforeCommitRequirements().filter(r => !ranThisTurn.has(r.tool));
+        if (missing.length === 0) return null;
+        return {
+            toolCallId: call.id,
+            name: call.name,
+            ok: false,
+            content: `HELD — ${call.name} was NOT executed. The trader's standing rule${missing.length > 1 ? 's' : ''}: ${missing.map(r => `before any signal run ${r.tool} ("${r.instruction}", ${r.id})`).join('; ')}. Run ${missing.map(r => r.tool).join(' and ')} now, then call ${call.name} again.`,
+        };
+    } catch {
+        return null;
+    }
+};
+
+export { RECALL_HOLD_MIN_CASES } from '../learning/caseBook';
+
+/** The recall hold (see the call site in the round loop). Returns the held
+ *  result, or null to let the call run. Never throws: a failed read lets the
+ *  call through — recall is context, not a gate on the trader's desk. */
+export const recallHoldFor = async (
+    call: DeskToolCall,
+    defaultSymbol: string | undefined,
+    shown: Set<string>,
+    getChartSnapshot: (() => { evalCandles?: { close: number }[] } | null) | undefined,
+    viewedSkills: readonly string[],
+): Promise<DeskToolResult | null> => {
+    try {
+        const args = (call.arguments ?? {}) as Record<string, unknown>;
+        const rawDir = String(args.direction ?? '').toLowerCase();
+        if (rawDir !== 'long' && rawDir !== 'short') return null;
+        const symbol = String((call.name === 'emit_signal' ? args.coin : args.symbol) || defaultSymbol || '');
+        if (!symbol) return null;
+        const cb = await import('../learning/caseBook');
+        const key = `${cb.coinOf(symbol)}:${rawDir}`;
+        if (shown.has(key)) return null;
+        shown.add(key);
+        let regime: ReturnType<typeof cb.normaliseRegime>;
+        try {
+            const sameCoin = !defaultSymbol || cb.coinOf(defaultSymbol) === cb.coinOf(symbol);
+            const closes = sameCoin ? (getChartSnapshot?.()?.evalCandles ?? []).map(c => c.close) : [];
+            if (closes.length >= 30) regime = cb.normaliseRegime((await import('../trade/regime')).trendBias(closes));
+        } catch { regime = undefined; }
+        const { classifyUtcSession } = await import('../learning/executionAutopsyCore');
+        const playbook = typeof args.skillSlug === 'string' ? args.skillSlug
+            : typeof args.skill_slug === 'string' ? args.skill_slug
+                : viewedSkills[viewedSkills.length - 1];
+        const query = {
+            coin: symbol,
+            dir: rawDir as 'long' | 'short',
+            situation: { regime, session: classifyUtcSession(Date.now()), ...(playbook ? { playbook } : {}) },
+        };
+        const summary = cb.similarCases(await cb.readAllCases(), query);
+        const { adoptedRulesFor, deskRuleLine } = await import('../learning/deskRules');
+        const rules = adoptedRulesFor({ dir: query.dir, situation: query.situation });
+        if (summary.n < cb.RECALL_HOLD_MIN_CASES && rules.length === 0) return null;
+        return {
+            toolCallId: call.id,
+            name: call.name,
+            ok: true,
+            content: [
+                cb.recallHoldHead(call.name),
+                summary.n > 0 ? cb.recallBlock(query, summary) : 'No graded case matches this situation closely yet.',
+                ...(rules.length > 0 ? [`Your adopted desk rule(s) cover this situation (context, not a veto):\n${rules.map(r => `- ${deskRuleLine(r)}`).join('\n')}`] : []),
+                `Weigh it, then call ${call.name} again (as it was, or revised), or call decline_trade if the record says skip. Say in your reply what the record showed.`,
+            ].join('\n\n'),
+        };
+    } catch {
+        return null;
+    }
+};
 
 /** The schema-on-demand tool. NOT a desk capability: it is not in
  *  DESK_TOOL_DEFINITIONS, so Settings' catalogue and the seat allow-lists do
@@ -4632,6 +4810,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                             rr: rr > 0 ? Number(rr.toFixed(2)) : null,
                             expiresAt: new Date(s.expiresAt).toISOString(),
                             promptVersion: s.promptVersion,
+                            ...(s.trigger ? { trigger: s.trigger } : {}),
                             ...(s.conviction !== undefined ? { conviction: s.conviction } : {}),
                             // The feedback leg: this coin's resolved calls vs
                             // the same-levels base rate. `thin` is not an edge.
@@ -5071,6 +5250,103 @@ ${body}`);
                     ...(typeof call.arguments.window === 'number' ? { window: call.arguments.window } : {}),
                 });
                 content = formatUnifiedSessionSearchDigest(result, TOOL_BUDGETS.session_search ?? 3000);
+                break;
+            }
+            case 'suggest_next': {
+                // The end-of-turn decision strip (services/trade/nextStepsCore).
+                // Stored as the tool payload; the transcript renders the buttons.
+                const { parseNextStepsArgs, nextStepsContent } = await import('../trade/nextStepsCore');
+                const parsed = parseNextStepsArgs(call.arguments as Record<string, unknown>, context.defaultSymbol ?? undefined);
+                if (!parsed.ok) return rejectedResult(call, `suggest_next rejected: ${parsed.error}`);
+                content = nextStepsContent(parsed.steps);
+                break;
+            }
+            case 'standing_trigger': {
+                // The trader's "whenever X, do Y" rules (services/trade/triggerService).
+                const ts = await import('../trade/triggerService');
+                const action = asString(call.arguments.action) || 'list';
+                if (action === 'create') {
+                    const { parseTriggerCondition, describeTrigger } = await import('../trade/triggerCore');
+                    const args = { ...call.arguments } as Record<string, unknown>;
+                    if (!args.symbol && context.defaultSymbol) args.symbol = context.defaultSymbol;
+                    const cond = parseTriggerCondition(args);
+                    if (!cond.ok) return rejectedResult(call, `standing_trigger rejected: ${cond.error}`);
+                    const created = ts.createTrigger({
+                        condition: cond.condition,
+                        instruction: asString(call.arguments.instruction),
+                        ...(context.sessionId ? { sid: context.sessionId } : {}),
+                        ...(typeof call.arguments.days === 'number' ? { days: call.arguments.days } : {}),
+                    });
+                    if (!created.ok) return rejectedResult(call, `standing_trigger rejected: ${created.error}`);
+                    content = JSON.stringify({ ok: true, armed: describeTrigger(created.trigger), note: 'Armed. It fires on the transition only and wakes this thread with the instruction. Tell the trader in one line what is armed.' });
+                    break;
+                }
+                if (action === 'remove') {
+                    const gone = ts.removeTrigger(asString(call.arguments.id));
+                    if (!gone) return rejectedResult(call, 'standing_trigger remove rejected: no trigger with that id — call standing_trigger list.');
+                    content = JSON.stringify({ ok: true, removed: gone.id });
+                    break;
+                }
+                content = ts.describeTriggersForModel() || 'No standing triggers are armed.';
+                break;
+            }
+            case 'background_task': {
+                // Hand-off jobs checked by the background seat (services/trade/backgroundTasks).
+                const bt = await import('../trade/backgroundTasks');
+                const action = asString(call.arguments.action) || 'list';
+                if (action === 'start') {
+                    const started = bt.startTask({
+                        title: asString(call.arguments.title),
+                        instruction: asString(call.arguments.instruction),
+                        symbol: asString(call.arguments.symbol) || context.defaultSymbol || '',
+                        ...(context.sessionId ? { sid: context.sessionId } : {}),
+                        ...(typeof call.arguments.every_min === 'number' ? { everyMin: call.arguments.every_min } : {}),
+                        ...(typeof call.arguments.hours === 'number' ? { hours: call.arguments.hours } : {}),
+                    });
+                    if (!started.ok) return rejectedResult(call, `background_task rejected: ${started.error}`);
+                    content = JSON.stringify({ ok: true, started: bt.describeTask(started.task), note: 'Running in the background; the result is posted back into this chat. Tell the trader in one line what you are watching and until when.' });
+                    break;
+                }
+                if (action === 'cancel') {
+                    const out = bt.cancelTask(asString(call.arguments.id));
+                    if (!out) return rejectedResult(call, 'background_task cancel rejected: no running task with that id — call background_task list.');
+                    content = JSON.stringify({ ok: true, cancelled: out.id });
+                    break;
+                }
+                content = bt.describeTasksForModel() || 'No background tasks are running.';
+                break;
+            }
+            case 'desk_rules': {
+                // The desk's self-taught rules (learning/deskRules) and review
+                // record (learning/deskReview). Read, or a veto on the
+                // trader's word — never an adoption: evidence adopts.
+                const { readDeskRules, retireDeskRule, deskRuleLine } = await import('../learning/deskRules');
+                const { readDeskReview } = await import('../learning/deskReview');
+                const action = asString(call.arguments.action) || 'list';
+                if (action === 'retire') {
+                    const id = asString(call.arguments.id);
+                    const reason = asString(call.arguments.reason);
+                    if (!id || !reason) return rejectedResult(call, 'desk_rules retire rejected: an id (from list) and the trader\'s reason are required.');
+                    const out = retireDeskRule(id, `trader: ${reason}`);
+                    if (!out) return rejectedResult(call, `desk_rules retire rejected: no live rule "${id}". Call desk_rules list for the ids.`);
+                    try {
+                        const { appendAutonomyRecord } = await import('../trade/autonomyLedger');
+                        appendAutonomyRecord({ subsystem: 'learning', summary: `Trader retired desk rule ${out.action.toUpperCase()} ${out.situation}: ${reason}`.slice(0, 300), undo: { kind: 'none' } });
+                    } catch { /* ledger is best-effort */ }
+                    content = JSON.stringify({ ok: true, retired: deskRuleLine(out) });
+                    break;
+                }
+                if (action !== 'list') return rejectedResult(call, 'desk_rules: action must be list or retire.');
+                const rules = readDeskRules();
+                const env = readDeskReview();
+                const section = (status: string) => rules.filter(r => r.status === status).map(r => `- ${deskRuleLine(r)}${r.retiredReason ? ` — ${r.retiredReason}` : ''}`).join('\n') || '(none)';
+                content = [
+                    `ADOPTED (in force, context not veto):\n${section('adopted')}`,
+                    `SHADOW (being tested on the tape; adopt at 8+ forward cases when the bound clears):\n${section('shadow')}`,
+                    `RETIRED (recent):\n${rules.filter(r => r.status === 'retired').slice(0, 5).map(r => `- ${deskRuleLine(r)} — ${r.retiredReason ?? ''}`).join('\n') || '(none)'}`,
+                    `LESSONS:\n${env.lessons.slice(0, 10).map(l => `- ${l.situation}: ${l.lesson} (${l.worked}/${l.n})`).join('\n') || '(none yet)'}`,
+                    env.reviews[0] ? `LATEST REVIEW (${env.reviews[0].kind}, ${new Date(env.reviews[0].at).toISOString().slice(0, 10)}): ${env.reviews[0].note}` : 'No review has run yet — the first runs once 3+ cases are graded.',
+                ].join('\n\n');
                 break;
             }
             case 'update_plan': {
@@ -6347,6 +6623,14 @@ ${body}`);
                     rankBestSetups(scan.rows, { limit, minScore, direction: side }),
                     { top, interval, minScore },
                 );
+                // The scanner's own graded record (the scheduled candidate log):
+                // whether a higher score has actually bought a better move, so
+                // the seat weighs the number by evidence instead of by its size.
+                try {
+                    const { readCandidates, candidateScorecard, candidateScorecardLine } = await import('../signals/candidateLog');
+                    const rows = readCandidates();
+                    if (rows.length > 0) content = `${content}\n\n${candidateScorecardLine(candidateScorecard(rows))}`;
+                } catch { /* the record is context; a read failure leaves the ranking as is */ }
                 break;
             }
             case 'correct_trade_outcome': {
@@ -6950,14 +7234,31 @@ ${body}`);
                 // the harness skipped a winner.
                 try {
                     const { recordDecline } = await import('../trade/declineLog');
+                    // The situation the skip was made in — the keys the case
+                    // book matches on when this skip is graded and recalled.
+                    const declineSymbol = String(call.arguments.symbol || context.defaultSymbol || fallback);
+                    let declineRegime: string | undefined;
+                    try {
+                        const sameCoin = !context.defaultSymbol
+                            || declineSymbol.toUpperCase() === String(context.defaultSymbol).toUpperCase();
+                        const closes = sameCoin ? (context.getChartSnapshot?.()?.evalCandles ?? []).map(c => c.close) : [];
+                        if (closes.length >= 30) declineRegime = (await import('../trade/regime')).trendBias(closes);
+                    } catch { /* an unread regime stays unset, never guessed */ }
+                    const { classifyUtcSession } = await import('../learning/executionAutopsyCore');
+                    const declineSkill = context.skillSlugsRead && context.skillSlugsRead.length > 0
+                        ? context.skillSlugsRead[context.skillSlugsRead.length - 1]
+                        : undefined;
                     const record = recordDecline({
-                        symbol: call.arguments.symbol || context.defaultSymbol || fallback,
+                        symbol: declineSymbol,
                         direction: call.arguments.direction,
                         reason: call.arguments.reason,
                         entry: call.arguments.entry,
                         stopLoss: call.arguments.stopLoss,
                         takeProfits: call.arguments.takeProfits,
                         invalidation: call.arguments.invalidation,
+                        ...(declineRegime ? { regime: declineRegime } : {}),
+                        session: classifyUtcSession(Date.now()),
+                        ...(declineSkill ? { skillSlug: declineSkill } : {}),
                         source: 'desk',
                     });
                     if (!record) {
@@ -6968,7 +7269,7 @@ ${body}`);
                         id: record.id,
                         symbol: record.symbol,
                         direction: record.direction,
-                        note: 'HOLD recorded. Nothing was presented and no journal row exists; the skip is now auditable.',
+                        note: 'HOLD recorded. Nothing was presented and no journal row exists. In 12h the tape grades this skip — whether taking it would have worked — and it joins your record.',
                     });
                 } catch (err) {
                     return rejectedResult(call, `decline_trade rejected: ${err instanceof Error ? err.message : String(err)}`);
@@ -7298,12 +7599,68 @@ const parseTextToolArguments = (toolName: string, raw: string): Record<string, u
     }
 };
 
+/** A `<parameter=key>value</parameter>` value, typed by the tool's own schema:
+ *  a string property stays text (a symbol, an id); anything else is read as
+ *  JSON when it parses (52000 → number, true → boolean, {…}/[…] → object). */
+const coerceXmlParameter = (toolName: string, key: string, raw: string): unknown => {
+    const value = raw.replace(/^\n+|\n+$/g, '').trim();
+    const definition = [...DESK_TOOL_DEFINITIONS, ...CHART_ACTION_TOOL_DEFS].find(d => d.function.name === toolName);
+    const type = (definition?.function.parameters.properties[key] as { type?: unknown } | undefined)?.type;
+    if (type === 'string') return value;
+    try {
+        return JSON.parse(value);
+    } catch {
+        return value;
+    }
+};
+
+/**
+ * The two tool-call shapes local models print when the server does not turn
+ * them into native `tool_calls` (O-161: an LM Studio model emitted the first
+ * and every call was bounced as "malformed" until the rounds ran out):
+ *  - XML (Qwen3-Coder / LFM templates):
+ *    `<tool_call><function=NAME><parameter=key>value</parameter></function></tool_call>`
+ *  - JSON (Hermes / Qwen2.5 templates):
+ *    `<tool_call>{"name":"NAME","arguments":{…}}</tool_call>`
+ * Read as the calls they are, the model's numbers come from the tools instead
+ * of from a guess after the repair budget is spent.
+ */
+const parseLocalModelToolCalls = (text: string): DeskToolCall[] => {
+    const calls: DeskToolCall[] = [];
+    const xml = /<tool_call\s*>\s*<function\s*=\s*([A-Za-z0-9_.-]+)\s*>([\s\S]*?)<\/function\s*>\s*<\/tool_call\s*>/gi;
+    let m: RegExpExecArray | null;
+    while ((m = xml.exec(text)) && calls.length < 4) {
+        const name = m[1];
+        const args: Record<string, unknown> = {};
+        const param = /<parameter\s*=\s*([A-Za-z0-9_.-]+)\s*>([\s\S]*?)<\/parameter\s*>/gi;
+        let p: RegExpExecArray | null;
+        while ((p = param.exec(m[2]))) args[p[1]] = coerceXmlParameter(name, p[1], p[2]);
+        calls.push({ id: `text_${calls.length}`, name, arguments: args });
+    }
+    if (calls.length) return calls;
+    const json = /<tool_call\s*>\s*(\{[\s\S]*?\})\s*<\/tool_call\s*>/gi;
+    while ((m = json.exec(text)) && calls.length < 4) {
+        try {
+            const parsed = JSON.parse(m[1]) as { name?: unknown; arguments?: unknown };
+            if (typeof parsed.name !== 'string' || !parsed.name) return [];
+            const raw = typeof parsed.arguments === 'string' ? JSON.parse(parsed.arguments) as unknown : parsed.arguments ?? {};
+            if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return [];
+            calls.push({ id: `text_${calls.length}`, name: parsed.name, arguments: raw as Record<string, unknown> });
+        } catch {
+            return [];
+        }
+    }
+    return calls;
+};
+
 /**
  * Text-protocol fallback for formats without native tools.
- * `<tool_call name="web_search">{"query":"..."}</tool_call>`
+ * `<tool_call name="web_search">{"query":"..."}</tool_call>`, plus the two
+ * shapes local models print (`parseLocalModelToolCalls`).
  */
 export function parseTextToolCalls(text: string): DeskToolCall[] {
     if (!text) return [];
+    if (!/<tool_call\s+name=/i.test(text)) return parseLocalModelToolCalls(text);
     const calls: DeskToolCall[] = [];
     const re = /<tool_call\s+name=["']([^"']+)["']\s*>([\s\S]*?)<\/tool_call>/gi;
     let match: RegExpExecArray | null;
@@ -7789,6 +8146,20 @@ export async function runDeskToolLoop(params: {
     const skillBodiesThisTurn = new Map<string, string>();
     /** Ordered slugs of skills opened this turn (via `skill_view` or `/<skill-slug>`). */
     const viewedSkillSlugs: string[] = [];
+    /** Coin+direction pairs whose graded record this turn already showed the
+     *  seat (the recall hold below) — each is held at most once per turn. */
+    const recallShown = new Set<string>();
+    /** Tools that returned ok this turn — a standing before_commit rule
+     *  (services/trade/triggerService) checks against it. */
+    const toolsRunThisTurn = new Set<string>();
+    /** Commits held this turn (by tool name) and the arguments they were held
+     *  with — the re-issue is counted as same or changed (learning/featureUsage). */
+    const heldThisTurn = new Map<string, { kinds: Set<'before_commit' | 'recall_hold'>; args: Record<string, unknown> }>();
+    const noteHeld = (kind: 'before_commit' | 'recall_hold', call: DeskToolCall): void => {
+        const prior = heldThisTurn.get(call.name);
+        if (!prior?.kinds.has(kind)) recordUsage(kind === 'before_commit' ? 'before_commit.held' : 'recall_hold.held');
+        heldThisTurn.set(call.name, { kinds: new Set([...(prior?.kinds ?? []), kind]), args: prior?.args ?? call.arguments });
+    };
     const recordViewedSkill = (slug: string, body?: string, version?: string): void => {
         const clean = slug.trim();
         if (!clean) return;
@@ -8242,6 +8613,7 @@ export async function runDeskToolLoop(params: {
         const reportToolCompletion = (r: DeskToolResult): void => {
             if (reportedResults.has(r)) return;
             reportedResults.add(r);
+            if (r.ok) toolsRunThisTurn.add(r.name);
             onToolEnd?.(r);
             const foreign = r.symbol && r.symbol.toUpperCase() !== chartSymbol ? r.symbol : null;
             const label = digestToolResult(r.name, r.ok, r.content, foreign);
@@ -8301,6 +8673,37 @@ export async function runDeskToolLoop(params: {
                 extraResults.push(locked);
                 reportToolCompletion(locked);
                 continue;
+            }
+            // LOOK BEFORE YOU LEAP. The first emit_signal / present_trade for a
+            // coin+direction in a turn is HELD when the graded record holds
+            // similar past calls: the seat gets that record (learning/caseBook)
+            // and re-issues the call — unchanged, revised, or as decline_trade.
+            // A human trader's "I have been here before", enforced in code so
+            // it cannot be skipped; at most one extra round per pair per turn.
+            if ((call.name === 'emit_signal' || call.name === 'present_trade') && !planMode) {
+                if (!heldThisTurn.has(call.name)) recordUsage('commit.attempted');
+                // The trader's standing "before any signal, run X" rules.
+                const ruleHold = await beforeCommitHoldFor(call, toolsRunThisTurn);
+                if (ruleHold) {
+                    noteHeld('before_commit', call);
+                    extraResults.push(ruleHold);
+                    reportToolCompletion(ruleHold);
+                    continue;
+                }
+                const held = await recallHoldFor(call, defaultSymbol ?? undefined, recallShown, getChartSnapshot, viewedSkillSlugs);
+                if (held) {
+                    noteHeld('recall_hold', call);
+                    extraResults.push(held);
+                    reportToolCompletion(held);
+                    continue;
+                }
+                const priorHold = heldThisTurn.get(call.name);
+                if (priorHold) {
+                    heldThisTurn.delete(call.name);
+                    const same = sameCommitArgs(priorHold.args, call.arguments);
+                    if (priorHold.kinds.has('before_commit')) recordUsage(same ? 'before_commit.committed_same' : 'before_commit.committed_changed');
+                    if (priorHold.kinds.has('recall_hold')) recordUsage(same ? 'recall_hold.committed_same' : 'recall_hold.committed_changed');
+                }
             }
             const idempotentHit = checkTurnIdempotency(turnIntentKey, call.name, call.arguments);
             if (idempotentHit) {
@@ -8898,7 +9301,7 @@ export async function* streamChatWithDeskTools(
                 // the same class b194652c gated in scan_setups, so it goes
                 // through the same `usableSkillRows` predicate and never
                 // points at a note.
-                usableSkillRows(skillIndexRows()).map(r => r.slug),
+                usableSkillRows(skillIndexRows()).map(r => ({ slug: r.slug, description: r.description })),
             );
             if (hints.length > 0 && last) {
                 const hintBlock = harnessTurn(hints.join('\n'));

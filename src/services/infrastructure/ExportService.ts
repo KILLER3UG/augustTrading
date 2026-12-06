@@ -367,6 +367,7 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'trade_declines_v1',
     'trade_level_arms_v1',
     'trade_level_hits_v1',
+    'trade_plan_fills_v1',
     'trade_drawings_v1',
     'trade_session_drawings_v1',
     // Owner-written layout/state preferences that live in raw localStorage on
@@ -400,6 +401,20 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     // leaving it out would make a restored profile forget every call the desk
     // was graded on while the journal came back.
     'signal_ledger_v1',
+    // The scheduled candidate scan's 365-day log (services/signals/candidateLog.ts),
+    // `candidate_log_v1:<user>` — the scanner's own graded track record.
+    'candidate_log_v1',
+    // What the desk taught itself from its graded record (services/learning/
+    // deskReview.ts + deskRules.ts): review notes, lessons, shadow/adopted rules.
+    'desk_review_v1',
+    'desk_rules_v1',
+    // The trader's standing triggers and hand-off tasks (services/trade/
+    // triggerService.ts + backgroundTasks.ts).
+    'standing_triggers_v1',
+    'background_tasks_v1',
+    // Local feature-use counters (services/learning/featureUsage.ts) — what
+    // `npm run bench:usage` reads out of a backup.
+    'feature_usage_v1',
     // The tracked-position store (services/tracking/positionStore.ts). A
     // dedicated backend, but the restore path writes the same keys through
     // Preferences/localStorage; without these prefixes a restored profile
@@ -462,6 +477,16 @@ const EXPORT_KEY_CAPS: ReadonlyArray<{ prefix: string; bytes: number }> = [
     // sits just above it so a normally-pruned store is never left out, and a
     // corrupt oversized one is named rather than silently truncated.
     { prefix: 'signal_ledger_v1', bytes: 256 * 1024 },
+    // Store cap is 480 KiB (`CANDIDATE_LOG_BYTE_CAP`); same headroom rule.
+    { prefix: 'candidate_log_v1', bytes: 512 * 1024 },
+    // Both stores are count-capped (30 reviews + 40 lessons; 40 rules).
+    { prefix: 'desk_review_v1', bytes: 128 * 1024 },
+    { prefix: 'desk_rules_v1', bytes: 128 * 1024 },
+    // Count-capped: 12 triggers; 30 tasks × 8 checks.
+    { prefix: 'standing_triggers_v1', bytes: 64 * 1024 },
+    { prefix: 'background_tasks_v1', bytes: 128 * 1024 },
+    // 120 days × 16 counters.
+    { prefix: 'feature_usage_v1', bytes: 64 * 1024 },
     // The tracker's own caps are 240 path points + 60 context points per
     // position and 100 closed positions; 8 MiB carries a full store without
     // truncating, while still bounding a runaway backup.
@@ -875,6 +900,15 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     // `signal_ledger_v1:<user>`; without this prefix a restore would return the
     // journal but drop the calls the desk was graded on.
     'signal_ledger_v1',
+    // The scheduled candidate log — `candidate_log_v1:<user>`.
+    'candidate_log_v1',
+    // The desk's self-review and its shadow-tested rules.
+    'desk_review_v1',
+    'desk_rules_v1',
+    // Standing triggers and background tasks.
+    'standing_triggers_v1',
+    'background_tasks_v1',
+    'feature_usage_v1',
     // The tracked-position store — open plans, their paths and their
     // post-mortems. Scoped `tracked_<kind>_v1_<user>`.
     'tracked_positions_v1_',
@@ -895,6 +929,7 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     // Trading surface (watches, levels, chat sessions, drawings)
     'trade_level_hits_v1',
     'trade_level_arms_v1',
+    'trade_plan_fills_v1',
     'trade_watches_v1',
     'trade_declines_v1',
     'trade_chat_sessions_v1_',

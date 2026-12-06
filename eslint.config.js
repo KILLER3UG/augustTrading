@@ -5,10 +5,19 @@ export default tseslint.config(
   js.configs.recommended,
   ...tseslint.configs.recommended,
   {
+    // Pin the tsconfig root to this checkout. Without it typescript-eslint
+    // guesses, and an agent worktree under .claude/worktrees (a second
+    // tsconfig) turns every changed file into a parsing error.
+    languageOptions: { parserOptions: { tsconfigRootDir: import.meta.dirname } },
+  },
+  {
     ignores: [
       'dist/**',
       'dist_electron/**',
       'node_modules/**',
+      // Agent worktrees are whole checkouts with their own tsconfig; linting
+      // them makes typescript-eslint see several tsconfig roots and fail.
+      '.claude/**',
       '.probe-artifacts/**',
       'android/**',
       'coverage/**',

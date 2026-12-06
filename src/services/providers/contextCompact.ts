@@ -30,7 +30,11 @@
  *  2. **Old assistant prose** — same shape, same note. Reasoning summaries are
  *     the least load-bearing bytes in a tool loop.
  *  3. **Whole oldest turns, dropped** — only when 1 and 2 cannot reach the
- *     ceiling, and only as ATOMIC groups. An assistant message carrying
+ *     ceiling, and only as ATOMIC groups. What a dropped turn DECIDED is not
+ *     dropped with it: `droppedTurnDigest` keeps a short structured line per
+ *     trader question, commit/watch/trigger call and answer, prefixed (as a
+ *     harness turn) onto the oldest message still sent — so a long desk session
+ *     keeps its open setups, levels and armed alerts after the bytes are gone. An assistant message carrying
  *     `tool_calls` and its `tool` replies live or die together: OpenAI-compatible
  *     gateways 400 on a `tool_calls` block with no matching reply, and the
  *     failure lands as "the model did not answer" — the exact symptom this
@@ -242,6 +246,113 @@ class TokenLedger {
     }
 }
 
+// ─── What a dropped turn decided ───────────────────────────────────────────
+
+/** Tool calls whose arguments ARE the decision — kept, compactly, when the
+ *  turn that made them is dropped. A market read is not here: it is re-readable. */
+export const DIGEST_DECISION_TOOLS: ReadonlySet<string> = new Set([
+    'present_trade', 'emit_signal', 'decline_trade', 'watch_price', 'wake_me', 'cancel_watch',
+    'mark_trade_levels', 'standing_trigger', 'background_task', 'paper_order', 'memory_add', 'memory_update',
+]);
+const DIGEST_LINE_CHARS = 180;
+const DIGEST_MAX_LINES = 16;
+const DECISION_LINE = 'You called ';
+
+const oneLine = (text: string, max = DIGEST_LINE_CHARS): string => {
+    const flat = text.replace(/\s+/g, ' ').trim();
+    return flat.length > max ? `${flat.slice(0, max - 1)}…` : flat;
+};
+
+/** A decision call's arguments as `key=value` pairs: the levels and ids a
+ *  later turn needs, without JSON's quotes and braces (the digest's token cost
+ *  is measured by bench:harness, O-155). Numbers keep their full precision —
+ *  a level is the fact being carried. Nested values are summarised. */
+export const compactCallArgs = (raw: string, max = 120): string => {
+    let parsed: unknown;
+    try { parsed = JSON.parse(raw); } catch { return oneLine(raw, max); }
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return oneLine(raw, max);
+    const parts: string[] = [];
+    for (const [k, v] of Object.entries(parsed as Record<string, unknown>)) {
+        if (v === null || v === undefined || v === '') continue;
+        if (typeof v === 'number' || typeof v === 'boolean') parts.push(`${k}=${v}`);
+        else if (typeof v === 'string') parts.push(`${k}=${oneLine(v, 40)}`);
+        else if (Array.isArray(v) && v.every(x => typeof x === 'number' || typeof x === 'string')) parts.push(`${k}=${v.join('/')}`);
+        else parts.push(`${k}=…`);
+    }
+    return oneLine(parts.join(' '), max);
+};
+
+/** Structured lines for one dropped group, in order. Pure. */
+export const digestLinesFor = (messages: readonly ChatMessage[]): string[] => {
+    const lines: string[] = [];
+    for (const m of messages) {
+        if (m.role === 'user') {
+            const text = textOf(m.content);
+            if (!text.trim() || text.startsWith(HARNESS_TURN_MARK)) continue;
+            lines.push(`Trader: "${oneLine(text, 140)}"`);
+        } else if (m.role === 'assistant') {
+            const calls = (m.tool_calls ?? []) as { function?: { name?: string; arguments?: string } }[];
+            for (const c of calls) {
+                const name = c.function?.name ?? '';
+                if (!DIGEST_DECISION_TOOLS.has(name)) continue;
+                lines.push(`${DECISION_LINE}${name} ${compactCallArgs(c.function?.arguments ?? '')}`);
+            }
+            const prose = textOf(m.content).trim();
+            if (prose && calls.length === 0) {
+                const first = prose.split(/(?<=[.!?])\s/)[0] ?? prose;
+                lines.push(`You answered: "${oneLine(first, 150)}"`);
+            }
+        }
+    }
+    return lines;
+};
+
+/**
+ * Which digest lines fit, DECISIONS FIRST. When the dropped turns produced
+ * more lines than the cap, every decision call (newest first) is kept before
+ * any trader quote or prose answer, and the survivors stay in conversation
+ * order. `npm run bench:harness -- --only digest` measured the old newest-16
+ * rule: quotes and "Done —" acknowledgements filled the cap and only ~5 turns
+ * of decisions survived (O-155).
+ */
+export const selectDigestLines = (lines: readonly string[], max = DIGEST_MAX_LINES): string[] => {
+    if (lines.length <= max) return [...lines];
+    const idx = lines.map((_, i) => i);
+    const decisions = idx.filter(i => lines[i].startsWith(DECISION_LINE));
+    const rest = idx.filter(i => !lines[i].startsWith(DECISION_LINE));
+    const keptDecisions = decisions.slice(Math.max(0, decisions.length - max));
+    const room = max - keptDecisions.length;
+    const keptRest = room > 0 ? rest.slice(Math.max(0, rest.length - room)) : [];
+    const keep = new Set([...keptDecisions, ...keptRest]);
+    return idx.filter(i => keep.has(i)).map(i => lines[i]);
+};
+
+/** The harness block naming what the dropped turns decided. */
+export const droppedTurnDigest = (lines: readonly string[]): string => {
+    const shown = selectDigestLines(lines);
+    const hidden = lines.length - shown.length;
+    return harnessTurn([
+        'EARLIER IN THIS CONVERSATION (older turns were dropped to fit the context window; what they decided, oldest first — re-read any level before you rely on it as current):',
+        ...(hidden > 0 ? [`(${hidden} earlier item(s) not shown)`] : []),
+        ...shown.map(l => `- ${l}`),
+    ].join('\n'));
+};
+
+/** Prefix the digest onto the oldest message still sent that can carry it
+ *  (the first user turn after the system block). Returns its index, or -1. */
+const attachDigest = (out: ChatMessage[], digest: string): number => {
+    const idx = out.findIndex(m => m.role === 'user');
+    if (idx === -1) return -1;
+    const m = out[idx];
+    const content = typeof m.content === 'string'
+        ? `${digest}\n\n${m.content}`
+        : Array.isArray(m.content)
+            ? [{ type: 'text', text: digest } as ContentPart, ...m.content]
+            : digest;
+    out[idx] = { ...m, content };
+    return idx;
+};
+
 /**
  * Atomic drop units, oldest first.
  *
@@ -298,6 +409,9 @@ export interface CompactInput {
     keepAtLeast?: number;
     /** Max history images to retain during Pass 0 image pruning. Defaults to 2. */
     maxHistoryImages?: number;
+    /** Carry a digest of what dropped turns decided. Default true; false only
+     *  for `npm run bench:harness`, which measures the digest on vs off. */
+    digest?: boolean;
 }
 
 export interface CompactResult {
@@ -471,7 +585,12 @@ const compactToFit = (input: CompactInput, keepAtLeast: number, protectFrom: num
     // rounds. Dropping it here would send tool results with no question — the
     // seat would answer something the trader never asked. Recompute the index
     // each pass because each splice shifts it.
-    while (total() > input.ceilingTokens) {
+    // What the dropped groups decided, oldest first; its own cost counts
+    // against the ceiling so carrying it can never push the request over.
+    const digestLines: string[] = [];
+    const withDigest = input.digest !== false;
+    const digestCost = (): number => (withDigest && digestLines.length > 0 ? estimateTokens(droppedTurnDigest(digestLines)) + 2 : 0);
+    while (total() + digestCost() > input.ceilingTokens) {
         const groups = turnGroups(out);
         let lastUserIndex = -1;
         for (let i = out.length - 1; i >= 0; i--) {
@@ -504,8 +623,13 @@ const compactToFit = (input: CompactInput, keepAtLeast: number, protectFrom: num
         });
         const dropStart = droppable[0];
         const dropCount = droppable.length;
+        if (withDigest) digestLines.push(...digestLinesFor(droppable.map(index => out[index])));
         out.splice(dropStart, dropCount);
         ledger.remove(dropStart, dropCount);
+    }
+    if (digestLines.length > 0) {
+        const at = attachDigest(out, droppedTurnDigest(digestLines));
+        if (at !== -1) ledger.set(at, out[at]);
     }
 
     const afterTokens = total();
@@ -558,6 +682,7 @@ interface CompactCacheEntry {
     ceiling: number;
     keep: number;
     maxImages: number;
+    digest: boolean;
     result: CompactResult;
 }
 
@@ -596,6 +721,7 @@ export const compactMessages = (input: CompactInput): CompactResult => {
         && cached.ceiling === input.ceilingTokens
         && cached.keep === keepAtLeast
         && cached.maxImages === maxImages
+        && cached.digest === (input.digest !== false)
         && cached.fps.length === fps.length
         && fps.every((f, i) => sameFingerprint(f, cached.fps[i]))) {
         return cached.result;
@@ -608,6 +734,7 @@ export const compactMessages = (input: CompactInput): CompactResult => {
         ceiling: input.ceilingTokens,
         keep: keepAtLeast,
         maxImages,
+        digest: input.digest !== false,
         result,
     });
     return result;

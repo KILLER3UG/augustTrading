@@ -566,7 +566,8 @@ export const runMaintenancePass = async (username: string = getActiveUsername(),
             notes.push('Memory maintenance skipped: memory is OFF.');
         }
 
-        // (2) Skill refinement — ONE skill per pass, through the ONE pen.
+        // (2) Skill revision — ONE losing skill per pass, on its graded
+        // record, through the ONE pen. No losing record → no call.
         const skillNote = await refineOneSkill(seat, username);
         if (skillNote) notes.push(skillNote);
 
@@ -610,11 +611,21 @@ const skillBodyOf = (content: string): string =>
 const stripFrontmatter = (text: string): string =>
     /^---[\s\S]*?---\s*/.test(text) ? text.replace(/^---[\s\S]*?---\s*/, '').trim() : text.trim();
 
+/** A skill is revised only on evidence: at least this many graded fills
+ *  under it, with a hit rate below SKILL_REVISE_MAX_HIT. */
+export const SKILL_REVISE_MIN_FILLS = 5;
+export const SKILL_REVISE_MAX_HIT = 0.5;
+
 /**
- * Refine one skill against its calibration dimensions: the weakest dimension
- * bucket names the skill (or the first usable skill when no dimensions have
- * data). The revised body must pass the format gates AND the redundancy scan
- * inside `writeSkillFile` — a refused write records nothing.
+ * Revise one skill ON EVIDENCE (memory layer 3: procedures change only when
+ * the graded record says they fail). The skill must have a weak calibration
+ * bucket — SKILL_REVISE_MIN_FILLS+ fills under SKILL_REVISE_MAX_HIT — and the
+ * model gets that bucket plus the graded cases that ran under the skill and
+ * failed, and must name the check that would have filtered them, or answer
+ * NO_CHANGE. There is no blind "sharpen the wording" pass any more: a skill
+ * with no losing record is left exactly as the trader or the desk wrote it.
+ * The revised body must pass the format gates AND the redundancy scan inside
+ * `writeSkillFile` — a refused write records nothing.
  */
 export const refineOneSkill = async (seat: BackgroundSeat, username: string = getActiveUsername()): Promise<string | null> => {
     try {
@@ -622,27 +633,34 @@ export const refineOneSkill = async (seat: BackgroundSeat, username: string = ge
         const { calibrateByDimensions } = await import('../signals/signalCalibration');
         const rows = usableSkillRows(skillIndexRows());
         if (rows.length === 0) return null;
-        let targetSlug = rows[0].slug;
-        try {
-            const { readSignals } = await import('../signals/signalLedger');
-            const buckets = calibrateByDimensions(readSignals(username));
-            const worst = buckets.find(b => b.skillSlug !== 'untagged' && b.fills >= 2 && (b.hitRate !== null && b.hitRate < 0.5));
-            if (worst && rows.some(r => r.slug === worst.skillSlug)) targetSlug = worst.skillSlug;
-        } catch { /* no ledger data: first usable skill */ }
-        const skill = getSkill(targetSlug);
+        const { readSignals } = await import('../signals/signalLedger');
+        const worst = calibrateByDimensions(readSignals(username)).find(b => b.skillSlug !== 'untagged'
+            && b.fills >= SKILL_REVISE_MIN_FILLS && b.hitRate !== null && b.hitRate < SKILL_REVISE_MAX_HIT
+            && rows.some(r => r.slug === b.skillSlug));
+        if (!worst) return null; // no losing record, no revision
+        const skill = getSkill(worst.skillSlug);
         if (!skill) return null;
+        const { readAllCases, caseSituationKey } = await import('../learning/caseBook');
+        const failed = (await readAllCases(username))
+            .filter(c => c.situation.playbook === skill.slug && c.worked === false && c.kind !== 'decline')
+            .slice(0, 8)
+            .map(c => `- ${new Date(c.at).toISOString().slice(0, 10)} ${c.coin} [${caseSituationKey(c)}] ${typeof c.r === 'number' ? `${c.r.toFixed(2)}R` : ''} — ${c.note}`);
 
         const raw = await seat.complete(
             [
-                `Refine this trading playbook BODY for clarity and checklists. Keep the ## When to use / ## Steps / ## Pitfalls / ## Verification headings. Do NOT add frontmatter, status, approval, win/loss ledger or performance fields. Do not change what the playbook is for.`,
-                `Return ONLY the revised body (no frontmatter).`,
+                `This trading playbook is LOSING on the graded record: ${worst.fills} fills, hit rate ${Math.round((worst.hitRate ?? 0) * 100)}%, expectancy ${worst.expectancyR === null ? '—' : `${worst.expectancyR.toFixed(2)}R`}.`,
+                failed.length > 0 ? `Graded calls under it that failed:\n${failed.join('\n')}` : 'No per-case detail is stamped for it yet.',
+                ``,
+                `Revise the procedure so it would have filtered these failures: add or tighten the check that was missing (a condition in ## When to use, a step, a pitfall). Keep the ## When to use / ## Steps / ## Pitfalls / ## Verification headings and what the playbook is for. Do NOT add frontmatter, status, approval, win/loss ledger or performance fields.`,
+                `If the evidence does not point to a specific missing check, return exactly NO_CHANGE. Otherwise return ONLY the revised body (no frontmatter).`,
                 ``,
                 skillBodyOf(skill.file.content),
             ].join('\n'),
-            'You refine a trading desk playbook. Same shape, sharper words, no invented facts, no ledger fields.',
+            'You revise a trading desk playbook from its graded failures, like a trader rewriting a checklist after a losing streak. No invented facts, no ledger fields.',
             { maxTokens: 1200, temperature: 0.2 },
         );
         await recordCall(username);
+        if (/^\s*NO_CHANGE\s*$/.test(raw)) return `Skill "${skill.slug}" is losing, but the evidence named no missing check — left as is.`;
         const revisedBody = stripFrontmatter(raw.trim().replace(/^```[a-z]*\n?/i, '').replace(/```$/, '').trim());
         if (revisedBody.length < 80 || revisedBody === skillBodyOf(skill.file.content)) return null;
         // Validate the COMPOSED document (frontmatter + body) against the same
@@ -666,10 +684,10 @@ export const refineOneSkill = async (seat: BackgroundSeat, username: string = ge
         if (!result.ok) return `Skill refinement of "${skill.slug}" refused: ${result.message.slice(0, 120)}`;
         appendAutonomyRecord({
             subsystem: 'skill',
-            summary: `Refined playbook "${skill.slug}" (sharper checklist, same scope).`,
+            summary: `Revised playbook "${skill.slug}" on its graded record (${worst.fills} fills, ${Math.round((worst.hitRate ?? 0) * 100)}% hit).`,
             undo: { kind: 'skill-restore', slug: skill.slug, previous: { body: skillBodyOf(skill.file.content), description: skill.description, name: skill.name } },
         }, username);
-        return `Refined playbook "${skill.slug}".`;
+        return `Revised playbook "${skill.slug}" on evidence.`;
     } catch (e) {
         return `Skill refinement skipped: ${e instanceof Error ? e.message : String(e)}`.slice(0, 160);
     }

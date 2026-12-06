@@ -27,7 +27,7 @@
     "lint:loose": "eslint .",
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo",
     "typecheck:scripts": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck-scripts.tsbuildinfo -p tsconfig.scripts.json",
-    "typecheck:electron": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/sseParser.cjs && node --check shared/updaterStateMachine.cjs",
+    "typecheck:electron": "node --check electron/main.cjs && node --check electron/preload.cjs && node --check electron/agentBridge.cjs && node --check electron/agentClient/augustBridgeClient.cjs && node --check electron/agentClient/august-mcp.cjs && node --check electron/agentClient/august-cli.cjs && node --check electron/sseParser.cjs && node --check shared/updaterStateMachine.cjs",
     "electron": "wait-on tcp:3000 && electron .",
     "electron:dev": "concurrently -k \"cross-env BROWSER=none npm run dev\" \"npm run electron\"",
     "electron:build": "npm run build && electron-builder",
@@ -46,6 +46,11 @@
     "replay:plans": "node scripts/replay-plans.cjs",
     "check:docs": "node scripts/check-docs.cjs",
     "eval:trading": "tsx scripts/eval-trading.ts",
+    "bench:learning": "node scripts/learning-benchmark.cjs",
+    "bench:harness": "node scripts/harness-benchmark.cjs",
+    "bench:usage": "node scripts/usage-benchmark.cjs",
+    "august": "node electron/agentClient/august-cli.cjs",
+    "august:mcp": "node electron/agentClient/august-mcp.cjs",
     "hooks:install": "git config core.hooksPath .githooks"
   },
   "dependencies": {
@@ -130,7 +135,10 @@
       "verifyUpdateCodeSignature": false
     },
     "nsis": {
-      "oneClick": true,
+      "oneClick": false,
+      "license": "build/license.txt",
+      "include": "build/installer.nsh",
+      "allowToChangeInstallationDirectory": false,
       "perMachine": false,
       "deleteAppDataOnUninstall": false,
       "runAfterFinish": true,

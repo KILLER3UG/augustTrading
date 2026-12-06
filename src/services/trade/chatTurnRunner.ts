@@ -40,6 +40,7 @@ import { settleDockEntry } from '../../utils/rowSettlement';
 import { maybeRunAgentLearningPass, maybeRunMemoryDreamIfDue } from '../learning/learningPassWiring';
 import { CHART_ACTION_TOOL_DEFS, isMarketReadTool } from '../analysis/deskToolShared';
 import { chartDrawGroundingNotice, FULL_ANALYSIS_MANDATE, groundingNotice, shouldRequireTools } from './chatSurfaceTurn';
+import { plausibilityNotice } from './replyPlausibility';
 import { focusedGoal } from '../goals/GoalService';
 import { buildTier0UserTurnContext, buildTradeChatContext, composeUserTurnMessage, describeChartSnapshotForModel, extractTraderQuestion } from './tradeChatContext';
 import {
@@ -63,7 +64,7 @@ import { listProfileMemories } from '../learning/profileMemory';
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
 import { parseComposerRefs, focusLineForRefs, parseSlashSkillInvocation } from '../../utils/composerRefs';
 import * as levelWatch from './levelWatchService';
-import { describePlanForModel, type WatchPlan } from './tradePlanLevels';
+import { describePlanForModel, planValidityMs, type WatchPlan } from './tradePlanLevels';
 
 import { recordBotTurnOutcome } from '../agents/botLearning';
 import * as watchService from './watchService';
@@ -97,6 +98,7 @@ import { TASK_BUDGETS } from '../providers/taskBudgets';
 import { resolveComposerEffort, type ReasoningEffort } from '../providers/reasoningControls';
 import type { Attachment } from '../../hooks/useChatAttachments';
 import { recordToolTurnUsage } from '../../utils/sessionUsage';
+import { noteTraderTurn } from '../learning/featureUsage';
 import { createDeltaCoalescer } from '../../utils/streamCoalescerCore';
 
 /** Identity of a RUNNING model turn, captured the moment it starts. Every
@@ -755,6 +757,15 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             // fire. When < 2 flags fire, skip the LLM call completely (zero
             // extra latency/tokens), stamp a deterministic clear verdict, and
             // arm the watch immediately (unless Plan Mode is active).
+            if (mintedRef.proposal?.planId && !planModeActive && typeof result.content === 'string') {
+                // O-26: the receipt states the entry window and how the desk's
+                // presented plans have filled, so the next plan is made knowing
+                // how many of its entries were never reached.
+                const fills = levelWatch.planFillStats();
+                const n = fills.filled + fills.expired;
+                result.content += `
+Entry window: ${Math.round(planValidityMs(turn.interval) / 3_600_000)} h; untouched by then the plan expires as a no-fill. Presented plans so far: ${fills.filled} reached entry, ${fills.expired} expired untouched${fills.fillRate !== null ? ` (fill rate ${Math.round(fills.fillRate * 100)}% of ${n})` : ' (too few to read a rate)'}.`;
+            }
             if (mintedRef.proposal?.planId) {
                 const reviewedProposal = mintedRef.proposal;
                 const conflictFlags = reviewedProposal.conflictFlags ?? [];
@@ -977,6 +988,8 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                 .filter(p => p.symbol === symbol)
                 .map(p => describePlanForModel(p, levelWatch.firedLevelsFor(p.planId))),
             describeWatchesForModel(watchService.list(), nowMs),
+            (await import('./triggerService')).describeTriggersForModel(nowMs),
+            (await import('./backgroundTasks')).describeTasksForModel(undefined, nowMs),
         ].filter(Boolean).join('\n\n');
         const liveMarkPrice = snap?.markPrice ?? null;
         const snapCandles = snap?.candles ?? [];
@@ -1310,6 +1323,16 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                 answer: outcome.text,
             })
             : null;
+        // The numbers in the prose, checked in code against the live mark and
+        // the stated direction (O-162). Silent unless something is plainly wrong.
+        const implausible = !cutOff
+            ? plausibilityNotice({
+                answer: outcome.text,
+                mark: collectLiveMarketContextForSymbol(symbol, { interval })?.markPrice ?? sendSnap?.markPrice ?? null,
+                symbol,
+                interrupted: outcome.interrupted,
+            })
+            : null;
         // The Execution Trace row: measured facts only. The SYSTEM prefix hash
         // is the frozen prompt's own FNV (contentVersion), the delta is against
         // THIS session's previous settled turn in THIS runtime — CACHE WARM is
@@ -1336,7 +1359,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             updatedAt: Date.now(),
             entries: s.entries.map(e => {
                 if (e.id !== entryId) return e;
-                const extraNotices = [outcome.notice, ungrounded, ungroundedDraw, cutOff].filter((n): n is string => Boolean(n));
+                const extraNotices = [outcome.notice, ungrounded, ungroundedDraw, implausible, cutOff].filter((n): n is string => Boolean(n));
                 return settleDockEntry({
                     ...e,
                     trace: { ...trace, gateRefusals: e.tools.filter(t => t.includes('rejected')).length, microCompactChars: outcome.microCompactChars },
@@ -1441,6 +1464,9 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
      *  that bubble are dropped and the turn re-runs with the same text/image
      *  and fresh live context. */
     const send = async (raw: string, retryOf?: string): Promise<void> => {
+        // A trader message answering a trigger's or a task's wake counts as
+        // that feature being worth answering (learning/featureUsage).
+        if (!retryOf) noteTraderTurn();
         // Fresh STORE read (the pattern runHarnessTurn already uses) — never
         // the render snapshot: a key-repeat/double-click fires two sends
         // inside one React tick, and the snapshot's `busy` is still false
@@ -1577,16 +1603,25 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                 maxItems: 2,
             }).promptTailBlock
             : '';
-        const focusLine = [
-            liveTapeTail,
-            refFocusLine,
-            requireTools ? FULL_ANALYSIS_MANDATE.trim() : '',
-            planModeTail,
+        // THE TURN LAYOUT (prompt-structure ruling): facts in trust order, then
+        // the turn's instructions LAST, next to the question they govern.
+        //   1. <live_tape>        — the freshest code facts (leads the turn)
+        //   2. the chart context  — packet, on-screen, plans, rules (buildContextBlock)
+        //   3. evidence           — scoped rules, routed skills, <recalled_memory>, failures, an invoked skill
+        //   4. directives         — @-ref focus, the full-analysis mandate, Plan Mode
+        // Before this, <live_tape> trailed the packet it outranks, and the
+        // mandate sat between the tape and the memory it was meant to govern.
+        const evidenceTail = [
             scopedTail,
             skillRoutingTail,
             memoryRecallTail,
             failureRecallTail,
             invokedSkillBlock,
+        ].filter(Boolean).join('\n\n');
+        const directiveTail = [
+            refFocusLine,
+            requireTools ? FULL_ANALYSIS_MANDATE.trim() : '',
+            planModeTail,
         ].filter(Boolean).join('\n\n');
         const sentAttachments: Attachment[] = retryEntry
             ? (retryEntry.image ? [{ id: newId('at'), kind: 'image', name: 'chart.png', payload: retryEntry.image }] : [])
@@ -1703,9 +1738,8 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             entries: [...s.entries, ...(retryEntry ? [] : [userEntry]), ...(isSolo ? [soloAiEntry] : [])],
         }));
         const contextBlockRaw = await buildContextBlock(sid);
-        const contextBlock = focusLine ? `${contextBlockRaw}
-
-${focusLine}` : contextBlockRaw;
+        const contextBlock = [liveTapeTail, contextBlockRaw, evidenceTail, directiveTail]
+            .filter(Boolean).join('\n\n');
         if (controller.signal.aborted) {
             // Stopped during the fetch — undo the optimistic bubbles (a
             // retried user bubble stays; only the fresh answer is removed).

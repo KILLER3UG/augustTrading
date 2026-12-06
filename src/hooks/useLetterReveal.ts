@@ -22,9 +22,9 @@
 
 import { useEffect, useRef, useState } from 'react';
 import { getIdleMotionEnabled, subscribeIdleMotion } from '../services/desk/idleMotion';
+import { CHARS_PER_TICK, nextRevealLength } from '../utils/revealPacing';
 
 const TICK_MS = 16;
-const CHARS_PER_TICK = 3;
 /** A mount with more text than this is a surface hop mid-stream, not a first
  *  chunk: show it whole and type only what arrives next. */
 const INSTANT_MOUNT_CHARS = 120;
@@ -45,6 +45,8 @@ export const useLetterReveal = (text: string, active: boolean): string => {
     const previous = useRef(text);
     const targetLenRef = useRef(text.length);
     targetLenRef.current = text.length;
+    const textRef = useRef(text);
+    textRef.current = text;
 
     useEffect(() => {
         const prior = previous.current;
@@ -82,13 +84,9 @@ export const useLetterReveal = (text: string, active: boolean): string => {
         // Keep the interval stable while active: depending on text.length tore down
         // the timer before it could fire whenever SSE chunks arrived faster than 16ms.
         const timer = window.setInterval(() => {
-            setRevealed(current => {
-                const target = targetLenRef.current;
-                if (current >= target) return current;
-                const pending = target - current;
-                const step = Math.max(CHARS_PER_TICK, Math.ceil(pending * 0.35));
-                return Math.min(target, current + step);
-            });
+            setRevealed(current => (current >= targetLenRef.current
+                ? current
+                : nextRevealLength(current, textRef.current)));
         }, TICK_MS);
         return () => window.clearInterval(timer);
     }, [active, reduced]);

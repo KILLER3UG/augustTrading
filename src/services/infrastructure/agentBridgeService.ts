@@ -1,0 +1,266 @@
+/**
+ * agentBridgeService — the renderer half of the AGENT BRIDGE
+ * (agentBridgeCore explains the path and the scopes).
+ *
+ * Main forwards each authenticated request over IPC; this answers it with the
+ * desk's own machinery:
+ *   status       who is connected to what (user, chart symbol, scope, tools).
+ *   tools.list   the desk tools this scope may call, with their JSON schemas.
+ *   tools.call   one desk tool through `executeDeskTools` — the executor every
+ *                seat uses, with its allow-list, memory switch and cache. An
+ *                emit_signal / present_trade gets the SAME holds the desk loop
+ *                applies (the trader's before_commit triggers, then the recall
+ *                hold): the agent reads the hold and calls again to commit.
+ *   desk.ask     a message to August itself: it becomes a harness turn in the
+ *                thread on screen, August answers with its own seat and tools,
+ *                and the reply comes back to the agent (full scope only).
+ *   desk.read    the latest entries of a desk thread.
+ *
+ * Every call that changes something (a write, a presented plan, a drawing) is
+ * written to the autonomy ledger as subsystem "agent", so the trader's
+ * activity feed shows which agent did what. Memory tools honour the trader's
+ * global memory switch exactly as the desk does.
+ */
+import { getActiveUsername } from '../../utils/activeUser';
+import {
+    bridgeToolKind, bridgeToolNames, formatAgentAsk, isLoggedAgentCall, parseBridgeRequest,
+    type AgentScope, type BridgeRequest, type BridgeResponse,
+} from './agentBridgeCore';
+
+interface AgentSession {
+    /** Tools that returned ok in this agent session — a before_commit rule
+     *  checks against it, like the desk's `toolsRunThisTurn`. */
+    ran: Set<string>;
+    /** Coin+direction pairs whose recall record was already shown. */
+    recallShown: Set<string>;
+    /** The skill review the one pen requires, carried across calls exactly
+     *  as the desk loop carries it across rounds: a skill_manage needs a
+     *  skill_index from an EARLIER call and the version skill_view showed. */
+    skillIndexVersion?: string;
+    skillOpened: Map<string, string>;
+    lastAt: number;
+}
+
+const SESSION_IDLE_MS = 30 * 60_000;
+const ASK_TIMEOUT_MS = 170_000;
+const sessions = new Map<string, AgentSession>();
+
+const sessionFor = (key: string, now: number): AgentSession => {
+    for (const [k, s] of sessions) if (now - s.lastAt > SESSION_IDLE_MS) sessions.delete(k);
+    const hit = sessions.get(key) ?? { ran: new Set<string>(), recallShown: new Set<string>(), skillOpened: new Map<string, string>(), lastAt: now };
+    hit.lastAt = now;
+    sessions.set(key, hit);
+    return hit;
+};
+
+const activeSymbol = async (): Promise<string | undefined> => {
+    try {
+        const cs = await import('../trade/chatStore');
+        return cs.getActiveSession()?.symbol || undefined;
+    } catch {
+        return undefined;
+    }
+};
+
+/** The executor's catalogue, filtered to what this scope may call. */
+const allowedFor = async (scope: AgentScope): Promise<string[]> => {
+    const { DESK_TOOL_DEFINITIONS } = await import('../analysis/DeskToolsService');
+    return bridgeToolNames(scope, DESK_TOOL_DEFINITIONS.map(d => d.function.name));
+};
+
+const logAgentCall = async (agent: string, name: string, ok: boolean, detail: string): Promise<void> => {
+    try {
+        if (!isLoggedAgentCall(bridgeToolKind(name))) return;
+        const { appendAutonomyRecord } = await import('../trade/autonomyLedger');
+        appendAutonomyRecord({
+            subsystem: 'agent',
+            summary: `${agent} ${ok ? 'ran' : 'tried'} ${name}${detail ? ` — ${detail}` : ''}`.slice(0, 300),
+            undo: { kind: 'none' },
+        });
+    } catch { /* the ledger never blocks the call it records */ }
+};
+
+/** Local usage counters (featureUsage) — what `bench:usage` judges agent
+ *  access by. Never sent anywhere; a lost count never fails the request. */
+const countAgent = async (kind: 'call' | 'ask', outcome: { ok: boolean; write?: boolean }): Promise<void> => {
+    try {
+        const { noteAgentRequest } = await import('../learning/featureUsage');
+        noteAgentRequest(kind, outcome);
+    } catch { /* counting never blocks the call it counts */ }
+};
+
+const callTool = async (req: BridgeRequest): Promise<unknown> => {
+    const name = String(req.params.name ?? '').trim();
+    const allowed = await allowedFor(req.scope);
+    if (!allowed.includes(name)) {
+        const chartTool = /^(present_trade|decline_trade|watch_price|wake_me|cancel_watch|draw_|mark_trade_levels|clear_chart_drawings|set_chart_timeframe|toggle_chart_study|inspect_chart_image)/.test(name);
+        throw new Error(`${name || '(no name)'} is not available to agents under "${req.scope}" access`
+            + (chartTool ? ' — chart, plan-card and watch tools run inside August’s own turn: use desk.ask (august_ask) and August will do it in the thread'
+                : req.scope === 'read' ? ' — writes, signals and arming need "full"' : ''));
+    }
+    const args = req.params.arguments && typeof req.params.arguments === 'object' && !Array.isArray(req.params.arguments)
+        ? req.params.arguments as Record<string, unknown> : {};
+    const now = Date.now();
+    const session = sessionFor(`${req.agent}|${String(req.params.session ?? 'default')}`, now);
+    const symbol = typeof req.params.symbol === 'string' && req.params.symbol.trim() ? req.params.symbol.trim().toUpperCase() : await activeSymbol();
+    const call = { id: `agent-${now.toString(36)}`, name, arguments: args };
+    const desk = await import('../analysis/DeskToolsService');
+
+    // The desk's own commit holds, in the desk's order.
+    if (name === 'emit_signal' || name === 'present_trade') {
+        const ruleHold = await desk.beforeCommitHoldFor(call, session.ran);
+        if (ruleHold) return { ok: false, held: true, tool: name, content: ruleHold.content };
+        const recall = await desk.recallHoldFor(call, symbol, session.recallShown, undefined, []);
+        if (recall) return { ok: false, held: true, tool: name, content: recall.content };
+    }
+
+    const { isMemoryWriteAllowed } = await import('../trade/autonomyEngine');
+    const memoryEnabled = await isMemoryWriteAllowed(getActiveUsername());
+    const [res] = await desk.executeDeskTools([call], {
+        defaultSymbol: symbol ?? null,
+        allowedTools: allowed,
+        memoryEnabled,
+        sessionId: `agent:${req.agent}`,
+        skillReview: { indexVersion: session.skillIndexVersion, opened: session.skillOpened },
+    });
+    if (res.ok) session.ran.add(name);
+    if (res.skillIndexVersion) session.skillIndexVersion = res.skillIndexVersion;
+    if (res.skillRead) session.skillOpened.set(res.skillRead.slug, res.skillRead.version);
+    void logAgentCall(req.agent, name, res.ok, typeof args.symbol === 'string' ? args.symbol : typeof args.coin === 'string' ? args.coin : '');
+    return { ok: res.ok, tool: name, content: res.content };
+};
+
+const entryView = (e: { id: string; role: string; text: string; notice?: boolean; error?: string; createdAt?: number }) => ({
+    id: e.id, role: e.role, text: e.text, ...(e.notice ? { notice: true } : {}), ...(e.error ? { error: e.error } : {}), ...(e.createdAt ? { at: e.createdAt } : {}),
+});
+
+const deskRead = async (req: BridgeRequest): Promise<unknown> => {
+    const cs = await import('../trade/chatStore');
+    const snap = cs.getSnapshot();
+    const sid = typeof req.params.sessionId === 'string' && req.params.sessionId ? req.params.sessionId : snap.activeId;
+    const s = snap.sessions.find(x => x.id === sid);
+    if (!s) throw new Error(`no desk thread "${sid}"`);
+    const last = Math.max(1, Math.min(50, Number(req.params.last) || 10));
+    return { sessionId: s.id, symbol: s.symbol ?? null, running: !!snap.running[s.id], entries: s.entries.slice(-last).map(entryView) };
+};
+
+/** Ask August: queue the message as a harness turn in the thread on screen and
+ *  wait for the answer. The desk panel drains the queue when the thread is
+ *  idle (TradeChatPanel), so the app must be open on the desk. */
+const deskAsk = async (req: BridgeRequest): Promise<unknown> => {
+    const message = String(req.params.message ?? '').trim();
+    if (!message) throw new Error('message is required');
+    const cs = await import('../trade/chatStore');
+    const start = cs.getSnapshot();
+    const sid = start.activeId;
+    const session = start.sessions.find(x => x.id === sid);
+    if (!session) throw new Error('no desk thread is open — open the desk in August first');
+    const seen = new Set(session.entries.map(e => e.id));
+    cs.queueHarnessSignal(formatAgentAsk(req.agent, message), sid);
+    const timeout = Math.max(10_000, Math.min(ASK_TIMEOUT_MS, Number(req.params.timeoutMs) || ASK_TIMEOUT_MS));
+    return new Promise((resolve) => {
+        let sawRun = false;
+        const finish = (out: unknown): void => { clearTimeout(timer); unsubscribe(); resolve(out); };
+        const check = (): void => {
+            const snap = cs.getSnapshot();
+            if (snap.running[sid]) { sawRun = true; return; }
+            const s = snap.sessions.find(x => x.id === sid);
+            const fresh = (s?.entries ?? []).filter(e => !seen.has(e.id) && e.role === 'ai' && !e.notice && !e.streaming);
+            if (sawRun && fresh.length > 0) {
+                const reply = fresh[fresh.length - 1];
+                finish({ sessionId: sid, entryId: reply.id, reply: reply.text, ...(reply.error ? { error: reply.error } : {}) });
+            }
+        };
+        const unsubscribe = cs.subscribe(check);
+        const timer = setTimeout(() => finish({ sessionId: sid, pending: true, note: 'August is still working — call desk.read for the reply' }), timeout);
+        check();
+    });
+};
+
+export const handleAgentRequest = async (raw: unknown): Promise<BridgeResponse> => {
+    const parsed = parseBridgeRequest(raw);
+    if (!parsed.ok) return { id: parsed.id, ok: false, error: parsed.error };
+    const req = parsed.req;
+    try {
+        switch (req.method) {
+            case 'status': {
+                const tools = await allowedFor(req.scope);
+                return { id: req.id, ok: true, result: { app: 'August Trading', user: getActiveUsername(), symbol: (await activeSymbol()) ?? null, scope: req.scope, tools: tools.length, placesOrders: false } };
+            }
+            case 'tools.list': {
+                const { DESK_TOOL_DEFINITIONS } = await import('../analysis/DeskToolsService');
+                const allowed = new Set(await allowedFor(req.scope));
+                const tools = DESK_TOOL_DEFINITIONS
+                    .filter(d => allowed.has(d.function.name))
+                    .map(d => ({ name: d.function.name, description: d.function.description, parameters: d.function.parameters, kind: bridgeToolKind(d.function.name) }));
+                return { id: req.id, ok: true, result: { scope: req.scope, tools } };
+            }
+            case 'tools.call': {
+                const result = await callTool(req) as { ok?: boolean; held?: boolean };
+                const name = String(req.params.name ?? '');
+                // A HELD commit is the desk working as designed, not a refusal.
+                const landed = result.ok !== false;
+                void countAgent('call', { ok: landed || result.held === true, write: landed && isLoggedAgentCall(bridgeToolKind(name)) });
+                return { id: req.id, ok: true, result };
+            }
+            case 'desk.ask': {
+                const result = await deskAsk(req);
+                void countAgent('ask', { ok: true });
+                return { id: req.id, ok: true, result };
+            }
+            case 'desk.read': return { id: req.id, ok: true, result: await deskRead(req) };
+        }
+    } catch (e) {
+        if (req.method === 'tools.call' || req.method === 'desk.ask') {
+            void countAgent(req.method === 'desk.ask' ? 'ask' : 'call', { ok: false });
+        }
+        return { id: req.id, ok: false, error: e instanceof Error ? e.message : String(e) };
+    }
+    return { id: req.id, ok: false, error: 'unhandled method' };
+};
+
+/** What Settings shows: main's view of the endpoint (electron/agentBridge.cjs). */
+export interface AgentBridgeStatus {
+    enabled: boolean;
+    scope: AgentScope;
+    listening: boolean;
+    url: string | null;
+    configPath: string;
+    /** The MCP server / CLI main copied next to the config (null until first enabled). */
+    mcpPath: string | null;
+    cliPath: string | null;
+    error: string | null;
+}
+
+/** The command an MCP client runs. Quoted: the installed app's folder has a space. */
+export const mcpCommand = (mcpPath: string): string => `node "${mcpPath.replace(/\\/g, '/')}"`;
+
+interface BridgeIpc {
+    onRequest: (cb: (req: unknown) => void) => () => void;
+    respond: (res: BridgeResponse) => void;
+    status: () => Promise<AgentBridgeStatus | null>;
+    configure: (opts: { enabled?: boolean; scope?: AgentScope; rotate?: boolean }) => Promise<AgentBridgeStatus | null>;
+}
+
+const bridgeIpc = (): BridgeIpc | undefined =>
+    (globalThis as { electronAPI?: { agentBridge?: BridgeIpc } }).electronAPI?.agentBridge;
+
+/** Agent access exists on desktop only — the browser build has no endpoint. */
+export const agentBridgeAvailable = (): boolean => !!bridgeIpc();
+export const getAgentBridgeStatus = async (): Promise<AgentBridgeStatus | null> => (await bridgeIpc()?.status()) ?? null;
+export const configureAgentBridge = async (opts: { enabled?: boolean; scope?: AgentScope; rotate?: boolean }): Promise<AgentBridgeStatus | null> =>
+    (await bridgeIpc()?.configure(opts)) ?? null;
+
+let stop: (() => void) | null = null;
+
+/** Listen for forwarded requests (desktop only; a no-op in the browser build). */
+export const startAgentBridge = (): void => {
+    if (stop) return;
+    const api = bridgeIpc();
+    if (!api) return;
+    stop = api.onRequest((req) => {
+        void handleAgentRequest(req).then(res => api.respond(res));
+    });
+};
+
+export const stopAgentBridge = (): void => { stop?.(); stop = null; };
