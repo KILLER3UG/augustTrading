@@ -22,12 +22,17 @@ export interface VenueSnapshot {
     available: boolean;
 }
 
+const blank = (value: unknown): boolean =>
+    value === null || value === undefined || (typeof value === 'string' && value.trim() === '');
+
 const positive = (value: unknown): number | null => {
+    if (blank(value)) return null;
     const n = typeof value === 'number' ? value : Number(value);
     return Number.isFinite(n) && n > 0 ? n : null;
 };
 
 const finite = (value: unknown): number | null => {
+    if (blank(value)) return null;
     const n = typeof value === 'number' ? value : Number(value);
     return Number.isFinite(n) ? n : null;
 };
