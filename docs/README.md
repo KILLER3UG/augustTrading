@@ -12,8 +12,9 @@ One reading path. Everything else is evidence, kept where it belongs.
 4. [product/ux/](product/ux/) — what the trader sees: the [charter](product/ux/charter.md), the
    [six surfaces](product/ux/surfaces.md), the [voice](product/ux/voice.md).
 5. [engineering/gates.md](engineering/gates.md) — how a change is proven, and what each gate cannot
-   see. [engineering/conventions.md](engineering/conventions.md) — code style and the canonical
-   single-source modules.
+   see. [engineering/benchmarks.md](engineering/benchmarks.md) — whether each feature earns its
+   place, with its keep/cut line. [engineering/conventions.md](engineering/conventions.md) — code
+   style and the canonical single-source modules.
 6. [plan/open-items.md](plan/open-items.md) — the only working list: what is open, with the code
    that proves each row is still open.
 7. [architecture/system-map.md](architecture/system-map.md) — how the code implements the flow.

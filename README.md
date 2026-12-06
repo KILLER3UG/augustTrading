@@ -86,6 +86,18 @@ CI runs the type checks, the doc and contract gates, `lint`, `build`, and the th
 `--publish never`, verifies the installer, and only then publishes it. Neither workflow builds
 artifacts on a developer machine.
 
+## Installing
+
+The Windows installer opens on a license agreement — the MIT license plus a trading-risk
+disclosure ([build/license.txt](build/license.txt)) — and installs per-user only after **I Agree**.
+A silent install must accept it explicitly, or it exits with code 2 and installs nothing:
+
+```powershell
+August-Trading-Setup-<version>.exe /S --accept-license
+```
+
+Auto-updates skip the page: the agreement was accepted on first install.
+
 ## Layout
 
 | Path | Contents |

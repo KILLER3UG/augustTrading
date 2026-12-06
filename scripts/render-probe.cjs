@@ -1599,8 +1599,19 @@ async function main() {
                 if (r.right > widestRight) widestRight = r.right;
                 if (r.bottom > lowestBottom) lowestBottom = r.bottom;
             }
-            const lines = new Set([...row.children].filter(visible)
-                .map(c => Math.round(c.getBoundingClientRect().top)));
+            // A LINE is a run of children whose boxes overlap vertically. Counting
+            // distinct top edges read a 28px pill centred beside 32px buttons
+            // (top +2px) as a second line, so this check reported WRAPPED on a
+            // row that is `flex-nowrap` and sits on one line.
+            const boxes = [...row.children].filter(visible)
+                .map(c => c.getBoundingClientRect())
+                .sort((a, b) => a.top - b.top);
+            const lines = { size: 0 };
+            let lineBottom = -Infinity;
+            for (const b of boxes) {
+                if (b.top >= lineBottom - 0.5) { lines.size += 1; lineBottom = b.bottom; }
+                else lineBottom = Math.max(lineBottom, b.bottom);
+            }
             return {
                 found: true,
                 overflow: Math.round(row.scrollWidth - row.clientWidth),
@@ -1615,25 +1626,21 @@ async function main() {
         });
 
         const atRunWidth = await measureComposerRow();
-        check('the dock composer holds the model control and the send, send in the bottom-right',
+        check('the dock composer holds the model control and the send, send in the bottom-right, on one line',
             atRunWidth.found === true && atRunWidth.overflow <= 0
-            && atRunWidth.sendIsRightMost === true && atRunWidth.sendIsBottomMost === true,
+            && atRunWidth.sendIsRightMost === true && atRunWidth.sendIsBottomMost === true
+            && atRunWidth.wrapped === false,
             atRunWidth.found
                 ? `${atRunWidth.detail}, ${atRunWidth.wrapped ? 'WRAPPED' : 'single line'}`
                 : atRunWidth.why);
 
         // The plan asked for this claim "in both the wrapped and the unwrapped
-        // state". Only one of those is reachable here, and saying so is the
-        // honest half: the dock's toolbar measures ~333px at every window width
-        // this probe can set (the column is a chart fraction, not a viewport
-        // fraction — 1100px and 1280px both give the same 333px row), and a
-        // 208px trigger plus a 32px send cannot fit beside the + and
-        // Scan→skills chips. So the row ALWAYS wraps in the dock, and what this
-        // probe can actually prove is the two properties that must hold in
-        // whichever state exists: no horizontal overflow, and send stays the
-        // right-most and bottom-most element. The unwrapped state is UNMET, not
-        // assumed — widen the dock for real (the expand-over-chart mode) and the
-        // sweep below starts reporting a single line on its own.
+        // state". The toolbar row is `flex-nowrap` with the model chip allowed
+        // to shrink, so in the dock it sits on ONE line; the earlier UNMET note
+        // came from a line count that read a centred 28px pill as a second
+        // line. What must hold at every width is unchanged: no horizontal
+        // overflow, and send stays the right-most and bottom-most element. The
+        // single-line state is now asserted, not just logged.
         const probeViewport = page.viewportSize() ?? { width: 1280, height: 720 };
         const seen = [`run width: ${atRunWidth.found ? `${atRunWidth.detail}, ${atRunWidth.wrapped ? 'WRAPPED' : 'single line'}` : atRunWidth.why}`];
         for (const w of [1100, 980, 900]) {
@@ -1646,7 +1653,6 @@ async function main() {
                 m.overflow <= 0 && m.sendIsRightMost === true && m.sendIsBottomMost === true, m.detail);
         }
         console.log(`  composer row sweep — ${seen.join(' | ')}`);
-        console.log('  NOTE the unwrapped composer state is UNMET: the dock toolbar is ~333px at every width this probe can set.');
         await page.setViewportSize(probeViewport);
         await page.waitForTimeout(400);
 

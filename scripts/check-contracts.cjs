@@ -161,7 +161,14 @@ const loadModule = (rel, expose = {}) => {
             }
         } catch { /* the sweep must never gate the contracts */ }
     }
-    const tmp = path.join(CACHE_DIR, `contracts-${rel.replace(/[^a-z0-9]+/gi, '-')}-${process.pid}.cjs`);
+    // The REAL path, and one file per (entry, exposes) pair. In a worktree
+    // whose node_modules is a junction back to the main checkout, require()
+    // caches the bundle under its resolved path, so `delete require.cache[tmp]`
+    // with the junction spelling missed it and the next load of the same entry
+    // with different exposes got the stale module back (`desk.notebook`
+    // undefined — the failure every agent worktree reported on clean main).
+    const exposeTag = Object.keys(expose).sort().join('-');
+    const tmp = path.join(fs.realpathSync(CACHE_DIR), `contracts-${rel.replace(/[^a-z0-9]+/gi, '-')}${exposeTag ? `--${exposeTag}` : ''}-${process.pid}.cjs`);
     // The compiled BYTES are deterministic per (entry, exposes) pair, so they
     // are bundled once per process and rewritten to the per-call tmp file.
     // This is deliberately NOT the forbidden export cache: every require
@@ -455,12 +462,20 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('hint: a record with no body falls back to naming the read',
         mh.buildMemoryHints('run the btc scalp routine in london', [], []).length === 0
         && mh.buildMemoryHints('btc scalps london session', [mem[1]], [])
-            .some(l => l.includes('read_memory "user-btc-scalps"')));
+            .some(l => l.includes('memory_read {"slugs":["user-btc-scalps"]}')));
     ok('hint: an unrelated message matches nothing (capital of France)',
         mh.buildMemoryHints('what is the capital of France?', mem, []).length === 0);
     ok('hint: a skill slug match names a skill_view and never a body',
         mh.buildMemoryHints('run the btc scalp routine', [], ['user-btc-scalps'])
             .some(l => l.includes('skill_view') && !l.includes('procedure')));
+    ok('hint: a skill is named when two words of its DESCRIPTION are in the message, not only its slug',
+        mh.buildMemoryHints('is this sweep a reclaim long here?', [],
+            [{ slug: 'lsr-playbook', description: 'A liquidity sweep then reclaim of the range. Do NOT use for breakouts.' }])
+            .some(l => l.includes('skill_view {"skill":"lsr-playbook"}')));
+    ok('hint: one shared description word, or a word only in the "Do NOT use" clause, names nothing',
+        mh.buildMemoryHints('any breakouts with a reclaim today?', [],
+            [{ slug: 'lsr-playbook', description: 'A liquidity sweep then reclaim of the range. Do NOT use for breakouts.' }])
+            .length === 0);
     ok('hint: a sensitive record is never pre-read, matched or not',
         mh.buildMemoryHints('what medication do I take, antidepressant?',
             [{ slug: 'health-medication', description: 'antidepressant', body: 'I take antidepressants daily.', sensitive: true }], [])
@@ -5605,6 +5620,27 @@ const runCaptureChecks = async () => {
     ok('chartIndicators: EMA20 matches technicalindicators bar for bar',
         libEma.length === myEma.filter(v => v !== null).length
         && libEma.every((v, k) => near(myEma[k + 19], v)));
+
+    // O-150, one consumer per change: the screener, the playbooks and the vol
+    // regime used to carry their own SMA-seeded EMA. They now read this module;
+    // the pin is the value the old copies produced (an inline reference) and the
+    // absence of the copies themselves, so a fourth one cannot slip back in.
+    const refEma = (vals, n) => {
+        if (vals.length < n) return [];
+        const k = 2 / (n + 1);
+        let e = vals.slice(0, n).reduce((s, x) => s + x, 0) / n;
+        const out = [e];
+        for (let i = n; i < vals.length; i += 1) { e = vals[i] * k + e * (1 - k); out.push(e); }
+        return out;
+    };
+    const pb = loadModule('src/services/market/playbooksCore.ts');
+    const pbEma = pb.emaSeries(closes, 20);
+    const ref20 = refEma(closes, 20);
+    ok('O-150: playbooksCore.emaSeries is the chart EMA, value for value with the copy it replaced',
+        pbEma.length === ref20.length && ref20.every((v, k) => near(pbEma[k], v)));
+    ok('O-150: no hand-rolled EMA left in the screener, playbooks or vol-regime modules',
+        ['src/services/trade/screener.ts', 'src/services/market/playbooksCore.ts', 'src/services/market/volRegimeCore.ts']
+            .every(f => !/2 \/ \(period \+ 1\)/.test(readSource(f)) && /chartIndicators/.test(readSource(f))));
 
     const libSma = ti.SMA.calculate({ values: closes, period: 20 });
     const mySma = ci.smaSeries(closes, 20);

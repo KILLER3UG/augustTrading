@@ -71,8 +71,8 @@ const fs = require('fs');
 const ROOT = path.resolve(__dirname, '..');
 
 /** Bundle the app's real modules (cores + resolver + costs + fetchers). */
-const loadModules = () => {
-    const tmp = path.join(os.tmpdir(), `ablation-modules-${process.pid}.cjs`);
+const loadModules = (extraEntries = []) => {
+    const tmp = path.join(os.tmpdir(), `ablation-modules-${process.pid}-${extraEntries.length}.cjs`);
     const esbuild = require(path.join(ROOT, 'node_modules', 'esbuild'));
     esbuild.buildSync({
         stdin: {
@@ -88,6 +88,7 @@ const loadModules = () => {
                 `export * as levels from './src/services/market/levelsCore';`,
                 `export * as tm from './src/services/market/tradeMathCore';`,
                 `export * as sc from './src/services/market/sessionConvention';`,
+                ...extraEntries,
             ].join('\n'),
             resolveDir: ROOT,
             sourcefile: 'ablation-entry.ts',
@@ -327,6 +328,98 @@ const userPrompt = (symbol, decisionIso, tape, packLines) => {
     ].join('\n');
 };
 
+// ─── scoring (shared with scripts/learning-benchmark.cjs and harness-benchmark.cjs) ──
+
+/** Score one parsed decision: grounding of its stated levels, then the
+ *  model's own bracket through the REAL resolver over the post tape. The net
+ *  R is the resolver's own `outcomeR` — the same cost the card and the
+ *  journal charge (recomputing it here once let a second cost model decide
+ *  the eval). Returns the row fields an arm stores. */
+const scoreDecision = (m, decision, { tape, post, atr, decisionTime, packPrices = [] }) => {
+    if (!decision) return { outcome: 'unparseable', netR: null, brier: null, hallucination: null };
+    if (decision.direction === 'abstain') return { outcome: 'abstain', netR: null, brier: null, hallucination: 0 };
+    // Grounding: a stated level counts as grounded when it sits within
+    // 0.15×ATR of (a) a pack-printed PRICE (not any number in the line —
+    // bars/bins/ATR multiples are not levels), or (b) a price the tape itself
+    // printed (rows are visible to every arm).
+    const tapePrices = [];
+    for (const c of tape.slice(-48)) tapePrices.push(c.open, c.high, c.low, c.close);
+    const grounded = (p) => (packPrices.some(v => Math.abs(v - p) <= 0.15 * atr) || tapePrices.some(v => Math.abs(v - p) <= 0.15 * atr)) ? 1 : 0;
+    const stated = [decision.entry, decision.stop, decision.target].filter(v => v !== null);
+    const hallucination = stated.length ? 1 - stated.reduce((sum, p) => sum + grounded(p), 0) / stated.length : null;
+    const isLong = decision.direction === 'long';
+    const entry = decision.entry ?? tape[tape.length - 1].close;
+    const stop = decision.stop ?? (isLong ? entry - atr : entry + atr);
+    const target = decision.target ?? (isLong ? entry + 2 * atr : entry - 2 * atr);
+    const bracket = { direction: isLong ? 'long' : 'short', entry, stop, target, emittedAt: decisionTime, expiresAt: decisionTime + HORIZON_HOURS * HOUR };
+    const resolution = m.rv.resolveSignal(bracket, post, [], decisionTime + HORIZON_HOURS * HOUR);
+    const netR = resolution && Number.isFinite(resolution.outcomeR)
+        ? Math.round(resolution.outcomeR * 10000) / 10000
+        : null;
+    let won = null;
+    if (resolution) {
+        if (resolution.status === 'won') won = 1;
+        else if (resolution.status === 'lost') won = 0;
+        else if (resolution.status === 'expired') won = netR !== null && netR > 0 ? 1 : 0;
+    }
+    const brier = won !== null && decision.confidence ? (CONFIDENCE_TO_P[decision.confidence] - won) ** 2 : null;
+    return {
+        outcome: resolution?.status ?? 'open', netR, brier, hallucination,
+        grossR: resolution?.grossR ?? null, costR: resolution?.feeR ?? null,
+        resolvedAt: resolution ? (resolution.exitAt ?? decisionTime + HORIZON_HOURS * HOUR) : null,
+    };
+};
+
+/** Per-arm statistics over its rows. */
+const armStats = (rows) => {
+    const scored = rows.filter(r => typeof r.netR === 'number');
+    const resolved = rows.filter(r => r.outcome === 'won' || r.outcome === 'lost');
+    const wins = rows.filter(r => r.outcome === 'won').length;
+    const abstains = rows.filter(r => r.outcome === 'abstain').length;
+    const briers = rows.filter(r => r.brier !== null).map(r => r.brier);
+    const hals = rows.filter(r => r.hallucination !== null).map(r => r.hallucination);
+    const tokens = rows.filter(r => r.tokens > 0).map(r => r.tokens);
+    const mean = (xs) => xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null;
+    // Abstain and unparseable are DECISIONS with no bracket: they are not
+    // missing data. `avgNetR` is the resolved-only view; `avgNetRAll`
+    // scores every processed row, with a non-decision at 0, so an arm
+    // cannot look better by abstaining on the setups it would lose.
+    const netRAll = rows.map(r => typeof r.netR === 'number' ? r.netR : 0);
+    return {
+        n: rows.length, scored: scored.length, abstainRate: rows.length ? abstains / rows.length : null,
+        hitRate: resolved.length ? wins / resolved.length : null, resolved: resolved.length,
+        avgNetR: mean(scored.map(r => r.netR)),
+        avgNetRAll: mean(netRAll),
+        brier: mean(briers), brierN: briers.length,
+        hallucinationRate: mean(hals),
+        avgTokens: mean(tokens),
+        perRegime: Object.entries(rows.reduce((acc, r) => {
+            (acc[r.regimeId] = acc[r.regimeId] || []).push(r);
+            return acc;
+        }, {})).map(([rid, rs]) => {
+            const sc = rs.filter(r => typeof r.netR === 'number');
+            return { regime: rid, n: rs.length, avgNetR: mean(sc.map(r => r.netR)) };
+        }),
+    };
+};
+
+/** Paired bootstrap (10k) of the mean A−B difference over the sample keys
+ *  both maps hold. Fewer than 5 common samples → no CI ("cannot tell yet"). */
+const pairedBootstrap = (byIdxA, byIdxB, seed) => {
+    const common = [...byIdxA.keys()].filter(k => byIdxB.has(k));
+    if (common.length < 5) return { common: common.length, ci: null };
+    const diffs = common.map(k => byIdxA.get(k) - byIdxB.get(k));
+    const brng = mulberry32(seed + 1);
+    const means = [];
+    for (let b = 0; b < 10_000; b++) {
+        let acc = 0;
+        for (let i = 0; i < diffs.length; i++) acc += diffs[Math.floor(brng() * diffs.length)];
+        means.push(acc / diffs.length);
+    }
+    means.sort((x, y) => x - y);
+    return { common: common.length, mean: diffs.reduce((s, d) => s + d, 0) / diffs.length, ci: [means[250], means[9750]] };
+};
+
 // ─── main ───────────────────────────────────────────────────────────────
 
 const main = async () => {
@@ -481,42 +574,8 @@ const main = async () => {
                 continue;
             }
 
-            // Grounding: a stated level counts as grounded when it sits
-            // within 0.15×ATR of (a) a pack-printed PRICE (not any number in
-            // the line — bars/bins/ATR multiples are not levels), or (b) a
-            // price the tape itself printed (rows are visible to every arm).
-            const tapePrices = [];
-            for (const c of tape.slice(-48)) tapePrices.push(c.open, c.high, c.low, c.close);
-            const packPrices = pack ? pack.prices : [];
-            const grounded = (p) => (packPrices.some(v => Math.abs(v - p) <= 0.15 * atr) || tapePrices.some(v => Math.abs(v - p) <= 0.15 * atr)) ? 1 : 0;
-            const stated = [decision.entry, decision.stop, decision.target].filter(v => v !== null);
-            const hallucination = stated.length ? 1 - stated.reduce((sum, p) => sum + grounded(p), 0) / stated.length : null;
-
-            // Label: the model's own bracket through the REAL resolver. The
-            // net R is the resolver's own `outcomeR` — the same cost the card
-            // and the journal charge. Recomputing it here used to let a second
-            // cost model (5 bps canonical vs 7 bps resolver) decide the eval.
-            const isLong = decision.direction === 'long';
-            const entry = decision.entry ?? tape[tape.length - 1].close;
-            const stop = decision.stop ?? (isLong ? entry - atr : entry + atr);
-            const target = decision.target ?? (isLong ? entry + 2 * atr : entry - 2 * atr);
-            const bracket = { direction: isLong ? 'long' : 'short', entry, stop, target, emittedAt: s.decisionTime, expiresAt: s.decisionTime + HORIZON_HOURS * HOUR };
-            const resolution = m.rv.resolveSignal(bracket, post, [], s.decisionTime + HORIZON_HOURS * HOUR);
-            const netR = resolution && Number.isFinite(resolution.outcomeR)
-                ? Math.round(resolution.outcomeR * 10000) / 10000
-                : null;
-            let won = null;
-            if (resolution) {
-                if (resolution.status === 'won') won = 1;
-                else if (resolution.status === 'lost') won = 0;
-                else if (resolution.status === 'expired') won = netR !== null && netR > 0 ? 1 : 0;
-            }
-            const brier = won !== null && decision.confidence ? (CONFIDENCE_TO_P[decision.confidence] - won) ** 2 : null;
-            results[arm].push({
-                sample: si, symbol: s.symbol, regimeId,
-                outcome: resolution?.status ?? 'open', netR, brier, hallucination, tokens,
-                grossR: resolution?.grossR ?? null, costR: resolution?.feeR ?? null,
-            });
+            const scored = scoreDecision(m, decision, { tape, post, atr, decisionTime: s.decisionTime, packPrices: pack ? pack.prices : [] });
+            results[arm].push({ sample: si, symbol: s.symbol, regimeId, tokens, ...scored });
         }
         done += 1;
         if (done % 5 === 0 || done === samples.length) console.log(`  … ${done}/${samples.length} samples done`);
@@ -534,38 +593,7 @@ const main = async () => {
     }));
 
     // ── report ──────────────────────────────────────────────────────────
-    const stat = (arm) => {
-        const rows = results[arm];
-        const scored = rows.filter(r => typeof r.netR === 'number');
-        const resolved = rows.filter(r => r.outcome === 'won' || r.outcome === 'lost');
-        const wins = rows.filter(r => r.outcome === 'won').length;
-        const abstains = rows.filter(r => r.outcome === 'abstain').length;
-        const briers = rows.filter(r => r.brier !== null).map(r => r.brier);
-        const hals = rows.filter(r => r.hallucination !== null).map(r => r.hallucination);
-        const tokens = rows.filter(r => r.tokens > 0).map(r => r.tokens);
-        const mean = (xs) => xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null;
-        // Abstain and unparseable are DECISIONS with no bracket: they are not
-        // missing data. `avgNetR` is the resolved-only view; `avgNetRAll`
-        // scores every processed row, with a non-decision at 0, so an arm
-        // cannot look better by abstaining on the setups it would lose.
-        const netRAll = rows.map(r => typeof r.netR === 'number' ? r.netR : 0);
-        return {
-            n: rows.length, scored: scored.length, abstainRate: rows.length ? abstains / rows.length : null,
-            hitRate: resolved.length ? wins / resolved.length : null, resolved: resolved.length,
-            avgNetR: mean(scored.map(r => r.netR)),
-            avgNetRAll: mean(netRAll),
-            brier: mean(briers), brierN: briers.length,
-            hallucinationRate: mean(hals),
-            avgTokens: mean(tokens),
-            perRegime: Object.entries(rows.reduce((acc, r) => {
-                (acc[r.regimeId] = acc[r.regimeId] || []).push(r);
-                return acc;
-            }, {})).map(([rid, rs]) => {
-                const sc = rs.filter(r => typeof r.netR === 'number');
-                return { regime: rid, n: rs.length, avgNetR: mean(sc.map(r => r.netR)) };
-            }),
-        };
-    };
+    const stat = (arm) => armStats(results[arm]);
 
     console.log('\n── per-arm results ──');
     const stats = {};
@@ -584,23 +612,12 @@ const main = async () => {
         }
     }
 
-    // Paired bootstrap over common samples.
-    const bootstrapCI = (armA, armB) => {
-        const byIdxA = new Map(results[armA].filter(r => typeof r.netR === 'number').map(r => [r.sample, r.netR]));
-        const byIdxB = new Map(results[armB].filter(r => typeof r.netR === 'number').map(r => [r.sample, r.netR]));
-        const common = [...byIdxA.keys()].filter(k => byIdxB.has(k));
-        if (common.length < 5) return { common: common.length, ci: null };
-        const diffs = common.map(k => byIdxA.get(k) - byIdxB.get(k));
-        const brng = mulberry32(seed + 1);
-        const means = [];
-        for (let b = 0; b < 10_000; b++) {
-            let acc = 0;
-            for (let i = 0; i < diffs.length; i++) acc += diffs[Math.floor(brng() * diffs.length)];
-            means.push(acc / diffs.length);
-        }
-        means.sort((x, y) => x - y);
-        return { common: common.length, mean: diffs.reduce((s, d) => s + d, 0) / diffs.length, ci: [means[250], means[9750]] };
-    };
+    // Paired bootstrap over common SCORED samples.
+    const bootstrapCI = (armA, armB) => pairedBootstrap(
+        new Map(results[armA].filter(r => typeof r.netR === 'number').map(r => [r.sample, r.netR])),
+        new Map(results[armB].filter(r => typeof r.netR === 'number').map(r => [r.sample, r.netR])),
+        seed,
+    );
 
     console.log('\n── the three pre-declared comparisons (paired bootstrap, 10k) ──');
     for (const [a, b] of PREDECLARED_COMPARISONS) {
@@ -653,9 +670,30 @@ const sampleSlots = (pairs, perArm, rng) => {
     return pool.slice(0, Math.max(0, perArm | 0));
 };
 
+/** A minimal localStorage for the bundled stores (Node has none) — the
+ *  benchmarks run the shipped learning stores against it. */
+const installStorage = (entries = {}) => {
+    const map = new Map(Object.entries(entries));
+    globalThis.localStorage = {
+        get length() { return map.size; },
+        key: (i) => [...map.keys()][i] ?? null,
+        getItem: (k) => (map.has(k) ? map.get(k) : null),
+        setItem: (k, v) => { map.set(k, String(v)); },
+        removeItem: (k) => { map.delete(k); },
+        clear: () => map.clear(),
+    };
+};
+
 // Exported for scripts/check-contracts.cjs only; requiring this file must not
 // run the harness, so the invocation is guarded.
-module.exports = { sampleSlots, mulberry32 };
+module.exports = {
+    sampleSlots, mulberry32,
+    // Shared with scripts/learning-benchmark.cjs — one scorer, one prompt, one
+    // as-of tape for every harness that grades a model on the past.
+    loadModules, parseArgs, asOfTape, postTape, buildRegimePack, callModel, parseDecision,
+    SYSTEM_PROMPT, userPrompt, scoreDecision, armStats, pairedBootstrap, installStorage,
+    SYMBOLS, DECISION_GRID_HOURS, HORIZON_HOURS, HOUR,
+};
 
 if (require.main === module) {
     main().catch((e) => {

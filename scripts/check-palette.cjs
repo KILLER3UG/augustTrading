@@ -42,6 +42,10 @@ const FORBIDDEN_HUES = ['amber', 'cyan', 'pink', 'fuchsia', 'violet', 'purple', 
  *  bare prose mention of "amber" from tripping the gate. */
 const HUE_TOKEN = new RegExp(`\\b(?:${FORBIDDEN_HUES.join('|')})-\\d{2,3}\\b`, 'g');
 
+/** Glassmorphism (DESIGN.md › Anti-patterns 1): any `backdrop-blur` utility,
+ *  bare or stepped, and a `backdrop-filter` / `backdropFilter` style declaration. */
+const BLUR_TOKEN = /\bbackdrop-blur(?:-\[[^\]\s]*\]|-[a-z0-9]+)?|backdrop-?[fF]ilter\s*:/g;
+
 const SCAN_ROOTS = ['src/components'];
 const SCAN_FILES = ['src/App.tsx'];
 const TSX = /\.(ts|tsx)$/;
@@ -66,6 +70,8 @@ const findHues = (text) => {
         HUE_TOKEN.lastIndex = 0;
         let m;
         while ((m = HUE_TOKEN.exec(line)) !== null) hits.push({ line: i + 1, token: m[0] });
+        BLUR_TOKEN.lastIndex = 0;
+        while ((m = BLUR_TOKEN.exec(line)) !== null) hits.push({ line: i + 1, token: m[0] });
     });
     return hits;
 };
@@ -78,15 +84,19 @@ const reachControl = () => {
         'text-sky-300 fill-teal-300 stroke-yellow-400 ring-orange-400',
         'text-emerald-400 text-rose-400 bg-zinc-800 text-zinc-100', // controls: must NOT flag
         'the amber warning and the cyan info hue', // prose, no step: must NOT flag
+        'backdrop-blur backdrop-blur-md backdrop-blur-[2px]', // glassmorphism: must flag all three
+        "style={{ backdropFilter: 'blur(4px)' }}", // inline style: must flag
+        'a backdrop-filtered ancestor', // prose: must NOT flag
     ].join('\n');
     const hits = findHues(fixture);
     const flagged = hits.map(h => h.token).sort();
     const expected = [
         'amber-300', 'cyan-500', 'pink-400', 'fuchsia-400', 'violet-500',
         'purple-400', 'sky-300', 'teal-300', 'yellow-400', 'orange-400',
+        'backdrop-blur', 'backdrop-blur-md', 'backdrop-blur-[2px]', 'backdropFilter:',
     ].sort();
     const ok = flagged.length === expected.length && flagged.every((t, i) => t === expected[i]);
-    return { ok, detail: `${flagged.length}/${expected.length} hues`, flagged };
+    return { ok, detail: `${flagged.length}/${expected.length} hue/blur tokens`, flagged };
 };
 
 const main = () => {
@@ -119,11 +129,11 @@ const main = () => {
 
     console.log(`check-palette: reach control ${reach.detail}; ${files.length} component files scanned.`);
     if (violations.length > 0) {
-        for (const v of violations) console.error(`  ${v.file}:${v.line} forbidden hue utility ${v.token}`);
-        console.error(`\ncheck-palette: ${violations.length} violation(s) — the chrome must read in ink (semantic emerald/rose excepted).`);
+        for (const v of violations) console.error(`  ${v.file}:${v.line} forbidden ${/backdrop/i.test(v.token) ? 'glassmorphism' : 'hue utility'} ${v.token}`);
+        console.error(`\ncheck-palette: ${violations.length} violation(s) — the chrome must read in ink (semantic emerald/rose excepted) with no backdrop blur.`);
         process.exit(1);
     }
-    console.log('check-palette: OK — zero forbidden hues in the chrome (baseline locked at 0).');
+    console.log('check-palette: OK — zero forbidden hues and zero backdrop blur in the chrome (baseline locked at 0).');
 };
 
 main();

@@ -11,8 +11,8 @@
  *     deterministic alert still flows); an exhausted budget halts model calls.
  *  4. The closed loop: hindsight-checked post-mortem lessons promote into
  *     memory only past the evidence/sessions floors, risk-shaped lessons
- *     never auto-promote, and the idle maintenance pass prunes memory and
- *     refines a skill through the ONE pen — each with a working undo.
+ *     never auto-promote, and the idle maintenance pass prunes memory with a
+ *     working undo — and leaves a skill with no losing record untouched.
  */
 
 import { describe, it, before, after } from 'node:test';
@@ -81,7 +81,7 @@ const startMock = async (): Promise<string> => new Promise((resolve) => {
                     content = nextSentinelDecision;
                 } else if (prompt.includes('maintain the trader')) {
                     content = memoryOpsJson;
-                } else if (prompt.includes('Refine this trading playbook')) {
+                } else if (prompt.includes('trading playbook is LOSING')) {
                     content = skillMarkdown ?? 'unchanged';
                 } else {
                     content = 'MOCK OK';
@@ -431,7 +431,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         assert.ok(records.some(r => r.summary.includes('recommendation only')), 'the refusal is auditable');
     });
 
-    it('the idle maintenance pass prunes memory and refines a skill through the ONE pen — both undoable', async () => {
+    it('the idle maintenance pass prunes memory (undoable) and never rewrites a skill without a losing record', async () => {
         const engine = await import('../src/services/trade/autonomyEngine');
         const { __resetAutonomyLedgerForTests, listAutonomyRecords, undoAutonomyRecord } = await import('../src/services/trade/autonomyLedger');
         const { rememberProfileMemory, getProfileMemory, listProfileMemories } = await import('../src/services/learning/profileMemory');
@@ -467,28 +467,15 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         await undoAutonomyRecord(pruneRecord.id, USER);
         assert.ok(getProfileMemory('auto-tf-pref-dupe', USER), 'undo restores the pruned row');
 
-        // Skill refine: the mock returned the refined SKILL.md; the ONE pen
-        // wrote it, and the ledger carries the previous body.
-        const refined = getSkill('trend-discipline');
-        assert.ok(refined, 'skill still present');
+        // Skill revision is EVIDENCE-only (memory layer 3): this profile has no
+        // graded fills under any skill, so no revision prompt is sent, the
+        // skill's bytes are untouched and the ledger carries no skill record —
+        // even though the mock stands ready with a "refined" body.
+        assert.equal(requests.filter(r => r.prompt.includes('trading playbook is LOSING')).length, 0, 'no blind rewrite call');
+        assert.equal((getSkill('trend-discipline')?.file.content ?? '').replace(/\s+$/, ''), skillContentBefore.replace(/\s+$/, ''), 'the skill is untouched');
         const recordsAfterSkill = await listAutonomyRecords(USER);
-        const skillRecord = recordsAfterSkill.find(r => r.subsystem === 'skill');
-        if (skillRecord) {
-            assert.ok(skillRecord.undo?.kind === 'skill-restore');
-            await undoAutonomyRecord(skillRecord.id, USER);
-            const restored = getSkill('trend-discipline');
-            // The pen composes a canonical trailing newline; the bytes' SUBSTANCE
-            // (frontmatter + body) must match the pre-refine document.
-            assert.equal(
-                (restored?.file.content ?? '').replace(/\s+$/, ''),
-                skillContentBefore.replace(/\s+$/, ''),
-                'undo restores the previous SKILL.md bytes',
-            );
-        } else {
-            // The refine write can be refused by the redundancy scan on a
-            // near-identical body — a refusal is a correct quiet outcome.
-            assert.ok(notes.some(n => n.toLowerCase().includes('refused') || n.includes('Refined')), notes.join(' | '));
-        }
+        assert.equal(recordsAfterSkill.filter(r => r.subsystem === 'skill' && r.summary.startsWith('Revised')).length, 0);
+        void undoAutonomyRecord;
         void listProfileMemories;
     });
 });

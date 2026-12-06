@@ -110,7 +110,9 @@ describe('Wave 1 — tradingKernel, Adaptive Profiles & Token Governance', () =>
             assert.ok(kernel.includes('<risk_constitution>'));
             assert.ok(kernel.includes('<live_tape>'));
             assert.ok(kernel.includes('<recalled_memory>'));
-            assert.ok(kernel.includes('<external_news>'));
+            // The precedence line names the fence untrusted text really arrives in
+            // (utils/untrusted), not an <external_news> tag nothing emits.
+            assert.ok(kernel.includes('AUGUST-UNTRUSTED'));
             assert.ok(kernel.includes('0R') && kernel.includes('-1R'));
             assert.equal(desk.includes('MEMORY ·'), false);
             assert.equal(desk.includes('[CHART MANIFEST'), false);

@@ -62,8 +62,21 @@ is a defect even when it renders correctly — the render-probe cannot see it.
   `motion-collapse-grid` with its children retained until the glide ends.
 - Durations live in the **150–220ms** band: 150ms for state flips, 200–210ms
   for collapse glides, 220ms ceiling for card transitions.
+- One narrow exception to "opacity and transform only": a `filter: blur()` of
+  **3px or less**, clearing to zero, on text and disclosure bodies as they
+  appear (`motion-stream-dissolve`, `motion-disclose`, `motion-value-in`). Never
+  on a looping animation, never on a container wider than one body.
 - Every motion respects `prefers-reduced-motion` (see the media query at the
-  bottom of `src/index.css`).
+  bottom of `src/index.css`). Motion played from script goes through
+  `src/utils/motion.ts` › `playMotion`, which checks both that query and
+  `body.motion-reduced`; a list that re-sorts slides via
+  `src/hooks/useFlipList.ts` › `useFlipList`.
+- Streamed text dissolves in by **whole word** (`src/utils/revealPacing.ts` ›
+  `nextRevealLength`); a value that replaces another crossfades and never
+  counts up — an intermediate number is a price that never existed.
+- The one deliberate slow motion is **hold-to-confirm** on irreversible
+  actions (`src/components/shared/ConfirmDialog.tsx` › `HOLD_TO_CONFIRM_MS`):
+  the fill is the countdown, so it is linear, not eased.
 - Streaming text arrives via the frame-coalesced path in
   `src/utils/streamCoalescerCore.ts` › `createDeltaCoalescer` — one paint per
   frame, synchronous flush on tool boundaries, `cancel()` fully resets so a

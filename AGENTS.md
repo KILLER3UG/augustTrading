@@ -9,6 +9,7 @@
 | [docs/product/ux/](docs/product/ux/) | what the trader sees: [charter](docs/product/ux/charter.md), [surfaces](docs/product/ux/surfaces.md), [voice](docs/product/ux/voice.md) |
 | [DESIGN.md](DESIGN.md) | the visual law: matte-monochrome surface ladder, hairlines, concentric radii, hit targets, GPU-only motion, anti-patterns |
 | [docs/engineering/gates.md](docs/engineering/gates.md) | what proves a change, and what each gate cannot see |
+| [docs/engineering/benchmarks.md](docs/engineering/benchmarks.md) | whether each learning/harness feature earns its place: metric and keep/cut line |
 | [docs/engineering/conventions.md](docs/engineering/conventions.md) | code style and the canonical single-source modules |
 | [docs/plan/open-items.md](docs/plan/open-items.md) | what is open to build, with the evidence for each row |
 | [docs/architecture/system-map.md](docs/architecture/system-map.md) | how the code implements the flow |
@@ -50,12 +51,17 @@ npm run lint                # eslint with a warning ratchet (cap in package.json
 npm run lint:loose          # eslint without the cap, for a cleanup pass
 npm run check:contracts     # the pure-logic contracts (node only, no suite)
 npm run check:boundaries    # the import edges the layer table promises
-npm run check:palette       # the monochrome chrome — zero forbidden hue utilities
+npm run check:palette       # the monochrome chrome — zero forbidden hues, zero backdrop blur
 npm run check:docs          # doc links + symbol citations + gate names
 npm run boot-probe          # the production bundle boots, zero pageerrors
 npm run render-probe        # rendered rows, inert controls, all six surfaces
 npm run probe:fast          # boot-probe + render-probe, one Chromium, build only when dist/ is stale
 npm run installer-smoke     # the packaged Windows exe (release gate)
+npm run bench:learning      # recall hold + review lessons on/off on past data (needs AUGUST_EVAL_*; --dry-run without)
+npm run bench:harness       # no key: recall record, shadow test, triggers, digest (--backup <file> for your own cases)
+npm run bench:usage         # -- --backup <file>: what the trader used, against the keep/cut lines
+npm run august -- status    # the desk from a shell, through Agent access (status|tools|call|ask|read)
+npm run august:mcp          # the desk as an MCP stdio server for agent CLIs (Claude Code, Codex, …)
 npm run verify:fast         # all read-only gates concurrently (tests, contracts, docs, boundaries, palette, typechecks, lint)
 npm run electron:dev        # Vite + Electron window
 npm run electron:build      # build + package the Windows installer
@@ -73,7 +79,7 @@ npm run electron:release    # REFUSES locally by design; releases run in CI
 | `build` | a production bundle is produced | a prod-only boot failure |
 | `check:contracts` | the pure-logic contracts hold | anything needing a DOM, a store or a network |
 | `check:boundaries` | no runtime import crosses the layer table; type-only imports stay legal where named | a string-built require, a bundler alias, or an edge the table does not name |
-| `check:palette` | the chrome carries zero forbidden hue utilities (amber/cyan/pink/violet/teal/yellow/sky/orange); semantic emerald/rose excepted | a hue painted on the chart canvas, or a theme CSS variable the component scan does not read |
+| `check:palette` | the chrome carries zero forbidden hue utilities (amber/cyan/pink/violet/teal/yellow/sky/orange) and zero `backdrop-blur`/`backdrop-filter`; semantic emerald/rose excepted | a hue painted on the chart canvas, or a theme CSS variable the component scan does not read |
 | `check:docs` | links resolve, symbol citations exist, AGENTS' gate names exist | whether the prose is true |
 | `boot-probe` | the bundle starts and the first surface mounts | any interaction |
 | `render-probe` | rendered rows, send order, reload persistence, six surfaces, no inert controls, focus rings | a layout that breaks at 800px; a wrong number inside a counted row |
@@ -161,3 +167,9 @@ Optional: `AUGUSTTRADING_ALLOW_UNSIGNED_UPDATES=1` lets the desktop app install 
 verify. The update channel is only verifiable when the build carries a publisher identity
 (`build.publish.publisherName`, written from the signing certificate), so without one the app
 REFUSES to download or install an update. Set this deliberately, never by accident.
+**Agent access** (Settings → Data, desktop, off by default) lets an agent on this machine use the
+desk: main listens on 127.0.0.1 behind a token written to `<userData>/agent-bridge.json`, and the
+MCP server / CLI (`electron/agentClient/`, copied to `<userData>/agent/`) read it. Register with
+`claude mcp add august -- node "<userData>/agent/august-mcp.cjs"` (Settings shows the exact line).
+The trader picks the scope (read or full); no scope places an exchange order. Optional
+`AUGUST_BRIDGE_URL` + `AUGUST_BRIDGE_TOKEN` or `AUGUST_BRIDGE_CONFIG` point a client elsewhere.

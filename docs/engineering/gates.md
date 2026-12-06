@@ -17,7 +17,7 @@ assertion count). Do not copy those numbers into prose — name the file that ow
 | Build | `npm run build` | `tsc --noEmit` + a production Vite bundle | a prod-only runtime boot failure — that is boot-probe |
 | Contracts | `npm run check:contracts` | the pure-logic contracts (R:R math, retry classification, harness marks, notebook pressure, tool-pair compaction, AI-boundary coercion, the skill document and its duplicate scan, index budget, policy tables, desk tool budget) | anything that needs a DOM, a store or a network |
 | Boundaries | `npm run check:boundaries` | no runtime edge crosses the layer table: types/schemas stay vocabulary, services and hooks take component types only, and `shared/`/`electron/` never import `src/` | a string-built `require`, a bundler alias it cannot resolve, or a boundary the table does not name |
-| Palette | `npm run check:palette` | the component chrome carries zero forbidden hue utilities (amber/cyan/pink/violet/teal/yellow/sky/orange), ratcheted at 0; semantic emerald/rose and the zinc ramp are exempt | a hue painted on the chart canvas in hex, or a theme CSS variable in `index.css` the component scan does not read |
+| Palette | `npm run check:palette` | the component chrome carries zero forbidden hue utilities (amber/cyan/pink/violet/teal/yellow/sky/orange) and zero backdrop blur (`backdrop-blur-*`, `backdrop-filter`), ratcheted at 0; semantic emerald/rose and the zinc ramp are exempt | a hue painted on the chart canvas in hex, or a theme CSS variable in `index.css` the component scan does not read |
 | Docs | `npm run check:docs` | every local link resolves, every `path` › `symbol` citation names a symbol that exists, and every gate named in `AGENTS.md` exists | whether the prose is *true* — only that its references are real |
 | Boot | `npm run boot-probe` | the production bundle starts, the Analyze surface and the chart dock mount, zero pageerrors | whether any interaction does anything |
 | Render | `npm run render-probe` | rendered row counts per conversation, send order, reload persistence, all six nav surfaces, no inert control on Skills/Memory/Learning/Journal, Settings → Data backup/export/import, computed focus indicator | a layout that only breaks at 800px; a wrong number inside a row it counted |
@@ -38,6 +38,11 @@ not gates. `replay:plans` is a read-only drift harness.
 - **The printable trade report.** It opens; whether it prints correctly is a hand check.
 - **Prompt content.** The contracts pin pure functions; nothing asserts what a model is actually
   sent. Prompt changes need a read of the composed string.
+- **Whether a feature earns its place.** A gate proves a change is correct, not that the learning
+  loop makes calls better or that the trader uses a harness feature. Those are measurements:
+  `npm run bench:learning` (needs a provider key), `npm run bench:harness` (no key) and
+  `npm run bench:usage -- --backup <file>`. Each feature, its metric and its pre-declared
+  keep / enhance / cut line are in [benchmarks.md](benchmarks.md).
 
 ## CI and release
 

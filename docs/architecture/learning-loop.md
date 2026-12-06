@@ -151,8 +151,11 @@ own index-change/cooldown gate and writes human-facing, retrieval-disabled
 skills. Its retired lifecycle counters are deleted, not zeroed. Skill PROCEDURE bodies
 are still written by exactly one pen — `src/services/learning/SkillFileService.ts`
 › `writeSkillFile` — and the Wave-2 autonomy loops add gated writers beside the
-heartbeat: the idle maintenance pass refines ONE skill per run through that same
-pen (duplicate scan + index/version gates still apply), the Skills bench flags
+heartbeat: the idle maintenance pass revises ONE **losing** skill per run through that same
+pen (duplicate scan + index/version gates still apply) — only when its calibration bucket has
+`SKILL_REVISE_MIN_FILLS`+ fills under `SKILL_REVISE_MAX_HIT`, from its graded failures, and the
+model may answer `NO_CHANGE` (`src/services/trade/autonomyEngine.ts` › `refineOneSkill`); a skill
+with no losing record is never rewritten. The Skills bench flags
 losing calibration buckets as tighten/retire evidence (never an autonomous
 delete), and the post-mortem bridge writes memory candidates, never skill
 bodies. See [app-flow.md](../architecture/app-flow.md) § Memory & Skills lifecycle.
@@ -223,6 +226,49 @@ text, actor `owner`. The card (`src/components/journal/HarnessOptimizationCard.t
 prints the diagnosis strip, the evidence and the pool. `check:contracts` pins
 the floors, the one-writer gate, the rollback rail and the runtime loop.
 
+### 9. Graded cases, the desk review and shadow rules
+
+The desk learns from **every decision it makes**, not only from logged trades — the trader never
+has to log anything for the loop to run.
+
+- **Record.** Three stores feed one case book: signals the resolver settled, skips
+  (`decline_trade`, stamped with regime, session and the skill read) and the scheduled scanner's
+  picks. `src/services/learning/caseBook.ts` › `readAllCases` folds them into `TradeCase`s, each
+  with a situation (`caseSituationKey`: `dir · regime · session[ · playbook]`).
+- **Grade.** In code, on the heartbeat. A skip is graded 12h later on the tape
+  (`src/services/learning/declineGrading.ts` › `gradeDueDeclines`): bracketed skips through the
+  same `resolveSignal` as real calls, level-less skips on the directional move. A skipped winner
+  is a cost.
+- **Recall.** The first `emit_signal` / `present_trade` per coin+direction in a turn is HELD when
+  3+ similar graded cases or an adopted desk rule exist
+  (`src/services/analysis/DeskToolsService.ts` › `recallHoldFor`); the seat reads its record and
+  re-issues the call, revises it, or declines.
+- **Review.** `src/services/learning/deskReview.ts` › `runDeskLearningPass` runs a model review
+  daily (20h + 3 new graded cases) and weekly (6.5 days + 8 cases), on the autonomy budget. The
+  model reads the situation table and new cases and returns a note, up to 3 lessons and 1–2 rules.
+  Code drops any lesson or rule whose situation is not a table row and takes counts from the
+  table, never from the reply. `deskKnowledgeBlock` rides every desk turn's context.
+- **Shadow test.** A proposed rule starts in shadow and is graded **forward**
+  (`src/services/learning/deskRules.ts` › `gradeDeskRule`). When the cases carry an R, a skip
+  rule is adopted when the 95% t-bound on mean R is below 0 over 8+ cases and a take rule when it
+  is above 0 (`meanRBounds`) — expectancy, so a 40% hitter at +2R is not switched off. Cases
+  without an R fall back to the Wilson hit-rate bound (skip under 0.45, take over 0.55). A rule
+  is retired when refuted, untested in 30 days, inconclusive at 60, or when the post-adoption
+  evidence flips. The trader retires one in chat through `desk_rules`. Adopted rules
+  are context, never a veto.
+
+**Measuring it.** `npm run bench:learning` replays the recall hold and the review's lessons on
+past data with the model's own graded record, as-of each decision
+(`src/services/learning/recallBenchmarkCore.ts` › `recordAsOf`, `planHold`); the hold threshold,
+message head and review prompt are the ones the desk ships (`src/services/learning/caseBook.ts` ›
+`RECALL_HOLD_MIN_CASES`, `recallHoldHead`; `src/services/learning/deskReview.ts` ›
+`REVIEW_SYSTEM`). `npm run bench:harness` measures the record's information and the shadow test
+without a key. Every line is in [benchmarks.md](../engineering/benchmarks.md).
+
+The memory this leaves has three layers: **about you** (profile memory rows and `USER.md`),
+**market knowledge** (lessons and rules from graded cases — `MEMORY.md` no longer carries market
+lessons), and **procedures** (skills, revised only on a losing record).
+
 ## What is closed, and what is not
 
 | leg | state |
@@ -237,6 +283,7 @@ the floors, the one-writer gate, the rollback rail and the runtime loop.
 | **insight consolidation** | **deleted with the frozen store** — the top-level `insightKnowledgeBase` is gone; its entries migrated into the notebook's `distilled/` folder, which has its own distill path |
 | **cheap-to-expensive retrieval** | index and explicit body reads exist; delivery and final-wire coverage must be assessed per caller |
 | **indexed memory (Meta-RAM)** | MARKET_SCHEMA + REGISTRY + detail pointers; OFFLOAD on trade resolution and session close; simulated isolation across every real-market write |
+| **decision → graded case → review → rule** | every signal, skip and scanner pick is graded in code; a model review writes lessons and shadow rules; adoption and retirement are by forward evidence |
 | **harness optimization** | 3-step map-reduce, one trader-gated proposal per pass, holdout grading + ranked parent-pool rollback; the revised block reaches the desk seat |
 
 The current learning priority is signal accuracy and diagnosis, not removing a human settlement

@@ -885,8 +885,8 @@ non-offered tool still cannot run it.
 Market discovery is one ranked path, not three independent features.
 `find_best_setups` runs the same `runScreenerWithStatus` scan as `run_screener` and
 hands the rows to `rankBestSetups` (`src/services/trade/bestSetups.ts › rankBestSetups`);
-the human screener's **Best setups** sort calls the identical scorer, so the table
-and the model cannot name different "best" coins. A score is a confluence count with
+there is no separate human screener table (the panel left in 2fc80c5f), so the
+app has exactly one notion of a "best" coin. A score is a confluence count with
 a printed reason per point, never a probability or a trade plan. `switch_chart_symbol`
 is the workflow's one actuation: it checks the coin against the live USDT-perp
 universe and writes the shared session through `setActiveSymbol`
@@ -1118,6 +1118,32 @@ loser names the revision that won, and nothing is overwritten. The editor's two 
 the tools that supersede it: the message trigger is replaced without touching a price
 trigger's watch id, and a tool policy can only ever NARROW to what the seat can reach — never
 grant — because a narrowing the seat cannot honour would strip it to `NO_TOOLS_ALLOWED`.
+
+### G.10 Agent access — an external agent at the desk
+
+An agent on the trader's machine (Claude Code, Codex, Gemini CLI, any MCP client, a script)
+uses the desk through one path, and it is the desk's own:
+
+```
+agent ──MCP stdio──▶ electron/agentClient/august-mcp.cjs ──POST /rpc, Bearer──▶ electron/agentBridge.cjs (main)
+      ◀────────────────────────────────────────────────────────────────────────── IPC agent-bridge:request
+renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentRequest
+          tools.call → beforeCommitHoldFor → recallHoldFor → executeDeskTools   (the seat's executor)
+          desk.ask   → chatStore.queueHarnessSignal → a harness turn in the thread on screen
+```
+
+- **Who may connect** is main's: loopback only, a Host naming the port, no Origin header (a
+  browser page cannot drive it), a constant-time token check. Off by default.
+- **What it may do** is the trader's: main stamps `read` or `full` from its config on every
+  request (`src/services/infrastructure/agentBridgeCore.ts` › `bridgeToolNames`). Read is the
+  read / compute / search tools; full is every tool the executor runs, plus `desk.ask`.
+- **The desk's rules hold.** An `emit_signal` gets the trader's before_commit triggers and the
+  recall hold, as in the loop. A `skill_manage` needs a `skill_index` from an earlier call and
+  the `skill_view` version, carried per agent session as the loop carries it per round. Memory
+  tools obey the global memory switch. Writes land on the autonomy ledger as `agent`.
+- **Not reachable directly:** the chart and plan-card tools (`present_trade`, `watch_price`,
+  drawings) run inside the desk panel's turn, and `ask_user_input`, `suggest_next`, `load_tools`
+  and `repo_*` are never exposed. An agent asks August (`desk.ask`) to draw, present or arm.
 
 ## H · Every arrow
 
