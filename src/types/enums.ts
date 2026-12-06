@@ -9,6 +9,7 @@ export enum MessageRole {
 export enum TradeOutcome {
   WIN = 'WIN',
   LOSS = 'LOSS',
+  BREAKEVEN = 'BREAKEVEN',
   PENDING = 'PENDING',
   ENTRY_NOT_HIT = 'ENTRY_NOT_HIT', // Entry price was never reached
   SKIPPED = 'SKIPPED',           // User chose not to take the trade

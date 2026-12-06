@@ -28,7 +28,7 @@ export interface BenchmarkAlpha {
 /** Where the row came from. Staged for the signal fold: `imported` history is
  *  user behaviour and must never confirm a playbook; `signal` is reserved for
  *  the ledger. Absent on legacy rows — a reader defaults it to `manual`. */
-export type TradeSource = 'manual' | 'imported' | 'signal';
+export type TradeSource = 'manual' | 'imported' | 'imported_csv' | 'signal';
 
 /**
  * The measured resolution of a trade, captured at settlement and carried on
@@ -68,6 +68,8 @@ export interface LoggedTrade {
   /** Provenance of the row. Optional for legacy rows; every reader defaults
    *  an absent value to 'manual' (see `normalizeTradeSource`). */
   source?: TradeSource;
+  /** The public venue an imported fill came from (CSV import only). */
+  venue?: string;
   analysis: TradeAnalysis;
   /** Pattern-memory gate outcome at analysis time (journal badge). */
   patternMemoryGate?: PatternMemoryGateView;
