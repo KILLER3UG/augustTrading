@@ -205,6 +205,7 @@ import { readStore } from './storeBackend';
 import { getActiveUsername } from '../../utils/activeUser';
 import { ProviderConfig } from '../../types/provider';
 import { validateProviderUrl } from '../../utils/providerUrlValidation';
+import { redactMcpServersForExport } from '../../utils/mcpClientCore';
 import { saveProviderConfigs } from './ProviderConfigService';
 
 /** The one transform every exported value passes through. It is allowed to make
@@ -212,6 +213,7 @@ import { saveProviderConfigs } from './ProviderConfigService';
  *  the owner would read back on this device. */
 const redactPreferenceValue = (key: string, value: unknown): unknown => {
     if (key === FORGED_TOOLS_PREF_KEY) return redactForgedTools(value);
+    if (key.startsWith('mcp_servers_v1')) return redactMcpServersForExport(value);
     // Chat transcripts carry base64 screenshots; they travel as a stub, the rest
     // of the session verbatim (`stripChatSessionImages`).
     if (key.startsWith('trade_chat_sessions_v1')) return stripChatSessionImages(value);
@@ -406,6 +408,7 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     // would mean a restored backup shows every tool row with its payload gone.
     'trade_tool_payloads_v1',
     'desk_tools_forged_v1',
+    'mcp_servers_v1',
     'trading_checklist_v1',
     'workspace_layout_v1',
     'august_bulk_delete_audit_v1',
@@ -972,6 +975,7 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'agents_groups_v1',
     'agent_threads_opened_v1',
     'desk_tools_forged_v1',
+    'mcp_servers_v1_',
     'desk_idle_motion_v1',
     // Exported by the sweep above, so they must be accepted back: a key the
     // backup carries and the restore refuses is a half-migration, and this block

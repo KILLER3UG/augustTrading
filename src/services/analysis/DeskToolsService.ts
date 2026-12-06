@@ -3426,21 +3426,34 @@ export const loadableDeskToolNamesFor = (
     nativeTools: boolean,
     allowedTools?: SeatToolGrant,
     planMode = false,
-): string[] => nativeTools
-    ? DESK_TOOL_DEFINITIONS
+    extraNames: readonly string[] = [],
+): string[] => {
+    if (!nativeTools) return [];
+    const staticNames = DESK_TOOL_DEFINITIONS
         .map(d => d.function.name)
         .filter(name => !INITIAL_DESK_TOOL_NAMES.includes(name)
             && !SILENT_LEGACY_TOOL_ALIASES.has(name)
             && seatAllows(allowedTools, name)
-            && (!planMode || !isBlockedInPlanMode(name)))
-    : [];
+            && (!planMode || !isBlockedInPlanMode(name)));
+    // Dynamic MCP names are granted by the trader's server config, not by the
+    // static seat list; Plan Mode is already applied by the discovery filter.
+    const extras = extraNames.filter(name => !staticNames.includes(name)
+        && !INITIAL_DESK_TOOL_NAMES.includes(name)
+        && (!planMode || !isBlockedInPlanMode(name))
+        && (seatAllows(allowedTools, name) || name.startsWith('mcp__')));
+    return [...staticNames, ...extras];
+};
 
 /** Build the catalogue for the deferred names THIS turn can load. Pure and
  *  exported: the loop and the contract check read the same function. */
-export const buildDeskToolCatalogue = (names: readonly string[]): string => {
+export const buildDeskToolCatalogue = (
+    names: readonly string[],
+    extraDefs: readonly DeskToolDefinition[] = [],
+): string => {
     const byName = new Map([
         ...CHART_ACTION_TOOL_DEFS.map(d => [d.function.name, d] as const),
         ...DESK_TOOL_DEFINITIONS.map(d => [d.function.name, d] as const),
+        ...extraDefs.map(d => [d.function.name, d] as const),
     ]);
     return names
         .map(name => byName.get(name))
@@ -4359,6 +4372,32 @@ export async function executeDeskTool(
                 reason: `${call.name} is locked while Plan Mode (read-only) is active. Exit Plan Mode (/plan off or Shift+Tab) to execute or write.`,
             }),
         };
+    }
+    // OUTBOUND MCP tools are named dynamically (`mcp__server__tool`) and are
+    // granted by the trader's server config, not the static seat list. Plan
+    // Mode and the write gate are re-checked here, at the one executor.
+    if (call.name.startsWith('mcp__')) {
+        try {
+            const { executeMcpTool, getMcpServerForTool } = await import('../infrastructure/mcpClientService');
+            const { mcpToolAllowedInContext } = await import('../../utils/mcpClientCore');
+            const server = await getMcpServerForTool(call.name);
+            if (!server) return rejectedResult(call, `${call.name} rejected: no configured MCP server owns this tool.`);
+            if (!mcpToolAllowedInContext(server, { planMode: context.planMode === true })) {
+                return rejectedResult(call, `${call.name} rejected: ${server.name} is write-capable and Plan Mode is active.`);
+            }
+            const result = await executeMcpTool(call.name, (call.arguments ?? {}) as Record<string, unknown>, {
+                planMode: context.planMode === true,
+            });
+            if (!result.ok) return rejectedResult(call, `${call.name} rejected: ${result.error ?? 'MCP call failed'}`);
+            return {
+                toolCallId: call.id,
+                name: call.name,
+                ok: true,
+                content: (result.content ?? '').slice(0, MAX_TOOL_CONTENT_CHARS),
+            };
+        } catch (error) {
+            return rejectedResult(call, `${call.name} rejected: ${error instanceof Error ? error.message : String(error)}`);
+        }
     }
     // TRANSPORT-AGNATIVE ALLOW-LIST (deep-dive 2026-09-15): the offer-time
     // filter in the loop only shapes what a NATIVE-format provider sees.
@@ -8015,6 +8054,8 @@ export async function runDeskToolLoop(params: {
     memoryRecipe?: SignalMemoryRecipe;
     /** Additional tool definitions merged into the desk set (e.g. debate mail). */
     extraToolDefs?: DeskToolDefinition[];
+    /** Enabled outbound-MCP schemas. They are deferred: never Turn-1 tools. */
+    mcpToolDefs?: DeskToolDefinition[];
     /** Dispatch for extra tools. Return null to fall through to executeDeskTools. */
     executeExtraTool?: (call: DeskToolCall) => Promise<DeskToolResult | null>;
     /** Deterministic instruction appended to the system prompt before turn 1
@@ -8073,6 +8114,7 @@ export async function runDeskToolLoop(params: {
         trades,
         memoryRecipe,
         extraToolDefs = [],
+        mcpToolDefs = [],
         executeExtraTool,
         appendSystemNotice,
         takeSteering,
@@ -8183,10 +8225,11 @@ export async function runDeskToolLoop(params: {
     const initialDeskDefs = DESK_TOOL_DEFINITIONS.filter(
         d => INITIAL_DESK_TOOL_NAMES.includes(d.function.name) && (!planMode || !isBlockedInPlanMode(d.function.name)),
     );
+    const mcpToolNames = mcpToolDefs.map(d => d.function.name);
     /** Deferred names THIS seat may call. A restricted seat with a narrow list
      *  can have nothing to defer, and then no catalogue/loader is offered at
      *  all — every definition fits, and a load round would be pure cost. */
-    const loadableDeskToolNames = loadableDeskToolNamesFor(nativeTools, allowedTools, planMode);
+    const loadableDeskToolNames = loadableDeskToolNamesFor(nativeTools, allowedTools, planMode, mcpToolNames);
     const canLoadTools = loadableDeskToolNames.length > 0;
     let finalText = '';
     let reasoning = '';
@@ -8265,6 +8308,7 @@ export async function runDeskToolLoop(params: {
                 ...DESK_TOOL_DEFINITIONS.filter(
                     d => loadedToolNames.has(d.function.name) && (!planMode || !isBlockedInPlanMode(d.function.name)),
                 ),
+                ...mcpToolDefs.filter(d => loadedToolNames.has(d.function.name)),
                 LOAD_TOOLS_DEFINITION,
             ]
             : DESK_TOOL_DEFINITIONS.filter(d => !planMode || !isBlockedInPlanMode(d.function.name));
@@ -8279,7 +8323,10 @@ export async function runDeskToolLoop(params: {
         const effectiveTools = nativeTools
             // `load_tools` is the one name the seat's allow-list must not filter
             // out: it is the mechanism by which the rest of the list arrives.
-            ? allDefs.filter(d => (d.function.name === 'load_tools' || seatAllows(allowedTools, d.function.name))
+            // MCP names are dynamic and granted by the trader's server config.
+            ? allDefs.filter(d => (d.function.name === 'load_tools'
+                || d.function.name.startsWith('mcp__')
+                || seatAllows(allowedTools, d.function.name))
                 && (!planMode || !isBlockedInPlanMode(d.function.name)))
             : undefined;
         // A stop click must end the loop BETWEEN rounds — never fire one
@@ -8921,7 +8968,8 @@ export async function runDeskToolLoop(params: {
                 recordViewedSkill(slug, r.content, r.skillRead?.version);
             }
         }
-        if (forgedResults.length > 0 || coreResults.some(r => UNTRUSTED_RESULT_TOOLS.has(r.name))) {
+        if (forgedResults.length > 0 || coreResults.some(r =>
+            UNTRUSTED_RESULT_TOOLS.has(r.name) || r.name.startsWith('mcp__'))) {
             untrustedSeen = true;
         }
         usedTools.push(...results.map(r => r.name));
@@ -9378,6 +9426,17 @@ export async function* streamChatWithDeskTools(
     // desk set so a seat's turn can carry real send_message/read_message
     // tool calls alongside market lookups. Dispatch is handled inside the
     // loop below (executeDeskTools stays pure market/memory).
+    // Outbound MCP schemas are discovered once per turn and stay deferred:
+    // they are never initial tools and never part of the static prompt.
+    let mcpToolDefs: DeskToolDefinition[] = [];
+    if (nativeTools) {
+        try {
+            const mcpService = await import('../infrastructure/mcpClientService');
+            mcpToolDefs = await mcpService.getEnabledMcpToolDefinitions({ planMode });
+        } catch { /* a missing bridge or a dead server costs discovery, not the turn */ }
+    }
+    const mcpToolNames = mcpToolDefs.map(d => d.function.name);
+
     const seatName = mailboxSeat || '';
     const mailActive = Boolean(mailbox && seatName);
     // Chart-action tools ride the same extra-defs lane: offered only when
@@ -9430,6 +9489,7 @@ export async function* streamChatWithDeskTools(
         ...DESK_TOOL_DEFINITIONS.map(d => d.function.name),
         ...confirmedForgedToolDefinitions().map(d => d.function.name),
         ...extraDefs.map(d => d.function.name),
+        ...mcpToolNames,
     ].filter(n => !planMode || !isBlockedInPlanMode(n));
     const goalList = goalAllowedTools && goalAllowedTools.length > 0 ? goalAllowedTools : null;
     // A goal narrows; it never widens. `intersectGoalPolicy` owns that rule —
@@ -9455,7 +9515,7 @@ export async function* streamChatWithDeskTools(
             : Array.isArray(effectiveAllowed)
                 ? effectiveAllowed.filter(n => allToolNames.includes(n))
                 : [];
-    const loadableDeskToolNames = loadableDeskToolNamesFor(nativeTools, effectiveAllowed, planMode);
+    const loadableDeskToolNames = loadableDeskToolNamesFor(nativeTools, effectiveAllowed, planMode, mcpToolNames);
     const loadableChartNames = loadableDeskToolNames.length > 0 && nativeTools
         ? extraDefs
             .map(d => d.function.name)
@@ -9464,7 +9524,7 @@ export async function* streamChatWithDeskTools(
                 && (!planMode || !isBlockedInPlanMode(name)))
         : [];
     const catalogueNames = [...loadableDeskToolNames, ...loadableChartNames];
-    const toolCatalogue = catalogueNames.length > 0 ? buildDeskToolCatalogue(catalogueNames) : undefined;
+    const toolCatalogue = catalogueNames.length > 0 ? buildDeskToolCatalogue(catalogueNames, mcpToolDefs) : undefined;
     const enriched = withDeskToolsSystemPrompt(outbound, nativeTools, offeredToolNames, toolCatalogue);
     // Discoverability: the capability block rides EVERY seat turn so models
     // learn they can DM; the inbox notice (unread count + read first)
@@ -9554,6 +9614,7 @@ export async function* streamChatWithDeskTools(
         initialViewedSkills: options?.initialViewedSkills,
         turnIntentKey: options?.turnIntentKey,
         extraToolDefs: extraDefs,
+        mcpToolDefs,
         executeExtraTool: async call => {
             // Panel-owned chart actions first (draw/levels/clear) — they
             // touch the live canvas and must not reach the market executor.
