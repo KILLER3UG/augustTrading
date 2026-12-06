@@ -212,16 +212,10 @@ always was), and the structured verdict,
 the levels and the journal row reach a normal send only as TOOLS the seat calls —
 which is why 20b and 20b-B had to land first.
 
-**A plan the seat only *said* still gets the card (stage 20d).** A tool is only as
-good as the model's choice to call it, and the ledger's whole problem is rows that
-never arrive. So a Chat row whose prose carries a labelled entry, stop and target
-offers the same decision the card offers: `planFromProse` extracts the numbers and
-hands them to `parseTradeProposal` — there is no second validator, which is why a
-long whose stop sits above its entry grows no chip — and the chip mints the plan id
-through `mintPlanId`, the one shape `present_trade` uses, so the two paths dedupe
-against each other. It requires a coin, one direction (a reply that hedges "long
-above X, short below Y" is not one plan), and it stays out of the way of a row that
-already has a proposal.
+**A prose-only "plan" is not a card.** The old prose extractor had zero
+production callers and was deleted (Phase 1, 2026-12-06). A plan reaches the
+journal only through `present_trade`; prose that describes levels is an answer, not
+a decision the app can log.
 
 ---
 
@@ -704,16 +698,15 @@ where the spec and the code disagreed):
   change could not have propagated even if something read it. Default ON
   (`src/hooks/useUserProfileLoader.ts › useUserProfileLoader`), a stored false still honoured; the seat cannot
   move it, because `openKnobNames()` never names it.
-- **The 40-fact ceiling refuses; it never evicts** — the store used to write
-  `entries.slice(-40)`, so the 41st NEW fact silently dropped the oldest one
-  while the tool answered `saved: true`: a fact the trader was told was kept,
-  gone with no receipt. `rememberProfileMemory`
-  (`src/services/learning/profileMemory.ts › RememberResult`) now refuses a new row at the cap
-  and `writeAll` writes exactly what it is given. The production path never
-  reaches that refusal — `rememberWithConsolidation` frees a slot first by
-  merging the two oldest non-sensitive rows, and refuses out loud when it
-  cannot — so the ceiling only fires for a caller that skipped consolidation,
-  which is exactly the hole it closes. An edit in place still lands at the cap.
+- **The fact store does not evict** — the old `entries.slice(-40)` write silently
+  dropped the oldest fact while the tool answered `saved: true`. The entry cap is
+  gone: `rememberProfileMemory`
+  (`src/services/learning/profileMemory.ts › rememberProfileMemory`) writes what it
+  is given, and `profileMemoryPressure`
+  (`src/services/learning/profileMemory.ts › profileMemoryPressure`) reports a soft
+  count so a person can merge or forget. Explicit consolidation
+  (`src/services/learning/profileMemoryConsolidation.ts › rememberWithConsolidation`)
+  can merge on request; it is never the price of a normal write.
 - **One write path checks the document** — `writeSkillFile`
   (`src/services/learning/SkillFileService.ts › writeSkillFile`) refuses a
   missing description or body and scans the whole library with `nearDuplicates`
@@ -748,9 +741,10 @@ where the spec and the code disagreed):
   topics index (`buildNotebookTopicsIndex`, `src/services/learning/memoryTopics.ts › buildNotebookTopicsIndex`) ride the
   seat prompt beside the skills catalogue, and all three draw their line caps
   from ONE table, `indexBudgetFor` (`src/utils/promptIndexBudget.ts › indexBudgetFor`), scaled
-  to the seat's resolved context window (30/30/12 lines at ≥200k tokens down
-  to 4/4/2 below 32k) — the same table in both homes, so a small local model
-  gets small indexes everywhere. Each line also carries the record's aliases
+  to the seat's resolved context window: at ≥131k tokens every cap is lifted;
+  below it the budget degrades proportionally (one line per ~1.4k tokens, with
+  floors) — the same table in both homes, so a small local model gets small
+  indexes everywhere. Each line also carries the record's aliases
   (`~bun, package manager`) when it has them, because a slug is the store's
   naming and the trader's word is the one that decides relevance; the
   description gives up exactly what the aliases take
@@ -812,7 +806,10 @@ existed.
 
 **The file is the source of truth.** `parseSkillMarkdown` reads `name` +
 `description` and the body; `composeSkillMarkdown` writes exactly those two keys.
-There is no ledger, no approval stamp, no status and no compatibility gate.
+`SKILL.md` carries no ledger, approval stamp, status or compatibility gate. The
+empirical lifecycle (`probation` / `verified` / `stale` / `archived`) lives in the
+sidecar `skill_meta_v1_<user>` written by
+`src/services/learning/skillManage.ts › skillManage`, never in the document.
 Nothing rewrites a trader's prose after creation — an import is stored verbatim,
 and the only rewrite is the one-time migration in `migrateSkillLibrary`, which
 strips the retired `# august:skill-ledger` face and its keys
@@ -1194,7 +1191,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 | 44 | the pane filters what it shows | `deskThread src/utils/agentThreads.ts › deskThread` — read by the dock's desk pane since the workspace merge |
 | 45 | `present_trade` → a card in either home | `runPresentTrade src/services/trade/presentTradeTool.ts › runPresentTrade` ← dock sink `chatTurnRunner.ts` / desk sink `chatSurfaceTurn.ts`; gate scan starts there, the cap binds at log time (`ensureStamp src/services/trade/proposalGate.ts › ensureStamp`), and the same stamp answers for the shape of the plan — `assessPlanShape src/services/trade/proposalGate.ts › assessPlanShape` refuses an inverted one and warns on a sub-floor ratio or an out-of-band stop, per ruling (c) of E-57 §5 |
 | 46 | `chatSurfaceSystemPrompt` → the desk arm's prompt | `chatSurfaceSystemPrompt src/services/trade/chatSurfaceTurn.ts › chatSurfaceSystemPrompt` — mandate (`CHAT_SURFACE_SYSTEM_PROMPT src/constants/prompts/chatPrompts.ts › CHAT_SURFACE_SYSTEM_PROMPT`) + skills index + active strategies and uploaded books + memory index, read FRESH per turn; the 30 slugs printed are the 30 recorded on the row (`src/types/message.ts › Message`) |
-| 47 | prose that never called the tool → the same decision | `planFromProse src/services/trade/tradeShapedProse.ts › planFromProse` reads the labelled entry/stop/target out of the row, parseTradeProposal decides whether that is a plan, and the chip mints the ONE plan-id shape (mintPlanId) before calling onLogProposedTrade — so a spoken plan reaches the journal the same way a presented one does |
+| 47 | ~~prose that never called the tool~~ | DELETED (Phase 1, 2026-12-06): the extractor had zero production callers; a plan reaches the journal only through `present_trade` |
 | 48 | ~~a scheduled run → a rationed plan~~ | DELETED with the feature; the two live turn owners still ration nothing |
 | 49 | ~~a schedule's failure → the row and the toast~~ | DELETED with the feature. The rule it carried still binds anything unattended: a run that called nothing must not settle as a clean answer |
 | 50 | a journal row gets its scalp/swing class | `withDetectedTradeType` (`services/analysis/ScalpDetectionService.ts`) is called at the two row-minting sites `withDetectedTradeType src/hooks/useTradeLogging.ts › useTradeLogging` and `withDetectedTradeType src/hooks/useTradeLogging.ts › useTradeLogging` — label-only, so no `validityDurationMinutes` appears and the autopilot expiry window never widens. The filter reads it at `src/components/journal/TradeLog.tsx › TradeLogContent` |
@@ -1213,7 +1210,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 | 63 | review → digest | `runWeeklyReviewIfDue src/services/learning/weeklyReview.ts › runWeeklyReviewIfDue` · `runMonthlyReportIfDue src/services/learning/monthlyReport.ts › runMonthlyReportIfDue` — no skill draft is minted |
 | 64 | ~~draft → gates → auto-apply~~ | DELETED with the skill ledger: `skill_write` is the only writer and it runs the duplicate scan itself |
 | 65 | skill document → notebook → prompt | `writeSkillFile src/services/learning/SkillFileService.ts › writeSkillFile` writes the file; `resolveInvokedSkills src/services/learning/SkillFileService.ts › resolveInvokedSkills` returns the rows the next prompt may name |
-| 66 | heartbeat → hygiene | `useLearningHeartbeat src/hooks/useLearningHeartbeat.ts › useLearningHeartbeat` → `runMemoryHygiene src/services/learning/memoryHygiene.ts › runMemoryHygiene` — the skill lifecycle is gone |
+| 66 | heartbeat → hygiene | `useLearningHeartbeat src/hooks/useLearningHeartbeat.ts › useLearningHeartbeat` → `runMemoryHygiene src/services/learning/memoryHygiene.ts › runMemoryHygiene` — writes review suggestions, purges tombstones and reports cross-store overlap; it does not rewrite skill bodies or run the sidecar lifecycle |
 | 67 | failure → failure row | `toFriendlyProviderError src/services/providers/GenericProviderService.ts › errorCauseChain` preserves the cause chain → `Message.error` → `ChatFailureRow`, in both homes |
 | 68 | model control → tier | `ModelChip`/`ModelMenu`; `nextEffortTier src/components/shared/effortScale.ts › nextEffortTier`; `effortDialUp src/components/shared/effortDial.ts › effortDialUp` guards the chord |
 | 69 | run → corpus version | `promptCorpusVersion src/services/infrastructure/PromptOverrideService.ts › promptCorpusVersion` — stamped ONLY by the runs that resolve overrides (post-mortem diagnosis, settlement reflection); the A/B lane and its journal stamps are removed (O-140) |

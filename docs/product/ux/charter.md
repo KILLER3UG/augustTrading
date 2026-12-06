@@ -113,9 +113,9 @@ container and it resolves against the nearest positioned ancestor and inflates t
 
 ## Structure
 
-- [ ] **A label names the function, never a capability the app lacks.** The six surfaces are
-      Analyze · Journal · Agents · Learning · Skills · Memory for exactly this reason ("Trade does
-      not trade"). Paper-lane proposals, tracked rows, and receipts carry an explicit monochrome
+- [ ] **A label names the function, never a capability the app lacks.** The routes are Analyze ·
+      Agents · Settings, with Journal · Learning · Skills · Memory as Settings sections, for
+      exactly this reason ("Trade does not trade"). Paper-lane proposals, tracked rows, and receipts carry an explicit monochrome
       `Simulated` badge and fill-assumptions line (`src/components/trade/panels/TradeProposalCard.tsx` › `TradeProposalLoggedRow`,
       `src/services/tracking/paperExecution.ts` › `formatPaperFillAssumptions`) stating that nothing
       executes on any exchange.

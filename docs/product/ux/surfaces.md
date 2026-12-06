@@ -1,24 +1,19 @@
-# The six surfaces
+# The workspace surfaces
 
-August has six top-level surfaces and one overlay (Settings). Their **ids are load-bearing** —
-`trade`, `journal`, `agents`, `learn`, `skills`, `memory` — because stored routes and dozens of
-gates pin them. Their **labels are what the trader reads**, and a label names the function, never a
-capability the app lacks.
+August has **three top-level routes** — `trade`, `agents`, `settings` — and Settings hosts
+**Journal**, **Learning**, **Skills** and **Memory** as sections. Their **ids are load-bearing** —
+`trade`, `agents`, `settings`, and the Settings tab ids `journal`, `learn`, `skills`, `memory` —
+because stored routes and dozens of gates pin them. Their **labels are what the trader reads**, and
+a label names the function, never a capability the app lacks.
 
-| Surface | id | Shortcut | It is for | It is not |
+| Route | id | Shortcut | It is for | It is not |
 |---|---|---|---|---|
 | **Analyze** | `trade` | Alt+1 | reading one instrument and running the desk on it | an execution terminal — it never places an order |
-| **Journal** | `journal` | Alt+2 | the record of what was decided, plus the review over it | a library of old analyses |
 | **Agents** | `agents` | Alt+4 | the named bot roster, DMs, rooms, and the same thread as the chart dock | one generic assistant |
-| **Learning** | `learn` | Alt+5 | learning diagnostics: scorecards, harness lessons, versions, usage | a skill approval or performance ledger |
-| **Skills** | `skills` | Alt+3 | the skill library — document folders, search, read, edit, import | a skill approval queue |
-| **Memory** | `memory` | Alt+6 | the notebook, the pattern synthesis and the raw files | the memory-corrections log (Settings → Memory) |
-| Settings | — | overlay | configuration and data | a surface; it mounts over whatever is current |
+| Settings | `settings` | overlay | configuration and data, including the Journal / Learning / Skills / Memory sections | a trade surface; it mounts over whatever is current |
 
-Skills and Memory became surfaces on 2026-11-08 (v4 plan, D2), reversing the earlier removal — the
-reasoning then was "a tab is not a surface, so there is nothing to land on", and the v4 mock
-supplies the landing screens. They were the Learning surface's first two tabs; each now lands on
-its own screen from the rail. Alt+3 keeps its meaning: "my skill library".
+The Settings sections keep their own ids and shortcuts: Journal (`journal`, Alt+2), Learning
+(`learn`, Alt+5), Skills (`skills`, Alt+3), Memory (`memory`, Alt+6).
 
 ## Analyze (`trade`)
 
@@ -44,7 +39,7 @@ realtime or visibly healing — never silently stale.
 
 Never: executes an order, touches an exchange account, or holds a trading key.
 
-## Journal (`journal`)
+## Settings → Journal (`journal`)
 
 - **History** — the trade ledger: every logged trade, its plan, its outcome.
 - **Stats** — win-rate and equity-curve dashboards over the same rows.
@@ -89,17 +84,17 @@ chart always in view. What the old Agents page owned lives in the dock:
 - The product's one AI response is claimed by **identity** (`Message.botId`), never by
   provider+model.
 
-## Learning (`learn`)
+## Settings → Learning (`learn`)
 
-**Learning** is the Health panel: learning/profile summaries, harness lessons, versions, usage and
-diagnostics — not a skill evaluation or format-certification screen. Skills and Memory are surfaces
-of their own (`skills`, `memory`), reached from the rail or Alt+3 / Alt+6.
+**Learning** is the Health section: learning/profile summaries, harness lessons, versions, usage and
+diagnostics — not a skill evaluation or format-certification screen. Skills and Memory are sibling
+Settings sections (`skills`, `memory`), reached from the settings nav or Alt+3 / Alt+6.
 
 All three panels are ONE component (`src/components/learn/LearnView.tsx` › `LearnView`), pinned per
-surface through its required `tab` prop — one implementation, and no tab bar on a surface with one
+section through its required `tab` prop — one implementation, and no tab bar on a section with one
 destination.
 
-## Skills (`skills`)
+## Settings → Skills (`skills`)
 
 Document folders (`SKILL.md` plus optional support files). The trader can search, read (the body
 renders as markdown), edit (a Write/Preview toggle over the same renderer, plus a live hint for the
@@ -125,7 +120,7 @@ all read that same check.
   same `skillFormatIssues` before anything is written, and lands through the normal write path with
   the version that was read (`services/learning/SkillFormatService.ts` › `rewriteSkillWithModel`).
 
-## Memory (`memory`)
+## Settings → Memory (`memory`)
 
 The notebook: the pattern synthesis, the topic index, the raw file manager and the per-topic detail
 docks. Settings → Memory shows the LIST, not the global-memory switch — the switch's one writer is
@@ -136,7 +131,7 @@ Never: the playbook library. Playbook Studio owns that table under Settings → 
 Never: an Approvals tab — skills have no approval queue. The separate memory corrections log
 (with Undo) lives in Settings → Memory.
 
-## Settings (overlay)
+## Settings (`settings`)
 
 Settings mounts **outside `<main>`** as a full-window overlay with its own top bar
 (sidebar toggle, back/forward over the pages visited in this window, breadcrumb, close),

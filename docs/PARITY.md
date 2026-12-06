@@ -15,11 +15,11 @@ green gate. Cite code by symbol, never by line.
 | SIM provenance + EfficientSkill post-verification pruning | `src/services/learning/rejectedFingerprints.ts` › `resolveProvenance`; `src/services/learning/skillManage.ts` › `pruneVerifiedSkill` | `test:fast` + `check:contracts` |
 | Background review + periodic Dream (receipted, reversible, capped) | `src/services/learning/learningPassWiring.ts` › `emit`; `src/services/learning/memoryDream.ts` › `runMemoryDream` | `test:fast` + `check:contracts` |
 | `update_plan` pill (turn-scoped, latest plan across both session keys) | `src/components/trade/TurnPlanPill.tsx` › `TurnPlanPill`; `src/services/analysis/DeskToolsService.ts` › `executeDeskTool` | `check:contracts` + `render-probe` |
-| Minimalist monochrome shell, six surfaces, utility rail outside `<main>` | `src/App.tsx` › `App`; `src/components/shell/UtilityRail.tsx` › `UtilityRail` | `check:palette` + `render-probe` |
+| Minimalist monochrome shell, all surfaces, utility rail outside `<main>` | `src/App.tsx` › `App`; `src/components/shell/UtilityRail.tsx` › `UtilityRail` | `check:palette` + `render-probe` |
 | Local Paper Broker: L2 fill, strict-cross limits, mark liquidation, funding, risk walls | `src/services/paper/paperCore.ts` › `placePaperOrder`; `src/services/paper/PaperBrokerService.ts` › `submitPaperOrder` | `test:fast` + `check:contracts` |
 | Paper filled → Trade Log; All · Live · Paper split never pollutes live stats | `src/services/paper/paperJournal.ts` › `paperSourceOf`; `src/services/tracking/paperExecution.ts` › `filterTradesBySimulationMode` | `test:fast` + `render-probe` |
 | Two narrow desk tools granted to Chat and Desk, Paper Mode refusal | `src/services/analysis/DeskToolsService.ts` › `paper_account`; `src/services/trade/chatSurfaceTurn.ts` › `CHAT_SURFACE_TOOLS` | `check:contracts` + `check:boundaries` |
-| Production bundle boots; rendered rows and inert controls on all six surfaces | `scripts/boot-probe.cjs`; `scripts/render-probe.cjs` | `boot-probe` + `render-probe` |
+| Production bundle boots; rendered rows and inert controls on all surfaces | `scripts/boot-probe.cjs`; `scripts/render-probe.cjs` | `boot-probe` + `render-probe` |
 | Packaged Windows installer launches | `scripts/installer-smoke.cjs` | `installer-smoke` |
 
 **Manual only — no gate proves these:**

@@ -5,14 +5,14 @@ followed them.
 
 ## Names
 
-- **A label is a promise.** The six surfaces are Analyze · Journal · Agents · Learning · Skills ·
-  Memory because each names what the surface does — "Trade" promised execution the surface never
-  performs.
-- The same thing has one name everywhere: surface labels, route hints ("Skills", "Memory"),
+- **A label is a promise.** The three routes are Analyze · Agents · Settings; the Settings sections
+  are Journal · Learning · Skills · Memory — each names what it does. "Trade" promised execution the
+  workspace never performs.
+- The same thing has one name everywhere: route and section labels, hints ("Skills", "Memory"),
   tooltips, and the accessible name a screen reader announces.
-- Ids and testids are not copy: they stay `trade` / `journal` / `agents` / `learn` / `skills` /
-  `memory` when a label
-  changes. Do not rename an id to match a label.
+- Ids and testids are not copy: they stay `trade` / `agents` / `settings` and the Settings ids
+  `journal` / `learn` / `skills` / `memory` when a label changes. Do not rename an id to match a
+  label.
 - A row is labelled with human-readable text, never a key, a filename or a provider id.
 
 ## Claims
