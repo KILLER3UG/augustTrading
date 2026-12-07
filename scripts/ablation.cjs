@@ -323,6 +323,11 @@ const callModel = async (cfg, messages) => {
     let lastError = null;
     for (let attempt = 0; attempt < 3; attempt++) {
         if (attempt > 0) await new Promise(r => setTimeout(r, 10_000 * attempt + Math.floor(Math.random() * 1_500)));
+        // Some reasoning gateways reject any temperature but 1.0 (SubQ's
+        // subq-savant-1.4), and some reject the field entirely. `cfg.temperature`
+        // is opt-in: undefined keeps the historical 0.2 request byte-identical,
+        // null omits the field, a number sends exactly that value.
+        const temperature = cfg.temperature === undefined ? 0.2 : cfg.temperature;
         try {
             const res = await fetch(url, {
                 method: 'POST',
@@ -330,7 +335,7 @@ const callModel = async (cfg, messages) => {
                 body: JSON.stringify({
                     model: cfg.model,
                     messages,
-                    temperature: 0.2,
+                    ...(temperature === null ? {} : { temperature }),
                     max_tokens: 8000,
                 }),
             });

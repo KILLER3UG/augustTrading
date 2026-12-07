@@ -173,7 +173,25 @@ const main = async () => {
     const concurrency = Math.max(1, Math.min(12, Number(args.concurrency) || 6));
     const noCache = args['no-cache'] === true;
     ab.setTapeCache(!noCache);
-    const cfg = { baseUrl: process.env.AUGUST_EVAL_BASE_URL, apiKey: process.env.AUGUST_EVAL_API_KEY, model: process.env.AUGUST_EVAL_MODEL };
+    // Reasoning-only gateways fix the temperature (SubQ rejects anything but
+    // 1.0); allow an explicit override, default 0.2 so existing runs do not move.
+    const temperatureRaw = args.temperature ?? process.env.AUGUST_EVAL_TEMPERATURE;
+    let temperature = 0.2;
+    if (temperatureRaw !== undefined) {
+        if (String(temperatureRaw).toLowerCase() === 'omit' || String(temperatureRaw).toLowerCase() === 'none') {
+            temperature = null;
+        } else {
+            const parsed = Number(temperatureRaw);
+            if (!Number.isFinite(parsed)) { console.error(`learning-benchmark: --temperature needs a number, "omit" or "none", got "${temperatureRaw}"`); process.exit(1); }
+            temperature = parsed;
+        }
+    }
+    const cfg = {
+        baseUrl: process.env.AUGUST_EVAL_BASE_URL,
+        apiKey: process.env.AUGUST_EVAL_API_KEY,
+        model: process.env.AUGUST_EVAL_MODEL,
+        temperature,
+    };
     if (!dryRun && (!cfg.baseUrl || !cfg.apiKey || !cfg.model)) {
         console.error('learning-benchmark: a real run needs AUGUST_EVAL_BASE_URL, AUGUST_EVAL_API_KEY and AUGUST_EVAL_MODEL (or use --dry-run).');
         process.exit(1);
@@ -202,6 +220,7 @@ const main = async () => {
     console.log(`  history window ${new Date(histStart).toISOString().slice(0, 10)} → ${new Date(histEnd).toISOString().slice(0, 10)}; eval window ${new Date(evalStart).toISOString().slice(0, 10)} → ${new Date(evalEnd).toISOString().slice(0, 10)}`);
     console.log(`  comparisons (PRE-DECLARED): ${COMPARISONS.map(c => c.label).join('; ')}`);
     console.log(`  tape cache: ${noCache ? 'DISABLED (--no-cache)' : `on (${path.relative(ROOT, TAPE_CACHE_HINT)})`}`);
+    console.log(`  temperature: ${temperature === null ? 'omitted' : temperature}`);
 
     const skipLog = [];
     let integrityFailures = 0;
@@ -336,6 +355,7 @@ const main = async () => {
     const artifact = {
         kind: 'learning-benchmark', seed, anchor: new Date(anchorMs).toISOString(), anchorIsDefault: args.anchor === undefined, dryRun,
         model: dryRun ? null : cfg.model, perArm, historyN, holdMinCases: m.cb.RECALL_HOLD_MIN_CASES,
+        temperature: temperature === null ? 'omitted' : temperature,
         windows: { histStart, histEnd, evalStart, evalEnd },
         historySamples, evalSamples, history, review, lessons, rows, holds, stats, comparisons, skipped: skipLog, integrityFailures,
         counters,
