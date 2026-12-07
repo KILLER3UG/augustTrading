@@ -30,10 +30,7 @@ import { useEffect, useRef } from 'react';
 import type { LoggedTrade } from '../types';
 import { runWeeklyReviewIfDue } from '../services/learning/weeklyReview';
 import { runMonthlyReportIfDue } from '../services/learning/monthlyReport';
-import { runMemoryHygieneIfDue } from '../services/learning/memoryHygiene';
-import { settleDueSignals, settleRefusedSignals } from '../services/signals/signalService';
 import { migrateSkillLibrary } from '../services/learning/SkillFileService';
-import { expireSelfChanges } from '../services/selfMod/SelfModificationService';
 import { runHarnessOptimizationPass } from '../services/selfMod/harnessOptimization';
 import { runMemoryOffloadIfDue } from '../services/learning/memoryOffload';
 import { runDeskLearningPass } from '../services/learning/deskReview';
@@ -65,6 +62,9 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // clocks (15s / 60s) while anything is armed; adopt this user's now.
         const triggerService = import('../services/trade/triggerService');
         const backgroundTasks = import('../services/trade/backgroundTasks');
+        const signals = import('../services/signals/signalService');
+        const selfMod = import('../services/selfMod/SelfModificationService');
+        const memoryHygiene = import('../services/learning/memoryHygiene');
         void triggerService.then(m => m.startTriggerService(username))
             .catch(e => console.warn('[Triggers] start failed:', e instanceof Error ? e.message : e));
         void backgroundTasks.then(m => m.ensureTaskClock())
@@ -77,7 +77,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // timer — the resolver only), capped by MAX_SETTLE_PER_RUN, and the
         // pass's own 60s cooldown makes a double-fire with the feed's mount
         // pass free.
-        void settleDueSignals(username)
+        void signals.then(m => m.settleDueSignals(username))
             .then(out => { if (out.resolved > 0) console.log('[SignalSettle] boot pass settled', out.resolved); })
             .catch(e => console.warn('[SignalSettle] boot pass failed:', e instanceof Error ? e.message : e));
 
@@ -85,7 +85,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // emissions grade against the tape with the same resolver, oldest
         // first, capped lower than real signals. Nothing renders from it yet —
         // the feed reads the folded refusals directly.
-        void settleRefusedSignals(username)
+        void signals.then(m => m.settleRefusedSignals(username))
             .then(out => { if (out.resolved > 0) console.log('[SignalSettle] refusal pass graded', out.resolved); })
             .catch(e => console.warn('[SignalSettle] refusal pass failed:', e instanceof Error ? e.message : e));
 
@@ -105,7 +105,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // revert only ran when a trade closed, which made "reverts
         // automatically in 24h" a label rather than a behavior.
         const expireWindows = (): void => {
-            void expireSelfChanges(Date.now(), { username })
+            void selfMod.then(m => m.expireSelfChanges(Date.now(), { username }))
                 .then(rows => {
                     if (rows.length > 0) console.log('[SelfMod] window closed, reverted:', rows.map(r => r.target).join(', '));
                 })
@@ -166,7 +166,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             // when the Signals feed mounts: in a long session an expired call
             // otherwise stayed ungraded until the next restart, and every reader
             // of the record (scorecard, calibration, failure episodes) lagged.
-            void settleDueSignals(username)
+            void signals.then(m => m.settleDueSignals(username))
                 .then(out => { if (out.resolved > 0) console.log('[SignalSettle] sweep settled', out.resolved); })
                 .catch(e => console.warn('[SignalSettle] sweep failed:', e instanceof Error ? e.message : e));
             // Enhancement 3 (2026-11-18): the trader-gated harness-optimization
@@ -195,7 +195,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             void runMonthlyReportIfDue(username, log)
                 .then(res => { if (res) console.log('[MonthlyReport] card generated for period ending', res.generatedAt.slice(0, 10)); })
                 .catch(e => console.warn('[MonthlyReport] pass failed:', e instanceof Error ? e.message : e));
-            void runMemoryHygieneIfDue(username, undefined, log)
+            void memoryHygiene.then(m => m.runMemoryHygieneIfDue(username, undefined, log))
                 .catch(e => console.warn('[MemoryHygiene] pass failed:', e instanceof Error ? e.message : e));
         };
 

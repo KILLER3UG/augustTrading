@@ -2,7 +2,6 @@ import { useCallback } from 'react';
 import * as MemoryService from '../services/learning/MemoryService';
 import { generateFinalSummary } from '../services/providers/GenericAnalysisService';
 import { syncPatternMemory } from '../services/learning/MemoryFilesService';
-import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';
 import { recordIntentionalTradeCount } from '../services/validation/DataIntegrityService';
 import { insightTextForTrade } from '../utils/tradeInsightBrief';
 import { recalculateAnalysisMetrics } from '../utils/analysisUtils';
@@ -144,8 +143,10 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
         const removed = nextTrades.length !== loggedTrades.length;
         if (removed) void recordIntentionalTradeCount(username, nextTrades.length);
         const deletedTrades = loggedTrades.filter(t => idSet.has(t.id));
-        deletedTrades.forEach(t => {
-            OutcomeAutopilotService.unregister(t.id);
+        void import('../services/ui/OutcomeAutopilotService').then(({ OutcomeAutopilotService }) => {
+            deletedTrades.forEach(t => {
+                OutcomeAutopilotService.unregister(t.id);
+            });
         });
     };
 
@@ -214,8 +215,10 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
             // their artifacts must survive until the delete is final.
             window.setTimeout(() => {
                 if (restored || prevTrades.length === 0) return;
-                prevTrades.forEach(t => {
-                    OutcomeAutopilotService.unregister(t.id);
+                void import('../services/ui/OutcomeAutopilotService').then(({ OutcomeAutopilotService }) => {
+                    prevTrades.forEach(t => {
+                        OutcomeAutopilotService.unregister(t.id);
+                    });
                 });
             }, 5500);
         }

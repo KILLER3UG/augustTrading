@@ -103,12 +103,14 @@ runs:
     # machinery were deleted, then from 1000 to 56 when the autonomy surfaces
     # went lazy (Wave 2) and proper per-surface code-splitting kicked in: the
     # entry chunk shrank to the bootstrapper, and a ceiling that no longer
-    # binds is not a gate.
+    # binds is not a gate. Lowered again from 520 to 465 when the learning-loop
+    # services and conditionally-rendered surfaces moved behind dynamic import
+    # (scripts/check-bundle.cjs mirrors this step locally).
     - name: Startup chunk stays under the ratchet
       shell: bash
       run: |
         set -euo pipefail
-        CEILING_KB=520
+        CEILING_KB=465
         STALE_FLOOR_KB=$(( CEILING_KB * 90 / 100 ))
         entry=$(ls -S dist/assets/index-*.js | head -1)
         if [ -z "$entry" ]; then

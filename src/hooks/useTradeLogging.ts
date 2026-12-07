@@ -1,6 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
 import { Message, MessageRole, TradeOutcome, LoggedTrade, TradeSummary, ImageMetadata, AIProvider, BenchmarkAlpha } from '../types';
-import { captureOutcomeComparison } from '../services/ui/AutoCaptureService';
 import { toLeveragedExcursionPct } from '../services/backtesting/outcomeEngine';
 import * as MemoryService from '../services/learning/MemoryService';
 import { insightTextForTrade } from '../utils/tradeInsightBrief';
@@ -882,6 +881,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
 
         try {
             // Pass analysis timestamp and selected entry indices for historical TP/SL verification
+            const { captureOutcomeComparison } = await import('../services/ui/AutoCaptureService');
             const result = await captureOutcomeComparison(
                 dataCaptureCandidate.message.analysis,
                 dataCaptureCandidate.message.createdAt, // Original analysis timestamp
@@ -1154,6 +1154,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
         setIsHybridLoading(true);
 
         try {
+            const { captureOutcomeComparison } = await import('../services/ui/AutoCaptureService');
             const result = await captureOutcomeComparison(
                 entryNotHitCandidate.message.analysis,
                 entryNotHitCandidate.message.createdAt

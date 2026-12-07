@@ -17,7 +17,6 @@ import {
 import { hydrateRegimeLedger } from '../services/learning/regimeLedger';
 import { runWeeklyReviewIfDue } from '../services/learning/weeklyReview';
 import { runMonthlyReportIfDue } from '../services/learning/monthlyReport';
-import { runMemoryHygieneIfDue } from '../services/learning/memoryHygiene';
 import {
     initConfluenceService,
     syncConfluenceFromTradeLog,
@@ -28,9 +27,6 @@ import {
 } from '../services/learning/PatternMemorySynthesisService';
 import { migrateFrozenTradeInsights } from '../services/learning/distilledMemory';
 import GlobalLearningService from '../services/learning/GlobalLearningService';
-import { PriceAlertService } from '../services/ui/PriceAlertService';
-import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';
-import { initTracker, resetTracker } from '../services/tracking/trackerService';
 import { filterTradesBySimulationMode } from '../services/tracking/paperExecution';
 
 import { storageService } from '../services/infrastructure/StorageService';
@@ -305,6 +301,9 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         // keep resolving/monitoring the previous user's trades, and the
         // offline queue must stop replaying the previous user's requests.
         // (watchService/levelWatchService scope themselves per user.)
+        const { OutcomeAutopilotService } = await import('../services/ui/OutcomeAutopilotService');
+        const { resetTracker } = await import('../services/tracking/trackerService');
+        const { PriceAlertService } = await import('../services/ui/PriceAlertService');
         OutcomeAutopilotService.reset();
         resetTracker();
         PriceAlertService.reset();
@@ -387,6 +386,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             if (isStale()) return;
             await OutcomeAutopilotService.init(username);
             if (isStale()) return;
+            const { initTracker } = await import('../services/tracking/trackerService');
             await initTracker(username);
             if (isStale()) return;
             // The autonomy engine: hydrate this profile's mode/seat cache and
@@ -485,9 +485,11 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                 // fire-and-forget — the Health tab reads its log lines. The
                 // loaded trade log rides along for the lift review, the way
                 // weekly/monthly take it above.
-                void runMemoryHygieneIfDue(username, undefined, loadedTrades).catch(e => {
-                    console.warn('[MemoryHygiene] boot pass failed:', e instanceof Error ? e.message : e);
-                });
+                void import('../services/learning/memoryHygiene')
+                    .then(m => m.runMemoryHygieneIfDue(username, undefined, loadedTrades))
+                    .catch(e => {
+                        console.warn('[MemoryHygiene] boot pass failed:', e instanceof Error ? e.message : e);
+                    });
 
                 // Every profile-owned field, in one call — see applyLoadedProfile.
                 applyLoadedProfile(profile);

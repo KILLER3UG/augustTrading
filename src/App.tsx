@@ -60,7 +60,7 @@ import { setStrategyStatus, type StrategyStatus } from './services/learning/stra
 import { cycleTranscriptViewMode, getHarnessSettings, getSessionGuardConfig, saveHarnessSettings, type HarnessSettings } from './utils/harnessSettings';
 import { buildCommandBarItems, DEFAULT_COMMAND_BAR_TIMEFRAMES, type CommandBarItem } from './utils/commandBarCore';
 import { FALLBACK_SYMBOLS } from './hooks/useSymbolUniverse';
-import CommandBarModal from './components/shell/CommandBarModal';
+const CommandBarModal = React.lazy(() => import('./components/shell/CommandBarModal'));
 import { assessSession, applyDailyStanddownLatch, guardEnforcement } from './services/validation/SessionGuardService';
 import * as chatStore from './services/trade/chatStore';
 import * as watchService from './services/trade/watchService';
@@ -98,7 +98,7 @@ const NewBotDialog = React.lazy(() => import('./components/chat/NewBotDialog'));
 const NewGroupDialog = React.lazy(() => import('./components/chat/NewGroupDialog'));
 const GroupChatView = React.lazy(() => import('./components/chat/GroupChatView'));
 const LearnView = React.lazy(() => import('./components/learn/LearnView'));
-import SkillsLibrary from './components/skills/SkillsLibrary';
+const SkillsLibrary = React.lazy(() => import('./components/skills/SkillsLibrary'));
 import SurfaceOutlet, { SurfaceSkeleton } from './components/shell/SurfaceOutlet';
 import { effortDialUp } from './components/shared/effortDial';
 import { nextEffortTier } from './components/shared/effortScale';

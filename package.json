@@ -39,6 +39,7 @@
     "boot-probe": "node scripts/boot-probe.cjs",
     "render-probe": "node scripts/render-probe.cjs",
     "check:contracts": "node scripts/check-contracts.cjs",
+    "check:bundle": "node scripts/check-bundle.cjs",
     "check:boundaries": "node scripts/check-boundaries.cjs",
     "check:palette": "node scripts/check-palette.cjs",
     "installer-smoke": "node scripts/installer-smoke.cjs",
