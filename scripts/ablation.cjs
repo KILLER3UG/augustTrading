@@ -310,7 +310,7 @@ const providerStatsSnapshot = () => ({ ...providerStats });
 const isTransportError = (e) => {
     const code = String(e && e.code || '');
     const msg = String(e && e.message || e || '');
-    return /fetch failed|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EPIPE|UND_ERR|socket hang up|network/i.test(`${code} ${msg}`);
+    return /fetch failed|ECONNRESET|ETIMEDOUT|ECONNREFUSED|EPIPE|UND_ERR|ABORT_ERR|socket hang up|timeout|network/i.test(`${code} ${msg}`);
 };
 
 const callModel = async (cfg, messages) => {
@@ -338,6 +338,11 @@ const callModel = async (cfg, messages) => {
                     ...(temperature === null ? {} : { temperature }),
                     max_tokens: 8000,
                 }),
+                // A gateway that accepts the connection then never answers
+                // hangs the whole benchmark (one stalled socket sat for 70 min
+                // on 2026-12-07 with 0.03s CPU). Bound every call so it hits
+                // the transport retry above instead.
+                signal: AbortSignal.timeout(180_000),
             });
             if (res.ok) {
                 // A body can drop mid-stream too (`res.json()` throwing is the
