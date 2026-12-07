@@ -36,11 +36,12 @@ import { migrateSkillLibrary } from '../services/learning/SkillFileService';
 import { expireSelfChanges } from '../services/selfMod/SelfModificationService';
 import { runHarnessOptimizationPass } from '../services/selfMod/harnessOptimization';
 import { runMemoryOffloadIfDue } from '../services/learning/memoryOffload';
-import { runCandidateScanIfDue } from '../services/signals/candidateLog';
-import { gradeDueDeclines } from '../services/learning/declineGrading';
 import { runDeskLearningPass } from '../services/learning/deskReview';
-import { startTriggerService, stopTriggerService } from '../services/trade/triggerService';
-import { ensureTaskClock, stopTaskClock } from '../services/trade/backgroundTasks';
+// The trigger clock, hand-off tasks and candidate scan are STARTED here but
+// not needed to paint the first frame. Their static imports pulled ~27 kB of
+// trade machinery into the startup chunk (the CI entry-chunk ratchet caught
+// it at 544 kB vs 520); each is now loaded when the heartbeat effect runs.
+
 
 /** How often a foreground session wakes the loop. Frequent enough that a
  *  trader sees a stale-skill proposal inside the hour; rare enough that four
@@ -62,8 +63,12 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
 
         // The trader's standing triggers and hand-off tasks run on their own
         // clocks (15s / 60s) while anything is armed; adopt this user's now.
-        startTriggerService(username);
-        ensureTaskClock();
+        const triggerService = import('../services/trade/triggerService');
+        const backgroundTasks = import('../services/trade/backgroundTasks');
+        void triggerService.then(m => m.startTriggerService(username))
+            .catch(e => console.warn('[Triggers] start failed:', e instanceof Error ? e.message : e));
+        void backgroundTasks.then(m => m.ensureTaskClock())
+            .catch(e => console.warn('[Tasks] clock failed:', e instanceof Error ? e.message : e));
 
         // E4 (2026-11-03): one bounded ledger-settlement pass at boot. The
         // signal ledger used to settle only when Journal → Signals mounted, so
@@ -129,14 +134,16 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // (screener + bestSetups + klines, no model call), skipped while autonomy
         // is Paused, and its own 4h clock makes a 15-minute sweep a cheap no-op.
         const candidateCycle = (): void => {
-            void runCandidateScanIfDue(username, tradesRef.current)
+            void import('../services/signals/candidateLog')
+                .then(m => m.runCandidateScanIfDue(username, tradesRef.current))
                 .then(res => {
                     if (res.recorded > 0 || res.graded > 0) console.log(`[CandidateScan] recorded ${res.recorded}, graded ${res.graded}`);
                 })
                 .catch(e => console.warn('[CandidateScan] pass failed:', e instanceof Error ? e.message : e));
             // Skips are graded on the same clock: what taking each declined
             // setup would have made, once its 12h window has played out.
-            void gradeDueDeclines(username)
+            void import('../services/learning/declineGrading')
+                .then(m => m.gradeDueDeclines(username))
                 .then(res => { if (res.graded > 0) console.log(`[DeclineGrading] graded ${res.graded} skip(s)`); })
                 .catch(e => console.warn('[DeclineGrading] pass failed:', e instanceof Error ? e.message : e));
             // The desk's own learning: shadow rules graded on every pass
@@ -199,8 +206,8 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         document.addEventListener('visibilitychange', onVisibility);
 
         return () => {
-            stopTriggerService();
-            stopTaskClock();
+            void triggerService.then(m => m.stopTriggerService()).catch(() => { /* unloading */ });
+            void backgroundTasks.then(m => m.stopTaskClock()).catch(() => { /* unloading */ });
             window.clearInterval(timer);
             document.removeEventListener('visibilitychange', onVisibility);
         };
