@@ -342,7 +342,9 @@ const callModel = async (cfg, messages) => {
                 // hangs the whole benchmark (one stalled socket sat for 70 min
                 // on 2026-12-07 with 0.03s CPU). Bound every call so it hits
                 // the transport retry above instead.
-                signal: AbortSignal.timeout(180_000),
+                // `globalThis` because eslint's script globals do not name
+                // AbortSignal, and the runtime (Node 18+) always provides it.
+                signal: globalThis.AbortSignal.timeout(180_000),
             });
             if (res.ok) {
                 // A body can drop mid-stream too (`res.json()` throwing is the
