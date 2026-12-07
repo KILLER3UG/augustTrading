@@ -209,7 +209,9 @@ const createMcpHost = (opts = {}) => {
                 const result = await request(state, 'initialize', {
                     protocolVersion,
                     capabilities: {},
-                    clientInfo: { name: 'August Trading', version: '1.8.2' },
+                    // Read the real app version so an MCP server sees the build
+                    // it is talking to, not a literal that drifts every release.
+                    clientInfo: { name: 'August Trading', version: require('../package.json').version },
                 });
                 state.protocolVersion = asString(result?.protocolVersion) || protocolVersion;
                 notify(state, 'notifications/initialized');
