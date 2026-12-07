@@ -302,38 +302,38 @@ export const deskToolsMandateFor = (offered?: readonly string[], deferred = fals
                 ? '`get_indicators`'
                 : null;
     const shapeRule = canViewChart
-        ? 'BEFORE NAMING SHAPES: verify patterns, swings, or structure breaks via `get_chart_view` (or `get_all_timeframes`).'
+        ? 'BEFORE NAMING SHAPES: verify patterns, swings or structure breaks via `get_chart_view` (or `get_all_timeframes`).'
         : groundingTool
             ? `BEFORE NAMING SHAPES: no chart canvas is attached here — derive swings/structure strictly from ${groundingTool} candles.`
             : 'BEFORE NAMING SHAPES: no chart read is offered; do not infer visual chart shapes.';
     const drawingRule = canDraw
-        ? 'Plot exact computed levels via `draw_on_chart` or `mark_trade_levels`.'
+        ? 'Plot exact levels via `draw_on_chart`/`mark_trade_levels`.'
         : 'No chart canvas is active here — state exact numeric levels in text without offering to draw.';
     const levelRule = has('get_key_levels')
-        ? ' When asked for KEY LEVELS, call `get_key_levels` and copy its `key-levels` fence verbatim.'
+        ? ' For KEY LEVELS, call `get_key_levels` and copy its `key-levels` fence verbatim.'
         : '';
     const selfModRule = has('propose_self_change') && getHarnessSettings().selfModificationMode !== 'off'
         ? 'Self-mod enabled: check `list_self_changes` before calling `propose_self_change`.\n'
         : '';
     const discoveryRule = has('find_best_setups') && has('switch_chart_symbol')
-        ? 'MARKET DISCOVERY: `find_best_setups` ranks live setups (`run_screener` raw table); `switch_chart_symbol` switches the chart. Always read `get_market_packet` before sizing a discovered symbol.\n'
+        ? 'MARKET DISCOVERY: `find_best_setups` ranks live setups (`run_screener` raw table); `switch_chart_symbol` switches chart. Read `get_market_packet` before sizing a discovered symbol.\n'
         : '';
     const coreMathRule = [
         has('get_regime') ? '`get_regime` tags trend/range/vol (`regime_id`)' : '',
-        has('trade_math') ? '`trade_math` computes net R:R & break-even before `present_trade`' : '',
-        has('meta_label') ? '`meta_label` gives TAKE/REDUCE/SKIP history read' : '',
-        has('draw_tool_levels') ? '`draw_tool_levels` plots computed tool/divergence levels without restating numbers' : '',
-        has('session_search') ? '`session_search` queries past Desk/Chat transcripts' : '',
+        has('trade_math') ? '`trade_math` = net R:R & break-even before `present_trade`' : '',
+        has('meta_label') ? '`meta_label` = TAKE/REDUCE/SKIP history' : '',
+        has('draw_tool_levels') ? '`draw_tool_levels` plots computed tool/divergence levels' : '',
+        has('session_search') ? '`session_search` queries past transcripts' : '',
     ].filter(Boolean);
     const mcRule = has('run_monte_carlo')
-        ? ' `run_monte_carlo` measures volatility from ATR14 unless overridden; report simulation assumptions and timeout rate.'
+        ? ' `run_monte_carlo` measures volatility from ATR14 unless overridden; report assumptions and timeouts.'
         : '';
     const planGate = has('update_plan')
-        ? ' PLANNING GATE: call `update_plan` ONLY for multi-step >=3-phase work in Round 1; NEVER call it on a simple question.'
+        ? ' PLANNING GATE: `update_plan` ONLY for multi-step >=3-phase work in Round 1; NEVER call it on a simple question.'
         : '';
 
     return [
-        '**DESK TOOLS (use live tools before citing numbers; pass `symbol` explicitly for non-chart coins; prefer 0-2 targeted calls):**',
+        '**DESK TOOLS (live tools before citing numbers; `symbol` for non-chart coins; prefer 0-2 calls):**',
         deferred
             ? 'ONLY CORE TOOLS LOADED ON TURN 1: call `load_tools` with exact names from TOOL CATALOGUE below whenever a task needs extended structure, backtest (`setup_replay`), or `divergences`.'
             : '',
@@ -341,7 +341,7 @@ export const deskToolsMandateFor = (offered?: readonly string[], deferred = fals
         selfModRule.trim(),
         discoveryRule.trim(),
         coreMathRule.length > 0 ? `COMPUTED TOOLS: ${coreMathRule.join('; ')}.` : '',
-        'Answer cleanly in prose/markdown from tool findings — no JSON dumps or restated schemas.',
+        'Answer in prose/markdown from tool findings — no JSON dumps or schemas.',
     ].filter(Boolean).join('\n');
 };
 
@@ -355,8 +355,8 @@ export const DESK_TOOLS_PROMPT = deskToolsMandateFor();
  */
 export const PAPER_TRADING_PROMPT = [
     'PAPER TRADING (local simulation, no exchange keys):',
-    'Call `paper_account` before sizing. `paper_order` accepts open_market, open_limit (fills strictly past limit), modify_sl_tp, close, cancel.',
-    'Deterministic fills model L2 depth + 0.02%/0.05% fees + mark-price liquidation and enforce configured risk/leverage/drawdown walls in code (report refusals plainly; simulated rows stay under Journal → Paper).',
+    'Call `paper_account` before sizing; `paper_order` takes open_market, open_limit (fills strictly past limit), modify_sl_tp, close, cancel.',
+    'Fills are deterministic (L2 depth, 0.02%/0.05% fees, mark-price liquidation); risk/leverage/drawdown walls enforced in code (report refusals plainly; simulated rows stay under Journal → Paper).',
 ].join('\n');
 
 export const MARKET_TOOLS = new Set<string>(MARKET_TOOL_NAMES);
