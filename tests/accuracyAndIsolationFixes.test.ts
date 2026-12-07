@@ -6,7 +6,7 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 
 const backing = new Map<string, string>([['last_active_user', 'accuracy-fix-user']]);
 const storageShim: Storage = {
@@ -232,7 +232,15 @@ describe('A4 - one confidence ladder', () => {
 
 describe('A6 - the reachable skill pen is named in repair copy and docs', () => {
     it('skill_view points at skill_manage, not the retired skill_write alias', () => {
-        const source = readFileSync('src/services/analysis/DeskToolsService.ts', 'utf8');
+        // The desk executor is split across DeskToolsService.ts + deskTools/**;
+        // scan the set, not one file, so a move cannot make this vacuous.
+        const deskDir = 'src/services/analysis/deskTools';
+        const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(e =>
+            e.isDirectory() ? walk(`${dir}/${e.name}`) : e.name.endsWith('.ts') ? [`${dir}/${e.name}`] : []);
+        const source = [
+            readFileSync('src/services/analysis/DeskToolsService.ts', 'utf8'),
+            ...walk(deskDir).map(f => readFileSync(f, 'utf8')),
+        ].join('\n');
         assert.match(source, /Repair it with skill_manage \(action: patch\)/);
         assert.doesNotMatch(source, /Repair it with skill_write/);
         const agents = readFileSync('AGENTS.md', 'utf8');
