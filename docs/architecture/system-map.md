@@ -851,7 +851,7 @@ sizes a trade.
 ### G.4 The desk tools are one catalogue with surface allow-lists
 
 The catalogue is `DESK_TOOL_DEFINITIONS`
-(`src/services/analysis/DeskToolsService.ts › asString`), plus `CHART_ACTION_TOOL_DEFS` (`src/services/analysis/DeskToolsService.ts › DESK_TOOL_DEFINITIONS`) and the
+(`src/services/analysis/deskTools/internal.ts › asString`), plus `CHART_ACTION_TOOL_DEFS` (`src/services/analysis/deskTools/definitions.ts › DESK_TOOL_DEFINITIONS`) and the
 mailbox tools. The surface decides what is offered:
 
 - the dock uses `TRADE_TOOLS` (`src/services/trade/chatTurnRunner.ts › TRADE_TOOLS`), which is
@@ -1170,7 +1170,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 | 22 | the casual arms | a bot thread → `streamQuickResponse src/hooks/useAnalysisPipeline.ts › useAnalysisPipeline` (plain transport); the desk → `runChatSurfaceTurn src/services/trade/chatSurfaceTurn.ts › runChatSurfaceTurn` → arrow 17. Tier on both via `resolveComposerEffort`; a Full-analysis send also sets `requireTools` |
 | 23 | casual frames → Message.text | `applyCasualStreamUpdate src/hooks/analysisPipeline/streamThrottlers.ts › applyCasualStreamUpdate`; flush precedes the settle write useAnalysisPipeline.ts |
 | 24 | ensemble → the stages that survive | see C — five of the old eight are gone from the call path, and no stage is named in the code, so no line number is claimed |
-| 25 | desk tools → what a caller can reach | `executeDeskTool src/services/analysis/DeskToolsService.ts › goalArrayArg` (its allow-list is enforced at execution, not only at offer time) |
+| 25 | desk tools → what a caller can reach | `executeDeskTool src/services/analysis/deskTools/internal.ts › goalArrayArg` (its allow-list is enforced at execution, not only at offer time) |
 | 26 | panel tools → chart echo | `executePanelTool src/services/trade/chatTurnRunner.ts › createChatTurnRunner` is what echoes the result back into the panel |
 | 27 | ~~automation tick → runAutomation~~ | DELETED (2026-10-24, owner request): the surface, the scheduler, the ration, the breaker and the bot-scoped routine executor are gone — see E |
 | 29 | rooms → groupRounds | `useAgentGroups src/hooks/useAgentGroups.ts › useAgentGroups` → `streamQuickResponse src/services/providers/GenericAnalysisService.ts › streamQuickResponse` |
@@ -1202,7 +1202,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 | 55 | array → compaction | `compactForWire src/services/providers/contextCompact.ts › compactForWire` → `compactMessages src/services/providers/contextCompact.ts › compactMessages`; oldest payloads, then prose, then whole rounds; `tool_calls` stay paired and the last user turn is pinned |
 | 56 | tool round → bounded loop | `runDeskToolLoop src/services/analysis/DeskToolsService.ts › runDeskToolLoop`; `MAX_DESK_TOOL_ROUNDS src/services/analysis/DeskToolsService.ts › MAX_DESK_TOOL_ROUNDS` · `DESK_ROUND_MAX_TOKENS src/services/analysis/DeskToolsService.ts › DESK_ROUND_MAX_TOKENS` · `DESK_TURN_BUDGET_MS src/services/analysis/DeskToolsService.ts › DESK_TURN_BUDGET_MS` |
 | 57 | tool result → artifact + payload | `storeToolArtifact src/services/analysis/toolArtifactStore.ts › storeToolArtifact` (owner-scoped; `readToolArtifact src/services/analysis/toolArtifactStore.ts › readToolArtifact`) and `saveToolPayload src/services/trade/toolPayloadStore.ts › saveToolPayload` (`readToolPayload src/services/trade/toolPayloadStore.ts › readToolPayload`) |
-| 58 | tool event → transcript trail | `digestToolResult src/services/analysis/DeskToolsService.ts › unavailableDigest` → `Message.toolEvents` + `toolIds` → `ToolActivityRow`/`ChatWorkTimeline` |
+| 58 | tool event → transcript trail | `digestToolResult src/services/analysis/deskTools/digest.ts › unavailableDigest` → `Message.toolEvents` + `toolIds` → `ToolActivityRow`/`ChatWorkTimeline` |
 | 59 | wire decision → audit row | `buildReasoningPatch src/services/providers/reasoningControls.ts › buildReasoningPatch` → `WireAuditEntry` → `WireAuditRow`; the route, tier, applied and reason are recorded per call |
 | 60 | trade close → journal + autopilot | `logTradeWithFeedback src/hooks/useTradeLogging.ts › useTradeLogging` writes the row/memory note and the measured R; `register src/services/ui/OutcomeAutopilotService.ts › OutcomeAutopilotServiceClass` watches it |
 | 61 | autopilot → settlement | `subscribe src/services/ui/OutcomeAutopilotService.ts › OutcomeAutopilotServiceClass` → `settlementActionFor src/utils/outcomeSettlement.ts › settlementActionFor` (automatic · shadow · confirm; 15s undo) |

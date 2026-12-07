@@ -140,6 +140,27 @@ const readSource = (rel) => {
     return text;
 };
 
+/** The desk tool implementation is a DIRECTORY now: DeskToolsService.ts is the
+ *  facade and deskTools/** owns the code. A source-slice pin must read the SET,
+ *  or moving a line silently turns the pin into a vacuous pass. */
+const readDeskSources = () => {
+    const dir = path.join(ROOT, 'src/services/analysis/deskTools');
+    const out = [readSource('src/services/analysis/DeskToolsService.ts')];
+    const walk = (d) => {
+        for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
+            const p = path.join(d, entry.name);
+            if (entry.isDirectory()) walk(p);
+            else if (entry.name.endsWith('.ts')) out.push(fs.readFileSync(p, 'utf8'));
+        }
+    };
+    walk(dir);
+    return out.join('\n');
+};
+
+/** One desk submodule, for structural slices whose markers also appear in the
+ *  facade's import lines (a concatenated read would make the slice vacuous). */
+const readDeskModule = (rel) => readSource('src/services/analysis/deskTools/' + rel);
+
 // Compiled bundle BYTES per (entry, exposes) pair — see loadModule below.
 const bundleTextCache = new Map();
 
@@ -1708,7 +1729,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         && Math.abs(summaries.lift - 0.1) < 1e-9, JSON.stringify(summaries));
 
     const serviceSrc = fs.readFileSync(path.join(ROOT, 'src/services/signals/signalService.ts'), 'utf8');
-    const deskSrc = fs.readFileSync(path.join(ROOT, 'src/services/analysis/DeskToolsService.ts'), 'utf8');
+    const deskSrc = readDeskSources();
     ok('accuracy: the baseline is computed at settlement, where the tape already is',
         /baseRateFor\(signal, primary\)/.test(serviceSrc));
     ok('accuracy: the next emission receipt carries the scorecard (the feedback leg)',
@@ -2008,7 +2029,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // whichever argument that tool exposes (`remember.name`, `memory_add.title`).
     // The old check pinned the exact expression text, so adding the second
     // argument read as a regression even though the stored value got BETTER.
-    const deskTitleLine = read('src/services/analysis/DeskToolsService.ts')
+    const deskTitleLine = readDeskSources()
         .split('\n').find(l => /^\s*title: asString\(call\.arguments\./.test(l)) || '';
     ok('memory writes: both model paths store the short title',
         /call\.arguments\.name/.test(deskTitleLine) && /call\.arguments\.title/.test(deskTitleLine)
@@ -2028,7 +2049,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         /memorySectionOf\(entry\)/.test(card) && /memorySectionSlug\(label\)/.test(card)
         && /memory-group-/.test(card));
     ok('memory tool: the model can name a new section',
-        /section: \{ type: 'string', description: 'The display section/.test(read('src/services/analysis/DeskToolsService.ts'))
+        /section: \{ type: 'string', description: 'The display section/.test(readDeskSources())
         && /section: fact\.data\.section/.test(read('src/services/learning/traderLearner.ts')));
     ok('memory page: export is a real download, not a dead button',
         /exportTextAsFile\(memoryExportMarkdown\(entries\)/.test(card));
@@ -2309,7 +2330,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // runtime check here reaches (it needs a provider). This source-level scan
     // pins the wiring: the tool message must read through the wrapper, and no
     // raw `result.content` may ride beside it.
-    const deskSrc = fs.readFileSync(path.join(ROOT, 'src/services/analysis/DeskToolsService.ts'), 'utf8');
+    const deskSrc = readDeskSources();
     ok('tool results: the native tool-message path reads through the fence (source-level)',
         /content:\s*fencedToolResult\(result\)/.test(deskSrc)
         && !/content:\s*result\.content/.test(deskSrc));
@@ -3135,7 +3156,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         && !/onOpenCoach/.test(read('src/components/trade/TradeView.tsx'))
         && !/onOpenCoach/.test(read('src/App.tsx')));
     ok('amend_memory: the tool writes DIRECTLY (applyAmendmentNow) — no approval gate to remove',
-        /applyAmendmentNow/.test(read('src/services/analysis/DeskToolsService.ts'))
+        /applyAmendmentNow/.test(readDeskSources())
         && /no human approval gate on memory writes/.test(read('src/services/learning/memoryAmendments.ts')));
 })();
 
@@ -3402,7 +3423,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         !fs.existsSync(path.join(ROOT, 'src/components/trade/ScreenerPanel.tsx'))
             && !/screener-trigger/.test(picker)
             && !/ScreenerPanel/.test(trade)
-            && /run_screener|find_best_setups/.test(read('src/services/analysis/DeskToolsService.ts')));
+            && /run_screener|find_best_setups/.test(readDeskSources()));
     const toggle = read('src/components/shell/SidebarToggle.tsx');
     const outlet = read('src/components/shell/SurfaceOutlet.tsx');
     ok('shell: ONE collapse control per state — the rail\'s pill row when open, the header bar when away',
@@ -3434,7 +3455,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('chart switch: the picker and the desk tool use the ONE session writer',
         /chatStore\.setActiveSymbol\(next\)/.test(trade)
         && /export const setActiveSymbol/.test(read('src/services/trade/chatStore.ts'))
-        && /setActiveSymbol\(next\)/.test(read('src/services/analysis/DeskToolsService.ts')));
+        && /setActiveSymbol\(next\)/.test(readDeskSources()));
 })();
 
 // ─── 41. the honesty batch — named sources, measured volatility, the oldest-first
@@ -3497,7 +3518,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('monte carlo: the receipt names a MEASURED volatility as measured from the tape',
         mc.includes("'measured from the tape (ATR14)'") && mc.includes("'supplied by the caller'"));
     ok('monte carlo: the tool schema no longer advertises a 2×stop default',
-        !read('src/services/analysis/DeskToolsService.ts').includes('Default: 2× the entry→stop distance'));
+        !readDeskSources().includes('Default: 2× the entry→stop distance'));
     ok('monte carlo: the pipeline refuses rather than assume volatility from the stop distance',
         !read('src/services/analysis/HybridIntelligenceService.ts').includes('slDistance * 2')
         && read('src/services/analysis/HybridIntelligenceService.ts').includes('refusing the simulation rather than assuming volatility'));
@@ -7311,7 +7332,7 @@ const checkDiaryRetrieval = async () => {
     // "which recipe accompanied this call".
     const pipelineSrc = fs.readFileSync(path.join(ROOT, 'src/hooks/useAnalysisPipeline.ts'), 'utf8');
     const turnSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
-    const deskSrc = fs.readFileSync(path.join(ROOT, 'src/services/analysis/DeskToolsService.ts'), 'utf8');
+    const deskSrc = readDeskSources();
     const sigSrc = fs.readFileSync(path.join(ROOT, 'src/services/signals/signalService.ts'), 'utf8');
     ok('e5 threading: the pipeline derives the task, stamps runStats and the desk request',
         /options\?\.fullAnalysis === true \? 'plan' : 'scan'/.test(pipelineSrc)
@@ -7884,7 +7905,7 @@ const checkAgentMemorySkills = async () => {
 
     const desk = loadModule('src/services/analysis/DeskToolsService.ts');
     const tk = loadModule('src/utils/toolKinds.ts');
-    const deskSrc = fs.readFileSync(path.join(ROOT, 'src/services/analysis/DeskToolsService.ts'), 'utf8');
+    const deskSrc = readDeskSources();
     const surfaceSrc = fs.readFileSync(path.join(ROOT, 'src/services/trade/chatSurfaceTurn.ts'), 'utf8');
     const mSurface = /export const CHAT_SURFACE_TOOLS = \[([\s\S]*?)\n\];/.exec(surfaceSrc);
     const surfaceNames = mSurface
@@ -7928,7 +7949,7 @@ const checkPass2Fixes = () => {
     const read = (p) => fs.readFileSync(path.join(ROOT, p), 'utf8');
     const desk = loadModule('src/services/analysis/DeskToolsService.ts');
     const tk = loadModule('src/utils/toolKinds.ts');
-    const deskSrc = read('src/services/analysis/DeskToolsService.ts');
+    const deskSrc = readDeskSources();
     const surfaceSrc = read('src/services/trade/chatSurfaceTurn.ts');
     const surfaceMatch = /export const CHAT_SURFACE_TOOLS = \[([\s\S]*?)\n\];/.exec(surfaceSrc);
     const surfaceNames = surfaceMatch
@@ -7995,7 +8016,7 @@ const checkPass2Fixes = () => {
         && /case 'update_plan':/.test(deskSrc)
         && /clearTurnPlan\(sessionId \?\? ''\)/.test(deskSrc));
 
-    const initial = deskSrc.slice(deskSrc.indexOf('INITIAL_DESK_TOOL_NAMES'), deskSrc.indexOf('LOAD_TOOLS_DEFINITION'));
+    const initial = readDeskModule('definitions.ts').slice(readDeskModule('definitions.ts').indexOf('INITIAL_DESK_TOOL_NAMES'), readDeskModule('definitions.ts').indexOf('LOAD_TOOLS_DEFINITION'));
     ok('pass2: the legacy session reader is deferred, not deleted — still granted and executable',
         !/^\s*'memory_search_sessions',/m.test(initial)
         && tk.DESK_TOOL_NAMES.includes('memory_search_sessions')
@@ -8030,7 +8051,7 @@ const checkPaperBroker = () => {
     const read = (rel) => readSource(rel);
     const core = read('src/services/paper/paperCore.ts');
     const journal = read('src/services/paper/paperJournal.ts');
-    const desk = read('src/services/analysis/DeskToolsService.ts');
+    const desk = readDeskSources();
     const kinds = read('src/utils/toolKinds.ts');
     const surface = read('src/services/trade/chatSurfaceTurn.ts');
     const panel = read('src/components/trade/TradeChatPanel.tsx');
@@ -8066,7 +8087,7 @@ const checkPaperBroker = () => {
     ok('paper: both tool schemas are declared',
         /name:\s*'paper_account'/.test(desk) && /name:\s*'paper_order'/.test(desk));
     ok('paper: both names are always offered on the dock seat',
-        /'paper_account',\s*'paper_order'/.test(desk.slice(desk.indexOf('INITIAL_DESK_TOOL_NAMES'), desk.indexOf('LOAD_TOOLS_DEFINITION'))));
+        /'paper_account',\s*'paper_order'/.test(readDeskModule('definitions.ts').slice(readDeskModule('definitions.ts').indexOf('INITIAL_DESK_TOOL_NAMES'), readDeskModule('definitions.ts').indexOf('LOAD_TOOLS_DEFINITION'))));
     ok('paper: both names are granted to the dock seat',
         /'paper_account',\s*'paper_order'/.test(kinds));
     ok('paper: both names are granted to the Chat seat',
@@ -8075,7 +8096,7 @@ const checkPaperBroker = () => {
         /case 'paper_account':/.test(desk) && /case 'paper_order':/.test(desk)
         && /paper_account:\s*2200/.test(desk) && /paper_order:\s*1600/.test(desk));
     ok('paper: the write tool is NOT cacheable (a replayed fill would be a lie)',
-        !/paper_order[^\n]*,\s*/.test(desk.slice(desk.indexOf('CACHEABLE_TOOLS'), desk.indexOf('MAX_TOOL_CONTENT_CHARS'))));
+        !/paper_order[^\n]*,\s*/.test(readDeskModule('guards.ts').slice(readDeskModule('guards.ts').indexOf('CACHEABLE_TOOLS'), readDeskModule('guards.ts').indexOf('MAX_TOOL_CONTENT_CHARS'))));
     ok('paper: the frozen tool paragraph has ONE home and both builders import it',
         /PAPER_TRADING_PROMPT/.test(shared) && /PAPER_TRADING_PROMPT/.test(panel)
         && /PAPER_TRADING_PROMPT/.test(surface));
@@ -8126,7 +8147,7 @@ const checkPass4Fixes = () => {
         /let goalTriggerHint = ''/.test(turn)
         && /PAPER_TRADING_PROMPT, goalTriggerHint/.test(turn)
         && !/goalsBlock = \[goalsBlock, `A goal's trigger/.test(turn));
-    const desk = read('src/services/analysis/DeskToolsService.ts');
+    const desk = readDeskSources();
     ok('pass4: a throwing UI listener cannot abort a live tool round',
         /onResult: r => \{/.test(desk) && /onResult listener threw; tool round continues/.test(desk));
     ok('pass4: stall detection ignores transient data-unavailable and same-round repeats',
