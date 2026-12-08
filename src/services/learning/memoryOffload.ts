@@ -189,7 +189,12 @@ export const runMemoryOffloadIfDue = async (
     state.lastPassAt = new Date(now).toISOString();
 
     const out = { signalCoins: 0, sessionKey: null as string | null, digestCoins: 0 };
-    const touched = new Map<string, number>(); // canonical coin -> newest resolution ms
+    /** canonical coin -> EARLIEST pending work: a pending signal resolution's
+     *  oldest `at`, or `now` for a session-only touch. Oldest-first is what
+     *  drains the backlog: the queue below is walked oldest-first, so the
+     *  refreshed set must be the OLDEST coins or the walk stops at the first
+     *  coin that is permanently deferred and never advances again. */
+    const touched = new Map<string, number>();
     /** Every unprocessed signal resolution, by coin. The stamp advances only
      *  across the oldest-first prefix of these whose coin refreshed. */
     const pendingByCoin = new Map<string, number[]>();
@@ -205,7 +210,7 @@ export const runMemoryOffloadIfDue = async (
             if (!r || r.at <= state.lastSignalResolutionAt) continue;
             const coin = canonicalCoin(row.signal.coin);
             if (!coin) continue;
-            touched.set(coin, Math.max(touched.get(coin) ?? 0, r.at));
+            touched.set(coin, Math.min(touched.get(coin) ?? Infinity, r.at));
             pendingByCoin.set(coin, [...(pendingByCoin.get(coin) ?? []), r.at]);
         }
     } catch (e) {
@@ -240,7 +245,10 @@ export const runMemoryOffloadIfDue = async (
                 const body = buildSessionDigestBody(coin, closingKey, coinTrades);
                 await appendDiaryNote(coin, `session-${closingKey}-${baseOf(coin)}`, body, username);
                 out.digestCoins += 1;
-                touched.set(coin, Math.max(touched.get(coin) ?? 0, now));
+                // Session-only work sorts behind any pending signal work for
+                // the same coin: its own pending stamp is older and must keep
+                // its place in the queue.
+                if (!touched.has(coin)) touched.set(coin, now);
             } catch (e) {
                 digestsOk = false;
                 console.warn('[MemoryOffload] session digest failed for', coin, e instanceof Error ? e.message : e);
@@ -255,10 +263,13 @@ export const runMemoryOffloadIfDue = async (
         state.lastSessionKey = todayKey;
     }
 
-    // 3. Schema refresh for the touched coins, newest first, bounded. Only a
-    //    confirmed write counts as refreshed.
+    // 3. Schema refresh for the touched coins, OLDEST first, bounded. Only a
+    //    confirmed write counts as refreshed. Oldest-first is the queue order
+    //    the stamp walk below consumes; newest-first refreshed a different set
+    //    than the walk inspected and the walk could never pass the first
+    //    deferred coin.
     const coins = [...touched.entries()]
-        .sort((a, b) => b[1] - a[1])
+        .sort((a, b) => a[1] - b[1])
         .slice(0, OFFLOAD_MAX_COINS)
         .map(([coin]) => coin);
     const refreshed = new Set<string>();

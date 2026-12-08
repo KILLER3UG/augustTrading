@@ -92,11 +92,18 @@ const backupStream = async (m, file) => {
     const entries = {};
     for (const [k, v] of Object.entries(data)) entries[k] = typeof v === 'string' ? v : JSON.stringify(v);
     installStorage(entries);
-    const ledgerKey = Object.keys(data).find(k => k.startsWith('signal_ledger_v1:') || k.startsWith('candidate_log_v1:'));
+    const ledgerKey = Object.keys(data).find(k => k.startsWith('signal_ledger_v1:') || k.startsWith('candidate_log_v1:') || k.startsWith('case_book_archive_v1:'));
     const user = typeof data.last_active_user === 'string' && data.last_active_user
         ? data.last_active_user
         : ledgerKey ? ledgerKey.split(':').slice(1).join(':') : 'default';
-    const cases = await m.cb.readAllCases(user);
+    // The durable archive travels as a sidecar record in the profile backup
+    // (ExportService). `readAllCases` reads the INSTALLED ledger through this
+    // bench's storage shim, not the archive's IndexedDB store, so merge the
+    // record explicitly: --backup must grade the unbroken history, not the
+    // 150-row display slice the ledger keeps.
+    const archived = m.ac.parseCaseArchive(data[`case_book_archive_v1:${user}`]).cases;
+    const ledgerCases = await m.cb.readAllCases(user);
+    const cases = m.ac.mergeCaseArchive(archived, ledgerCases).sort((a, b) => b.at - a.at);
     // A case's grade lands at its horizon; the record at a decision holds only
     // cases graded before it (48h for signals and skips, 24h for scanner picks).
     return { user, stream: cases.map(c => ({ case: c, resolvedAt: c.at + (c.kind === 'candidate' ? 24 : HORIZON_HOURS) * HOUR })) };
@@ -387,6 +394,7 @@ const main = async () => {
         `export * as cc from './src/services/providers/contextCompact';`,
         `export * as bl from './src/services/signals/baselineLane';`,
         `export * as cl from './src/services/signals/candidateLanes';`,
+        `export * as ac from './src/services/learning/caseBookArchiveCore';`,
     ]);
     installStorage();
     const end = Math.floor(anchorMs / HOUR) * HOUR;

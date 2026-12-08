@@ -55,8 +55,10 @@ export const isArchivedCase = (value: unknown): value is TradeCase => {
     if (value.dir !== 'long' && value.dir !== 'short') return false;
     if (typeof value.at !== 'number' || !Number.isFinite(value.at)) return false;
     if (!isObject(value.situation)) return false;
-    if (value.r !== null && typeof value.r !== 'number') return false;
-    if (value.movePct !== null && typeof value.movePct !== 'number') return false;
+    // A NaN/Infinity grade is not a grade: it would enter the expectancy math
+    // as a number and poison every mean it touches.
+    if (value.r !== null && (typeof value.r !== 'number' || !Number.isFinite(value.r))) return false;
+    if (value.movePct !== null && (typeof value.movePct !== 'number' || !Number.isFinite(value.movePct))) return false;
     if (value.worked !== null && typeof value.worked !== 'boolean') return false;
     return typeof value.note === 'string';
 };
@@ -113,3 +115,23 @@ export const parseCaseArchive = (raw: unknown): CaseArchiveEnvelope => {
             : [];
     return { v: CASE_ARCHIVE_VERSION, cases: mergeCaseArchive([], list as TradeCase[]) };
 };
+
+/** The canonical identity of one case, for an equality test between two
+ *  already-sorted archives. */
+const caseIdentity = (c: TradeCase): string => JSON.stringify([
+    c.id, c.kind, c.coin, c.dir, c.at, c.situation, c.r, c.movePct, c.worked, c.note,
+]);
+
+/**
+ * Did a merge change anything? Length alone is not the answer: an incoming
+ * record can UPGRADE an archived id (a resolution where there was none, a
+ * finite R where there was null) without adding a row, and at the 10,000-case
+ * bound a new case can arrive while an old one drops. Callers persist on a
+ * true, not on "grew".
+ */
+export const caseArchiveDiffers = (
+    before: readonly TradeCase[],
+    after: readonly TradeCase[],
+): boolean =>
+    before.length !== after.length
+    || before.some((c, i) => caseIdentity(c) !== caseIdentity(after[i]));

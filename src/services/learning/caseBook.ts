@@ -31,7 +31,7 @@ import type { SignalRow } from '../../types/signal';
 import type { DeclineRecord } from '../trade/declineLog';
 import type { CandidateRow } from '../signals/candidateLog';
 import { wilsonInterval95 } from '../signals/signalAccuracy';
-import { mergeCaseArchive } from './caseBookArchiveCore';
+import { mergeCaseArchive, caseArchiveDiffers } from './caseBookArchiveCore';
 
 export type CaseKind = 'signal' | 'decline' | 'candidate';
 export type CaseRegime = 'up' | 'down' | 'range';
@@ -204,7 +204,11 @@ export const readAllCases = async (user: string = getActiveUsername()): Promise<
         const { readCaseArchive, appendCaseArchive } = await import('./caseBookArchiveStore');
         const archived = await readCaseArchive(user);
         const merged = mergeCaseArchive(archived, live);
-        if (merged.length > archived.length) await appendCaseArchive(user, live);
+        // Persist whenever the merge CHANGED anything, not only when it grew:
+        // an upgraded record (a resolution where there was none, a finite R
+        // where there was null) and the 10,000-case bound both replace without
+        // adding a row. Idempotent either way, so a redundant write is safe.
+        if (caseArchiveDiffers(archived, merged)) await appendCaseArchive(user, live);
         return [...merged].sort((a, b) => b.at - a.at);
     } catch {
         return live;

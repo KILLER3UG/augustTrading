@@ -180,6 +180,60 @@ test('memoryOffload advances its signal stamp only when the schema write lands',
     __clearSignalLedgerForTests(user);
 });
 
+test('memoryOffload drains a backlog wider than its per-pass cap, oldest first', async (t) => {
+    const user = 'waveA-backlog-user';
+    restoreActiveUser(t);
+    storage.setItem('last_active_user', user);
+    const { appendSignalEvent, __clearSignalLedgerForTests } = await import('../src/services/signals/signalLedger');
+    const { runMemoryOffloadIfDue, OFFLOAD_MAX_COINS } = await import('../src/services/learning/memoryOffload');
+    const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
+    const { getPreferenceObject, setPreferenceObject } = await import('../src/services/infrastructure/PreferencesService');
+    const { currentSessionDateKey } = await import('../src/services/trade/sessionPlan');
+    await initMemoryFiles(user);
+    __clearSignalLedgerForTests(user);
+    t.after(() => __clearSignalLedgerForTests(user));
+
+    const coins = ['SOLUSDT', 'ETHUSDT', 'BTCUSDT', 'ARBUSDT', 'XRPUSDT', 'DOGEUSDT', 'ADAUSDT', 'LINKUSDT']
+        .slice(0, OFFLOAD_MAX_COINS + 2);
+    const base = Date.UTC(2026, 0, 12, 0);
+    coins.forEach((coin, i) => {
+        const emittedAt = base + i * 60_000;
+        const resolvedAt = emittedAt + 30_000;
+        appendSignalEvent({ v: 1, type: 'emit', at: emittedAt, id: `backlog-${i}`, signal: { id: `backlog-${i}`, coin, direction: 'long', emittedAt, thesis: 't' } as never }, user);
+        appendSignalEvent({ v: 1, type: 'resolve', at: resolvedAt, id: `backlog-${i}`, resolution: { at: resolvedAt, status: 'won', outcomeR: 1 } as never }, user);
+    });
+
+    const stateKey = `memory_offload_v1_${user}`;
+    type OffloadState = { lastPassAt: string; lastSignalResolutionAt: number; lastSessionKey: string };
+    const freshState = (): OffloadState => ({
+        lastPassAt: new Date(0).toISOString(),
+        lastSignalResolutionAt: 0,
+        lastSessionKey: currentSessionDateKey(Date.now()),
+    });
+
+    // Pass 1 sees more pending coins than it may refresh. Oldest-first means the
+    // refreshed set is the head of the stamp walk, so the stamp MOVES.
+    await setPreferenceObject(stateKey, freshState());
+    await runMemoryOffloadIfDue(user, [], Date.now());
+    const first = await getPreferenceObject<OffloadState>(stateKey);
+    const oldestBatchEnd = base + (OFFLOAD_MAX_COINS - 1) * 60_000 + 30_000;
+    assert.equal(first?.lastSignalResolutionAt, oldestBatchEnd, 'pass 1 advances past the oldest batch, never stuck at 0');
+
+    // Pass 2 picks up the rest and finishes the queue.
+    await runMemoryOffloadIfDue(user, [], Date.now() + 16 * 60_000);
+    const second = await getPreferenceObject<OffloadState>(stateKey);
+    assert.equal(second?.lastSignalResolutionAt, base + (coins.length - 1) * 60_000 + 30_000, 'pass 2 drains the remainder');
+});
+
+test('isArchivedCase rejects non-finite grades', async () => {
+    const { isArchivedCase } = await import('../src/services/learning/caseBookArchiveCore');
+    const valid = caseAt(0);
+    assert.equal(isArchivedCase(valid), true);
+    assert.equal(isArchivedCase({ ...valid, r: Number.NaN }), false);
+    assert.equal(isArchivedCase({ ...valid, movePct: Infinity }), false);
+    assert.equal(isArchivedCase({ ...valid, r: null, movePct: null }), true);
+});
+
 test('bounded note writer prunes only after a successful create', async (t) => {
     const user = 'waveA-notes-user';
     restoreActiveUser(t);
