@@ -397,8 +397,8 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'conversation_pins_v1',
     'guard_day_latch_v1',
     'training_capture_v1_enabled',
-    // NOT 'trade_chat_active_v1': chatStore.ts:160 stores a PLAIN session-id
-    // string, which this sweep cannot JSON.parse (so it exports nothing) and a
+    // NOT 'trade_chat_active_v1': `activeConversationPointer` stores a PLAIN
+    // session-id string, which this sweep cannot JSON.parse (so it exports nothing) and a
     // mirrored `JSON.stringify` would write as `"s-1"` where the owner reads the
     // bare `s-1`. Registering it would corrupt the very pointer it backs up — it
     // needs a raw-string envelope in the backup format first.

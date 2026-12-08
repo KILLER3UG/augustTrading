@@ -24,9 +24,11 @@
 
 import {
     ChatSession, StoredChatEntry, createSession, loadSessions, saveSessions, storageKey,
-    MAX_SESSIONS,
+    MAX_SESSIONS, pinnedSessionIdsFor,
 } from './chatSessions';
 import { getActiveUsername, LAST_ACTIVE_USER_KEY } from '../../utils/activeUser';
+import { readConversationPins } from './conversationPins';
+import { readActiveSessionCache, writeActiveSessionCache } from './activeConversationPointer';
 import type { TradeProposal } from './proposedTrade';
 import type { ReasoningEffort } from '../providers/reasoningControls';
 
@@ -245,8 +247,11 @@ export const getSidebarMetaSnapshot = (): SidebarMetaSnapshot => {
     return sidebarMetaSnapshot;
 };
 
-/** Last-open session id, per user — so a reload returns to the same chat. */
-const activeKey = (user: string): string => `trade_chat_active_v1_${user}`;
+/** Last-open session id, per user, read and written ONLY through
+ *  `activeConversationPointer`: it is a restore cache of the durable
+ *  `profile.lastActiveConversationId`, not a second active pointer. */
+const pinnedSessionIds = (stored: readonly ChatSession[]): string[] =>
+    pinnedSessionIdsFor(stored, readConversationPins(loadedFor));
 
 const rebuild = (): void => {
     const running: Record<string, true> = {};
@@ -389,11 +394,11 @@ const schedulePersist = (): void => {
             openTrades: undefined,
             loggedTradeIds: undefined,
         }));
-        saveSessions(stored);
+        saveSessions(stored, pinnedSessionIds(stored));
         // The last-open session rides the same debounce — reopening the app
         // (or the Analyze surface) lands back in this session, with its chart
         // setup, model and effort restored from the session row itself.
-        try { localStorage.setItem(activeKey(loadedFor), activeId); } catch { /* private mode */ }
+        writeActiveSessionCache(activeId, loadedFor);
     }, 400);
 };
 
@@ -402,8 +407,7 @@ const rehydrate = (): void => {
     loadedFor = getActiveUsername();
     const stored = loadSessions();
     sessions = stored.length > 0 ? stored : [createSession()];
-    let wanted = '';
-    try { wanted = localStorage.getItem(activeKey(loadedFor)) || ''; } catch { /* private mode */ }
+    const wanted = readActiveSessionCache(loadedFor);
     // No pointer (a fresh install, another device's backup, or this key's
     // deliberate absence from backups — it is a plain string the export sweep
     // cannot carry): open the session the trader touched LAST. Not `sessions[0]`,
@@ -439,8 +443,8 @@ export const persistInterrupted = (): void => {
             openTrades: undefined,
             loggedTradeIds: undefined,
         }));
-        saveSessions(stored);
-        try { localStorage.setItem(activeKey(loadedFor), activeId); } catch { /* private mode */ }
+        saveSessions(stored, pinnedSessionIds(stored));
+        writeActiveSessionCache(activeId, loadedFor);
     } catch { /* an unload path must never throw */ }
 };
 

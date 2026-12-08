@@ -26,6 +26,7 @@ import {
     setAttributedInsightsUser,
 } from '../services/learning/PatternMemorySynthesisService';
 import { migrateFrozenTradeInsights } from '../services/learning/distilledMemory';
+import { resolveBootActiveConversation } from '../services/trade/activeConversationPointer';
 import GlobalLearningService from '../services/learning/GlobalLearningService';
 import { filterTradesBySimulationMode } from '../services/tracking/paperExecution';
 
@@ -517,7 +518,19 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                 // rows (legacy-only providers are preserved, not dropped).
                 syncConfidenceCalibrationFromTradeLog(liveTradeLog);
 
-                const lastActive = convs.find(c => c.id === profile.lastActiveConversationId) || convs[0];
+                // ONE owner for "which conversation is active" (see
+                // activeConversationPointer): the durable profile pointer wins;
+                // the dock's legacy session cache is read ONLY when it cannot
+                // resolve (cold migration from an old backup), and the adopted
+                // id is written back through the normal profile save.
+                const resolvedActive = resolveBootActiveConversation(
+                    profile.lastActiveConversationId,
+                    convs.map(c => c.id),
+                    username,
+                );
+                const lastActive = (resolvedActive.conversationId
+                    ? convs.find(c => c.id === resolvedActive.conversationId)
+                    : undefined) || convs[0];
                 setActiveConversationId(lastActive.id);
 
                 // Cold boot: identity, profile and transcript are now loaded.

@@ -72,7 +72,7 @@ export interface StoredChatEntry {
      *  `loadSessions` with NO loader change. A new SESSION field would not —
      *  `loadSessions` (:179-193) rebuilds every session field explicitly and
      *  would strip it on the next write. That is why the pin set for a
-     *  `ChatSession` is stored in its own `agent_pins_v1_<user>` key instead.
+     *  `ChatSession` is stored in its own `conversation_pins_v1:<user>` key instead.
      *  Optional so entries written before this existed simply show no
      *  duration rather than a wrong one. */
     workedMs?: number;
@@ -405,14 +405,35 @@ const pinnedSet = (pinnedIds: readonly string[]): ReadonlySet<string> =>
     new Set(pinnedIds.filter((id): id is string => typeof id === 'string' && !!id));
 
 /**
+ * Map the trader's pinned CONVERSATION ids onto the dock SESSION ids that
+ * represent them.
+ *
+ * The pin store is conversation-keyed (`conversationPins`), the trim below is
+ * session-keyed, and a session is only a view of a conversation: passing the
+ * conversation ids straight in protected nothing. A session with no
+ * conversation binding cannot be pinned by that store.
+ */
+export const pinnedSessionIdsFor = (
+    sessions: readonly Pick<ChatSession, 'id' | 'conversationId'>[],
+    pinnedConversationIds: readonly string[],
+): string[] => {
+    const pins = new Set(pinnedConversationIds);
+    return sessions
+        .filter(s => !!s.conversationId && pins.has(s.conversationId))
+        .map(s => s.id);
+};
+
+/**
  * The COUNT cap, pin-aware. `slice(-MAX_SESSIONS)` used to drop the oldest
  * sessions outright — after pinning, precisely the chats the user chose to
  * keep. Now: every pinned session survives (up to {@link MAX_PINNED_SESSIONS},
  * newest-first when there are somehow more), filled out with the newest
  * unpinned sessions up to MAX_SESSIONS.
  *
- * `pinnedIds` is the CALLER's pin source — the `agent_pins_v1_<user>` rail.
- * This store does not reach into another module's key namespace.
+ * `pinnedIds` is the CALLER's pin source, in SESSION ids (see
+ * `pinnedSessionIdsFor`, which maps the trader's conversation-level pins onto
+ * the dock sessions that represent them). This store does not reach into
+ * another module's key namespace.
  */
 const fitToMaxSessions = (
     sessions: ChatSession[],
@@ -550,11 +571,10 @@ const withoutAnyImages = (sessions: ChatSession[]): ChatSession[] =>
     sessions.map(s => ({ ...s, entries: s.entries.map(e => (e.image ? { ...e, image: undefined } : e)) }));
 
 /**
- * Persist the chat list. `pinnedIds` is the caller's pin source
- * (`agent_pins_v1_<user>`, bare ids); sessions in it are never the ones the
- * byte budget sacrifices, and anything the budget DID cost a pinned chat is
- * RETURNED, not logged — the rail needs it to say so. Returns null when
- * nothing pinned was harmed.
+ * Persist the chat list. `pinnedIds` is the caller's pin source in SESSION
+ * ids; sessions in it are never the ones the byte budget sacrifices, and
+ * anything the budget DID cost a pinned chat is RETURNED, not logged — the
+ * rail needs it to say so. Returns null when nothing pinned was harmed.
  */
 export const saveSessions = (sessions: ChatSession[], pinnedIds: readonly string[] = []): SessionSaveNotice | null => {
     const key = storageKey();
