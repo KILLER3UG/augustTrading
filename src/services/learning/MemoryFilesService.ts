@@ -1709,8 +1709,9 @@ export const writeModelNoteUnlocked = async (note: ModelNote, username: string):
         }
         // Target file does not exist yet — create it with the note as its content.
         assertRoomForNewNote();
-        await pruneModelNotesIfFull(folder.id, username);
-        return createMemoryFileUnlocked(folder.id, `${baseName}.md`, content, username, true);
+        const created = await createMemoryFileUnlocked(folder.id, `${baseName}.md`, content, username, true);
+        await pruneModelNotesAfterCreate(folder.id, username, created.id);
+        return created;
     }
 
     // Create: never overwrite — suffix -2, -3… when the name is taken.
@@ -1721,8 +1722,9 @@ export const writeModelNoteUnlocked = async (note: ModelNote, username: string):
         i += 1;
     }
     assertRoomForNewNote();
-    await pruneModelNotesIfFull(folder.id, username);
-    return createMemoryFileUnlocked(folder.id, name, content, username, true);
+    const created = await createMemoryFileUnlocked(folder.id, name, content, username, true);
+    await pruneModelNotesAfterCreate(folder.id, username, created.id);
+    return created;
 };
 
 /**
@@ -1748,15 +1750,27 @@ export const writeModelNote = (note: ModelNote, username: string): Promise<Memor
     withNotebookWriteLock(() => writeModelNoteUnlocked(note, username));
 
 /**
- * Keep a folder's harness-written note count bounded: when at capacity,
- * drop the OLDEST autoManaged file before a new one lands. User-authored
- * files are never touched — only notes this service created.
+ * Keep a folder's harness-written note count bounded, AFTER a new note landed.
+ *
+ * The order is the fix: pruning BEFORE the create meant a failed create had
+ * already deleted the oldest note and replaced it with nothing. Now the note is
+ * durable first; only then is the overflow removed, and the note that just
+ * landed is never the one pruned. User-authored files are never touched.
  */
-const pruneModelNotesIfFull = async (folderId: string, username: string): Promise<void> => {
-    const auto = memoryCache.files.filter(f => f.folderId === folderId && f.autoManaged);
-    if (auto.length < MAX_NOTES_PER_FOLDER) return;
-    const oldest = [...auto].sort((a, b) => a.updatedAt - b.updatedAt)[0];
-    if (oldest) await deleteMemoryFileUnlocked(oldest.id, username);
+const pruneModelNotesAfterCreate = async (folderId: string, username: string, keepId: string): Promise<void> => {
+    for (;;) {
+        const auto = memoryCache.files.filter(f => f.folderId === folderId && f.autoManaged && f.id !== keepId);
+        if (auto.length < MAX_NOTES_PER_FOLDER) return;
+        const oldest = [...auto].sort((a, b) => a.updatedAt - b.updatedAt)[0];
+        if (!oldest) return;
+        try {
+            await deleteMemoryFileUnlocked(oldest.id, username);
+        } catch (e) {
+            // The new note is already durable; a failed prune is housekeeping.
+            console.warn('[MemoryFiles] prune after create failed:', e instanceof Error ? e.message : e);
+            return;
+        }
+    }
 };
 
 // ─── Note search (backs the `recall` desk tool) ─────────────────────────────

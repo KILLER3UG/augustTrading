@@ -97,16 +97,21 @@ const canonicalCoin = (coin: string): string => {
 };
 
 /** Refresh one coin's MARKET_SCHEMA: measurable facts + the traps the REAL
- *  journal rows back. Best-effort — a failed refresh never breaks settlement. */
-const refreshCoinSchema = async (coin: string, trades: LoggedTrade[], username: string): Promise<void> => {
+ *  journal rows back. Returns whether the write landed: the OFFLOAD watermarks
+ *  advance only on a true, or a failed refresh would permanently skip the
+ *  evidence it was supposed to fold. A failed refresh still never breaks
+ *  settlement. */
+const refreshCoinSchema = async (coin: string, trades: LoggedTrade[], username: string): Promise<boolean> => {
     const canonical = canonicalCoin(coin);
-    if (!canonical) return;
+    if (!canonical) return false;
     try {
         const facts = await collectMarketSchemaFacts(canonical);
         facts.traps = learnedSchemaTraps(canonical, trades);
         await syncMarketSchema(canonical, facts, username);
+        return true;
     } catch (e) {
         console.warn('[MemoryOffload] schema refresh failed for', canonical, e instanceof Error ? e.message : e);
+        return false;
     }
 };
 
@@ -185,21 +190,24 @@ export const runMemoryOffloadIfDue = async (
 
     const out = { signalCoins: 0, sessionKey: null as string | null, digestCoins: 0 };
     const touched = new Map<string, number>(); // canonical coin -> newest resolution ms
+    /** Every unprocessed signal resolution, by coin. The stamp advances only
+     *  across the oldest-first prefix of these whose coin refreshed. */
+    const pendingByCoin = new Map<string, number[]>();
 
     // 1. Signal resolutions newer than the stamp — the accuracy loop's
     //    evidence reaches the same per-coin index the journal writes.
+    //    The stamp is NOT advanced here: a schema write can fail below, and
+    //    advancing first was how a failed write permanently skipped evidence.
     try {
         const rows = readSignals(username);
-        let newest = state.lastSignalResolutionAt;
         for (const row of rows) {
             const r = row.resolution;
             if (!r || r.at <= state.lastSignalResolutionAt) continue;
             const coin = canonicalCoin(row.signal.coin);
             if (!coin) continue;
             touched.set(coin, Math.max(touched.get(coin) ?? 0, r.at));
-            newest = Math.max(newest, r.at);
+            pendingByCoin.set(coin, [...(pendingByCoin.get(coin) ?? []), r.at]);
         }
-        state.lastSignalResolutionAt = newest;
     } catch (e) {
         console.warn('[MemoryOffload] signal fold failed:', e instanceof Error ? e.message : e);
     }
@@ -226,6 +234,7 @@ export const runMemoryOffloadIfDue = async (
         } catch (e) {
             console.warn('[MemoryOffload] registry refresh failed:', e instanceof Error ? e.message : e);
         }
+        let digestsOk = true;
         for (const [coin, coinTrades] of byCoin) {
             try {
                 const body = buildSessionDigestBody(coin, closingKey, coinTrades);
@@ -233,24 +242,44 @@ export const runMemoryOffloadIfDue = async (
                 out.digestCoins += 1;
                 touched.set(coin, Math.max(touched.get(coin) ?? 0, now));
             } catch (e) {
+                digestsOk = false;
                 console.warn('[MemoryOffload] session digest failed for', coin, e instanceof Error ? e.message : e);
             }
         }
-        state.lastSessionKey = todayKey;
+        // A failed digest keeps the closing key so the next pass retries it;
+        // appendDiaryNote dedupes by id, so the retry cannot double-write.
+        if (digestsOk) state.lastSessionKey = todayKey;
     } else if (!state.lastSessionKey) {
         // First pass ever: adopt today's key WITHOUT digesting — the session
         // is still open, and a boot must not write a half-session digest.
         state.lastSessionKey = todayKey;
     }
 
-    // 3. Schema refresh for the touched coins, newest first, bounded.
+    // 3. Schema refresh for the touched coins, newest first, bounded. Only a
+    //    confirmed write counts as refreshed.
     const coins = [...touched.entries()]
         .sort((a, b) => b[1] - a[1])
         .slice(0, OFFLOAD_MAX_COINS)
         .map(([coin]) => coin);
+    const refreshed = new Set<string>();
     for (const coin of coins) {
-        await refreshCoinSchema(coin, trades ?? [], username);
-        out.signalCoins += 1;
+        if (await refreshCoinSchema(coin, trades ?? [], username)) refreshed.add(coin);
+    }
+    out.signalCoins = refreshed.size;
+
+    // 4. Advance the signal stamp across a contiguous oldest-first prefix of
+    //    resolutions whose coin actually refreshed. A failed or deferred coin
+    //    stops the walk, so the next pass retries it instead of skipping it.
+    if (pendingByCoin.size > 0) {
+        const pending = [...pendingByCoin.entries()]
+            .flatMap(([coin, ats]) => ats.map(at => ({ coin, at })))
+            .sort((a, b) => a.at - b.at);
+        let next = state.lastSignalResolutionAt;
+        for (const p of pending) {
+            if (!refreshed.has(p.coin)) break;
+            next = Math.max(next, p.at);
+        }
+        state.lastSignalResolutionAt = next;
     }
 
     await saveState(username, state);
