@@ -63,6 +63,13 @@ runs:
       shell: bash
       run: npm run check:boundaries
 
+    # The matte-monochrome chrome: zero forbidden hue utilities and zero
+    # backdrop blur, ratcheted at 0. It is a static scan, so it runs beside
+    # the other cheap structural gates rather than after the build.
+    - name: Palette ratchet (monochrome chrome)
+      shell: bash
+      run: npm run check:palette
+
     # The probe scripts are the gates; a syntax error in one is otherwise
     # invisible until a machine runs it and silently reports nothing.
     - name: Probe and tooling scripts parse
@@ -82,6 +89,13 @@ runs:
     - name: Lint
       shell: bash
       run: npm run lint
+
+    # The unit suite: what a probe cannot reach (pure logic, stores, parsers,
+    # the desk loop's guards). It ran only in local `verify:fast` before, so a
+    # regression only these tests catch could merge green.
+    - name: Unit tests
+      shell: bash
+      run: npm run test:fast
 
     - name: Production build
       shell: bash
