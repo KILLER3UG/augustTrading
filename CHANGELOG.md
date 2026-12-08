@@ -3,6 +3,45 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.9.1 — 2026-12-09
+
+Range: `03c3ff9d..6fb700cf`.
+
+### Performance & prompt efficiency
+
+- Entry chunk 515 kB → 451 kB via targeted lazy loading; the bundle ratchet is 465 kB in both
+  `scripts/check-bundle.cjs` and CI.
+- Static system prompt trimmed (1,662 → 1,487 tokens on standard/reasoning, 1,446 → 1,313 on
+  compact_local); Turn-1 tools stay 24.
+- `DeskToolsService.ts` split 9,776 → 1,687 lines across 11 modular `deskTools/*` files, with
+  behavioural contract tests.
+
+### Data integrity & learning loop (Wave A)
+
+- `caseBook` is backed by a durable per-user IndexedDB archive (`august-case-book`), decoupled from
+  the 150-row display ledger, with full backup/restore and `bench:harness --backup` parity.
+- Background skill revision is gated on `memoryEnabled`, negative expectancy (`expectancyR < 0`)
+  rather than raw hit rate, and a per-bucket (version, fills) cooldown.
+- `memoryOffload` drains oldest-first and advances its watermarks only after writes succeed;
+  bounded note pruning runs strictly after a successful create.
+
+### State, security & UI hygiene (Wave B)
+
+- `conversation_pins_v1` is wired into `saveSessions`, so pin-aware trimming protects pinned
+  threads.
+- Active-conversation resolution is unified: `profile.lastActiveConversationId` is authoritative
+  and `trade_chat_active_v1` is a one-time cold-migration cache.
+- DNS-rebinding SSRF is closed by a per-hop `assertSafeResolvedUrl` in Electron main, the MCP HTTP
+  host and the Vite dev proxy, while literal loopback local model servers stay usable.
+- `charter.md` / `surfaces.md` / `voice.md` reconciled with matte-monochrome `DESIGN.md`; Suspense
+  skeletons unified into `LoadingFallback`; dead `useUIState` flags and unused request plumbing
+  removed.
+
+### CI hardening
+
+- `test:fast` (process-isolated, Node 22 portable) and `check:palette` (0 violations) now run in
+  the GitHub Actions verify action.
+
 ## v1.9.0 — 2026-12-07
 
 Range: `1e424c1f..2f03875c`.
