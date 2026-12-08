@@ -433,6 +433,14 @@ export const settleDueSignals = async (
         if (wrote.ok) out.resolved += 1;
         else out.skipped.push({ id: signal.id, reason: wrote.error ?? 'the ledger refused the resolution' });
     }
+    // A resolution is durable history: copy it into the case-book archive now,
+    // before the display ledger's cap can prune the signal it came from. The
+    // archive is a best-effort sidecar and never fails a settle pass.
+    if (out.resolved > 0) {
+        try {
+            await (await import('../learning/caseBook')).syncCaseArchive(user);
+        } catch { /* the archive is a copy; the ledger already holds the resolution */ }
+    }
     return out;
 };
 

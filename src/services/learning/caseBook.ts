@@ -31,6 +31,7 @@ import type { SignalRow } from '../../types/signal';
 import type { DeclineRecord } from '../trade/declineLog';
 import type { CandidateRow } from '../signals/candidateLog';
 import { wilsonInterval95 } from '../signals/signalAccuracy';
+import { mergeCaseArchive } from './caseBookArchiveCore';
 
 export type CaseKind = 'signal' | 'decline' | 'candidate';
 export type CaseRegime = 'up' | 'down' | 'range';
@@ -171,8 +172,9 @@ export const casesFromCandidates = (rows: readonly CandidateRow[]): TradeCase[] 
             note: clip(`scanner score ${c.score}: ${c.why.join('; ')}`),
         }));
 
-/** Every graded case, newest first. */
-export const readAllCases = async (user: string = getActiveUsername()): Promise<TradeCase[]> => {
+/** Every graded case from the LIVE stores, newest first. The display ledger
+ *  prunes its oldest rows, so this alone is a shrinking record. */
+const readLiveCases = async (user: string): Promise<TradeCase[]> => {
     const [{ readSignals }, { listDeclines }, { readCandidates }] = await Promise.all([
         import('../signals/signalLedger'),
         import('../trade/declineLog'),
@@ -184,6 +186,43 @@ export const readAllCases = async (user: string = getActiveUsername()): Promise<
         ...casesFromCandidates(readCandidates(user)),
     ];
     return all.sort((a, b) => b.at - a.at);
+};
+
+/**
+ * Every graded case the desk ever made, newest first: the durable archive
+ * merged with what the live stores still hold.
+ *
+ * The archive exists because the signal ledger is capped at 150 rows for the
+ * DISPLAY feed; the learners must not inherit that cap. The first read after
+ * this shipped backfills the archive from whatever the ledger still holds, so
+ * an existing user needs no migration step, and a failed archive read falls
+ * back to the live record rather than costing the turn.
+ */
+export const readAllCases = async (user: string = getActiveUsername()): Promise<TradeCase[]> => {
+    const live = await readLiveCases(user);
+    try {
+        const { readCaseArchive, appendCaseArchive } = await import('./caseBookArchiveStore');
+        const archived = await readCaseArchive(user);
+        const merged = mergeCaseArchive(archived, live);
+        if (merged.length > archived.length) await appendCaseArchive(user, live);
+        return [...merged].sort((a, b) => b.at - a.at);
+    } catch {
+        return live;
+    }
+};
+
+/** Archive whatever the live stores hold NOW. Called after a settlement (and
+ *  by the lazy backfill above) so a graded outcome is durable before the
+ *  display ledger can prune it. Idempotent; never throws. */
+export const syncCaseArchive = async (user: string = getActiveUsername()): Promise<{ ok: boolean; added: number }> => {
+    try {
+        const live = await readLiveCases(user);
+        const { appendCaseArchive } = await import('./caseBookArchiveStore');
+        const wrote = await appendCaseArchive(user, live);
+        return { ok: wrote.ok, added: wrote.added };
+    } catch {
+        return { ok: false, added: 0 };
+    }
 };
 
 // ── recall ───────────────────────────────────────────────────────────────────

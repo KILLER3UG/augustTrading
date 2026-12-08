@@ -207,6 +207,7 @@ import { ProviderConfig } from '../../types/provider';
 import { validateProviderUrl } from '../../utils/providerUrlValidation';
 import { redactMcpServersForExport } from '../../utils/mcpClientCore';
 import { saveProviderConfigs } from './ProviderConfigService';
+import { CASE_ARCHIVE_KEY_PREFIX } from '../learning/caseBookArchiveCore';
 
 /** The one transform every exported value passes through. It is allowed to make
  *  a backup SMALLER or LESS REVEALING than the live store — never to change what
@@ -840,6 +841,22 @@ export const exportPreferencesData = async (): Promise<Record<string, any>> => {
         console.warn('[ExportService] Tracker-store sweep failed:', e);
     }
 
+    // The case-book archive is a side IndexedDB store, so neither the
+    // Preferences nor the localStorage sweep can enumerate it. It is the
+    // desk's unbroken graded history (the signal ledger itself is capped at
+    // 150 display rows), so a backup that omitted it would restore a desk that
+    // forgot what it learned. Records travel under their backup namespace and
+    // are put back by importPreferencesData, not as Preferences rows.
+    try {
+        const { listCaseArchiveRecords } = await import('../learning/caseBookArchiveStore');
+        const records = await listCaseArchiveRecords();
+        for (const [key, value] of Object.entries(records)) {
+            putSweptValue(backup, notices, key, value);
+        }
+    } catch (e) {
+        console.warn('[ExportService] Case-book archive export failed:', e);
+    }
+
     // Only present when something was left out. Restores skip it as an
     // un-allow-listed key, which is what makes the omission visible on both ends
     // instead of a silent hole in the backup.
@@ -1154,6 +1171,19 @@ export const importPreferencesData = async (
 
     for (const [key, value] of Object.entries(backup)) {
         try {
+            // The case-book archive is not a Preferences row: it belongs to its
+            // own IndexedDB store. Intercept it BEFORE the allow-list, which is
+            // about what may be written into Preferences.
+            if (key.startsWith(`${CASE_ARCHIVE_KEY_PREFIX}:`)) {
+                const { restoreCaseArchive } = await import('../learning/caseBookArchiveStore');
+                const restored = await restoreCaseArchive(key, value);
+                if (restored.ok) report.keysWritten += 1;
+                else {
+                    report.failedKeys.push(key);
+                    console.warn(`[ExportService] Case-book archive restore failed for ${key}: ${restored.error ?? 'unknown'}`);
+                }
+                continue;
+            }
             if (!isRestorablePreferenceKey(key)) {
                 console.warn(`[ExportService] Skipped non-allow-listed backup key: ${key}`);
                 report.skippedKeys.push(key);
