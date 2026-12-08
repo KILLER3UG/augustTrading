@@ -18,6 +18,7 @@ import {
   isLocalBaseUrl,
   normalizeProviderUrl,
   fetchFollowingSafeRedirects,
+  assertSafeResolvedUrl,
   extractReasoningFields,
   mergeReasoningParts,
   splitChatContentPayload,
@@ -49,9 +50,11 @@ const SHARED_POLICY_EXPORTS = [
   'geminiThinkingParams',
   'isPrivateOrLoopbackHost',
   'isLinkLocalHost',
+  'isPrivateOrReservedIp',
   'hostAddresses',
   'httpAllowedForHost',
   'isSafeProviderTargetUrl',
+  'assertSafeResolvedUrl',
   'isLocalBaseUrl',
   'normalizeProviderUrl',
   'EXTENDED_THINKING_MODEL_RE',
@@ -75,6 +78,21 @@ const SHARED_POLICY_EXPORTS = [
   'PROVIDER_STREAM_TIMEOUT_MS',
   'PROVIDER_DISCOVERY_TIMEOUT_MS',
 ];
+
+/**
+ * The provider/MCP fetcher this dev proxy hands the shared redirect walker.
+ * The walker owns the literal hop policy; this resolves each hop's NAME before
+ * the socket opens and refuses an inward answer (DNS rebinding), the same
+ * guard Electron main and the MCP host apply. `allowLoopback` keeps the
+ * trader's own localhost model server working.
+ */
+const fetchGuardedFor = (originalUrl: string) => async (target: string, init: RequestInit): Promise<Response> => {
+  await assertSafeResolvedUrl(target, {
+    allowLoopback: isLocalBaseUrl(originalUrl),
+    lookup: (hostname: string, options: object) => dns.promises.lookup(hostname, options as dns.LookupAllOptions),
+  });
+  return fetch(target, init);
+};
 
 function sharedProviderPolicyEsmInterop(): any {
   return {
@@ -149,7 +167,7 @@ function devProviderProxy() {
 
             for (const discoverUrl of [...new Set(candidateUrls)]) {
               try {
-                const upstream = await fetchFollowingSafeRedirects(fetch, discoverUrl, {
+                const upstream = await fetchFollowingSafeRedirects(fetchGuardedFor(discoverUrl), discoverUrl, {
                   method: 'GET',
                   headers: discoverHeaders,
                   signal: AbortSignal.timeout(PROVIDER_DISCOVERY_TIMEOUT_MS),
@@ -305,36 +323,36 @@ function devProviderProxy() {
             res.on('close', onClientClose);
             const upstreamSignal = AbortSignal.any([clientAbort.signal, AbortSignal.timeout(PROVIDER_STREAM_TIMEOUT_MS)]);
             let activeStreamBody: Record<string, unknown> = streamBody;
-            let sse = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
+            let sse = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
             if (!sse.ok && (request.jsonMode || request.jsonSchema) && (sse.status === 400 || sse.status === 422) && activeStreamBody.response_format) {
               const fallbackBody = { ...activeStreamBody };
               stepDownResponseFormat(fallbackBody, request.jsonMode);
               activeStreamBody = fallbackBody;
-              sse = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
+              sse = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
               if (!sse.ok && (sse.status === 400 || sse.status === 422) && activeStreamBody.response_format) {
                 const noRfBody = { ...activeStreamBody };
                 delete noRfBody.response_format;
                 activeStreamBody = noRfBody;
-                sse = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
+                sse = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
               }
             }
             if (!sse.ok && (sse.status === 400 || sse.status === 422) && activeStreamBody.stream_options) {
               const noStreamOpts = { ...activeStreamBody };
               delete noStreamOpts.stream_options;
               activeStreamBody = noStreamOpts;
-              sse = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
+              sse = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
             }
             if (!sse.ok && (sse.status === 400 || sse.status === 422) && activeStreamBody.include_reasoning !== undefined) {
               const noSideChannel = { ...activeStreamBody };
               delete noSideChannel.include_reasoning;
               activeStreamBody = noSideChannel;
-              sse = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
+              sse = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
             }
             if (!sse.ok && (sse.status === 400 || sse.status === 422) && activeStreamBody.temperature !== undefined && (activeStreamBody.reasoning || activeStreamBody.thinking || activeStreamBody.reasoning_effort)) {
               const noTempBody = { ...activeStreamBody };
               delete noTempBody.temperature;
               activeStreamBody = noTempBody;
-              sse = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
+              sse = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers: streamHeaders, body: JSON.stringify(activeStreamBody), signal: upstreamSignal });
             }
             if (!sse.ok || !sse.body) {
               const text = await sse.text();
@@ -398,30 +416,30 @@ function devProviderProxy() {
             return;
           }
           let activeBody: Record<string, unknown> = { ...body };
-          let upstream = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers, body: JSON.stringify(activeBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
+          let upstream = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers, body: JSON.stringify(activeBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
           if (!upstream.ok && (request.jsonMode || request.jsonSchema) && (upstream.status === 400 || upstream.status === 422) && activeBody.response_format) {
             const fallbackBody = { ...activeBody };
             stepDownResponseFormat(fallbackBody, request.jsonMode);
             activeBody = fallbackBody;
-            upstream = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers, body: JSON.stringify(activeBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
+            upstream = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers, body: JSON.stringify(activeBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
             if (!upstream.ok && (upstream.status === 400 || upstream.status === 422) && activeBody.response_format) {
               const noRf = { ...activeBody };
               delete noRf.response_format;
               activeBody = noRf;
-              upstream = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers, body: JSON.stringify(activeBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
+              upstream = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers, body: JSON.stringify(activeBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
             }
           }
           if (!upstream.ok && (upstream.status === 400 || upstream.status === 422) && activeBody.include_reasoning !== undefined) {
             const noSide = { ...activeBody };
             delete noSide.include_reasoning;
             activeBody = noSide;
-            upstream = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers, body: JSON.stringify(activeBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
+            upstream = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers, body: JSON.stringify(activeBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
           }
           if (!upstream.ok && (upstream.status === 400 || upstream.status === 422) && activeBody.temperature !== undefined && (activeBody.reasoning || activeBody.thinking || activeBody.reasoning_effort)) {
             const noTemp = { ...activeBody };
             delete noTemp.temperature;
             activeBody = noTemp;
-            upstream = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers, body: JSON.stringify(activeBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
+            upstream = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers, body: JSON.stringify(activeBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
           }
           let text = await upstream.text();
           if (upstream.ok && (request.jsonMode || request.jsonSchema) && activeBody.response_format) {
@@ -436,7 +454,7 @@ function devProviderProxy() {
               if (!content && !reasoning) {
                 const fallbackBody = { ...activeBody };
                 delete fallbackBody.response_format;
-                upstream = await fetchFollowingSafeRedirects(fetch, url, { method: 'POST', headers, body: JSON.stringify(fallbackBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
+                upstream = await fetchFollowingSafeRedirects(fetchGuardedFor(url), url, { method: 'POST', headers, body: JSON.stringify(fallbackBody), signal: AbortSignal.timeout(PROVIDER_REQUEST_TIMEOUT_MS) });
                 text = await upstream.text();
               }
             } catch { /* non-JSON output is handled by the client parser */ }

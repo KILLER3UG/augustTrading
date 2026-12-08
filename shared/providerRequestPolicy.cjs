@@ -523,6 +523,45 @@ function httpAllowedForHost(hostname) {
 }
 
 /**
+ * Is a RESOLVED address private, loopback, link-local or otherwise reserved?
+ *
+ * The URL policy above classifies LITERALS; this classifies what a NAME
+ * resolves to, which is the half a DNS-rebinding attack uses. Accepts IPv4
+ * dotted-quads and IPv6 text (brackets, zone ids and IPv4-mapped forms
+ * included). Unparseable text is not private: the caller refused it already.
+ *
+ * @param {string} ip
+ * @returns {boolean}
+ */
+function isPrivateOrReservedIp(ip) {
+    const { ipv4, ipv6 } = hostAddresses(ip);
+    if (ipv4) {
+        const [a, b] = ipv4.split('.').map(Number);
+        if (a === 0) return true;                              // 0.0.0.0/8 "this network"
+        if (a === 10) return true;                             // RFC1918
+        if (a === 100 && b >= 64 && b <= 127) return true;     // 100.64/10 CGNAT
+        if (a === 127) return true;                            // loopback
+        if (a === 169 && b === 254) return true;               // link-local + cloud metadata
+        if (a === 172 && b >= 16 && b <= 31) return true;      // RFC1918
+        if (a === 192 && b === 168) return true;               // RFC1918
+        if (a === 198 && (b === 18 || b === 19)) return true;  // benchmarking
+        if (a >= 224) return true;                             // multicast, reserved, broadcast
+        return false;
+    }
+    if (ipv6) {
+        if (ipv6.every((w) => w === 0)) return true;           // ::
+        if (ipv6.slice(0, 7).every((w) => w === 0) && ipv6[7] === 1) return true; // ::1
+        const mapped = ipv4FromIpv6(ipv6);
+        if (mapped) return isPrivateOrReservedIp(mapped);      // ::ffff:a.b.c.d and ::a.b.c.d
+        if ((ipv6[0] & 0xfe00) === 0xfc00) return true;        // fc00::/7 unique local
+        if ((ipv6[0] & 0xffc0) === 0xfe80) return true;        // fe80::/10 link-local
+        if ((ipv6[0] & 0xff00) === 0xff00) return true;        // ff00::/8 multicast
+        return false;
+    }
+    return false;
+}
+
+/**
  * The security core of the provider-URL policy: absolute http(s) URL, HTTPS
  * by default, HTTP only for private/loopback hosts, no embedded credentials,
  * and never the cloud-metadata range. Used for initial request URLs AND —
@@ -635,6 +674,67 @@ function normalizeProviderUrl(rawUrl) {
 const MAX_REDIRECT_HOPS = 3;
 
 /**
+ * The default resolver, reached WITHOUT a static `dns` import: this module
+ * also loads in the browser, where requiring a Node builtin would break the
+ * bundle. Node 22+ exposes `process.getBuiltinModule`; a caller may inject
+ * `lookup` instead (the tests do, so they never touch the network).
+ */
+const defaultDnsLookup = async (hostname, options) => {
+    const getBuiltin = typeof process !== 'undefined' && typeof process.getBuiltinModule === 'function'
+        ? process.getBuiltinModule
+        : null;
+    if (!getBuiltin) throw new Error('DNS resolution is not available in this runtime.');
+    return getBuiltin('dns').promises.lookup(hostname, options);
+};
+
+/**
+ * The DNS half of the SSRF guard: after the literal URL policy, resolve the
+ * hostname and refuse if ANY answer is private/reserved.
+ *
+ * WHY. `isSafeProviderTargetUrl` classifies literals only, so a public NAME
+ * that resolves to 127.0.0.1, 169.254.169.254 or an RFC1918 host passed the
+ * string check and reached loopback/LAN/metadata services (DNS rebinding).
+ * Resolution is `{ all: true }` and EVERY answer is checked: a mixed answer
+ * is a refusal, not a majority vote.
+ *
+ * `allowLoopback` preserves the trader's own local model server (LM Studio /
+ * Ollama on literal localhost / 127.0.0.1 / [::1]). It relaxes LITERAL private
+ * hosts only: a public name resolving inward is still refused, because the
+ * allowance is for the address the trader typed, not for whatever a name
+ * points at.
+ *
+ * @param {string} rawUrl
+ * @param {{lookup?: (hostname: string, options: object) => Promise<any>, allowLoopback?: boolean}} [opts]
+ * @returns {Promise<{addresses: string[]}>}
+ */
+async function assertSafeResolvedUrl(rawUrl, opts = {}) {
+    const allowLoopback = opts.allowLoopback === true;
+    const lookup = typeof opts.lookup === 'function' ? opts.lookup : defaultDnsLookup;
+    if (!isSafeProviderTargetUrl(rawUrl)) {
+        throw new Error('Blocked: the target URL failed the provider URL policy.');
+    }
+    const parsed = new URL(String(rawUrl).trim());
+    const host = parsed.hostname.replace(/^\[/, '').replace(/\]$/, '').toLowerCase();
+    if (isLinkLocalHost(host)) {
+        throw new Error('Blocked: the target is a link-local address. That range includes the cloud metadata service.');
+    }
+    if (isPrivateOrLoopbackHost(host)) {
+        if (!allowLoopback) throw new Error('Blocked: the target is a private or loopback address.');
+        return { addresses: [host] };
+    }
+    const answers = await lookup(host, { all: true });
+    const addresses = (Array.isArray(answers) ? answers : answers ? [answers] : [])
+        .map((a) => (typeof a === 'string' ? a : a && a.address))
+        .filter((a) => typeof a === 'string' && a.length > 0);
+    if (addresses.length === 0) throw new Error(`Blocked: "${host}" did not resolve to any address.`);
+    const refused = addresses.filter(isPrivateOrReservedIp);
+    if (refused.length > 0) {
+        throw new Error(`Blocked: "${host}" resolves to a private or reserved address (${refused.join(', ')}).`);
+    }
+    return { addresses };
+}
+
+/**
  * Fetch with redirects followed MANUALLY, re-validating every hop.
  *
  * WHY THIS EXISTS. `fetch` follows redirects by default, so the host gate on
@@ -656,9 +756,13 @@ const MAX_REDIRECT_HOPS = 3;
  * @param {(url: string, init: object) => Promise<any>} fetcher
  * @param {string} url
  * @param {object} [init] standard fetch init (method/headers/body/signal)
+ * @param {{assertTarget?: (url: string) => Promise<any>}} [opts] per-hop guard,
+ *        run AFTER the literal policy on the initial URL and every redirect.
+ *        Node callers pass `assertSafeResolvedUrl` here to close DNS rebinding.
  * @returns {Promise<any>} the final, non-redirect response
  */
-async function fetchFollowingSafeRedirects(fetcher, url, init) {
+async function fetchFollowingSafeRedirects(fetcher, url, init, opts) {
+    const assertTarget = opts && typeof opts.assertTarget === 'function' ? opts.assertTarget : null;
     let current = String(url);
     let method = (init && init.method) || 'GET';
     let fetchInit = init;
@@ -666,6 +770,7 @@ async function fetchFollowingSafeRedirects(fetcher, url, init) {
         if (!isSafeProviderTargetUrl(current)) {
             throw new Error('Provider request blocked: the target URL failed the provider URL policy.');
         }
+        if (assertTarget) await assertTarget(current);
         const response = await fetcher(current, { ...fetchInit, redirect: 'manual' });
         const status = response.status;
         if (status === 301 || status === 302 || status === 303 || status === 307 || status === 308) {
@@ -825,6 +930,8 @@ if (typeof module !== 'undefined' && module.exports) {
         geminiThinkingBudget,
         isPrivateOrLoopbackHost,
         isLinkLocalHost,
+        isPrivateOrReservedIp,
+        assertSafeResolvedUrl,
         hostAddresses,
         httpAllowedForHost,
         isSafeProviderTargetUrl,

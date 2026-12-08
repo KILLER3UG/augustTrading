@@ -163,7 +163,13 @@ const createMcpHost = (opts = {}) => {
         const controller = new AbortController();
         const timer = setTimeout(() => controller.abort(), Math.max(1_000, timeoutMs));
         try {
-            const response = await policy.fetchFollowingSafeRedirects(fetchImpl, url, {
+            const response = await policy.fetchFollowingSafeRedirects(async (target, targetInit) => {
+                // Same guard as the provider transport: the MCP server is a
+                // URL the trader configured, and its NAME must not resolve
+                // inward. A loopback MCP server stays usable.
+                await policy.assertSafeResolvedUrl(target, { allowLoopback: policy.isLocalBaseUrl(state.config.url) });
+                return fetchImpl(target, targetInit);
+            }, url, {
                 method: 'POST',
                 headers,
                 body: JSON.stringify(message),

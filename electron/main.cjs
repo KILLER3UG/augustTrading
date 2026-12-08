@@ -530,7 +530,17 @@ const PROVIDER_REQUEST_TIMEOUT_MS = policy.PROVIDER_STREAM_TIMEOUT_MS;
  * on localhost. The policy is shared; only the fetch implementation differs,
  * which is why the shared function takes it as a parameter.
  */
-const fetchUpstream = (url, init) => policy.fetchFollowingSafeRedirects(net.fetch, url, init);
+const fetchUpstream = (url, init) => policy.fetchFollowingSafeRedirects(
+    async (target, targetInit) => {
+        // Per hop, BEFORE the socket: the literal policy ran in the walker;
+        // this resolves the NAME and refuses an inward answer (DNS rebinding).
+        // allowLoopback keeps the trader's own localhost/LAN model server.
+        await policy.assertSafeResolvedUrl(target, { allowLoopback: policy.isLocalBaseUrl(url) });
+        return net.fetch(target, targetInit);
+    },
+    url,
+    init,
+);
 
 async function sendDiscoverRequest(config) {
     const { urls, headers } = discoverProviderDetails(config);
