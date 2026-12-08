@@ -958,6 +958,12 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'session_plan_v1_',
     'candidate_lessons_v1_',
     'active_trading_rules_v1_',
+    // The skill-revision cooldown (services/learning/skillRevisionCore.ts):
+    // which bucket each skill was last revised from, at which version and case
+    // count. Preferences-owned, so the export sweep already carries it; without
+    // this prefix a restore would forget the marks and the desk would re-revise
+    // the same stale bucket on the next heartbeat.
+    'skill_revision_state_v1:',
     // Per-user prompt and strategy docs (both live), plus the automation
     // namespaces: that feature was deleted on 2026-10-24, but a backup taken
     // before it still names those keys, and a restore must ignore them rather

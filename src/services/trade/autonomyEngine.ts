@@ -611,35 +611,71 @@ const skillBodyOf = (content: string): string =>
 const stripFrontmatter = (text: string): string =>
     /^---[\s\S]*?---\s*/.test(text) ? text.replace(/^---[\s\S]*?---\s*/, '').trim() : text.trim();
 
-/** A skill is revised only on evidence: at least this many graded fills
- *  under it, with a hit rate below SKILL_REVISE_MAX_HIT. */
-export const SKILL_REVISE_MIN_FILLS = 5;
-export const SKILL_REVISE_MAX_HIT = 0.5;
+/** A skill is revised only on evidence: the expectancy gate (negative mean
+ *  net R over a sufficient sample) is `skillRevisionCore`'s, so the pass and
+ *  the tests read ONE rule. Re-exported here for the callers that named it. */
+export { SKILL_REVISE_MIN_FILLS } from '../learning/skillRevisionCore';
 
 /**
  * Revise one skill ON EVIDENCE (memory layer 3: procedures change only when
- * the graded record says they fail). The skill must have a weak calibration
- * bucket — SKILL_REVISE_MIN_FILLS+ fills under SKILL_REVISE_MAX_HIT — and the
- * model gets that bucket plus the graded cases that ran under the skill and
+ * the graded record says they fail).
+ *
+ * Three gates, in order, and each one is a bug fixed:
+ *  1. MEMORY OFF is a strict no-op. The trader who switched memory off
+ *     switched every notebook writer off; this pass used to ignore it.
+ *  2. The bucket must show NEGATIVE EXPECTANCY over enough fills
+ *     (`shouldReviseSkillBucket`), not merely a sub-50% hit rate: a 40% hitter
+ *     at +2R wins is profitable and must be left alone.
+ *  3. The same bucket at the same skill version and case count is not
+ *     revised twice (`skillRevisionDue`): the bucket is keyed by immutable
+ *     rows, so without the mark every maintenance pass rewrote the same skill.
+ *
+ * The model gets the bucket plus the graded cases that ran under the skill and
  * failed, and must name the check that would have filtered them, or answer
- * NO_CHANGE. There is no blind "sharpen the wording" pass any more: a skill
- * with no losing record is left exactly as the trader or the desk wrote it.
- * The revised body must pass the format gates AND the redundancy scan inside
- * `writeSkillFile` — a refused write records nothing.
+ * NO_CHANGE. The revised body must pass the format gates AND the redundancy
+ * scan inside `writeSkillFile` — a refused write records nothing.
  */
-export const refineOneSkill = async (seat: BackgroundSeat, username: string = getActiveUsername()): Promise<string | null> => {
+export const refineOneSkill = async (
+    seat: BackgroundSeat,
+    username: string = getActiveUsername(),
+    opts: { memoryEnabled?: boolean; now?: number } = {},
+): Promise<string | null> => {
     try {
+        // Gate 1, before any read of the skill library or the ledger.
+        const memoryEnabled = opts.memoryEnabled ?? await isMemoryWriteAllowed(username);
+        if (!memoryEnabled) return null;
+        const now = opts.now ?? Date.now();
         const { skillIndexRows, usableSkillRows, getSkill, writeSkillFile, skillLibraryVersion, contentVersion } = await import('../learning/SkillFileService');
         const { calibrateByDimensions } = await import('../signals/signalCalibration');
         const rows = usableSkillRows(skillIndexRows());
         if (rows.length === 0) return null;
         const { readSignals } = await import('../signals/signalLedger');
-        const worst = calibrateByDimensions(readSignals(username)).find(b => b.skillSlug !== 'untagged'
-            && b.fills >= SKILL_REVISE_MIN_FILLS && b.hitRate !== null && b.hitRate < SKILL_REVISE_MAX_HIT
-            && rows.some(r => r.slug === b.skillSlug));
-        if (!worst) return null; // no losing record, no revision
+        const { getPreferenceObject, setPreferenceObject } = await import('../infrastructure/PreferencesService');
+        const {
+            markSkillRevision, parseSkillRevisionState, shouldReviseSkillBucket, skillRevisionDue, skillRevisionStateKey,
+        } = await import('../learning/skillRevisionCore');
+        const stateKey = skillRevisionStateKey(username);
+        const state = parseSkillRevisionState(await getPreferenceObject<unknown>(stateKey).catch(() => null));
+        // Gates 2 and 3. Buckets arrive heaviest-first, so the first due one is
+        // both the best-evidenced and the least recently acted on.
+        let worst: ReturnType<typeof calibrateByDimensions>[number] | undefined;
+        for (const b of calibrateByDimensions(readSignals(username))) {
+            if (b.skillSlug === 'untagged' || !rows.some(r => r.slug === b.skillSlug)) continue;
+            if (!shouldReviseSkillBucket(b)) continue;
+            const candidate = getSkill(b.skillSlug);
+            if (!candidate) continue;
+            if (!skillRevisionDue(state, b.key, contentVersion(candidate.file.content), b.fills)) continue;
+            worst = b;
+            break;
+        }
+        if (!worst) return null; // no losing record, or the same evidence already answered
         const skill = getSkill(worst.skillSlug);
         if (!skill) return null;
+        /** Persist the decision so the same evidence is skipped next pass. */
+        const remember = async (version: string): Promise<void> => {
+            const next = markSkillRevision(state, worst!.key, version, worst!.fills, now);
+            try { await setPreferenceObject(stateKey, next); } catch { /* the cooldown is an optimisation, not a gate */ }
+        };
         const { readAllCases, caseSituationKey } = await import('../learning/caseBook');
         const failed = (await readAllCases(username))
             .filter(c => c.situation.playbook === skill.slug && c.worked === false && c.kind !== 'decline')
@@ -648,7 +684,7 @@ export const refineOneSkill = async (seat: BackgroundSeat, username: string = ge
 
         const raw = await seat.complete(
             [
-                `This trading playbook is LOSING on the graded record: ${worst.fills} fills, hit rate ${Math.round((worst.hitRate ?? 0) * 100)}%, expectancy ${worst.expectancyR === null ? '—' : `${worst.expectancyR.toFixed(2)}R`}.`,
+                `This trading playbook is LOSING on the graded record: expectancy ${worst.expectancyR === null ? '—' : `${worst.expectancyR.toFixed(2)}R`} per fill over ${worst.fills} fills (hit rate ${Math.round((worst.hitRate ?? 0) * 100)}%). The loss, not the hit rate, is why it is being revised.`,
                 failed.length > 0 ? `Graded calls under it that failed:\n${failed.join('\n')}` : 'No per-case detail is stamped for it yet.',
                 ``,
                 `Revise the procedure so it would have filtered these failures: add or tighten the check that was missing (a condition in ## When to use, a step, a pitfall). Keep the ## When to use / ## Steps / ## Pitfalls / ## Verification headings and what the playbook is for. Do NOT add frontmatter, status, approval, win/loss ledger or performance fields.`,
@@ -660,7 +696,12 @@ export const refineOneSkill = async (seat: BackgroundSeat, username: string = ge
             { maxTokens: 1200, temperature: 0.2 },
         );
         await recordCall(username);
-        if (/^\s*NO_CHANGE\s*$/.test(raw)) return `Skill "${skill.slug}" is losing, but the evidence named no missing check — left as is.`;
+        if (/^\s*NO_CHANGE\s*$/.test(raw)) {
+            // The evidence was answered, not ignored: mark it so the next pass
+            // does not spend another model call on the same unchanged bucket.
+            await remember(contentVersion(skill.file.content));
+            return `Skill "${skill.slug}" is losing, but the evidence named no missing check — left as is.`;
+        }
         const revisedBody = stripFrontmatter(raw.trim().replace(/^```[a-z]*\n?/i, '').replace(/```$/, '').trim());
         if (revisedBody.length < 80 || revisedBody === skillBodyOf(skill.file.content)) return null;
         // Validate the COMPOSED document (frontmatter + body) against the same
@@ -682,9 +723,12 @@ export const refineOneSkill = async (seat: BackgroundSeat, username: string = ge
             opened: new Map([[skill.slug, contentVersion(skill.file.content)]]),
         });
         if (!result.ok) return `Skill refinement of "${skill.slug}" refused: ${result.message.slice(0, 120)}`;
+        // The NEW version is the mark: the bucket stays skipped until the
+        // skill changes again or fresh graded cases arrive.
+        await remember(contentVersion(getSkill(skill.slug)?.file.content ?? composed));
         appendAutonomyRecord({
             subsystem: 'skill',
-            summary: `Revised playbook "${skill.slug}" on its graded record (${worst.fills} fills, ${Math.round((worst.hitRate ?? 0) * 100)}% hit).`,
+            summary: `Revised playbook "${skill.slug}" on negative expectancy (${worst.fills} fills, ${worst.expectancyR === null ? '—' : `${worst.expectancyR.toFixed(2)}R`} per fill).`,
             undo: { kind: 'skill-restore', slug: skill.slug, previous: { body: skillBodyOf(skill.file.content), description: skill.description, name: skill.name } },
         }, username);
         return `Revised playbook "${skill.slug}" on evidence.`;
