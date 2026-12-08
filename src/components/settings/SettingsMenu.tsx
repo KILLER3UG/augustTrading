@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useRef, useCallback, useMemo, lazy, Suspense } from 'react';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
+import { LoadingFallback } from '../shared/LoadingFallback';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { APP_NAME, APP_VERSION } from '../../constants/version';
@@ -34,10 +35,7 @@ const StrategiesTab = lazy(() => import('./tabs/StrategiesTab'));
 const ActionsTab = lazy(() => import('./tabs/ActionsTab'));
 const PaperTab = lazy(() => import('./tabs/PaperTab'));
 
-/** Chunk-load placeholder for a tab body — mirrors LearnView's Fallback. */
-const TabFallback: React.FC = () => (
-    <div className="p-6 text-ui-dense text-zinc-600">Loading…</div>
-);
+/** Chunk-load placeholder for a tab body — the ONE shared fallback. */
 
 export type SettingsTab = 'profile' | 'general' | 'models' | 'journal' | 'instructions' | 'memory' | 'actions' | 'prompts' | 'strategies' | 'learn' | 'skills' | 'paper';
 
@@ -757,7 +755,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                         >
                             {/* TAB 0: Trading Journal — Hub & Quick Launcher */}
                             {activeTab === 'journal' && (
-                                <Suspense fallback={<TabFallback />}>
+                                <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <JournalTab tab={{
                                         loggedTrades: props.loggedTrades,
                                         username: props.username,
@@ -776,7 +774,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
 
                             {/* TAB 1: AI Models & Providers */}
                             {activeTab === 'models' && (
-                                <Suspense fallback={<TabFallback />}>
+                                <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <ModelsTab tab={{
                                         providerConfigs,
                                         providerConfigsLoaded,
@@ -795,7 +793,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
 
                             {/* TAB: Profile */}
                             {activeTab === 'profile' && (
-                                <Suspense fallback={<TabFallback />}>
+                                <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <ProfileTab tab={{
                                         loggedTrades: props.loggedTrades,
                                         username: props.username,
@@ -810,7 +808,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
 
                             {/* TAB: General & Analysis */}
                             {activeTab === 'general' && (
-                                <Suspense fallback={<TabFallback />}>
+                                <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <GeneralTab tab={{
                                         isHybridIntelligenceEnabled: props.isHybridIntelligenceEnabled,
                                         onToggleHybridIntelligence: props.onToggleHybridIntelligence,
@@ -830,7 +828,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
 
                             {/* TAB: Paper Trading — the local, simulated broker. */}
                             {activeTab === 'paper' && (
-                                <Suspense fallback={<TabFallback />}>
+                                <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <PaperTab tab={{
                                         username: props.username,
                                     }} />
@@ -840,7 +838,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                             {/* TAB: Prompts & Instructions — one body with a conditional
                                 inside, so it stays ONE component. */}
                             {(activeTab === 'prompts' || activeTab === 'instructions') && (
-                                <Suspense fallback={<TabFallback />}>
+                                <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <PromptsTab tab={{
                                         activeTab,
                                         username: props.username,
@@ -853,7 +851,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                             )}
 
                             {activeTab === 'memory' && (
-                                <Suspense fallback={<TabFallback />}>
+                                <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <MemoryTab tab={{
                                         memoryConfig: props.memoryConfig,
                                         onOpenLearn,
@@ -864,7 +862,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                             )}
 
                             {activeTab === 'strategies' && (
-                                <Suspense fallback={<TabFallback />}>
+                                <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <StrategiesTab tab={{
                                         username: props.username,
                                         providerConfigs,
@@ -878,7 +876,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
 
                             {/* TAB: Data — Backups & Alerts */}
                             {activeTab === 'actions' && (
-                                <Suspense fallback={<TabFallback />}>
+                                <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <ActionsTab tab={{
                                         username: props.username,
                                         loggedTrades: props.loggedTrades,

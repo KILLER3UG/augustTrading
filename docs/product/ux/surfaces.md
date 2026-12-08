@@ -65,7 +65,7 @@ chart always in view. What the old Agents page owned lives in the dock:
 - **Autonomous DMs** still wake the transcript through the mailbox bridge — a bot that
   needs the trader sees its message in the same thread.
 - **SignalCard** — shared by the dock transcript. Headline Direction + COIN, meta (R:R,
-  interval, conviction), 4-row kv (Entry=info cyan, Stop=trade-down, Target=trade-up, Prob.
+  interval, conviction), 4-row kv (Entry=info, Stop=trade-down, Target=trade-up, Prob.
   w/ bar+base tick ONLY if `SignalRecord` carries `probability`/`baseRate`/`sampleN` — else
   omitted), Trigger/Invalidation, evidence, actions (Show on chart/Log plan/Copy), mono
   sigmeta (signalId·age·expiresAt countdown·venue). `signalIdFromActions` reads
@@ -107,7 +107,7 @@ All skills are context, never deterministic predicates, vetoes or confidence cap
 **The format.** A SKILL.md is a `---` fence carrying `name` and `description`, then a body with
 `## When to use`, `## Steps`, `## Pitfalls`, `## Verification`. One list owns those headings
 (`utils/skillFrontmatter.ts` › `SKILL_BODY_SECTIONS`) and one check reports every departure
-(`skillFormatIssues`) — the card's amber `format` flag, the detail's banner and the model's rewrite
+(`skillFormatIssues`) — the card's `format` flag, the detail's banner and the model's rewrite
 all read that same check.
 
 - **A new skill is born in the format.** The editor opens with the four headings already in the

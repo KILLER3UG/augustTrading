@@ -9,19 +9,23 @@ The surfaces themselves are described in [surfaces.md](surfaces.md); copy and na
 
 ## Colour
 
-- [ ] Page is `#0d0c0b`, panels `zinc-900`, raised surfaces `zinc-800`, hairlines
-      `zinc-700`/`zinc-800`. The neutrals are **warm** (owner ruling, 2026-11-08): the v4 mock's
-      palette was adopted as-is, reversing the 2026-10-27 hue-free ruling. `zinc-600` stays
-      hue-free `#858585` — v4's quietest step (#716d65) measures 3.80:1 on the page, a fill not text.
-- [ ] Semantic hues come from `index.css @theme`: **emerald** = gain/up, **rose/red** = loss/down,
-      **amber/yellow** = warning, **cyan** = info. Cyan is the INFO hue only.
-- [ ] The **accent is amber** (`--color-accent`, `#e8a33d`) and means INTERACTION — a solid button
-      fill, a focus ring, a toggle's on state. A fill wears `--color-accent-ink` (`#1c1508`,
-      8.39:1 on the fill); a warning is amber TEXT on the page. Same hue, two roles: that is the
-      v4 mock's rule, adopted 2026-11-08. It reverses "amber = warning only" and "one cyan accent
-      per view".
-- [ ] Exactly **one accent per view**. If you're adding a second amber fill, something else in
-      that view should stop being amber.
+- [ ] The chrome is **matte monochrome**: the zinc/obsidian neutral ladder only. The
+      surfaces are the three-step ladder in `DESIGN.md` (`bg-zinc-950` deepest,
+      `bg-zinc-900/50` raised, `bg-zinc-800` highest inside a raised surface), and every
+      edge is one of two hairlines: `border-hairline` at rest, `border-line` while hovered,
+      focused or selected. Depth never comes from a shadow stack or a blur.
+- [ ] Semantic colour has exactly **two exceptions**: **emerald** = gain/up, **rose** =
+      loss/down. They mark DATA (a number, a series, a Long/Short badge), never chrome.
+      Warnings and info read in ink (`--color-warn` / `--color-info` are zinc steps).
+- [ ] **Zero forbidden hues in the chrome**: amber, cyan, pink, violet, teal, yellow, sky,
+      orange. `npm run check:palette` fails the build on any of them, ratcheted at 0.
+- [ ] **Zero glassmorphism**: no `backdrop-blur-*`, no `backdrop-filter`, no frosted
+      overlay. A floating layer is opaque and rounded, elevated by its hairline.
+- [ ] The **accent is the neutral ink scale**, not a hue (`--color-accent` is white):
+      a primary action is white ink on the page, and a focus ring is the global
+      `:focus-visible` outline. A warning is a neutral word, not a borrowed hue.
+- [ ] Exactly **one visual emphasis per view**. If you're adding a second competing
+      fill, something else in that view should stop being emphasized.
 - [ ] There is **no brand gradient** (deleted 2026-10-27). A hero moment earns size or weight, not a
       hue. Do not re-add one, and do not read a chrome token as a chart colour or a chart colour as
       chrome — that pair of mistakes is what turned a dashboard series white.
@@ -30,7 +34,7 @@ The surfaces themselves are described in [surfaces.md](surfaces.md); copy and na
 - [ ] Micro-labels at ≥10px stay on `text-zinc-600`. `zinc-600` is `#858585` — 5.37:1 on the page,
       4.99:1 on a panel, 4.57:1 on a raised surface. The quieter `#6f6f6f` is 3.94:1, which is a
       fill, not text. Any new faint text step ships with the three ratios measured, not eyeballed.
-- [ ] **Colour means data.** Green/red/amber/blue on a number or a series; chrome stays neutral.
+- [ ] **Colour means data.** Green/red on a number or a series; chrome stays neutral.
 
 ## Shape and borders
 

@@ -41,6 +41,7 @@ import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExtern
 import type { FollowOutput, VirtuosoHandle } from 'react-virtuoso';
 import { Activity, ArrowLeft, ArrowRight, ChevronDown, Crosshair, History, MoreHorizontal, PanelRightOpen, Plus, X } from '../shared/Icons';
 import JumpToLatestFab from '../shared/JumpToLatestFab';
+import { LoadingFallback } from '../shared/LoadingFallback';
 import { ProviderConfig } from '../../types/provider';
 import { MessageRole, type LoggedTrade } from '../../types';
 import type { Message } from '../../types/message';
@@ -1933,7 +1934,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                     >
                         {transcriptViewMode}
                     </button>
-                    <React.Suspense fallback={null}>
+                    <React.Suspense fallback={<LoadingFallback variant="control" />}>
                         <AutonomyControl providers={providers} />
                     </React.Suspense>
                     {/* The Utility Rail's ONE trigger — the top-right header

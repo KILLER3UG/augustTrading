@@ -34,6 +34,7 @@ import { listHarnessLessons } from '../../services/learning/harnessLessons';
 import PatternMemoryCard from './PatternMemoryCard';
 import MemoryTopicsCard from './MemoryTopicsCard';
 import Disclosure from '../shared/Disclosure';
+import { LoadingFallback } from '../shared/LoadingFallback';
 import RightPanel from '../shell/RightPanel';
 import { useRightPanel } from '../../hooks/useRightPanel';
 import MemoryTopicPanel from './MemoryTopicPanel';
@@ -58,9 +59,7 @@ export type { LearnTab };
  *  document reads in the Skills surface, not in a second viewer. */
 const MEMORY_TOPIC_DOCK = 'memory-topic';
 
-const Fallback: React.FC = () => (
-    <div className="p-6 text-ui-dense text-zinc-600">Loading…</div>
-);
+const Fallback: React.FC = () => <LoadingFallback variant="panel" />;
 
 interface LearnViewProps {
     username: string;

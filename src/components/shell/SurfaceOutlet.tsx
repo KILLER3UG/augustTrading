@@ -32,21 +32,17 @@ import type { SoloTurnRow } from '../../services/trade/chatTurnMirror';
 import type { SettlementCorrectionProposal } from '../../services/trade/settlementCorrection';
 import type { TradeActionProposal } from '../../services/trade/tradeActionProposal';
 
+import { LoadingFallback } from '../shared/LoadingFallback';
+
 const TradeView = React.lazy(() => import('../trade/TradeView'));
 
 /**
  * Suspense fallback for the SURFACE-level lazy screen (TradeView). With
  * fallback={null} the whole surface flashed a blank black/white void for the
- * duration of the chunk fetch (audit: 21× fallback={null}). This is a quiet
- * pulsing zinc panel that matches the dark chrome — no new deps, no layout
- * shift to the real screen.
+ * duration of the chunk fetch (audit: 21× fallback={null}). `LoadingFallback`
+ * is the ONE quiet pulsing zinc panel now, shared with Settings and Learn.
  */
-export const SurfaceSkeleton: React.FC = () => (
-    <div className="motion-skeleton-delay flex h-full min-h-0 w-full flex-col gap-3 bg-zinc-950 p-4" role="status" aria-label="Loading">
-        <div className="h-8 w-40 animate-pulse rounded-control bg-zinc-900" />
-        <div className="flex-1 animate-pulse rounded-bubble border border-hairline bg-zinc-900" />
-    </div>
-);
+export const SurfaceSkeleton: React.FC = () => <LoadingFallback variant="surface" />;
 
 export interface SurfaceOutletProps {
     surface: AppSurface;

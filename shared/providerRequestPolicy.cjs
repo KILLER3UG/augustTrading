@@ -680,9 +680,10 @@ const MAX_REDIRECT_HOPS = 3;
  * `lookup` instead (the tests do, so they never touch the network).
  */
 const defaultDnsLookup = async (hostname, options) => {
-    const getBuiltin = typeof process !== 'undefined' && typeof process.getBuiltinModule === 'function'
-        ? process.getBuiltinModule
-        : null;
+    // `globalThis.process` rather than a bare `process`: this module is also
+    // loaded by the browser bundle, where the identifier does not exist.
+    const proc = typeof globalThis !== 'undefined' ? globalThis.process : undefined;
+    const getBuiltin = proc && typeof proc.getBuiltinModule === 'function' ? proc.getBuiltinModule : null;
     if (!getBuiltin) throw new Error('DNS resolution is not available in this runtime.');
     return getBuiltin('dns').promises.lookup(hostname, options);
 };

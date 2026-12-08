@@ -48,4 +48,4 @@ followed them.
 
 - No exclamation marks, no marketing, no "Welcome back".
 - The answer is prose; the chrome is quiet. Data earns colour; decoration does not.
-- One cyan accent per view. If everything is highlighted, nothing is.
+- One visual emphasis per view. If everything is highlighted, nothing is.
