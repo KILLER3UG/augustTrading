@@ -15,6 +15,49 @@ const { createSseParser } = require('../electron/sseParser.cjs') as {
     };
 };
 
+// This file's stores touch `window` (the debounced persist and the frame
+// coalescer) and `localStorage` (the active user). Under the shared-process
+// runner another file's shim happened to be installed first; under process
+// isolation nothing is, and three tests failed with "window is not defined".
+// Install the environment HERE so the file passes standalone, exactly as it
+// does in the full suite.
+const g = globalThis as unknown as Record<string, unknown>;
+if (!g.localStorage) {
+    const backing = new Map<string, string>();
+    g.localStorage = {
+        getItem: (k: string) => (backing.has(k) ? backing.get(k) as string : null),
+        setItem: (k: string, v: string) => { backing.set(k, String(v)); },
+        removeItem: (k: string) => { backing.delete(k); },
+        clear: () => backing.clear(),
+        key: (i: number) => Array.from(backing.keys())[i] ?? null,
+        get length() { return backing.size; },
+    };
+}
+if (!g.window) {
+    g.window = {
+        setTimeout: (fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => setTimeout(fn, ms, ...a),
+        clearTimeout: (id: number) => clearTimeout(id),
+        setInterval: (fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => setInterval(fn, ms, ...a),
+        clearInterval: (id: number) => clearInterval(id),
+        requestAnimationFrame: (cb: (t: number) => void) => setTimeout(() => cb(performance.now()), 16),
+        cancelAnimationFrame: (id: number) => clearTimeout(id),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => true,
+        localStorage: g.localStorage,
+    };
+}
+if (!g.document) {
+    g.document = {
+        hidden: false,
+        visibilityState: 'visible',
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => true,
+    };
+}
+
+
 describe('chatStore — new-chat isolation & blank conversation detection', () => {
     beforeEach(() => {
         chatStore.__resetForTests();

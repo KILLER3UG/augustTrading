@@ -32,7 +32,7 @@
     "electron:dev": "concurrently -k \"cross-env BROWSER=none npm run dev\" \"npm run electron\"",
     "electron:build": "npm run build && electron-builder",
     "electron:release": "node scripts/release-is-ci-only.cjs",
-    "test:fast": "tsx --test --test-isolation=none --test-concurrency=4 --test-force-exit \"tests/*.test.ts\"",
+    "test:fast": "tsx --test --test-concurrency=4 --test-force-exit \"tests/*.test.ts\"",
     "test:probes": "npm run boot-probe && npm run render-probe",
     "verify:fast": "node scripts/verify-fast.cjs",
     "probe:fast": "node scripts/probe-fast.cjs",
