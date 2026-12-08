@@ -77,11 +77,6 @@ interface TradeViewProps {
     /** The user's logged trade history — passed to Chart AI's desk tools so
      *  recall / setup-history see what the user actually traded. */
     trades?: LoggedTrade[];
-    /** A roster click elsewhere asked Chart AI to open this bot's session
-     *  (nonce-keyed so repeats re-open even for the same bot). */
-    botSessionRequest?: { botId: string; nonce: number };
-    /** Same for group rooms (dock session kinds). */
-    groupSessionRequest?: { groupId: string; nonce: number };
     /** Run the FULL ensemble analysis from the Chart AI composer. It resolves
      *  when the run ends — the pipeline writes its rows into the active
      *  conversation, which is the thread `TradeChatPanel` renders, so there is
@@ -396,7 +391,7 @@ const ChartFooterClock: React.FC = () => {
 };
 
 const TradeView: React.FC<TradeViewProps> = ({
-    memoryEnabled, strategiesEnabled, providers, selectedChatModel, onSelectChatModel, onRefreshModels, verdict, bots = [], trades = [], botSessionRequest, groupSessionRequest, onRunAnalysis, onAnalysisError, onStopRun, botThreadRows, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, conversationRows, activeConversationId, onNewChat, onNewGroup, getAnalysisMessage, onLogProposedTrade, onRejectProposedTrade, onUndoApproval, onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange, onConfirmAiSettingChange, onDismissAiSettingChange, onRevertAiSettingChange, onConfirmStrategyActivation, onDismissStrategyActivation, onRevertStrategyActivation, onConfirmSessionPlan, onDismissSessionPlan, onRevertSessionPlan, onConfirmRuleProposal, onDismissRuleProposal, onRevertRuleProposal, renderGroupSurface, groups = [], registerScrollToMessage, modeRequest, activeUsername, onTradeModeChange,    onToggleWatch, onOpenWatchList, watchOpenCount = 0, pinnedMessageIds, onToggleUtilityRail, utilityRailOpen,
+    memoryEnabled, strategiesEnabled, providers, selectedChatModel, onSelectChatModel, onRefreshModels, verdict, bots = [], trades = [], onRunAnalysis, onAnalysisError, onStopRun, botThreadRows, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, conversationRows, activeConversationId, onNewChat, onNewGroup, getAnalysisMessage, onLogProposedTrade, onRejectProposedTrade, onUndoApproval, onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange, onConfirmAiSettingChange, onDismissAiSettingChange, onRevertAiSettingChange, onConfirmStrategyActivation, onDismissStrategyActivation, onRevertStrategyActivation, onConfirmSessionPlan, onDismissSessionPlan, onRevertSessionPlan, onConfirmRuleProposal, onDismissRuleProposal, onRevertRuleProposal, renderGroupSurface, groups = [], registerScrollToMessage, modeRequest, activeUsername, onTradeModeChange,    onToggleWatch, onOpenWatchList, watchOpenCount = 0, pinnedMessageIds, onToggleUtilityRail, utilityRailOpen,
     onConfirmSettlementCorrection, onDismissSettlementCorrection, onVoidSettlementCorrection,
     onConfirmTradeAction, onDismissTradeAction, leadingChrome }) => {
     // The chart opens on the coin the SHARED chat session carries. Adopting only
@@ -1055,8 +1050,6 @@ const TradeView: React.FC<TradeViewProps> = ({
         clearAllDrawings,
         bots,
         trades,
-        botSessionRequest,
-        groupSessionRequest,
         onRunAnalysis,
         onAnalysisError,
         onStopRun,

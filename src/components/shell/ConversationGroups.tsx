@@ -289,21 +289,22 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
         return s;
     }, [sidebarMeta]);
 
+    // The host owns the pin set; an absent source means "nothing pinned" rather
+    // than a phantom field on the row (there is no `Conversation.pinned`).
+    const pinSet = useMemo(() => pinnedIds ?? new Set<string>(), [pinnedIds]);
     const filteredRows = useMemo(() => {
         if (sessionFilter === 'pinned') {
-            return rows.filter(c => pinnedIds?.has(c.id) || Boolean((c as Conversation & { pinned?: boolean }).pinned));
+            return rows.filter(c => pinSet.has(c.id));
         }
         if (sessionFilter === 'active_plan') {
             return rows.filter(c => activePlanConvIds.has(c.id) || conversationSide(c) !== null);
         }
         return rows;
-    }, [rows, sessionFilter, pinnedIds, activePlanConvIds]);
+    }, [rows, sessionFilter, pinSet, activePlanConvIds]);
 
     const pinned = useMemo(
-        () => pinnedIds
-            ? filteredRows.filter(c => pinnedIds.has(c.id))
-            : filteredRows.filter(c => (c as Conversation & { pinned?: boolean }).pinned),
-        [filteredRows, pinnedIds],
+        () => filteredRows.filter(c => pinSet.has(c.id)),
+        [filteredRows, pinSet],
     );
     const badgeByConvId = useMemo(() => {
         const m = new Map<string, string>();
@@ -315,8 +316,8 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
         return m;
     }, [sidebarMeta]);
     const recent = useMemo(
-        () => filteredRows.filter(c => !pinnedIds?.has(c.id) && !(c as Conversation & { pinned?: boolean }).pinned),
-        [filteredRows, pinnedIds],
+        () => filteredRows.filter(c => !pinSet.has(c.id)),
+        [filteredRows, pinSet],
     );
     const isRunning = (id: string): boolean => runningAgentIds?.has(id) ?? false;
     // Search is app-level: the row publishes a window event and App opens its

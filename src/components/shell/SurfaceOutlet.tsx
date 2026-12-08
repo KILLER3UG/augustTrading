@@ -74,8 +74,6 @@ export interface SurfaceOutletProps {
     bots: AgentBot[];
     trades: LoggedTrade[];
     groupTabs: Array<{ id: string; name: string }>;
-    botSessionRequest: { botId: string; nonce: number } | null;
-    groupSessionRequest: { groupId: string; nonce: number } | null;
     onRunAnalysisFromChat: (prompt: string, images: Array<{ name: string; dataURL: string }>, fullAnalysis?: boolean) => Promise<void>;
     onAnalysisError: (message: string) => void;
     onCancelAnalysis: () => void;
@@ -137,7 +135,7 @@ const SurfaceOutlet: React.FC<SurfaceOutletProps> = ({
     onRefreshModels, tradeModeRequest,
     activeUsername, onTradeModeChange, botThreadRows, onBotTurnCommit, onSoloTurnCommit,
     onSyncConversation, conversationRows, activeConversationId, onNewChat, onNewGroup, verdict, bots, trades, groupTabs,
-    botSessionRequest, groupSessionRequest, onRunAnalysisFromChat, onAnalysisError,
+    onRunAnalysisFromChat, onAnalysisError,
     onCancelAnalysis, getAnalysisMessage, onLogProposedTrade, onRejectProposedTrade, onUndoApproval, onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange, onConfirmAiSettingChange, onDismissAiSettingChange, onRevertAiSettingChange, onConfirmStrategyActivation, onDismissStrategyActivation, onRevertStrategyActivation, onConfirmSessionPlan, onDismissSessionPlan, onRevertSessionPlan, onConfirmRuleProposal, onDismissRuleProposal, onRevertRuleProposal, registerScrollToMessage,
     onToggleWatch, onOpenWatchList, watchOpenCount, watchOpenR, pinnedMessageIds,
     onToggleUtilityRail, utilityRailOpen,
@@ -188,8 +186,6 @@ const SurfaceOutlet: React.FC<SurfaceOutletProps> = ({
                         bots={bots}
                         trades={trades}
                         groups={groupTabs}
-                        botSessionRequest={botSessionRequest ?? undefined}
-                        groupSessionRequest={groupSessionRequest ?? undefined}
                         onRunAnalysis={(prompt, images) => onRunAnalysisFromChat(prompt, images, true)}
                         onAnalysisError={onAnalysisError}
                         onStopRun={onCancelAnalysis}

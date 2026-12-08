@@ -142,13 +142,9 @@ import UtilityRail from './components/shell/UtilityRail';
 import {
     searchAllSessionsForTool, sessionById, type UnifiedSessionSearchHit,
 } from './services/trade/sessionSearchTool';
-// The rail is DELETED (2026-10-28). Its live row and collapse threshold moved
-// to shellChrome; the update control moved to the header. Nothing imports the
-// old module, and the dead test reference went with it.
-//
-// This note stays where the old import sat: the account row and the collapse
-// threshold are the live pieces of that shell module, and the deletion is not
-// a rename that a future reader should undo.
+// The shell's layout constants. The account row and the collapse thresholds
+// are the live pieces of that shell module, consumed by ShellRail and the
+// title bar.
 import { NAV_RAIL_AUTO_COLLAPSE_PX, NAV_RAIL_EXPANDED_PX } from './components/shell/shellChrome';
 import ShellRail from './components/shell/ShellRail';
 import TitleBar from './components/shell/TitleBar';
@@ -707,11 +703,7 @@ const App: React.FC = () => {
     });
 
     // Chart AI dock routing (the Agents surface is gone — roster clicks open
-    // sessions inside the trade surface instead). Nonce-keyed so re-clicking
-    // the same bot/group re-fires the open effect. There is no Coach inbox to
-    // route: its queues apply themselves (owner ruling, 2026-11-03).
-    const [tradeBotRequest, setTradeBotRequest] = useState<{ botId: string; nonce: number } | null>(null);
-    const [tradeGroupRequest, setTradeGroupRequest] = useState<{ groupId: string; nonce: number } | null>(null);
+    // sessions inside the trade surface through chatStore directly).
 
     // Casual-chat model (used when ensemble is off): app-wide preference,
     // persisted in Preferences. Empty until loaded or chosen — the pipeline
@@ -2991,8 +2983,6 @@ const App: React.FC = () => {
                         bots={bots}
                         trades={loggedTrades}
                         groupTabs={groups.map(g => ({ id: g.id, name: groupDisplayName(g, bots) }))}
-                        botSessionRequest={tradeBotRequest}
-                        groupSessionRequest={tradeGroupRequest}
                         onRunAnalysisFromChat={handleRunAnalysisFromChat}
                         onAnalysisError={(message) => toast.error(message)}
                         onCancelAnalysis={handleCancelAnalysis}

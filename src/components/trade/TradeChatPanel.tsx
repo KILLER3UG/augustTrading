@@ -181,12 +181,6 @@ interface TradeChatPanelProps {
     /** The user's logged trade history — feeds the desk tools' recall /
      *  get_setup_history_stats so the model learns from what the user traded. */
     trades?: LoggedTrade[];
-    /** A roster click (Agents tab) asked Chart AI to open this bot: create
-     *  (or switch to) a session bound to it. Nonce-keyed so repeats work. */
-    botSessionRequest?: { botId: string; nonce: number };
-    /** Same, for group rooms. The Coach inbox is not here — it moved to the
-     *  Learning surface when the tabs went into the hamburger menu. */
-    groupSessionRequest?: { groupId: string; nonce: number };
     /** Launches the FULL ensemble pipeline from this chat. Absent ⇒ the option
      *  is hidden. It resolves when the run ENDS: the pipeline writes the
      *  question and its streaming answer into the ACTIVE conversation, and this
@@ -408,7 +402,7 @@ const newId = (prefix: string): string => `${prefix}-${Date.now()}-${Math.random
 const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     memoryEnabled, strategiesEnabled, symbol, symbols, onChangeSymbol, interval, onChangeInterval, providers, selectedChatModel, onSelectChatModel,
     chartLevels, chartDrawings, modelDrawings, addModelDrawings, clearModelDrawings, clearAllDrawings,
-    onCaptureChart, getChartSnapshot, bots = [], trades = [], botSessionRequest, groupSessionRequest, onRunAnalysis, onAnalysisError, onStopRun, getAnalysisMessage, onLogProposedTrade, onRejectProposedTrade, onUndoApproval, onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange, onConfirmAiSettingChange, onDismissAiSettingChange, onRevertAiSettingChange, onPlanPresented,
+    onCaptureChart, getChartSnapshot, bots = [], trades = [], onRunAnalysis, onAnalysisError, onStopRun, getAnalysisMessage, onLogProposedTrade, onRejectProposedTrade, onUndoApproval, onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange, onConfirmAiSettingChange, onDismissAiSettingChange, onRevertAiSettingChange, onPlanPresented,
     onChatLevelsChange,
     renderGroupSurface, groups = [],
     registerScrollToMessage,
@@ -1399,28 +1393,6 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // unmounts this panel; the run must keep streaming into the store so
     // returning shows the completed answer. Only an explicit Stop (or
     // deleting a session) aborts.
-
-    // The Agents tab handed us a bot: reuse (or create) its bound session
-    // and make it active. Nonce-keyed so re-clicking the same bot re-fires.
-    const lastBotRequestRef = useRef(0);
-    useEffect(() => {
-        if (!botSessionRequest || botSessionRequest.nonce === lastBotRequestRef.current) return;
-        lastBotRequestRef.current = botSessionRequest.nonce;
-        const existing = sessions.find(s => s.botId === botSessionRequest.botId);
-        if (existing) { chatStore.setActiveId(existing.id); return; }
-        openBotSession(botSessionRequest.botId);
-    }, [botSessionRequest, sessions, openBotSession]);
-
-    // Group rooms opened from the roster rail.
-    const lastGroupRequestRef = useRef(0);
-    useEffect(() => {
-        if (!groupSessionRequest || groupSessionRequest.nonce === lastGroupRequestRef.current) return;
-        lastGroupRequestRef.current = groupSessionRequest.nonce;
-        const name = groups.find(g => g.id === groupSessionRequest.groupId)?.name ?? 'Room';
-        const existing = sessions.find(s => s.groupId === groupSessionRequest.groupId);
-        if (existing) { chatStore.setActiveId(existing.id); return; }
-        chatStore.addSession({ kind: 'group', title: name, groupId: groupSessionRequest.groupId });
-    }, [groupSessionRequest, groups, sessions]);
 
     const mutate = (id: string, fn: (s: LiveSession) => LiveSession): void => {
         chatStore.mutate(id, fn);

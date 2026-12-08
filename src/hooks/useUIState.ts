@@ -7,17 +7,11 @@ import { useReducer, useCallback, useMemo } from 'react';
 interface UIStateShape {
     // Modal / Panel Visibility
     isUserModalOpen: boolean;
-    isSavedAnalysesVisible: boolean;
     isSettingsMenuVisible: boolean;
-    isVersionHistoryVisible: boolean;
-    isVisionDataVisible: boolean;
-    showScrollDown: boolean;
-    showScrollUp: boolean;
 
     // Loading / Progress State
     isLoading: boolean;
     isHybridLoading: boolean;
-    isCalculatingAIProbabilities: boolean;
     isAnalysisInProgress: boolean;
     isSummaryInProgress: boolean;
     isInsightGenerating: boolean;
@@ -28,29 +22,21 @@ interface UIStateShape {
     // as busy indicators, so a profile save mid-capture persisted a stuck
     // `true` (and the toggle flickered during every capture).
     isAutoCaptureBusy: boolean;
-    isUpdateCaptureBusy: boolean;
     isEntryNotHitCaptureBusy: boolean;
     isRateLimited: boolean;
 }
 
 const initialState: UIStateShape = {
     isUserModalOpen: false,
-    isSavedAnalysesVisible: false,
     isSettingsMenuVisible: false,
-    isVersionHistoryVisible: false,
-    isVisionDataVisible: false,
-    showScrollDown: false,
-    showScrollUp: false,
     isLoading: false,
     isHybridLoading: false,
-    isCalculatingAIProbabilities: false,
     isAnalysisInProgress: false,
     isSummaryInProgress: false,
     isInsightGenerating: false,
     isAutoCapturing: false,
     isEntryNotHitCapturing: false,
     isAutoCaptureBusy: false,
-    isUpdateCaptureBusy: false,
     isEntryNotHitCaptureBusy: false,
     isRateLimited: false,
 };
