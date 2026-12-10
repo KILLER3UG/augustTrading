@@ -107,7 +107,7 @@ export interface SurfaceOutletProps {
     onConfirmRuleProposal: (proposal: import('../../services/learning/candidateRuleLoop').RuleProposal, sessionId?: string) => void;
     onDismissRuleProposal: (proposal: import('../../services/learning/candidateRuleLoop').RuleProposal) => void;
     onRevertRuleProposal: (proposal: import('../../services/learning/candidateRuleLoop').RuleProposal, sessionId?: string) => void;
-    registerScrollToMessage: (fn: ((messageId: string) => void) | null) => void;
+    registerScrollToMessage: (fn: ((messageId: string) => boolean) | null) => void;
     onToggleWatch: (messageId: string) => void;
     onOpenWatchList: () => void;
     /** The top-right header-bar toggle for the collapsed Utility Rail — the

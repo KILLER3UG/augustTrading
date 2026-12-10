@@ -12,7 +12,7 @@
  */
 
 import React, { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import {Camera, FileText, Plus, TriangleAlert, SendIcon, StopIcon, ChartBarIcon} from '../../shared/Icons';
+import {Brain, Camera, FileText, Plus, TriangleAlert, SendIcon, StopIcon, ChartBarIcon} from '../../shared/Icons';
 import type { ProviderConfig } from '../../../types/provider';
 import type { SymbolMeta } from '../../../services/analysis/MarketDataService';
 import type { ChartInterval } from '../../../utils/chartIntervals';
@@ -101,6 +101,16 @@ interface ChatComposerProps {
     onRunContext?: () => void;
     /** Optional override of installed skills for `/` autocomplete. */
     installedSkills?: Array<{ slug: string; name: string; description: string }>;
+    /** Per-chat memory (`ChatSession.memoryOff`). Absent ⇒ the + menu shows no
+     *  Memory row. `globallyOff` hides it like Claude does: there is nothing to
+     *  turn off for one chat when Settings already turned it off for all. */
+    chatMemory?: {
+        off: boolean;
+        /** The chat has a transcript — the choice is fixed. */
+        locked: boolean;
+        globallyOff: boolean;
+        onToggle: () => void;
+    };
 }
 
 /**
@@ -129,7 +139,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
     changeSoloModel, providers, onRefreshModels, attachments, removeAttachment, fileInputRef,
     attachFiles, showAttachMenu, setShowAttachMenu, captureChart, onCaptureChart, composerRef,
     panelCount, pickerOpen, onTogglePicker, botName, contextAt, planMode = false, onTogglePlanMode,
-    contextRing = null, onRunContext, installedSkills,
+    contextRing = null, onRunContext, installedSkills, chatMemory,
 }) => {
     const harness = useSyncExternalStore(subscribeHarnessSettings, getHarnessSettings, getHarnessSettings);
     const queueDefault = harness.sendWhileRunning === 'queue';
@@ -384,6 +394,23 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                                     className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 disabled:opacity-40">
                                     <Camera className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" /> Screenshot chart
                                 </button>
+                                {chatMemory && !chatMemory.globallyOff && (
+                                    <button type="button" role="switch" data-testid="composer-memory-toggle"
+                                        aria-label="Memory for this chat"
+                                        aria-checked={!chatMemory.off}
+                                        disabled={chatMemory.locked}
+                                        onClick={() => { chatMemory.onToggle(); }}
+                                        title={chatMemory.locked
+                                            ? `Memory is ${chatMemory.off ? 'off' : 'on'} for this chat — it is set before the first message. Start a new chat to change it.`
+                                            : chatMemory.off
+                                                ? 'Memory is off for this chat: nothing is read from or saved to memory. Turn it back on before you send.'
+                                                : 'Turn memory off for this chat only: nothing is read from or saved to memory. Set before the first message.'}
+                                        className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 disabled:opacity-40">
+                                        <Brain className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                                        <span className="flex-1">Memory</span>
+                                        <span className="font-mono text-ui-2xs text-zinc-500">{chatMemory.off ? 'off' : 'on'}</span>
+                                    </button>
+                                )}
                                 <div aria-hidden="true" className="my-1 h-px bg-white/[0.07]" />
                                 <button type="button" data-testid="composer-full-analysis"
                                         onClick={() => { setShowAttachMenu(false); void runFullAnalysis(); }}
@@ -414,6 +441,13 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                 >
                     {planMode ? <span data-testid="plan-mode-pill">Plan · read-only</span> : 'Trade'}
                 </button>
+                {chatMemory?.off && !chatMemory.globallyOff && (
+                    <span data-testid="composer-memory-off-pill"
+                        title="Memory is off for this chat: nothing is read from or saved to memory, and past chats are not searched."
+                        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-hairline px-2.5 font-mono text-ui-2xs text-zinc-400">
+                        <Brain className="h-3 w-3" aria-hidden="true" /><span className="line-through">memory</span>
+                    </span>
+                )}
                 <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5" data-testid="composer-model-and-send">
                     {contextRing && (
                         <button

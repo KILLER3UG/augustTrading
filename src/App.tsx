@@ -142,6 +142,7 @@ import UtilityRail from './components/shell/UtilityRail';
 import {
     searchAllSessionsForTool, sessionById, type UnifiedSessionSearchHit,
 } from './services/trade/sessionSearchTool';
+import { OPEN_TURN_EVENT, type TurnCitation } from './utils/turnCitation';
 // The shell's layout constants. The account row and the collapse thresholds
 // are the live pieces of that shell module, consumed by ShellRail and the
 // title bar.
@@ -615,12 +616,12 @@ const App: React.FC = () => {
     // to latest analysis" and the gallery's Locate call it. Ids are the
     // chatStore entry ids, which the dock resolves to a row INDEX — the row
     // being located is usually outside the mounted window.
-    const scrollToMessageRef = useRef<((messageId: string) => void) | null>(null);
+    const scrollToMessageRef = useRef<((messageId: string) => boolean) | null>(null);
     // A "Show the trade" pressed from another surface can only land the user
     // on Trade — the dock that owns the scroller is not mounted yet. The id
     // parks here and replays once the dock registers.
     const pendingLocateRef = useRef<string | null>(null);
-    const registerScrollToMessage = useCallback((fn: ((messageId: string) => void) | null): void => {
+    const registerScrollToMessage = useCallback((fn: ((messageId: string) => boolean) | null): void => {
         scrollToMessageRef.current = fn;
         if (fn && pendingLocateRef.current) {
             const id = pendingLocateRef.current;
@@ -2368,6 +2369,45 @@ const App: React.FC = () => {
         if (surface !== 'trade' && surface !== 'agents') setSurface('agents');
     }, [handleStartNewConversation, selectTeamThread, surface, setSurface]);
     startDeskChatRef.current = () => startDeskChat();
+    /** Open a recalled turn where it was said: the search drawer's rows and the
+     *  seat's `session_search` citations (utils/turnCitation) both land here.
+     *  A desk session bound to a conversation opens through that conversation
+     *  (one thread, two homes); a desk-only session opens in the dock. The
+     *  scroll retries briefly because the switch renders on the next frame and
+     *  the dock only knows the new rows after it. */
+    const openSessionTurn = useCallback((c: TurnCitation): void => {
+        const desk = c.surface === 'desk' ? sessionById(c.sessionId) : null;
+        const conversationId = c.surface === 'chat' ? c.sessionId : desk?.conversationId;
+        if (conversationId && conversationHistory.some(conv => conv.id === conversationId)) {
+            openDeskConversation(conversationId);
+        } else if (desk) {
+            chatStore.setActiveId(desk.id);
+            if (surface !== 'trade' && surface !== 'agents') setSurface('agents');
+        } else {
+            toast.warning('Chat not found', 'That chat was deleted or trimmed, so the cited turn cannot be opened.');
+            return;
+        }
+        const turnId = c.turnId;
+        if (!turnId) return;
+        let tries = 0;
+        const attempt = (): void => {
+            const scroll = scrollToMessageRef.current;
+            if (scroll?.(turnId)) return;
+            tries += 1;
+            if (tries < 12) { window.setTimeout(attempt, 80); return; }
+            // No dock mounted yet: park it, the dock replays it on register.
+            if (!scroll) pendingLocateRef.current = turnId;
+        };
+        window.setTimeout(attempt, 0);
+    }, [conversationHistory, openDeskConversation, surface, setSurface, toast]);
+    useEffect(() => {
+        const onOpenTurn = (e: Event): void => {
+            const detail = (e as CustomEvent<TurnCitation>).detail;
+            if (detail && typeof detail.sessionId === 'string') openSessionTurn(detail);
+        };
+        window.addEventListener(OPEN_TURN_EVENT, onOpenTurn);
+        return () => window.removeEventListener(OPEN_TURN_EVENT, onOpenTurn);
+    }, [openSessionTurn]);
     const startDockNewChat = useCallback((opts?: chatStore.BindConversationOpts) => {
         startDeskChat(opts);
     }, [startDeskChat]);
@@ -2867,10 +2907,9 @@ const App: React.FC = () => {
                                 aria-label={`Open ${hit.title}`}
                                 data-testid="search-hit"
                                 onClick={() => {
-                                    const conversationId = hit.surface === 'chat'
-                                        ? hit.sessionId
-                                        : sessionById(hit.sessionId)?.conversationId;
-                                    if (conversationId) openDeskConversation(conversationId);
+                                    // Lands on the matched TURN, not just the chat;
+                                    // a desk-only session opens in the dock.
+                                    openSessionTurn({ surface: hit.surface, sessionId: hit.sessionId, ...(hit.turnId ? { turnId: hit.turnId } : {}) });
                                     setIsSearchOpen(false);
                                 }}
                                 className="block w-full rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.05]"

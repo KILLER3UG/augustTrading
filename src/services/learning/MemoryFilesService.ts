@@ -8,6 +8,7 @@
  *   - profile/pattern-memory.md  — synthesis of the journal (never dumped whole)
  *   - profile/index.md           — the notebook map, re-rendered on every persist
  *   - profile/suggestions.md     — the notebook review's advice, kept OUT of retrieval
+ *   - profile/memory-history.md  — lines the Dream removed, kept OUT of retrieval
  *   - trader-diary/<coin>.md     — one diary entry per closed trade
  *   - rules/recurring-mistakes.md — loss clusters from the trade log
  *   - market-schema/<coin>.md    — the MARKET_SCHEMA index (units, funding,
@@ -718,7 +719,9 @@ export const withSilentMemoryPersist = async (fn: () => Promise<void>): Promise<
 export const SUGGESTIONS_FILE_NAME = 'suggestions.md';
 export const NOTEBOOK_INDEX_FILE = 'index.md';
 
-const SKIP_INDEX_DUMP = new Set(['pattern-memory.md', 'suggestions.md', 'index.md']);
+// memory-history.md: what the Dream removed — the trader's to read, never a
+// belief to re-inject (see learning/memoryHistory).
+const SKIP_INDEX_DUMP = new Set(['pattern-memory.md', 'suggestions.md', 'index.md', 'memory-history.md']);
 
 /** First heading or first prose line — keeps the notebook map scannable. */
 export const fileBlurb = (content: string, max = 72): string => {
@@ -1632,6 +1635,7 @@ const HARNESS_REGENERATED_FILES: ReadonlySet<string> = new Set([
     'profile/memory.md',
     'profile/pattern-memory.md',
     'profile/suggestions.md',
+    'profile/memory-history.md',
     'rules/recurring-mistakes.md',
 ]);
 const isHarnessRegeneratedFile = (folderName: string, fileName: string): boolean =>

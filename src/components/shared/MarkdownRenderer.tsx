@@ -1,5 +1,6 @@
 import React, { memo, useMemo, useRef, useState } from 'react';
 import ReactMarkdown, { type Components } from 'react-markdown';
+import { openTurnCitation, parseTurnCitationHref } from '../../utils/turnCitation';
 import remarkGfm from 'remark-gfm';
 import remarkMath from 'remark-math';
 import rehypeKatex from 'rehype-katex';
@@ -242,9 +243,26 @@ const MARKDOWN_COMPONENTS: Components = {
   li: ({ children }) => <li className="leading-[1.65]">{decorateDrawingRefs(children)}</li>,
   em: ({ children }) => <em className="italic text-zinc-200">{children}</em>,
   strong: ({ children }) => <strong className="font-bold text-zinc-50">{children}</strong>,
-  a: ({ children, href }) => (
-    <a href={href} target="_blank" rel="noopener noreferrer" className="text-zinc-400 hover:text-zinc-300 underline">{children}</a>
-  ),
+  a: ({ children, href }) => {
+    // A `session_search` citation opens the original turn in-app; every other
+    // link keeps leaving in a new window (see utils/turnCitation).
+    const citation = parseTurnCitationHref(href);
+    if (citation) {
+      return (
+        <button
+          type="button"
+          data-testid="turn-citation"
+          data-turn-surface={citation.surface}
+          onClick={() => openTurnCitation(citation)}
+          title="Open the original turn"
+          className="inline rounded-[4px] text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:text-zinc-100 hover:decoration-zinc-400"
+        >
+          {children}
+        </button>
+      );
+    }
+    return <a href={href} target="_blank" rel="noopener noreferrer" className="text-zinc-400 hover:text-zinc-300 underline">{children}</a>;
+  },
 };
 
 const MemoMarkdownBlock = memo<{ content: string }>(({ content }) => (

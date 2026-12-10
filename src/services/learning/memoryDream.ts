@@ -28,6 +28,7 @@ import {
     setCuratedMemoryTexts,
     type CuratedMemoryTarget,
 } from './curatedMemory';
+import { appendMemoryHistory, formatDreamHistorySection, MEMORY_HISTORY_FILE_NAME } from './memoryHistory';
 import { CORRECTION_CUE_RE } from './backgroundReview';
 import {
     buildExecutionAutopsy,
@@ -70,10 +71,12 @@ export interface DreamCoreResult {
     memoryMd: string;
     resolvedDates: DreamResolvedDate[];
     duplicatesRemoved: number;
-    entriesRemoved: Array<{ target: CuratedMemoryTarget; reason: string; excerpt: string }>;
+    /** `body` is the WHOLE entry and `day` its stamp, so the History file
+     *  (`memoryHistory.ts`) keeps what was removed, not a 120-char stub. */
+    entriesRemoved: Array<{ target: CuratedMemoryTarget; reason: string; excerpt: string; day: string; body: string }>;
     contradictionFlags: string[];
     /** Entries dropped tail-first to satisfy the caps, with the file they came from. */
-    capDropped: Array<{ target: CuratedMemoryTarget; day: string; excerpt: string }>;
+    capDropped: Array<{ target: CuratedMemoryTarget; day: string; excerpt: string; body: string }>;
     /** Deterministic MFE/MAE execution autopsy attached when settled signal rows exist. */
     autopsy?: ExecutionAutopsyReport;
     notes: string[];
@@ -202,8 +205,8 @@ export const applyLedgerContradictions = (
     entries: DreamEntry[],
     ledger: LedgerSummaryRow[],
     nowMs: number,
-): { entries: DreamEntry[]; removed: Array<{ reason: string; excerpt: string }>; flags: string[] } => {
-    const removed: Array<{ reason: string; excerpt: string }> = [];
+): { entries: DreamEntry[]; removed: Array<{ reason: string; excerpt: string; day: string; body: string }>; flags: string[] } => {
+    const removed: Array<{ reason: string; excerpt: string; day: string; body: string }> = [];
     const flags: string[] = [];
     const measured = ledger.filter(r => r.sample >= DREAM_MIN_LEDGER_SAMPLE && typeof r.winRate === 'number');
     const kept: DreamEntry[] = [];
@@ -219,6 +222,8 @@ export const applyLedgerContradictions = (
                 removed.push({
                     reason: `stated ${(stated * 100).toFixed(0)}% win rate vs measured ${((match.winRate ?? 0) * 100).toFixed(0)}% over ${match.sample} (${match.label})`,
                     excerpt: entry.body.slice(0, 120),
+                    day: entry.day,
+                    body: entry.body,
                 });
                 continue;
             }
@@ -249,16 +254,16 @@ export const applyLedgerContradictions = (
 export const enforceCuratedCap = (
     entries: DreamEntry[],
     target: CuratedMemoryTarget,
-): { entries: DreamEntry[]; dropped: Array<{ day: string; excerpt: string }> } => {
+): { entries: DreamEntry[]; dropped: Array<{ day: string; excerpt: string; body: string }> } => {
     const max = maxCharsForTarget(target);
-    const dropped: Array<{ day: string; excerpt: string }> = [];
+    const dropped: Array<{ day: string; excerpt: string; body: string }> = [];
     const kept = [...entries];
     while (serializeEntries(kept).length > max) {
         const oldestIdx = kept.reduce((oldest, e, i) =>
             (e.day && (kept[oldest].day === '' || e.day < kept[oldest].day) ? i : oldest), 0);
         const victim = kept[oldestIdx];
         if (!victim || (!victim.day && kept.length === 1)) break;
-        dropped.push({ day: victim.day || '(preamble)', excerpt: victim.body.slice(0, 100) });
+        dropped.push({ day: victim.day || '(preamble)', excerpt: victim.body.slice(0, 100), body: victim.body });
         kept.splice(oldestIdx, 1);
     }
     return { entries: kept, dropped };
@@ -292,11 +297,11 @@ export const consolidateMemoryCore = (
         duplicatesRemoved += merged.removed;
         const checked = applyLedgerContradictions(entries, input.ledger, input.nowMs);
         entries = checked.entries;
-        entriesRemoved.push(...checked.removed.map(r => ({ target, reason: r.reason, excerpt: r.excerpt })));
+        entriesRemoved.push(...checked.removed.map(r => ({ target, reason: r.reason, excerpt: r.excerpt, day: r.day, body: r.body })));
         contradictionFlags.push(...checked.flags);
         const capped = enforceCuratedCap(entries, target);
         entries = capped.entries;
-        capDropped.push(...capped.dropped.map(d => ({ target, day: d.day, excerpt: d.excerpt })));
+        capDropped.push(...capped.dropped.map(d => ({ target, day: d.day, excerpt: d.excerpt, body: d.body })));
         return serializeEntries(entries);
     };
 
@@ -427,9 +432,13 @@ const defaultGather = async (username: string, sinceMs: number): Promise<{ newSe
     try {
         // Lazy: the chat store belongs to the trade surface, not to memory.
         const { loadSessions } = await import('../trade/chatSessions');
-        const sessions = loadSessions();
+        const all = loadSessions();
+        // A memory-off chat is no one's experience as far as memory goes: it
+        // neither counts toward the gate nor lends its corrections. Its bound
+        // conversation stays in `boundIds`, so the profile count skips it too.
+        const sessions = all.filter(s => s.memoryOff !== true);
         newSessions = sessions.filter(s => s.createdAt > sinceMs).length;
-        const boundIds = new Set(sessions.map(s => s.conversationId).filter(Boolean));
+        const boundIds = new Set(all.map(s => s.conversationId).filter(Boolean));
         for (const s of sessions) {
             for (const e of s.entries ?? []) {
                 if (e.role === 'user' && CORRECTION_CUE_RE.test(e.text)) corrections.push(e.text.slice(0, 200));
@@ -538,6 +547,16 @@ const runMemoryDreamUnlocked = async (options: DreamRunOptions): Promise<DreamRu
         };
     }
     await setPreference(`${STATE_KEY_PREFIX}${username}`, JSON.stringify({ lastRunAt: new Date(nowMs).toISOString(), sessionsAtRun: newSessions } satisfies DreamState));
+    // What the pass took out of USER.md/MEMORY.md moves to the History file
+    // instead of vanishing (outside the caps, outside retrieval). After the
+    // pair write, so a refused consolidation never records a removal that did
+    // not happen. A failed history write is SAID, never swallowed.
+    const historySection = formatDreamHistorySection(core, nowMs);
+    if (historySection) {
+        const history = await appendMemoryHistory(historySection, username);
+        if (!history.ok) core.notes.push(`History not saved: ${history.error} — the removed lines are only in this run's undo snapshot.`);
+        else core.notes.push(`Moved ${core.entriesRemoved.length + core.capDropped.length} removed entr(y/ies) to profile/${MEMORY_HISTORY_FILE_NAME}.`);
+    }
 
     // Autopsy-to-skill feedback loop: demote playbooks with N >= 5 and negative expectancy
     // to `stale`, fail-closed against `rejectedFingerprints` if user previously undid/rejected.

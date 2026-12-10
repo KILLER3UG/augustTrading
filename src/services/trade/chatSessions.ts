@@ -206,6 +206,15 @@ export interface ChatSession {
     effort?: ReasoningEffort;
     /** Solo sessions: the model (providerId:modelId) this chat answers with. */
     soloModel?: string;
+    /** Memory is OFF for this one chat: the seat reads no notebook, profile or
+     *  curated memory, the memory tools are refused, and the background passes
+     *  that mine chat turns skip it. Chosen BEFORE the first send and fixed
+     *  after it (`chatStore.setActiveMemoryOff` refuses a chat with entries), so
+     *  a chat can never have been half-remembered. Unlike Claude's incognito,
+     *  the chat stays in history and `session_search` still finds it — search
+     *  reads the transcript, it does not write memory. Never inherited by a new
+     *  chat: absent ⇒ memory follows the Settings switch. */
+    memoryOff?: boolean;
     /** Runtime-only open-trade ledger (chat store lives on this in memory,
      *  but the on-disk shape mirrors the field so a round-trip through
      *  saveSessions/loadSessions doesn't strip it). Cleared by the harness
@@ -392,6 +401,7 @@ export const loadSessions = (): ChatSession[] => {
                 interval: typeof s.interval === 'string' && s.interval.trim() ? s.interval : undefined,
                 effort: isEffort(s.effort) ? s.effort : undefined,
                 soloModel: typeof s.soloModel === 'string' && s.soloModel ? s.soloModel : undefined,
+                ...(s.memoryOff === true ? { memoryOff: true } : {}),
                 entries: s.entries.filter(validEntry).map(sanitizeEntry),
             }));
         parsedCacheRef.current = { raw, user, sessions };

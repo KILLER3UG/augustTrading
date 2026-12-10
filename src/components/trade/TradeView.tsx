@@ -155,7 +155,7 @@ interface TradeViewProps {
     /** Imperative scroll-to-entry bridge forwarded to the Chart AI dock:
      *  App's "Jump to latest analysis" + gallery Locate route their scroll
      *  through the function the dock registers (null on unmount). */
-    registerScrollToMessage?: (fn: ((messageId: string) => void) | null) => void;
+    registerScrollToMessage?: (fn: ((messageId: string) => boolean) | null) => void;
     /** Triggers a fresh discovery of models from configured providers. */
     onRefreshModels?: () => Promise<void>;
     /** A request to flip this surface's mode (nonce-keyed so a repeat request

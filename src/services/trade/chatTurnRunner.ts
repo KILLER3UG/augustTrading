@@ -1421,7 +1421,9 @@ Entry window: ${Math.round(planValidityMs(turn.interval) / 3_600_000)} h; untouc
         const freshSessions = chatStore.getSnapshot().sessions;
         const session = (sid ? freshSessions.find(s => s.id === sid) : undefined)
             ?? freshSessions[freshSessions.length - 1];
-        if (session) {
+        // A memory-off chat (`ChatSession.memoryOff`) feeds NO post-turn
+        // learning: nothing from it may become a memory, a skill or a lesson.
+        if (session && session.memoryOff !== true) {
             const lastUser = [...session.entries].reverse().find(e => e.role === 'user' && e.text.trim());
             const lastAi = [...session.entries].reverse().find(e => e.role === 'ai');
             // skill_view lines rendered under the answer name the skill that
@@ -1444,7 +1446,7 @@ Entry window: ${Math.round(planValidityMs(turn.interval) / 3_600_000)} h; untouc
         if (!model) return;
         const user = getActiveUsername();
         const reviewable = sessions
-            .filter(s => s.kind !== 'group' && s.entries.some(e => e.role === 'ai' && e.text.trim()))
+            .filter(s => s.kind !== 'group' && s.memoryOff !== true && s.entries.some(e => e.role === 'ai' && e.text.trim()))
             .map(s => ({
                 id: s.id,
                 transcript: s.entries

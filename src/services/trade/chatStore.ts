@@ -553,6 +553,47 @@ export const setActiveEffort = (next: ReasoningEffort): void => {
     mutate(activeId, s => ({ ...s, effort: next }));
 };
 
+/** Is memory off for this chat? `sid` defaults to the active session. One
+ *  reader for both homes, like the effort dial: the dock and the Agents surface
+ *  must never disagree about whether a turn may read or write memory. */
+export const isSessionMemoryOff = (sid?: string): boolean => {
+    ensureLoaded();
+    const target = sid ?? activeId;
+    return sessions.find(s => s.id === target)?.memoryOff === true;
+};
+
+/** The same question keyed by the App conversation the Agents surface sends
+ *  into. A conversation with no bound session has no per-chat choice. */
+export const isConversationMemoryOff = (conversationId: string | null | undefined): boolean => {
+    ensureLoaded();
+    if (!conversationId) return isSessionMemoryOff();
+    return sessions.some(s => s.conversationId === conversationId && s.memoryOff === true);
+};
+
+/** The per-chat choice is made before the first send and is fixed after it —
+ *  a chat whose early turns were remembered and later turns were not is a chat
+ *  nobody can reason about. `hasTranscript` lets the caller add the rows this
+ *  store cannot see (an Agents-surface conversation's own messages). */
+export const isMemoryChoiceLocked = (sid?: string, hasTranscript = false): boolean => {
+    ensureLoaded();
+    const target = sid ?? activeId;
+    const s = sessions.find(x => x.id === target);
+    return hasTranscript || !!s && (s.entries.length > 0 || controllers.has(s.id));
+};
+
+/** Set memory on/off for the ACTIVE chat. Refused (returns false) once the
+ *  chat has a transcript; the caller shows why instead of pretending. */
+export const setActiveMemoryOff = (off: boolean, hasTranscript = false): boolean => {
+    ensureLoaded();
+    if (isMemoryChoiceLocked(activeId, hasTranscript)) return false;
+    if (isSessionMemoryOff() === off) return true;
+    mutate(activeId, s => {
+        const { memoryOff: _drop, ...rest } = s;
+        return off ? { ...rest, memoryOff: true } : rest;
+    });
+    return true;
+};
+
 /** The same write-through for the composer's model pick: the app-wide default
  *  is App's state, the PER-SESSION binding is this row. A Agents surface that set
  *  only the default left the dock answering with whatever this chat last used —

@@ -251,7 +251,7 @@ interface TradeChatPanelProps {
      *  cleanup passes null so App never calls into an unmounted dock. The
      *  transcript is virtualized, so the lookup runs over the CONVERSATION and
      *  scrolls by index — the row being asked for is usually not mounted. */
-    registerScrollToMessage?: (fn: ((messageId: string) => void) | null) => void;
+    registerScrollToMessage?: (fn: ((messageId: string) => boolean) | null) => void;
     /** Dock geometry controls, hoisted to the trade layout (drag handle).
      *  There is deliberately no `collapsed` prop: the dock is HIDDEN, not
      *  closed, so this component stays mounted while collapsed and this
@@ -400,7 +400,7 @@ export const ChartAiDockRail: React.FC<{
 const newId = (prefix: string): string => `${prefix}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`;
 
 const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
-    memoryEnabled, strategiesEnabled, symbol, symbols, onChangeSymbol, interval, onChangeInterval, providers, selectedChatModel, onSelectChatModel,
+    memoryEnabled: globalMemoryEnabled, strategiesEnabled, symbol, symbols, onChangeSymbol, interval, onChangeInterval, providers, selectedChatModel, onSelectChatModel,
     chartLevels, chartDrawings, modelDrawings, addModelDrawings, clearModelDrawings, clearAllDrawings,
     onCaptureChart, getChartSnapshot, bots = [], trades = [], onRunAnalysis, onAnalysisError, onStopRun, getAnalysisMessage, onLogProposedTrade, onRejectProposedTrade, onUndoApproval, onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange, onConfirmAiSettingChange, onDismissAiSettingChange, onRevertAiSettingChange, onPlanPresented,
     onChatLevelsChange,
@@ -481,6 +481,11 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
      *  asking for. Both now render one chip over one field, and a turn sends
      *  exactly what the chip shows (`chatTurnRunner` → `resolveComposerEffort`). */
     const effort: ReasoningEffort = activeSession.effort ?? 'auto';
+    /** Memory for THIS turn: the Settings switch AND the chat's own choice.
+     *  Every reader below (prompt blocks, the runner's deps, the tool gate)
+     *  takes this one value, so a memory-off chat cannot leak through one of
+     *  them. See `ChatSession.memoryOff`. */
+    const memoryEnabled = globalMemoryEnabled !== false && activeSession.memoryOff !== true;
     /** A bot session starts EMPTY, and that is correct: a bot's conversation
      *  belongs to `messages`, which this session renders as a view of
      *  (`entriesForSession`). Seeding the session with a copy of it on open
@@ -1354,11 +1359,12 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     entriesRef.current = entries;
     useEffect(() => {
         if (!registerScrollToMessage) return;
-        registerScrollToMessage((messageId: string): void => {
-            if (!messageId) return;
+        registerScrollToMessage((messageId: string): boolean => {
+            if (!messageId) return false;
             const index = entriesRef.current.findIndex(e => e.id === messageId);
-            if (index < 0) return;
+            if (index < 0) return false;
             virtuosoRef.current?.scrollToIndex({ index, align: 'center', behavior: 'smooth' });
+            return true;
         });
         return () => { registerScrollToMessage(null); };
     }, [registerScrollToMessage]);
@@ -1782,6 +1788,14 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             onTogglePlanMode={handleTogglePlanMode}
             contextRing={contextRing}
             onRunContext={handleRunContext}
+            chatMemory={{
+                off: activeSession.memoryOff === true,
+                // `entries` includes the bound conversation's rows, which the
+                // store alone cannot see — an Agents-surface chat is locked too.
+                locked: chatStore.isMemoryChoiceLocked(activeSession.id, entries.length > 0),
+                globallyOff: globalMemoryEnabled === false,
+                onToggle: () => { chatStore.setActiveMemoryOff(activeSession.memoryOff !== true, entries.length > 0); },
+            }}
         />
     );
 

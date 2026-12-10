@@ -15,6 +15,8 @@
 
 import { loadSessions, type ChatSession, type StoredChatEntry } from './chatSessions';
 import { searchChatHistory } from '../infrastructure/sessionSearch';
+import { turnCitationHref } from '../../utils/turnCitation';
+import { expandSearchTerms, scoreWeightedTerms, type WeightedTerm } from '../../utils/searchSynonyms';
 
 export interface SessionSearchParams {
     query: string;
@@ -37,6 +39,11 @@ export interface SessionSearchHit {
     /** Verbatim text around the first match — never paraphrased. */
     excerpt: string;
     score: number;
+    /** The matched turn's id (dock entry id, or the Chat message id) — what a
+     *  citation scrolls to. Absent only on a legacy row stored without one. */
+    turnId?: string;
+    /** True when the turn matched ONLY through a synonym (utils/searchSynonyms). */
+    viaSynonym?: boolean;
     /** Neighboring turns (trimmed), oldest first. */
     before: string[];
     after: string[];
@@ -91,24 +98,36 @@ const trimNeighbor = (text: string): string => {
  */
 export const scoreEntry = (
     text: string,
-    terms: string[],
+    terms: ReadonlyArray<string | WeightedTerm>,
     phrase: string,
     role: string,
     updatedAtMs: number,
     nowMs: number,
-): number => {
+): number => scoreEntryDetail(text, terms, phrase, role, updatedAtMs, nowMs).score;
+
+/** `scoreEntry` plus whether the hit exists ONLY through a synonym (no typed
+ *  term and no phrase matched) — the count the benchmark line reads. */
+const scoreEntryDetail = (
+    text: string,
+    terms: ReadonlyArray<string | WeightedTerm>,
+    phrase: string,
+    role: string,
+    updatedAtMs: number,
+    nowMs: number,
+): { score: number; viaSynonymOnly: boolean } => {
     const lower = text.toLowerCase();
+    const weighted: WeightedTerm[] = terms.map(t => (typeof t === 'string' ? { term: t, weight: 1, synonym: false } : t));
     let score = 0;
-    if (phrase.length >= 6 && lower.includes(phrase)) score += 6;
-    for (const term of terms) {
-        const occurrences = lower.split(term).length - 1;
-        if (occurrences > 0) score += Math.min(occurrences, 4);
-    }
-    if (score === 0) return 0;
+    const phraseHit = phrase.length >= 6 && lower.includes(phrase);
+    if (phraseHit) score += 6;
+    const termScore = scoreWeightedTerms(lower, weighted);
+    score += termScore.score;
+    if (score === 0) return { score: 0, viaSynonymOnly: false };
+    const viaSynonymOnly = !phraseHit && termScore.exactScore === 0;
     const roleWeight = role === 'user' ? 0.6 : 1;
     const ageDays = Math.max(0, (nowMs - updatedAtMs) / 86_400_000);
     const recency = Math.exp(-ageDays / 60);
-    return score * roleWeight * (1 + recency);
+    return { score: score * roleWeight * (1 + recency), viaSynonymOnly };
 };
 
 /**
@@ -124,8 +143,9 @@ export const searchChatSessionsForTool = (
     const sessions = loadSessions();
     const scannedSessions = sessions.length;
     if (!query) return { hits: [], scannedSessions, scannedEntries: 0 };
-    const terms = tokenize(query);
-    if (terms.length === 0) return { hits: [], scannedSessions, scannedEntries: 0 };
+    const typed = tokenize(query);
+    if (typed.length === 0) return { hits: [], scannedSessions, scannedEntries: 0 };
+    const terms = expandSearchTerms(typed);
     const phrase = query.toLowerCase().replace(/\s+/g, ' ').trim();
     const limit = Math.max(1, Math.min(SESSION_SEARCH_MAX_LIMIT, Math.floor(Number(params.limit) || SESSION_SEARCH_DEFAULT_LIMIT)));
     const window = Math.max(0, Math.min(SESSION_SEARCH_MAX_WINDOW, Math.floor(Number(params.window ?? 1))));
@@ -151,9 +171,10 @@ export const searchChatSessionsForTool = (
             if (symbolWanted
                 && sessionSymbol !== symbolWanted
                 && !text.toUpperCase().includes(symbolWanted)) continue;
-            const score = scoreEntry(text, terms, phrase, entry.role, session.updatedAt, nowMs);
+            const { score, viaSynonymOnly } = scoreEntryDetail(text, terms, phrase, entry.role, session.updatedAt, nowMs);
             if (score <= 0) continue;
-            const matched = terms.find(t => text.toLowerCase().includes(t)) ?? terms[0];
+            const lowerText = text.toLowerCase();
+            const matched = terms.find(t => lowerText.includes(t.term))?.term ?? terms[0].term;
             const before = entries.slice(Math.max(0, index - window), index)
                 .map(e => trimNeighbor(entryText(e))).filter(Boolean);
             const after = entries.slice(index + 1, index + 1 + window)
@@ -167,6 +188,8 @@ export const searchChatSessionsForTool = (
                 role: entry.role,
                 excerpt: verbatimExcerpt(text, matched),
                 score: Math.round(score * 100) / 100,
+                ...(entry.id ? { turnId: entry.id } : {}),
+                ...(viaSynonymOnly ? { viaSynonym: true } : {}),
                 before,
                 after,
             };
@@ -268,6 +291,8 @@ export const searchAllSessionsForTool = async (
         role: h.speaker === 'user' ? 'user' : 'ai',
         excerpt: h.excerpt,
         score: Math.round(h.score * 100) / 100,
+        ...(h.messageId ? { turnId: h.messageId } : {}),
+        ...(h.viaSynonym ? { viaSynonym: true } : {}),
         before: [],
         after: [],
         surface: 'chat',
@@ -296,13 +321,16 @@ export const formatUnifiedSessionSearchDigest = (
         ? `No matching turns in Chat or Desk sessions (${surfaces.chat} chat / ${surfaces.desk} desk match(es) before the cap).`
         : `${result.hits.length} match(es) — Chat ${surfaces.chat} · Desk ${surfaces.desk} — ${result.scannedSessions} desk session(s), ${result.scannedEntries} turns scanned — verbatim excerpts:`;
     if (result.hits.length === 0) return header;
-    const lines: string[] = [header];
+    const lines: string[] = [header, 'When an answer relies on a match, paste its `cite:` link so the trader can open the original turn.'];
     let used = header.length;
     let shown = 0;
     for (const hit of result.hits) {
         const block = [
             `[${shown + 1}] (${hit.surface}) ${hit.title}${hit.symbol ? ` · ${hit.symbol}` : ''} · ${hit.at} · ${hit.role} · score ${hit.score}`,
             hit.excerpt,
+            // The citation the seat pastes when it relies on this turn — a link
+            // the trader can click to read the original, not a paraphrase.
+            `cite: [${hit.title.replace(/[[\]]/g, '')} · ${hit.at.slice(0, 10)}](${turnCitationHref(hit.surface, hit.sessionId, hit.turnId)})`,
             ...(hit.before.length ? [`before: ${hit.before.join(' | ')}`] : []),
             ...(hit.after.length ? [`after: ${hit.after.join(' | ')}`] : []),
         ].map(l => `- ${l}`).join('\n');

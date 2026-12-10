@@ -338,7 +338,7 @@ export const DESK_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'session_search',
             description:
-                'Search the trader\'s PAST CHAT SESSIONS (the dock transcripts) for what was already worked through — verbatim excerpts with the session title, ISO timestamp and the neighboring turns for context. Use when prior work on this coin, setup or question could change the answer ("what did we conclude about ETH last week?", "find where we discussed this funding spike"). You get exact quotes to cite, not a summary.',
+                'Search the trader\'s PAST CHAT SESSIONS (the dock transcripts) for what was already worked through — verbatim excerpts with the session title, ISO timestamp and the neighboring turns for context. Use when prior work on this coin, setup or question could change the answer ("what did we conclude about ETH last week?", "find where we discussed this funding spike"). You get exact quotes to cite, not a summary — each hit carries a `cite:` markdown link; paste it beside any claim that rests on that turn so the trader can open the original.',
             parameters: {
                 type: 'object',
                 properties: {

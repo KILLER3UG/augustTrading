@@ -993,6 +993,12 @@ ${body}`);
                     ...(typeof call.arguments.window === 'number' ? { window: call.arguments.window } : {}),
                 });
                 content = formatUnifiedSessionSearchDigest(result, TOOL_BUDGETS.session_search ?? 3000);
+                // The synonym lexicon's keep/cut evidence (benchmarks.md).
+                try {
+                    const { recordUsage } = await import('../../learning/featureUsage');
+                    recordUsage('search.query');
+                    if (result.hits.some(h => h.viaSynonym)) recordUsage('search.synonym_hit');
+                } catch { /* a lost count never breaks the search */ }
                 break;
             }
             case 'suggest_next': {

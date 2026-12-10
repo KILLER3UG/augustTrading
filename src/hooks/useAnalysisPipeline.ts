@@ -34,6 +34,7 @@ import {
     beginConversationRun,
     endConversationRunOwned,
     abortConversationRun,
+    isConversationMemoryOff,
 } from '../services/trade/chatStore';
 import type { ToolTurnOutcome } from '../services/trade/toolTurn';
 
@@ -759,7 +760,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             const activeSess = chatStore.getActiveSession();
             const sysPrompt = chatSurfaceSystemPrompt({
                 sessionKey: activeConversationId ?? undefined,
-                memoryEnabled: isGlobalMemoryEnabled,
+                memoryEnabled: isGlobalMemoryEnabled && !chatStore.isConversationMemoryOff(activeConversationId),
                 strategiesEnabled: isStrategiesEnabled,
             }).text;
             const snapshot = collectContextDiagnostic({
@@ -979,6 +980,10 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         // same thread supersedes the first); aborting ANOTHER conversation's
         // run is exactly the defect E-45 removes.
         const requestConversationId = activeConversationId;
+        /** Memory for THIS run: the Settings switch AND the chat's own choice
+         *  (`ChatSession.memoryOff`). Read once, before any await, so a run
+         *  cannot start remembered and finish forgetful. */
+        const runMemoryEnabled = isGlobalMemoryEnabled !== false && !isConversationMemoryOff(requestConversationId);
         const requestRunKey = runKeyFor(activeConversationId);
         const previousRun = runsRef.current.get(requestRunKey);
         previousRun?.controller.abort();
@@ -1207,7 +1212,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 memoryConfig?.contextWindowTokens,
                 // The same switch the seat prompts obey. Full analysis used to
                 // read the profile index whatever the trader had chosen.
-                isGlobalMemoryEnabled !== false,
+                runMemoryEnabled,
                 taskContext,
             );
 
@@ -1483,7 +1488,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                         // Stored by the background summarizer; absent until then, and
                         // a stale digest is bounded by the summarizer's size cap.
                         threadSummary: activeConversation?.threadSummary,
-                        memoryEnabled: isGlobalMemoryEnabled !== false,
+                        memoryEnabled: runMemoryEnabled,
                         strategiesEnabled: isStrategiesEnabled !== false,
                         extraContext,
                         // Attribution stamp (Enhancement 5): rides the transport

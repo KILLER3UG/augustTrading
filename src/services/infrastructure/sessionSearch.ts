@@ -1,5 +1,6 @@
 import type { Conversation } from '../../types/trade';
 import { MessageRole } from '../../types/enums';
+import { expandSearchTerms, scoreWeightedTerms } from '../../utils/searchSynonyms';
 
 /**
  * SessionSearch: unified FTS-style search over the user's
@@ -22,6 +23,11 @@ export interface ChatSearchHit {
     excerpt: string;
     /** Simple relevance score: term hits × role weight × recency boost. */
     score: number;
+    /** The matched message's id — what a citation scrolls to. Absent only on
+     *  a legacy row stored without one. */
+    messageId?: string;
+    /** True when the message matched ONLY through a synonym (utils/searchSynonyms). */
+    viaSynonym?: boolean;
 }
 
 const STOP_WORDS = new Set(['the', 'a', 'an', 'and', 'or', 'of', 'to', 'in', 'is', 'was', 'for', 'on', 'it', 'at', 'as']);
@@ -57,6 +63,7 @@ interface IndexedMessage {
     lower: string;
     role: string;
     createdAt?: string;
+    id?: string;
 }
 
 interface UserIndex {
@@ -88,7 +95,7 @@ const buildIndex = (username: string, conversations: Conversation[]): UserIndex 
         for (const msg of conv.messages ?? []) {
             const text = typeof msg.text === 'string' ? msg.text : '';
             if (!text) continue;
-            rows.push({ conv, text, lower: text.toLowerCase(), role: String(msg.role ?? ''), createdAt: msg.createdAt });
+            rows.push({ conv, text, lower: text.toLowerCase(), role: String(msg.role ?? ''), createdAt: msg.createdAt, ...(typeof msg.id === 'string' && msg.id ? { id: msg.id } : {}) });
         }
     }
     const index: UserIndex = { fingerprint: fingerprintOf(conversations), rows };
@@ -127,8 +134,10 @@ export const searchChatHistory = async (
     limit = 5,
     options: ChatSearchOptions = {},
 ): Promise<ChatSearchHit[]> => {
-    const terms = tokenize(query);
-    if (terms.length === 0) return [];
+    const typed = tokenize(query);
+    if (typed.length === 0) return [];
+    // Same lexicon as the dock's index: one meaning, one expansion.
+    const terms = expandSearchTerms(typed);
     const { getUserProfile } = await import('./dbService');
     const user = username
         || (typeof localStorage !== 'undefined' ? localStorage.getItem('last_active_user') || undefined : undefined)
@@ -156,25 +165,22 @@ export const searchChatHistory = async (
     for (const row of index.rows) {
         if (!inWindow(row.createdAt, row.conv.timestamp)) continue;
         const { lower, text } = row;
-        let score = 0;
-        for (const term of terms) {
-            const occurrences = lower.split(term).length - 1;
-            if (occurrences > 0) score += Math.min(occurrences, 4);
-        }
+        const { score, exactScore, matched } = scoreWeightedTerms(lower, terms);
         if (score === 0) continue;
         // Prefer AI/moderator analysis over short user prompts.
         const roleWeight = row.role === MessageRole.USER ? 0.6 : 1;
         // Recency boost: newer conversations surface first on ties.
         const ageDays = Math.max(0, (Date.now() - row.conv.timestamp) / 86_400_000);
         const recency = Math.exp(-ageDays / 60);
-        const matched = terms.find(t => lower.includes(t)) ?? terms[0];
         hits.push({
             conversationId: row.conv.id,
             conversationTitle: row.conv.title || 'Untitled session',
             at: row.createdAt ?? new Date(row.conv.timestamp).toISOString(),
             speaker: row.role,
-            excerpt: excerptAround(text, matched),
+            excerpt: excerptAround(text, matched ?? terms[0].term),
             score: score * roleWeight * (1 + recency),
+            ...(row.id ? { messageId: row.id } : {}),
+            ...(exactScore === 0 ? { viaSynonym: true } : {}),
         });
     }
     return hits.sort((a, b) => b.score - a.score).slice(0, limit);

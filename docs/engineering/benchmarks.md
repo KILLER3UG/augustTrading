@@ -37,6 +37,7 @@ bootstrap are shared from `scripts/ablation.cjs`. A confidence interval that str
 | Compaction digest | `bench:harness` digest | decisions that survive compaction, digest on − off, where turns were dropped; its token cost | ≥ +25% for ≤ 10% of the ceiling | over the cost line | under +25% |
 | The desk itself vs a fixed rule (O-08) | `bench:usage` (and Journal → Signals) | net R per filled call, desk − the SMA20-cross rule on the same tape, paired; 95% t-interval | CI above 0 (BEATS_RULE) | CI straddles 0 over ≥ 20 pairs: no edge over a rule shown yet | CI below 0: a rule with no model does better — an owner call on what the desk is for |
 | Agent access (O-158) | `bench:usage` | active days an agent called the desk; share of requests refused | ≥ 4 active days in 30 and ≤ 50% refused | > 50% refused: the scope or catalogue does not fit the work | — (off by default; unused shows UNUSED) |
+| Synonym search (O-164, declared 2026-12-10 before any data) | `bench:usage` | `session_search` calls that returned a turn found ONLY through a synonym (`search.synonym_hit` / `search.query`) | ≥ 10% over ≥ 20 searches | 2–10%: the groups miss the words actually used | < 2%: the lexicon adds noise, not recall |
 
 The usage lines live in code, `src/services/learning/featureUsage.ts` › `usageReport`, so the doc,
 the script and the tests (`tests/harnessBench.test.ts`) read one source. `NOT ENOUGH USE` and

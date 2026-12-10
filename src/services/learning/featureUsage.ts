@@ -28,7 +28,8 @@ export type UsageEvent =
     | 'commit.attempted'
     | 'before_commit.held' | 'before_commit.committed_same' | 'before_commit.committed_changed'
     | 'recall_hold.held' | 'recall_hold.committed_same' | 'recall_hold.committed_changed'
-    | 'agent.day' | 'agent.call' | 'agent.ask' | 'agent.write' | 'agent.refused';
+    | 'agent.day' | 'agent.call' | 'agent.ask' | 'agent.write' | 'agent.refused'
+    | 'search.query' | 'search.synonym_hit';
 
 export const USAGE_EVENTS: readonly UsageEvent[] = [
     'next_step.shown', 'next_step.reply', 'next_step.watch',
@@ -38,6 +39,7 @@ export const USAGE_EVENTS: readonly UsageEvent[] = [
     'before_commit.held', 'before_commit.committed_same', 'before_commit.committed_changed',
     'recall_hold.held', 'recall_hold.committed_same', 'recall_hold.committed_changed',
     'agent.day', 'agent.call', 'agent.ask', 'agent.write', 'agent.refused',
+    'search.query', 'search.synonym_hit',
 ];
 
 export const FOLLOW_UP_MS = 10 * 60_000;
@@ -236,6 +238,21 @@ export const usageReport = (t: Record<UsageEvent, number>): UsageReportRow[] => 
             : t['agent.day'] < 4 ? { verdict: 'NOT ENOUGH USE' as const, why: `${t['agent.day']} active day(s) (under 4)` }
                 : refused! > 0.5 ? { verdict: 'ENHANCE' as const, why: `${pctOf(refused)} of ${agentRequests} requests refused (line: 50%) — widen the scope or fix the catalogue` }
                     : { verdict: 'KEEP' as const, why: `${t['agent.day']} active days, ${agentRequests} requests, ${t['agent.write']} writes, ${pctOf(refused)} refused` }),
+    });
+
+    // Synonym search (utils/searchSynonyms): the lexicon earns its place when
+    // it finds turns the trader's own words would have missed. A query counts
+    // once; a synonym hit counts once per query that returned at least one
+    // turn matched ONLY through a synonym.
+    const queries = t['search.query'];
+    const rescued = rate(t['search.synonym_hit'], queries);
+    rows.push({
+        feature: 'synonym search', metric: 'session searches with a turn found only through a synonym', value: rescued, n: queries,
+        ...(queries === 0 ? { verdict: 'UNUSED' as const, why: 'the seat never searched past chats in the window' }
+            : queries < 20 ? { verdict: 'NOT ENOUGH USE' as const, why: `${queries} search(es) (under 20)` }
+                : rescued! >= 0.1 ? { verdict: 'KEEP' as const, why: `${pctOf(rescued)} of searches found a turn only a synonym reached (line: 10%)` }
+                    : rescued! < 0.02 ? { verdict: 'CUT' as const, why: `${pctOf(rescued)} (under 2%) — the lexicon adds noise, not recall` }
+                        : { verdict: 'ENHANCE' as const, why: `${pctOf(rescued)} (2–10%) — the groups miss the words actually used` }),
     });
     return rows;
 };
