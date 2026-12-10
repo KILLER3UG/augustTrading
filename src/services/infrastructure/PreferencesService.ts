@@ -161,6 +161,16 @@ export const hasPreference = async (key: string): Promise<boolean> => {
     return value !== null;
 };
 
+/** The file store's root directory for preference keys. */
+const PREFERENCES_STORE_ROOT = 'prefs/';
+
+/** The spelling `getAllKeys` lists for `key` on desktop: the file store's
+ *  address without its root. `fileKeyFor` is the one escaping rule, and an
+ *  already-escaped key escapes to itself, so read/remove on this spelling
+ *  address the SAME file. */
+export const listedKeyFor = (key: string): string =>
+    fileKeyFor(key).slice(PREFERENCES_STORE_ROOT.length);
+
 /**
  * Get all keys (native only returns plugin-managed keys)
  *
@@ -187,8 +197,8 @@ export const getAllKeys = async (): Promise<string[]> => {
             if (key) keys.add(key);
         }
     } catch { /* private mode: no listing */ }
-    for (const address of (await listStoreKeys('prefs/')) ?? []) {
-        const key = address.slice('prefs/'.length);
+    for (const address of (await listStoreKeys(PREFERENCES_STORE_ROOT)) ?? []) {
+        const key = address.slice(PREFERENCES_STORE_ROOT.length);
         if (key && !key.includes('/')) keys.add(key);
     }
     return [...keys];
@@ -204,7 +214,7 @@ export const getAllKeys = async (): Promise<string[]> => {
  * under either form findable.
  */
 export const getAllKeysMatching = async (prefix: string): Promise<string[]> => {
-    const escaped = fileKeyFor(prefix);
+    const escaped = listedKeyFor(prefix);
     return (await getAllKeys()).filter(k => k.startsWith(prefix) || k.startsWith(escaped));
 };
 

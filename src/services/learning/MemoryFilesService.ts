@@ -20,8 +20,7 @@
  * Preferences key.
  */
 
-import { getPreference, getPreferenceObject, setPreference, setPreferenceObject, removePreference, getAllKeysMatching } from '../infrastructure/PreferencesService';
-import { fileKeyFor } from '../infrastructure/storeBackend';
+import { getPreference, getPreferenceObject, setPreference, setPreferenceObject, removePreference, getAllKeysMatching, listedKeyFor } from '../infrastructure/PreferencesService';
 import { LoggedTrade, MemoryFile, MemoryFolder, TradeOutcome, UserProfile } from '../../types';
 import { isMeaningfulLabel } from '../../utils/meaningfulLabel';
 import {
@@ -380,7 +379,7 @@ export const restoreNotebookFromCorruptSidecar = async (username: string, key: s
         const sidecarPrefix = `${CORRUPT_KEY_PREFIX}${username}_`;
         // getAllKeys lists desktop file keys in their escaped spelling (see
         // PreferencesService.getAllKeys), so accept both forms of the prefix.
-        if (!key.startsWith(sidecarPrefix) && !key.startsWith(fileKeyFor(sidecarPrefix))) return false;
+        if (!key.startsWith(sidecarPrefix) && !key.startsWith(listedKeyFor(sidecarPrefix))) return false;
         const rec = await getPreferenceObject<{ raw?: string }>(key);
         if (!rec || typeof rec.raw !== 'string') return false;
         const raw = rec.raw;

@@ -1001,7 +1001,7 @@ export function toAnthropicContent(content: string | ContentPart[] | null): any[
  *  transports used to keep only the FIRST system row, silently dropping any
  *  later one — the 90% compaction digest or a quick-response prefix rides a
  *  second system message, so it never reached the model. */
-function joinSystemMessages(messages: ChatMessage[]): string {
+export function joinSystemMessages(messages: ChatMessage[]): string {
     return messages
         .filter(m => m.role === 'system')
         .map(m => m.content == null

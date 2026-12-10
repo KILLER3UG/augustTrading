@@ -1,0 +1,297 @@
+/**
+ * Wave C1 regressions (offline: no network, no provider, no DNS).
+ *
+ * 1. Desktop `getAllKeys` enumerates the FILE store as well as localStorage.
+ * 2. A failed v1→v2 notebook migration keeps the loaded notebook (never a
+ *    writable empty seed over the trader's bytes).
+ * 3. A desktop write that fell back to localStorage is served by the next read.
+ * 4. The live session cap is pin-aware, like the disk trim.
+ * 5. Memory-off and Plan Mode cover the newly named tools; `memory_update`
+ *    enforces the privacy filter and the sensitive-memory switch.
+ * 6. Curated MEMORY.md/USER.md mutations from the Dream and the post-turn
+ *    review serialize on ONE queue.
+ * 7. A forged tool refuses the shared policy's private ranges and `localhost.`.
+ * 8. Multiple system messages are joined, not dropped, for messages/responses.
+ *
+ * Shims are installed here and restored where a test mutates them, because
+ * `test:fast` shares one process across files.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import path from 'node:path';
+
+const g = globalThis as unknown as Record<string, unknown>;
+if (!g.localStorage) {
+    const backing = new Map<string, string>();
+    g.localStorage = {
+        getItem: (k: string) => (backing.has(k) ? backing.get(k) as string : null),
+        setItem: (k: string, v: string) => { backing.set(k, String(v)); },
+        removeItem: (k: string) => { backing.delete(k); },
+        clear: () => backing.clear(),
+        key: (i: number) => Array.from(backing.keys())[i] ?? null,
+        get length() { return backing.size; },
+    };
+}
+const storage = globalThis.localStorage as Storage;
+if (!g.window) {
+    g.window = {
+        setTimeout: (fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => setTimeout(fn, ms, ...a),
+        clearTimeout: (id: number) => clearTimeout(id),
+        addEventListener: () => {},
+        removeEventListener: () => {},
+        dispatchEvent: () => true,
+        localStorage: storage,
+    };
+} else if (!(g.window as { localStorage?: Storage }).localStorage) {
+    (g.window as { localStorage?: Storage }).localStorage = storage;
+}
+
+const restoreActiveUser = (t: { after: (fn: () => void) => void }): void => {
+    const previous = storage.getItem('last_active_user');
+    t.after(() => {
+        if (previous === null) storage.removeItem('last_active_user');
+        else storage.setItem('last_active_user', previous);
+    });
+};
+
+test('desktop getAllKeys merges the file store listing with localStorage', async () => {
+    const win = globalThis.window as unknown as { electronAPI?: unknown };
+    const previousBridge = win.electronAPI;
+    storage.setItem('plain-browser-key', 'x');
+    win.electronAPI = {
+        store: {
+            list: async (prefix: string) => ({
+                ok: true,
+                keys: [
+                    'prefs/memory_files_v1_alice',
+                    'prefs/memory_files_v1_Robert-20Ace_1',
+                    'profiles/user_profile_v1_bob',
+                ].filter(k => k.startsWith(prefix)),
+            }),
+        },
+    };
+    try {
+        const { getAllKeys, getAllKeysMatching } = await import('../src/services/infrastructure/PreferencesService');
+        const keys = await getAllKeys();
+        assert.ok(keys.includes('plain-browser-key'), 'the localStorage copy is still listed');
+        assert.ok(keys.includes('memory_files_v1_alice'), 'a file-backed notebook key is listed');
+        assert.ok(keys.includes('memory_files_v1_Robert-20Ace_1'), 'an escaped file key is listed under its stored spelling');
+        assert.ok(!keys.some(k => k.startsWith('profiles/')), 'only the preferences root is enumerated');
+        // A caller that spells the username with a space still finds the file key.
+        assert.deepEqual(
+            await getAllKeysMatching('memory_files_v1_Robert Ace_'),
+            ['memory_files_v1_Robert-20Ace_1'],
+        );
+    } finally {
+        if (previousBridge === undefined) delete win.electronAPI;
+        else win.electronAPI = previousBridge;
+        storage.removeItem('plain-browser-key');
+    }
+});
+
+test('a failed v1→v2 notebook migration does not replace the loaded notebook with a seed', async () => {
+    const user = 'waveC1-migrate-user';
+    const key = `memory_files_v1_${user}`;
+    const seeded = {
+        version: 1,
+        folders: [{ id: 'f1', name: 'notes', order: 0 }],
+        files: [{
+            id: 'keep-1', folderId: 'f1', name: 'keep.md', content: 'KEEP THE TRADER BYTES',
+            enabled: true, createdAt: 1, updatedAt: 1,
+        }],
+    };
+    storage.setItem(key, JSON.stringify(seeded));
+    const original = storage.setItem.bind(storage);
+    storage.setItem = (k: string, v: string) => {
+        if (k.startsWith(key)) throw new Error('quota exceeded (injected)');
+        original(k, v);
+    };
+    try {
+        const mem = await import('../src/services/learning/MemoryFilesService');
+        const loaded = await mem.initMemoryFiles(user);
+        assert.equal(loaded, true, 'the stored notebook was loaded, so the load reports success');
+        const cache = mem.getMemoryFiles();
+        assert.ok(
+            cache.files.some(f => f.content === 'KEEP THE TRADER BYTES'),
+            'the loaded notebook survives the failed migration instead of becoming an empty seed',
+        );
+        assert.equal(
+            JSON.parse(storage.getItem(key) ?? '{}').files?.[0]?.content,
+            'KEEP THE TRADER BYTES',
+            'the stored bytes are untouched',
+        );
+    } finally {
+        storage.setItem = original;
+        storage.removeItem(key);
+    }
+});
+
+test('a desktop write that fell back to localStorage is served by the next read', async () => {
+    const win = globalThis.window as unknown as { electronAPI?: unknown };
+    const previousBridge = win.electronAPI;
+    const files = new Map<string, string>();
+    let writes = 0;
+    win.electronAPI = {
+        store: {
+            read: async (fileKey: string) => ({ ok: true, value: files.get(fileKey) ?? null }),
+            write: async (fileKey: string, value: string) => {
+                writes += 1;
+                if (writes === 1) return { ok: false, error: 'disk full (injected)' };
+                files.set(fileKey, value);
+                return { ok: true };
+            },
+            remove: async () => ({ ok: true }),
+            list: async () => ({ ok: true, keys: [] }),
+        },
+    };
+    const key = 'wavec1-fallback-key';
+    // The file already holds OLDER bytes: without the reconcile the next read
+    // would serve them and the fallback write would be stranded.
+    files.set(`prefs/${key}`, 'old-bytes');
+    try {
+        const { writeStore, readStore } = await import('../src/services/infrastructure/storeBackend');
+        const wrote = await writeStore(key, 'newest-bytes');
+        assert.equal(wrote.ok, false, 'the file write failed');
+        assert.equal(storage.getItem(key), 'newest-bytes', 'the bytes are kept in the fallback');
+        const read = await readStore(key);
+        assert.deepEqual(read, { ok: true, value: 'newest-bytes' }, 'the next read serves the fallback, not the stale file');
+        assert.equal(files.get(`prefs/${key}`), 'newest-bytes', 'and the file is healed from it');
+    } finally {
+        storage.removeItem(key);
+        if (previousBridge === undefined) delete win.electronAPI;
+        else win.electronAPI = previousBridge;
+    }
+});
+
+test('the live session cap keeps pinned conversations that survive on disk', async (t) => {
+    const user = 'waveC1-live-cap-user';
+    restoreActiveUser(t);
+    storage.setItem('last_active_user', user);
+    const seeded = Array.from({ length: 12 }, (_, i) => ({
+        id: `cap-s-${i}`, title: `t${i}`, titleSource: 'default', createdAt: i, updatedAt: i,
+        kind: 'solo', conversationId: `cap-conv-${i}`, entries: [],
+    }));
+    storage.setItem(`trade_chat_sessions_v1_${user}`, JSON.stringify(seeded));
+    storage.setItem(`conversation_pins_v1:${user}`, JSON.stringify(['cap-conv-0', 'cap-conv-1']));
+    const chatStore = await import('../src/services/trade/chatStore');
+    chatStore.__resetForTests();
+    t.after(() => { chatStore.__resetForTests(); });
+    chatStore.setActiveId('cap-s-11');
+    chatStore.addSession({}, false);
+    const ids = chatStore.getSnapshot().sessions.map(s => s.id);
+    assert.equal(ids.length, 12, 'the cap still holds');
+    assert.ok(ids.includes('cap-s-0') && ids.includes('cap-s-1'), 'the oldest PINNED sessions are not the evicted ones');
+    assert.ok(!ids.includes('cap-s-2'), 'the oldest UNPINNED session is evicted instead');
+});
+
+test('memory-off and Plan Mode cover the newly named tools', async () => {
+    const { MEMORY_OFF_TOOLS, isBlockedInPlanMode } = await import('../src/utils/toolKinds');
+    assert.equal(MEMORY_OFF_TOOLS.has('recall_chat'), true, 'recall_chat reads past chats, so memory-off refuses it');
+    for (const name of ['propose_strategy', 'standing_trigger', 'background_task']) {
+        assert.equal(isBlockedInPlanMode(name), true, `${name} is a write Plan Mode must not make`);
+    }
+});
+
+test('the Chat-surface post-turn learning and Dream are skipped when memory is off', () => {
+    const source = fs.readFileSync(
+        path.resolve(import.meta.dirname, '../src/services/trade/chatSurfaceTurn.ts'),
+        'utf8',
+    );
+    const gate = 'if (!final.interrupted && !final.steered && req.memoryEnabled !== false)';
+    const at = source.indexOf(gate);
+    assert.ok(at >= 0, 'the post-turn block is gated on the memory switch');
+    const block = source.slice(at);
+    assert.ok(block.includes('maybeRunAgentLearningPass'), 'the learning pass sits inside the gate');
+    assert.ok(block.includes('maybeRunMemoryDreamIfDue'), 'the Dream sits inside the gate');
+});
+
+test('memory_update enforces the privacy filter and the sensitive-memory switch', async (t) => {
+    const user = 'waveC1-memupdate-user';
+    restoreActiveUser(t);
+    storage.setItem('last_active_user', user);
+    const previousSettings = storage.getItem('harness_settings_v1');
+    t.after(() => {
+        if (previousSettings === null) storage.removeItem('harness_settings_v1');
+        else storage.setItem('harness_settings_v1', previousSettings);
+    });
+    const notebook = await import('../src/services/learning/MemoryFilesService');
+    await notebook.initMemoryFiles(user);
+    const mem = await import('../src/services/learning/profileMemory');
+    const settings = await import('../src/utils/harnessSettings');
+    settings.saveHarnessSettings({ sensitiveMemoryEnabled: false });
+
+    const created = mem.rememberProfileMemory({
+        description: 'Favourite exchange',
+        kind: 'user',
+        body: 'Binance is preferred.',
+    });
+    assert.ok(!('conflict' in created) && created.entry, JSON.stringify(created));
+    const slug = created.entry.slug;
+    const version = created.entry.version ?? 1;
+
+    const secret = mem.updateProfileMemory({ slug, mode: 'append', body: 'api key sk-abcdefghijklmnopqrstuvwx', ifVersion: version });
+    assert.equal(secret.ok, false, 'a secret is refused on the EDIT path too');
+    assert.match(String((secret as { reason?: string }).reason), /secret/i);
+
+    const sensitive = mem.updateProfileMemory({ slug, mode: 'append', body: 'their cancer diagnosis is private', ifVersion: version });
+    assert.equal(sensitive.ok, false, 'a sensitive edit is refused while sensitive memory is off');
+    assert.match(String((sensitive as { reason?: string }).reason), /sensitive/i);
+
+    settings.saveHarnessSettings({ sensitiveMemoryEnabled: true });
+    const allowed = mem.updateProfileMemory({ slug, mode: 'append', body: 'their cancer diagnosis is private', ifVersion: version });
+    assert.equal(allowed.ok, true, JSON.stringify(allowed));
+    assert.equal((allowed as { entry: { sensitive?: boolean } }).entry.sensitive, true, 'a sensitive edit is flagged');
+});
+
+test('curated MEMORY.md mutations from the Dream and the review serialize on one queue', async () => {
+    const curated = await import('../src/services/learning/curatedMemory');
+    // The primitive itself: overlap is impossible and no update is lost.
+    let active = 0;
+    let maxActive = 0;
+    let value = 0;
+    const op = (): Promise<void> => curated.withCuratedMemoryWriteLock(async () => {
+        active += 1;
+        maxActive = Math.max(maxActive, active);
+        const read = value;
+        await new Promise(resolve => setTimeout(resolve, 10));
+        value = read + 1;
+        active -= 1;
+    });
+    await Promise.all([op(), op(), op()]);
+    assert.equal(maxActive, 1, 'one curated-memory mutation runs at a time');
+    assert.equal(value, 3, 'every read-modify-write sees the previous one');
+
+    // Both REAL entry points take that queue: the Dream replaces texts while
+    // the review appends an entry, and neither write is lost.
+    const user = 'waveC1-curated-user';
+    await curated.setCuratedMemoryTexts([{ target: 'memory', text: 'seed line' }], user);
+    await Promise.all([
+        curated.setCuratedMemoryTexts([{ target: 'memory', text: 'from the dream' }], user),
+        curated.applyCuratedMemoryOps('memory', [{ action: 'add', content: 'from the review' }], { username: user }),
+    ]);
+    const text = await curated.getCuratedMemoryText('memory', user);
+    assert.ok(text.includes('from the dream') && text.includes('from the review'), `both writes survive: ${text}`);
+});
+
+test('a forged tool refuses shared-policy private ranges and trailing-dot localhost', async () => {
+    const { validateProposal } = await import('../src/services/tools/toolForge');
+    const base = { name: 'probe', description: 'reads a public endpoint', parameters: {}, method: 'GET' as const };
+    for (const host of ['100.64.0.1', '198.18.0.1', 'localhost.']) {
+        const verdict = validateProposal({ ...base, urlTemplate: `https://${host}/api/data` });
+        assert.equal(verdict.ok, false, `${host} must be refused`);
+        assert.ok(verdict.errors.some(e => /private\/loopback/.test(e)), `${host}: ${verdict.errors.join('; ')}`);
+    }
+    const open = validateProposal({ ...base, urlTemplate: 'https://example.com/api/data' });
+    assert.equal(open.ok, true, open.errors.join('; '));
+});
+
+test('multiple system messages are joined for messages/responses payloads', async () => {
+    const { joinSystemMessages } = await import('../src/services/providers/GenericProviderService');
+    const joined = joinSystemMessages([
+        { role: 'system', content: 'first system' },
+        { role: 'user', content: 'hi' },
+        { role: 'system', content: 'second system' },
+    ]);
+    assert.equal(joined, 'first system\n\nsecond system', 'later system rows (compaction digest, quick prefix) are kept in order');
+});
