@@ -1005,6 +1005,11 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'agent_threads_opened_v1',
     'desk_tools_forged_v1',
     'mcp_servers_v1_',
+    // The paper broker's account and its trade log (`paper_account_v1_<user>`,
+    // services/paper/PaperBrokerService). The export sweep already carries it;
+    // without this prefix a restore returned the fills but not the account
+    // that owns them.
+    'paper_account_v1_',
     'desk_idle_motion_v1',
     // Exported by the sweep above, so they must be accepted back: a key the
     // backup carries and the restore refuses is a half-migration, and this block
@@ -1154,6 +1159,24 @@ const mergeProviderConfigsForImport = async (
 };
 
 /**
+ * A backup carries MCP server CONFIG; it must not carry the trader's CONSENT.
+ * A `stdio` entry names a local command, so importing one with `enabled: true`
+ * would spawn it on the next boot without the trader ever seeing it. Every
+ * stdio row lands disabled with its command, args, env and headers intact; the
+ * trader enables it in Settings after reviewing it. HTTP rows are kept as they
+ * are — they call an endpoint the trader configured, they do not execute a
+ * local program.
+ */
+const disarmRestoredStdioServers = (value: unknown): unknown => {
+    if (!Array.isArray(value)) return value;
+    return value.map(row => {
+        if (!row || typeof row !== 'object') return row;
+        const entry = row as { transport?: unknown; enabled?: unknown };
+        return entry.transport === 'stdio' ? { ...entry, enabled: false } : row;
+    });
+};
+
+/**
  * Import preference keys from backup.
  *
  * SECURITY: only allow-listed keys are persisted (see
@@ -1224,9 +1247,12 @@ export const importPreferencesData = async (
             // A stripped backup must not overwrite images the device still has.
             // Reconciled ONCE and written to BOTH stores, so neither holds a copy
             // the other does not.
-            const writeValue = key.startsWith('trade_chat_sessions_v1')
+            const mergedValue = key.startsWith('trade_chat_sessions_v1')
                 ? await mergeChatSessionsWithLive(key, value)
                 : value;
+            const writeValue = key.startsWith('mcp_servers_v1_')
+                ? disarmRestoredStdioServers(mergedValue)
+                : mergedValue;
             if (isRawStringEnvelope(writeValue)) {
                 // The owner reads the raw bytes. Write those, not the JSON
                 // spelling of a string, to Preferences and to localStorage.

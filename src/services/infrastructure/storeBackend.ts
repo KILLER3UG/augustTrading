@@ -65,6 +65,12 @@ let lastFailure: StoreFailure | null = null;
  *  file from the in-memory state. A different key's success says nothing about
  *  this one. */
 const failedKeys = new Set<string>();
+/** Set when a FILE write failed and the bytes went to the localStorage
+ *  fallback instead. The fallback copy is then NEWER than the file, so the
+ *  next successful read must serve it (and heal the file) rather than return
+ *  the stale file value and strand the write invisibly. Cleared once the two
+ *  agree. */
+const fellBackKeys = new Set<string>();
 
 export const getStoreFailure = (): StoreFailure | null => lastFailure;
 
@@ -103,6 +109,26 @@ export const readStore = async (key: string): Promise<{ ok: true; value: string 
         return { ok: false, error: res.error ?? 'read failed' };
     }
     failedKeys.delete(key);
+    // A write that fell back to localStorage while the file was unwritable is
+    // newer than whatever the file holds. Serve it and put it back in the file
+    // so the fallback copy is never stranded invisibly.
+    if (fellBackKeys.has(key)) {
+        let fallback: string | null = null;
+        try { fallback = localStorage.getItem(key); } catch { /* private mode */ }
+        if (fallback !== null) {
+            if (fallback !== res.value) {
+                const healed = await api.write(fileKey, fallback);
+                if (!healed.ok) {
+                    recordFailure({ key, error: healed.error ?? 'reconcile write failed', at: Date.now(), fellBack: true });
+                    return { ok: true, value: fallback };
+                }
+                migrated.add(key);
+            }
+            fellBackKeys.delete(key);
+            return { ok: true, value: fallback };
+        }
+        fellBackKeys.delete(key);
+    }
     if (res.value != null) return { ok: true, value: res.value };
 
     // First run for this key: copy the legacy bytes ONCE, verify, then serve.
@@ -152,6 +178,7 @@ export const writeStore = async (key: string, value: string): Promise<{ ok: bool
             localStorage.setItem(key, value);
             fellBack = true;
         } catch { /* nothing left to fall back to */ }
+        if (fellBack) fellBackKeys.add(key);
         recordFailure({ key, error, at: Date.now(), fellBack });
         return { ok: false, error, backend: 'desktop-files' };
     }
@@ -163,6 +190,7 @@ export const writeStore = async (key: string, value: string): Promise<{ ok: bool
         localStorage.setItem(key, value);
         fellBack = true;
     } catch { /* nothing left to fall back to */ }
+    if (fellBack) fellBackKeys.add(key);
     recordFailure({ key, error, at: Date.now(), fellBack });
     return { ok: false, error, backend: 'desktop-files' };
 };

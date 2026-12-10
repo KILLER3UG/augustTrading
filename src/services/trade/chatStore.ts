@@ -273,19 +273,29 @@ const rebuild = (): void => {
 // removed under the owner's 2026-10-27 "store everything" ruling, so the only
 // bound left on this path is the blob's byte budget in chatSessions.
 
-/** Keep at most MAX_SESSIONS sessions, evicting oldest-first. A session
- *  with a LIVE RUN is never chosen while idle candidates exist: dropping it
- *  would orphan a stream still writing into the store (its mutate would land
- *  on a session no longer in the list). Only when every overflow candidate
- *  is running does plain oldest-first apply — the cap must hold. */
+/** Keep at most MAX_SESSIONS sessions. A session with a LIVE RUN is never
+ *  chosen while idle candidates exist: dropping it would orphan a stream still
+ *  writing into the store (its mutate would land on a session no longer in the
+ *  list). Inside each liveness group an UNPINNED row goes first: the disk trim
+ *  (`chatSessions.trimForStorage`) keeps pinned conversations, so evicting one
+ *  here would drop from the live rail a chat that survives on disk. Only when
+ *  every remaining candidate is pinned does the cap win, exactly like the disk
+ *  trim. */
 const capSessions = (list: LiveSession[]): LiveSession[] => {
     if (list.length <= MAX_SESSIONS) return list;
     const overflow = list.length - MAX_SESSIONS;
+    const pinned = new Set(pinnedSessionIds(list));
     const drop = new Set<number>();
-    for (let i = 0; i < list.length && drop.size < overflow; i += 1) {
-        if (!controllers.has(list[i].id)) drop.add(i);
+    for (const running of [false, true]) {
+        for (const isPinned of [false, true]) {
+            for (let i = 0; i < list.length && drop.size < overflow; i += 1) {
+                if (drop.has(i)) continue;
+                if (controllers.has(list[i].id) !== running) continue;
+                if (pinned.has(list[i].id) !== isPinned) continue;
+                drop.add(i);
+            }
+        }
     }
-    for (let i = 0; i < list.length && drop.size < overflow; i += 1) drop.add(i);
     return list.filter((_, i) => !drop.has(i));
 };
 

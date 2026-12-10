@@ -434,7 +434,11 @@ export const getAllUsernames = async (): Promise<string[]> => {
  *  such profile"; a corrupt store throws (and is caught by callers that treat
  *  a read failure as "unknown", never as "absent"). */
 const readStoredProfile = async (username: string): Promise<UserProfile | null> => {
-  if (backend === 'desktop-files') return desktopReadProfile(username).catch(() => null);
+  // desktopReadProfile returns null ONLY for a profile that was never written;
+  // a corrupt/unreadable file THROWS. Swallowing that into null made the boot
+  // path treat a damaged profile as a brand-new user and resetAppState
+  // overwrote it. A read failure is "unknown", never "absent".
+  if (backend === 'desktop-files') return desktopReadProfile(username);
   if (backend === 'native-sqlite') return sqliteGetUserProfile(username);
   return (await idbGetUserProfile(username)) ?? null;
 };
@@ -462,7 +466,9 @@ export const saveUserProfile = async (username: string, data: Partial<Omit<UserP
   await ensureDbReady();
   if (backend === 'desktop-files') {
     await withDesktopWriteLock(async () => {
-      const existing = await desktopReadProfile(username).catch(() => null);
+      // No catch: an unreadable profile must FAIL the save, not be replaced by
+      // a defaults-merged blob. Only a never-written profile reads as null.
+      const existing = await desktopReadProfile(username);
       const updatedProfile: UserProfile = {
         username,
         conversations: [],

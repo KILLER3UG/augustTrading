@@ -107,28 +107,62 @@ export const withCuratedMemoryWriteLock = <T>(fn: () => Promise<T>): Promise<T> 
     return run;
 };
 
-/** Read the raw store. A missing or corrupt blob is an EMPTY store — the
- *  curated files are derived state the agent rebuilds; there is nothing in
- *  them worth a recovery ritual (the notebook keeps the durable copies). */
+/** Corrupt blob bytes seen this boot, by store key. `preserved` means a
+ *  sidecar copy landed; an entry with raw bytes means it did NOT, and the next
+ *  save must refuse rather than destroy the only copy. */
+const corruptBlobs = new Map<string, { raw: string; preserved: boolean }>();
+
+/** Read the raw store. A MISSING blob is an empty store. A CORRUPT one also
+ *  reads empty (the curated files are derived state the agent rebuilds, the
+ *  notebook keeps the durable copies) — but its bytes are copied aside first,
+ *  because the next save writes a whole new blob and would otherwise be the
+ *  destruction of the only copy. */
 const readBlob = async (username: string): Promise<CuratedMemoryBlob> => {
+    const key = storeKey(username);
+    let raw: string | null;
     try {
-        const raw = await getPreference(storeKey(username));
-        if (!raw) return emptyBlob();
-        const parsed = JSON.parse(raw) as Partial<CuratedMemoryBlob> | null;
-        if (!parsed || typeof parsed !== 'object') return emptyBlob();
-        return {
-            version: 1,
-            user: typeof parsed.user === 'string' ? parsed.user : '',
-            memory: typeof parsed.memory === 'string' ? parsed.memory : '',
-            updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined,
-        };
+        raw = await getPreference(key);
     } catch {
         return emptyBlob();
     }
+    if (!raw) return emptyBlob();
+    let parsed: Partial<CuratedMemoryBlob> | null = null;
+    try {
+        parsed = JSON.parse(raw) as Partial<CuratedMemoryBlob> | null;
+    } catch {
+        parsed = null;
+    }
+    if (!parsed || typeof parsed !== 'object') {
+        const known = corruptBlobs.get(key);
+        if (!known?.preserved) {
+            try {
+                await setPreference(`${key}__corrupt_${Date.now()}`, raw);
+                corruptBlobs.set(key, { raw, preserved: true });
+                console.warn(`[curatedMemory] the stored blob for "${username}" is unreadable; preserved a sidecar copy before serving an empty one`);
+            } catch (e) {
+                corruptBlobs.set(key, { raw, preserved: false });
+                console.error(`[curatedMemory] the stored blob for "${username}" is unreadable and could not be preserved; its next save will be refused:`, e);
+            }
+        }
+        return emptyBlob();
+    }
+    return {
+        version: 1,
+        user: typeof parsed.user === 'string' ? parsed.user : '',
+        memory: typeof parsed.memory === 'string' ? parsed.memory : '',
+        updatedAt: typeof parsed.updatedAt === 'string' ? parsed.updatedAt : undefined,
+    };
 };
 
 const writeBlob = async (username: string, blob: CuratedMemoryBlob): Promise<void> => {
-    await setPreference(storeKey(username), JSON.stringify({ ...blob, updatedAt: new Date().toISOString() }));
+    const key = storeKey(username);
+    const corrupt = corruptBlobs.get(key);
+    if (corrupt && !corrupt.preserved) {
+        // Last chance to keep the unreadable bytes before they are replaced.
+        await setPreference(`${key}__corrupt_${Date.now()}`, corrupt.raw);
+        corruptBlobs.delete(key);
+    }
+    await setPreference(key, JSON.stringify({ ...blob, updatedAt: new Date().toISOString() }));
 };
 
 /** The current bytes of one target. */

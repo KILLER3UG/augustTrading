@@ -11,7 +11,7 @@
  * append-only in the authoritative ledger and cannot be edited or deleted.
  */
 
-import { getPreference, setPreference, getAllKeys, removePreference } from '../infrastructure/PreferencesService';
+import { getPreference, setPreference, getAllKeysMatching, removePreference } from '../infrastructure/PreferencesService';
 import { getActiveUsername } from '../../utils/activeUser';
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { BINANCE_FUTURES_WS } from '../../config/exchangeEndpoints';
@@ -88,8 +88,7 @@ const flagCorrupt = async (raw: string, username: string, reason: string): Promi
         }));
         // A repaired account is re-read until the next write; cap the
         // sidecars so the warning never becomes an unbounded store leak.
-        const keys = (await getAllKeys())
-            .filter(k => k.startsWith(`${CORRUPT_KEY_PREFIX}${username}_`))
+        const keys = (await getAllKeysMatching(`${CORRUPT_KEY_PREFIX}${username}_`))
             .sort();
         for (const old of keys.slice(0, Math.max(0, keys.length - 5))) {
             await removePreference(old).catch(() => { /* best-effort */ });

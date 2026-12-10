@@ -171,7 +171,11 @@ const readArray = async <T>(
         else value.push(valid);
     }
     if (skipped > 0) {
-        console.warn(`[positionStore] skipped ${skipped} unreadable ${kind} row(s)`);
+        // Serving the readable subset would let the next read-modify-write save
+        // persist it over the corrupt store, destroying the rows that could not
+        // be parsed. Fail closed instead: the raw bytes stay, the error is named.
+        console.warn(`[positionStore] ${skipped} unreadable ${kind} row(s); refusing to serve a partial list a save would overwrite`);
+        return { ok: false, error: `stored ${kind} has ${skipped} unreadable row(s); refusing to overwrite them` };
     }
     return { ok: true, value, skipped };
 };

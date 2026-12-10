@@ -20,7 +20,8 @@
  * Preferences key.
  */
 
-import { getPreference, getPreferenceObject, setPreference, setPreferenceObject, removePreference, getAllKeys } from '../infrastructure/PreferencesService';
+import { getPreference, getPreferenceObject, setPreference, setPreferenceObject, removePreference, getAllKeysMatching } from '../infrastructure/PreferencesService';
+import { fileKeyFor } from '../infrastructure/storeBackend';
 import { LoggedTrade, MemoryFile, MemoryFolder, TradeOutcome, UserProfile } from '../../types';
 import { isMeaningfulLabel } from '../../utils/meaningfulLabel';
 import {
@@ -181,10 +182,13 @@ The model treats every line here as a binding rule.`,
  * mid-mutation swaps the cache under a writer, and the writer's persist then
  * flushes the NEW user's notebook (see memoryCacheOwner).
  */
-export const initMemoryFiles = (username: string): Promise<void> =>
+export const initMemoryFiles = (username: string): Promise<boolean> =>
     withNotebookWriteLock(() => initMemoryFilesUnlocked(username));
 
-const initMemoryFilesUnlocked = async (username: string): Promise<void> => {
+/** Returns true when the cache holds the trader's stored notebook (or a
+ *  first-run seed that was actually persisted); false when it is serving a
+ *  degraded seed because the bytes could not be loaded. */
+const initMemoryFilesUnlocked = async (username: string): Promise<boolean> => {
     const freshSeed = (): MemoryFilesStore => ({
         version: 1,
         folders: DEFAULT_FOLDERS.map(f => ({ ...f })),
@@ -201,6 +205,11 @@ const initMemoryFilesUnlocked = async (username: string): Promise<void> => {
         memoryCache = store;
         memoryCacheOwner = username;
     };
+    /** Set once the cache holds the trader's STORED bytes. From that point a
+     *  later failure (a migration write, a harness-folder ensure) must never
+     *  replace them with a seed: the next write would persist the seed over
+     *  the stored notebook. */
+    let adoptedStored = false;
     try {
         // Read the RAW value, not getPreferenceObject: that getter returns
         // null for "no key" and "unparseable" alike, and the seed branch below
@@ -249,20 +258,33 @@ const initMemoryFilesUnlocked = async (username: string): Promise<void> => {
                         }
                     }
                     adoptCache({ ...stored, files: merged });
+                    adoptedStored = true;
                 } else {
                     adoptCache(stored);
+                    adoptedStored = true;
                     // Migrate the one-blob notebook into the manifest + shards
                     // BEFORE anything writes: the v1 bytes stay as the backup
                     // until the shards are written and read back by persist().
                     memoryCache.version = 2;
-                    await persist(username);
+                    try {
+                        await persist(username);
+                    } catch (e) {
+                        // The v1 bytes are still on disk and the loaded notebook
+                        // is still in memory. Falling through to the seed below
+                        // would hand the app an empty WRITABLE notebook and the
+                        // next write would replace the trader's bytes with it.
+                        // Keep the loaded notebook; a later write retries the
+                        // migration, and persist() already recorded the failure
+                        // for the Health card.
+                        console.warn('[MemoryFiles] v1→v2 migration did not persist; keeping the loaded notebook and leaving the stored bytes untouched:', e);
+                    }
                 }
                 await ensureHarnessFoldersUnlocked(username);
                 // A load that changes nothing never persists, and the pressure
                 // read is what refuses new files — so measure on the read path too,
                 // or a notebook can sit at the trigger all session unmeasured.
                 measureIntoCache();
-                return;
+                return true;
             }
             // Corrupt or foreign blob: serve an in-memory seed so the app
             // works, but NEVER persist it — the bytes on disk are the only
@@ -273,18 +295,21 @@ const initMemoryFilesUnlocked = async (username: string): Promise<void> => {
             console.warn(`[MemoryFiles] Notebook for "${username}" is unparseable; serving an empty in-memory notebook and preserving a sidecar copy; the stored blob is UNTOUCHED.`);
             await preserveCorruptNotebook(username, raw, 'unparseable JSON');
             adoptCache(freshSeed());
-            return;
+            return false;
         }
         // First run: seed AND persist, so a reload does not reseed.
         adoptCache(freshSeed());
         const now = Date.now();
         memoryCache.files = SEED_FILES.map(f => ({ ...f, id: uid(), createdAt: now, updatedAt: now }));
         await persist(username);
+        return true;
     } catch (e) {
         console.warn('[MemoryFiles] Failed to load notebook:', e);
         // Even the fallback seed must arrive with its owner — bytes that
-        // belong to THIS user are adopted with THIS user's stamp.
-        adoptCache(freshSeed());
+        // belong to THIS user are adopted with THIS user's stamp. But a seed
+        // may only replace the cache when no stored bytes were adopted.
+        if (!adoptedStored) adoptCache(freshSeed());
+        return adoptedStored;
     }
 };
 
@@ -310,8 +335,7 @@ const preserveCorruptNotebook = async (
             reason,
             raw,
         });
-        const keys = (await getAllKeys())
-            .filter(k => k.startsWith(`${CORRUPT_KEY_PREFIX}${username}_`))
+        const keys = (await getAllKeysMatching(`${CORRUPT_KEY_PREFIX}${username}_`))
             .sort();
         for (const old of keys.slice(0, Math.max(0, keys.length - 5))) {
             await removePreference(old).catch(() => { /* best-effort */ });
@@ -325,8 +349,7 @@ const preserveCorruptNotebook = async (
 /** The preserved copies a recovery affordance can offer. */
 export const listNotebookCorruptSidecars = async (username: string): Promise<NotebookCorruptSidecar[]> => {
     try {
-        const keys = (await getAllKeys())
-            .filter(k => k.startsWith(`${CORRUPT_KEY_PREFIX}${username}_`))
+        const keys = (await getAllKeysMatching(`${CORRUPT_KEY_PREFIX}${username}_`))
             .sort()
             .reverse();
         const out: NotebookCorruptSidecar[] = [];
@@ -354,7 +377,10 @@ export const listNotebookCorruptSidecars = async (username: string): Promise<Not
  */
 export const restoreNotebookFromCorruptSidecar = async (username: string, key: string): Promise<boolean> => {
     try {
-        if (!key.startsWith(`${CORRUPT_KEY_PREFIX}${username}_`)) return false;
+        const sidecarPrefix = `${CORRUPT_KEY_PREFIX}${username}_`;
+        // getAllKeys lists desktop file keys in their escaped spelling (see
+        // PreferencesService.getAllKeys), so accept both forms of the prefix.
+        if (!key.startsWith(sidecarPrefix) && !key.startsWith(fileKeyFor(sidecarPrefix))) return false;
         const rec = await getPreferenceObject<{ raw?: string }>(key);
         if (!rec || typeof rec.raw !== 'string') return false;
         const raw = rec.raw;
@@ -364,8 +390,9 @@ export const restoreNotebookFromCorruptSidecar = async (username: string, key: s
         // it again from inside this function and deadlock on the chain.
         return withNotebookWriteLock(async () => {
             await setPreference(`${MEMORY_KEY_PREFIX}${username}`, raw);
-            await initMemoryFilesUnlocked(username);
-            return true;
+            // The follow-up load decides: when it serves a degraded seed the
+            // restore did not take, and reporting true would hide that.
+            return initMemoryFilesUnlocked(username);
         });
     } catch {
         return false;

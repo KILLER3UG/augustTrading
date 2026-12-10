@@ -13,7 +13,7 @@
  */
 
 import { Capacitor } from '@capacitor/core';
-import { readStore, writeStore, removeStore } from './storeBackend';
+import { readStore, writeStore, removeStore, listStoreKeys, fileKeyFor } from './storeBackend';
 import { Preferences } from '@capacitor/preferences';
 
 // Storage keys
@@ -163,14 +163,49 @@ export const hasPreference = async (key: string): Promise<boolean> => {
 
 /**
  * Get all keys (native only returns plugin-managed keys)
+ *
+ * Desktop (Electron) keeps most stores in FILES under `userData/store`, not in
+ * localStorage, so the localStorage listing alone missed the notebook, prompt
+ * overrides, learning state, injections, sessions… The file store is the only
+ * thing that can enumerate them, and `list()` returns storage ADDRESSES
+ * (`prefs/<fileKeyFor(key)>`). The address's last segment is the already-escaped
+ * key: `fileKeyFor` leaves it unchanged (every character it can contain is in
+ * the allowed set), so reading/removing it through this service addresses the
+ * SAME file. The original spelling is deliberately not guessed back (the
+ * escaping is not invertible in general); prefix filters that need both
+ * spellings use {@link getAllKeysMatching}.
  */
 export const getAllKeys = async (): Promise<string[]> => {
     if (isNative()) {
         const result = await Preferences.keys();
         return result.keys;
-    } else {
-        return Object.keys(localStorage);
     }
+    const keys = new Set<string>();
+    try {
+        for (let i = 0; i < localStorage.length; i++) {
+            const key = localStorage.key(i);
+            if (key) keys.add(key);
+        }
+    } catch { /* private mode: no listing */ }
+    for (const address of (await listStoreKeys('prefs/')) ?? []) {
+        const key = address.slice('prefs/'.length);
+        if (key && !key.includes('/')) keys.add(key);
+    }
+    return [...keys];
+};
+
+/**
+ * Every key in `prefix`'s namespace, across both stores.
+ *
+ * On desktop a file-backed key is listed under its escaped address (see
+ * {@link getAllKeys}), which differs from the caller's spelling exactly where
+ * the key carries a character outside `[A-Za-z0-9._-]` (a username with a
+ * space, a `:`-scoped store). Matching BOTH spellings keeps a sidecar written
+ * under either form findable.
+ */
+export const getAllKeysMatching = async (prefix: string): Promise<string[]> => {
+    const escaped = fileKeyFor(prefix);
+    return (await getAllKeys()).filter(k => k.startsWith(prefix) || k.startsWith(escaped));
 };
 
 /**

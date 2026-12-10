@@ -89,20 +89,54 @@ export const primeSkillMetaCache = async (username = getActiveUsername() || 'def
 export const getCachedSkillMetaMap = (username = getActiveUsername() || 'default'): Record<string, SkillMeta> =>
     (metaCache && metaCache.owner === username ? metaCache.map : {});
 
+/** Corrupt meta bytes that could not be preserved yet, by store key. While a
+ *  key is here its map is never written: the only copy would be destroyed. */
+const unpreservedMeta = new Map<string, string>();
+
 const readMetaMap = async (username: string): Promise<Record<string, SkillMeta>> => {
+    const key = metaKey(username);
+    let raw: string | null;
     try {
-        const raw = await getPreference(metaKey(username));
-        const parsed = raw ? (JSON.parse(raw) as Record<string, SkillMeta> | null) : null;
-        const map = parsed && typeof parsed === 'object' ? parsed : {};
-        metaCache = { owner: username, map };
-        return map;
+        raw = await getPreference(key);
     } catch {
         return {};
     }
+    if (!raw) {
+        metaCache = { owner: username, map: {} };
+        return {};
+    }
+    let parsed: Record<string, SkillMeta> | null = null;
+    try {
+        parsed = JSON.parse(raw) as Record<string, SkillMeta> | null;
+    } catch {
+        parsed = null;
+    }
+    if (!parsed || typeof parsed !== 'object') {
+        // An unreadable blob is NOT an empty map: the next write would replace the
+        // only copy of every skill's status/pin/provenance. Preserve it first.
+        try {
+            await setPreference(`${key}__corrupt_${Date.now()}`, raw);
+            console.warn(`[skillManage] the stored skill metadata for "${username}" is unreadable; preserved a sidecar copy`);
+        } catch (e) {
+            unpreservedMeta.set(key, raw);
+            console.error(`[skillManage] the stored skill metadata for "${username}" is unreadable and could not be preserved; its next save will be refused:`, e);
+        }
+        metaCache = { owner: username, map: {} };
+        return {};
+    }
+    metaCache = { owner: username, map: parsed };
+    return parsed;
 };
 
 const writeMetaMap = async (username: string, map: Record<string, SkillMeta>): Promise<void> => {
-    await setPreference(metaKey(username), JSON.stringify(map));
+    const key = metaKey(username);
+    const pending = unpreservedMeta.get(key);
+    if (pending !== undefined) {
+        // Last chance to keep the unreadable bytes before they are replaced.
+        await setPreference(`${key}__corrupt_${Date.now()}`, pending);
+        unpreservedMeta.delete(key);
+    }
+    await setPreference(key, JSON.stringify(map));
     metaCache = { owner: username, map };
 };
 
