@@ -55,6 +55,8 @@ const SHARED_POLICY_EXPORTS = [
   'httpAllowedForHost',
   'isSafeProviderTargetUrl',
   'assertSafeResolvedUrl',
+  'fetchFollowingSafeRedirects',
+  'MAX_REDIRECT_HOPS',
   'isLocalBaseUrl',
   'normalizeProviderUrl',
   'EXTENDED_THINKING_MODEL_RE',
