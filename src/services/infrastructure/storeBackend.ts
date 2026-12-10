@@ -183,7 +183,13 @@ export const writeStore = async (key: string, value: string): Promise<{ ok: bool
         return { ok: false, error, backend: 'desktop-files' };
     }
     const res = await api.write(fileKeyFor(key), value);
-    if (res.ok) return { ok: true, backend: 'desktop-files' };
+    if (res.ok) {
+        // The file is the truth now: a fallback copy from an earlier failed
+        // write is OLDER and must never shadow it on a later read.
+        fellBackKeys.delete(key);
+        try { localStorage.removeItem(key); } catch { /* private mode */ }
+        return { ok: true, backend: 'desktop-files' };
+    }
     const error = res.error ?? 'desktop store write failed';
     let fellBack = false;
     try {
@@ -196,11 +202,14 @@ export const writeStore = async (key: string, value: string): Promise<{ ok: bool
 };
 
 export const removeStore = async (key: string): Promise<void> => {
+    // The key is gone from this process's view: neither a fallback copy nor a
+    // prior read failure may resurrect it on the next read or write.
+    fellBackKeys.delete(key);
+    failedKeys.delete(key);
     const api = bridge();
     if (api) {
         const res = await api.remove(fileKeyFor(key));
-        if (res.ok) failedKeys.delete(key);
-        else recordFailure({ key, error: res.error ?? 'remove failed', at: Date.now(), fellBack: false });
+        if (!res.ok) recordFailure({ key, error: res.error ?? 'remove failed', at: Date.now(), fellBack: false });
     }
     try { localStorage.removeItem(key); } catch { /* private mode */ }
 };

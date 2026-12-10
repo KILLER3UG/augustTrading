@@ -286,6 +286,71 @@ test('a forged tool refuses shared-policy private ranges and trailing-dot localh
     assert.equal(open.ok, true, open.errors.join('; '));
 });
 
+test('a successful file write clears the fallback so it cannot shadow newer bytes', async () => {
+    const win = globalThis.window as unknown as { electronAPI?: unknown };
+    const previousBridge = win.electronAPI;
+    const files = new Map<string, string>();
+    const key = 'wavec1-fallback-then-write';
+    const removedKey = 'wavec1-fallback-then-remove';
+    const failures = new Map<string, number>([[`prefs/${key}`, 1], [`prefs/${removedKey}`, 1]]);
+    win.electronAPI = {
+        store: {
+            read: async (fileKey: string) => ({ ok: true, value: files.get(fileKey) ?? null }),
+            write: async (fileKey: string, value: string) => {
+                const left = failures.get(fileKey) ?? 0;
+                if (left > 0) {
+                    failures.set(fileKey, left - 1);
+                    return { ok: false, error: 'disk full (injected)' };
+                }
+                files.set(fileKey, value);
+                return { ok: true };
+            },
+            remove: async (fileKey: string) => { files.delete(fileKey); return { ok: true }; },
+            list: async () => ({ ok: true, keys: [] }),
+        },
+    };
+    try {
+        const { writeStore, readStore, removeStore } = await import('../src/services/infrastructure/storeBackend');
+        files.set(`prefs/${key}`, 'old-bytes');
+        assert.equal((await writeStore(key, 'v1')).ok, false, 'write 1 fails to the fallback');
+        assert.equal(storage.getItem(key), 'v1');
+        assert.equal((await writeStore(key, 'v2')).ok, true, 'write 2 lands in the file');
+        assert.equal(storage.getItem(key), null, 'the stale fallback is cleared by the successful write');
+        assert.deepEqual(await readStore(key), { ok: true, value: 'v2' }, 'the read sees the newer file, never v1');
+        assert.equal(files.get(`prefs/${key}`), 'v2');
+
+        // A removed key cannot be resurrected by its fallback copy.
+        assert.equal((await writeStore(removedKey, 'ghost')).ok, false);
+        assert.equal(storage.getItem(removedKey), 'ghost');
+        await removeStore(removedKey);
+        assert.equal(storage.getItem(removedKey), null, 'remove clears the fallback copy');
+        assert.deepEqual(await readStore(removedKey), { ok: true, value: null }, 'and the key is not resurrected');
+    } finally {
+        storage.removeItem(key);
+        storage.removeItem(removedKey);
+        if (previousBridge === undefined) delete win.electronAPI;
+        else win.electronAPI = previousBridge;
+    }
+});
+
+test('backup restore accepts an escaped desktop file key', async (t) => {
+    const user = 'waveC1-escaped-user';
+    restoreActiveUser(t);
+    storage.setItem('last_active_user', user);
+    const { importPreferencesData, isRestorablePreferenceKey } = await import('../src/services/infrastructure/ExportService');
+    const { listedKeyFor } = await import('../src/services/infrastructure/PreferencesService');
+    const canonical = 'skill_revision_state_v1:alice';
+    const escaped = listedKeyFor(canonical);
+    assert.notEqual(escaped, canonical, 'the colon is escaped in the file store spelling');
+    assert.equal(isRestorablePreferenceKey(canonical), true);
+    assert.equal(isRestorablePreferenceKey(escaped), true, 'the escaped spelling is restorable too');
+    const report = await importPreferencesData({ [escaped]: { revision: 3 } });
+    assert.equal(report.skippedKeys.includes(escaped), false, 'not skipped as an unknown key');
+    assert.equal(report.keysWritten, 1);
+    assert.deepEqual(JSON.parse(storage.getItem(escaped) ?? 'null'), { revision: 3 });
+    storage.removeItem(escaped);
+});
+
 test('multiple system messages are joined for messages/responses payloads', async () => {
     const { joinSystemMessages } = await import('../src/services/providers/GenericProviderService');
     const joined = joinSystemMessages([

@@ -161,6 +161,9 @@ const writeBlob = async (username: string, blob: CuratedMemoryBlob): Promise<voi
         corruptBlobs.delete(key);
     }
     await setPreference(key, JSON.stringify({ ...blob, updatedAt: new Date().toISOString() }));
+    // The clean write is the new baseline: a LATER corruption of this key must
+    // be preserved again, not swallowed by the earlier record.
+    corruptBlobs.delete(key);
 };
 
 /** The current bytes of one target. */

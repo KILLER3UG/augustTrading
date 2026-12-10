@@ -200,7 +200,7 @@ export const canShare = async (): Promise<boolean> => {
 };
 
 
-import { getAllKeys, getPreference, getPreferenceObject, setPreference, setPreferenceObject, PREF_KEYS } from './PreferencesService';
+import { getAllKeys, getPreference, getPreferenceObject, setPreference, setPreferenceObject, PREF_KEYS, listedKeyFor } from './PreferencesService';
 import { readStore } from './storeBackend';
 import { getActiveUsername } from '../../utils/activeUser';
 import { ProviderConfig } from '../../types/provider';
@@ -780,8 +780,20 @@ export const exportPreferencesData = async (): Promise<Record<string, any>> => {
         try {
             for (const key of await getAllKeys()) swept.add(key);
         } catch { /* abstraction listing unavailable — localStorage sweep still ran */ }
+        // The SAME preference can appear twice on desktop: under the
+        // localStorage spelling and under the file store's escaped spelling
+        // (getAllKeys). Keep ONE entry per file address, preferring the
+        // unescaped spelling when both exist: readSweptValue then gives a
+        // raw-localStorage owner its live bytes, while the escaped spelling can
+        // only see the Preferences mirror of them.
+        const byAddress = new Map<string, string>();
         for (const key of swept) {
-            if (!key || keysToBackup.includes(key)) continue;
+            if (!key) continue;
+            const address = listedKeyFor(key);
+            if (!byAddress.has(address) || byAddress.get(address) === address) byAddress.set(address, key);
+        }
+        for (const key of byAddress.values()) {
+            if (keysToBackup.includes(key)) continue;
             const value = await readSweptValue(key);
             if (value !== null) {
                 putSweptValue(backup, notices, key, value);
@@ -1035,7 +1047,11 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
 
 export const isRestorablePreferenceKey = (key: string): boolean =>
     RESTORABLE_PREFERENCE_KEYS.has(key) ||
-    RESTORABLE_PREFERENCE_KEY_PREFIXES.some(prefix => key.startsWith(prefix));
+    RESTORABLE_PREFERENCE_KEY_PREFIXES.some(prefix =>
+        // A desktop backup lists file-backed keys under their ESCAPED spelling
+        // (PreferencesService.getAllKeys → listedKeyFor), so a `:`-scoped or
+        // username-scoped key would be skipped by a canonical-prefix-only match.
+        key.startsWith(prefix) || key.startsWith(listedKeyFor(prefix)));
 
 /** Outcome of an importPreferencesData run (returned + logged; callers may ignore). */
 export interface ImportPreferencesReport {
