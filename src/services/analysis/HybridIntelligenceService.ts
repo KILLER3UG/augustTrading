@@ -28,7 +28,6 @@ import { DATA_UNAVAILABLE_PREFIX } from '../../utils/harnessMarks';
 
 import {
     calculateIndicators,
-    calculateKeyLevels,
     calculateConfluenceScore,
     TechnicalIndicators,
     ConfluenceResult,
@@ -45,7 +44,6 @@ import {
     calculateVWAP,
     calculateIchimoku,
     calculateMomentum,
-    FibonacciLevels
 } from './TechnicalAnalysisService';
 
 import {
@@ -59,7 +57,6 @@ import {
     CandlePatternScan
 } from './CandlePatternDetector';
 
-import { parsePrice as canonicalParsePrice } from '../../utils/analysisUtils';
 import {
     detectChartPatterns,
     DetectedPattern,
@@ -98,12 +95,6 @@ import {
     INVALIDATION_THESIS_PROMPT,
     CORRELATION_AWARENESS_PROMPT
 } from '../../constants/prompts';
-import {
-    runSimulation,
-    runSimulationAsync,
-    MonteCarloResult,
-    SimulationConfig
-} from './MonteCarloService';
 
 
 
@@ -131,12 +122,6 @@ export interface HybridDataPacket {
 
     // Core Technical Indicators (per timeframe)
     indicators: Record<HybridTimeframe, TechnicalIndicators>;
-
-    // Legacy key levels (for backwards compatibility)
-    keyLevels: {
-        support: number[];
-        resistance: number[];
-    };
 
     confluence: ConfluenceResult;
     /** null = the fetch failed — the prompt layer must disclose the gap
@@ -191,10 +176,6 @@ export interface HybridDataPacket {
 
     // Recent Liquidations - Forced position closures
     liquidations: LiquidationData;
-
-    // ========== MONTE CARLO SIMULATION ==========
-    // Optional: Only populated when trade setup is detected
-    monteCarlo?: MonteCarloResult;
 
     // ========== NUMERIC CHART REPRESENTATION ==========
     // Feature-based + State-based chart view for AI understanding
@@ -433,9 +414,6 @@ export const fetchHybridData = async (symbol: string): Promise<HybridDataPacket>
     const indicators4h = calculateIndicators(snapshot.klines['4h']);
     const indicators1d = calculateIndicators(snapshot.klines['1d']);
 
-    // Legacy key levels (for backwards compatibility)
-    const keyLevels = calculateKeyLevels(snapshot.klines['4h']);
-
     // Calculate multi-timeframe confluence score
     const confluence = calculateConfluenceScore({
         '15m': indicators15m,
@@ -618,7 +596,6 @@ export const fetchHybridData = async (symbol: string): Promise<HybridDataPacket>
             '4h': indicators4h,
             '1d': indicators1d
         },
-        keyLevels,
         confluence,
         fundingRate: snapshot.fundingRate,
         fundingRateSentiment,
@@ -792,14 +769,6 @@ export const formatLiquidationsBlock = (liquidations: LiquidationData): string =
 - Dominant: ${liquidations.dominantLiquidations.toUpperCase()}
 -  ${liquidations.sentiment}`;
 };
-
-/**
- * Format the Fibonacci ladder for the injection. The full ladder is shown
- * (including 0, 0.236, 0.786, 1) so every "(fibonacci)" label in the
- * resistance/support lists is accounted for by a visible level.
- */
-export const formatFibLadder = (fibLevels: FibonacciLevels): string =>
-    fibLevels.levels.map(l => `- ${l.ratio}: $${l.price}`).join('\n');
 
 /**
  * Format the Candle History Insight summary.
@@ -1413,169 +1382,3 @@ export const tryFetchHybridDataFromPromptWithCalibration = async (
         return null;
     }
 };
-
-/**
- * Run Monte Carlo simulation for a trade setup
- * Extracts entry, SL, and TPs from the analysis and runs 1000 simulations
- * Uses ATR from the provided hybrid data packet for volatility
- */
-export const runMonteCarloForSetup = (
-    analysis: {
-        direction?: string;
-        entryPoints?: { price?: string }[];
-        stopLoss?: string;
-        takeProfit?: { price?: string }[];
-    },
-    hybridData: HybridDataPacket
-): MonteCarloResult | null => {
-    try {
-        const config = buildMonteCarloConfig(analysis, hybridData);
-        return config ? runSimulation(config) : null;
-    } catch (error) {
-        console.error('[MonteCarloForSetup] Simulation failed:', error);
-        return null;
-    }
-};
-
-/**
- * Run Monte Carlo for a setup in a Web Worker (non-blocking) when workers are
- * available; falls back to the synchronous path. Identical inputs/outputs to
- * runMonteCarloForSetup — the pipeline uses this so 1000 simulations per
- * analyst never block the UI during a debate.
- */
-export const runMonteCarloForSetupAsync = async (
-    analysis: Parameters<typeof runMonteCarloForSetup>[0],
-    hybridData: HybridDataPacket
-): Promise<MonteCarloResult | null> => {
-    try {
-        const config = buildMonteCarloConfig(analysis, hybridData);
-        return config ? await runSimulationAsync(config) : null;
-    } catch (error) {
-        console.error('[MonteCarloForSetup] Async simulation failed:', error);
-        return null;
-    }
-};
-
-/**
- * Parse a trade setup + hybrid data into a SimulationConfig.
- * Shared by the synchronous and worker-backed Monte Carlo paths so the
- * parsing/validation logic exists exactly once.
- */
-const buildMonteCarloConfig = (
-    analysis: {
-        direction?: string;
-        entryPoints?: { price?: string }[];
-        stopLoss?: string;
-        takeProfit?: { price?: string }[];
-    },
-    hybridData: HybridDataPacket
-): SimulationConfig | null => {
-        // Debug: Log the raw input
-        console.log('[MonteCarloForSetup] Raw input:', {
-            direction: analysis.direction,
-            entryPoints: analysis.entryPoints,
-            stopLoss: analysis.stopLoss,
-            takeProfit: analysis.takeProfit
-        });
-
-        // Extract numeric values from analysis — canonical parser handles
-        // ranges ("3210 - 3220" → midpoint) and annotated prices ("94500 4h");
-        // a local copy used to glue annotation digits onto the number.
-        const parsePrice = (str: string | undefined): number => {
-            if (!str) return NaN;
-            return canonicalParsePrice(str);
-        };
-
-        const entry = parsePrice(analysis.entryPoints?.[0]?.price);
-        const stopLoss = parsePrice(analysis.stopLoss);
-
-        // Extract take profits
-        const tps = (analysis.takeProfit || [])
-            .map(tp => parsePrice(tp.price))
-            .filter((p): p is number => !isNaN(p));
-
-        // Validate we have required data
-        if (!entry || !stopLoss || tps.length === 0) {
-            console.log('[MonteCarloForSetup] Insufficient trade data - entry:', entry, 'stopLoss:', stopLoss, 'tps:', tps);
-            return null;
-        }
-
-        const dirLower = (analysis.direction || '').toLowerCase();
-        const isLong = dirLower.includes('long') || dirLower.includes('buy');
-        const isShort = dirLower.includes('short') || dirLower.includes('sell');
-
-        // Neutral / unknown direction: don't simulate a direction the card
-        // never claimed — the old fallback silently simulated every non-long
-        // analysis as SHORT.
-        if (!isLong && !isShort) {
-            console.log('[MonteCarloForSetup] Neutral direction — skipping simulation.');
-            return null;
-        }
-        const direction = isLong ? 'Long' as const : 'Short' as const;
-
-        // Degenerate setups must never be simulated: entry == SL collapses the
-        // ATR fallback to 0, producing a zero-volatility deterministic drift
-        // that reports a fake ~100% win rate, and an inverted SL (wrong side
-        // of entry) "hits" its stop at step 0 with a profit. Reject both.
-        const slDistance = Math.abs(entry - stopLoss);
-        const slOnCorrectSide = isLong ? stopLoss < entry : stopLoss > entry;
-        if (slDistance <= 0 || !slOnCorrectSide) {
-            console.log('[MonteCarloForSetup] Degenerate stop loss — skipping simulation.', { entry, stopLoss, direction });
-            return null;
-        }
-
-        // Get ATR from hybrid data - average all available timeframes for balanced volatility
-        const availableAtrs = [
-            hybridData.indicators?.['15m']?.atr,
-            hybridData.indicators?.['1h']?.atr,
-            hybridData.indicators?.['4h']?.atr,
-            hybridData.indicators?.['1d']?.atr
-        ].filter((v): v is number => v !== undefined && v > 0);
-
-        let atr: number;
-
-        if (availableAtrs.length > 0) {
-            // Average all available ATRs
-            atr = availableAtrs.reduce((sum, val) => sum + val, 0) / availableAtrs.length;
-        } else {
-            // O-64: the old fallback assumed volatility FROM THE PLAN'S OWN
-            // STOP (slDistance × 2) — a wider stop simulated a wilder market,
-            // so the reported odds followed the trader's stop choice instead
-            // of the market. Measure what the packet actually observed: the
-            // 24h high→low range is a real, non-circular volatility scale.
-            // When even that is missing the packet is degraded, and a
-            // simulation on no evidence is refused, not invented.
-            const hi = hybridData.marketData?.price24hHigh;
-            const lo = hybridData.marketData?.price24hLow;
-            const dayRange = typeof hi === 'number' && typeof lo === 'number' && hi > lo && lo > 0
-                ? hi - lo
-                : NaN;
-            if (!Number.isFinite(dayRange) || dayRange <= 0) {
-                console.log('[MonteCarloForSetup] No timeframe ATR and no 24h range available — refusing the simulation rather than assuming volatility.');
-                return null;
-            }
-            atr = dayRange;
-            console.log('[MonteCarloForSetup] Using measured 24h range as volatility:', atr);
-        }
-
-        // Determine trend bias from regime
-        let trendBias = 0;
-        if (hybridData.regime?.trendDirection === 'bullish') {
-            trendBias = direction === 'Long' ? 0.3 : -0.3;
-        } else if (hybridData.regime?.trendDirection === 'bearish') {
-            trendBias = direction === 'Short' ? 0.3 : -0.3;
-        }
-
-        return {
-            entry,
-            stopLoss,
-            takeProfits: tps,
-            direction,
-            atr,
-            timeframe: 'Multi-TF',
-            trendBias,
-            numSimulations: 1000,
-            maxSteps: 100,
-            marketRegime: hybridData.regime && hybridData.regime.regime !== 'unavailable' ? hybridData.regime.regime : undefined
-        };
-    };

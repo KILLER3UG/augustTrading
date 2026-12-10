@@ -223,53 +223,6 @@ export interface UseAnalysisPipelineParams {
 
 
 
-const MAX_INITIAL_ANALYSIS_RETRIES = 1;
-
-/**
- * Wraps analyzeTradingView with one bounded retry for transient failures
- * (429/5xx/network blip). The debate rounds already retry via
- * streamWithTransientRetry, but the initial analyst streams ran bare — a
- * single rate-limit blip silently dropped an analyst before the debate
- * started (two rate-limited analysts killed the whole run). A retry re-runs
- * the full call (a partial stream is discarded, never resumed), so a
- * genuinely failing provider still surfaces its error.
- */
-/** Stable per-seat temperature (0.55–0.85) so Normal-mode ensemble seats that
- *  share one prompt sample differently. Deterministic per key — not random —
- *  so a seat keeps the same temperature across re-runs/replacements. */
-
-async function analyzeTradingViewWithTransientRetry(
-    config: ProviderConfig,
-    params: Parameters<typeof import('../services/providers/GenericAnalysisService')['analyzeTradingView']>[1],
-): Promise<Awaited<ReturnType<typeof import('../services/providers/GenericAnalysisService')['analyzeTradingView']>>> {
-    let lastError: unknown;
-    for (let attempt = 0; attempt <= MAX_INITIAL_ANALYSIS_RETRIES; attempt++) {
-        if (attempt > 0) await new Promise(r => setTimeout(r, 2000));
-        try {
-            if (params.signal?.aborted) {
-                const err = new Error('Aborted');
-                err.name = 'AbortError';
-                throw err;
-            }
-            // Lazy: the hybrid analysis engine (Technical/MonteCarlo/Candle
-            // detectors) stays out of the eager startup graph — it loads on
-            // the first Full-analysis run (CI entry-chunk ratchet).
-            const { analyzeTradingView } = await import('../services/providers/GenericAnalysisService');
-            return await analyzeTradingView(config, params);
-        } catch (e: any) {
-            const isAbort = e?.name === 'AbortError' || e?.code === 'ABORT_ERR' || e?.name === 'TimeoutError';
-            const transient = !isAbort && (
-                e?.status === 429 || e?.status === 502 || e?.status === 503 || e?.status === 504 ||
-                /network|econnrefused|failed to fetch|fetch failed|socket hang up/i.test(e?.message || '')
-            );
-            lastError = e;
-            if (!transient) throw e;
-            console.warn(`[Analysis] Transient failure (${e?.status ?? e?.message ?? e}); retrying once.`);
-        }
-    }
-    throw lastError;
-}
-
 // ─── Hook ──────────────────────────────────────────────────────────────────────
 
 export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
@@ -370,18 +323,6 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
     const seatSteeringRef = useRef<Record<string, string>>({});
     /** Per-seat stop: seats benched by the user for the rest of this run. */
     const stoppedSeatsRef = useRef<Set<string>>(new Set());
-    // Mid-debate analyst replacement: the generator suspends and waits on a
-    // promise whose resolver lives here; the UI calls handleReplacementChoice
-    // (via ChatContext) to settle it with the picked provider id (or null to
-    // continue without). Nulled on choice, run end, and cancel so a late click
-    // can never resolve a stale wait.
-    const replacementChoiceRef = useRef<{ messageId: string; resolve: (providerId: string | null) => void } | null>(null);
-    const handleReplacementChoice = useCallback((messageId: string, providerId: string | null): void => {
-        const pending = replacementChoiceRef.current;
-        if (!pending || pending.messageId !== messageId) return;
-        replacementChoiceRef.current = null;
-        pending.resolve(providerId);
-    }, []);
     const [currentVisionData, setCurrentVisionData] = useState<string[]>([]);
     const [isDeepAnalysis, setIsDeepAnalysis] = useState<boolean>(false);
 
@@ -1261,12 +1202,6 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             // Retrieved harness context already carries similar trades + skills.
             // Do not also dump the pattern-memory essay or raw insight list.
 
-            let recentInsightsString: string | null = null;
-            if (!memoryFilesContext && tradeSummaries && tradeSummaries.length > 0) {
-                const top10Summaries = tradeSummaries.slice(0, 10);
-                recentInsightsString = top10Summaries.map((s, idx) => `${idx + 1}. [${new Date(s.timestamp).toLocaleDateString()}] ${s.summaryText}`).join('\n\n');
-                devLog('[Recent Insights] Generated from tradeSummaries array, length:', recentInsightsString.length);
-            }
 
             // Every retrieved block that used to be assembled into a local
             // `enhancedPrompt` and then THROWN AWAY — the sends below pass
@@ -1633,9 +1568,6 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             // replaced the abort-controller ref — labeling that run's genuine
             // error as "cancelled" silently swallowed real failures.
             const cancelled = currentAbortController.signal.aborted;
-            // A pending replacement wait is void — a late click on the banner
-            // must never resolve into a dead debate.
-            replacementChoiceRef.current = null;
             // FLUSH BEFORE SETTLING, for the same reason the success path does:
             // a chunk that arrived between the last animation frame and here is
             // still pending, and a settle followed by that flush re-applies the
@@ -1887,9 +1819,6 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         handleClearChat,
         handleDeleteMessages,
         getActiveCustomInstructions,
-        // Mid-debate analyst replacement: the user picks a candidate (or
-        // passes null to continue without) from the debate banner.
-        handleReplacementChoice,
         steeringNotes,
         handleRemoveSteeringNote: (index: number) => {
             // Removes from the ACTIVE conversation's queue — the one the note

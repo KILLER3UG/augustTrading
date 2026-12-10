@@ -14,9 +14,6 @@ import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useUpdateStatusDot } from '../shared/UpdateButton';
 import { useAutoUpdate } from '../../hooks/useAutoUpdate';
 
-/** The collapsed column is 0px: the rail leaves the layout entirely and its
- *  expand affordance lives in the header (nav-rail-toggle-header). */
-export const NAV_RAIL_COLLAPSED_PX = 0;
 /** 240px (was 280): the redesign plan §2.1 — the reference rail is dense with
  *  value; 280px of mostly-empty column cost the chart 19% of a 1440 viewport. */
 export const NAV_RAIL_EXPANDED_PX = 240;

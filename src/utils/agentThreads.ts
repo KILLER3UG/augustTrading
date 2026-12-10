@@ -222,61 +222,6 @@ export const splitGroupThreads = (slice: Message[]): GroupThread[] => {
     return threads;
 };
 
-export interface AgentThreadPreview {
-    /** Last message in the agent's thread (may be the agent's or the trader's). */
-    lastMessage: Message | null;
-    /** ISO timestamp of the last thread message, for the rail's relative time. */
-    lastAt: string | null;
-    /** One-line plain-text preview of the last message. */
-    previewText: string;
-}
-
-/** Plain-text preview of a message for the roster row. */
-export const previewTextFor = (m: Message): string => {
-    const raw = (m.text || '').trim();
-    if (raw) return raw.replace(/\s+/g, ' ').slice(0, 90);
-    if (m.analysis) return `Analysis · ${m.analysis.coinName ?? 'setup'}`;
-    return '';
-};
-
-/** Roster preview for one provider: last thread message + text. */
-export const threadPreview = (messages: Message[], providerId: string): AgentThreadPreview => {
-    const thread = threadForProvider(messages, providerId);
-    const lastMessage = thread.length > 0 ? thread[thread.length - 1] : null;
-    return {
-        lastMessage,
-        lastAt: lastMessage?.createdAt ?? null,
-        previewText: lastMessage ? previewTextFor(lastMessage) : '',
-    };
-};
-
-/**
- * Unread count for one provider: AI messages in the thread newer than
- * the last time the trader opened that thread. `lastOpenedAt` is an
- * ISO timestamp (absent = never opened → everything unread, capped).
- * `modelId` scopes to an exact model (a bot's model) and `botId` excludes
- * rows another bot positively owns — same semantics as threadForProvider, so
- * a sibling bot's DM cannot light this row's badge.
- */
-export const unreadCount = (
-    messages: Message[],
-    providerId: string,
-    lastOpenedAt: string | null | undefined,
-    modelId?: string,
-    botId?: string,
-): number => {
-    const thread = threadForProvider(messages, providerId, modelId, botId);
-    if (thread.length === 0) return 0;
-    const openedMs = lastOpenedAt ? Date.parse(lastOpenedAt) : NaN;
-    if (Number.isNaN(openedMs)) {
-        // Never opened: count the recent tail, not the whole history.
-        return Math.min(thread.filter(m => m.role === MessageRole.AI).length, 9);
-    }
-    return thread.filter(
-        m => m.role === MessageRole.AI && Date.parse(m.createdAt) > openedMs,
-    ).length;
-};
-
 /** Per-provider last-opened timestamps, persisted via PreferencesService. */
 export type AgentThreadOpenedMap = Record<string, string>;
 
@@ -285,22 +230,6 @@ export const markThreadOpened = (map: AgentThreadOpenedMap, providerId: string):
     ...map,
     [providerId]: new Date().toISOString(),
 });
-
-/**
- * Unread count over an already-derived thread slice (bots use
- * unreadCount; groups need the same math over threadForGroup output).
- * Absent `lastOpenedAt` = never opened → recent tail, capped at 9.
- */
-export const unreadInSlice = (
-    slice: Message[],
-    lastOpenedAt: string | null | undefined,
-): number => {
-    const ai = slice.filter(m => m.role === MessageRole.AI);
-    if (ai.length === 0) return 0;
-    const openedMs = lastOpenedAt ? Date.parse(lastOpenedAt) : NaN;
-    if (Number.isNaN(openedMs)) return Math.min(ai.length, 9);
-    return ai.filter(m => Date.parse(m.createdAt) > openedMs).length;
-};
 
 // ─── last-opened persistence (plan unread badges) ────────────────────
 

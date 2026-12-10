@@ -19,7 +19,7 @@ import type { ToolAction } from '../../../types/message';
 import type { WireAuditEntry } from '../../../types/provider';
 import { tipForSeed } from '../../../utils/tradingTips';
 import { splitReasoningAroundTools } from '../../../utils/traceText';
-import { pairToolRows, turnActivityLabel, turnKindSummary, turnWorkSummary, isHarnessNoticeLine } from '../../../utils/turnStatus';
+import { pairToolRows, turnActivityLabel, isHarnessNoticeLine } from '../../../utils/turnStatus';
 import AnalyzedRow from '../../shared/AnalyzedRow';
 import ReasoningRow from '../../shared/ReasoningRow';
 import ToolActivityRow from '../../shared/ToolActivityRow';
@@ -114,21 +114,6 @@ const splitReasoningIncremental = (id: string, reasoning: string): string[] => {
     reasoningSplits.set(id, { stamp: reasoning.length, reasoning, segs });
     return segs;
 };
-
-/** What this turn's work actually was, named from the transcript it already
- *  produced — no model call, no new store.
- *
- *  The grammar, the pairing and the naming all live in `utils/turnStatus.ts`,
- *  because the transcript row and this summary are two readers of ONE
- *  grammar: what the trader reads collapsed is exactly what they get when
- *  they open it. This export stays so the existing callers keep working. */
-export const workSummaryLabel = (tools: string[]): string | null =>
-    turnWorkSummary(tools);
-
-/** What the turn's work was, counted by KIND — "4 reads, 1 search". The
- *  settled row's headline, and the one thing a trader reading only the
- *  collapsed row can learn about it. */
-export const workKindSummary = (tools: string[]): string | null => turnKindSummary(tools);
 
 /** The shape this actually reads. The dock passes its `LiveEntry` straight
  *  in; the Agents surface adapts a pipeline `Message` onto the same fields.
@@ -677,7 +662,7 @@ const ChatWorkTimeline: React.FC<ChatWorkTimelineProps> = ({ entry, symbol, inte
     };
     const flush = (): void => {
         if (buf.length > 0) {
-            // The ids ride WITH their lines: pairing inside `pairToolLines` is
+            // The ids ride WITH their lines: pairing inside `pairToolRows` is
             // FIFO by label, so a payload is attached by position in the buffer
             // it was rendered from, never by a lookup that could drift.
             const ids = buf.map(() => idBuf.shift() ?? '');

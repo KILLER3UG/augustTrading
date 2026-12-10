@@ -878,22 +878,6 @@ export const createMemoryFolderUnlocked = (name: string, username: string): Prom
 export const createMemoryFolder = (name: string, username: string): Promise<MemoryFolder> =>
     withNotebookWriteLock(() => createMemoryFolderUnlocked(name, username));
 
-/** Rename a folder (slugified). Returns the new slug, or null if unknown. */
-export const renameMemoryFolderUnlocked = (id: string, name: string, username: string): Promise<string | null> => withNotebookRollback(async () => {
-    const clean = slugifyName(name);
-    if (!clean) throw new Error('Folder name is required');
-    if (memoryCache.folders.some(f => f.id !== id && f.name === clean)) throw new Error(`Folder "${clean}" already exists`);
-    const folder = memoryCache.folders.find(f => f.id === id);
-    if (!folder) return null;
-    folder.name = clean;
-    await persist(username);
-    return clean;
-});
-
-/** Serialized public API — see withNotebookWriteLock. */
-export const renameMemoryFolder = (id: string, name: string, username: string): Promise<string | null> =>
-    withNotebookWriteLock(() => renameMemoryFolderUnlocked(id, name, username));
-
 /**
  * Move a folder to a new index in the sidebar (drag & drop). Order persists
  * and drives prompt-injection order (profile stays first until moved).
@@ -912,16 +896,6 @@ export const moveMemoryFolderUnlocked = (id: string, toIndex: number, username: 
 /** Serialized public API — see withNotebookWriteLock. */
 export const moveMemoryFolder = (id: string, toIndex: number, username: string): Promise<void> =>
     withNotebookWriteLock(() => moveMemoryFolderUnlocked(id, toIndex, username));
-
-export const deleteMemoryFolderUnlocked = (id: string, username: string): Promise<void> => withNotebookRollback(async () => {
-    memoryCache.folders = memoryCache.folders.filter(f => f.id !== id);
-    memoryCache.files = memoryCache.files.filter(f => f.folderId !== id);
-    await persist(username);
-});
-
-/** Serialized public API — see withNotebookWriteLock. */
-export const deleteMemoryFolder = (id: string, username: string): Promise<void> =>
-    withNotebookWriteLock(() => deleteMemoryFolderUnlocked(id, username));
 
 // ─── File CRUD ──────────────────────────────────────────────────────────────
 

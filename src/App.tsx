@@ -2797,8 +2797,6 @@ const App: React.FC = () => {
                 onRegenerateReview={handleRegenerateFinalSummary}
                 skillFormatPair={skillFormatPair}
                 currentRegime={(currentHybridData as { regime?: { regime?: string } } | null)?.regime?.regime ?? undefined}
-                journalTab={journalTab}
-                journalOpenNonce={journalOpenNonce}
                 onDeleteTrades={handleDeleteTrades}
                 onRestoreTrades={handleRestoreTrades}
                 onClearAllTrades={handleClearAllTrades}

@@ -25,7 +25,6 @@ interface ToastContextType {
     toasts: Toast[];
     addToast: (toast: Omit<Toast, 'id'>) => string;
     removeToast: (id: string) => void;
-    clearAll: () => void;
 }
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
@@ -78,12 +77,8 @@ export const ToastProvider: React.FC<{ children: React.ReactNode }> = ({ childre
         setToasts(prev => prev.filter(t => t.id !== id));
     }, []);
 
-    const clearAll = useCallback(() => {
-        setToasts([]);
-    }, []);
-
     return (
-        <ToastContext.Provider value={{ toasts, addToast, removeToast, clearAll }}>
+        <ToastContext.Provider value={{ toasts, addToast, removeToast }}>
             {children}
             <ToastContainer />
         </ToastContext.Provider>

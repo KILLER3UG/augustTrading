@@ -86,20 +86,4 @@ export const estimateCostUsd = (
     return Number.isFinite(cost) ? cost : undefined;
 };
 
-export interface TokenUsageEvent {
-    providerId: string;
-    modelId: string;
-    usage: TokenUsage;
-}
 
-type Listener = (event: TokenUsageEvent) => void;
-const listeners = new Set<Listener>();
-
-export const subscribeTokenUsage = (listener: Listener): (() => void) => {
-    listeners.add(listener);
-    return () => { listeners.delete(listener); };
-};
-
-export const emitTokenUsage = (event: TokenUsageEvent): void => {
-    listeners.forEach(listener => listener(event));
-};

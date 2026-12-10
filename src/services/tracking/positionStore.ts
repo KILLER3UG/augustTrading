@@ -200,18 +200,6 @@ export const readTrackedPositions = async (
 ): Promise<TrackingRead<TrackedPosition[]>> =>
     readArray('positions', username, parseTrackedPosition);
 
-/** Direct bulk write. The service owns the in-memory list; this is the one
- *  writer it calls after a pass. */
-export const writeTrackedPositions = async (
-    username: string,
-    positions: readonly TrackedPosition[],
-): Promise<TrackingWrite> => {
-    const key = storeKey('positions', username);
-    return withKeyLock(key, async () =>
-        writeRaw('positions', username, JSON.stringify(prunePositions(positions))),
-    );
-};
-
 /** Read-modify-write one position. Refuses to write when the store cannot be
  *  read — an empty-looking load must not overwrite a corrupt file. */
 export const saveTrackedPosition = async (
@@ -225,22 +213,6 @@ export const saveTrackedPosition = async (
         const next = read.value.filter(p => p.id !== position.id);
         next.push(position);
         return writeRaw('positions', username, JSON.stringify(prunePositions(next)));
-    });
-};
-
-export const deleteTrackedPosition = async (
-    username: string,
-    positionId: string,
-): Promise<TrackingWrite> => {
-    const key = storeKey('positions', username);
-    return withKeyLock(key, async () => {
-        const read = await readTrackedPositions(username);
-        if (!read.ok) return { ok: false as const, error: read.error };
-        return writeRaw(
-            'positions',
-            username,
-            JSON.stringify(prunePositions(read.value.filter(p => p.id !== positionId))),
-        );
     });
 };
 

@@ -258,18 +258,6 @@ const ToolCallBody: React.FC<{
     );
 };
 
-/**
- * One row per CALL, not per event: a `calling X…` line OPENS a row and the
- * matching result line (`X · detail` / `X · failed`) UPDATES it in place — the
- * transcript never shows the call and the outcome as two separate
- * lines. Matching is by human label in FIFO order (parallel calls of the
- * same tool pair up in issue order). Old persisted grammars degrade
- * gracefully: an unmatched result renders standalone, an unmatched
- * `calling` stays a calling row.
- */
-export const pairToolLines = (lines: string[]): PairedToolRow[] =>
-    pairToolRows(lines).map(({ sources: _sources, ...row }) => row);
-
 /** Fold CONSECUTIVE same-label rows into one line — `order book ×4`.
  *
  *  Consecutive-only is the safety property: a fold never reorders what the seat

@@ -69,7 +69,7 @@ process, the Vite dev proxy and the bundled renderer all import it.
 
 - Lazy-load heavy components with `React.lazy()` + `SurfaceSkeleton`, never `fallback={null}`.
 - Virtualize long lists (`react-virtuoso`).
-- Monte Carlo runs in a Web Worker with a synchronous fallback (`runMonteCarloForSetupAsync`).
+- Monte Carlo runs in a Web Worker with a synchronous fallback (`src/services/analysis/MonteCarloService.ts` › `runSimulationAsync`, `runSimulation`).
 - There is no generic AI-response cache. Do not assume one exists.
 - Desk-tool results are cached within a run (`TOOL_CACHE_TTL_MS`); the clear lives at the one choke
   point every tool turn passes (`streamChatWithDeskTools`), not at each caller.

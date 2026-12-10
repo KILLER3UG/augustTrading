@@ -79,8 +79,6 @@ interface SettingsMenuProps {
     onRegenerateReview?: () => void;
     skillFormatPair?: string;
     currentRegime?: string;
-    journalTab?: JournalUIState['tab'];
-    journalOpenNonce?: number;
     onDeleteTrades?: (ids: string[]) => void;
     /** Undo bridge for the journal's 60s bulk-void banner. The Journal section
      *  is rendered by the shell (renderSection); App hands the same restore

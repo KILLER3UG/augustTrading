@@ -28,23 +28,7 @@ import { ConversationGroups } from './ConversationGroups';
 import { LayoutPill } from './LayoutSwitch';
 import type { AppSurface } from '../../hooks/useSurface';
 import type { Conversation } from '../../types';
-import { display } from '../../utils/symbol';
-import * as chatStore from '../../services/trade/chatStore';
 import { readConversationPins, toggleConversationPin } from '../../services/trade/conversationPins';
-
-/** The active desk's instrument, read from the shared chat session. It is its
- *  own component so a chat-store write re-renders a label, not the App. */
-export const DeskInstrument: React.FC<{ className?: string }> = ({ className }) => {
-    const snap = React.useSyncExternalStore(
-        chatStore.subscribe, chatStore.getSnapshot, chatStore.getSnapshot);
-    const session = snap.sessions.find(s => s.id === snap.activeId) ?? snap.sessions[0];
-    if (!session?.symbol) return null;
-    return (
-        <span className={className} data-testid="shell-instrument">
-            {display(session.symbol)} · {session.interval}
-        </span>
-    );
-};
 
 interface ShellRailProps {
     surface: AppSurface;

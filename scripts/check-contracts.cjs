@@ -3519,9 +3519,12 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         mc.includes("'measured from the tape (ATR14)'") && mc.includes("'supplied by the caller'"));
     ok('monte carlo: the tool schema no longer advertises a 2×stop default',
         !readDeskSources().includes('Default: 2× the entry→stop distance'));
+    // The legacy pipeline Monte Carlo is gone; the LIVE path is the desk tool,
+    // and it carries the same O-64 rule: no ATR from the tape and none supplied
+    // is a REFUSAL, never a volatility guessed from the stop distance.
     ok('monte carlo: the pipeline refuses rather than assume volatility from the stop distance',
-        !read('src/services/analysis/HybridIntelligenceService.ts').includes('slDistance * 2')
-        && read('src/services/analysis/HybridIntelligenceService.ts').includes('refusing the simulation rather than assuming volatility'));
+        read('src/services/analysis/deskTools/executor.ts').includes('ATR14 could not be measured from the tape')
+        && !read('src/services/analysis/deskTools/executor.ts').includes('slDistance * 2'));
 
     // O-63's screener half: a degraded row is marked and the digest says what
     // the mark means. Text-pinned — the module drags the whole fetch layer.

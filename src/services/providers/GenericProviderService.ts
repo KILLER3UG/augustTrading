@@ -52,7 +52,7 @@ import '../learning/harnessLessons';
 import { extractFinishReason, FinishReason, normalizeFinishReason, recordFinishReason, truncatesOutput } from '../../utils/finishReason';
 import { compactForWire } from './contextCompact';
 import { contextLengthLimitFromError, recordMeasuredContextWindow } from '../../utils/contextWindow';
-import { emitTokenUsage, extractTokenUsage, TokenUsage } from '../../utils/tokenUsage';
+import { extractTokenUsage, TokenUsage } from '../../utils/tokenUsage';
 import { observePromptRatio } from '../../utils/tokenEstimate';
 import type { ElectronUpdateStatus } from '../../types/electron';
 import { chatMessagesToGemini, googleGenerateUrl, parseGeminiResponse } from '../../utils/googleGeminiFormat';
@@ -285,7 +285,6 @@ function reportUsage(
     const usage = extractTokenUsage(data);
     if (!usage) return;
     options?.onUsage?.(usage);
-    emitTokenUsage({ providerId: config.id, modelId: config.selectedModel, usage });
     // Calibrate the context-budget estimator against this provider's OWN count.
     // `utils/tokenEstimate` deliberately over-estimates in the absence of data;
     // once a gateway reports real prompt tokens there is no reason to keep
@@ -323,7 +322,6 @@ function reportUsageDirect(
             : promptTokens + completionTokens,
     };
     options?.onUsage?.(safe);
-    emitTokenUsage({ providerId: config.id, modelId: config.selectedModel, usage: safe });
     if (messages?.length && usage.promptTokens > 0) {
         observePromptRatio(usage.promptTokens, messageTextLength(messages));
     }
@@ -600,40 +598,6 @@ export function normalizeBaseUrl(url: string, _format?: string): string {
         }
     }
     return clean;
-}
-
-/**
- * Warm a provider's connection before it is actually needed (perceived speed).
- * Fires a cheap no-cors HEAD at the provider origin so the browser completes
- * DNS + TCP + TLS and keeps the socket in its connection pool. When the real
- * verdict/analysis request lands moments later, it reuses the warm socket and
- * skips the handshake latency. Never throws, never consumes tokens, and is a
- * no-op on Electron (main process owns its own sockets) and on the localhost
- * dev proxy (already same-origin warm).
- */
-export function warmProviderConnection(config: ProviderConfig): void {
-    try {
-        if (typeof window === 'undefined' || typeof fetch !== 'function') return;
-        const electronAPI = (window as { electronAPI?: { isElectron?: boolean } }).electronAPI;
-        if (electronAPI?.isElectron) return;
-        const host = window.location.hostname;
-        if (host === 'localhost' || host === '127.0.0.1') return;
-        const base = normalizeBaseUrl(config.baseUrl, config.apiFormat);
-        if (!base) return;
-        let origin: string;
-        try {
-            origin = new URL(base).origin;
-        } catch {
-            return;
-        }
-        const controller = new AbortController();
-        const timer = window.setTimeout(() => controller.abort(), 3000);
-        fetch(origin, { method: 'HEAD', mode: 'no-cors', signal: controller.signal })
-            .catch(() => undefined)
-            .finally(() => window.clearTimeout(timer));
-    } catch {
-        // Warm-up is best-effort; never surface an error.
-    }
 }
 
 // ─── Client Factory ─────────────────────────────────────────────────────────
