@@ -129,9 +129,7 @@ const readBlob = async (username: string): Promise<CuratedMemoryBlob> => {
     let parsed: Partial<CuratedMemoryBlob> | null = null;
     try {
         parsed = JSON.parse(raw) as Partial<CuratedMemoryBlob> | null;
-    } catch {
-        parsed = null;
-    }
+    } catch { /* unreadable: handled below as a corrupt blob */ }
     if (!parsed || typeof parsed !== 'object') {
         const known = corruptBlobs.get(key);
         if (!known?.preserved) {

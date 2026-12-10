@@ -108,9 +108,7 @@ const readMetaMap = async (username: string): Promise<Record<string, SkillMeta>>
     let parsed: Record<string, SkillMeta> | null = null;
     try {
         parsed = JSON.parse(raw) as Record<string, SkillMeta> | null;
-    } catch {
-        parsed = null;
-    }
+    } catch { /* unreadable: handled below as a corrupt blob */ }
     if (!parsed || typeof parsed !== 'object') {
         // An unreadable blob is NOT an empty map: the next write would replace the
         // only copy of every skill's status/pin/provenance. Preserve it first.
