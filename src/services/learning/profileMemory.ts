@@ -998,6 +998,15 @@ export const updateProfileMemory = (
     const idx = all.findIndex(e => e.slug === input.slug.trim() && !e.deletedAt);
     if (idx < 0) return { ok: false, reason: `no memory with slug "${input.slug}"` };
     const prior = all[idx];
+    if (prior.invalidatedAt) {
+        // A superseded row is kept for audit, not for editing: mutating it
+        // would rewrite the history the survivor's provenance points at.
+        return {
+            ok: false,
+            reason: `"${input.slug}" was superseded${prior.supersededBy ? ` by "${prior.supersededBy}"` : ''} on ${prior.invalidatedAt} and is kept for audit only — edit the row that replaced it`,
+            current: prior,
+        };
+    }
     if (typeof input.ifVersion === 'number' && (prior.version ?? 1) !== input.ifVersion) {
         return { ok: false, reason: 'version conflict — nothing was written', current: prior };
     }
@@ -1021,6 +1030,16 @@ export const updateProfileMemory = (
     if (nextBody.length > PROFILE_MEMORY_MAX_BODY_CHARS) {
         return { ok: false, reason: `the edited body is ${nextBody.length} chars, over the ${PROFILE_MEMORY_MAX_BODY_CHARS} limit — split it or trim it`, current: prior };
     }
+    // The SAME gate as remember/memory_add, enforced at the STORE so an edit
+    // cannot bypass it (the 2026-10-27 audit M-2's privacy half): a secret is
+    // refused, a sensitive edit is refused while sensitive memory is off, and a
+    // sensitive row stays flagged.
+    const verdict = filterMemoryWrite(`${input.description ?? ''}\n${nextBody}`);
+    const sensitive = prior.sensitive === true || verdict.sensitive;
+    if (verdict.refused) return { ok: false, reason: verdict.refused, current: prior };
+    if (sensitive && getHarnessSettings().sensitiveMemoryEnabled !== true) {
+        return { ok: false, reason: 'this fact is in a sensitive category and sensitive memory is off — nothing was written', current: prior };
+    }
     const now = new Date().toISOString();
     const titleField = (input.title ?? '').trim().replace(/\s+/g, ' ');
     const sectionField = normalizeMemorySection(input.section);
@@ -1033,6 +1052,7 @@ export const updateProfileMemory = (
         ...(input.description?.trim() ? { description: input.description.trim().slice(0, MAX_DESC_CHARS) } : {}),
         ...(input.aliases ? { aliases: input.aliases.map(a => a.trim()).filter(Boolean).slice(0, 8) } : {}),
         ...(sectionField ? { section: sectionField } : {}),
+        ...(sensitive ? { sensitive: true } : {}),
         ...(prior.body !== nextBody
             ? { previous: { body: prior.body, description: prior.description, updatedAt: prior.updatedAt } }
             : {}),

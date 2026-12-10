@@ -266,7 +266,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     },
     {
         name: 'recall_chat', label: 'session search', kind: 'search', activity: 'Searching the session',
-        deskGrant: true,
+        deskGrant: true, memoryGated: true,
     },
     {
         name: 'run_screener', label: 'screener', kind: 'compute', activity: 'Running the screener',
@@ -682,6 +682,12 @@ export const PLAN_MODE_BLOCKED_TOOLS: ReadonlySet<string> = new Set([
     'create_goal',
     'update_goal',
     'restore_goal',
+    // Plan Mode is read-only: a strategy DRAFT, a standing trigger and a
+    // background hand-off are all writes the trader did not ask for while
+    // verifying a thesis.
+    'propose_strategy',
+    'standing_trigger',
+    'background_task',
 ]);
 
 /** True when `name` is blocked in read-only Plan Mode. */

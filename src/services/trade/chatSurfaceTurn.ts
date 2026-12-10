@@ -1198,7 +1198,10 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
     // this hook existed a Chat-surface turn never fed the review or the Dream,
     // so the two homes disagreed about which sessions counted as experience.
     // A stopped/steered turn is not a lesson: nothing settled to learn from.
-    if (!final.interrupted && !final.steered) {
+    // A memory-off chat (`req.memoryEnabled === false`) feeds NO post-turn
+    // learning either, the same rule the dock applies to `ChatSession.memoryOff`:
+    // nothing from it may become a memory, a skill or a lesson.
+    if (!final.interrupted && !final.steered && req.memoryEnabled !== false) {
         const skillsUsed = toolLines
             .map(line => /(?:skill_view|skill_reader|read_skill)\D*([a-z0-9][a-z0-9-]*)/i.exec(line)?.[1] ?? '')
             .filter(s => s.length > 0);
