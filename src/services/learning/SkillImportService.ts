@@ -14,6 +14,7 @@ import { importSkillToLibrary } from './SkillFileService';
 import { scanSkillText, skillSupportRefs, resolveSiblingUrl, SKILL_SUPPORT_REF_MAX } from '../../utils/skillFrontmatter';
 import { getActiveUsername } from '../../utils/activeUser';
 import { slugifyName } from './MemoryFilesService';
+import { fetchFollowingSafeRedirects } from '../../../shared/providerRequestPolicy.cjs';
 
 export interface SkillImportResult {
     imported: string[];
@@ -158,6 +159,37 @@ const fetchFailure = (err: unknown, timeoutNote: string): string => {
  *  they were named. */
 const looksBinary = (text: string): boolean => text.includes('\u0000') || text.includes('\uFFFD');
 
+/** Read a fetch body up to `maxChars`, cancelling the stream as soon as the cap
+ *  is crossed. The old code buffered the WHOLE body with `res.text()` and only
+ *  then compared its length, so a hostile or broken endpoint could exhaust
+ *  memory before the cap was ever consulted. */
+const readTextCapped = async (res: Response, maxChars: number): Promise<{ text: string; over: boolean }> => {
+    if (!res.body || typeof res.body.getReader !== 'function') {
+        const text = await res.text();
+        return text.length > maxChars ? { text: text.slice(0, maxChars), over: true } : { text, over: false };
+    }
+    const reader = res.body.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    let over = false;
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            text += decoder.decode(value, { stream: true });
+            if (text.length > maxChars) {
+                over = true;
+                text = text.slice(0, maxChars);
+                break;
+            }
+        }
+        if (!over) text += decoder.decode();
+    } finally {
+        try { await reader.cancel(); } catch { /* already closed */ }
+    }
+    return { text, over };
+};
+
 /** The folder name the fetched files claim to have arrived in. A spec-shaped
  *  `…/my-skill/SKILL.md` keeps its own folder; a bare `…/my-skill.md` gets a
  *  folder named after the file, so its siblings still group under one root. */
@@ -179,10 +211,18 @@ export const fetchSkillFromUrl = async (rawUrl: string): Promise<UrlSkillFetch> 
 
     let headText: string;
     try {
-        const res = await fetch(head.toString(), { signal: AbortSignal.timeout(HEAD_TIMEOUT_MS) });
+        // Manual redirect following: every hop is re-checked against the shared
+        // provider URL policy, so a skill URL cannot 302 the fetch at an
+        // internal/plain-HTTP target the way a default fetch would.
+        const res = await fetchFollowingSafeRedirects(
+            (target: string, init: object) => fetch(target, init),
+            head.toString(),
+            { signal: AbortSignal.timeout(HEAD_TIMEOUT_MS) },
+        );
         if (!res.ok) return { error: `the URL answered ${res.status}` };
-        const text = await res.text();
-        if (text.length > HEAD_MAX_CHARS) return { error: `the URL returned ${(text.length / 1000).toFixed(0)}kB of text — over the 400kB fetch cap` };
+        const capped = await readTextCapped(res, HEAD_MAX_CHARS);
+        if (capped.over) return { error: `the URL returned more than ${HEAD_MAX_CHARS / 1000}kB of text — over the 400kB fetch cap` };
+        const text = capped.text;
         if (looksBinary(text)) return { error: 'the URL is not text — a skill import stores markdown, and a binary body is never read' };
         headText = text;
     } catch (err) {
@@ -212,12 +252,16 @@ export const fetchSkillFromUrl = async (rawUrl: string): Promise<UrlSkillFetch> 
         const target = resolveSiblingUrl(head, ref);
         if (!target.ok) return { path: ref, reason: target.reason };
         try {
-            const res = await fetch(target.url, { signal: deadline });
+            const res = await fetchFollowingSafeRedirects(
+                (hopUrl: string, init: object) => fetch(hopUrl, init),
+                target.url,
+                { signal: deadline },
+            );
             if (!res.ok) return { path: ref, reason: `the URL answered ${res.status}` };
-            const text = await res.text();
-            if (looksBinary(text)) return { path: ref, reason: 'the file is not text — only text is storable in the notebook' };
-            if (text.length > SIBLING_MAX_CHARS) return { path: ref, reason: `${(text.length / 1000).toFixed(0)}kB — over the ${SIBLING_MAX_CHARS / 1000}kB per-file cap` };
-            return { path: ref, text };
+            const capped = await readTextCapped(res, SIBLING_MAX_CHARS);
+            if (looksBinary(capped.text)) return { path: ref, reason: 'the file is not text — only text is storable in the notebook' };
+            if (capped.over) return { path: ref, reason: `over the ${SIBLING_MAX_CHARS / 1000}kB per-file cap` };
+            return { path: ref, text: capped.text };
         } catch (err) {
             return { path: ref, reason: fetchFailure(err, `the fetch did not finish inside the ${SIBLING_TIMEOUT_MS / 1000}s batch window`) };
         }

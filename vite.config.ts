@@ -219,10 +219,16 @@ function devProviderProxy() {
             url = `${baseUrl}/messages`;
             if (apiKey) headers['x-api-key'] = apiKey;
             headers['anthropic-version'] = ANTHROPIC_API_VERSION;
-            const system = messages.find((message: any) => message?.role === 'system');
+            const systemText = messages
+              .filter((message: any) => message?.role === 'system')
+              .map((message: any) => contentToText(message.content))
+              .filter((text: string) => text.length > 0)
+              .join('\n\n');
             body = { model: config.selectedModel, max_tokens: request.maxTokens ?? 4096, messages: messages.filter((message: any) => message?.role !== 'system').map((message: any) => ({ role: message.role, content: toAnthropicContent(message.content) })) };
             // Cache breakpoint on the stable system block (shared policy, O-58).
-            if (system) body.system = anthropicCachedSystem(contentToText(system.content));
+            // EVERY system row is joined, the same rule as the renderer and main:
+            // keeping the first dropped the compaction digest / quick prefix.
+            if (systemText) body.system = anthropicCachedSystem(systemText);
             // Extended thinking + temperature come from the SHARED policy
             // module — model-id list, effort-scaled budget, 1024 floor,
             // 0.7-default temperature omitted while thinking is active —
@@ -245,7 +251,11 @@ function devProviderProxy() {
             url = `${baseUrl}/responses`;
             if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
             const responsesMessages = messages.filter((message: any) => message?.role !== 'system');
-            const responsesSystem = messages.find((message: any) => message?.role === 'system');
+            const responsesSystemText = messages
+              .filter((message: any) => message?.role === 'system')
+              .map((message: any) => contentToText(message.content))
+              .filter((text: string) => text.length > 0)
+              .join('\n\n');
             body = {
               model: config.selectedModel,
               input: responsesMessages.map((message: any) => ({
@@ -256,7 +266,7 @@ function devProviderProxy() {
                     ? { type: 'input_text', text: part.text }
                     : { type: 'input_image', image_url: part?.image_url?.url || '' })
               })),
-              ...(responsesSystem ? { instructions: contentToText(responsesSystem.content) } : {}),
+              ...(responsesSystemText ? { instructions: responsesSystemText } : {}),
               max_output_tokens: request.maxTokens ?? 4096,
               ...(request.reasoningPatch?.reasoning ? {} : { temperature: request.temperature ?? 0.7 }),
             };
@@ -595,9 +605,11 @@ export default defineConfig(() => {
       },
     },
     server: {
-      host: '0.0.0.0',
+      // Loopback only, and no host-header exemption: the dev provider proxy
+      // forwards requests with the dev machine's network position, so it must
+      // not be reachable from the LAN (AGENTS.md documents 127.0.0.1:3000).
+      host: '127.0.0.1',
       port: Number(process.env.PORT) || 3000,
-      allowedHosts: true,
       hmr: process.env.DISABLE_HMR !== 'true',
       watch: {
         // Windows: a PDF opened by another app (reader/Explorer preview/

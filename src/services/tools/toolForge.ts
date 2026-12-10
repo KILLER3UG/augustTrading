@@ -12,7 +12,7 @@
 
 import type { DeskToolDefinition, DeskToolCall, DeskToolResult } from '../analysis/DeskToolsService';
 import { neutralizeHarnessNotes } from '../../utils/harnessMarks';
-import { hostAddresses } from '../../../shared/providerRequestPolicy.cjs';
+import { hostAddresses, isSafeProviderTargetUrl, isPrivateOrReservedIp } from '../../../shared/providerRequestPolicy.cjs';
 
 /** ToolForge request — what a model submits. */
 export interface ToolForgeProposal {
@@ -70,38 +70,28 @@ export interface ForgeValidation { ok: boolean; errors: string[] }
 //
 // Save-time validation of the TEMPLATE is not enough: `{param}` slots live
 // wherever the proposal put them — including the host position — so the
-// EXPANDED url must be re-validated on every execution. The blacklist covers
-// the full private ranges (10/8, 172.16-31, 192.168/16, 169.254/16,
-// loopback incl. IPv6 + IPv4-mapped IPv6, and 0.0.0.0/8).
+// EXPANDED url must be re-validated on every execution.
+//
+// The classification is the SHARED provider policy, not a local blacklist: a
+// second copy of the private-range table is how 100.64.0.0/10, 198.18.0.0/15
+// and the IPv4-mapped IPv6 spellings drifted out of agreement before. A forged
+// tool is a model-authored endpoint, so it is stricter than a provider URL:
+// https only, and never a private/loopback/reserved host (a local model server
+// is configured as a provider, not forged as a tool).
+
+/** The host with its brackets and any trailing root dots removed. `localhost.`
+ *  is the same name as `localhost` and used to slip past a bare equality test. */
+const bareHost = (hostname: string): string =>
+    hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.+$/, '');
 
 const isBlockedHost = (hostname: string): boolean => {
-    const h = hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1');
+    const h = bareHost(hostname);
     if (!h) return true;
     if (h === 'localhost' || h.endsWith('.localhost')) return true;
-    // The address is read NUMERICALLY, through the shared policy's
-    // `hostAddresses`, and NOT by matching the hostname string: the WHATWG
-    // URL parser rewrites an IPv4-embedded IPv6 literal into hex before this
-    // code ever sees it (`https://[::ffff:127.0.0.1]/` arrives as
-    // `[::ffff:7f00:1]`), so a string-matching blacklist classified loopback
-    // and cloud-metadata hosts as ordinary public ones.
     const { ipv4, ipv6 } = hostAddresses(h);
-    if (ipv4) {
-        const a = Number(ipv4.split('.')[0]);
-        const b = Number(ipv4.split('.')[1]);
-        if (a === 0 || a === 10 || a === 127) return true; // 0/8, 10/8, loopback
-        if (a === 169 && b === 254) return true;           // link-local
-        if (a === 172 && b >= 16 && b <= 31) return true;  // 172.16/12
-        if (a === 192 && b === 168) return true;           // 192.168/16
-        if (a >= 224) return true;                         // multicast/reserved
-        return false;
-    }
-    if (ipv6) {
-        if ((ipv6[0] & 0xffc0) === 0xfe80) return true;    // fe80::/10 link-local
-        if ((ipv6[0] & 0xfe00) === 0xfc00) return true;    // fc00::/7 unique-local
-        if (ipv6[0] === 0xff) return true;                 // ff00::/8 multicast
-        return false;
-    }
-    return false;
+    // Names are not resolved here (the renderer has no DNS); a literal address
+    // is classified by the one shared table.
+    return Boolean(ipv4 || ipv6) && isPrivateOrReservedIp(h);
 };
 
 /** Throws when a URL (template or EXPANDED) is not safe to fetch. */
@@ -115,6 +105,9 @@ const assertSafeForgedUrl = (raw: string, context: string): URL => {
     if (u.protocol !== 'https:') throw new Error(`${context} must use https://`);
     if (u.username || u.password) throw new Error(`${context} must not embed credentials`);
     if (u.port === '22') throw new Error(`${context} must not use port 22`);
+    // The shared URL policy first (credentials, link-local, scheme rules), then
+    // the forged-tool rule: no private/loopback target at all.
+    if (!isSafeProviderTargetUrl(u.toString())) throw new Error(`${context} points at a private/loopback host`);
     if (isBlockedHost(u.hostname)) throw new Error(`${context} points at a private/loopback host`);
     return u;
 };
@@ -358,12 +351,34 @@ const trimForgedCache = (): void => {
 
 // ── Persistence + lifecycle (same store pattern as the roster) ──
 
+/** A stored row is untrusted JSON: one corrupt entry used to reach the desk
+ *  loop and throw on `t.proposal.description` at setup. Validate exactly the
+ *  shape a reader uses; anything else is dropped with a count. */
+const isForgedToolRow = (row: unknown): row is ForgedTool => {
+    if (!row || typeof row !== 'object') return false;
+    const t = row as Partial<ForgedTool>;
+    if (typeof t.id !== 'string' || !t.id.startsWith('custom_')) return false;
+    if (t.status !== 'candidate' && t.status !== 'confirmed' && t.status !== 'retired') return false;
+    const p = t.proposal as Partial<ToolForgeProposal> | undefined;
+    if (!p || typeof p !== 'object') return false;
+    if (typeof p.urlTemplate !== 'string' || !p.urlTemplate) return false;
+    if (typeof p.description !== 'string') return false;
+    if (p.parameters !== undefined && (!p.parameters || typeof p.parameters !== 'object' || Array.isArray(p.parameters))) return false;
+    if (p.method !== undefined && p.method !== 'GET' && p.method !== 'POST') return false;
+    return true;
+};
+
 const load = (): ForgedTool[] => {
     if (typeof window === 'undefined' || !window.localStorage) return [];
     try {
         const raw = window.localStorage.getItem(KEY);
         const parsed = raw ? JSON.parse(raw) : [];
-        return Array.isArray(parsed) ? (parsed as ForgedTool[]) : [];
+        if (!Array.isArray(parsed)) return [];
+        const rows = parsed.filter(isForgedToolRow);
+        if (rows.length !== parsed.length) {
+            console.warn(`[toolForge] dropped ${parsed.length - rows.length} unreadable forged-tool row(s)`);
+        }
+        return rows;
     } catch { return []; }
 };
 

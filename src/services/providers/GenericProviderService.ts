@@ -1033,12 +1033,28 @@ export function toAnthropicContent(content: string | ContentPart[] | null): any[
     });
 }
 
+/** Every system message, in order, joined ONCE. The messages and responses
+ *  transports used to keep only the FIRST system row, silently dropping any
+ *  later one — the 90% compaction digest or a quick-response prefix rides a
+ *  second system message, so it never reached the model. */
+function joinSystemMessages(messages: ChatMessage[]): string {
+    return messages
+        .filter(m => m.role === 'system')
+        .map(m => m.content == null
+            ? ''
+            : typeof m.content === 'string'
+                ? m.content
+                : (m.content as ContentPart[]).map(p => p.type === 'text' ? p.text : '').join(''))
+        .filter(text => text.length > 0)
+        .join('\n\n');
+}
+
 async function messagesCall(
     config: ProviderConfig,
     messages: ChatMessage[],
     options?: ChatRequestOptions
 ): Promise<string> {
-    const systemMsg = messages.find(m => m.role === 'system');
+    const systemText = joinSystemMessages(messages);
     const nonSystemMsgs = messages.filter(m => m.role !== 'system');
 
     const body: any = {
@@ -1047,8 +1063,7 @@ async function messagesCall(
         messages: nonSystemMsgs.map(m => ({ role: m.role, content: toAnthropicContent(m.content) })),
     };
     const maxTokensForBody = body.max_tokens as number;
-    if (systemMsg) {
-        const systemText = typeof systemMsg.content === 'string' ? systemMsg.content : (systemMsg.content as ContentPart[]).map(p => p.type === 'text' ? p.text : '').join('');
+    if (systemText) {
         // One cache breakpoint (O-58): the system block repeats byte-for-byte
         // on every round of a turn, so rounds 2..N bill at the cache-read rate.
         body.system = anthropicCachedSystem(systemText);
@@ -1156,12 +1171,7 @@ async function responsesCall(
     options?: ChatRequestOptions
 ): Promise<string> {
     const url = `${normalizeBaseUrl(config.baseUrl, 'responses')}/responses`;
-    const systemMsg = messages.find(m => m.role === 'system');
-    const instructions = systemMsg
-        ? typeof systemMsg.content === 'string'
-            ? systemMsg.content
-            : (systemMsg.content as ContentPart[]).map(p => p.type === 'text' ? p.text : '').join('')
-        : undefined;
+    const instructions = joinSystemMessages(messages) || undefined;
     const reasoningPatch = buildReasoningPatch(config, options?.reasoningEffort ?? 'auto');
     options?.onWireAudit?.(reasoningPatch.audit);
     const response = await fetch(url, {

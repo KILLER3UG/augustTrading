@@ -636,7 +636,14 @@ function providerRequestDetails(request) {
         if (apiKey) headers['x-api-key'] = apiKey;
         headers['anthropic-version'] = policy.ANTHROPIC_API_VERSION;
         headers['anthropic-dangerous-direct-browser-access'] = 'true';
-        const system = messages.find(message => message?.role === 'system');
+        // EVERY system row, in order, joined once. Keeping only the first
+        // silently dropped a later one (the compaction digest, a
+        // quick-response prefix), and the renderer now joins them too.
+        const systemText = messages
+            .filter(message => message?.role === 'system')
+            .map(message => contentToText(message.content))
+            .filter(text => text.length > 0)
+            .join('\n\n');
         body = {
             model,
             max_tokens: request.maxTokens ?? 4096,
@@ -646,7 +653,7 @@ function providerRequestDetails(request) {
             })),
         };
         // Cache breakpoint on the stable system block (shared policy, O-58).
-        if (system) body.system = policy.anthropicCachedSystem(contentToText(system.content));
+        if (systemText) body.system = policy.anthropicCachedSystem(systemText);
         // Temperature + extended thinking come from the SHARED policy module
         // (identical to the renderer by construction): 0.7 default when no
         // thinking, thinking active → temperature omitted, effort-scaled
@@ -668,6 +675,11 @@ function providerRequestDetails(request) {
     } else if (format === 'responses') {
         url = `${baseUrl}/responses`;
         if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
+        const systemText = messages
+            .filter(message => message?.role === 'system')
+            .map(message => contentToText(message.content))
+            .filter(text => text.length > 0)
+            .join('\n\n');
         body = {
             model,
             input: messages.filter(message => message?.role !== 'system').map(message => ({
@@ -678,9 +690,7 @@ function providerRequestDetails(request) {
                         ? { type: 'input_text', text: part.text }
                         : { type: 'input_image', image_url: part.image_url.url })
             })),
-            ...(messages.find(message => message?.role === 'system') ? {
-                instructions: contentToText(messages.find(message => message?.role === 'system').content)
-            } : {}),
+            ...(systemText ? { instructions: systemText } : {}),
             max_output_tokens: request.maxTokens ?? 4096,
             ...(request.reasoningPatch?.reasoning ? {} : { temperature: request.temperature ?? 0.7 }),
         };

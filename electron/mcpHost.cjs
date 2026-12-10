@@ -25,6 +25,36 @@ const MAX_TOOL_PAGES = 10;
 const PRIMARY_PROTOCOL = '2025-03-26';
 const FALLBACK_PROTOCOL = '2024-11-05';
 
+/** Read a response body while enforcing the byte ceiling INCREMENTALLY. The
+ *  old check ran after `await response.text()`, so a hostile or broken server
+ *  could make main buffer an unbounded body before the length was ever
+ *  inspected. Throws as soon as the cap is crossed. */
+const readBodyCapped = async (response, cap) => {
+    const body = response.body;
+    if (!body || typeof body.getReader !== 'function') {
+        const text = await response.text();
+        if (text.length > cap) throw new Error(`MCP response exceeded ${cap} bytes`);
+        return text;
+    }
+    const reader = body.getReader();
+    const decoder = new TextDecoder();
+    let text = '';
+    let bytes = 0;
+    try {
+        for (;;) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            bytes += value && typeof value.byteLength === 'number' ? value.byteLength : 0;
+            if (bytes > cap) throw new Error(`MCP response exceeded ${cap} bytes`);
+            text += decoder.decode(value, { stream: true });
+        }
+        text += decoder.decode();
+    } finally {
+        try { await reader.cancel(); } catch { /* already closed */ }
+    }
+    return text;
+};
+
 const BASE_ENV_KEYS = [
     'PATH', 'HOME', 'USERPROFILE', 'SystemRoot', 'windir', 'COMSPEC', 'PATHEXT',
     'TEMP', 'TMP', 'APPDATA', 'LOCALAPPDATA', 'SHELL', 'TERM', 'LANG', 'LC_ALL',
@@ -178,11 +208,10 @@ const createMcpHost = (opts = {}) => {
             const session = response.headers.get('mcp-session-id');
             if (session) state.sessionId = session;
             if (message.id === undefined) {
-                await response.text().catch(() => '');
+                await readBodyCapped(response, MAX_RESPONSE_BYTES).catch(() => '');
                 return null;
             }
-            const text = await response.text();
-            if (text.length > MAX_RESPONSE_BYTES) throw new Error(`MCP response exceeded ${MAX_RESPONSE_BYTES} bytes`);
+            const text = await readBodyCapped(response, MAX_RESPONSE_BYTES);
             if (!response.ok) throw new Error(`MCP HTTP ${response.status}`);
             const parsed = parseRpcBody(text, response.headers.get('content-type') || '', message.id);
             if (!parsed) throw new Error('MCP HTTP response carried no matching JSON-RPC reply');
