@@ -64,7 +64,7 @@ export const buildPaperOrderFromProposal = (
     ...(proposal.rationale ? { thesis: proposal.rationale.slice(0, 240) } : {}),
 });
 import { defaultLeverage } from '../../../utils/conversationUtils';
-import { computeLiquidationBuffer } from '../../../utils/ticketSize';
+import { computeLiquidationBuffer, hasSizingBasis } from '../../../utils/ticketSize';
 
 export interface TradeProposalCardProps {
     proposal: TradeProposal;
@@ -181,7 +181,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     // or an inverted plan — stops a click.
     const cautions = proposal.gate?.warnings ?? [];
     const size = plan && !refused
-        ? proposedTicketSize(proposal, equityBasis.equityUsd, lev, settings.riskPercent)
+        ? proposedTicketSize(proposal, equityBasis.equityUsd, lev, settings.riskPercent, paperTicket ? 0 : settings.riskAmountUsd)
         : null;
     // What the MODEL said about size, kept separate from the suggestion: the
     // trader's ticket is the app's number, and the model's is a claim to
@@ -457,8 +457,8 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                     <div className="font-medium text-zinc-200">
                         {proposal.math?.riskUsd != null
                             ? formatProposalUsd(proposal.math.riskUsd)
-                            : size && size.equityUsd > 0
-                                ? formatProposalUsd(size.equityUsd * (size.riskPercent / 100))
+                            : size && hasSizingBasis(size)
+                                ? formatProposalUsd(size.riskAmountUsd > 0 ? size.riskAmountUsd : size.equityUsd * (size.riskPercent / 100))
                                 : '—'}
                     </div>
                     <div
@@ -474,7 +474,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                     <div className="truncate font-medium text-zinc-200" title={size?.line ?? undefined}>
                         {proposal.math?.qty != null
                             ? `${formatProposalQty(proposal.math.qty)} · ${formatProposalLeverage(proposal.math.leverageNeeded ?? lev)}`
-                            : size && size.equityUsd > 0
+                            : size && hasSizingBasis(size)
                                 ? size.line
                                 : 'Unset'}
                     </div>

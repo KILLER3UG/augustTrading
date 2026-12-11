@@ -25,6 +25,11 @@ export const cycleTranscriptViewMode = (mode: TranscriptViewMode): TranscriptVie
 export interface HarnessSettings {
     equityUsd: number;
     riskPercent: number;
+    /** A fixed dollar amount to risk per ticket (O-23). 0 = not set: the
+     *  budget is `riskPercent` of `equityUsd`. When set, it IS the budget, so
+     *  a trader who never entered equity still gets a size worked out from
+     *  the stop distance. With equity set, the leverage cap still applies. */
+    riskAmountUsd: number;
     /** New sessions and tickets start here. The old app-wide default was 100×,
      *  which makes a 1 % wick a total loss; this is the trader's setting now,
      *  defaulted to 10×. Historical rows keep the leverage they were stamped
@@ -138,6 +143,11 @@ export const getHarnessSettings = (): HarnessSettings => {
         riskPercent: typeof stored.riskPercent === 'number' && stored.riskPercent > 0
             ? Math.min(10, Math.max(0.1, stored.riskPercent))
             : 1,
+        // 0 = not set. Capped at $100k so a stray keystroke cannot size a
+        // ticket off a typo the trader never meant.
+        riskAmountUsd: typeof stored.riskAmountUsd === 'number' && Number.isFinite(stored.riskAmountUsd) && stored.riskAmountUsd > 0
+            ? Math.min(100_000, stored.riskAmountUsd)
+            : 0,
         defaultLeverage: typeof stored.defaultLeverage === 'number' && Number.isFinite(stored.defaultLeverage)
             ? Math.min(125, Math.max(1, Math.round(stored.defaultLeverage)))
             : 10,

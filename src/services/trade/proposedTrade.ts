@@ -493,8 +493,9 @@ export const proposedTicketSize = (
     equityUsd: number,
     leverage: number,
     riskPercent: number,
+    riskAmountUsd = 0,
 ): ContractSize =>
-    computeContractSize(buildProposedTradeAnalysis(p), equityUsd, leverage, riskPercent);
+    computeContractSize(buildProposedTradeAnalysis(p), equityUsd, leverage, riskPercent, [], riskAmountUsd);
 
 /** The PENDING message "Log this trade" appends to the conversation — the
  *  autopilot picks it up by id and drives the SL/TP detection.

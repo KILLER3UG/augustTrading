@@ -183,6 +183,27 @@ export const HarnessControls: React.FC = () => {
                 />
             </label>
             <label className="block text-ui-dense text-zinc-400">
+                Risk amount per ticket (USD)
+                <span className="mt-0.5 block text-ui-2xs leading-4 text-zinc-500">
+                    A fixed dollar amount to lose at the stop. When set it replaces the
+                    risk %, and the card sizes the position from the stop distance even
+                    with no equity entered. Leave empty to use the risk %.
+                </span>
+                <input
+                    type="number"
+                    min={0}
+                    step={1}
+                    value={settings.riskAmountUsd || ''}
+                    placeholder="Not set — uses risk %"
+                    onChange={e => {
+                        const n = Number(e.target.value);
+                        persist({ riskAmountUsd: Number.isFinite(n) && n > 0 ? Math.min(100_000, n) : 0 });
+                    }}
+                    data-testid="harness-risk-amount"
+                    className="mt-1 w-full rounded-control border border-zinc-700 bg-zinc-950 px-2 py-1 text-zinc-100"
+                />
+            </label>
+            <label className="block text-ui-dense text-zinc-400">
                 Risk constitution (your immutable rule sheet)
                 <span className="mt-0.5 block text-ui-2xs leading-4 text-zinc-500">
                     Injected verbatim into every chat session's frozen system

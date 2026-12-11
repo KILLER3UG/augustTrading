@@ -33,7 +33,16 @@ export interface ContractSize extends TicketSize {
     unit: string;
     line: string;
     riskPercent: number;
+    /** The fixed dollar budget this ticket was sized from; 0 when the budget
+     *  was `riskPercent` of equity. */
+    riskAmountUsd: number;
 }
+
+/** Whether a ticket had a budget to size from: equity, or a fixed risk
+ *  amount. The ONE test every display and journal writer uses — checking
+ *  `equityUsd > 0` alone hides a size the fixed amount produced. */
+export const hasSizingBasis = (t: Pick<ContractSize, 'equityUsd' | 'riskAmountUsd'>): boolean =>
+    t.equityUsd > 0 || t.riskAmountUsd > 0;
 
 export interface LiquidationBuffer {
     stopMovePct: number;
@@ -99,6 +108,7 @@ export const computeContractSize = (
     leverage: number,
     riskPercent = 1,
     extraAdjustments: SizeAdjustment[] = [],
+    riskAmountUsd = 0,
 ): ContractSize => {
     const base = computeTicketSize(analysis);
     const trail = [...base.adjustments, ...extraAdjustments];
@@ -107,11 +117,15 @@ export const computeContractSize = (
         ? Math.min(10, Math.max(0.1, riskPercent))
         : 1;
     const eq = equityUsd > 0 ? equityUsd : 0;
+    // A fixed dollar budget (Settings → Risk amount) replaces `riskPercent`
+    // of equity. It needs no equity, so it is the path a trader who never
+    // entered an account still gets a size from (O-23).
+    const fixedRisk = Number.isFinite(riskAmountUsd) && riskAmountUsd > 0 ? riskAmountUsd : 0;
     // Fail closed on unknown equity. The previous $10,000 stand-in sized a
     // phantom position and printed a confident risk line for a user who never
     // configured an account — the number looked real and was not. A trade the
     // ticket already vetoes keeps its own (more specific) reason below.
-    if (eq <= 0 && base.fraction > 0) {
+    if (eq <= 0 && fixedRisk <= 0 && base.fraction > 0) {
         return {
             ...base,
             label: 'none',
@@ -126,6 +140,7 @@ export const computeContractSize = (
             unit: '',
             line: 'Equity not set — add your account equity in Settings to size this trade',
             riskPercent: riskPct,
+            riskAmountUsd: fixedRisk,
         };
     }
     if (base.fraction <= 0) {
@@ -140,11 +155,12 @@ export const computeContractSize = (
             unit: '',
             line: 'No size',
             riskPercent: riskPct,
+            riskAmountUsd: fixedRisk,
         };
     }
     const entry = parseNum(analysis.entryPoints?.[0]?.price);
     const sl = parseNum(analysis.stopLoss);
-    let riskUsd = eq * (riskPct / 100) * base.fraction;
+    let riskUsd = (fixedRisk > 0 ? fixedRisk : eq * (riskPct / 100)) * base.fraction;
     const stopDist = entry && sl ? Math.abs(entry - sl) / entry : 0;
     let qty = entry && stopDist > 0 ? riskUsd / (entry * stopDist) : null;
     let notionalUsd = qty && entry ? qty * entry : riskUsd * lev;
@@ -170,6 +186,16 @@ export const computeContractSize = (
         });
     }
 
+    // Without equity there is no account to cap against; name the margin the
+    // ticket needs instead, so the trader can check it fits.
+    if (eq <= 0 && fixedRisk > 0 && notionalUsd > 0) {
+        trail.push({
+            type: 'equity',
+            label: `Fixed risk $${Math.round(fixedRisk)} — equity not set, so no leverage cap applied; needs $${Math.round(notionalUsd / lev)} margin at ${lev}x`,
+            fractionEffect: 1,
+        });
+    }
+
     const coin = (analysis.coinName || '').replace(/USDT$/i, '') || 'qty';
     const qtyText = qty !== null
         ? `${qty >= 1 ? qty.toFixed(3) : qty.toPrecision(3)} ${coin}`
@@ -185,6 +211,7 @@ export const computeContractSize = (
         unit: coin,
         line: `${qtyText} · $${Math.round(riskUsd)} risk`,
         riskPercent: riskPct,
+        riskAmountUsd: fixedRisk,
     };
 };
 

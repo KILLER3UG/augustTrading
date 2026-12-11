@@ -22,7 +22,7 @@ import { getActiveUsername } from '../utils/activeUser';
 import { withDetectedTradeType } from '../services/analysis/ScalpDetectionService';
 import * as chatStore from '../services/trade/chatStore';
 import { getHarnessSettings } from '../utils/harnessSettings';
-import { computeContractSize } from '../utils/ticketSize';
+import { computeContractSize, hasSizingBasis } from '../utils/ticketSize';
 
 /** Notebook work for a closed trade: the diary entry, the recurring-mistakes
  *  file and the strategy-matrix telemetry. Skill evidence and skill drafting
@@ -369,11 +369,13 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
             harnessSettings.equityUsd,
             leverageUsed,
             harnessSettings.riskPercent,
+            [],
+            harnessSettings.riskAmountUsd,
         );
         // Fail closed: with no equity there is a REASON and no numbers. A
         // confident-looking size for an unconfigured account is the exact
         // failure this replaces.
-        const sizeFields = ticket.equityUsd > 0
+        const sizeFields = hasSizingBasis(ticket)
             ? {
                 suggestedRiskUsd: ticket.riskUsd,
                 suggestedNotionalUsd: ticket.notionalUsd,
@@ -731,7 +733,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
             });
             const leverage = activeConversationLeverage || defaultLeverage();
             const harness = getHarnessSettings();
-            const ticket = computeContractSize(analysis, harness.equityUsd, leverage, harness.riskPercent);
+            const ticket = computeContractSize(analysis, harness.equityUsd, leverage, harness.riskPercent, [], harness.riskAmountUsd);
             const stated = modelStatedSize(analysis.historicalCorrelation);
             pending = {
                 id: message.id,
@@ -744,7 +746,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
                 leverage,
                 marketSnapshot: analysis.marketSnapshot,
                 ...(regime.regime ? { marketRegime: regime.regime, marketRegimeSource: regime.source } : {}),
-                ...(ticket.equityUsd > 0
+                ...(hasSizingBasis(ticket)
                     ? {
                         suggestedRiskUsd: ticket.riskUsd,
                         suggestedNotionalUsd: ticket.notionalUsd,
