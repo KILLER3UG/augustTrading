@@ -612,8 +612,21 @@ export const evaluatePaperTick = async (
             symbol,
             markPrices: { ...heldMarks, ...(tick.markPrices ?? {}) },
         };
+        // Snapshot the guard fields BEFORE evaluating: the core may mutate the
+        // account in place, and these are values, not references.
+        const guardBefore = {
+            kill: account.killSwitchActive,
+            day: account.dayKey,
+            equity: account.dayStartEquityUsd,
+        };
         const outcome = evaluateTickCore(account, fullTick);
-        if (outcome.events.length === 0) return outcome;
+        const guardChanged = outcome.account.killSwitchActive !== guardBefore.kill
+            || outcome.account.dayKey !== guardBefore.day
+            || outcome.account.dayStartEquityUsd !== guardBefore.equity;
+        // A guard mutation (drawdown trip, UTC day rollover, day-start equity) is
+        // state the next tick and the UI read even when no trade event fired.
+        // Returning before the persist lost it on reload.
+        if (outcome.events.length === 0 && !guardChanged) return outcome;
         await persistAccount(outcome.account, user);
         if (outcome.settlements.length) publishSettlements(outcome.settlements);
         return outcome;

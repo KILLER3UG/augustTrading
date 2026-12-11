@@ -417,8 +417,16 @@ export const resolveSignal = (
         let path: 'bar' | '1m' = 'bar';
         if (minutes) {
             path = '1m';
+            // On the ENTRY bar the position does not exist until a minute
+            // touches the entry: a target printed before that is a price the
+            // signal never held. Post-trigger bars already have a position.
+            let entrySeen = i > triggerIndex;
             for (let mIdx = 0; mIdx < minutes.length; mIdx += 1) {
                 const m = minutes[mIdx];
+                if (!entrySeen) {
+                    if (!touches(m, signal.direction, levels.entry)) continue;
+                    entrySeen = true;
+                }
                 // The gap rule at minute granularity (post-trigger bars): a
                 // minute that opened beyond the stop fired there first.
                 if (i > triggerIndex) {

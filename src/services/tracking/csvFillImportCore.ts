@@ -182,7 +182,11 @@ const buildRow = (
 ): { trade?: LoggedTrade; skipOpening?: boolean; error?: string } => {
     const pick = cellPicker(headers, cells);
     const symbolRaw = pick('symbol', 'instrument', 'instid', 'coin');
-    const directionRaw = pick('position side', 'direction', 'side', 'dir', 'posside');
+    // The POSITION's side wins over the fill's side: a closing SELL on a LONG
+    // position is still a long trade, and reading `side` first imported it as
+    // Short. Venues spell the position side as `positionSide` (lowercased to
+    // `positionside`), `position side`, or Bybit's `posside`.
+    const directionRaw = pick('position side', 'positionside', 'posside', 'direction', 'side', 'dir');
     const entryRaw = pick('entry price', 'avg entry price', 'avgpx', 'fill price', 'price', 'px', 'entry');
     // Explicit exit columns only. `fill price` describes whichever leg the row
     // is about, so reading it as an exit turned every single-price opening fill

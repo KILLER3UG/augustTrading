@@ -196,8 +196,10 @@ class OutcomeAutopilotServiceClass {
             this.preInitShadowNotified.clear();
             if (mine) this.pruneIdSets();
             if (isLegacy) void this.persist(); // migrate to the partition map
-            // Flush registrations that arrived during the load — now the
-            // latch is live and register() can suppress shadow-notified ids.
+            // Flush registrations that arrived during the load. The latch is
+            // live NOW: setting initialized first means register() processes
+            // each drained entry instead of re-buffering it forever.
+            this.initialized = true;
             for (const pending of this.pendingRegisters.splice(0)) {
                 this.register(pending.messageId, pending.analysis, pending.leverage);
             }
@@ -206,7 +208,6 @@ class OutcomeAutopilotServiceClass {
             if (gen !== this.initGeneration || this.loadedUser !== user) return;
         }
         this.registerLifecycle();
-        this.initialized = true;
         console.log(`[OutcomeAutopilot] Initialized for ${user} (${this.processed.size} processed, ${this.dismissed.size} dismissed)`);
     }
 

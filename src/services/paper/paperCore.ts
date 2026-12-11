@@ -218,8 +218,12 @@ export const paperMarginUsed = (account: PaperAccount): number =>
     account.positions.reduce((sum, p) => sum + p.marginUsd, 0);
 
 export const paperEquity = (account: PaperAccount, markPrices: Readonly<Record<string, number>> = {}): number => {
-    const unrealized = account.positions.reduce((sum, p) =>
-        sum + paperUnrealizedPnl(p, markPrices[p.symbol] ?? p.entryPrice), 0);
+    const unrealized = account.positions.reduce((sum, p) => {
+        const mark = markPrices[p.symbol];
+        // A zero/NaN mark is an ABSENT mark, not a price: fall back to entry
+        // instead of letting it wipe the position's contribution.
+        return sum + paperUnrealizedPnl(p, finitePositive(mark) ? mark : p.entryPrice);
+    }, 0);
     return account.cashBalanceUsd + unrealized;
 };
 
@@ -799,9 +803,13 @@ export const evaluatePaperTick = (
     if (!account.config.enabled) return { account: next, events, settlements };
     const nowMs = tick.timestamp;
     if (!Number.isFinite(nowMs)) return { account: next, events, settlements };
+    const tickMark = finitePositive(tick.markPrice) ? tick.markPrice : tick.price;
     const tickMarks: Record<string, number> = {
         ...(tick.markPrices ?? {}),
-        [tick.symbol]: (finitePositive(tick.markPrice) ? tick.markPrice : tick.price) ?? 0,
+        // A frame with no usable price must not CLOBBER a live mark to 0:
+        // dayRollover and the equity read would then price the whole book off
+        // zero for that symbol.
+        ...(finitePositive(tickMark) ? { [tick.symbol]: tickMark } : {}),
     };
     dayRollover(next, nowMs, tickMarks);
 
@@ -1039,9 +1047,16 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         }
         const position = next.positions.find(p => p.id === input.position_id);
         if (!position) return refuse('position_not_found', `no open paper position ${input.position_id}`);
-        const last = finitePositive(quote.last) ? quote.last : undefined;
+        // The position's OWN mark, never another symbol's last: `quote` and
+        // `symbol` describe the call's symbol, which need not be the position's.
+        const ownMark = env.markPrices?.[position.symbol];
+        const last = finitePositive(ownMark)
+            ? ownMark
+            : position.symbol === symbol && finitePositive(quote.last)
+                ? quote.last
+                : undefined;
         if (last === undefined) {
-            return refuse('quote_unavailable', 'no live mark/last price — refusing to price a manual close');
+            return refuse('quote_unavailable', `no live mark for ${position.symbol} — refusing to price a manual close from another symbol's quote`);
         }
         // A manual close before the first tick sweep must still settle every
         // crossed 8h slot — accrue FIRST, then price the exit, so the receipt
@@ -1140,6 +1155,12 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         limits: next.config,
     });
     if (!filled.ok) return refuse(filled.error, filled.reason);
+    // The entry check above used the REQUESTED price; a market order fills at
+    // the L2 price, so a target that sat beyond the request can be through the
+    // actual fill. Re-validate against the price that will be paid.
+    if (!validateTakeProfits(fill.price, input.side, input.take_profits)) {
+        return refuse('inverted_target', 'take_profits must sit beyond the ACTUAL fill price on the right side');
+    }
     const position: PaperPosition = {
         id: idFor('pos'), symbol, side: input.side,
         qty: filled.value.qty, entryPrice: fill.price,

@@ -778,6 +778,10 @@ export const syncFromTradeLog = (trades: LoggedTrade[]): void => {
     // Process each trade
     for (const trade of liveTrades) {
         if (trade.outcome === 'WIN' || trade.outcome === 'LOSS') {
+            // A plan whose levels were MIRRORED is not this model's plan (the
+            // same rule the incremental path applies): the outcome says nothing
+            // about its reading, so a reboot must not re-credit it.
+            if (trade.analysis?.levelsCorrected === true) continue;
             const isWin = trade.outcome === 'WIN';
             const family = trade.analysis?.detectedPatternFamily || '';
             const confidence = trade.analysis?.confidence || 'medium';
@@ -1189,6 +1193,7 @@ export const syncRollingWindowFromTradeLog = (trades: LoggedTrade[]): void => {
         .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime());
 
     for (const trade of sortedTrades) {
+        if (trade.analysis?.levelsCorrected === true) continue;
         const isWin = trade.outcome === 'WIN';
         const family = trade.analysis?.detectedPatternFamily || '';
         const tradeType = mapFamilyToTradeType(family);
@@ -1200,7 +1205,10 @@ export const syncRollingWindowFromTradeLog = (trades: LoggedTrade[]): void => {
             data.entries.push({
                 timestamp: trade.timestamp,
                 provider,
-                isWin,
+                // The same per-analyst credit as the incremental path and
+                // syncFromTradeLog: raw isWin flipped a dissenting analyst's
+                // record on every reboot.
+                isWin: creditedWinForAnalyst(trade.analysis, isWin, provider),
                 tradeType,
                 family
             });

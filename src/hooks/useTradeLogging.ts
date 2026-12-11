@@ -8,6 +8,7 @@ import GlobalLearningService from '../services/learning/GlobalLearningService';
 import { defaultLeverage } from '../utils/conversationUtils';
 import { parsePrice } from '../utils/analysisUtils';
 import { trackTradeOutcome, getTradeProviders, creditedWinForAnalyst, recordProviderConfidenceCalibration } from '../services/backtesting/ModelPerformanceService';
+import { isSimulatedTrade } from '../services/tracking/paperExecution';
 import { computeRMultiple } from '../utils/disciplineAnalytics';
 import { CaptureJournalTags } from '../types/trade';
 import { trackConfluenceOutcome, calculateConfluenceScore } from '../services/analysis/TimeframeConfluenceService';
@@ -190,6 +191,11 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
     // Auto-learn from trade outcome (Phase 1 AI Learning)
     const autoLearnFromOutcome = (trade: LoggedTrade) => {
         if (trade.outcome !== TradeOutcome.WIN && trade.outcome !== TradeOutcome.LOSS) return;
+        // Paper/simulated settlements are not evidence about the live seat: the
+        // rebuild paths filter them (ModelPerformanceService.syncFromTradeLog),
+        // and crediting them here mutated live analyst weights and the live
+        // Brier calibration behind the rebuild's back.
+        if (isSimulatedTrade(trade)) return;
 
         const isWin = trade.outcome === TradeOutcome.WIN;
         const analysis = trade.analysis;

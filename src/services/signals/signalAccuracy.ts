@@ -147,25 +147,33 @@ export const baseRateFor = (
     let samples = 0;
     let wins = 0;
     for (let i = 0; i < candles.length; i += 1) {
-        const entry = candles[i].close;
-        if (!(entry > 0)) continue;
+        // The sample is a MARKET entry right after this bar: the first price a
+        // trader could actually get is the NEXT bar's open. Stamping the bar's
+        // own open time let the resolver grade the range that produced the
+        // close (lookahead), and keeping entry = close made it a LIMIT order
+        // that a gapping tape never fills.
+        const next = candles[i + 1];
+        if (!next || !(next.open > 0)) continue;
+        const entry = next.open;
+        const emittedAt = next.time;
         const stop = signal.direction === 'long' ? entry * (1 - riskPct) : entry * (1 + riskPct);
         const target = signal.direction === 'long' ? entry * (1 + rewardPct) : entry * (1 - rewardPct);
         const draft = resolveSignal(
             {
                 direction: signal.direction,
                 entry, stop, target,
-                emittedAt: candles[i].time,
-                expiresAt: candles[i].time + duration,
+                emittedAt,
+                expiresAt: emittedAt + duration,
             },
             candles,
             [],
-            candles[i].time + duration,
+            emittedAt + duration,
         );
         // A null draft means the tape does not extend past this entry's
-        // expiry — not a sample. (Entry equals the bar close, so it is always
-        // touched by its own bar; a never-triggered result cannot occur.)
-        if (!draft) continue;
+        // expiry. A never-triggered draft with NO evaluated bar is the same
+        // truncated tape: it never had a full evaluation window, so it is not
+        // a sample (counting it would score the truncation as a loss).
+        if (!draft || (draft.status === 'never_triggered' && draft.usedBarTimes.length === 0)) continue;
         samples += 1;
         if (draft.status === 'won') wins += 1;
     }

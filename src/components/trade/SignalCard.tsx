@@ -42,7 +42,8 @@ export const signalIdFromActions = (actions: readonly ToolAction[] | undefined, 
     const direction = m[2].toLowerCase();
     const rows = readSignals().filter(r => r.signal.coin === coin && r.signal.direction === direction);
     if (rows.length === 0) return null;
-    return rows[rows.length - 1].signal.id;
+    // readSignals folds NEWEST-first: the newest matching row is rows[0].
+    return rows[0].signal.id;
 };
 
 /** Find a ledger row by id (for callers holding only the id). */
