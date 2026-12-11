@@ -3,6 +3,11 @@
 Branch: `fix/signal-trust-expiry-sizing` (off `main` @ `f5f6fdd2`). **Not pushed.**
 Date: 2026-12-12.
 
+**Merged locally into `main`** (fast-forward `f5f6fdd2..843c534e`, at the owner's request; not
+pushed). `main` had not moved, so the merged tree is the branch tip. `npm run verify:fast` on `main`
+after the merge: **9/9 gates pass**. The two timing tests below happened to pass this run; they are
+load-sensitive, not fixed. Only this branch was merged: no other agent's branch was merged here.
+
 | Commit | What |
 |---|---|
 | `14afe685` | fix(autopilot): default entry window → ENTRY_NOT_HIT is written (O-26) |
