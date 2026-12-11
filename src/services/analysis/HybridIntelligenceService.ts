@@ -882,7 +882,10 @@ export const generateHybridPromptInjection = (data: HybridDataPacket, options?: 
     const mil = (n: number): string => `$${(n / 1_000_000).toFixed(2)}M`;
     const chg = (n: number): string => `${n >= 0 ? '+' : ''}${n.toFixed(2)}%`;
 
-    const pp = data.enhancedKeyLevels.pivotPoints.daily;
+    // One degraded feed (empty klines for a timeframe) leaves pivotPoints null
+    // (TechnicalAnalysisService.calculateEnhancedKeyLevels); reading .daily
+    // would throw and wipe the whole packet for the healthy timeframes.
+    const pp = data.enhancedKeyLevels.pivotPoints?.daily ?? null;
     const fib = data.enhancedKeyLevels.fibLevels;
     const ichi = data.ichimoku['4h'];
     const vwap = data.vwap['1h'];
@@ -1032,10 +1035,12 @@ export const generateHybridPromptInjection = (data: HybridDataPacket, options?: 
             tfs.map(tf => indicatorRow(tf, data.indicators[tf]))
         ),
         `### Key levels`,
-        mdTable(
-            ['R3', 'R2', 'R1', 'PP', 'S1', 'S2', 'S3'],
-            [[pp.r3, pp.r2, pp.r1, pp.pp, pp.s1, pp.s2, pp.s3]]
-        ),
+        pp
+            ? mdTable(
+                ['R3', 'R2', 'R1', 'PP', 'S1', 'S2', 'S3'],
+                [[pp.r3, pp.r2, pp.r1, pp.pp, pp.s1, pp.s2, pp.s3]]
+            )
+            : '_Pivot points unavailable for this packet (a degraded feed) — other levels below are still live._',
         `Fib (${fib.trend} trend)`,
         mdTable(['Ratio', 'Price'], fib.levels.map(l => [l.ratio, `$${l.price}`])),
         mdTable(

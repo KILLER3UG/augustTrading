@@ -208,7 +208,7 @@ export const seatAllowsMcp = (grant: SeatToolGrant | undefined): boolean =>
  * went in `_omitted` and the notice in `_clip`. Non-reshapable payloads keep
  * the long-standing text cut, and the caller appends the notice after.
  */
-export function clipWithinBudget(body: string, visible: number, noteText: string): string {
+export function clipWithinBudget(body: string, visible: number, noteText: string, keepKeys: readonly string[] = []): string {
     if (body.length <= visible) return body;
     if (visible <= 0) return '';
     try {
@@ -216,6 +216,9 @@ export function clipWithinBudget(body: string, visible: number, noteText: string
         if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
             const obj = { ...(parsed as Record<string, unknown>) };
             const dropped: Record<string, number> = { ...(obj._omitted as Record<string, number> | undefined ?? {}) };
+            /** Fields the caller cannot lose (a publish fence the model must
+             *  copy verbatim): they are never the smallest-field victim. */
+            const protectedKeys = new Set(keepKeys);
             // Track "we actually changed the shape" explicitly. Comparing the
             // shaped string against a re-serialization of the object we just
             // mutated used to decide this, which was true for the wrong reason.
@@ -252,8 +255,10 @@ export function clipWithinBudget(body: string, visible: number, noteText: string
                 // biggest key (that is why the result overflowed), and the
                 // small metadata around it (symbol, interval, bars) is what
                 // gives way.
-                let smallest = keys[0];
-                for (const k of keys) {
+                const droppable = keys.filter(k => !protectedKeys.has(k));
+                if (droppable.length === 0) break;
+                let smallest = droppable[0];
+                for (const k of droppable) {
                     if (JSON.stringify(obj[k] ?? null).length < JSON.stringify(obj[smallest] ?? null).length) smallest = k;
                 }
                 dropped[smallest] = JSON.stringify(obj[smallest] ?? null).length;
@@ -290,6 +295,8 @@ export const budgetToolContent = (
     tailReserve = 0,
     canReadBack = true,
     artifactOwner = '',
+    /** Top-level fields the shaper must not drop (see clipWithinBudget). */
+    keepKeys: readonly string[] = [],
 ): string => {
     if (name === 'skill_index' || name === 'skill_view' || name === 'skill_reader' || name === 'read_skill') return content;
     const spillable = canReadBack && !isReadBackTool(name);
@@ -366,7 +373,7 @@ export const budgetToolContent = (
         // size `tailReserve` so their own stamps survive inside the budget, and
         // a trailer that overflowed the cap would defeat exactly that.
         const visible = Math.max(0, cap - note(cap).length);
-        const clipped = clipWithinBudget(out, visible, note(visible).slice(1));
+        const clipped = clipWithinBudget(out, visible, note(visible).slice(1), keepKeys);
         // The clip is parseable JSON when the clipper could reshape it (it
         // carries the notice as `_clip`); otherwise it is a text body and gets
         // the notice as a trailer. Decide by whether it PARSES, not by its

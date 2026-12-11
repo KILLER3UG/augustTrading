@@ -2431,19 +2431,21 @@ export const fetchCompleteMarketSnapshot = async (
 export const extractSymbolFromPrompt = (prompt: string): string | null => {
     const upperPrompt = prompt.toUpperCase();
 
-    // Common trading pairs to look for
+    // Whole-token matching: "METHOD" is not ETH, "CANADA" is not ADA and
+    // "console" is not SOL. The optional USDT is consumed as part of the pair,
+    // and `$BTC`, `BTC/USDT` and `BTC-PERP` all leave a non-alphanumeric
+    // boundary after the base.
     const commonSymbols = [
         'BTCUSDT', 'ETHUSDT', 'BNBUSDT', 'SOLUSDT', 'XRPUSDT', 'DOGEUSDT',
         'ADAUSDT', 'AVAXUSDT', 'DOTUSDT', 'MATICUSDT', 'LINKUSDT', 'ATOMUSDT',
         'LTCUSDT', 'UNIUSDT', 'APTUSDT', 'ARBUSDT', 'OPUSDT', 'SUIUSDT',
         'PEPEUSDT', 'SHIBUSDT', 'WIFUSDT', 'BONKUSDT', 'FLOKIUSDT',
-        'BTC', 'ETH', 'BNB', 'SOL', 'XRP', 'DOGE', 'ADA', 'AVAX', 'DOT', 'MATIC'
     ];
 
     for (const symbol of commonSymbols) {
-        if (upperPrompt.includes(symbol)) {
-            return symbol.endsWith('USDT') ? symbol : symbol + 'USDT';
-        }
+        const base = symbol.replace(/USDT$/, '');
+        const token = new RegExp(`(?<![A-Z0-9])${base}(?:USDT)?(?![A-Z0-9])`);
+        if (token.test(upperPrompt)) return symbol;
     }
 
     // Try to find pattern like "analyze X" or "X/USDT"
@@ -2453,10 +2455,18 @@ export const extractSymbolFromPrompt = (prompt: string): string | null => {
         /([A-Z]{2,10})\s+CHART/i,
         /([A-Z]{2,10})\s+ANALYSIS/i
     ];
+    /** English words that fit `[A-Z]{2,10}` but are never tickers ("Analyze
+     *  the METHOD in CANADA console" must not answer THEUSDT). */
+    const notATicker = new Set([
+        'THE', 'AND', 'FOR', 'THIS', 'THAT', 'WITH', 'FROM', 'YOUR', 'YOU', 'ARE', 'WAS', 'NOT',
+        'BUT', 'ALL', 'ANY', 'CAN', 'HAS', 'HAVE', 'INTO', 'ITS', 'JUST', 'LIKE', 'MORE', 'MOST',
+        'NEW', 'NOW', 'ONLY', 'OUT', 'OVER', 'SOME', 'SUCH', 'THAN', 'THEN', 'THEM', 'THERE',
+        'THESE', 'THEY', 'WERE', 'WHAT', 'WHEN', 'WHERE', 'WHICH', 'WHILE', 'WHO', 'WHY', 'WILL',
+    ]);
 
     for (const pattern of patterns) {
         const match = upperPrompt.match(pattern);
-        if (match && match[1]) {
+        if (match && match[1] && !notATicker.has(match[1].toUpperCase())) {
             return match[1] + 'USDT';
         }
     }

@@ -230,13 +230,15 @@ function collectKeyLevels(data: HybridDataPacket, direction: string | undefined)
         strength: 3
     });
 
-    // Pivot Points
-    const pivots = data.enhancedKeyLevels.pivotPoints.daily;
-    levels.push({ price: pivots.pp, type: 'pivot', name: 'Pivot Point', strength: 2 });
-    levels.push({ price: pivots.s1, type: 'support', name: 'S1 Pivot', strength: 2 });
-    levels.push({ price: pivots.s2, type: 'support', name: 'S2 Pivot', strength: 1 });
-    levels.push({ price: pivots.r1, type: 'resistance', name: 'R1 Pivot', strength: 2 });
-    levels.push({ price: pivots.r2, type: 'resistance', name: 'R2 Pivot', strength: 1 });
+    // Pivot Points (absent when a degraded feed returned no klines for a TF)
+    const pivots = data.enhancedKeyLevels.pivotPoints?.daily;
+    if (pivots) {
+        levels.push({ price: pivots.pp, type: 'pivot', name: 'Pivot Point', strength: 2 });
+        levels.push({ price: pivots.s1, type: 'support', name: 'S1 Pivot', strength: 2 });
+        levels.push({ price: pivots.s2, type: 'support', name: 'S2 Pivot', strength: 1 });
+        levels.push({ price: pivots.r1, type: 'resistance', name: 'R1 Pivot', strength: 2 });
+        levels.push({ price: pivots.r2, type: 'resistance', name: 'R2 Pivot', strength: 1 });
+    }
 
     // Ichimoku cloud edges (if price is near cloud)
     if (data.ichimoku?.['4h']) {

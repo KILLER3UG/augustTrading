@@ -142,7 +142,14 @@ export const fundingState = (
     options: { extremeAbsRate?: number } = {},
 ): FundingState => {
     const extremeAbsRate = options.extremeAbsRate ?? 0.0005;
-    const rates = history.map(h => h.rate).filter(r => Number.isFinite(r));
+    // The drift below reads the TAIL as "recent" and the HEAD as "older", so the
+    // rows must be oldest-first. Callers are supposed to sort, but a venue that
+    // answers newest-first would silently invert drift and divergence; when the
+    // rows carry usable timestamps, order them here too.
+    const ordered = history.length > 1 && history.every(h => Number.isFinite(h.t))
+        ? [...history].sort((a, b) => a.t - b.t)
+        : history;
+    const rates = ordered.map(h => h.rate).filter(r => Number.isFinite(r));
     const rate = current ?? (rates.length ? rates[rates.length - 1] : null);
     const percentile = rate !== null && rates.length >= 5
         ? Math.round((rates.filter(r => r <= rate).length / rates.length) * 100)

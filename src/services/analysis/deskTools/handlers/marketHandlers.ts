@@ -428,7 +428,7 @@ export async function runKeyLevels(symbol: string, interval: string): Promise<st
         vwap: Number.isFinite(vwap.vwap) && vwap.vwap > 0
             ? { price: rp(vwap.vwap), anchor: vwap.anchor, position: vwap.pricePosition }
             : null,
-        pivots: enhanced.pivotPoints.daily,
+        pivots: enhanced.pivotPoints?.daily ?? null,
         fib: enhanced.fibLevels.levels
             .filter(f => f.ratio === '0.5' || f.ratio === '0.618')
             .map(f => ({ ratio: f.ratio, price: rp(f.price) })),

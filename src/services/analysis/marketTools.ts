@@ -241,8 +241,12 @@ export const runVolumeProfileTool = async (
     try {
         if (anchor === 'session' || anchor === 'day') {
             tf = '5m';
-            const day = anchor === 'session' ? utcDayStart(asofMs) : utcDayStart(asofMs) - UTC_DAY_MS;
-            candles = await fetchRange(symbol, tf, day, asofMs);
+            const todayStart = utcDayStart(asofMs);
+            // 'previous_utc_day' must mean the PREVIOUS day: the range used to
+            // end at `asofMs`, so it carried up to 47h and included today.
+            const start = anchor === 'session' ? todayStart : todayStart - UTC_DAY_MS;
+            const end = anchor === 'session' ? asofMs : todayStart;
+            candles = await fetchRange(symbol, tf, start, end);
             windowLabel = anchor === 'session' ? 'current_utc_day' : 'previous_utc_day';
         } else if (anchor === 'week') {
             tf = '1h';
@@ -1050,8 +1054,11 @@ export const runDerivativesStateTool = async (
         const priceRows = candles.map(c => ({ t: c.time, close: c.close }));
         const oiRows = oiHist.map(r => ({ t: r.t, oi: r.oi }));
         const oi = oiRows.length >= 3 && priceRows.length >= 3 ? oiPriceState(priceRows, oiRows) : null;
+        // fetchFundingRateHistory answers NEWEST-first; fundingState reads the
+        // tail as "recent". Normalize to strictly ascending before the read.
+        const fundingAsc = [...fundingHist].sort((a, b) => a.t - b.t);
         const funding = fundingHist.length >= 3 || mark.available
-            ? fundingState(fundingHist, mark.available ? mark.lastFundingRate : null, priceRows, mark.available ? mark.nextFundingTime : null, asofMs)
+            ? fundingState(fundingAsc, mark.available ? mark.lastFundingRate : null, priceRows, mark.available ? mark.nextFundingTime : null, asofMs)
             : null;
         const positioning = taker || topTrader || retail
             ? positioningState({

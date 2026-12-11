@@ -129,31 +129,31 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     // ── P0/P1/P2/P3 Structure & Quant Computes ──────────────────────────────
     {
         name: 'volume_profile', label: 'volume profile', kind: 'compute', activity: 'Building the volume profile',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'naked_pocs', label: 'naked POCs', kind: 'compute', activity: 'Scanning for naked POCs',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'vwap', label: 'anchored VWAP', kind: 'compute', activity: 'Computing anchored VWAP',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'order_flow', label: 'order flow', kind: 'compute', activity: 'Reading order flow',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'effort_vs_result', label: 'effort vs result', kind: 'compute', activity: 'Weighing effort against result',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'auction_state', label: 'auction state', kind: 'compute', activity: 'Reading the auction state',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'get_regime', label: 'regime', kind: 'compute', activity: 'Classifying the regime',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'trade_math', label: 'trade math', kind: 'compute', activity: 'Computing the trade math',
@@ -161,23 +161,23 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     },
     {
         name: 'swing_structure', label: 'swing structure', kind: 'compute', activity: 'Reading swing structure',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'liquidity', label: 'liquidity', kind: 'compute', activity: 'Mapping resting liquidity',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'imbalances', label: 'imbalances', kind: 'compute', activity: 'Scanning fair value gaps',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'sr_zones', label: 'S/R zones', kind: 'compute', activity: 'Clustering S/R zones',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'wyckoff_events', label: 'Wyckoff events', kind: 'compute', activity: 'Detecting Wyckoff events',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'setup_base_rate', label: 'setup base rate', kind: 'read', activity: 'Measuring the setup base rate',
@@ -193,15 +193,15 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     },
     {
         name: 'derivatives_state', label: 'derivatives state', kind: 'read', activity: 'Reading the derivatives state',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'btc_relative', label: 'BTC relative', kind: 'compute', activity: 'Comparing against BTC',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'scan_playbooks', label: 'playbook scan', kind: 'compute', activity: 'Scanning the playbooks',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'setup_replay', label: 'setup replay', kind: 'compute', activity: 'Replaying historical setups',
@@ -209,7 +209,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     },
     {
         name: 'divergences', label: 'divergences', kind: 'compute', activity: 'Scanning RSI/MACD/CVD divergences',
-        deskGrant: true, cacheable: true,
+        deskGrant: true, cacheable: true, marketRead: true,
     },
     {
         name: 'spot_vs_perp', label: 'spot vs perp', kind: 'compute', activity: 'Comparing spot vs perp flow',

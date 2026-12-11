@@ -3204,7 +3204,11 @@ ${body}`);
         const withTail = STAMPED_TOOLS.has(call.name);
         const tail = (withTail ? packetStamps(call, context) : '') + pagingTail;
         const budgeted = budgetToolContent(call.name, content, tail.length,
-            spillReceiptAllowed(context.allowedTools), context.artifactOwner);
+            spillReceiptAllowed(context.allowedTools), context.artifactOwner,
+            // get_key_levels' publish fence is the whole point of the call: the
+            // shaper sheds session_levels and the arrays before it ever drops
+            // the block the model must copy.
+            call.name === 'get_key_levels' ? ['keyLevelsBlock', 'publish'] : []);
         // A failure sentinel must not be cached — that would freeze an
         // outage into the TTL even after the source recovers. Only the
         // whitelisted network reads cache at all (see CACHEABLE_TOOLS).

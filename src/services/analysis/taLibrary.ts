@@ -484,10 +484,13 @@ export const schaffTrendCycle = (bars: readonly Kline[], length = 10, fast = 23,
     const v = resolveSource(bars);
     const macdLine = v.map((_, i) => last(emaOf(v.slice(0, i + 1), fast), 0) - last(emaOf(v.slice(0, i + 1), slow), 0));
     const smooth = (arr: number[], p: number): number[] => {
-        const hh = smaOf(arr, p);
-        const ll = smaOf(arr, p);
+        // TRUE rolling window extremes. Both were `smaOf(arr, p)`, so
+        // hh === ll on every bar, range was always 0, and the STC was a
+        // constant 0 that still looked like a bounded oscillator.
+        const hh = arr.map((_, i) => i + 1 < p ? NaN : Math.max(...arr.slice(i - p + 1, i + 1)));
+        const ll = arr.map((_, i) => i + 1 < p ? NaN : Math.min(...arr.slice(i - p + 1, i + 1)));
         return arr.map((x, i) => {
-            if (!isNum(hh[i])) return 0;
+            if (!isNum(hh[i]) || !isNum(ll[i])) return 0;
             const range = hh[i] - ll[i];
             return range === 0 ? 0 : clamp(100 * (x - ll[i]) / range, 0, 100);
         });
