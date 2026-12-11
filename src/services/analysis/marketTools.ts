@@ -226,6 +226,19 @@ const envelope = <T,>(
 
 export type ProfileAnchor = 'session' | 'day' | 'week' | 'visible' | 'swing' | 'custom';
 
+/** The fetch window for the day anchors. 'day' is the PREVIOUS UTC day,
+ *  `[yesterday 00:00, today 00:00)` — the `previous_utc_day` label must not
+ *  carry today's bars. Pure and exported so the window is testable offline. */
+export const volumeProfileDayWindow = (
+    anchor: 'session' | 'day',
+    asofMs: number,
+): { start: number; end: number; label: 'current_utc_day' | 'previous_utc_day' } => {
+    const todayStart = utcDayStart(asofMs);
+    return anchor === 'session'
+        ? { start: todayStart, end: asofMs, label: 'current_utc_day' }
+        : { start: todayStart - UTC_DAY_MS, end: todayStart, label: 'previous_utc_day' };
+};
+
 export const runVolumeProfileTool = async (
     symbolInput: string,
     anchor: ProfileAnchor = 'session',
@@ -241,13 +254,9 @@ export const runVolumeProfileTool = async (
     try {
         if (anchor === 'session' || anchor === 'day') {
             tf = '5m';
-            const todayStart = utcDayStart(asofMs);
-            // 'previous_utc_day' must mean the PREVIOUS day: the range used to
-            // end at `asofMs`, so it carried up to 47h and included today.
-            const start = anchor === 'session' ? todayStart : todayStart - UTC_DAY_MS;
-            const end = anchor === 'session' ? asofMs : todayStart;
-            candles = await fetchRange(symbol, tf, start, end);
-            windowLabel = anchor === 'session' ? 'current_utc_day' : 'previous_utc_day';
+            const win = volumeProfileDayWindow(anchor, asofMs);
+            candles = await fetchRange(symbol, tf, win.start, win.end);
+            windowLabel = win.label;
         } else if (anchor === 'week') {
             tf = '1h';
             candles = await fetchRange(symbol, tf, utcWeekStart(asofMs), asofMs);
