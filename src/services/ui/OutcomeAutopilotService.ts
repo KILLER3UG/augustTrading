@@ -23,6 +23,7 @@ import { trackSLOutcome, SLOptimizationData } from '../backtesting/StopLossOptim
 import { parsePrice, leveragedMovePercent } from '../../utils/analysisUtils';
 import { LEGACY_LEVERAGE } from '../../utils/conversationUtils';
 import { PriceAlertService } from './PriceAlertService';
+import { entryWindowEndsAt } from '../trade/tradePlanLevels';
 
 export interface AutopilotResolution {
     /** Resolved outcome (EXPIRED_OPEN uses expiredOpen flag with WIN/LOSS-neutral handling). */
@@ -512,7 +513,7 @@ class OutcomeAutopilotServiceClass {
             this.resolve(messageId, this.buildWinResolution(reg, result));
         } else if (result.outcome === 'SL_HIT') {
             this.resolve(messageId, this.buildLossResolution(reg, result));
-        } else if (result.outcome === 'ENTRY_NOT_TRIGGERED' && expired) {
+        } else if (result.outcome === 'ENTRY_NOT_TRIGGERED' && this.isEntryWindowClosed(analysis, reg.registeredAt)) {
             this.resolve(messageId, {
                 outcome: TradeOutcome.ENTRY_NOT_HIT,
                 expiredOpen: false,
@@ -538,6 +539,14 @@ class OutcomeAutopilotServiceClass {
             this.stopLoopIfEmpty();
             console.warn(`[OutcomeAutopilot] ${messageId} dropped after 7-day observation cap (setup never resolved).`);
         }
+    }
+
+    /** The ENTRY's window (O-26): the model's stated validity, else the plan
+     *  rule's default. Only the untriggered branch reads it — an open position
+     *  keeps `isExpired`, the explicit window, as before. */
+    private isEntryWindowClosed(analysis: TradeAnalysis, registeredAt: string): boolean {
+        const endsAt = entryWindowEndsAt(analysis.createdAt || registeredAt, analysis.validityDurationMinutes);
+        return endsAt !== null && Date.now() > endsAt;
     }
 
     private isExpired(analysis: TradeAnalysis): boolean {

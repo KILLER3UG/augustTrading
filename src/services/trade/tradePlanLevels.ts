@@ -73,6 +73,28 @@ export const planValidityMs = (interval?: string | null): number => {
     return Math.min(PLAN_VALIDITY_MAX_MS, Math.max(PLAN_VALIDITY_MIN_MS, bar * PLAN_VALIDITY_BARS));
 };
 
+/** When a setup's ENTRY window closes, epoch ms — or null when there is no
+ *  creation time to count from. The model's own `validityDurationMinutes`
+ *  wins when it gave one; otherwise the window is `planValidityMs`, the same
+ *  rule the plan watch and the card quote. Without this fallback no producer
+ *  set a window, so an untriggered setup was never written as ENTRY_NOT_HIT
+ *  and the accuracy denominator lost every setup that never fired (O-26).
+ *
+ *  It bounds the ENTRY only: a setup whose entry fired is a position, and a
+ *  position is not closed by a default window. */
+export const entryWindowEndsAt = (
+    createdAt: string | undefined,
+    validityDurationMinutes?: number,
+    interval?: string | null,
+): number | null => {
+    const start = createdAt ? new Date(createdAt).getTime() : NaN;
+    if (!Number.isFinite(start)) return null;
+    const stated = typeof validityDurationMinutes === 'number' && Number.isFinite(validityDurationMinutes) && validityDurationMinutes > 0
+        ? validityDurationMinutes * 60_000
+        : null;
+    return start + (stated ?? planValidityMs(interval));
+};
+
 /** The note the model reads when a plan's entry window closes untouched. */
 export const formatPlanExpiryForModel = (p: WatchPlan, nowMs: number): string => {
     const hours = p.armedAt ? Math.max(1, Math.round((nowMs - p.armedAt) / 3_600_000)) : null;
