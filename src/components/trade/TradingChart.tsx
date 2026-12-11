@@ -913,6 +913,10 @@ const TradingChart: React.FC<TradingChartProps> = ({
     const spotlightIdRef = useRef<string | null>(null);
     const onReplaceModelDrawingsRef = useRef(onReplaceModelDrawings);
     onReplaceModelDrawingsRef.current = onReplaceModelDrawings;
+    /** The latest onDrawingsChange, readable from the load effect without
+     *  re-running it (a new callback identity must not re-load the store). */
+    const onDrawingsChangeRef = useRef(onDrawingsChange);
+    onDrawingsChangeRef.current = onDrawingsChange;
     const intervalRef = useRef<ChartInterval>(interval);
     intervalRef.current = interval;
     // Stable handle to the latest repaint() so the data-lifecycle effect (which
@@ -1022,6 +1026,12 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     symbol,
                 );
                 setDrawings(normalized);
+                // Publish the LOADED shapes to the parent/model at once: the
+                // chart view and emit_signal read that state, and until the
+                // trader's next edit it used to be the previous scope's list.
+                // Deliberately not publishDrawings(): that writes the bytes we
+                // just read back to storage on every mount (a write-back loop).
+                onDrawingsChangeRef.current?.(normalized);
                 syncHistoryMeta(createDrawingHistory({ userDrawings: normalized, modelDrawings: modelDrawingsRef.current }));
             }
         };
@@ -1129,6 +1139,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             userDrawings: drawings,
             modelDrawings: modelDrawings ?? [],
             visibilityScope,
+            activeTf: interval,
         });
         if (!interactive.some(d => d.id === selectedDrawingId)) {
             setSelectedDrawingId(null);
@@ -1715,12 +1726,31 @@ const TradingChart: React.FC<TradingChartProps> = ({
             const top = series.coordinateToPrice(0);
             const bottom = series.coordinateToPrice(plotH);
             if (top === null || bottom === null || !Number.isFinite(top) || !Number.isFinite(bottom)) return null;
+            // Logical indices are BAR indices, not minutes: map them onto the
+            // loaded series' real timestamps (seconds) so a zone drawn from this
+            // range lands where the trader is looking, not in 1970. Past either
+            // edge, extrapolate by the bar spacing.
+            const data = series.data() ?? [];
+            const stepSec = data.length >= 2
+                ? Math.max(1, Math.round(Number(data[data.length - 1].time) - Number(data[data.length - 2].time)))
+                : intervalSeconds(interval as ChartInterval) ?? 60;
+            const timeAt = (logical: number): number | null => {
+                if (data.length === 0 || !Number.isFinite(logical)) return null;
+                const lastIdx = data.length - 1;
+                if (logical <= 0) return Math.round(Number(data[0].time) + logical * stepSec);
+                if (logical >= lastIdx) return Math.round(Number(data[lastIdx].time) + (logical - lastIdx) * stepSec);
+                const lo = Math.floor(logical);
+                return Math.round(Number(data[lo].time) + (logical - lo) * stepSec);
+            };
+            const timeLow = timeAt(Number(lr.from));
+            const timeHigh = timeAt(Number(lr.to));
+            if (timeLow === null || timeHigh === null) return null;
             return {
                 priceLow: Math.min(top, bottom),
                 priceHigh: Math.max(top, bottom),
-                timeLow: (Number(lr.from) || 0) * 60,
-                timeHigh: (Number(lr.to) || 0) * 60,
-                barsLoaded: (series.data() ?? []).length,
+                timeLow: Math.min(timeLow, timeHigh),
+                timeHigh: Math.max(timeLow, timeHigh),
+                barsLoaded: data.length,
                 barsVisible: Math.max(0, Math.round(Number(lr.to) - Number(lr.from))),
             };
         } catch {
@@ -3093,6 +3123,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     userDrawings: drawingsRef.current,
                     modelDrawings: modelDrawingsRef.current,
                     visibilityScope: visibilityScopeRef.current,
+                    activeTf: intervalRef.current,
                 });
 
         const getDraggablePaperDrawings = (): ChartDrawing[] =>
@@ -3701,6 +3732,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     userDrawings: drawingsRef.current,
                     modelDrawings: modelDrawingsRef.current,
                     visibilityScope: visibilityScopeRef.current,
+                    activeTf: intervalRef.current,
                 });
             const hit = hitTestDrawings(
                 pt.x,
@@ -4562,6 +4594,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         userDrawings: drawings,
                         modelDrawings: modelDrawings ?? [],
                         visibilityScope,
+                        activeTf: interval,
                     }).find(d => d.id === selectedDrawingId);
                     if (!sel || !sel.points[0]) return null;
                     const anchor = toScreen(sel.points[0]);

@@ -7,6 +7,7 @@
  */
 
 import type { DrawTool } from './chartDrawings';
+import { isDrawingVisibleOnTf } from './chartGeometry';
 
 export type ChartRailCategory =
     | 'cursor'
@@ -386,11 +387,17 @@ export const isEditableKeyboardTarget = (
 };
 
 export interface FilterInteractiveDrawingsInput<
-    T extends { id: string; hidden?: boolean; origin?: 'user' | 'agent' },
+    T extends {
+        id: string; hidden?: boolean; origin?: 'user' | 'agent';
+        createdOnTf?: string; visibleOnTfs?: string[]; persistAcrossTf?: boolean;
+    },
 > {
     userDrawings: ReadonlyArray<T>;
     modelDrawings: ReadonlyArray<T>;
     visibilityScope: DrawingVisibilityScope;
+    /** The timeframe on screen. Omitted keeps the old all-TF behavior; given,
+     *  a drawing the chart does not PAINT is not hoverable or erasable either. */
+    activeTf?: string;
 }
 
 /**
@@ -406,12 +413,13 @@ export const filterInteractiveDrawings = <
 >(
     input: FilterInteractiveDrawingsInput<T>,
 ): T[] => {
-    const { userDrawings, modelDrawings, visibilityScope } = input;
+    const { userDrawings, modelDrawings, visibilityScope, activeTf } = input;
     if (visibilityScope === 'hide_all') return [];
     const out: T[] = [];
     const append = (list: ReadonlyArray<T>, defaultOrigin: 'user' | 'agent'): void => {
         for (const drawing of list) {
             if (drawing.hidden === true) continue;
+            if (activeTf && !isDrawingVisibleOnTf(drawing, activeTf)) continue;
             const resolvedOrigin: 'user' | 'agent' = drawing.origin === 'agent'
                 ? 'agent'
                 : drawing.origin === 'user'
