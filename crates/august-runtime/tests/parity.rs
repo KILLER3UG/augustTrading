@@ -37,7 +37,7 @@ async fn big() -> &'static str {
 }
 
 async fn to_private() -> Redirect {
-    Redirect::temporary("http://10.0.0.1/")
+    Redirect::temporary("http://169.254.169.254/latest/meta-data")
 }
 
 async fn loop_redirect() -> Redirect {
@@ -451,11 +451,13 @@ async fn guarded_client_loopback_needs_the_opt_in() {
 async fn guarded_client_revalidates_every_redirect_hop() {
     let addr = spawn_app().await;
 
+    // Every hop is re-validated: the opt-in covers the initial loopback
+    // address, never the link-local metadata endpoint it redirects to.
     let error = client(true, 1024)
         .get(&format!("http://{addr}/to-private"))
         .await
         .unwrap_err();
-    assert!(error.to_string().contains("private or loopback"), "{error}");
+    assert!(error.to_string().contains("link-local"), "{error}");
 
     let error = client(true, 1024)
         .get(&format!("http://{addr}/loop"))

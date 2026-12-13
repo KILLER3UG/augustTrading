@@ -74,7 +74,7 @@ pub struct ProviderRequest {
     pub json_mode: bool,
     pub json_schema: Option<JsonSchema>,
     pub tools: Option<Vec<Value>>,
-    pub tool_choice: Option<String>,
+    pub tool_choice: Option<serde_json::Value>,
     pub reasoning_effort: Option<String>,
     /// Wire fields translated from the composer's effort tier.
     pub reasoning_patch: Option<Map<String, Value>>,
@@ -471,12 +471,16 @@ pub fn provider_request_details(request: &ProviderRequest) -> Result<RequestDeta
             if let Some(tools) = &request.tools {
                 if !tools.is_empty() {
                     body.insert("tools".to_string(), Value::Array(tools.clone()));
+                    // Forward the trader's choice verbatim: a plain string
+                    // ("auto", "none", a named tool) or the object form
+                    // ({ type: "function", function: { name } }). An empty
+                    // string is "unset", exactly as the JS treated it.
                     let choice = request
                         .tool_choice
                         .clone()
-                        .filter(|choice| !choice.is_empty())
-                        .unwrap_or_else(|| "auto".to_string());
-                    body.insert("tool_choice".to_string(), json!(choice));
+                        .filter(|choice| !choice.as_str().map(str::is_empty).unwrap_or(false))
+                        .unwrap_or_else(|| serde_json::Value::String("auto".to_string()));
+                    body.insert("tool_choice".to_string(), choice);
                 }
             }
         }
@@ -2253,6 +2257,26 @@ mod tests {
         assert_eq!(body["tools"], json!([{ "type": "function" }]));
         assert_eq!(body["tool_choice"], "auto");
         assert_eq!(body["messages"], json!([{ "role": "user", "content": "hi" }]));
+    }
+
+    #[test]
+    fn chat_completions_forwards_an_object_tool_choice_verbatim() {
+        let object = json!({ "type": "function", "function": { "name": "get_chart_view" } });
+        let request = ProviderRequest {
+            config: ProviderConfig {
+                base_url: "https://api.example.com/v1".to_string(),
+                api_key: "sk-1".to_string(),
+                api_format: "chat_completions".to_string(),
+                selected_model: "gpt-4o".to_string(),
+                ..ProviderConfig::default()
+            },
+            messages: vec![json!({ "role": "user", "content": "hi" })],
+            tools: Some(vec![json!({ "type": "function" })]),
+            tool_choice: Some(object.clone()),
+            ..ProviderRequest::default()
+        };
+        let body = provider_request_details(&request).unwrap().body;
+        assert_eq!(body["tool_choice"], object);
     }
 
     #[test]

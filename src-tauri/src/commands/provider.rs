@@ -62,10 +62,9 @@ fn provider_request(value: &Value) -> ProviderRequest {
             })
         }),
         tools: value.get("tools").and_then(Value::as_array).cloned(),
-        tool_choice: value
-            .get("toolChoice")
-            .and_then(Value::as_str)
-            .map(str::to_owned),
+        // A string ("auto", "none", a named tool) or the object form
+        // ({ type: "function", function: { name } }) is forwarded verbatim.
+        tool_choice: value.get("toolChoice").filter(|choice| !choice.is_null()).cloned(),
         reasoning_effort: value
             .get("reasoningEffort")
             .and_then(Value::as_str)
