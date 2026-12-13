@@ -26,6 +26,7 @@ import {
     type DeclineReadResult,
     type DeclineRecord,
 } from '../../services/trade/declineLog';
+import { toneClass } from '../../utils/runStatus';
 
 /** The getter reads one small localStorage key, so the cost of re-reading it
  *  on a short interval is nothing — and `decline_trade` has no event to wait
@@ -87,11 +88,11 @@ const DeclinePanel: React.FC = () => {
             >
                 <div className="flex items-start gap-2">
                     <AlertTriangle
-                        className="mt-0.5 h-4 w-4 shrink-0 text-rose-400"
+                        className={`mt-0.5 h-4 w-4 shrink-0 ${toneClass('negative')}`}
                         aria-hidden="true"
                     />
                     <div className="min-w-0 flex-1 space-y-1">
-                        <p className="text-ui-sm font-semibold text-rose-300">
+                        <p className={`text-ui-sm font-semibold ${toneClass('negative', 'softText')}`}>
                             Could not read the decline history
                         </p>
                         <p className="text-ui-2xs text-zinc-500">

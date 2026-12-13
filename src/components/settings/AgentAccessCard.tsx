@@ -11,6 +11,7 @@ import {
     type AgentBridgeStatus,
 } from '../../services/infrastructure/agentBridgeService';
 import type { AgentScope } from '../../services/infrastructure/agentBridgeCore';
+import { TONE } from '../../utils/runStatus';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
 
 const SCOPES: Array<{ id: AgentScope; label: string; detail: string }> = [
@@ -19,6 +20,25 @@ const SCOPES: Array<{ id: AgentScope; label: string; detail: string }> = [
 ];
 
 const BUTTON = 'min-h-[28px] rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+
+interface CopyRowProps {
+    value: string;
+    copyKey: string;
+    testId: string;
+    copied: string | null;
+    onCopy: (key: string, text: string) => void;
+}
+
+const CopyRow: React.FC<CopyRowProps> = ({ value, copyKey, testId, copied, onCopy }) => (
+    <div className="flex items-center gap-2">
+        <code className="min-w-0 flex-1 truncate rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-xs text-zinc-300" title={value}>
+            {value}
+        </code>
+        <button type="button" className={`${BUTTON} shrink-0 bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`} onClick={() => onCopy(copyKey, value)} data-testid={testId}>
+            {copied === copyKey ? 'Copied' : 'Copy'}
+        </button>
+    </div>
+);
 
 export const AgentAccessCard: React.FC = () => {
     const available = agentBridgeAvailable();
@@ -109,7 +129,7 @@ export const AgentAccessCard: React.FC = () => {
                         {!status
                             ? '…'
                             : status.error
-                                ? <span className="text-rose-400">{status.error}</span>
+                                ? <span className={TONE.negative.text}>{status.error}</span>
                                 : !status.enabled
                                     ? 'Off: no agent can connect.'
                                     : status.listening
@@ -120,34 +140,13 @@ export const AgentAccessCard: React.FC = () => {
                     {enabled && claudeAdd && command && (
                         <div className="mt-3 space-y-2" data-testid="agent-access-connect">
                             <p className="text-ui-xs text-zinc-500">Connect Claude Code (run once in a terminal):</p>
-                            <div className="flex items-center gap-2">
-                                <code className="min-w-0 flex-1 truncate rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-xs text-zinc-300" title={claudeAdd}>
-                                    {claudeAdd}
-                                </code>
-                                <button type="button" className={`${BUTTON} shrink-0 bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`} onClick={() => copy('claude', claudeAdd)} data-testid="agent-access-copy-claude">
-                                    {copied === 'claude' ? 'Copied' : 'Copy'}
-                                </button>
-                            </div>
+                            <CopyRow value={claudeAdd} copyKey="claude" testId="agent-access-copy-claude" copied={copied} onCopy={copy} />
                             <p className="text-ui-xs text-zinc-500">Any other MCP client: a stdio server with this command:</p>
-                            <div className="flex items-center gap-2">
-                                <code className="min-w-0 flex-1 truncate rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-xs text-zinc-300" title={command}>
-                                    {command}
-                                </code>
-                                <button type="button" className={`${BUTTON} shrink-0 bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`} onClick={() => copy('mcp', command)} data-testid="agent-access-copy-mcp">
-                                    {copied === 'mcp' ? 'Copied' : 'Copy'}
-                                </button>
-                            </div>
+                            <CopyRow value={command} copyKey="mcp" testId="agent-access-copy-mcp" copied={copied} onCopy={copy} />
                             {lmStudioJson && (
                                 <>
                                     <p className="text-ui-xs text-zinc-500">LM Studio (Program → Install → Edit mcp.json), so a local model can use the desk:</p>
-                                    <div className="flex items-center gap-2">
-                                        <code className="min-w-0 flex-1 truncate rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-xs text-zinc-300" title={lmStudioJson}>
-                                            {lmStudioJson}
-                                        </code>
-                                        <button type="button" className={`${BUTTON} shrink-0 bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`} onClick={() => copy('lmstudio', lmStudioJson)} data-testid="agent-access-copy-lmstudio">
-                                            {copied === 'lmstudio' ? 'Copied' : 'Copy'}
-                                        </button>
-                                    </div>
+                                    <CopyRow value={lmStudioJson} copyKey="lmstudio" testId="agent-access-copy-lmstudio" copied={copied} onCopy={copy} />
                                 </>
                             )}
                             <p className="text-ui-xs leading-4 text-zinc-500">

@@ -26,7 +26,8 @@
  * only, so a panel cannot grow its own idea of how it should be sized.
  */
 
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useDragResize } from './useDragResize';
 
 /** Below this viewport width a pushed panel has no room beside the content. */
 export const RIGHT_PANEL_FULLSCREEN_BELOW = 768;
@@ -105,7 +106,6 @@ export function useRightPanel(options: UseRightPanelOptions): UseRightPanel {
     }, [widthKey, legacyWidthKey, minWidth, maxWidth, defaultWidth]);
 
     const [width, setWidthState] = useState<number>(readWidth);
-    const [isResizing, setIsResizing] = useState(false);
     const [docks, setDocks] = useState<RightPanelDock[]>([]);
     const [openIds, setOpenIds] = useState<string[]>([]);
 
@@ -157,46 +157,14 @@ export function useRightPanel(options: UseRightPanelOptions): UseRightPanel {
     const resetWidth = useCallback(() => commitWidth(defaultWidth), [commitWidth, defaultWidth]);
 
     // ── Drag resize ───────────────────────────────────────────────────────
-    // The width lives in a ref during the drag so a pointermove never waits on
-    // a render, and the transition suppression is released only on pointerup —
-    // see the note on UseRightPanel.isResizing.
-    const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
-    // The live listeners, held so unmount can remove the SAME functions that
-    // were added. Removing fresh arrow instances is a no-op that leaks the
-    // drag, which then keeps resizing a panel that is no longer mounted.
-    const listenersRef = useRef<{ move: (e: PointerEvent) => void; up: () => void } | null>(null);
-
-    const startResize = useCallback((event: React.PointerEvent) => {
-        event.preventDefault();
-        dragRef.current = { startX: event.clientX, startWidth: width };
-        setIsResizing(true);
-
-        const onMove = (e: PointerEvent): void => {
-            const drag = dragRef.current;
-            if (!drag) return;
-            // The panel is on the right, so dragging LEFT grows it.
-            commitWidth(drag.startWidth + (drag.startX - e.clientX));
-        };
-        const onUp = (): void => {
-            dragRef.current = null;
-            listenersRef.current = null;
-            setIsResizing(false);
-            window.removeEventListener('pointermove', onMove);
-            window.removeEventListener('pointerup', onUp);
-        };
-        listenersRef.current = { move: onMove, up: onUp };
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
-    }, [width, commitWidth]);
-
-    useEffect(() => () => {
-        const l = listenersRef.current;
-        if (!l) return;
-        window.removeEventListener('pointermove', l.move);
-        window.removeEventListener('pointerup', l.up);
-        listenersRef.current = null;
-        dragRef.current = null;
-    }, []);
+    // The gesture is shared with the column handles (useDragResize); the
+    // transition suppression is released only on pointerup — see the note on
+    // UseRightPanel.isResizing. The panel is on the right, so dragging LEFT
+    // grows it.
+    const handleDrag = useCallback((deltaX: number, startWidth: number) => {
+        commitWidth(startWidth - deltaX);
+    }, [commitWidth]);
+    const { isResizing, startResize } = useDragResize({ width, onDrag: handleDrag });
 
     return useMemo(() => ({
         presentation, isResizing, width, isOpen: openIds.length > 0,

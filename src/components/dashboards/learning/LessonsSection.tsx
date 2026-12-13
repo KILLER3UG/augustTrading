@@ -5,6 +5,7 @@ import { LoggedTrade, TradeOutcome } from '../../../types';
 import type { TopLesson } from '../../../services/learning/MemoryFilesService';
 import { decidedAtOf } from '../../../utils/journalAnalytics';
 import { REGIMES } from './shared';
+import { readingToneClass, toneClass } from '../../../utils/runStatus';
 
 interface LessonsSectionProps {
     topLessons: TopLesson[];
@@ -57,16 +58,16 @@ export const LessonsSection: React.FC<LessonsSectionProps> = ({ topLessons, clos
                                 <div className="flex items-center justify-between text-ui-base">
                                     <span className="text-zinc-300 truncate pr-2 flex items-center gap-1.5" title={`${l.label} ×${l.count}`}>
                                         {l.kind === 'loss' ? (
-                                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+                                            <AlertTriangle className={`h-3.5 w-3.5 shrink-0 ${toneClass('negative')}`} aria-hidden="true" />
                                         ) : (
-                                            <CheckCircle className="h-3.5 w-3.5 shrink-0 text-emerald-400" aria-hidden="true" />
+                                            <CheckCircle className={`h-3.5 w-3.5 shrink-0 ${toneClass('positive')}`} aria-hidden="true" />
                                         )}
                                         {l.label}
                                         <span className="text-ui-xs text-zinc-500">×{l.count}</span>
                                     </span>
                                     <div className="flex items-center gap-2 shrink-0">
                                         {l.avgPnl !== null && (
-                                            <span className={`text-ui-sm font-bold ${l.avgPnl >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                            <span className={`text-ui-sm font-bold ${readingToneClass(l.avgPnl)}`}>
                                                 {l.avgPnl > 0 ? '+' : ''}{l.avgPnl.toFixed(1)}%
                                             </span>
                                         )}
@@ -104,7 +105,7 @@ export const LessonsSection: React.FC<LessonsSectionProps> = ({ topLessons, clos
                                             <button
                                                 onClick={() => setLessonPnlThreshold(v => !v)}
                                                 className={`min-h-[24px] px-2 py-1 rounded-control text-ui-2xs font-bold uppercase tracking-wider border transition-colors ${
-                                                    lessonPnlThreshold ? 'bg-rose-500/20 border-rose-500/30 text-rose-400' : 'bg-zinc-900 border-hairline text-zinc-500 hover:text-zinc-300'
+                                                    lessonPnlThreshold ? `bg-rose-500/20 ${toneClass('negative', 'border')} ${toneClass('negative')}` : 'bg-zinc-900 border-hairline text-zinc-500 hover:text-zinc-300'
                                                 }`}
                                             >
                                                 ≤ −2% only
@@ -119,7 +120,7 @@ export const LessonsSection: React.FC<LessonsSectionProps> = ({ topLessons, clos
                                                         {new Date(decidedAtOf(t)).toLocaleDateString()} · {t.analysis?.direction}
                                                         <span className="text-zinc-600"> · {t.marketRegime ?? '?'}</span>
                                                     </span>
-                                                    <span className={`shrink-0 font-bold ${t.outcome === TradeOutcome.WIN ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                    <span className={`shrink-0 font-bold ${t.outcome === TradeOutcome.WIN ? toneClass('positive') : toneClass('negative')}`}>
                                                         {t.outcome}{typeof t.pnlPercent === 'number' ? ` (${t.pnlPercent > 0 ? '+' : ''}${t.pnlPercent.toFixed(1)}%)` : ''}
                                                     </span>
                                                 </div>

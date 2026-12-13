@@ -21,6 +21,7 @@ import { Message } from '../../types/message';
 import MarkdownContent from '../shared/MarkdownContent';
 import { formatModelDisplayName } from '../../utils/providerUtils';
 import { baseOf } from '../../utils/symbol';
+import { toneClass } from '../../utils/runStatus';
 import * as chatStore from '../../services/trade/chatStore';
 import { faceForName, type BotFaceSpec } from './BotFace';
 
@@ -72,7 +73,7 @@ const relTime = (iso: string | number): string => {
 const ACTIVITY_ICON: Record<GroupActivityEntry['kind'], React.ReactNode> = {
     sent: <MessageSquare className="h-3 w-3" aria-hidden="true" />,
     working: <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />,
-    replied: <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" />,
+    replied: <Check className={`h-3 w-3 ${toneClass('positive')}`} aria-hidden="true" />,
     passed: <Minus className="h-3 w-3 text-zinc-500" aria-hidden="true" />,
 };
 
@@ -239,7 +240,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                                     <li key={entry.id} className="flex items-center gap-2 py-0.5 text-ui-dense">
                                         <span
                                             className={`w-3 shrink-0 text-center ${
-                                                entry.kind === 'replied' ? 'text-emerald-400' : entry.kind === 'passed' ? 'text-zinc-500' : 'text-zinc-400'
+                                                entry.kind === 'replied' ? toneClass('positive') : entry.kind === 'passed' ? 'text-zinc-500' : 'text-zinc-400'
                                             }`}
                                         >
                                             {ACTIVITY_ICON[entry.kind]}

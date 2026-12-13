@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { CheckCircle } from '../shared/Icons';
 import { clearThinkingLeakBin, loadThinkingLeakBin, ThinkingLeakEntry } from '../../utils/thinkingLeakBin';
+import { toneClass } from '../../utils/runStatus';
 
 interface ErrorLog {
     timestamp: string;
@@ -47,7 +48,7 @@ export const DiagnosticsPanel: React.FC = () => {
     const renderError = (error: ErrorLog, label: string): React.ReactNode => (
         <div className="p-3 rounded-bubble bg-rose-950/30 border border-rose-500/20 space-y-1">
             <div className="flex items-center justify-between">
-                <span className="text-ui-sm font-semibold text-rose-400">{label}</span>
+                <span className={`text-ui-sm font-semibold ${toneClass('negative', 'text')}`}>{label}</span>
                 <span className="text-ui-xs text-zinc-500">
                     {new Date(error.timestamp).toLocaleString()}
                 </span>

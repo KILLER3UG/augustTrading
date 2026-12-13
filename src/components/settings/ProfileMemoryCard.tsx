@@ -32,6 +32,7 @@ import {
 import { memorySectionOf, memorySectionSlug, orderMemorySections } from '../../services/learning/memorySections';
 import { activeModelPair } from '../../services/infrastructure/ActiveModelConfig';
 import { formatModelDisplayName } from '../../utils/providerUtils';
+import { toneClass } from '../../utils/runStatus';
 
 interface ProfileMemoryCardProps {
     /** Deprecated legacy prop kept optional for call-site compatibility; the
@@ -273,7 +274,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel, onOp
                                     rows={5}
                                     className="w-full resize-y rounded-control border border-hairline bg-zinc-900 px-2 py-1 text-ui-dense text-zinc-100 focus:border-accent/40 focus:outline-none"
                                 />
-                                {editError && <p role="alert" className="text-ui-xs leading-snug text-rose-300">{editError}</p>}
+                                {editError && <p role="alert" className={`text-ui-xs leading-snug ${toneClass('negative', 'softText')}`}>{editError}</p>}
                                 <div className="flex items-center gap-1.5">
                                     <button type="button" onClick={saveEdit} disabled={!editing.body.trim()}
                                         data-testid={`profile-memory-save-${selectedEntry.slug}`}

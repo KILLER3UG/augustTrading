@@ -20,6 +20,7 @@ import { plannedRiskReward } from '../../utils/riskReward';
 import { convictionLabel, type Conviction } from '../../utils/convictionScale';
 import { fmtPrice } from '../../utils/formatters';
 import { ageMinutes, floorAgoLabel } from '../../utils/relativeTime';
+import { toneClass } from '../../utils/runStatus';
 import type { ToolAction } from '../../types/message';
 
 /** Resolve the signal id an emit_signal ToolAction recorded. The action's
@@ -71,8 +72,8 @@ const timeLeft = (expiresAt: number): string => {
 
 /** The outcome edge's tone: direction colour for a result, zinc otherwise. */
 const EDGE_TONE: Record<string, string> = {
-    won: 'bg-emerald-400',
-    lost: 'bg-rose-400',
+    won: toneClass('positive', 'dot'),
+    lost: toneClass('negative', 'dot'),
     expired: 'bg-zinc-500',
     never_triggered: 'bg-zinc-600',
 };
@@ -116,7 +117,7 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
             )}
             <div className="flex items-center gap-2 px-3 pt-3">
                 <span
-                    className={`inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ui-dense font-bold ${signal.direction === 'long' ? 'bg-emerald-500/10 text-emerald-400' : 'bg-rose-500/10 text-rose-400'}`}
+                    className={`inline-flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ui-dense font-bold ${signal.direction === 'long' ? `${toneClass('positive', 'surface')} ${toneClass('positive')}` : `${toneClass('negative', 'surface')} ${toneClass('negative')}`}`}
                     data-testid="signal-direction"
                 >
                     <span className="h-1.5 w-1.5 rounded-full bg-current" aria-hidden="true" />
@@ -136,11 +137,11 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
                 </div>
                 <div className="flex items-baseline gap-1.5">
                     <dt className="text-zinc-500">Stop</dt>
-                    <dd className="font-mono font-medium tabular-nums text-rose-400" data-testid="signal-stop">{fmtPrice(signal.stop)}</dd>
+                    <dd className={`font-mono font-medium tabular-nums ${toneClass('negative')}`} data-testid="signal-stop">{fmtPrice(signal.stop)}</dd>
                 </div>
                 <div className="flex items-baseline gap-1.5">
                     <dt className="text-zinc-500">Target</dt>
-                    <dd className="font-mono font-medium tabular-nums text-emerald-400" data-testid="signal-target">{fmtPrice(signal.target)}</dd>
+                    <dd className={`font-mono font-medium tabular-nums ${toneClass('positive')}`} data-testid="signal-target">{fmtPrice(signal.target)}</dd>
                 </div>
                 {/* Prob. row: ONLY if the record carries probability/baseRate/sampleN.
                     SignalRecord has none of these — the row is omitted (never fabricated). */}

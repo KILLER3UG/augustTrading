@@ -12,6 +12,7 @@
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { Brain, Check, Copy, Pin, RotateCcw } from './Icons';
 import { copyText } from '../../utils/clipboard';
+import { toneClass } from '../../utils/runStatus';
 import MarkdownContent from './MarkdownContent';
 import { effortChoiceOf } from './effortScale';
 import { useLetterReveal } from '../../hooks/useLetterReveal';
@@ -44,7 +45,7 @@ export const CopyChip: React.FC<{ text: string; className?: string }> = ({ text,
             onClick={() => { void copyText(text).then(ok => { if (ok) { setCopied(true); window.setTimeout(() => setCopied(false), 1400); } }); }}
             aria-label={copied ? 'Copied' : 'Copy message'} title={copied ? 'Copied' : 'Copy this message'}
             className={`flex items-center hit-target rounded-control px-1.5 py-0.5 text-ui-xs text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${className}`.trim()}>
-            {copied ? <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
+            {copied ? <Check className={`h-3 w-3 ${toneClass('positive')}`} aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
         </button>
     );
 };

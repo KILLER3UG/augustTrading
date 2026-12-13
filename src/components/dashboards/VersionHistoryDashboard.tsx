@@ -21,6 +21,7 @@ import { getMemoryFilesStats } from '../../services/learning/MemoryFilesService'
 // -- ICONS (lucide-react) --
 
 import { phtClockSeconds } from '../../utils/timezone';
+import { toneClass } from '../../utils/runStatus';
 
 const Icons = {
     Brain,
@@ -107,7 +108,7 @@ export const VersionHistoryDashboard: React.FC = () => {
     // -- Modern Card Component --
     const ModernCard = ({ title, value, subtitle, icon, accent = "zinc", large = false, children }: any) => {
         const iconTones: Record<string, string> = {
-            rose: "text-rose-400",
+            rose: toneClass('negative'),
             zinc: "text-zinc-300",
         };
         const iconTone = iconTones[accent] || iconTones.zinc;

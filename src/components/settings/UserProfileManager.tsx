@@ -3,6 +3,7 @@ import { BotIcon, UserIcon, UploadIcon, TrashIcon, CloseIcon } from '../shared/I
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { DISCLAIMER_FIRST_RUN } from '../../constants/disclaimer';
+import { toneClass } from '../../utils/runStatus';
 
 interface UserProfileManagerProps {
   isVisible: boolean;
@@ -168,7 +169,7 @@ const UserProfileManager: React.FC<UserProfileManagerProps> = ({ isVisible, isLo
                         aria-invalid={!!formError}
                         aria-describedby={formError ? 'username-error' : undefined}
                     />
-                    {formError && <p id="username-error" className="mt-2 text-ui-sm text-rose-400" role="alert">{formError}</p>}
+                    {formError && <p id="username-error" className={`mt-2 text-ui-sm ${toneClass('negative')}`} role="alert">{formError}</p>}
                     <button 
                         type="submit" 
                         disabled={isBusy || !newUsername.trim()}

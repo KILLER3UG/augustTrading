@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from 'react';
 import {
-    getBots, getGroups, saveBot, saveGroup, updateBot, updateGroup, removeBot, removeGroup, subscribeAgentRoster,
+    getBots, getGroups, saveBot, saveGroup, updateGroup, removeBot, removeGroup, subscribeAgentRoster,
     findBotById, groupDisplayName,
     type AgentBot, type AgentGroup,
 } from '../services/agents/agentRoster';

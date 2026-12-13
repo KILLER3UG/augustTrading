@@ -25,6 +25,7 @@ import { MIN_ACCURACY_FILLS, MIN_RULE_PAIRS, scoreSignals } from '../../services
 /** The fixed rule in a few words, for the stat's caption (baselineLane holds the full rule). */
 const BASELINE_RULE_SHORT = 'SMA20 cross long, 1:2';
 import { getActiveUsername } from '../../utils/activeUser';
+import { toneClass } from '../../utils/runStatus';
 import { phtStamp } from '../../utils/timezone';
 import { excursionR, signedR, trackedPrice, TRACKED_STATUS_WORD } from '../../utils/trackingLabels';
 import { ChevronDownIcon, RefreshIcon } from '../shared/Icons';
@@ -42,8 +43,8 @@ const STATUS_WORD: Record<SignalStatus, string> = {
 };
 
 const statusClass = (status: SignalStatus): string =>
-    status === 'won' ? 'text-emerald-400'
-        : status === 'lost' ? 'text-rose-400'
+    status === 'won' ? toneClass('positive')
+        : status === 'lost' ? toneClass('negative')
             : status === 'expired' ? 'text-zinc-400'
                 : status === 'never_triggered' ? 'text-zinc-500'
                     : 'text-zinc-300';
@@ -114,7 +115,7 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
                 <td className="py-3 pr-4">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span className="text-ui-sm font-semibold text-zinc-100">{s.coin}</span>
-                        <span className={`text-ui-2xs font-bold uppercase tracking-wider ${s.direction === 'long' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                        <span className={`text-ui-2xs font-bold uppercase tracking-wider ${s.direction === 'long' ? toneClass('positive') : toneClass('negative')}`}>
                             {s.direction}
                         </span>
                         {tracked && <span className="text-ui-2xs text-zinc-500">tracked</span>}
@@ -138,7 +139,7 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
                 <td className="py-3 px-3 text-right">
                     {resolution && row.status !== 'never_triggered' ? (
                         <>
-                            <span className={`font-mono text-ui-dense font-semibold tabular-nums ${resolution.outcomeR >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            <span className={`font-mono text-ui-dense font-semibold tabular-nums ${resolution.outcomeR >= 0 ? toneClass('positive') : toneClass('negative')}`}>
                                 {signedR(resolution.outcomeR)}
                             </span>
                             <span className="mt-0.5 block text-ui-2xs text-zinc-500">{venueLabel(row)}</span>

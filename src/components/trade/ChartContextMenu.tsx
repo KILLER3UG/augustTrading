@@ -17,6 +17,7 @@ import React from 'react';
 import { BellIcon, MessageSquare, Minus, Target } from '../shared/Icons';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { fmtPrice } from '../../utils/formatters';
+import { toneClass } from '../../utils/runStatus';
 
 export interface ChartContextMenuProps {
     open: boolean;
@@ -134,7 +135,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                 >
                     <span className="flex min-w-0 items-center gap-2">
                         <Target
-                            className={`h-3.5 w-3.5 shrink-0 ${side === 'long' ? 'text-emerald-400' : 'text-rose-400'}`}
+                            className={`h-3.5 w-3.5 shrink-0 ${side === 'long' ? toneClass('positive') : toneClass('negative')}`}
                             aria-hidden="true"
                         />
                         <span className="truncate">Stage Paper Limit {sideLabel} @ ${priceLabel}</span>

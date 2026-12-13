@@ -16,6 +16,7 @@ import { ToggleSwitch } from '../shared/ToggleSwitch';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
 import StatusPill from '../ui/StatusPill';
 import { SettingsPageHeader } from './tabs/shared';
+import { toneClass } from '../../utils/runStatus';
 
 // The one instruction list the harness reads (Settings -> Instructions).
 export type InstructionTab = 'general';
@@ -164,7 +165,7 @@ const CustomInstructionsEditor: React.FC<CustomInstructionsEditorProps> = ({
             <div className="bg-zinc-800 rounded-bubble p-3 border border-hairline">
                 <div className="flex justify-between items-center text-ui-xs font-mono mb-1.5">
                     <span className="text-zinc-500 uppercase font-bold tracking-wider">Word Limit</span>
-                    <span className={`${totalWordCount > MAX_WORD_COUNT ? 'text-rose-400 font-bold' : 'text-zinc-400'}`}>
+                    <span className={`${totalWordCount > MAX_WORD_COUNT ? `${toneClass('negative')} font-bold` : 'text-zinc-400'}`}>
                         {totalWordCount} / {MAX_WORD_COUNT} words
                     </span>
                 </div>

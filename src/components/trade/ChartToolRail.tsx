@@ -56,6 +56,7 @@ import {
     type MagnetMode,
 } from '../../services/trade/chartDeckCore';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { toneClass } from '../../utils/runStatus';
 
 /** Rail width in px — dedicated flex column to the left of the chart canvas. */
 export const CHART_RAIL_WIDTH = 38;
@@ -83,9 +84,9 @@ export const renderRailToolIcon = (tool: DrawTool): React.ReactNode => {
         case 'price_range':
             return <Ruler className="h-3.5 w-3.5" aria-hidden="true" />;
         case 'long_position':
-            return <ArrowUp className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" />;
+            return <ArrowUp className={`h-3.5 w-3.5 ${toneClass('positive')}`} aria-hidden="true" />;
         case 'short_position':
-            return <ArrowDown className="h-3.5 w-3.5 text-rose-400" aria-hidden="true" />;
+            return <ArrowDown className={`h-3.5 w-3.5 ${toneClass('negative')}`} aria-hidden="true" />;
         case 'brush':
             return <Pencil className="h-3.5 w-3.5" aria-hidden="true" />;
         case 'text':
@@ -629,7 +630,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                                     onClearAllDrawings?.();
                                     setOpenFlyout(null);
                                 }}
-                                className="flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense text-rose-400 transition-colors hover:bg-rose-500/10 disabled:opacity-30"
+                                className={`flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense ${toneClass('negative')} transition-colors hover:bg-rose-500/10 disabled:opacity-30`}
                             >
                                 <span>Clear All</span>
                                 <span className="font-mono text-ui-2xs">{totalDrawings}</span>

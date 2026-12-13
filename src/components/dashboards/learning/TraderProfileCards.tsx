@@ -4,6 +4,7 @@ import type { PersonalizedLearningProfile } from '../../../services/learning/Sel
 import { getCalibrationSummaries } from '../../../services/backtesting/ModelPerformanceService';
 import { StatCard } from './StatCard';
 import { getWinRateColor } from './shared';
+import { readingToneClass, toneClass } from '../../../utils/runStatus';
 
 interface TraderProfileCardsProps {
     trades: LoggedTrade[];
@@ -37,7 +38,7 @@ export const TraderProfileCards: React.FC<TraderProfileCardsProps> = ({
                     {
                         name: 'Average alpha vs hold',
                         value: `${(tideStats.avgAlpha ?? 0) >= 0 ? '+' : ''}${tideStats.avgAlpha}%`,
-                        color: (tideStats.avgAlpha ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400',
+                        color: readingToneClass(tideStats.avgAlpha ?? 0),
                     },
                 ] : []}
                 emptyText="No benchmark-settled trades yet - outcomes verified from this version forward get a call-vs-tide reading"
@@ -85,11 +86,11 @@ export const TraderProfileCards: React.FC<TraderProfileCardsProps> = ({
                     value: c.brierScore !== null ? c.brierScore.toFixed(3) : '-',
                     subtext: `${c.verdict === 'calibrated' ? 'calibrated' : c.verdict.replace('-', ' ')}${c.highGap !== null ? ` - High gap ${c.highGap > 0 ? '+' : ''}${c.highGap}%` : ''} (n=${c.samples})`,
                     color: c.verdict === 'overconfident'
-                        ? 'text-rose-400'
+                        ? toneClass('negative')
                         : c.verdict === 'underconfident'
                             ? 'text-zinc-300'
                             : c.verdict === 'calibrated'
-                                ? 'text-emerald-400'
+                                ? toneClass('positive')
                                 : 'text-zinc-500',
                 }))}
                 emptyText="Close trades to measure whether model confidence means anything - lower Brier = better calibrated (chance ~0.25)"

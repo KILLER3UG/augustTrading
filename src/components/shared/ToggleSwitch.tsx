@@ -28,7 +28,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ checked, onChange, l
     >
         <div
             className={`w-4 h-4 rounded-full transform transition-transform duration-[150ms] ease-[var(--ease-snappy)] ${
-                checked ? 'translate-x-5 bg-zinc-950' : 'translate-x-0 bg-zinc-300'
+                checked ? 'translate-x-5 bg-surface-page' : 'translate-x-0 bg-zinc-300'
             }`}
         />
     </button>

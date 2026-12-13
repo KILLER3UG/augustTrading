@@ -16,6 +16,7 @@
 import React, { useEffect, useState } from 'react';
 import { getStorageInfo } from '../../services/infrastructure/dbService';
 import { getStoreFailure, storeBackendKind, storeLocation, type StoreFailure } from '../../services/infrastructure/storeBackend';
+import { toneClass } from '../../utils/runStatus';
 import { formatStorageBackendLabel } from '../../utils/uiFormatting';
 
 interface StorageInfo {
@@ -106,7 +107,7 @@ export const StorageLocationCard: React.FC = () => {
                 </p>
             )}
             {storeFailure && (
-                <p role="alert" className="text-ui-xs text-rose-300 mt-1" data-testid="store-write-failure">
+                <p role="alert" className={`text-ui-xs ${toneClass('negative', 'softText')} mt-1`} data-testid="store-write-failure">
                     A write did not reach its store: “{storeFailure.key}” — {storeFailure.error}
                     {storeFailure.fellBack ? ' (kept in browser storage for now)' : ' (nothing was lost silently: export a backup)'}.
                 </p>

@@ -1,6 +1,7 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { toneClass } from '../../utils/runStatus';
 import { TrashIcon, CloseIcon } from './Icons';
 
 /**
@@ -175,11 +176,11 @@ export function useConfirmDialog() {
                         className="motion-backdrop-in absolute inset-0 bg-black/60"
                         onClick={handleCancel}
                     />
-                    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="motion-dialog-in relative w-full max-w-md bg-zinc-900 border border-white/[0.08] rounded-2xl shadow-elevated overflow-hidden">
+                    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="motion-dialog-in relative w-full max-w-md bg-surface-panel border border-white/[0.08] rounded-2xl shadow-elevated overflow-hidden">
                         <div className="p-6">
                             <div className="flex items-start gap-4">
                                 {state.destructive && (
-                                    <div className="flex-shrink-0 w-10 h-10 rounded-full bg-rose-500/15 border border-rose-500/30 flex items-center justify-center text-rose-400">
+                                    <div className={`flex-shrink-0 w-10 h-10 rounded-full bg-rose-500/15 border ${toneClass('negative', 'border')} flex items-center justify-center ${toneClass('negative', 'text')}`}>
                                         <TrashIcon className="h-5 w-5" aria-hidden="true" />
                                     </div>
                                 )}
@@ -210,7 +211,7 @@ export function useConfirmDialog() {
                                                 autoComplete="off"
                                                 spellCheck={false}
                                                 autoFocus
-                                                className="mt-1.5 w-full rounded-control border border-line bg-zinc-950 px-2.5 py-1.5 font-mono text-ui-base text-zinc-100 placeholder-zinc-600 focus:border-rose-400/50 focus:outline-none"
+                                                className="mt-1.5 w-full rounded-control border border-line bg-surface-page px-2.5 py-1.5 font-mono text-ui-base text-zinc-100 placeholder-zinc-600 focus:border-rose-400/50 focus:outline-none"
                                                 placeholder={state.typedConfirm}
                                             />
                                         </div>
@@ -225,7 +226,7 @@ export function useConfirmDialog() {
                                 </button>
                             </div>
                         </div>
-                        <div className="px-6 py-4 bg-zinc-900 border-t border-hairline flex items-center justify-end gap-3">
+                        <div className="px-6 py-4 bg-surface-panel border-t border-hairline flex items-center justify-end gap-3">
                             {state.holdToConfirm && (
                                 <span id="confirm-hold-hint" className="mr-auto text-ui-xs text-zinc-500">Hold to confirm</span>
                             )}

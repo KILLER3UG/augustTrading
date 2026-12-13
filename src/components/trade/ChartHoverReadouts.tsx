@@ -18,6 +18,7 @@
 import React, { useSyncExternalStore } from 'react';
 import { ChevronDown, Plus } from '../shared/Icons';
 import { fmtPrice as fmtPriceForChart, fmtUsd as fmtUsdForChart } from '../../utils/formatters';
+import { toneClass } from '../../utils/runStatus';
 import { phtAxisTick } from '../../utils/timezone';
 
 /** One bar as the legend describes it: OHLC plus the study values at that bar. */
@@ -212,7 +213,7 @@ export const HoverLegend: React.FC<{
             {expanded && (
                 <>
                     <div className="mt-0.5 flex flex-wrap items-center gap-x-2 gap-y-0.5">
-                        <span>Change <span className={bar.close >= bar.open ? 'text-emerald-400' : 'text-rose-400'}>
+                        <span>Change <span className={bar.close >= bar.open ? toneClass('positive') : toneClass('negative')}>
                             {fmtPriceForChart(bar.close - bar.open)} ({(((bar.close - bar.open) / bar.open) * 100).toFixed(2)}%)
                         </span></span>
                         <span>Range <span className="text-zinc-300">{(((bar.high - bar.low) / bar.open) * 100).toFixed(2)}%</span></span>
@@ -247,7 +248,7 @@ export const HoverCrossTag: React.FC<{ store: HoverReadout; axisW: number }> = (
             >
                 {fmtPriceForChart(cross.price)}
             </span>
-            <span className={`rounded-[3px] border border-hairline bg-zinc-900/95 px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${cross.pct >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+            <span className={`rounded-[3px] border border-hairline bg-zinc-900/95 px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${cross.pct >= 0 ? toneClass('positive') : toneClass('negative')}`}>
                 {`${cross.pct >= 0 ? '+' : ''}${cross.pct.toFixed(2)}%`}
             </span>
         </div>

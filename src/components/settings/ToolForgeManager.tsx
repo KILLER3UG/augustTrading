@@ -8,6 +8,7 @@
 import React from 'react';
 import { Check, Trash2, Ban } from '../shared/Icons';
 import { ForgedTool, loadForgedTools, approveForgedTool, retireForgedTool, deleteForgedTool, forgedToolStats, FORGED_PROPOSAL_EVENT } from '../../services/tools/toolForge';
+import { toneClass } from '../../utils/runStatus';
 
 const StatusBadge: React.FC<{ tool: ForgedTool }> = ({ tool }) => {
     const map: Record<ForgedTool['status'], string> = {
@@ -76,7 +77,7 @@ export const ToolForgeManager: React.FC = () => {
             </p>
             {saveError && (
                 <p role="alert" data-testid="forge-save-error"
-                    className="rounded-control border border-rose-900/50 bg-rose-950/20 px-3 py-2 text-ui-dense leading-snug text-rose-300">
+                    className={`rounded-control border border-rose-900/50 bg-rose-950/20 px-3 py-2 text-ui-dense leading-snug ${toneClass('negative', 'softText')}`}>
                     {saveError}
                 </p>
             )}

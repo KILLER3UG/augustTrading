@@ -152,7 +152,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
         memoryModel, memoryConfig, useAlgorithmicInsights,
         onJournalAutoRefresh,
         setIsAutoCaptureBusy, setIsHybridLoading, setIsEntryNotHitCaptureBusy,
-        isEntryNotHitCapturing, isAutoCapturing, setIsInsightGenerating,
+        isAutoCapturing, setIsInsightGenerating,
         setCurrentHybridData,
         toast,
     } = params;
@@ -167,26 +167,11 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
     useEffect(() => { loggedTradesRef.current = loggedTrades; }, [loggedTrades]);
     const [tradeSummaries, setTradeSummaries] = useState<TradeSummary[]>([]);
     const [finalTradeSummary, setFinalTradeSummary] = useState<string | null>(null);
-    const [skipCandidate, setSkipCandidate] = useState<Message | null>(null);
-    const [skipReason, setSkipReason] = useState<TradeOutcome.ENTRY_NOT_HIT | TradeOutcome.SKIPPED | null>(null);
-    const [correctedEntry, setCorrectedEntry] = useState<string>('');
     const [dataCaptureCandidate, setDataCaptureCandidate] = useState<CaptureCandidate | null>(null);
     const [entryNotHitCandidate, setEntryNotHitCandidate] = useState<{ message: Message; correctedEntry?: string } | null>(null);
     const [newlyAddedInsightIds, setNewlyAddedInsightIds] = useState<Set<string>>(new Set());
 
     // ─── Helpers ──────────────────────────────────────────────────────────
-
-    const calculateTimeDifference = (originalDate: string): string => {
-        const now = new Date();
-        const original = new Date(originalDate);
-        const diffMs = now.getTime() - original.getTime();
-        const diffMins = Math.floor(diffMs / 60000);
-
-        if (diffMins < 60) return `${diffMins}m`;
-        const hours = Math.floor(diffMins / 60);
-        const mins = diffMins % 60;
-        return `${hours}h ${mins}m`;
-    };
 
     // Auto-learn from trade outcome (Phase 1 AI Learning)
     const autoLearnFromOutcome = (trade: LoggedTrade) => {
@@ -964,37 +949,6 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
             setDataCaptureCandidate({ message: msg, outcome, feedback: undefined });
         }
     }, [messagesRef]);
-
-    const handleInitiateSkipTrade = useCallback((messageId: string) => {
-        const msg = messagesRef.current.find(m => m.id === messageId);
-        if (msg) {
-            setSkipCandidate(msg);
-            setSkipReason(TradeOutcome.SKIPPED);
-            setCorrectedEntry('');
-        }
-    }, [messagesRef]);
-
-    const handleConfirmSkipTrade = useCallback((reason: TradeOutcome.ENTRY_NOT_HIT | TradeOutcome.SKIPPED) => {
-        if (!skipCandidate) return;
-        const outcome = reason;
-
-        if (outcome === TradeOutcome.ENTRY_NOT_HIT && skipCandidate.analysis && isEntryNotHitCapturing) {
-            // Setting ON (default): DON'T log trade yet - defer until user
-            // confirms capture option in EntryNotHitCaptureModal.
-            setEntryNotHitCandidate({
-                message: skipCandidate,
-                correctedEntry: correctedEntry || undefined
-            });
-        } else {
-            // SKIPPED, or ENTRY_NOT_HIT with the "prompt for capture" setting
-            // turned off: update message immediately (no capture modal).
-            updateMessages(prev => prev.map(m => m.id === skipCandidate.id ? { ...m, outcome, correctedEntry: correctedEntry || undefined } : m));
-        }
-
-        setSkipCandidate(null);
-        setSkipReason(null);
-        setCorrectedEntry('');
-    }, [skipCandidate, correctedEntry, isEntryNotHitCapturing]);
 
     // ─── Entry Not Hit Capture Handlers ───────────────────────────────────
 

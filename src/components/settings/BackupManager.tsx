@@ -5,6 +5,7 @@ import { loadSessions } from '../../services/trade/chatSessions';
 import { exportMessagesCSV, exportMessagesMarkdown } from '../../utils/reportExport';
 import { ExportIcon, TrashIcon, RefreshIcon, LoadingIcon, PlusIcon } from '../shared/Icons';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
+import { toneClass } from '../../utils/runStatus';
 
 interface BackupManagerProps {
   /** Active user whose backups are listed. */
@@ -306,7 +307,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
           ? 'bg-zinc-500/10 border-zinc-500/20 text-zinc-300'
           : status.kind === 'warn'
             ? 'bg-zinc-500/10 border-zinc-500/20 text-zinc-400'
-            : 'bg-rose-500/10 border-rose-500/20 text-rose-400'}`}>
+            : `${toneClass('negative', 'surface')} border-rose-500/20 ${toneClass('negative')}`}`}>
           {status.text}
         </div>
       )}

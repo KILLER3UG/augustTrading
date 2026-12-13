@@ -16,12 +16,13 @@ import {
     undoAmendment,
 } from '../../services/learning/memoryAmendments';
 import { getActiveUsername } from '../../utils/activeUser';
+import { toneClass } from '../../utils/runStatus';
 import { phtStamp } from '../../utils/timezone';
 
 const StatusBadge: React.FC<{ a: MemoryAmendment }> = ({ a }) => {
     const map: Record<MemoryAmendment['status'], string> = {
         pending: 'bg-zinc-950/60 text-zinc-400',
-        approved: 'bg-emerald-950/60 text-emerald-400',
+        approved: `bg-emerald-950/60 ${toneClass('positive')}`,
         rejected: 'bg-zinc-900 text-zinc-600 line-through',
         undone: 'bg-zinc-900 text-zinc-500',
     };
@@ -97,7 +98,7 @@ export const AmendmentsInbox: React.FC = () => {
         <div className="space-y-2" data-testid="amendments-inbox">
             {saveError && (
                 <p role="alert" data-testid="amendment-save-error"
-                    className="rounded-control border border-rose-900/50 bg-rose-950/20 px-3 py-2 text-ui-dense leading-snug text-rose-300">
+                    className={`rounded-control border border-rose-900/50 bg-rose-950/20 px-3 py-2 text-ui-dense leading-snug ${toneClass('negative', 'softText')}`}>
                     {saveError}
                 </p>
             )}

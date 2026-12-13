@@ -6,6 +6,7 @@ import { useConfirmDialog } from '../shared/ConfirmDialog';
 import { deleteMemoryFile, getMemoryFiles, subscribeMemoryFilesChanged } from '../../services/learning/MemoryFilesService';
 import { relativeElapsed, topicParts } from '../../services/learning/memoryTopics';
 import { proposeTopicEdit } from '../../services/learning/memoryTopicEdits';
+import { toneClass } from '../../utils/runStatus';
 import { phtDayYear } from '../../utils/timezone';
 import type { MemoryFile } from '../../types';
 import type { ProviderConfig } from '../../types/provider';
@@ -148,7 +149,7 @@ const MemoryTopicPanel: React.FC<MemoryTopicPanelProps> = ({ fileId, username, m
                         onClick={() => { void onDelete(); }}
                         aria-label={`Delete ${entryName}`}
                         title="Delete this entry"
-                        className="shrink-0 rounded-control bg-zinc-800 px-3 py-1.5 text-ui-dense font-medium text-rose-300 transition-colors hover:bg-zinc-700 hover:text-rose-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500">
+                        className={`shrink-0 rounded-control bg-zinc-800 px-3 py-1.5 text-ui-dense font-medium ${toneClass('negative', 'softText')} transition-colors hover:bg-zinc-700 hover:text-rose-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500`}>
                         Delete
                     </button>
                 </div>

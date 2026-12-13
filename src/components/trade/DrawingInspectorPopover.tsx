@@ -16,6 +16,7 @@ import {
     computePositionBoxMetrics,
     isPositionBoxKind,
 } from '../../services/trade/positionBoxMath';
+import { toneClass } from '../../utils/runStatus';
 
 export interface DrawingInspectorPopoverProps {
     drawing: ChartDrawing;
@@ -174,13 +175,13 @@ export const DrawingInspectorPopover: React.FC<DrawingInspectorPopoverProps> = (
                         data-testid="inspector-rr-preview"
                         className="flex items-center justify-between rounded-control bg-zinc-950 px-2 py-1 font-mono text-ui-2xs"
                     >
-                        <span className={previewMetrics.inverted ? 'text-rose-400' : 'text-zinc-300'}>
+                        <span className={previewMetrics.inverted ? toneClass('negative') : 'text-zinc-300'}>
                             R:R {previewMetrics.formattedRR}
                         </span>
                         <span className="text-zinc-500">
-                            <span className="text-emerald-400">+{previewMetrics.rewardPct.toFixed(2)}%</span>
+                            <span className={toneClass('positive')}>+{previewMetrics.rewardPct.toFixed(2)}%</span>
                             {' / '}
-                            <span className="text-rose-400">-{previewMetrics.riskPct.toFixed(2)}%</span>
+                            <span className={toneClass('negative')}>-{previewMetrics.riskPct.toFixed(2)}%</span>
                         </span>
                     </div>
                 )}
@@ -191,7 +192,7 @@ export const DrawingInspectorPopover: React.FC<DrawingInspectorPopoverProps> = (
                         data-testid="inspector-delete-btn"
                         aria-label="Delete drawing"
                         onClick={() => { onDelete(drawing.id); onClose(); }}
-                        className="flex h-7 items-center gap-1 rounded-control px-2 text-ui-dense text-rose-400 transition-colors hover:bg-rose-500/10"
+                        className={`flex h-7 items-center gap-1 rounded-control px-2 text-ui-dense ${toneClass('negative')} transition-colors hover:bg-rose-500/10`}
                     >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                         Delete

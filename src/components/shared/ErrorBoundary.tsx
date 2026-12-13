@@ -1,4 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
+import { toneClass } from '../../utils/runStatus';
 
 interface Props {
     children: ReactNode;
@@ -96,7 +97,7 @@ class ErrorBoundary extends Component<Props, State> {
                 // trader's whole workspace down for one broken line.
                 return (
                     <div role="alert" data-testid="pane-error-boundary" className="flex h-full min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-control border border-rose-500/25 bg-rose-500/5 p-6 text-center">
-                        <div className="text-ui-sm font-bold uppercase tracking-widest text-rose-300">
+                        <div className={`text-ui-sm font-bold uppercase tracking-widest ${toneClass('negative', 'softText')}`}>
                             {this.props.label ?? 'This panel'} failed to render
                         </div>
                         <div className="max-w-md truncate text-ui-sm text-rose-300/70" title={this.state.error?.message || 'Unknown error'}>
@@ -114,7 +115,7 @@ class ErrorBoundary extends Component<Props, State> {
             if (this.props.compact) {
                 // Inline fallback — one bad message must not take down the app.
                 return (
-                    <div className=" rounded-bubble border border-rose-500/30 bg-rose-500/10 p-3 text-ui-sm text-rose-300">
+                    <div className={` rounded-bubble border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} p-3 text-ui-sm ${toneClass('negative', 'softText')}`}>
                         <div className="font-bold uppercase tracking-widest text-ui-2xs mb-1">This message failed to render</div>
                         <div className="text-rose-300/70 truncate" title={this.state.error?.message || 'Unknown error'}>{this.state.error?.message || 'Unknown error'}</div>
                         <button
@@ -127,11 +128,11 @@ class ErrorBoundary extends Component<Props, State> {
                 );
             }
             return (
-                <div role="alert" className=" fixed inset-0 bg-zinc-900 flex flex-col items-center justify-center p-6 text-white">
+                <div role="alert" className=" fixed inset-0 bg-surface-panel flex flex-col items-center justify-center p-6 text-white">
                     <div className="max-w-md w-full text-center space-y-6">
 
                         {/* Title */}
-                        <h1 className="text-2xl font-bold text-rose-400">
+                        <h1 className={`text-2xl font-bold ${toneClass('negative', 'text')}`}>
                             Something went wrong
                         </h1>
 
@@ -146,7 +147,7 @@ class ErrorBoundary extends Component<Props, State> {
                             <summary className="cursor-pointer text-zinc-500 hover:text-zinc-300">
                                 Technical Details
                             </summary>
-                            <pre className="mt-2 overflow-auto max-h-32 text-rose-300 whitespace-pre-wrap">
+                            <pre className={`mt-2 overflow-auto max-h-32 ${toneClass('negative', 'softText')} whitespace-pre-wrap`}>
                                 {this.state.error?.message || 'Unknown error'}
                             </pre>
                         </details>

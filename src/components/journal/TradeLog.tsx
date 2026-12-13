@@ -11,6 +11,7 @@ import { defaultLeverage } from '../../utils/conversationUtils';
 import { askDesk } from '../../utils/askDesk';
 import { addChatSystemEntry } from '../../services/trade/chatStore';
 import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
+import { toneClass } from '../../utils/runStatus';
 import SetupLifecycleCard from '../analysis/SetupLifecycleCard';
 import MarkdownContent from '../shared/MarkdownContent';
 import TrackedPostMortem from './TrackedPostMortem';
@@ -172,7 +173,7 @@ const TradeDetailView: React.FC<{
                                 <div className="p-4 bg-zinc-950 rounded-bubble border border-zinc-800">
                                     <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-1.5">Stop Loss</span>
                                     <div className="flex items-baseline gap-2">
-                                        <span className="text-rose-300 font-bold text-ui-base">{stopLoss}</span>
+                                        <span className={`${toneClass('negative', 'softText')} font-bold text-ui-base`}>{stopLoss}</span>
                                         {stopLossPercentage && <span className="text-rose-500/60 text-ui-2xs">{stopLossPercentage}</span>}
                                     </div>
                                 </div>
@@ -181,7 +182,7 @@ const TradeDetailView: React.FC<{
                                     <div className="flex flex-wrap gap-2">
                                         {(takeProfit || []).map((tp, i) => (
                                             <div key={i} className="flex items-center gap-1 bg-emerald-900/20 px-2 py-1 rounded-control border border-emerald-500/10">
-                                                <span className="text-emerald-300 font-bold">{tp.price}</span>
+                                                <span className={`${toneClass('positive', 'softText')} font-bold`}>{tp.price}</span>
                                                 {tp.percentage && <span className="text-emerald-600 text-ui-2xs">{tp.percentage}</span>}
                                             </div>
                                         ))}
@@ -206,7 +207,7 @@ const TradeDetailView: React.FC<{
                                                 <span className="text-ui-2xs uppercase tracking-wider text-zinc-600"> in favor</span>
                                             </span>
                                             {capture !== null && (
-                                                <span className={capture >= 50 ? 'text-emerald-300' : 'text-zinc-300'}>
+                                                <span className={capture >= 50 ? toneClass('positive', 'softText') : 'text-zinc-300'}>
                                                     {capture.toFixed(0)}%
                                                     <span className="text-ui-2xs uppercase tracking-wider text-zinc-600"> captured</span>
                                                 </span>
@@ -224,7 +225,7 @@ const TradeDetailView: React.FC<{
                                         <div className="space-y-1">
                                             {invalidationCriteria.map((c, i) => (
                                                 <div key={i} className="text-ui-xs text-rose-100/80 leading-snug">
-                                                    <span className="font-mono font-bold text-rose-300">{c.level}</span>
+                                                    <span className={`font-mono font-bold ${toneClass('negative', 'softText')}`}>{c.level}</span>
                                                     <span className="text-rose-200/70"> — {c.condition}</span>
                                                 </div>
                                             ))}
@@ -258,9 +259,9 @@ const TradeDetailView: React.FC<{
                                     memory halted / downsized / warned this trade. */}
                                 {trade.patternMemoryGate && trade.patternMemoryGate.gateResult !== 'PASS' && (
                                     <div className={`col-span-2 rounded-control border px-3 py-2 ${trade.patternMemoryGate.gateResult === 'HALT'
-                                        ? ' border-rose-500/40 bg-rose-500/10'
+                                        ? ` border-rose-500/40 ${toneClass('negative', 'surface')}`
                                         : ' border-zinc-500/40 bg-zinc-500/10'}`}>
-                                        <span className={`text-ui-2xs font-bold uppercase tracking-widest flex items-center gap-1.5 ${trade.patternMemoryGate.gateResult === 'HALT' ? 'text-rose-400' : 'text-zinc-400'}`}>
+                                        <span className={`text-ui-2xs font-bold uppercase tracking-widest flex items-center gap-1.5 ${trade.patternMemoryGate.gateResult === 'HALT' ? toneClass('negative') : 'text-zinc-400'}`}>
                                             {trade.patternMemoryGate.gateResult === 'HALT' ? (
                                                 <>
                                                     <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />

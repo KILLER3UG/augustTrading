@@ -22,6 +22,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { fetchOrderBookDepth, type OrderBookData } from '../../services/analysis/MarketDataService';
 import { fmtPercent, fmtPrice } from '../../utils/formatters';
+import { toneClass } from '../../utils/runStatus';
 import type { LiveDepth } from '../../services/trade/futuresStreams';
 
 interface OrderBookPanelProps {
@@ -82,10 +83,10 @@ const Row: React.FC<{ side: 'bid' | 'ask'; level: LadderLevel; maxTotal: number;
     >
         <span
             aria-hidden
-            className={`absolute inset-y-0 left-0 rounded-control ${side === 'bid' ? 'bg-emerald-500/10' : 'bg-rose-500/10'}`}
+            className={`absolute inset-y-0 left-0 rounded-control ${side === 'bid' ? toneClass('positive', 'surface') : toneClass('negative', 'surface')}`}
             style={{ width: `${maxTotal > 0 ? Math.min(100, (level.total / maxTotal) * 100) : 0}%` }}
         />
-        <span className={`relative truncate ${side === 'bid' ? 'text-emerald-400' : 'text-rose-400'} ${wall ? 'font-bold' : ''}`} title={fmtPrice(level.price)}>{fmtPrice(level.price)}</span>
+        <span className={`relative truncate ${side === 'bid' ? toneClass('positive') : toneClass('negative')} ${wall ? 'font-bold' : ''}`} title={fmtPrice(level.price)}>{fmtPrice(level.price)}</span>
         <span className={`relative text-right text-zinc-400 ${wall ? 'font-bold text-zinc-200' : ''}`}>{fmtQty(level.qty)}</span>
         <span className="relative text-right text-zinc-500">{fmtQty(level.total)}</span>
     </div>
@@ -97,7 +98,7 @@ const Row: React.FC<{ side: 'bid' | 'ask'; level: LadderLevel; maxTotal: number;
  *  keyframes for the motion inventory to chase. */
 const SkeletonRow: React.FC<{ side: 'bid' | 'ask' }> = ({ side }) => (
     <div className={`${GRID} items-center py-[1.5px]`}>
-        <span className={`h-3 w-2/3 animate-pulse rounded-control ${side === 'bid' ? 'bg-emerald-500/10' : 'bg-rose-500/10'}`} />
+        <span className={`h-3 w-2/3 animate-pulse rounded-control ${side === 'bid' ? toneClass('positive', 'surface') : toneClass('negative', 'surface')}`} />
         <span className="ml-auto h-3 w-10 animate-pulse rounded-control bg-zinc-800/80" />
         <span className="ml-auto h-3 w-8 animate-pulse rounded-control bg-zinc-800/80" />
     </div>
@@ -190,7 +191,7 @@ const OrderBookPanel: React.FC<OrderBookPanelProps> = ({ symbol, live = false, l
                 {/* The feed state is a WORD, not a figure, so it wears the
                     interface face — the monospace is for the numbers in the
                     ladder below it. */}
-                <span className={`text-ui-xs ${usingLive ? 'text-emerald-400' : asksView.length || bidsView.length ? 'text-zinc-600' : bookFailed ? 'text-rose-400' : 'text-zinc-600 animate-pulse'}`} title={usingLive ? 'depth20@100ms websocket' : 'REST poll every 5s'}>
+                <span className={`text-ui-xs ${usingLive ? toneClass('positive') : asksView.length || bidsView.length ? 'text-zinc-600' : bookFailed ? toneClass('negative') : 'text-zinc-600 animate-pulse'}`} title={usingLive ? 'depth20@100ms websocket' : 'REST poll every 5s'}>
                     {usingLive ? 'live' : asksView.length || bidsView.length ? `${dominant}` : bookFailed ? 'offline' : book ? 'empty' : 'loading'}
                 </span>
             </div>

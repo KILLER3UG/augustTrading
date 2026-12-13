@@ -2,6 +2,7 @@ import React from 'react';
 import { TradeAnalysis } from '../../types';
 import { buildConfidenceTimeline, classifyAvoidBasis, confirmationTrigger, ConfidenceStep } from '../../utils/avoidReason';
 import { explainNoTrade } from '../../utils/analysisUtils';
+import { toneClass } from '../../utils/runStatus';
 
 /**
  * "Why Avoid?" — the structured replacement for the flat no-trade line.
@@ -11,16 +12,16 @@ import { explainNoTrade } from '../../utils/analysisUtils';
  */
 
 const dotTone = (tone: ConfidenceStep['tone']): string => {
-    if (tone === 'blocked') return 'bg-rose-400';
+    if (tone === 'blocked') return toneClass('negative', 'dot');
     if (tone === 'warning') return 'bg-zinc-300';
-    if (tone === 'good') return 'bg-emerald-400';
+    if (tone === 'good') return toneClass('positive', 'dot');
     return 'bg-zinc-600';
 };
 
 const textTone = (tone: ConfidenceStep['tone']): string => {
-    if (tone === 'blocked') return 'text-rose-300';
+    if (tone === 'blocked') return toneClass('negative', 'softText');
     if (tone === 'warning') return 'text-zinc-300';
-    if (tone === 'good') return 'text-emerald-400';
+    if (tone === 'good') return toneClass('positive');
     return 'text-zinc-300';
 };
 
@@ -38,7 +39,7 @@ export const WhyAvoidPanel: React.FC<{ analysis: TradeAnalysis }> = ({ analysis 
         // keep the previous flat line so the card never goes blank.
         return (
             <div className="rounded-control border border-rose-500/15 bg-rose-500/[0.03] px-3 py-2">
-                <div className="text-ui-xs font-semibold uppercase tracking-widest text-rose-300">Why no trade</div>
+                <div className={`text-ui-xs font-semibold uppercase tracking-widest ${toneClass('negative', 'softText')}`}>Why no trade</div>
                 <p className="mt-1 text-ui-base leading-6 text-zinc-300">{explainNoTrade(analysis)}</p>
             </div>
         );
@@ -46,7 +47,7 @@ export const WhyAvoidPanel: React.FC<{ analysis: TradeAnalysis }> = ({ analysis 
 
     return (
         <div className="rounded-control border border-rose-500/15 bg-rose-500/[0.03] px-3 py-2">
-            <div className="text-ui-xs font-semibold uppercase tracking-widest text-rose-300">Why Avoid?</div>
+            <div className={`text-ui-xs font-semibold uppercase tracking-widest ${toneClass('negative', 'softText')}`}>Why Avoid?</div>
 
             {basis.hard.length > 0 && (
                 <div className="mt-2">

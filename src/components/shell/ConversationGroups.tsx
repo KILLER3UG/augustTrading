@@ -17,6 +17,7 @@
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { Conversation } from '../../types';
 import { conversationTitle } from '../../utils/conversationTitle';
+import { toneClass } from '../../utils/runStatus';
 import { renameConversationRow } from '../../hooks/useConversations';
 import { signalIdFromActions, signalRowById } from '../trade/SignalCard';
 import * as chatStore from '../../services/trade/chatStore';
@@ -189,7 +190,7 @@ const ConversationRow: React.FC<{
                     )}
                     {side && (
                         <span data-testid="conversation-side"
-                            className={`shrink-0 font-mono text-ui-2xs uppercase tracking-wide ${side === 'Long' ? 'text-emerald-400' : 'text-rose-400'}`}>
+                            className={`shrink-0 font-mono text-ui-2xs uppercase tracking-wide ${side === 'Long' ? toneClass('positive') : toneClass('negative')}`}>
                             {side}
                         </span>
                     )}

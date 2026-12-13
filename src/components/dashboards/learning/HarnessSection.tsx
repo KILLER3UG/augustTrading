@@ -5,6 +5,7 @@ import { computeEvidenceQualityStats } from '../../../utils/analysisQuality';
 import { summarizeSimilarSetups, COLD_START_MIN } from '../../../services/learning/SetupMemoryService';
 import { decidedAtOf } from '../../../utils/journalAnalytics';
 import { REGIMES } from './shared';
+import { readingToneClass, toneClass } from '../../../utils/runStatus';
 
 interface HarnessSectionProps {
     /** Closed trades inside the active time window. */
@@ -162,7 +163,7 @@ export const HarnessSection: React.FC<HarnessSectionProps> = ({ closedWindowed, 
                     <p className="text-ui-2xs text-zinc-500 uppercase tracking-wider mb-1">Drawdown</p>
                     <p
                         data-testid="learning-drawdown-value"
-                        className={`text-xl font-bold ${Math.abs(drawdown.open) >= 0.05 ? 'text-rose-400' : 'text-zinc-100'}`}
+                        className={`text-xl font-bold ${Math.abs(drawdown.open) >= 0.05 ? toneClass('negative') : 'text-zinc-100'}`}
                     >
                         {(Math.abs(drawdown.open) < 0.05 ? 0 : drawdown.open).toFixed(1)}%
                     </p>
@@ -212,13 +213,13 @@ export const HarnessSection: React.FC<HarnessSectionProps> = ({ closedWindowed, 
                                                 if (!s || s.w + s.l === 0) return <td key={r} className="py-1.5 px-2 text-zinc-500">—</td>;
                                                 const wr = (s.w / (s.w + s.l)) * 100;
                                                 return (
-                                                    <td key={r} className={`py-1.5 px-2 ${wr >= 60 ? 'text-emerald-400' : wr >= 45 ? 'text-zinc-300' : 'text-rose-400'}`}>
+                                                    <td key={r} className={`py-1.5 px-2 ${wr >= 60 ? toneClass('positive') : wr >= 45 ? 'text-zinc-300' : toneClass('negative')}`}>
                                                         {wr.toFixed(0)}% <span className="text-zinc-600">({s.w + s.l})</span>
                                                     </td>
                                                 );
                                             })}
                                             <td className="py-1.5 px-2 text-zinc-300">{overall.toFixed(0)}% <span className="text-zinc-600">({row.total})</span></td>
-                                            <td className={`py-1.5 px-2 ${delta === null ? 'text-zinc-500' : delta >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                            <td className={`py-1.5 px-2 ${readingToneClass(delta, 'text-zinc-500')}`}>
                                                 {delta === null ? '—' : `${delta >= 0 ? '+' : ''}${delta.toFixed(0)} pts / ${row.last20N}`}
                                             </td>
                                         </tr>

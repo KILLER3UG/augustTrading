@@ -121,7 +121,7 @@ export const useWatchAndAutopilot = (args: UseWatchAndAutopilotArgs): UseWatchAn
     // wrote userPriorCall. The READ side (utils/preRead, useTradeLogging)
     // stays for any historical rows carrying the field.
 
-    const handleOpenWatchedSignal = useCallback((conversationId: string, messageId: string) => {
+    const handleOpenWatchedSignal = useCallback((conversationId: string, _messageId: string) => {
         handleLoadConversation(conversationId);
         setIsWatchListVisible(false);
     }, [handleLoadConversation, setIsWatchListVisible]);

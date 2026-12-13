@@ -37,6 +37,7 @@ import { rewriteSkillWithModel } from '../../services/learning/SkillFormatServic
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
 import { getCachedSkillMetaMap, primeSkillMetaCache, type SkillMeta } from '../../services/learning/skillManage';
 import { humanizeSkillTitle } from '../../utils/uiFormatting';
+import { TONE } from '../../utils/runStatus';
 
 import type { ProviderConfig } from '../../types/provider';
 import { ArrowLeft, CodeIcon, Download, Eye, FileText, Layers, Pencil, Plus, Search, Trash2, Upload, Wrench } from '../shared/Icons';
@@ -528,7 +529,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                 <button
                     type="button"
                     onClick={() => void remove()}
-                    className="inline-flex items-center gap-1.5 rounded-control border border-rose-500/30 px-3 py-1.5 text-ui-dense font-medium text-rose-300 hover:bg-rose-500/10"
+                    className={`inline-flex items-center gap-1.5 rounded-control border ${TONE.negative.border} px-3 py-1.5 text-ui-dense font-medium ${TONE.negative.softText} hover:bg-rose-500/10`}
                 >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Delete
@@ -731,7 +732,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                 </h3>
                 <div className="flex shrink-0 gap-2">
                     <button type="button" onClick={() => { setDraft(null); setConflict(null); setNote(null); }} className="rounded-control border border-hairline px-2 py-1 text-ui-dense text-zinc-300 hover:bg-white/5">Cancel</button>
-                    <button type="button" disabled={conflict !== null} onClick={() => void save()} className="rounded-control border border-emerald-500/30 bg-emerald-500/10 px-2 py-1 text-ui-dense font-bold uppercase tracking-wider text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40">Save</button>
+                    <button type="button" disabled={conflict !== null} onClick={() => void save()} className={`rounded-control border ${TONE.positive.border} ${TONE.positive.surface} px-2 py-1 text-ui-dense font-bold uppercase tracking-wider text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40`}>Save</button>
                 </div>
             </div>
 
@@ -838,7 +839,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
             {note && (
                 <p
                     role={note.kind === 'error' ? 'alert' : 'status'}
-                    className={`shrink-0 rounded-control border px-3 py-2 text-ui-dense ${note.kind === 'error' ? 'border-rose-500/30 bg-rose-500/10 text-rose-200' : 'border-emerald-500/30 bg-emerald-500/10 text-emerald-200'}`}
+                    className={`shrink-0 rounded-control border px-3 py-2 text-ui-dense ${note.kind === 'error' ? `${TONE.negative.border} ${TONE.negative.surface} text-rose-200` : `${TONE.positive.border} ${TONE.positive.surface} text-emerald-200`}`}
                 >
                     {note.text}
                 </p>

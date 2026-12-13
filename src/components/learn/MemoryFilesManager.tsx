@@ -26,6 +26,7 @@ import {
     restoreNotebookFromCorruptSidecar,
     type NotebookCorruptSidecar,
 } from '../../services/learning/MemoryFilesService';
+import { toneClass } from '../../utils/runStatus';
 
 interface MemoryFilesManagerProps {
     /** Active user — notebook files are stored per-user. */
@@ -488,7 +489,7 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                                 still reads as one. */}
                             <button
                                 onClick={() => { void handleDeleteFile(selectedFile); }}
-                                className="px-3 py-1.5 rounded-control text-ui-dense bg-zinc-800 hover:bg-zinc-700 font-medium text-rose-300 hover:text-rose-200 transition-colors"
+                                className={`px-3 py-1.5 rounded-control text-ui-dense bg-zinc-800 hover:bg-zinc-700 font-medium ${toneClass('negative', 'softText')} hover:text-rose-200 transition-colors`}
                             >
                                 Delete
                             </button>

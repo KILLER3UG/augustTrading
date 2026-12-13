@@ -19,6 +19,7 @@ import React, { useState } from 'react';
 import { AlertTriangle, Brain, Wrench, FilePlus2, NotebookPen } from '../shared/Icons';
 import type { ToolAction } from '../../types/message';
 import { ACTIONABLE_TOOL_META } from '../../utils/toolKinds';
+import { toneClass } from '../../utils/runStatus';
 
 export interface ToolActionsRowProps {
     actions: ToolAction[];
@@ -222,7 +223,7 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
                 return (
                     <details className="group/tool-line" data-testid="tool-actions-blocked">
                         <summary
-                            className="flex cursor-pointer list-none items-center gap-2 text-ui-dense text-rose-300 [&::-webkit-details-marker]:hidden"
+                            className={`flex cursor-pointer list-none items-center gap-2 text-ui-dense ${toneClass('negative', 'softText')} [&::-webkit-details-marker]:hidden`}
                         >
                             <span
                                 aria-hidden="true"
@@ -230,14 +231,14 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
                             >
                                 ▸
                             </span>
-                            <AlertTriangle className="h-3.5 w-3.5 shrink-0 text-rose-400" aria-hidden="true" />
+                            <AlertTriangle className={`h-3.5 w-3.5 shrink-0 ${toneClass('negative')}`} aria-hidden="true" />
                             <span className="min-w-0 flex-1 truncate" title={`Blocked — ${who.length === 1 ? `${who[0]}: ` : ''}${counts.join(', ')} rejected · nothing stored. The harness refused these side-effects.`}>
                                 <span className="font-semibold">Blocked</span>
                                 {' — '}
                                 {who.length === 1 ? <span className="text-rose-400/80">{who[0]}: </span> : null}
                                 {counts.join(', ')} rejected · nothing stored
                             </span>
-                            <span className="shrink-0 rounded-full border border-rose-500/40 px-1.5 py-px text-ui-2xs font-bold tabular-nums leading-tight text-rose-300">
+                            <span className={`shrink-0 rounded-full border border-rose-500/40 px-1.5 py-px text-ui-2xs font-bold tabular-nums leading-tight ${toneClass('negative', 'softText')}`}>
                                 {failItems.length}
                             </span>
                         </summary>

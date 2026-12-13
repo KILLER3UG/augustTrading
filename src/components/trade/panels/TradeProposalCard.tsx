@@ -28,43 +28,24 @@ import React, { useEffect, useRef, useState } from 'react';
 import { CheckCircle } from '../../shared/Icons';
 import Disclosure from '../../shared/Disclosure';
 import type { TradeProposal } from '../../../services/trade/proposedTrade';
-import { computeRrRatio, buildTradePlan, modelStatedSize, proposedTicketSize } from '../../../services/trade/proposedTrade';
-import { formatEquityBasisCaption, formatEquityBasisTag, resolveEquityBasis } from '../../../services/trade/equityBaseCore';
+import { computeRrRatio, buildTradePlan, proposedTicketSize } from '../../../services/trade/proposedTrade';
+import { resolveEquityBasis } from '../../../services/trade/equityBaseCore';
 import { formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../../../services/tracking/paperExecution';
 import { assessProposalStaleness, undoWindowOf } from '../../../services/trade/tradeDecision';
 import { fmtRiskReward } from '../../../utils/riskReward';
-import {
-    formatProposalLeverage,
-    formatProposalPct,
-    formatProposalQty,
-    formatProposalR,
-    formatProposalUsd,
-} from '../../../utils/proposalFormatCore';
+import { toneClass } from '../../../utils/runStatus';
 import { humanizeSkillTitle } from '../../../utils/uiFormatting';
 import { computeProposalLiveDrift } from '../../../services/trade/toolVisualCore';
 import { getHarnessSettings } from '../../../utils/harnessSettings';
-import { getCachedPaperAccountView, getPaperAccount, submitPaperOrder, subscribePaperAccount } from '../../../services/paper/PaperBrokerService';
-import type { PaperOrderInput, PaperReceipt } from '../../../services/paper/paperCore';
-
-/** Build a deterministic PaperOrderInput from a TradeProposal + trader risk/leverage. */
-export const buildPaperOrderFromProposal = (
-    proposal: TradeProposal,
-    riskPct: number,
-    leverage: number,
-): PaperOrderInput => ({
-    action: 'open_market',
-    symbol: proposal.symbol,
-    side: proposal.direction === 'Long' ? 'long' : 'short',
-    risk_pct: Number.isFinite(riskPct) && riskPct > 0 ? riskPct : 1,
-    leverage: Number.isFinite(leverage) && leverage >= 1 ? Math.floor(leverage) : 1,
-    entry_price: proposal.entry,
-    stop_loss: proposal.stopLoss,
-    take_profits: proposal.takeProfits.slice(0, 3),
-    ...(proposal.skillSlug ? { skill_slug: proposal.skillSlug } : {}),
-    ...(proposal.rationale ? { thesis: proposal.rationale.slice(0, 240) } : {}),
-});
+import { getCachedPaperAccountView } from '../../../services/paper/PaperBrokerService';
+import type { PaperReceipt } from '../../../services/paper/paperCore';
 import { defaultLeverage } from '../../../utils/conversationUtils';
-import { computeLiquidationBuffer, hasSizingBasis } from '../../../utils/ticketSize';
+import { computeLiquidationBuffer } from '../../../utils/ticketSize';
+import { AdversaryReview, AdversaryVerdict } from './TradeProposalAdversary';
+import { HarnessMathDrawer, ModelStatedSizeLine, ProposalLevelsGrid } from './TradeProposalMath';
+import { PaperExecuteButton, PaperReceiptLine, usePaperExecution } from './TradeProposalPaperExecution';
+
+export { buildPaperOrderFromProposal } from './TradeProposalPaperExecution';
 
 export interface TradeProposalCardProps {
     proposal: TradeProposal;
@@ -183,10 +164,9 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     const size = plan && !refused
         ? proposedTicketSize(proposal, equityBasis.equityUsd, lev, settings.riskPercent, paperTicket ? 0 : settings.riskAmountUsd)
         : null;
-    // What the MODEL said about size, kept separate from the suggestion: the
+    // What the MODEL said about size is kept separate from the suggestion: the
     // trader's ticket is the app's number, and the model's is a claim to
-    // compare it against.
-    const stated = modelStatedSize(proposal.rationale);
+    // compare it against (`ModelStatedSizeLine` reads it from the rationale).
 
     // STALENESS — read at render time (the card re-renders on every store
     // emit, so the mark is fresh whenever the trader is looking at it). A
@@ -202,7 +182,6 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     const liveDrift = computeProposalLiveDrift(proposal, liveMark);
     const [staleAcknowledged, setStaleAcknowledged] = useState(false);
     const needsStaleConfirm = staleness.stale && !staleAcknowledged;
-    const [mathExpanded, setMathExpanded] = useState(false);
     const [sensorExpanded, setSensorExpanded] = useState(() => (proposal.conflictFlags?.length ?? 0) >= 2);
     const [rejecting, setRejecting] = useState(false);
     const rejectInputRef = useRef<HTMLInputElement | null>(null);
@@ -236,42 +215,18 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     // by the Reject tap. A decline without a reason is still a decline.
     const [declineReason, setDeclineReason] = useState('');
 
-    // Paper execution state — routes through PaperBrokerService/paperCore
-    // enforcing all risk walls, L2 pricing, and skillSlug attribution.
-    const [accountPaperEnabled, setAccountPaperEnabled] = useState(true);
-    const [paperBusy, setPaperBusy] = useState(false);
-    const [paperReceipt, setPaperReceipt] = useState<PaperReceipt | null>(null);
-    useEffect(() => {
-        if (paperEnabled !== undefined) return;
-        let alive = true;
-        const unsubscribe = subscribePaperAccount(acc => {
-            if (alive) setAccountPaperEnabled(acc.config.enabled);
-        });
-        void getPaperAccount()
-            .then(acc => { if (alive) setAccountPaperEnabled(acc.config.enabled); })
-            .catch(() => { /* no stored account yet — default enabled */ });
-        return () => { alive = false; unsubscribe(); };
-    }, [paperEnabled]);
-    const isPaperEnabled = paperEnabled ?? accountPaperEnabled;
-    const handlePaperExecute = async (): Promise<void> => {
-        if (planMode || !isPaperEnabled || paperBusy || !!refused || !!guardBlock || paperReceipt?.ok) return;
-        setPaperBusy(true);
-        try {
-            const order = buildPaperOrderFromProposal(proposal, settings.riskPercent, lev);
-            const receipt = onPaperExecute
-                ? await onPaperExecute(proposal)
-                : await submitPaperOrder(order);
-            setPaperReceipt(receipt);
-        } catch (err) {
-            setPaperReceipt({
-                ok: false,
-                error: 'paper_execute_failed',
-                reason: err instanceof Error ? err.message : String(err),
-            });
-        } finally {
-            setPaperBusy(false);
-        }
-    };
+    // Paper execution state lives in `usePaperExecution` (PaperBrokerService /
+    // paperCore enforce the risk walls, L2 pricing and skillSlug attribution).
+    const { isPaperEnabled, paperBusy, paperReceipt, handlePaperExecute } = usePaperExecution({
+        proposal,
+        planMode,
+        refused,
+        guardBlock,
+        riskPercent: settings.riskPercent,
+        leverage: lev,
+        paperEnabled,
+        onPaperExecute,
+    });
 
     const secondsLeft = undo ? Math.max(1, Math.ceil(undo.msLeft / 1000)) : 0;
     // The planned R:R chip. Sub-1 ratios quote TWO decimals: the canonical
@@ -309,24 +264,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     if (proposal.adversary) {
         statusLineItems.push({
             key: 'adversary',
-            node: (
-                <span
-                    data-testid="adversary-verdict"
-                    className={`uppercase tracking-wider ${
-                        proposal.adversary.verdict === 'VETO' && !proposal.adversary.overridden
-                            ? 'font-medium text-rose-400'
-                            : proposal.adversary.verdict === 'CAUTION'
-                                ? 'text-zinc-300'
-                                : ''
-                    }`}
-                >
-                    {proposal.adversary.verdict === 'VETO' && !proposal.adversary.overridden
-                        ? 'Adversary VETO · watch held'
-                        : proposal.adversary.verdict === 'UNAVAILABLE'
-                            ? 'Adversary unavailable'
-                            : `Adversary: ${proposal.adversary.verdict} · watch armed`}
-                </span>
-            ),
+            node: <AdversaryVerdict adversary={proposal.adversary} />,
         });
     }
     if (proposal.conflictFlags !== undefined && proposal.conflictFlags.length === 0) {
@@ -345,7 +283,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             live drift, and the gate's confidence right-aligned. Everything
             else moved to the quiet status line below. */}
         <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-control px-1.5 py-0.5 text-ui-xs font-bold ${proposal.direction === 'Long' ? 'bg-emerald-500/15 text-emerald-400' : 'bg-rose-500/15 text-rose-400'}`}>{proposal.direction}</span>
+            <span className={`rounded-control px-1.5 py-0.5 text-ui-xs font-bold ${proposal.direction === 'Long' ? `bg-emerald-500/15 ${toneClass('positive')}` : `bg-rose-500/15 ${toneClass('negative')}`}`}>{proposal.direction}</span>
             <span className="font-mono text-ui-sm font-bold text-zinc-100">{proposal.symbol}</span>
             {/* The number that gates "Log this trade" — from the canonical
                 planned-R:R util, the same chip the Agents surface header shows. */}
@@ -359,9 +297,9 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                     data-testid="proposal-live-drift"
                     className={`rounded-control border px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums ${
                         liveDrift.slBreached
-                            ? 'border-rose-500/40 bg-rose-500/15 text-rose-300'
+                            ? `border-rose-500/40 bg-rose-500/15 ${toneClass('negative', 'softText')}`
                             : liveDrift.favorable
-                                ? 'border-hairline bg-white/[0.04] text-emerald-400'
+                                ? `border-hairline bg-white/[0.04] ${toneClass('positive')}`
                                 : 'border-hairline bg-white/[0.04] text-zinc-400'
                     }`}
                 >
@@ -400,7 +338,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                     onClick={() => setSensorExpanded(v => !v)}
                     className="flex min-h-[24px] w-full cursor-pointer items-center justify-between gap-2 text-left font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
                 >
-                    <span className={proposal.conflictFlags.length >= 2 ? 'text-rose-400' : 'text-zinc-300'}>
+                    <span className={proposal.conflictFlags.length >= 2 ? toneClass('negative') : 'text-zinc-300'}>
                         {proposal.conflictFlags.length === 1
                             ? '1 caution flag'
                             : `${proposal.conflictFlags.length} conflict flags · adversary engaged`}
@@ -414,7 +352,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                         <ul className="mt-1 space-y-0.5 border-t border-hairline pt-1">
                             {proposal.conflictFlags.map((f, idx) => (
                                 <li key={`${f.id}-${idx}`} className="text-ui-2xs leading-4 text-zinc-400">
-                                    <span className={f.severity === 'high' ? 'font-medium text-rose-400' : 'font-medium text-zinc-200'}>
+                                    <span className={f.severity === 'high' ? `font-medium ${toneClass('negative')}` : 'font-medium text-zinc-200'}>
                                         {f.label}:
                                     </span>{' '}
                                     {f.detail}
@@ -425,73 +363,12 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                 </div>
             </div>
         )}
-        {/* Compact 2-row tabular grid: Row 1 (Entry / SL / TP1-TP2), Row 2 (Net R:R / Risk $ / Size / Liq Buffer). */}
-        <div className="mt-2 divide-y divide-white/[0.05] rounded-control border border-hairline bg-white/[0.02] font-mono text-ui-dense tabular-nums">
-            <div className="grid grid-cols-3 gap-2 px-2.5 py-2">
-                <div>
-                    <div className="text-ui-2xs uppercase text-zinc-500">Entry</div>
-                    <div className="font-semibold text-zinc-100">{proposal.entry}</div>
-                </div>
-                <div>
-                    <div className="text-ui-2xs uppercase text-zinc-500">SL</div>
-                    <div className="font-semibold text-rose-400">{proposal.stopLoss}</div>
-                </div>
-                <div>
-                    <div className="text-ui-2xs uppercase text-zinc-500">TP1 / TP2</div>
-                    <div className="font-semibold text-emerald-400">{proposal.takeProfits.join(' / ')}</div>
-                </div>
-            </div>
-            <div className="grid grid-cols-4 gap-2 px-2.5 py-1.5 text-ui-2xs">
-                <div>
-                    <div className="uppercase text-zinc-500">Net R:R</div>
-                    <div className="font-medium text-zinc-200">
-                        {proposal.math?.netRewardR != null
-                            ? formatProposalR(proposal.math.netRewardR)
-                            : rr > 0
-                                ? `${fmtRiskReward(rr, rr >= 1 ? 1 : 2)}`
-                                : '—'}
-                    </div>
-                </div>
-                <div>
-                    <div className="uppercase text-zinc-500">Risk $</div>
-                    <div className="font-medium text-zinc-200">
-                        {proposal.math?.riskUsd != null
-                            ? formatProposalUsd(proposal.math.riskUsd)
-                            : size && hasSizingBasis(size)
-                                ? formatProposalUsd(size.riskAmountUsd > 0 ? size.riskAmountUsd : size.equityUsd * (size.riskPercent / 100))
-                                : '—'}
-                    </div>
-                    <div
-                        className="mt-0.5 truncate text-ui-2xs text-zinc-600"
-                        data-testid="proposal-equity-basis"
-                        title={formatEquityBasisCaption(equityBasis)}
-                    >
-                        {formatEquityBasisTag(equityBasis)}
-                    </div>
-                </div>
-                <div data-testid="proposal-size">
-                    <div className="uppercase text-zinc-500">Size</div>
-                    <div className="truncate font-medium text-zinc-200" title={size?.line ?? undefined}>
-                        {proposal.math?.qty != null
-                            ? `${formatProposalQty(proposal.math.qty)} · ${formatProposalLeverage(proposal.math.leverageNeeded ?? lev)}`
-                            : size && hasSizingBasis(size)
-                                ? size.line
-                                : 'Unset'}
-                    </div>
-                </div>
-                <div data-testid="proposal-liq-buffer">
-                    <div className="uppercase text-zinc-500">Liq Buffer</div>
-                    <div className="truncate font-medium text-zinc-300" title={liquidated?.line ?? undefined}>
-                        {liquidated ? formatProposalPct(liquidated.bufferPct) : (proposal.math?.liquidationPrice != null ? `~${proposal.math.liquidationPrice}` : '—')}
-                    </div>
-                </div>
-            </div>
-        </div>
+        <ProposalLevelsGrid proposal={proposal} rr={rr} size={size} equityBasis={equityBasis} liquidated={liquidated} lev={lev} />
         {liveDrift?.slBreached && (
             <div
                 role="alert"
                 data-testid="proposal-sl-breached"
-                className="mt-1.5 rounded-control border border-rose-500/40 bg-rose-500/10 px-2.5 py-1.5 font-mono text-ui-dense font-medium text-rose-300"
+                className={`mt-1.5 rounded-control border border-rose-500/40 ${toneClass('negative', 'surface')} px-2.5 py-1.5 font-mono text-ui-dense font-medium ${toneClass('negative', 'softText')}`}
             >
                 Price breached SL — re-audit before entering (mark {liveDrift.markPrice} vs SL {proposal.stopLoss})
             </div>
@@ -555,52 +432,8 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                 {proposal.invalidation}
             </p>
         )}
-        {proposal.math && (
-            // Foldable 1-line HARNESS MATH toggle — keeps the proposal card
-            // scannable at a glance while preserving full fee/funding detail on click.
-            <div className="mt-1.5 rounded-control border border-hairline bg-white/[0.02]" data-testid="proposal-harness-math">
-                <button
-                    type="button"
-                    data-testid="proposal-harness-math-toggle"
-                    aria-expanded={mathExpanded}
-                    onClick={() => setMathExpanded(v => !v)}
-                    className="flex h-7 w-full items-center justify-between gap-2 px-2.5 text-left font-mono text-ui-2xs tabular-nums text-zinc-400 transition-colors hover:text-zinc-200"
-                >
-                    <span className="truncate">
-                        HARNESS MATH · Net {proposal.math.netRewardR != null ? formatProposalR(proposal.math.netRewardR) : '—'} · BE {proposal.math.breakEvenWinRatePct != null ? formatProposalPct(proposal.math.breakEvenWinRatePct) : '—'} · Liq {liquidated ? formatProposalPct(liquidated.bufferPct) : (proposal.math.liquidationPrice != null ? `~${proposal.math.liquidationPrice}` : '—')}
-                    </span>
-                    <span aria-hidden="true" className="shrink-0 text-zinc-500">{mathExpanded ? '▾' : '▸'}</span>
-                </button>
-                <div className="motion-collapse-grid" data-open={mathExpanded ? 'true' : 'false'} aria-hidden={!mathExpanded}>
-                    <div>
-                        <div className="space-y-0.5 border-t border-hairline px-2.5 py-2 font-mono text-ui-2xs tabular-nums text-zinc-400">
-                            <div className="text-zinc-200">
-                                gross {proposal.math.grossRatio}:1 · net {proposal.math.netRewardR ?? '—'}R · break-even {proposal.math.breakEvenWinRatePct ?? '—'}%
-                            </div>
-                            <div>
-                                risk ${proposal.math.riskUsd ?? '—'} → qty {proposal.math.qty ?? '—'} @ {proposal.math.leverageNeeded ?? '—'}x · notional ${proposal.math.notionalUsd ?? '—'} · liq ~{proposal.math.liquidationPrice ?? '—'}
-                            </div>
-                            <div className="text-zinc-500">
-                                fees {proposal.math.costR ?? '—'}R{proposal.math.fundingDragR !== null
-                                    ? ` · funding ${proposal.math.fundingDragR >= 0 ? '+' : ''}${proposal.math.fundingDragR}R (${proposal.math.fundingRate ?? '—'} at ${proposal.math.fundingIntervalHours ?? '—'}h)`
-                                    : ' · funding unavailable'}
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        )}
-        {(stated.riskUsd !== undefined || stated.notionalUsd !== undefined) && (
-            // What the MODEL said, kept apart from the suggestion above: the
-            // trader can see the two side by side, and the model's claim never
-            // changes the ticket.
-            <p className="mt-1.5 font-mono text-ui-2xs text-zinc-500" data-testid="proposal-model-size">
-                Model stated:{' '}
-                {stated.riskUsd !== undefined && `$${Math.round(stated.riskUsd)} risk`}
-                {stated.riskUsd !== undefined && stated.notionalUsd !== undefined && ' · '}
-                {stated.notionalUsd !== undefined && `$${Math.round(stated.notionalUsd)} position`}
-            </p>
-        )}
+        {proposal.math && <HarnessMathDrawer math={proposal.math} liquidated={liquidated} />}
+        <ModelStatedSizeLine rationale={proposal.rationale} />
         {proposal.rationale && <p className="mt-1.5 text-ui-dense leading-relaxed text-zinc-400">{proposal.rationale}</p>}
         {cautions.length > 0 && (
             // The FIRST caution is never click-gated: it is a sentence about the
@@ -645,41 +478,8 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                     Approved{undo.planId ? ` — plan ${undo.planId} is logged and monitored` : ' — logged and monitored'}.
                 </span>
         
-        {/* The adversary's objections + the override. A VETO withdrew the
-            auto-armed watch; only an explicit trader click re-arms it — the
-            model's own proposal never overrides its own reviewer. */}
-        {proposal.adversary && proposal.adversary.verdict === 'VETO' && !proposal.adversary.overridden && (
-            <div data-testid="adversary-detail" className="mt-2 rounded-control border border-rose-500/30 bg-rose-500/[0.06] p-2">
-                <p className="text-ui-2xs font-medium text-rose-400">Adversary review — watch withdrawn pending your override</p>
-                <ul className="mt-1 space-y-0.5">
-                    {proposal.adversary.objections.map((o, i) => (
-                        <li key={i} className="text-ui-dense leading-4 text-zinc-300">· {o}</li>
-                    ))}
-                </ul>
-                <p className="mt-1 text-ui-2xs text-zinc-500">{proposal.adversary.invalidationCheck}</p>
-                <button
-                    type="button"
-                    data-testid="adversary-override"
-                    onClick={() => {
-                        const plan = proposal.adversary?.plan;
-                        if (!plan) return;
-                        void import('../../../services/trade/levelWatchService').then(lw => lw.arm({
-                            planId: plan.planId, symbol: plan.symbol, direction: plan.direction,
-                            entry: plan.entry, stopLoss: plan.stopLoss, takeProfits: plan.takeProfits,
-                        }, null));
-                        void import('../../../services/trade/chatStore').then(cs => cs.overrideAdversary(plan.planId));
-                    }}
-                    className="mt-1.5 rounded-control border border-hairline px-2 py-0.5 text-ui-2xs text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
-                >
-                    Arm the watch anyway
-                </button>
-            </div>
-        )}
-        {proposal.adversary && proposal.adversary.verdict === 'CAUTION' && proposal.adversary.objections.length > 0 && (
-            <p data-testid="adversary-caution" className="mt-1.5 text-ui-2xs text-zinc-500">
-                Adversary: {proposal.adversary.objections[0]}
-            </p>
-        )}
+                {proposal.adversary && <AdversaryReview adversary={proposal.adversary} />}
+
         {onUndo && (
                     <button type="button" onClick={onUndo}
                         className="ml-auto shrink-0 rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-700"
@@ -726,7 +526,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                                     setRejecting(false);
                                 }}
                                 data-testid="proposal-confirm-reject"
-                                className="h-7 shrink-0 rounded-control border border-rose-500/40 bg-rose-500/15 px-2.5 text-ui-dense font-medium text-rose-300 transition-colors hover:bg-rose-500/25 active:scale-[0.98]"
+                                className={`h-7 shrink-0 rounded-control border border-rose-500/40 bg-rose-500/15 px-2.5 text-ui-dense font-medium ${toneClass('negative', 'softText')} transition-colors hover:bg-rose-500/25 active:scale-[0.98]`}
                             >
                                 Confirm reject
                             </button>
@@ -772,24 +572,15 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                                         : 'Approve — log & monitor'}
                         </button>
                     )}
-                    <button
-                        type="button"
-                        onClick={() => { void handlePaperExecute(); }}
-                        disabled={planMode || !isPaperEnabled || paperBusy || !!refused || !!guardBlock || !!paperReceipt?.ok}
-                        title={planMode
-                            ? 'Plan Mode is active (read-only). Unlock execution before paper trading.'
-                            : !isPaperEnabled
-                                ? 'Paper Mode is off in Settings.'
-                                : refused
-                                    ? 'The gate refused this plan.'
-                                    : guardBlock
-                                        ? 'The session guard stands down.'
-                                        : 'Execute simulated fill via local Paper Broker'}
-                        data-testid="proposal-paper-execute"
-                        className="h-7 rounded-control border border-line bg-zinc-900 px-2.5 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                        {paperBusy ? 'Filling…' : paperReceipt?.ok ? 'Paper filled' : 'Paper execute'}
-                    </button>
+                    <PaperExecuteButton
+                        planMode={planMode}
+                        isPaperEnabled={isPaperEnabled}
+                        paperBusy={paperBusy}
+                        refused={refused}
+                        guardBlock={guardBlock}
+                        paperReceipt={paperReceipt}
+                        onExecute={handlePaperExecute}
+                    />
                     {planMode && onUnlockPlanMode && (
                         <button
                             type="button"
@@ -818,17 +609,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                         nothing logs until you approve
                     </span>
                 </div>
-                {paperReceipt && (
-                    <p
-                        data-testid="proposal-paper-receipt"
-                        role="status"
-                        className="mt-1.5 rounded-control border border-hairline bg-white/[0.03] px-2 py-1 font-mono text-ui-2xs text-zinc-300"
-                    >
-                        {paperReceipt.ok
-                            ? `Filled · Paper #${paperReceipt.positionId ?? paperReceipt.orderId ?? 'ok'}${paperReceipt.message ? ` — ${paperReceipt.message}` : ''}`
-                            : `Refused · ${paperReceipt.reason ?? paperReceipt.error ?? 'Paper order rejected'}`}
-                    </p>
-                )}
+                {paperReceipt && <PaperReceiptLine receipt={paperReceipt} />}
             </div>
         )}
     </div>

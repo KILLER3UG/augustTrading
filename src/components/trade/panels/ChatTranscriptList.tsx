@@ -992,20 +992,7 @@ const ChatTranscriptList: React.FC<ChatTranscriptListProps> = ({
     );
     const bumpProposalTick = useCallback(() => setProposalTick(t => t + 1), []);
     const bumpDecisionTick = useCallback(() => setDecisionTick(t => t + 1), []);
-    const actionsRef = useRef<TranscriptRowActions>({
-        send, setDraftText, onChangeSymbol, getMark, onChatLevels, onToggleWatch,
-        onLogProposedTrade, onRejectProposedTrade, onUndoApproval,
-        onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange,
-        onConfirmAiSettingChange, onDismissAiSettingChange, onRevertAiSettingChange,
-        onConfirmSettlementCorrection, onDismissSettlementCorrection, onVoidSettlementCorrection,
-        onConfirmTradeAction, onDismissTradeAction,
-        onConfirmStrategyActivation, onDismissStrategyActivation, onRevertStrategyActivation,
-        onConfirmSessionPlan, onDismissSessionPlan, onRevertSessionPlan,
-        onConfirmRuleProposal, onDismissRuleProposal, onRevertRuleProposal,
-        onUnlockPlanMode, onUndoCompact,
-        bumpProposalTick, bumpDecisionTick, setAwaitingLogEntryId,
-    });
-    actionsRef.current = {
+    const rowActions: TranscriptRowActions = {
         send, setDraftText, onChangeSymbol, getMark, onChatLevels, onToggleWatch,
         onLogProposedTrade, onRejectProposedTrade, onUndoApproval,
         onConfirmRiskChange, onDismissRiskChange, onRevertRiskChange,
@@ -1018,6 +1005,8 @@ const ChatTranscriptList: React.FC<ChatTranscriptListProps> = ({
         onUnlockPlanMode, onUndoCompact,
         bumpProposalTick, bumpDecisionTick, setAwaitingLogEntryId,
     };
+    const actionsRef = useRef<TranscriptRowActions>(rowActions);
+    actionsRef.current = rowActions;
 
     const renderEntry = (i: number, e: LiveEntry): React.ReactNode => {
         const analysisId = resolveVerdictByIdentity && e.role === 'ai' ? e.id : undefined;

@@ -14,6 +14,7 @@ import {
     filterCatalogModalItems,
     type CatalogModalFilter,
 } from '../../services/providers/modelCatalogCore';
+import { toneClass } from '../../utils/runStatus';
 
 export interface ChooseModelsModalProps {
     providerName: string;
@@ -270,7 +271,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                                                 </span>
                                             )}
                                             {item.isFree && (
-                                                <span className="rounded-control border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs text-emerald-400">
+                                                <span className={`rounded-control border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs ${toneClass('positive')}`}>
                                                     Free
                                                 </span>
                                             )}

@@ -13,7 +13,8 @@
  * inside [minWidth, maxWidth]; a stale or hand-edited value falls back to the
  * default rather than opening the app at a width that hides the chart.
  */
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
+import { useDragResize } from './useDragResize';
 
 export interface UseColumnResizeOptions {
     /** Namespaced localStorage key, so two columns never share a width. */
@@ -46,7 +47,6 @@ export function useColumnResize(options: UseColumnResizeOptions): UseColumnResiz
     }, [storageKey, minWidth, maxWidth, defaultWidth]);
 
     const [width, setWidthState] = useState<number>(readWidth);
-    const [isResizing, setIsResizing] = useState(false);
 
     const commitWidth = useCallback((next: number) => {
         const clamped = clamp(Math.round(next), minWidth, maxWidth);
@@ -54,46 +54,17 @@ export function useColumnResize(options: UseColumnResizeOptions): UseColumnResiz
         try { localStorage.setItem(storageKey, String(clamped)); } catch { /* private mode */ }
     }, [storageKey, minWidth, maxWidth]);
 
-    // The width lives in a ref during the drag so a pointermove never waits on
-    // a render. The listeners are held so unmount removes the SAME functions
-    // that were added; a fresh arrow in cleanup would leak the drag.
-    const dragRef = useRef<{ startX: number; startWidth: number } | null>(null);
-    const listenersRef = useRef<{ move: (e: PointerEvent) => void; up: () => void } | null>(null);
-
-    const startResize = useCallback((event: React.PointerEvent) => {
-        event.preventDefault();
-        dragRef.current = { startX: event.clientX, startWidth: width };
-        setIsResizing(true);
-
-        const onMove = (e: PointerEvent): void => {
-            const drag = dragRef.current;
-            if (!drag) return;
-            const delta = e.clientX - drag.startX;
-            commitWidth(edge === 'right' ? drag.startWidth + delta : drag.startWidth - delta);
-        };
-        const onUp = (): void => {
-            dragRef.current = null;
-            listenersRef.current = null;
-            setIsResizing(false);
-            window.removeEventListener('pointermove', onMove);
-            window.removeEventListener('pointerup', onUp);
-            window.removeEventListener('pointercancel', onUp);
-        };
-        listenersRef.current = { move: onMove, up: onUp };
-        window.addEventListener('pointermove', onMove);
-        window.addEventListener('pointerup', onUp);
-        window.addEventListener('pointercancel', onUp);
-    }, [width, edge, commitWidth]);
-
-    useEffect(() => () => {
-        const l = listenersRef.current;
-        if (!l) return;
-        window.removeEventListener('pointermove', l.move);
-        window.removeEventListener('pointerup', l.up);
-        window.removeEventListener('pointercancel', l.up);
-        listenersRef.current = null;
-        dragRef.current = null;
-    }, []);
+    // The gesture is shared with the panel handle (useDragResize). A right-edge
+    // handle grows when the pointer moves right; a left-edge handle grows when
+    // it moves left.
+    const handleDrag = useCallback((deltaX: number, startWidth: number) => {
+        commitWidth(edge === 'right' ? startWidth + deltaX : startWidth - deltaX);
+    }, [edge, commitWidth]);
+    const { isResizing, startResize } = useDragResize({
+        width,
+        onDrag: handleDrag,
+        cancelOnPointerCancel: true,
+    });
 
     const resetWidth = useCallback(() => commitWidth(defaultWidth), [commitWidth, defaultWidth]);
 

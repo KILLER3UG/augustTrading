@@ -89,7 +89,7 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
         loggedTrades, setLoggedTrades,
         tradeSummaries, setTradeSummaries,
         finalTradeSummary, setFinalTradeSummary,
-        loggedTradesRef, activeUsernameRef,
+        activeUsernameRef,
         confirmDialog, toast,
         handleJournalAutoRefresh, regenerateFinalSummaryRef,
         isSummaryInProgress, setIsSummaryInProgress,
@@ -431,25 +431,7 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
                 outcomeResolvedAt: correctedAt,
             }
             : t)));
-        const trade = loggedTradesRef.current.find(t => t.id === id);
-        if (trade) {
-            // The settlement pass folded this trade into the skills that carried
-            // it. The row and the fold must not disagree: move the record to the
-            // corrected class, and say so — a silent repair is a second opinion
-            // the trader cannot see. Only WIN↔LOSS corrections were ever folded;
-            // the service owns that guard.
-            if (trade.outcome !== outcome) {
-                const corrected: LoggedTrade = {
-                    ...trade,
-                    outcome,
-                    correctedFrom: trade.outcome,
-                    correctedAt,
-                    resolutionSource: 'correction' as const,
-                    outcomeResolvedAt: correctedAt,
-                };
-            }
-        }
-    }, [setLoggedTrades, loggedTradesRef, activeUsernameRef, toast]);
+    }, [setLoggedTrades]);
 
     // Fill in / correct PnL from the journal card (autopilot-logged trades
     // only carry the leveraged percent, so the dollar figure needs a manual

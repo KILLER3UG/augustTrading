@@ -51,6 +51,7 @@ import {
     mergeModelContextWindows,
 } from '../../utils/providerUtils';
 import { resolveContextWindow } from '../../utils/contextWindow';
+import { toneClass } from '../../utils/runStatus';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
 import { useToastActions } from '../shared/Toast';
 import SelectMenu from '../shared/SelectMenu';
@@ -715,7 +716,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     <div
                         role="alert"
                         data-testid="provider-editor-error"
-                        className="rounded-control border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-ui-dense text-rose-300"
+                        className={`rounded-control border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} px-3 py-2 text-ui-dense ${toneClass('negative', 'softText')}`}
                     >
                         {saveError}
                     </div>
@@ -727,8 +728,8 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                         data-testid="provider-editor-test-result"
                         className={`rounded-control border px-3 py-2 text-ui-dense ${
                             testResult.success
-                                ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                                : 'border-rose-500/30 bg-rose-500/10 text-rose-300'
+                                ? `${toneClass('positive', 'border')} ${toneClass('positive', 'surface')} ${toneClass('positive', 'softText')}`
+                                : `${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
                         }`}
                     >
                         {testResult.message}
@@ -849,7 +850,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                             className={inputCls}
                         />
                         {draft.baseUrl.trim() && !urlValidation.valid && (
-                            <p className="mt-1 text-ui-2xs text-rose-400">{urlValidation.message}</p>
+                            <p className={`mt-1 text-ui-2xs ${toneClass('negative')}`}>{urlValidation.message}</p>
                         )}
                     </div>
 
@@ -1042,7 +1043,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                 title={isDefault ? 'Default model for this provider' : 'Make default model'}
                                                 className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${
                                                     isDefault
-                                                        ? 'border-emerald-400 bg-emerald-500/20 text-emerald-400'
+                                                        ? `border-emerald-400 bg-emerald-500/20 ${toneClass('positive')}`
                                                         : 'border-zinc-700 text-transparent hover:border-zinc-500'
                                                 }`}
                                             >
@@ -1229,9 +1230,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                                     data-testid="model-readiness-badge"
                                                                     className={`inline-flex min-h-[24px] items-center rounded-control border px-2 py-0.5 font-mono text-ui-2xs ${
                                                                         entry.readinessBenchmark.grade === 'desk_ready'
-                                                                            ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300'
+                                                                            ? `border-emerald-500/40 ${toneClass('positive', 'surface')} ${toneClass('positive', 'softText')}`
                                                                             : entry.readinessBenchmark.grade === 'unreliable'
-                                                                                ? 'border-rose-500/40 bg-rose-500/10 text-rose-300'
+                                                                                ? `border-rose-500/40 ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
                                                                                 : 'border-hairline bg-zinc-900 text-zinc-300'
                                                                     }`}
                                                                 >
@@ -1264,7 +1265,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                             <ul className="mt-1.5 space-y-1 border-t border-hairline pt-1.5">
                                                                 {entry.readinessBenchmark.checks.map(chk => (
                                                                     <li key={chk.id} className="flex items-start gap-2 text-ui-2xs leading-4 text-zinc-400">
-                                                                        <span className={`font-mono font-semibold ${chk.ok ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                                        <span className={`font-mono font-semibold ${chk.ok ? toneClass('positive') : toneClass('negative')}`}>
                                                                             {chk.ok ? 'PASS' : 'FAIL'}
                                                                         </span>
                                                                         <span className="font-mono text-zinc-300">{chk.id}</span>
@@ -1469,7 +1470,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                 <span
                                     aria-hidden="true"
                                     title={ready ? 'Ready' : 'Not ready (disabled, missing key, or no models)'}
-                                    className={`h-2 w-2 shrink-0 rounded-full ${ready ? 'bg-emerald-400' : 'bg-zinc-600'}`}
+                                    className={`h-2 w-2 shrink-0 rounded-full ${ready ? toneClass('positive', 'dot') : 'bg-zinc-600'}`}
                                 />
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-2">

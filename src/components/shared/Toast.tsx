@@ -6,6 +6,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle, Info, X } from './Icons';
 import { useFlipList } from '../../hooks/useFlipList';
+import { toneClass } from '../../utils/runStatus';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -109,7 +110,7 @@ const ToastContainer: React.FC = () => {
                 <button
                     type="button"
                     onClick={() => setExpanded(true)}
-                    className="pointer-events-auto self-start rounded-full border border-hairline bg-zinc-900/90 px-2.5 py-1 text-ui-xs font-semibold text-zinc-400 shadow-elevated transition-colors hover:text-zinc-200"
+                    className="pointer-events-auto self-start rounded-full border border-hairline bg-surface-panel/90 px-2.5 py-1 text-ui-xs font-semibold text-zinc-400 shadow-elevated transition-colors hover:text-zinc-200"
                 >
                     +{hiddenCount} more
                 </button>
@@ -158,8 +159,8 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
     // A whole emerald panel for "outcome detected" read as a trading result
     // instead of a notice, and four of them drowned the screen it floated over.
     const typeStyles = {
-        success: { bar: 'bg-emerald-400/70', icon: 'text-emerald-400' },
-        error: { bar: 'bg-rose-400/70', icon: 'text-rose-400' },
+        success: { bar: 'bg-emerald-400/70', icon: toneClass('positive') },
+        error: { bar: 'bg-rose-400/70', icon: toneClass('negative') },
         warning: { bar: 'bg-zinc-400/70', icon: 'text-zinc-400' },
         info: { bar: 'bg-zinc-400/70', icon: 'text-zinc-400' },
     };
@@ -181,7 +182,7 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
 
     return (
         <div
-            className={`pointer-events-auto relative overflow-hidden rounded-card border border-hairline bg-zinc-900 p-4 shadow-elevated ${leaving ? 'motion-toast-out' : 'motion-toast-in'}`}
+            className={`pointer-events-auto relative overflow-hidden rounded-card border border-hairline bg-surface-panel p-4 shadow-elevated ${leaving ? 'motion-toast-out' : 'motion-toast-in'}`}
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
             onFocus={() => setPaused(true)}

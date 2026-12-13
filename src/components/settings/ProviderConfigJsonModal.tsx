@@ -10,6 +10,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, CloseIcon, Copy, Download } from '../shared/Icons';
 import type { ProviderConfig } from '../../types/provider';
 import { redactProviderConfigsForView } from '../../services/providers/modelCatalogCore';
+import { toneClass } from '../../utils/runStatus';
 
 export interface ProviderConfigJsonModalProps {
     configs: readonly ProviderConfig[];
@@ -104,7 +105,7 @@ export const ProviderConfigJsonModal: React.FC<ProviderConfigJsonModalProps> = (
                         data-testid="provider-config-copy-btn"
                         className="flex h-8 items-center gap-1.5 rounded-control border border-hairline bg-zinc-900 px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
                     >
-                        {copied ? <Check className="h-3.5 w-3.5 text-emerald-400" aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {copied ? <Check className={`h-3.5 w-3.5 ${toneClass('positive')}`} aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
                         {copied ? 'Copied' : 'Copy JSON'}
                     </button>
                     <button

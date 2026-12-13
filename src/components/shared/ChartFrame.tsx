@@ -58,7 +58,7 @@ const StateOverlay: React.FC<Pick<ChartFrameProps, 'state' | 'message' | 'onRetr
     }
     if (state === 'empty') {
         return (
-            <div className="motion-fade absolute inset-0 flex items-center justify-center bg-zinc-950/75">
+            <div className="motion-fade absolute inset-0 flex items-center justify-center bg-surface-page/75">
                 <EmptyState
                     compact
                     iconVariant="subtle"
@@ -71,7 +71,7 @@ const StateOverlay: React.FC<Pick<ChartFrameProps, 'state' | 'message' | 'onRetr
     }
     if (state === 'error') {
         return (
-            <div className="motion-fade absolute inset-0 flex items-center justify-center bg-zinc-950/85 p-4">
+            <div className="motion-fade absolute inset-0 flex items-center justify-center bg-surface-page/85 p-4">
                 <div className="flex flex-col items-center gap-2 text-center">
                     {/* Monochrome: red is reserved for candles, price/PnL and
                         Long/Short/Approve/Reject semantics — a data outage is
@@ -115,7 +115,7 @@ const ChartFrame: React.FC<ChartFrameProps> = ({
     return (
         <div
             data-testid={testId}
-            className={['motion-fade flex min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-card border border-hairline bg-zinc-900/40', className]
+            className={['motion-fade flex min-h-0 w-full min-w-0 flex-col overflow-hidden rounded-card border border-hairline bg-surface-panel/40', className]
                 .filter(Boolean).join(' ')}
         >
             {(title || actions || subtitle) && (

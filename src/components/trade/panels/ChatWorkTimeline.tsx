@@ -14,6 +14,7 @@ import React, { useMemo, useState, useSyncExternalStore } from 'react';
 import { Lightbulb } from '../../shared/Icons';
 import { getHarnessSettings, subscribeHarnessSettings } from '../../../utils/harnessSettings';
 import { computeLineDiff, extractReceiptBeforeAfter } from '../../../utils/lineDiffCore';
+import { TONE } from '../../../utils/runStatus';
 import { buildDescriptiveWorkSummary } from '../../../services/trade/toolVisualCore';
 import type { ToolAction } from '../../../types/message';
 import type { WireAuditEntry } from '../../../types/provider';
@@ -428,9 +429,9 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                         {diff && diff.lines.length > 0 && (
                                             <div className="flex items-center justify-between gap-2 border-b border-hairline bg-zinc-900/60 px-2 py-1 font-mono text-ui-2xs text-zinc-400">
                                                 <span className="tabular-nums">
-                                                    <span className="text-emerald-400">+{diff.added}</span>
+                                                    <span className={TONE.positive.text}>+{diff.added}</span>
                                                     {' / '}
-                                                    <span className="text-rose-400">-{diff.removed}</span>
+                                                    <span className={TONE.negative.text}>-{diff.removed}</span>
                                                 </span>
                                                 <button
                                                     type="button"
@@ -456,9 +457,9 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                                         key={idx}
                                                         className={`whitespace-pre-wrap break-words px-2 py-0.5 ${
                                                             ln.kind === 'added'
-                                                                ? 'bg-emerald-500/10 text-emerald-300'
+                                                                ? `${TONE.positive.surface} ${TONE.positive.softText}`
                                                                 : ln.kind === 'removed'
-                                                                    ? 'bg-rose-500/10 text-rose-300'
+                                                                    ? `${TONE.negative.surface} ${TONE.negative.softText}`
                                                                     : 'text-zinc-500'
                                                         }`}
                                                     >

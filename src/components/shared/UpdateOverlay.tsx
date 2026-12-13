@@ -47,13 +47,13 @@ const UpdateOverlay: React.FC = () => {
 
     return (
         <div
-            className="fixed inset-0 z-update flex items-center justify-center bg-zinc-950 animate-fade-in"
+            className="fixed inset-0 z-update flex items-center justify-center bg-surface-page animate-fade-in"
             role="dialog"
             aria-modal="true"
             aria-live="assertive"
             aria-label="Restarting to install application update"
         >
-            <div className="relative mx-4 w-full max-w-md overflow-hidden rounded-bubble border border-zinc-800 bg-zinc-900 p-8 shadow-elevated">
+            <div className="relative mx-4 w-full max-w-md overflow-hidden rounded-bubble border border-zinc-800 bg-surface-panel p-8 shadow-elevated">
                 <div
                     aria-hidden="true"
                     className="pointer-events-none absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full"

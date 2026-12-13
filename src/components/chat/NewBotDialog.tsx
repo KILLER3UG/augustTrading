@@ -7,8 +7,7 @@
  */
 
 import React from 'react';
-import { X } from '../shared/Icons';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { ModalShell } from '../shared/ModalShell';
 import { BotFace, BUILTIN_FACES, UPLOADABLE_FACES, randomFace, type BotFaceSpec, type FaceShape } from './BotFace';
 import { PixelAvatarFigure } from './BotAvatar';
 import type { AgentBot } from '../../services/agents/agentRoster';
@@ -16,7 +15,6 @@ import { ProviderConfig } from '../../types/provider';
 import { findProviderById, formatModelDisplayName, isProviderReady } from '../../utils/providerUtils';
 import { ROLE_ACCENTS } from './pixelAvatars';
 import { SelectMenu } from '../shared/SelectMenu';
-import { useEscapeClose } from '../../hooks/useEscapeClose';
 
 export interface NewBotDialogProps {
     open: boolean;
@@ -47,7 +45,6 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
     const [advancedOpen, setAdvancedOpen] = React.useState(false);
     // WS-3.1: whether this bot thinks with the shared notebook at all.
     const [isolated, setIsolated] = React.useState(false);
-    useEscapeClose(open, onClose);
 
     const provider = findProviderById(providers, providerId) ?? providers[0];
     // Fall back to the provider's selected model (then its first) until
@@ -66,11 +63,6 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
             setModelId('');
         }
     }, [open]);
-
-    // Created from a rail button while the roster stays reachable behind it;
-    // without a trap Tab leaves the open form and the focus goes with it (O-66).
-    const dialogRef = useFocusTrap<HTMLDivElement>(open);
-    if (!open) return null;
 
     const readyProviders = providers.filter(isProviderReady);
     const canCreate = name.trim().length > 0 && provider && effectiveModel.length > 0;
@@ -97,25 +89,33 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
     const previewName = name.trim() || 'New Bot';
 
     return (
-        <div className="motion-backdrop-in fixed inset-0 z-modal flex items-center justify-center bg-black/60 p-4" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New Bot">
-            <div className="motion-dialog-in max-h-[92vh] w-full max-w-lg overflow-y-auto rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 shadow-elevated" data-testid="new-bot-dialog">
-                <div className="flex items-start justify-between">
-                    <div>
-                        <h2 className="text-lg font-semibold text-zinc-100">New Bot</h2>
-                        <p className="mt-1 text-ui-sm leading-snug text-zinc-500">
-                            A named teammate with its own memory, skills, and chat. It can message your other agents.
-                        </p>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        aria-label="Close new bot dialog"
-                        className="rounded-control p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
-                    >
-                        <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                </div>
-
+        <ModalShell
+            open={open}
+            onClose={onClose}
+            ariaLabel="New Bot"
+            closeLabel="Close new bot dialog"
+            panelClassName="max-h-[92vh] max-w-lg overflow-y-auto"
+            panelTestId="new-bot-dialog"
+            header={(
+                <>
+                    <h2 className="text-lg font-semibold text-zinc-100">New Bot</h2>
+                    <p className="mt-1 text-ui-sm leading-snug text-zinc-500">
+                        A named teammate with its own memory, skills, and chat. It can message your other agents.
+                    </p>
+                </>
+            )}
+            actions={(
+                <button
+                    type="button"
+                    onClick={create}
+                    disabled={!canCreate}
+                    data-testid="create-bot"
+                    className="rounded-control bg-zinc-200 px-4 py-2 text-ui-caption font-bold text-zinc-900 hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                    Create Bot
+                </button>
+            )}
+        >
                 {/* Avatar preview */}
                 <div className="mt-5 flex justify-center">
                     {tab === 'pixel'
@@ -380,26 +380,7 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
                     )}
                 </div>
 
-                <div className="mt-6 flex items-center justify-end gap-2">
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="rounded-control px-4 py-2 text-ui-caption font-semibold text-zinc-400 hover:text-zinc-200"
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        type="button"
-                        onClick={create}
-                        disabled={!canCreate}
-                        data-testid="create-bot"
-                        className="rounded-control bg-zinc-200 px-4 py-2 text-ui-caption font-bold text-zinc-900 hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                        Create Bot
-                    </button>
-                </div>
-            </div>
-        </div>
+        </ModalShell>
     );
 };
 

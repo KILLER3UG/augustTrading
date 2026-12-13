@@ -14,6 +14,7 @@ import {
   splitStableMarkdownBlocks,
   type StreamFadeChunk,
 } from '../../utils/markdownBlocksCore';
+import { toneClass } from '../../utils/runStatus';
 
 // ─── Math preparation ───────────────────────────────────────────────────────
 // Two things must be true at once here, and remark-math only knows about one
@@ -135,8 +136,8 @@ const CodeFenceBlock: React.FC<{ children?: React.ReactNode }> = ({ children }) 
   };
 
   return (
-    <div className="not-prose my-3.5 overflow-hidden rounded-card border border-hairline bg-zinc-900">
-      <div className="flex items-center justify-between border-b border-hairline bg-zinc-900 px-3.5 py-1.5">
+    <div className="not-prose my-3.5 overflow-hidden rounded-card border border-hairline bg-surface-panel">
+      <div className="flex items-center justify-between border-b border-hairline bg-surface-panel px-3.5 py-1.5">
         <span className="font-mono text-ui-2xs text-zinc-500">{lang ?? 'code'}</span>
         <button
           type="button"
@@ -145,11 +146,11 @@ const CodeFenceBlock: React.FC<{ children?: React.ReactNode }> = ({ children }) 
           className="flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ui-2xs text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
         >
           {copied
-            ? <><Check className="h-3 w-3 text-emerald-400" aria-hidden="true" /><span>Copied</span></>
+            ? <><Check className={`h-3 w-3 ${toneClass('positive')}`} aria-hidden="true" /><span>Copied</span></>
             : <><Copy className="h-3 w-3" aria-hidden="true" /><span>Copy</span></>}
         </button>
       </div>
-      <pre className="m-0 overflow-x-auto custom-scrollbar bg-zinc-950 px-4 py-3 text-ui-sm font-mono leading-[1.6] text-zinc-200 [&_code]:rounded-none [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:whitespace-pre">
+      <pre className="m-0 overflow-x-auto custom-scrollbar bg-surface-page px-4 py-3 text-ui-sm font-mono leading-[1.6] text-zinc-200 [&_code]:rounded-none [&_code]:border-0 [&_code]:bg-transparent [&_code]:p-0 [&_code]:whitespace-pre">
         {children}
       </pre>
     </div>
@@ -169,7 +170,7 @@ const DrawingRefChip: React.FC<{ shortId: string }> = ({ shortId }) => (
     data-drawing-ref={shortId}
     onMouseEnter={() => emitChartSpotlight(shortId)}
     onMouseLeave={() => emitChartSpotlight(null)}
-    className="inline-flex cursor-pointer items-center rounded-[4px] border border-hairline bg-zinc-900 px-1 py-0 font-mono text-[11px] leading-snug text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-50"
+    className="inline-flex cursor-pointer items-center rounded-[4px] border border-hairline bg-surface-panel px-1 py-0 font-mono text-[11px] leading-snug text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-50"
   >
     {shortId}
   </span>
@@ -213,7 +214,7 @@ const MARKDOWN_COMPONENTS: Components = {
     return (
       <code
         {...props}
-        className="rounded-[6px] break-inside-avoid border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-[12.5px] text-zinc-200 whitespace-nowrap before:content-none after:content-none"
+        className="rounded-[6px] break-inside-avoid border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-[12.5px] text-zinc-200 whitespace-nowrap before:content-none after:content-none"
       >
         {children}
       </code>

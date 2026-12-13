@@ -32,6 +32,7 @@ import {
     type SkillStatusRow,
 } from '../../services/learning/skillManage';
 import { getActiveUsername } from '../../utils/activeUser';
+import { toneClass } from '../../utils/runStatus';
 import { display } from '../../utils/symbol';
 import { getPaperAccount, submitPaperOrder, subscribePaperAccount } from '../../services/paper/PaperBrokerService';
 import { paperAccountView, paperEquity, paperUnrealizedPnl, type PaperAccount } from '../../services/paper/paperCore';
@@ -367,7 +368,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                                             <span>SL {position.stopLoss.toFixed(2)}</span>
                                             <span
                                                 data-testid={`utility-paper-pnl-${position.id}`}
-                                                className={unrealizedUsd >= 0 ? 'text-emerald-400' : 'text-rose-400'}
+                                                className={unrealizedUsd >= 0 ? toneClass('positive') : toneClass('negative')}
                                             >
                                                 {signedR} · {signedUsd}
                                             </span>

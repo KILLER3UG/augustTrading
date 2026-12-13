@@ -15,6 +15,7 @@ import type {
     SpotVsPerpVisualModel,
     ToolVisualModel,
 } from '../../../services/trade/toolVisualCore';
+import { toneClass } from '../../../utils/runStatus';
 
 export interface ToolVisualCardProps {
     visual: ToolVisualModel;
@@ -62,7 +63,7 @@ const CardHeaderMenu: React.FC<{
                             onClick={copySummary}
                             className="flex h-7 w-full items-center gap-1.5 rounded-control px-2 text-left text-ui-2xs text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
                         >
-                            {copied ? <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
+                            {copied ? <Check className={`h-3 w-3 ${toneClass('positive')}`} aria-hidden="true" /> : <Copy className="h-3 w-3" aria-hidden="true" />}
                             {copied ? 'Copied' : 'Copy summary'}
                         </button>
                         <button
@@ -147,7 +148,7 @@ const ScoutVisualBody: React.FC<{
                                         item.timedOut
                                             ? 'bg-zinc-600'
                                             : active
-                                                ? 'bg-emerald-400'
+                                                ? toneClass('positive', 'dot')
                                                 : 'bg-zinc-400/80'
                                     }`}
                                     style={{ width: `${pct}%` }}
@@ -248,13 +249,13 @@ const SpotVsPerpVisualBody: React.FC<{
                         <div key={r.label} className="space-y-0.5">
                             <div className="flex items-center justify-between font-mono text-ui-2xs tabular-nums">
                                 <span className="text-zinc-400">{r.label}</span>
-                                <span className={positive ? 'text-emerald-400' : 'text-rose-400'}>
+                                <span className={positive ? toneClass('positive') : toneClass('negative')}>
                                     {positive ? '+' : ''}{r.pct.toFixed(1)}%
                                 </span>
                             </div>
                             <div className="h-2 w-full overflow-hidden rounded-full bg-zinc-800">
                                 <div
-                                    className={`h-full rounded-full ${positive ? 'bg-emerald-400' : 'bg-rose-400'}`}
+                                    className={`h-full rounded-full ${positive ? toneClass('positive', 'dot') : toneClass('negative', 'dot')}`}
                                     style={{ width: `${widthPct}%` }}
                                 />
                             </div>
@@ -315,13 +316,13 @@ const SetupReplayVisualBody: React.FC<{ visual: SetupReplayVisualModel }> = ({ v
                     </div>
                     <div>
                         <div className="text-zinc-500">Exp R</div>
-                        <div className={visual.expectancyR >= 0 ? 'font-semibold text-emerald-400' : 'font-semibold text-rose-400'}>
+                        <div className={visual.expectancyR >= 0 ? `font-semibold ${toneClass('positive')}` : `font-semibold ${toneClass('negative')}`}>
                             {visual.expectancyR >= 0 ? '+' : ''}{visual.expectancyR.toFixed(2)}R
                         </div>
                     </div>
                     <div>
                         <div className="text-zinc-500">Net R</div>
-                        <div className={visual.netR >= 0 ? 'font-semibold text-emerald-400' : 'font-semibold text-rose-400'}>
+                        <div className={visual.netR >= 0 ? `font-semibold ${toneClass('positive')}` : `font-semibold ${toneClass('negative')}`}>
                             {visual.netR >= 0 ? '+' : ''}{visual.netR.toFixed(2)}R
                         </div>
                     </div>
@@ -330,7 +331,7 @@ const SetupReplayVisualBody: React.FC<{ visual: SetupReplayVisualModel }> = ({ v
                 <div className="space-y-1.5">
                     {visual.outcomes.map((o, idx) => {
                         const pct = Math.max(8, Math.min(100, Math.round((Math.abs(o.r) / maxR) * 100)));
-                        const barCls = o.outcome === 'win' ? 'bg-emerald-400' : o.outcome === 'loss' ? 'bg-rose-400' : 'bg-zinc-500';
+                        const barCls = o.outcome === 'win' ? toneClass('positive', 'dot') : o.outcome === 'loss' ? toneClass('negative', 'dot') : 'bg-zinc-500';
                         return (
                             <div key={`${o.label}-${idx}`} className="flex items-center gap-2 font-mono text-ui-2xs tabular-nums">
                                 <span className="w-16 shrink-0 truncate text-zinc-400">{o.label}</span>

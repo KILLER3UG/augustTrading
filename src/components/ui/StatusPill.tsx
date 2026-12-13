@@ -1,15 +1,16 @@
 import React from 'react';
+import { TONE } from '../../utils/runStatus';
 
 export type PillTone = 'up' | 'down' | 'warn' | 'info' | 'neutral';
 
 /**
- * The theme's semantic colors, declared once. `up`/`down`/`warn` map to the
- * emerald / rose / amber families from index.css `@theme`, so a pill that
- * reads green here means GAIN or BULLISH everywhere in the app.
+ * The theme's semantic colors, declared once. `up`/`down` come from the one
+ * tone scale in `utils/runStatus`, so a pill that reads green here means GAIN
+ * or BULLISH everywhere in the app.
  */
-const TONE: Record<PillTone, string> = {
-    up: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
-    down: 'border-rose-500/30 bg-rose-500/10 text-rose-400',
+const PILL_TONE: Record<PillTone, string> = {
+    up: `${TONE.positive.border} ${TONE.positive.surface} ${TONE.positive.text}`,
+    down: `${TONE.negative.border} ${TONE.negative.surface} ${TONE.negative.text}`,
     warn: 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400',
     info: 'border-zinc-500/30 bg-zinc-500/10 text-zinc-400',
     neutral: 'border-hairline bg-white/[0.04] text-zinc-400',
@@ -42,7 +43,7 @@ const StatusPill: React.FC<StatusPillProps> = ({
         title={title}
         className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 font-bold ${
             kicker ? 'text-ui-2xs uppercase tracking-widest' : 'text-ui-xs'
-        } ${TONE[tone]} ${className}`.trim()}
+        } ${PILL_TONE[tone]} ${className}`.trim()}
         {...rest}
     >
         {icon}

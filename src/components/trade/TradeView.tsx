@@ -35,6 +35,7 @@ import type { SettlementCorrectionProposal } from '../../services/trade/settleme
 import type { TradeActionProposal } from '../../services/trade/tradeActionProposal';
 import { getActiveUsername } from '../../utils/activeUser';
 import { fmtPercent, fmtPrice } from '../../utils/formatters';
+import { toneClass } from '../../utils/runStatus';
 import * as levelWatch from '../../services/trade/levelWatchService';
 import { planValidityMs, type WatchPlan } from '../../services/trade/tradePlanLevels';
 import * as watchService from '../../services/trade/watchService';
@@ -911,7 +912,7 @@ const TradeView: React.FC<TradeViewProps> = ({
     // itself stays plain ink (the tone lives in the pill, not the print).
     const changeTone = useMemo(() => {
         const v = changePct ?? 0;
-        return v > 0 ? 'bg-emerald-500/10 text-emerald-400' : v < 0 ? 'bg-rose-500/10 text-rose-400' : 'bg-zinc-500/10 text-zinc-300';
+        return v > 0 ? `${toneClass('positive', 'surface')} ${toneClass('positive')}` : v < 0 ? `${toneClass('negative', 'surface')} ${toneClass('negative')}` : 'bg-zinc-500/10 text-zinc-300';
     }, [changePct]);
     /** The hero figure's own colour, on the same sign as the 24h change — the
      *  exchange convention (OKX, Binance) where the price itself reads green or
@@ -928,7 +929,7 @@ const TradeView: React.FC<TradeViewProps> = ({
     const priceTone = useMemo(() => {
         if (displayMarkPrice === null) return 'text-zinc-400';
         const v = changePct ?? 0;
-        return v > 0 ? 'text-emerald-400' : v < 0 ? 'text-rose-400' : 'text-zinc-100';
+        return v > 0 ? toneClass('positive') : v < 0 ? toneClass('negative') : 'text-zinc-100';
     }, [changePct, displayMarkPrice]);
     const tickFlash = useTickFlash(displayMarkPrice ?? undefined);
 

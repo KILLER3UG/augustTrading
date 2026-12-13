@@ -65,10 +65,9 @@ import type { TradeActionProposal } from '../../services/trade/tradeActionPropos
 import type { RiskChangeProposal } from '../../services/trade/riskChangeProposal';
 import type { AiSettingProposal } from '../../services/trade/aiSettingProposal';
 import type { WatchPlan } from '../../services/trade/tradePlanLevels';
-import { entriesForSession, PANEL_MAX_MODELS, type PanelSeatRef } from '../../services/trade/chatSessions';
+import { entriesForSession, PANEL_MAX_MODELS } from '../../services/trade/chatSessions';
 import * as chatStore from '../../services/trade/chatStore';
-import type { LiveEntry, LiveSession } from '../../services/trade/chatStore';
-import { panelSeatKey } from '../../services/trade/chatPanel';
+import type { LiveEntry } from '../../services/trade/chatStore';
 import { createChatTurnRunner } from '../../services/trade/chatTurnRunner';
 import type { ChatTurnRunnerDeps, PanelTurnContext } from '../../services/trade/chatTurnRunner';
 import type { ChartSnapshot } from './TradingChart';
@@ -78,7 +77,7 @@ import BiasChips from './BiasChips';
 import SessionChip from '../shared/SessionChip';
 import { saveBot, type AgentBot } from '../../services/agents/agentRoster';
 import { resolveAgentContext, SINGLE_AGENT_MEMORY_BUDGET, type ResolvedAgentContext } from '../../services/agents/agentContext';
-import { isProviderReady, formatModelDisplayName, computeChatModelFallback } from '../../utils/providerUtils';
+import { isProviderReady, computeChatModelFallback } from '../../utils/providerUtils';
 import { skillIndexRows, usableSkillRows } from '../../services/learning/SkillFileService';
 import { promptSkillRows } from '../../services/learning/skillManage';
 import { getMemoryFiles } from '../../services/learning/MemoryFilesService';
@@ -104,6 +103,7 @@ const AutonomyControl = React.lazy(() => import('./panels/AutonomyDrawer').then(
 import ChatHistoryPalette from './panels/ChatHistoryPalette';
 import ChatTranscriptList from './panels/ChatTranscriptList';
 import ChatComposer from './panels/ChatComposer';
+import PanelSeatEditor from './panels/PanelSeatEditor';
 import { consumePendingSkillTry } from '../chat/skillDeepLink';
 import { contentVersion } from '../../services/learning/SkillFileService';
 import { listProfileMemories } from '../../services/learning/profileMemory';
@@ -1400,10 +1400,6 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // returning shows the completed answer. Only an explicit Stop (or
     // deleting a session) aborts.
 
-    const mutate = (id: string, fn: (s: LiveSession) => LiveSession): void => {
-        chatStore.mutate(id, fn);
-    };
-
     // Flush queued harness signals when the session goes idle. takeHarness-
     // Signals emits, so this re-runs with an empty queue and settles.
     // KIND GATE: runHarnessTurn streams into the ACTIVE session's transcript
@@ -1499,41 +1495,6 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         // the store directory forever (the audit's session-delete finding).
         void deleteSessionDrawings(id);
     }, []);
-
-    /** Panel seat management: add (max 5) / remove a model. */
-    const setPanelModels = useCallback((sid: string, models: PanelSeatRef[]): void => {
-        mutate(sid, s => ({ ...s, panelModels: models.slice(0, PANEL_MAX_MODELS) }));
-    }, []);
-
-    const addPanelSeat = useCallback((value: string): void => {
-        if (!panelPickerFor) return;
-        const [providerId, modelId] = value.includes('::') ? value.split('::') : [provider?.id ?? '', value];
-        if (!modelId) return;
-        const session = sessions.find(s => s.id === panelPickerFor);
-        const current = session?.panelModels ?? [];
-        const pid = providerId || provider?.id || '';
-        // Dedupe on the seat key, not modelId alone: two relays offering one
-        // model are distinct seats, and an agent seated on that same model must
-        // not displace (or be displaced by) the plain model seat.
-        const next: PanelSeatRef = { providerId: pid, modelId };
-        if (current.some(m => panelSeatKey(m) === panelSeatKey(next))) return;
-        setPanelModels(panelPickerFor, [...current, next]);
-    }, [panelPickerFor, provider, sessions, setPanelModels]);
-
-    /** Seat a roster agent on the panel: it answers as itself — persona, its own
-     *  provider/model and its own notebook — beside plain model seats. It still
-     *  carries the bot's model pair so the seat survives the agent being
-     *  deleted from the roster later. */
-    const addPanelAgentSeat = useCallback((botId: string): void => {
-        if (!panelPickerFor) return;
-        const bot = bots.find(b => b.id === botId);
-        if (!bot) return;
-        const session = sessions.find(s => s.id === panelPickerFor);
-        const current = session?.panelModels ?? [];
-        const next: PanelSeatRef = { providerId: bot.providerId, modelId: bot.modelId, botId: bot.id };
-        if (current.some(m => panelSeatKey(m) === panelSeatKey(next))) return;
-        setPanelModels(panelPickerFor, [...current, next]);
-    }, [bots, panelPickerFor, sessions, setPanelModels]);
 
     // ── Attachments ─────────────────────────────────────────────────────────
     // Reading files in is the shared hook's job (see useChatAttachments); the
@@ -2060,48 +2021,19 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
 
             {/* Panel seat editor (while a panel is still short of 2 seats). */}
             {panelPickerFor && (
-                <div className="shrink-0 space-y-1.5 border-b border-hairline bg-zinc-900/70 px-3 py-2" data-testid="panel-picker">
-                    <p className="text-ui-xs text-zinc-500">Panel seats ({sessions.find(s => s.id === panelPickerFor)?.panelModels?.length ?? 0}/{PANEL_MAX_MODELS}) — pick up to {PANEL_MAX_MODELS} models or agents; they answer together and talk to each other</p>
-                    <div className="flex flex-wrap items-center gap-1.5">
-                        {(sessions.find(s => s.id === panelPickerFor)?.panelModels ?? []).map((m: PanelSeatRef) => (
-                            <span key={panelSeatKey(m)} className="flex items-center gap-1 rounded-full border border-hairline bg-zinc-800 px-2 py-0.5 text-ui-xs text-zinc-200">
-                                {m.botId ? (bots.find(b => b.id === m.botId)?.name ?? formatModelDisplayName(m.modelId)) : formatModelDisplayName(m.modelId)}
-                                {m.botId && <span className="text-ui-2xs text-zinc-500">agent</span>}
-                                <button type="button" aria-label={`Remove ${panelSeatKey(m)}`}
-                                    onClick={() => setPanelModels(panelPickerFor, (sessions.find(s => s.id === panelPickerFor)?.panelModels ?? []).filter((x: PanelSeatRef) => panelSeatKey(x) !== panelSeatKey(m)))}
-                                    className="text-zinc-500 hover:text-rose-400"><X className="h-3 w-3" aria-hidden="true" /></button>
-                            </span>
-                        ))}
-                        {(sessions.find(s => s.id === panelPickerFor)?.panelModels?.length ?? 0) < PANEL_MAX_MODELS && (
-                            <ModelPicker providers={providers} value="" mode="provider-model" onChange={addPanelSeat} compact
-                                disabledValues={new Set((sessions.find(s => s.id === panelPickerFor)?.panelModels ?? []).map((m: PanelSeatRef) => `${m.providerId}::${m.modelId}`))}
-                                onRefreshModels={onRefreshModels}
-                                placeholder="+ add model" />
-                        )}
-                        {/* Roster agents seat beside models: same panel, but the
-                            answer carries the agent's persona, its own model and
-                            its own notebook. Hidden when there is no roster. */}
-                        {bots.length > 0 && (sessions.find(s => s.id === panelPickerFor)?.panelModels?.length ?? 0) < PANEL_MAX_MODELS && (
-                            <span className="flex flex-wrap items-center gap-1" data-testid="panel-agent-picks">
-                                <span className="text-ui-2xs text-zinc-600">agents</span>
-                                {bots
-                                    .filter(b => !(sessions.find(s => s.id === panelPickerFor)?.panelModels ?? [])
-                                        .some((m: PanelSeatRef) => m.botId === b.id))
-                                    .map(b => (
-                                        <button key={b.id} type="button" data-testid={`panel-agent-${b.id}`}
-                                            onClick={() => addPanelAgentSeat(b.id)}
-                                            className="rounded-full border border-hairline bg-zinc-800 px-2 py-0.5 text-ui-xs text-zinc-300 hover:bg-zinc-700">
-                                            + {b.name}
-                                        </button>
-                                    ))}
-                            </span>
-                        )}
-                        <button type="button" onClick={() => setPanelPickerFor(null)}
-                            className="rounded-full bg-zinc-700 px-2.5 py-1 text-ui-xs font-semibold text-zinc-100 hover:bg-zinc-600">
-                            Done
-                        </button>
-                    </div>
-                </div>
+                <PanelSeatEditor
+                    sessionId={panelPickerFor}
+                    sessions={sessions}
+                    bots={bots}
+                    provider={provider}
+                    renderSeatPicker={({ onChange, disabledValues }) => (
+                        <ModelPicker providers={providers} value="" mode="provider-model" onChange={onChange} compact
+                            disabledValues={disabledValues}
+                            onRefreshModels={onRefreshModels}
+                            placeholder="+ add model" />
+                    )}
+                    onClose={() => setPanelPickerFor(null)}
+                />
             )}
 
             {/* Group room: the roster surface the dock embeds (App owns the

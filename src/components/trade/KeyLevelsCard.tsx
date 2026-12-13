@@ -21,6 +21,7 @@ import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 
 import { deriveChartLines, formatDist, KEY_LEVEL_COLORS, type MessageLevelLines, type ModelKeyLevel } from '../../services/trade/keyLevels';
 import { fmtPrice } from '../../utils/formatters';
 import { isLevelArmed } from '../../utils/levelProximity';
+import { toneClass } from '../../utils/runStatus';
 import Disclosure from '../shared/Disclosure';
 import { BellIcon } from '../shared/Icons';
 import { armLevelWatch } from '../../services/trade/watchService';
@@ -49,8 +50,8 @@ interface KeyLevelsCardProps {
  *  services/trade/keyLevels.ts — the very map the canvas draws from — so a
  *  legend swatch can never drift from the line it labels. */
 const KIND_TEXT: Record<ModelKeyLevel['kind'], string> = {
-    resistance: 'text-rose-400',
-    support: 'text-emerald-400',
+    resistance: toneClass('negative'),
+    support: toneClass('positive'),
     vwap: 'text-zinc-300',
     level: 'text-zinc-300',
 };

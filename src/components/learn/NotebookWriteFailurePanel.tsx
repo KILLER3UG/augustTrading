@@ -22,6 +22,7 @@ import {
     SCOPE_LABEL,
     type NotebookWriteFailure,
 } from '../../services/learning/MemoryFilesService';
+import { TONE } from '../../utils/runStatus';
 
 /** The record's unit is UTF-16 bytes (`utils/memoryBudget.ts`), and the Health
  *  tab already speaks MB with two decimals (`describePressure`), so the tiers
@@ -58,9 +59,9 @@ const NotebookWriteFailurePanel: React.FC = () => {
             data-testid="notebook-write-failure"
         >
             <div className="flex items-start gap-2">
-                <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-rose-400" aria-hidden="true" />
+                <AlertTriangle className={`mt-0.5 h-4 w-4 shrink-0 ${TONE.negative.text}`} aria-hidden="true" />
                 <div className="min-w-0 flex-1 space-y-1">
-                    <p className="text-ui-sm font-semibold text-rose-300">
+                    <p className={`text-ui-sm font-semibold ${TONE.negative.softText}`}>
                         Memory write failed — nothing new is reaching disk.
                     </p>
                     <dl className="grid grid-cols-[4.5rem_1fr] gap-x-3 gap-y-0.5 text-ui-dense">

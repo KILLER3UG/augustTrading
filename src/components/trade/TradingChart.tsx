@@ -62,7 +62,7 @@ import { lastOf } from '../../services/trade/chartIndicators';
 import { phtAxisTick } from '../../utils/timezone';
 import { toCandles, toVolumes, verdictLevels, VOLUME_UP, VOLUME_DOWN, type ChartLevel } from '../../services/trade/chartData';
 import {
-    loadSessionDrawingsWithLegacy, createDrawingId, pointsForKind, FIB_RATIOS,
+    loadSessionDrawingsWithLegacy, createDrawingId, pointsForKind,
     drawWidthOf, nextDrawWidth, DRAW_WIDTH_DEFAULT,
     CLICK_CLICK_KINDS, CLICK_COMMIT_THRESHOLD_PX,
     type ChartDrawing, type DrawKind, type DrawPoint, type DrawTool, DRAW_COLORS,
@@ -89,7 +89,6 @@ import {
     type DrawingCommandHistory,
 } from '../../services/trade/drawingCommandStack';
 import {
-    computePositionBoxMetrics,
     isPositionBoxKind,
     seedPositionBoxPoints,
     updatePositionBoxHandle,
@@ -122,6 +121,7 @@ import {
 } from '../../utils/chartIntervals';
 import { chartColor } from '../../utils/themeColors';
 import { fmtPrice as fmtPriceForChart, fmtUsd as fmtUsdForChart } from '../../utils/formatters';
+import { toneClass } from '../../utils/runStatus';
 import { TradeAnalysis } from '../../types';
 import { ChartToolRail } from './ChartToolRail';
 import { ChartFavoritesBar } from './ChartFavoritesBar';
@@ -143,7 +143,6 @@ import {
     type MagnetMode,
     type MeasureMetrics,
 } from '../../services/trade/chartDeckCore';
-import { shapeGeometry } from './drawingGeometry';
 import { ChartDrawingsPrimitive, paperDrawingsFromAccount } from './drawingsPrimitive';
 import { DrawingInspectorPopover } from './DrawingInspectorPopover';
 import {
@@ -157,8 +156,10 @@ import {
 import {
     computeHoveredCandleStyle,
     findCandleIndexByTime,
-    stepCandleHoverMap,
 } from './candleHoverAnimation';
+import { drawShape } from './chartShapePainter';
+import { useCandleHoverFocus } from './useCandleHoverFocus';
+import ChartBarCountdown from './ChartBarCountdown';
 import {
     createHoverReadout,
     HoverLegend,
@@ -408,25 +409,6 @@ type ChartRow = {
  *  keep ONE shape for both. */
 const klinesOf = (rows: readonly ChartRow[]): Kline[] =>
     rows.map(c => ({ ...c, time: c.time * 1000, volume: c.volume ?? 0 }));
-
-/** Seconds to the close of the bar that opened at `barTime`, as m:ss. Ticks
- *  itself so a countdown does not re-render the whole chart every second. */
-const BarCountdown = ({ barTime, interval }: { barTime: number; interval: ChartInterval }): React.ReactElement => {
-    const [now, setNow] = useState(() => Date.now());
-    useEffect(() => {
-        const t = window.setInterval(() => setNow(Date.now()), 1000);
-        return () => window.clearInterval(t);
-    }, []);
-    const left = Math.max(0, Math.ceil(barTime + intervalSeconds(interval) - now / 1000));
-    return (
-        <span
-            data-testid="bar-countdown"
-            className="rounded-[3px] border border-hairline bg-zinc-900/95 px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums text-zinc-300"
-        >
-            {`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}
-        </span>
-    );
-};
 
 /** The sub-pane studies, in the order OKX stacks them. Fixed, so pane indices
  *  are deterministic and the legend rows can be laid out in the same order. */
@@ -694,7 +676,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 <div key="macd" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span>MACD <span className="text-zinc-300">{num(hist === null ? null : 2 * hist, 1)}</span></span>
                     <span>DIF <span className="text-zinc-300">{num(dif, 1)}</span></span>
-                    <span>DEA <span className="text-rose-300">{num(dea, 1)}</span></span>
+                    <span>DEA <span className={toneClass('negative', 'softText')}>{num(dea, 1)}</span></span>
                 </div>
             ));
         }
@@ -702,7 +684,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             rows.push((
                 <div key="tsi" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span>TSI(25, 13, 13) <span className="text-zinc-300">{num(bar.values.tsi ?? null)}</span></span>
-                    <span>Signal <span className="text-rose-300">{num(bar.values.tsiSignal ?? null)}</span></span>
+                    <span>Signal <span className={toneClass('negative', 'softText')}>{num(bar.values.tsiSignal ?? null)}</span></span>
                 </div>
             ));
         }
@@ -733,7 +715,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 <div key="swings" className="flex flex-wrap items-center gap-x-2 gap-y-0.5">
                     <span>Structure <span className="text-zinc-300">{s.trend}</span></span>
                     {s.lastBreak && (
-                        <span>{s.lastBreak.kind} <span className={s.lastBreak.direction === 'bullish' ? 'text-emerald-300' : 'text-rose-300'}>{s.lastBreak.direction}</span></span>
+                        <span>{s.lastBreak.kind} <span className={s.lastBreak.direction === 'bullish' ? toneClass('positive', 'softText') : toneClass('negative', 'softText')}>{s.lastBreak.direction}</span></span>
                     )}
                 </div>
             ));
@@ -941,68 +923,12 @@ const TradingChart: React.FC<TradingChartProps> = ({
     }, []);
 
     // ─── Candle hover focus animation (scale + brightness) ──────────────────
-    // Animated entirely on the overlay canvas via rAF so hovering never causes
-    // per-frame React renders or 1000-bar series rewrites; the loop stops
-    // completely as soon as active enter/leave transitions settle.
-    const hoveredCandleTimeRef = useRef<number | null>(null);
-    const hoverAnimsRef = useRef<Map<number, number>>(new Map());
-    const hoverRafRef = useRef<number | null>(null);
-    const hoverLastTsRef = useRef<number | null>(null);
-
-    const stopHoverAnimation = useCallback((): void => {
-        if (hoverRafRef.current !== null) {
-            window.cancelAnimationFrame(hoverRafRef.current);
-            hoverRafRef.current = null;
-        }
-        hoverLastTsRef.current = null;
-    }, []);
-
-    const setHoveredCandle = useCallback((time: number | null): void => {
-        if (hoveredCandleTimeRef.current === time) return;
-        hoveredCandleTimeRef.current = time;
-        const reducedMotion = typeof window !== 'undefined'
-            && typeof window.matchMedia === 'function'
-            && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
-        if (reducedMotion) {
-            stopHoverAnimation();
-            stepCandleHoverMap(hoverAnimsRef.current, time, 0, true);
-            scheduleRepaint();
-            return;
-        }
-        if (hoverRafRef.current !== null) return;
-        hoverLastTsRef.current = null;
-        const tick = (now: number): void => {
-            const dt = hoverLastTsRef.current === null ? 16 : now - hoverLastTsRef.current;
-            hoverLastTsRef.current = now;
-            const stillAnimating = stepCandleHoverMap(
-                hoverAnimsRef.current,
-                hoveredCandleTimeRef.current,
-                dt,
-                false,
-            );
-            repaintRef.current();
-            if (stillAnimating) {
-                hoverRafRef.current = window.requestAnimationFrame(tick);
-            } else {
-                hoverRafRef.current = null;
-                hoverLastTsRef.current = null;
-            }
-        };
-        hoverRafRef.current = window.requestAnimationFrame(tick);
-    }, [scheduleRepaint, stopHoverAnimation]);
-
-    // Clear candle hover highlight whenever the instrument, interval, or active
-    // drawing tool changes so a stale bar from another series never lingers.
-    useEffect(() => {
-        hoveredCandleTimeRef.current = null;
-        hoverAnimsRef.current.clear();
-        stopHoverAnimation();
-        scheduleRepaint();
-    }, [symbol, interval, stopHoverAnimation, scheduleRepaint]);
-
-    useEffect(() => {
-        if (tool !== 'cursor') setHoveredCandle(null);
-    }, [tool, setHoveredCandle]);
+    const {
+        hoveredCandleTimeRef,
+        hoverAnimsRef,
+        stopHoverAnimation,
+        setHoveredCandle,
+    } = useCandleHoverFocus({ symbol, interval, tool, scheduleRepaint, repaintRef });
 
     // Load the persisted shapes whenever the chart (scope + symbol) changes.
     // ONE store: the session bucket for this scope — there is no legacy
@@ -1260,28 +1186,40 @@ const TradingChart: React.FC<TradingChartProps> = ({
         if (nextModel !== undefined) publishModelDrawings(nextModel);
     }, [publishDrawings, publishModelDrawings, syncHistoryMeta]);
 
+    /** The one shape of a USER-created drawing: the price-line menu action, the
+     *  rail's hline/hray/vline and text tools, and both placement gestures all
+     *  fill the same fields in the same order. */
+    const newUserDrawing = useCallback((params: {
+        kind: DrawKind;
+        points: DrawPoint[];
+        shortId: string;
+        color: string;
+        label?: string;
+    }): ChartDrawing => ({
+        id: createDrawingId(),
+        shortId: params.shortId,
+        origin: 'user',
+        createdOnTf: interval,
+        version: 1,
+        kind: params.kind,
+        points: params.points,
+        color: params.color,
+        createdAt: Date.now(),
+        ...(params.label !== undefined ? { label: params.label } : {}),
+        drawnPrice: markPrice ?? lastPrice ?? undefined,
+        width: lineWidth,
+    }), [interval, markPrice, lastPrice, lineWidth]);
+
     const handleDrawHlineAtPrice = useCallback((price: number): void => {
         if (!Number.isFinite(price) || price <= 0) return;
         const bars = chartRowsRef.current;
         const t = bars.length > 0 ? bars[bars.length - 1].time : Math.floor(Date.now() / 1000);
         const shortId = allocateDrawingShortId(symbol, [...drawingsRef.current, ...modelDrawingsRef.current]);
-        const created: ChartDrawing = {
-            id: createDrawingId(),
-            shortId,
-            origin: 'user',
-            createdOnTf: interval,
-            version: 1,
-            kind: 'hline',
-            points: [{ t, p: price }],
-            color,
-            createdAt: Date.now(),
-            drawnPrice: markPrice ?? lastPrice ?? undefined,
-            width: lineWidth,
-        };
+        const created = newUserDrawing({ kind: 'hline', points: [{ t, p: price }], shortId, color });
         commitDrawingChange([...drawingsRef.current, created]);
         setSelectedDrawingId(created.id);
         showChartNotice(`Placed ${shortId} @ $${fmtPriceForChart(price)}`);
-    }, [symbol, interval, color, lineWidth, markPrice, lastPrice, commitDrawingChange, showChartNotice]);
+    }, [symbol, color, newUserDrawing, commitDrawingChange, showChartNotice]);
 
     const handleArmWatchAtPrice = useCallback((price: number, notePrefix = 'Chart level'): void => {
         const armed = watchService.armLevelWatch({
@@ -2779,184 +2717,6 @@ const TradingChart: React.FC<TradingChartProps> = ({
             }
         }
 
-        const strokeLine = (pts: { x: number; y: number }[], stroke: string, dashed = false, width = 1.6): void => {
-            if (pts.length < 2) return;
-            ctx.strokeStyle = stroke;
-            ctx.lineWidth = width;
-            ctx.setLineDash(dashed ? [6, 4] : []);
-            ctx.beginPath();
-            ctx.moveTo(pts[0].x, pts[0].y);
-            for (let i = 1; i < pts.length; i += 1) ctx.lineTo(pts[i].x, pts[i].y);
-            ctx.stroke();
-            ctx.setLineDash([]);
-        };
-
-        const priceLabel = (at: { x: number; y: number }, stroke: string): void => {
-            const cs = candlesRef.current;
-            const dp = cs ? Number(cs.coordinateToPrice(at.y as never)) : NaN;
-            if (!Number.isFinite(dp)) return;
-            ctx.fillStyle = 'rgba(0,0,0,0.55)';
-            ctx.fillRect(at.x - 2, at.y + 2, 58, 13);
-            ctx.fillStyle = stroke;
-            ctx.font = '9px ui-monospace, monospace';
-            ctx.fillText(dp >= 1000 ? dp.toFixed(0) : dp.toFixed(2), at.x + 1, at.y + 12);
-        };
-
-        const drawShape = (kind: DrawKind, pts: { x: number; y: number }[], stroke: string, fill?: string, label?: string, width = 1.6): void => {
-            if (pts.length === 0) return;
-            switch (kind) {
-                case 'hline':
-                    strokeLine([{ x: 0, y: pts[0].y }, { x: plotW, y: pts[0].y }], stroke, true, width);
-                    break;
-                case 'hray':
-                    strokeLine([{ x: pts[0].x, y: pts[0].y }, { x: plotW, y: pts[0].y }], stroke, true, width);
-                    break;
-                case 'vline':
-                    strokeLine([{ x: pts[0].x, y: 0 }, { x: pts[0].x, y: plotH }], stroke, true, width);
-                    break;
-                case 'price_range': {
-                    if (pts.length < 2) return;
-                    const [a, b] = pts;
-                    const up = b.y <= a.y;
-                    const rangeColor = up ? '#10b981' : '#f43f5e';
-                    ctx.fillStyle = up ? 'rgba(16, 185, 129, 0.12)' : 'rgba(244, 63, 94, 0.12)';
-                    ctx.strokeStyle = rangeColor;
-                    ctx.lineWidth = width;
-                    ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
-                    ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
-                    break;
-                }
-                case 'trend':
-                    strokeLine(pts, stroke, false, width);
-                    break;
-                case 'ray': {
-                    if (pts.length < 2) return;
-                    const [a, b] = pts;
-                    const dx = b.x - a.x;
-                    if (Math.abs(dx) < 0.001) { strokeLine([a, { x: a.x, y: plotH }], stroke, false, width); return; }
-                    const slope = (b.y - a.y) / dx;
-                    strokeLine([a, { x: plotW, y: a.y + slope * (plotW - a.x) }], stroke, false, width);
-                    break;
-                }
-                case 'rect': {
-                    if (pts.length < 2) return;
-                    const [a, b] = pts;
-                    ctx.fillStyle = fill ?? `${stroke}22`;
-                    ctx.strokeStyle = stroke;
-                    ctx.lineWidth = width;
-                    ctx.fillRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
-                    ctx.strokeRect(Math.min(a.x, b.x), Math.min(a.y, b.y), Math.abs(b.x - a.x), Math.abs(b.y - a.y));
-                    break;
-                }
-                case 'brush':
-                    strokeLine(pts, stroke, false, width);
-                    break;
-                case 'fib': {
-                    // Retracement levels between the two anchors — dashed
-                    // interior lines, solid 0%/100%, each tagged with ratio +
-                    // real price (like TradingView's level captions).
-                    if (pts.length < 2) return;
-                    const [a, b] = pts;
-                    const left = Math.min(a.x, b.x);
-                    const right = Math.max(a.x, b.x);
-                    const cs = candlesRef.current;
-                    ctx.font = '9px ui-monospace, monospace';
-                    for (const r of FIB_RATIOS) {
-                        const y = a.y + (b.y - a.y) * r;
-                        ctx.strokeStyle = stroke;
-                        ctx.lineWidth = Math.max(1, Math.min(width, 2));
-                        ctx.setLineDash(r === 0 || r === 1 ? [] : [4, 3]);
-                        ctx.beginPath();
-                        ctx.moveTo(left, y);
-                        ctx.lineTo(right, y);
-                        ctx.stroke();
-                        ctx.setLineDash([]);
-                        const dp = cs ? Number(cs.coordinateToPrice(y as never)) : NaN;
-                        const price = Number.isFinite(dp) ? ` ${dp >= 1000 ? dp.toFixed(0) : dp.toFixed(2)}` : '';
-                        ctx.fillStyle = stroke;
-                        ctx.fillText(`${(r * 100).toFixed(1)}%${price}`, left + 3, Math.max(8, y - 3));
-                    }
-                    return;
-                }
-                case 'channel':
-                case 'arrow':
-                case 'measured_move': {
-                    // The maths lives in drawingGeometry so it is unit-testable
-                    // without a canvas; this block only issues the draw calls.
-                    const geo = shapeGeometry(kind, pts, { plotW, stroke, priceAt: y => {
-                        const cs = candlesRef.current;
-                        const dp = cs ? Number(cs.coordinateToPrice(y as never)) : NaN;
-                        return dp;
-                    } });
-                    if (!geo) return;
-                    for (const line of geo.lines) strokeLine(line, stroke, false, width);
-                    for (const poly of geo.fills) {
-                        ctx.beginPath();
-                        ctx.moveTo(poly.points[0].x, poly.points[0].y);
-                        for (let i = 1; i < poly.points.length; i++) ctx.lineTo(poly.points[i].x, poly.points[i].y);
-                        ctx.closePath();
-                        ctx.fillStyle = poly.fill ?? `${stroke}1f`;
-                        ctx.fill();
-                    }
-                    for (const lbl of geo.labels) {
-                        ctx.fillStyle = lbl.color;
-                        ctx.font = lbl.font;
-                        ctx.fillText(lbl.text, lbl.at.x, lbl.at.y);
-                    }
-                    priceLabel(pts[0], stroke);
-                    return;
-                }
-                    case 'long_position':
-                    case 'short_position': {
-                        if (pts.length < 2) return;
-                        const [a, b] = pts;
-                        const isLong = kind === 'long_position';
-                        const left = Math.min(a.x, b.x);
-                        const right = Math.max(a.x, b.x, left + 48);
-                        const tpY = b.y;
-                        const slY = a.y + (a.y - b.y) * 0.5;
-                        ctx.fillStyle = 'rgba(16, 185, 129, 0.16)';
-                        ctx.fillRect(left, Math.min(a.y, tpY), right - left, Math.abs(tpY - a.y));
-                        ctx.fillStyle = 'rgba(244, 63, 94, 0.16)';
-                        ctx.fillRect(left, Math.min(a.y, slY), right - left, Math.abs(slY - a.y));
-                        strokeLine([{ x: left, y: a.y }, { x: right, y: a.y }], '#d4d4d8', false, 1.25);
-                        strokeLine([{ x: left, y: tpY }, { x: right, y: tpY }], '#10b981', false, 1.25);
-                        strokeLine([{ x: left, y: slY }, { x: right, y: slY }], '#f43f5e', false, 1.25);
-                        const cs = candlesRef.current;
-                        const ep = cs ? Number(cs.coordinateToPrice(a.y as never)) : NaN;
-                        const tp = cs ? Number(cs.coordinateToPrice(tpY as never)) : NaN;
-                        const sl = cs ? Number(cs.coordinateToPrice(slY as never)) : NaN;
-                        if (Number.isFinite(ep) && Number.isFinite(tp) && Number.isFinite(sl)) {
-                            const m = computePositionBoxMetrics(isLong ? 'long_position' : 'short_position', [
-                                { t: 0, p: ep },
-                                { t: 1, p: sl },
-                                { t: 1, p: tp },
-                            ]);
-                            if (m) {
-                                ctx.fillStyle = 'rgba(24, 24, 27, 0.9)';
-                                ctx.fillRect(left + 4, a.y - 16, 94, 14);
-                                ctx.fillStyle = '#e4e4e7';
-                                ctx.font = '10px ui-monospace, monospace';
-                                ctx.fillText(`${isLong ? 'LONG' : 'SHORT'} ${m.formattedRR}`, left + 8, a.y - 5);
-                            }
-                        }
-                        return;
-                    }
-                    case 'text': {
-                        ctx.fillStyle = stroke;
-                        ctx.font = '11px ui-monospace, monospace';
-                        ctx.fillText(label || 'Note', pts[0].x + 4, pts[0].y - 4);
-                        return;
-                    }
-                }
-            if (label) {
-                ctx.fillStyle = stroke;
-                ctx.font = '10px ui-monospace, monospace';
-                ctx.fillText(label, pts[0].x + 4, Math.max(10, pts[0].y - 5));
-            }
-            priceLabel(pts[0], stroke);
-        };
-
         // Committed user + AI drawings now render inside the zero-lag native
         // `ChartDrawingsPrimitive` (`ISeriesPrimitive`). The overlay canvas
         // renders ONLY the transient creation draft and active magnet reticle
@@ -2979,7 +2739,16 @@ const TradingChart: React.FC<TradingChartProps> = ({
             const previewPts = draftKind === 'channel' && draft.points.length === 2
                 ? [draft.points[0], draft.points[1], { x: draft.points[0].x, y: draft.points[0].y - 36 }]
                 : draft.points;
-            drawShape(draftKind, previewPts, color, `${color}22`, undefined, lineWidth);
+            const paint = {
+                ctx,
+                plotW,
+                plotH,
+                priceAt: (y: number): number => {
+                    const cs = candlesRef.current;
+                    return cs ? Number(cs.coordinateToPrice(y as never)) : NaN;
+                },
+            };
+            drawShape(paint, draftKind, previewPts, color, `${color}22`, undefined, lineWidth);
         }
 
         // Ephemeral Shift+Drag / Ruler measurement overlay (never persisted).
@@ -3752,19 +3521,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             const dp = toData(pt.x, pt.y);
             if (dp) {
                 const shortId = allocateDrawingShortId(symbol, [...drawingsRef.current, ...modelDrawingsRef.current]);
-                const created: ChartDrawing = {
-                    id: createDrawingId(),
-                    shortId,
-                    origin: 'user',
-                    createdOnTf: interval,
-                    version: 1,
-                    kind: tool,
-                    points: [dp],
-                    color,
-                    createdAt: Date.now(),
-                    drawnPrice: markPrice ?? lastPrice ?? undefined,
-                    width: lineWidth,
-                };
+                const created = newUserDrawing({ kind: tool, points: [dp], shortId, color });
                 commitDrawingChange([...drawingsRef.current, created]);
                 setSelectedDrawingId(created.id);
                 if (!stayInDrawingModeRef.current) setTool('cursor');
@@ -3775,23 +3532,10 @@ const TradingChart: React.FC<TradingChartProps> = ({
         if (tool === 'text') {
             const dp = toData(pt.x, pt.y);
             if (dp) {
-                const id = createDrawingId();
                 const shortId = allocateDrawingShortId(symbol, [...drawingsRef.current, ...modelDrawingsRef.current]);
-                commitDrawingChange([...drawingsRef.current, {
-                    id,
-                    shortId,
-                    origin: 'user',
-                    createdOnTf: interval,
-                    version: 1,
-                    kind: 'text',
-                    points: [dp],
-                    color,
-                    createdAt: Date.now(),
-                    label: 'Note',
-                    drawnPrice: markPrice ?? lastPrice ?? undefined,
-                    width: lineWidth,
-                }]);
-                setTextEdit({ id, x: pt.x, y: pt.y });
+                const created = newUserDrawing({ kind: 'text', points: [dp], shortId, color, label: 'Note' });
+                commitDrawingChange([...drawingsRef.current, created]);
+                setTextEdit({ id: created.id, x: pt.x, y: pt.y });
                 if (!stayInDrawingModeRef.current) setTool('cursor');
             }
             magnetSnapRef.current = null;
@@ -3892,19 +3636,12 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 }
             }
             const shortId = allocateDrawingShortId(symbol, [...drawingsRef.current, ...modelDrawingsRef.current]);
-            const created: ChartDrawing = {
-                id: createDrawingId(),
-                shortId,
-                origin: 'user',
-                createdOnTf: interval,
-                version: 1,
+            const created = newUserDrawing({
                 kind,
                 points: finalPts,
+                shortId,
                 color: kind === 'long_position' ? '#10b981' : '#f43f5e',
-                createdAt: Date.now(),
-                drawnPrice: markPrice ?? lastPrice ?? undefined,
-                width: lineWidth,
-            };
+            });
             commitDrawingChange([...drawingsRef.current, created]);
             setSelectedDrawingId(created.id);
             setTool('cursor');
@@ -3922,19 +3659,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
         const finalPts = pointsForKind(kind, dataPts);
         if (!finalPts || finalPts.length < 2) return;
         const shortId = allocateDrawingShortId(symbol, [...drawingsRef.current, ...modelDrawingsRef.current]);
-        const created: ChartDrawing = {
-            id: createDrawingId(),
-            shortId,
-            origin: 'user',
-            createdOnTf: interval,
-            version: 1,
-            kind,
-            points: finalPts,
-            color,
-            createdAt: Date.now(),
-            drawnPrice: markPrice ?? lastPrice ?? undefined,
-            width: lineWidth,
-        };
+        const created = newUserDrawing({ kind, points: finalPts, shortId, color });
         commitDrawingChange([...drawingsRef.current, created]);
         setSelectedDrawingId(created.id);
         if (!stayInDrawingModeRef.current) setTool('cursor');
@@ -4443,10 +4168,10 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         style={{ transform: `translate3d(${paperDragPreview.x}px, ${paperDragPreview.y}px, 0)` }}
                         className={`pointer-events-none absolute left-0 top-0 z-30 whitespace-nowrap rounded-control border border-hairline bg-zinc-950/95 px-2 py-1 font-mono text-ui-dense tabular-nums shadow-elevated will-change-transform ${
                             !paperDragPreview.preview.valid
-                                ? 'text-rose-400'
+                                ? toneClass('negative')
                                 : paperDragPreview.preview.pnlUsd >= 0
-                                    ? 'text-emerald-400'
-                                    : 'text-rose-400'
+                                    ? toneClass('positive')
+                                    : toneClass('negative')
                         }`}
                     >
                         {paperDragPreview.preview.pillText}
@@ -4472,7 +4197,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         >
                             {fmtPriceForChart(lastTag.price)}
                         </span>
-                        <BarCountdown barTime={lastTag.barTime} interval={interval} />
+                        <ChartBarCountdown barTime={lastTag.barTime} interval={interval} />
                     </div>
                 )}
                 <HoverCrossTag store={hoverReadout} axisW={axisW} />
@@ -4717,7 +4442,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                             title={stageTitle}
                                             onClick={() => { void handleStagePaperFromPositionBox(sel); }}
                                             className={`flex h-6 shrink-0 items-center whitespace-nowrap rounded-control border border-hairline px-1.5 font-mono text-ui-2xs transition-colors hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-40 ${
-                                                boxReadout.direction === 'Long' ? 'text-emerald-400' : 'text-rose-400'
+                                                boxReadout.direction === 'Long' ? toneClass('positive') : toneClass('negative')
                                             }`}
                                         >
                                             Stage Paper

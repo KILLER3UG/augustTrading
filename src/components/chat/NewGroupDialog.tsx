@@ -7,10 +7,9 @@
  */
 
 import React from 'react';
-import { Check, X } from '../shared/Icons';
+import { Check } from '../shared/Icons';
 import { BotAvatar } from './BotAvatar';
-import { useEscapeClose } from '../../hooks/useEscapeClose';
-import { useFocusTrap } from '../../hooks/useFocusTrap';
+import { ModalShell } from '../shared/ModalShell';
 import { type AgentBot, type AgentGroup } from '../../services/agents/agentRoster';
 
 export interface NewGroupDialogProps {
@@ -26,18 +25,11 @@ export interface NewGroupDialogProps {
 export const NewGroupDialog: React.FC<NewGroupDialogProps> = ({ open, onClose, onCreate, initialGroup, onUpdate, bots }) => {
     const [selected, setSelected] = React.useState<Set<string>>(new Set());
     const editing = Boolean(initialGroup && onUpdate);
-    useEscapeClose(open, onClose);
-    // Same trap as the New Bot dialog: the member picker is a list of
-    // checkboxes inside a blocking overlay, and Tab used to walk straight
-    // past it onto the page behind (O-66).
-    const dialogRef = useFocusTrap<HTMLDivElement>(open);
 
     React.useEffect(() => {
         if (!open) return;
         setSelected(new Set(initialGroup?.memberIds ?? []));
     }, [open, initialGroup]);
-
-    if (!open) return null;
 
     const toggle = (id: string): void => {
         const next = new Set(selected);
@@ -56,27 +48,39 @@ export const NewGroupDialog: React.FC<NewGroupDialogProps> = ({ open, onClose, o
     const saveDisabled = selected.size < 2 || (editing && !membershipChanged);
 
     return (
-        <div className="motion-backdrop-in fixed inset-0 z-modal flex items-center justify-center bg-black/60 p-4" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="New Group Chat">
-            <div className="motion-dialog-in w-full max-w-md rounded-2xl border border-white/[0.08] bg-zinc-950 p-6 shadow-elevated" data-testid="new-group-dialog">
-                <div className="flex items-start justify-between">
-                    <div>
-                        <h2 className="text-lg font-semibold text-zinc-100">{editing ? 'Group Settings' : 'New Group Chat'}</h2>
-                        <p className="mt-1 text-ui-sm leading-snug text-zinc-500">
-                            {editing
-                                ? 'Change who is in this room. The transcript stays.'
-                                : 'One prompt goes to every member, one at a time, with a live activity feed. @name to direct, @everyone for all.'}
-                        </p>
-                    </div>
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        aria-label="Close new group dialog"
-                        className="rounded-control p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200 transition-colors"
-                    >
-                        <X className="h-4 w-4" aria-hidden="true" />
-                    </button>
-                </div>
-
+        <ModalShell
+            open={open}
+            onClose={onClose}
+            ariaLabel="New Group Chat"
+            closeLabel="Close new group dialog"
+            panelClassName="max-w-md"
+            panelTestId="new-group-dialog"
+            header={(
+                <>
+                    <h2 className="text-lg font-semibold text-zinc-100">{editing ? 'Group Settings' : 'New Group Chat'}</h2>
+                    <p className="mt-1 text-ui-sm leading-snug text-zinc-500">
+                        {editing
+                            ? 'Change who is in this room. The transcript stays.'
+                            : 'One prompt goes to every member, one at a time, with a live activity feed. @name to direct, @everyone for all.'}
+                    </p>
+                </>
+            )}
+            actions={(
+                <button
+                    type="button"
+                    onClick={() => {
+                        if (editing && initialGroup) onUpdate?.(initialGroup.id, [...selected]);
+                        else onCreate([...selected]);
+                        onClose();
+                    }}
+                    disabled={saveDisabled}
+                    data-testid="create-group"
+                    className="rounded-control bg-zinc-200 px-4 py-2 text-ui-caption font-bold text-zinc-900 hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
+                >
+                    {editing ? 'Save' : `Create Group${selected.size >= 2 ? ` (${selected.size})` : ''}`}
+                </button>
+            )}
+        >
                 <ul className="mt-4 max-h-72 space-y-1 overflow-y-auto">
                     {bots.map(bot => {
                         const checked = selected.has(bot.id);
@@ -114,30 +118,7 @@ export const NewGroupDialog: React.FC<NewGroupDialogProps> = ({ open, onClose, o
                     )}
                 </ul>
 
-                <div className="mt-6 flex items-center justify-end gap-2">
-                    <button
-                        type="button"
-                        onClick={onClose}
-                        className="rounded-control px-4 py-2 text-ui-caption font-semibold text-zinc-400 hover:text-zinc-200"
-                    >
-                        Cancel
-                    </button>
-                    <button
-                        type="button"
-                        onClick={() => {
-                            if (editing && initialGroup) onUpdate?.(initialGroup.id, [...selected]);
-                            else onCreate([...selected]);
-                            onClose();
-                        }}
-                        disabled={saveDisabled}
-                        data-testid="create-group"
-                        className="rounded-control bg-zinc-200 px-4 py-2 text-ui-caption font-bold text-zinc-900 hover:bg-white disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                        {editing ? 'Save' : `Create Group${selected.size >= 2 ? ` (${selected.size})` : ''}`}
-                    </button>
-                </div>
-            </div>
-        </div>
+        </ModalShell>
     );
 };
 

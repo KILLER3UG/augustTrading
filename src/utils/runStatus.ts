@@ -62,6 +62,57 @@ export const RUN_STATUS_PRESENTATION: Record<AnalysisStepStatus, RunStatusPresen
 export const runStatusPresentation = (status: AnalysisStepStatus): RunStatusPresentation =>
     RUN_STATUS_PRESENTATION[status] ?? RUN_STATUS_PRESENTATION.pending;
 
+/**
+ * The one semantic-tone scale for positive/negative UI: signed numbers,
+ * pills, badges, deltas. Components name an intent here instead of spelling
+ * the emerald/rose families, so a green readout means the same thing
+ * everywhere. Only these exact utilities are canonical: a variant outside
+ * the scale (a one-off hue, an opacity step) is deliberate and stays as is.
+ */
+export const TONE = {
+    positive: {
+        text: 'text-emerald-400',
+        softText: 'text-emerald-300',
+        surface: 'bg-emerald-500/10',
+        border: 'border-emerald-500/30',
+        dot: 'bg-emerald-400',
+    },
+    negative: {
+        text: 'text-rose-400',
+        softText: 'text-rose-300',
+        surface: 'bg-rose-500/10',
+        border: 'border-rose-500/30',
+        dot: 'bg-rose-400',
+    },
+} as const;
+export type Tone = keyof typeof TONE;
+export type ToneRole = keyof typeof TONE.positive;
+export const toneClass = (tone: Tone, role: ToneRole = 'text'): string => TONE[tone][role];
+
+/**
+ * The tone of a signed reading (P&L, alpha, a win-rate delta): a gain is
+ * emerald, a loss rose, and a missing reading falls back to neutral.
+ *
+ * Call sites always print the number and its sign beside the colour, so the
+ * tone never carries the meaning alone. `fallback` lets a caller keep its own
+ * neutral shade for "no reading yet" (e.g. zinc-500) without a second ladder.
+ */
+export const READING_TONE = {
+    gain: TONE.positive.text,
+    loss: TONE.negative.text,
+    flat: 'text-zinc-300',
+} as const;
+
+export const readingToneClass = (
+    value: number | null | undefined,
+    fallback: string = READING_TONE.flat,
+): string =>
+    typeof value === 'number' && Number.isFinite(value)
+        ? value >= 0
+            ? READING_TONE.gain
+            : READING_TONE.loss
+        : fallback;
+
 /** Human word for a machine-readable failure cause. */
 export const STEP_ERROR_LABEL: Record<StepErrorKind, string> = {
     provider_rate_limit: 'Rate limited',

@@ -26,6 +26,7 @@ import { Check, ChevronDown, Flag } from '../shared/Icons';
 import { getRecentMemoryInjections, type MemoryInjectionRecord } from '../../services/learning/MemoryInjectionService';
 import { recordHarnessLesson } from '../../services/learning/harnessLessons';
 import { getActiveUsername } from '../../utils/activeUser';
+import { toneClass } from '../../utils/runStatus';
 import { openSkillCard } from './skillDeepLink';
 
 interface MemoryProvenanceStripProps {
@@ -143,7 +144,7 @@ const MemoryProvenanceStrip: React.FC<MemoryProvenanceStripProps> = ({
                                 aria-label={`Flag ${slug} as wrong in this answer`}
                                 title="This rule was wrong here — record the negative evidence"
                                 className="shrink-0 rounded-control p-0.5 text-zinc-600 transition-colors hover:bg-white/[0.06] hover:text-zinc-200">
-                                {flagged.has(slug) ? <Check className="h-3 w-3 text-emerald-400" aria-hidden="true" /> : <Flag className="h-3 w-3" aria-hidden="true" />}
+                                {flagged.has(slug) ? <Check className={`h-3 w-3 ${toneClass('positive')}`} aria-hidden="true" /> : <Flag className="h-3 w-3" aria-hidden="true" />}
                             </button>
                         </div>
                     ))}

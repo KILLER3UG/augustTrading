@@ -9,11 +9,12 @@
 import React from 'react';
 import type { ContextDiagnosticSnapshot, DoctorDiagnosticSnapshot, DoctorStatus } from '../../../services/trade/diagnosticsCore';
 import type { CompactReceiptSnapshot } from '../../../services/trade/compactCore';
+import { TONE } from '../../../utils/runStatus';
 
 const STATUS_BADGE: Record<DoctorStatus, string> = {
-    PASS: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-400',
+    PASS: `${TONE.positive.border} ${TONE.positive.surface} ${TONE.positive.text}`,
     WARN: 'border-hairline bg-white/[0.06] text-zinc-200',
-    FAIL: 'border-rose-500/40 bg-rose-500/10 text-rose-400',
+    FAIL: `border-rose-500/40 ${TONE.negative.surface} ${TONE.negative.text}`,
 };
 
 export const ContextDiagnosticCard: React.FC<{ snapshot: ContextDiagnosticSnapshot }> = ({ snapshot }) => (

@@ -9,6 +9,7 @@ import { readToolPayload } from '../../services/trade/toolPayloadStore';
 import { readToolArtifact } from '../../services/analysis/toolArtifactStore';
 import { copyText } from '../../utils/clipboard';
 import { formatToolPayload } from '../../utils/toolPayloadFormat';
+import { toneClass } from '../../utils/runStatus';
 
 export interface ToolActivityRowProps {
     /** Human-readable tool-event lines ("calling order book…", "order book · buy wall …"). */
@@ -232,7 +233,7 @@ const ToolCallBody: React.FC<{
                             className="ml-auto flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ui-2xs text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
                         >
                             {copied
-                                ? <><Check className="h-3 w-3 text-emerald-400" aria-hidden="true" /><span>Copied</span></>
+                                ? <><Check className={`h-3 w-3 ${toneClass('positive')}`} aria-hidden="true" /><span>Copied</span></>
                                 : <><Copy className="h-3 w-3" aria-hidden="true" /><span>Copy</span></>}
                         </button>
                     )}

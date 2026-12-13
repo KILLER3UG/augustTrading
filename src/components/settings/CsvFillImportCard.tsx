@@ -5,6 +5,7 @@
 import React, { useCallback, useRef, useState } from 'react';
 import type { LoggedTrade } from '../../types/trade';
 import { parseExchangeFillsCsv, type CsvImportResult } from '../../services/tracking/csvFillImportCore';
+import { toneClass } from '../../utils/runStatus';
 
 const FORMAT_LABEL: Record<string, string> = {
     binance: 'Binance',
@@ -100,8 +101,8 @@ export const CsvFillImportCard: React.FC<CsvFillImportCardProps> = ({ loggedTrad
                 )}
             </div>
 
-            {error && <p className="mt-2 text-ui-xs leading-4 text-rose-400" role="status">{error}</p>}
-            {note && <p className="mt-2 text-ui-xs leading-4 text-emerald-400" role="status">{note}</p>}
+            {error && <p className={`mt-2 text-ui-xs leading-4 ${toneClass('negative')}`} role="status">{error}</p>}
+            {note && <p className={`mt-2 text-ui-xs leading-4 ${toneClass('positive')}`} role="status">{note}</p>}
 
             {preview && preview.detectedFormat !== 'unknown' && (
                 <div className="mt-3 rounded-control border border-hairline bg-zinc-950/50 p-3">
@@ -130,7 +131,7 @@ export const CsvFillImportCard: React.FC<CsvFillImportCardProps> = ({ loggedTrad
                                             <td className="px-2 py-1">{row.analysis.coinName}</td>
                                             <td className="px-2 py-1">{row.analysis.direction}</td>
                                             <td className="px-2 py-1">{row.outcome}</td>
-                                            <td className={`px-2 py-1 text-right ${(row.pnlAmount ?? 0) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                            <td className={`px-2 py-1 text-right ${(row.pnlAmount ?? 0) >= 0 ? toneClass('positive') : toneClass('negative')}`}>
                                                 {row.pnlAmount != null ? row.pnlAmount.toFixed(2) : '—'}
                                             </td>
                                             <td className="px-2 py-1 text-zinc-500">{row.timestamp.slice(0, 10)}</td>

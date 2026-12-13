@@ -37,6 +37,7 @@ import {
     type PaperCorruptionWarning,
 } from '../../../services/paper/PaperBrokerService';
 import type { SettingsTabProps } from './types';
+import { toneClass } from '../../../utils/runStatus';
 
 export type PaperTabProps = SettingsTabProps;
 
@@ -90,7 +91,7 @@ const PaperCorruptionNotice: React.FC = () => {
     if (!warning) return null;
     return (
         <div className="rounded-bubble border border-rose-500/20 bg-rose-950/30 p-3" data-testid="paper-corruption-warning">
-            <p className="text-ui-sm font-semibold text-rose-300">
+            <p className={`text-ui-sm font-semibold ${toneClass('negative', 'softText')}`}>
                 A corrupt paper account was found and quarantined.
             </p>
             <p className="text-ui-xs text-zinc-300">

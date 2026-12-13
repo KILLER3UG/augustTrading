@@ -24,6 +24,7 @@ import { listDeclines } from '../../../services/trade/declineLog';
 import { getPaperAccount } from '../../../services/paper/PaperBrokerService';
 import { collectRedactedDiagnosticBundle } from '../../../services/trade/diagnosticsRuntime';
 import type { SettingsTabProps } from './types';
+import { toneClass } from '../../../utils/runStatus';
 
 export interface ActionsTabProps extends SettingsTabProps {
     /** Called after a backup restore replaces the profile (App reloads it). */
@@ -207,12 +208,12 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
                                 : `Recording OFF · ${capture.recordCount} turn${capture.recordCount === 1 ? '' : 's'} already stored${capture.refusedOnce ? ' · store FULL' : ''}`}
                 </p>
                 {lastCaptureFailureInfo() && (
-                    <p className="mt-1 text-ui-xs leading-4 text-rose-400" data-testid="training-capture-failure" role="alert">
+                    <p className={`mt-1 text-ui-xs leading-4 ${toneClass('negative')}`} data-testid="training-capture-failure" role="alert">
                         {`Last append FAILED (${lastCaptureFailureInfo()!.reason} at ${lastCaptureFailureInfo()!.at}) — that turn is not in the corpus. Check the desktop store; this resets on restart.`}
                     </p>
                 )}
                 {corpusError && (
-                    <p className="mt-1 text-ui-xs leading-4 text-rose-400" data-testid="training-capture-export-error" role="alert">
+                    <p className={`mt-1 text-ui-xs leading-4 ${toneClass('negative')}`} data-testid="training-capture-export-error" role="alert">
                         {`Export FAILED — the corpus could not be read: ${corpusError}. The stored turns were not replaced; check the desktop store.`}
                     </p>
                 )}

@@ -31,6 +31,7 @@ import { activeModelPair } from '../../../services/infrastructure/ActiveModelCon
 import { listTriggers, removeTrigger, subscribeTriggers } from '../../../services/trade/triggerService';
 import { describeTriggerCondition, type StandingTrigger } from '../../../services/trade/triggerCore';
 import { cancelTask, readTasks, subscribeTasks, type BackgroundTask } from '../../../services/trade/backgroundTasks';
+import { toneClass } from '../../../utils/runStatus';
 
 const timeAgo = (at: number): string => {
     const s = Math.max(1, Math.floor((Date.now() - at) / 1000));
@@ -225,7 +226,7 @@ export const AutonomyControl: React.FC<{ providers: ProviderConfig[] }> = ({ pro
                     autonomous ? 'text-zinc-300 hover:bg-white/[0.06]' : 'text-zinc-500 hover:bg-white/[0.06]'
                 }`}
             >
-                <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${autonomous ? 'bg-emerald-400' : 'bg-zinc-600'}`} />
+                <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${autonomous ? toneClass('positive', 'dot') : 'bg-zinc-600'}`} />
                 {autonomous ? 'AUTO' : 'PAUSED'}
             </button>
             <AutonomyDrawer providers={providers} open={open} onClose={() => setOpen(false)} />

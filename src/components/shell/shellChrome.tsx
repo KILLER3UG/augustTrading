@@ -13,6 +13,7 @@ import Tip from '../ui/Tip';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useUpdateStatusDot } from '../shared/UpdateButton';
 import { useAutoUpdate } from '../../hooks/useAutoUpdate';
+import { TONE } from '../../utils/runStatus';
 
 /** 240px (was 280): the redesign plan §2.1 — the reference rail is dense with
  *  value; 280px of mostly-empty column cost the chart 19% of a 1440 viewport. */
@@ -156,7 +157,7 @@ export const AccountRow: React.FC<{
                 <span role="status" aria-label="Save failed"
                     title="The profile could not be saved"
                     data-testid="header-save-failed"
-                    className="flex items-center gap-1 self-start rounded-full border border-rose-500/30 bg-rose-500/10 px-1.5 py-0.5 text-ui-2xs font-medium text-rose-300">
+                    className={`flex items-center gap-1 self-start rounded-full border ${TONE.negative.border} ${TONE.negative.surface} px-1.5 py-0.5 text-ui-2xs font-medium ${TONE.negative.softText}`}>
                     <AlertTriangleIcon className="h-3 w-3" aria-hidden="true" /> Save failed
                 </span>
             )}

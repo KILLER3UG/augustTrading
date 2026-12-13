@@ -26,6 +26,7 @@ import {
 import { humanizeSkillName } from '../../utils/skillNames';
 import { phtStamp } from '../../utils/timezone';
 import { getActiveUsername } from '../../utils/activeUser';
+import { toneClass } from '../../utils/runStatus';
 import {
     DIAGNOSIS_CHANGE_WORD,
     DIAGNOSIS_REFUSAL_WORD,
@@ -298,7 +299,7 @@ const TrackedPostMortem: React.FC<TrackedPostMortemProps> = ({ trade, username, 
             )}
 
             <div className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
-                <span className={`font-mono text-ui-lg font-semibold tabular-nums ${net === null ? 'text-zinc-300' : net >= 0 ? 'text-emerald-300' : 'text-rose-300'}`}>
+                <span className={`font-mono text-ui-lg font-semibold tabular-nums ${net === null ? 'text-zinc-300' : net >= 0 ? toneClass('positive', 'softText') : toneClass('negative', 'softText')}`}>
                     {net !== null ? `${signedR(net)} net` : TRACKED_STATUS_WORD[position.status]}
                 </span>
                 <span className="text-ui-dense text-zinc-400">
@@ -380,12 +381,12 @@ const TrackedPostMortem: React.FC<TrackedPostMortemProps> = ({ trade, username, 
                 <PricePath position={position} />
                 <div className="mt-2 flex flex-wrap gap-x-4 gap-y-1 text-ui-2xs text-zinc-500">
                     <Dot className="bg-zinc-400" label={`entry ${trackedPrice(position.entry)}`} />
-                    <Dot className="bg-rose-400" label={`stop ${trackedPrice(position.stop)}`} />
+                    <Dot className={toneClass('negative', 'dot')} label={`stop ${trackedPrice(position.stop)}`} />
                     {position.targets.map((target, i) => (
-                        <Dot key={`legend-target-${i}`} className="bg-emerald-400" label={`target ${trackedPrice(target)}`} />
+                        <Dot key={`legend-target-${i}`} className={toneClass('positive', 'dot')} label={`target ${trackedPrice(target)}`} />
                     ))}
-                    <Dot className="bg-emerald-400" label={`MFE ${excursionR(position.mfeR)}`} />
-                    <Dot className="bg-rose-400" label={`MAE ${excursionR(position.maeR)}`} />
+                    <Dot className={toneClass('positive', 'dot')} label={`MFE ${excursionR(position.mfeR)}`} />
+                    <Dot className={toneClass('negative', 'dot')} label={`MAE ${excursionR(position.maeR)}`} />
                     {position.exit && <Dot className="bg-zinc-200" label={net !== null ? `exit ${signedR(net)} net` : 'exit'} />}
                     {position.gaps.length > 0 && <Dot className="bg-zinc-300" label={`${position.gaps.length} gap${position.gaps.length === 1 ? '' : 's'}`} />}
                 </div>

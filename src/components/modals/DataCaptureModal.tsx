@@ -4,6 +4,7 @@ import { CheckSquare, Clock, Square, TrendingDown, TrendingUp } from '../shared/
 import { Message, TradeOutcome } from '../../types';
 import { CaptureJournalTags } from '../../types/trade';
 import { loadChecklistConfig, summarizeChecklist } from '../../utils/checklist';
+import { TONE } from '../../utils/runStatus';
 
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
@@ -73,8 +74,8 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
     );
 
     const outcomeColors = {
-        [TradeOutcome.WIN]: { bg: 'bg-emerald-500/10', border: 'border-emerald-500/30', text: 'text-emerald-400', glow: 'shadow-emerald-500/20' },
-        [TradeOutcome.LOSS]: { bg: 'bg-rose-500/10', border: 'border-rose-500/30', text: 'text-rose-400', glow: 'shadow-rose-500/20' },
+        [TradeOutcome.WIN]: { bg: TONE.positive.surface, border: TONE.positive.border, text: TONE.positive.text, glow: 'shadow-emerald-500/20' },
+        [TradeOutcome.LOSS]: { bg: TONE.negative.surface, border: TONE.negative.border, text: TONE.negative.text, glow: 'shadow-rose-500/20' },
         [TradeOutcome.BREAKEVEN]: { bg: 'bg-zinc-500/10', border: 'border-zinc-500/30', text: 'text-zinc-300', glow: 'shadow-zinc-500/20' },
         [TradeOutcome.ENTRY_NOT_HIT]: { bg: 'bg-zinc-500/10', border: 'border-zinc-500/30', text: 'text-zinc-400', glow: 'shadow-zinc-500/20' },
         [TradeOutcome.SKIPPED]: { bg: 'bg-zinc-500/10', border: 'border-zinc-500/30', text: 'text-zinc-400', glow: 'shadow-zinc-500/20' },
@@ -152,11 +153,11 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                     <div className="flex items-center gap-3">
                         <div className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-control border ${colors.border} ${colors.bg}`}>
                             {isWin ? (
-                                <TrendingUp className="h-5 w-5 text-emerald-400" aria-hidden="true" />
+                                <TrendingUp className={`h-5 w-5 ${TONE.positive.text}`} aria-hidden="true" />
                             ) : outcome === TradeOutcome.ENTRY_NOT_HIT ? (
                                 <Clock className="h-5 w-5 text-zinc-400" aria-hidden="true" />
                             ) : (
-                                <TrendingDown className="h-5 w-5 text-rose-400" aria-hidden="true" />
+                                <TrendingDown className={`h-5 w-5 ${TONE.negative.text}`} aria-hidden="true" />
                             )}
                         </div>
                         <div>
@@ -176,7 +177,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                         {/* Main P/L Input */}
                         <div>
                             <label htmlFor="pnl-amount" className="block text-ui-base font-medium text-zinc-300 mb-2">
-                                {content.pnlLabel} <span className="text-rose-400">*</span>
+                                {content.pnlLabel} <span className={TONE.negative.text}>*</span>
                             </label>
                             <div className="relative">
                                 <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 font-mono">$</span>
@@ -191,7 +192,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                                 />
                             </div>
                             {pnl && !isPnlValid && (
-                                <p className="mt-1.5 text-ui-sm text-rose-400">Please enter a valid positive number</p>
+                                <p className={`mt-1.5 text-ui-sm ${TONE.negative.text}`}>Please enter a valid positive number</p>
                             )}
                         </div>
 

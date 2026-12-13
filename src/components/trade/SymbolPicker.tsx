@@ -12,6 +12,7 @@ import { ChevronDown, Search } from '../shared/Icons';
 import type { SymbolMeta } from '../../services/analysis/MarketDataService';
 import { display as symbolDisplay } from '../../utils/symbol';
 import { shouldOpenUpward } from '../../utils/popoverPlacement';
+import { toneClass } from '../../utils/runStatus';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useFlipList } from '../../hooks/useFlipList';
 
@@ -188,7 +189,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                                     <span className="shrink-0 font-mono text-ui-dense tabular-nums text-zinc-300">
                                         {s.lastPrice > 0 ? s.lastPrice.toLocaleString(undefined, { maximumFractionDigits: s.lastPrice < 1 ? 6 : 2 }) : '—'}
                                     </span>
-                                    <span className={`w-14 shrink-0 text-right font-mono text-ui-xs tabular-nums ${s.changePercent24h >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                    <span className={`w-14 shrink-0 text-right font-mono text-ui-xs tabular-nums ${s.changePercent24h >= 0 ? toneClass('positive') : toneClass('negative')}`}>
                                         {s.changePercent24h >= 0 ? '+' : ''}{s.changePercent24h.toFixed(1)}%
                                     </span>
                                 </button>

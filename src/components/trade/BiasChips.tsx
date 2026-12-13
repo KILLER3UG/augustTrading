@@ -12,6 +12,7 @@ import React, { useEffect, useState } from 'react';
 import { fetchKlines } from '../../services/analysis/KlineService';
 import { biasChips, type BiasChip } from '../../services/trade/regime';
 import { toKlineInterval, type ChartInterval } from '../../utils/chartIntervals';
+import { toneClass } from '../../utils/runStatus';
 
 /** Matches the chart's REST refresh cadence — the regime moves slower than
  *  price, and the kline cache already absorbs most of this traffic. */
@@ -23,8 +24,8 @@ const REFRESH_MS = 60_000;
  *  they render neutral (owner 1.4.2: the cyan "Below VWAP" dot read as a
  *  third accent in a chrome row). */
 const TONE: Record<BiasChip['tone'], string> = {
-    bull: 'bg-emerald-400',
-    bear: 'bg-rose-400',
+    bull: toneClass('positive', 'dot'),
+    bear: toneClass('negative', 'dot'),
     neutral: 'bg-zinc-500',
     vwap: 'bg-zinc-400',
 };

@@ -11,6 +11,8 @@ import { useToastActions } from '../shared/Toast';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
 import MarkdownContent from '../shared/MarkdownContent';
 import { SearchIcon, LoadingIcon, FileTextIcon, ChevronRightIcon, ChevronLeftIcon, FolderIcon } from '../shared/Icons';
+import { computeLineDiff } from '../../utils/lineDiffCore';
+import { toneClass } from '../../utils/runStatus';
 
 interface PromptManagerProps {
     /** Active user — overrides are stored per-user. */
@@ -209,7 +211,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                     <button
                         type="button"
                         onClick={handleResetAll}
-                        className=" shrink-0 px-3 py-2 rounded-control border border-rose-500/30 bg-rose-500/10 text-rose-400 hover:bg-rose-500/20 text-ui-sm font-medium transition-colors"
+                        className={` shrink-0 px-3 py-2 rounded-control border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'text')} hover:bg-rose-500/20 text-ui-sm font-medium transition-colors`}
                     >
                         Reset all ({modifiedCount})
                     </button>
@@ -395,42 +397,10 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
 
 // ─── Prompt diff viewer ─────────────────────────────────────────────────────
 // Side-by-side built-in default vs current text with changed lines marked.
-// Line-level LCS (small inputs — prompts are a few KB — so O(n·m) is fine).
-
-type DiffOp = 'same' | 'add' | 'remove';
-
-interface DiffRow {
-    op: DiffOp;
-    baseLine?: string;
-    currentLine?: string;
-}
-
-const diffLines = (base: string, current: string): DiffRow[] => {
-    const a = base.split('\n');
-    const b = current.split('\n');
-    // LCS table
-    const m = a.length, n = b.length;
-    const lcs: number[][] = Array.from({ length: m + 1 }, () => new Array<number>(n + 1).fill(0));
-    for (let i = m - 1; i >= 0; i--) {
-        for (let j = n - 1; j >= 0; j--) {
-            lcs[i][j] = a[i] === b[j] ? lcs[i + 1][j + 1] + 1 : Math.max(lcs[i + 1][j], lcs[i][j + 1]);
-        }
-    }
-    const rows: DiffRow[] = [];
-    let i = 0, j = 0;
-    while (i < m && j < n) {
-        if (a[i] === b[j]) { rows.push({ op: 'same', baseLine: a[i], currentLine: b[j] }); i++; j++; }
-        else if (lcs[i + 1][j] >= lcs[i][j + 1]) { rows.push({ op: 'remove', baseLine: a[i] }); i++; }
-        else { rows.push({ op: 'add', currentLine: b[j] }); j++; }
-    }
-    while (i < m) { rows.push({ op: 'remove', baseLine: a[i] }); i++; }
-    while (j < n) { rows.push({ op: 'add', currentLine: b[j] }); j++; }
-    return rows;
-};
 
 const PromptDiffView: React.FC<{ baseText: string; currentText: string }> = ({ baseText, currentText }) => {
-    const rows = useMemo(() => diffLines(baseText, currentText), [baseText, currentText]);
-    const changed = rows.filter(r => r.op !== 'same').length;
+    const diff = useMemo(() => computeLineDiff(baseText, currentText), [baseText, currentText]);
+    const changed = diff.added + diff.removed;
     return (
         <div className="flex-1 overflow-y-auto custom-scrollbar text-ui-sm font-mono leading-5">
             <div className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-800 bg-zinc-900 px-4 py-2 text-ui-dense font-sans">
@@ -439,18 +409,18 @@ const PromptDiffView: React.FC<{ baseText: string; currentText: string }> = ({ b
                     {changed > 0 ? `${changed} changed line${changed === 1 ? '' : 's'}` : 'identical'}
                 </span>
             </div>
-            {rows.map((row, index) => (
+            {diff.lines.map((row, index) => (
                 <div
                     key={index}
                     className={`grid grid-cols-2 gap-0 border-b border-hairline ${
-                        row.op === 'add' ? 'bg-zinc-500/5' : row.op === 'remove' ? 'bg-zinc-500/5' : ''
+                        row.kind !== 'context' ? 'bg-zinc-500/5' : ''
                     }`}
                 >
-                    <div className={`whitespace-pre-wrap break-words px-4 py-0.5 ${row.op === 'remove' ? 'text-zinc-400' : 'text-zinc-500'} ${row.op === 'add' ? 'opacity-40' : ''}`}>
-                        {row.baseLine ?? ''}
+                    <div className={`whitespace-pre-wrap break-words px-4 py-0.5 ${row.kind === 'removed' ? 'text-zinc-400' : 'text-zinc-500'} ${row.kind === 'added' ? 'opacity-40' : ''}`}>
+                        {row.kind === 'added' ? '' : row.text}
                     </div>
-                    <div className={`whitespace-pre-wrap break-words border-l border-hairline px-4 py-0.5 ${row.op === 'add' ? 'text-zinc-200' : 'text-zinc-500'} ${row.op === 'remove' ? 'opacity-40' : ''}`}>
-                        {row.currentLine ?? ''}
+                    <div className={`whitespace-pre-wrap break-words border-l border-hairline px-4 py-0.5 ${row.kind === 'added' ? 'text-zinc-200' : 'text-zinc-500'} ${row.kind === 'removed' ? 'opacity-40' : ''}`}>
+                        {row.kind === 'removed' ? '' : row.text}
                     </div>
                 </div>
             ))}

@@ -18,6 +18,7 @@ import {
     type McpServerStatus,
     type McpTransport,
 } from '../../utils/mcpClientCore';
+import { toneClass } from '../../utils/runStatus';
 
 const BUTTON = 'min-h-[28px] rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
 const QUIET = `${BUTTON} bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`;
@@ -63,8 +64,8 @@ const parsePairs = (text: string): Record<string, string> => {
 
 const statusTone = (status?: McpServerStatus): string => {
     if (!status) return 'bg-zinc-600';
-    if (status.status === 'connected') return 'bg-emerald-400';
-    if (status.status === 'error') return 'bg-rose-400';
+    if (status.status === 'connected') return toneClass('positive', 'dot');
+    if (status.status === 'error') return toneClass('negative', 'dot');
     if (status.status === 'connecting') return 'bg-zinc-400';
     return 'bg-zinc-600';
 };
@@ -245,7 +246,7 @@ export const McpServersCard: React.FC = () => {
                         </button>
                     </div>
 
-                    {note && <p className="mt-2 text-ui-xs leading-4 text-rose-400" role="status">{note}</p>}
+                    {note && <p className={`mt-2 text-ui-xs leading-4 ${toneClass('negative', 'text')}`} role="status">{note}</p>}
 
                     <div className="mt-3 divide-y divide-hairline rounded-control border border-hairline">
                         {servers.length === 0 && (
@@ -268,7 +269,7 @@ export const McpServersCard: React.FC = () => {
                                             <span className="rounded-control border border-hairline bg-zinc-950 px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                                                 {server.transport === 'http' ? 'HTTP' : 'stdio'}
                                             </span>
-                                            <span className={`rounded-control border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs ${server.allowWrites ? 'text-rose-400' : 'text-zinc-500'}`}>
+                                            <span className={`rounded-control border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs ${server.allowWrites ? toneClass('negative', 'text') : 'text-zinc-500'}`}>
                                                 {server.allowWrites ? 'Writes allowed' : 'Read-only'}
                                             </span>
                                         </div>
@@ -291,7 +292,7 @@ export const McpServersCard: React.FC = () => {
                                         </button>
                                         <button
                                             type="button"
-                                            className={`${QUIET} min-h-[26px] px-2 py-1 text-rose-400`}
+                                            className={`${QUIET} min-h-[26px] px-2 py-1 ${toneClass('negative', 'text')}`}
                                             disabled={busy}
                                             onClick={() => { void remove(server); }}
                                         >
