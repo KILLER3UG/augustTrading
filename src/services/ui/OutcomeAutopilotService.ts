@@ -147,6 +147,20 @@ class OutcomeAutopilotServiceClass {
      *  — two overlapping persists would otherwise lose one partition. */
     private writeChain: Promise<void> = Promise.resolve();
 
+    /** Release every feed hold, then drop the session state. A hold must be
+     *  released BEFORE its registration is dropped, or PriceAlertService
+     *  keeps the symbol pinned and the coin starves of ticks. Shared by init
+     *  (re-init for another user can arrive without a preceding reset) and
+     *  reset (profile switch). */
+    private clearSessionState(): void {
+        for (const reg of this.registrations.values()) reg.releaseSymbolTracking?.();
+        this.registrations.clear();
+        this.resolutions.clear();
+        this.processed.clear();
+        this.dismissed.clear();
+        this.shadowNotified.clear();
+    }
+
     /** Load persisted state for a profile. Re-init for a DIFFERENT user
      *  reloads their partition (the old unconditional `if (initialized)
      *  return;` made post-switch init a no-op, leaving the outgoing user's
@@ -156,16 +170,7 @@ class OutcomeAutopilotServiceClass {
         const user = username ?? getActiveUsername();
         if (this.initialized && this.loadedUser === user) return;
         const gen = ++this.initGeneration;
-        // Release every feed hold BEFORE dropping the map — init can be
-        // called for a different user WITHOUT a preceding reset() (the
-        // loader does reset first, but the guard here must not leak the
-        // outgoing user's trackSymbol ref-counts either).
-        for (const reg of this.registrations.values()) reg.releaseSymbolTracking?.();
-        this.registrations.clear();
-        this.resolutions.clear();
-        this.processed.clear();
-        this.dismissed.clear();
-        this.shadowNotified.clear();
+        this.clearSessionState();
         this.loadedUser = user;
         try {
             // A shadow mark made moments ago queued its persist on this chain;
@@ -389,12 +394,7 @@ class OutcomeAutopilotServiceClass {
      */
     reset(): void {
         this.initGeneration++;
-        for (const reg of this.registrations.values()) reg.releaseSymbolTracking?.();
-        this.registrations.clear();
-        this.resolutions.clear();
-        this.dismissed.clear();
-        this.processed.clear();
-        this.shadowNotified.clear();
+        this.clearSessionState();
         if (this.timer) {
             clearInterval(this.timer);
             this.timer = null;

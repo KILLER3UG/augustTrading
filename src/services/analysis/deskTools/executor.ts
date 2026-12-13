@@ -1,9 +1,10 @@
-import { DeskStreamTurn, DeskToolCall, DeskToolContext, DeskToolResult } from './types';
+import { DeskToolCall, DeskToolContext, DeskToolResult } from './types';
 import { MAX_TOOL_CONTENT_CHARS, TOOL_BUDGETS, budgetToolContent, rejectedResult, seatAllows, seatAllowsMcp, spillReceiptAllowed } from './guards';
 import { DESK_BOOT_SESSION_ID, READ_PAGE_CHARS, TOOL_CACHE_TTL_MS, cacheAgeNote, cacheTool, cacheableResult, klineBackedCacheTtlMs, toolCache, toolCacheKey } from './toolCache';
-import { asString, asSymbol, goalArrayArg, goalToolPolicyArg, liveFormingCandleOf, liveMarkOf, packetStamps, resolvedSymbolField } from './internal';
+import { asString, asSymbol, goalArrayArg, goalToolPolicyArg, liveMarkOf, packetStamps, resolvedSymbolField } from './internal';
 import { DESK_TOOL_DEFINITIONS } from './definitions';
-import { PRICE_SNAPSHOT_INTERVALS, formatSpreadPct, normalizePriceSnapshotInterval, runAllTimeframes, runBtcContext, runDerivatives, runIndicators, runKeyLevels, runLiquidations, runOrderBook, runPriceSnapshot, runSession, runWebSearch } from './handlers/marketHandlers';
+import { PRICE_SNAPSHOT_INTERVALS, normalizePriceSnapshotInterval, runAllTimeframes, runBtcContext, runDerivatives, runIndicators, runKeyLevels, runLiquidations, runOrderBook, runPriceSnapshot, runSession, runWebSearch } from './handlers/marketHandlers';
+import { runGetChartStudies, runGetChartView } from './handlers/chartHandlers';
 import { DESK_TOOL_TIMEOUT_MS, withinToolDeadline } from './turnBudget';
 /**
  * Desk tools — live lookups analysts can call before writing the trade brief.
@@ -20,22 +21,17 @@ import { KLINE_INTERVALS_5M_TO_1D } from '../../../utils/chartIntervals';
 import { CACHEABLE_TOOLS, isBlockedInPlanMode, MEMORY_OFF_TOOLS, STAMPED_TOOLS, STATEFUL_DESK_TOOLS, toolLabel } from '../../../utils/toolKinds';
 import { skillFormatIssues } from '../../../utils/skillFrontmatter';
 import { baseOf } from '../../../utils/symbol';
-import { fullKlineRow } from '../../../utils/klineRows';
 import { RECENT_TRADES_WINDOW, buildRecentTradesBrief, selectRecentTrades, tallyLine } from '../../../utils/recentTradesBrief';
-import type { FinishReason } from '../../../utils/finishReason';
-import { truncatesOutput } from '../../../utils/finishReason';
 import { dataUnavailable, isDataUnavailable } from '../../../utils/harnessMarks';
-import { HARNESS_CONTRACT_PROMPT } from '../../../constants/prompts';
 import type { GoalPatch, GoalRef, GoalTrigger } from '../../../schemas/goal';
-import type { ChatMessage, ChatRequestOptions } from '../../providers/GenericProviderService';
 import { filterTradesBySimulationMode, countSimulatedTrades, isSimulatedTrade, type SimulationStatsMode } from '../../tracking/paperExecution';
 import { paperAccountSnapshot, submitPaperOrder } from '../../paper/PaperBrokerService';
 import type { PaperOrderAction, PaperSide } from '../../paper/paperCore';
-import { CHART_ACTION_TOOL_DEFS, deskToolsMandateFor, TEXT_TOOL_FALLBACK_PROMPT } from '.././deskToolShared';
+import { CHART_ACTION_TOOL_DEFS } from '.././deskToolShared';
 import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } from '.././toolArgCoercionCore';
 // The moved vocabulary is re-exported for the lazy consumers and the
 // contract suite: one definition, two addresses.
-import { fetchFuturesOHLCV, fetchMarkIndex, fetchOrderBookDepth, normalizeSymbol, verifySymbolAgainstUniverse } from '.././MarketDataService';
+import { fetchFuturesOHLCV, normalizeSymbol, verifySymbolAgainstUniverse } from '.././MarketDataService';
 // The market-structure tools ride in LAZY, like the hybrid packet: the cores
 // and their adapter stay out of the entry graph until a seat actually calls
 // one (O-146 — the entry chunk is over its ratchet; a static import here
@@ -50,7 +46,6 @@ import { computeSetupClusterStats } from '../../learning/setupClusterStats';
 import { wilsonInterval95 } from '../../signals/signalAccuracy';
 import { MIN_RATE_SAMPLE } from '.././journalTools';
 import { readToolArtifact } from '.././toolArtifactStore';
-import { computeAtr14, evaluateChartDrawings } from '../../trade/chartGeometry';
 import type { RuinRiskResult } from '.././MonteCarloService';
 import type { DiagnosisBrief } from '../../tracking/diagnosisBrief';
 
@@ -1612,170 +1607,11 @@ ${body}`);
                 break;
             }
             case 'get_chart_view': {
-                const sym = asSymbol(call.arguments.symbol, fallback);
-                const ivl = String(call.arguments.interval || context.chartInterval || '15m');
-                const ifRevision = asString(call.arguments.if_revision).trim();
-                const includeCandles = call.arguments.include_candles === true;
-                const snap = context.getChartSnapshot?.() ?? null;
-                const snapMatches = !!snap
-                    && snap.symbol.toUpperCase() === sym.toUpperCase()
-                    && snap.interval === ivl;
-
-                // Revision short-circuit: when `if_revision` matches the live
-                // canvas revision on the same symbol+interval, skip exchange
-                // fetches and return fresh liveMark + formingCandle so the
-                // model still has current price context without re-sending the
-                // full payload.
-                if (ifRevision && snapMatches && snap?.revision && ifRevision === snap.revision) {
-                    const snapForming = snap.candles.length > 0 ? snap.candles[snap.candles.length - 1] : null;
-                    const forming = liveFormingCandleOf(context) ?? snapForming;
-                    content = JSON.stringify({
-                        unchanged: true,
-                        revision: snap.revision,
-                        symbol: sym,
-                        interval: ivl,
-                        liveMark: liveMarkOf(context) ?? snap.markPrice,
-                        formingCandle: forming,
-                        checkedAt: new Date().toISOString(),
-                    }, null, 2);
-                    break;
-                }
-
-                // Compact structured live canvas view when the requested symbol
-                // & interval match the mounted chart and the caller did not
-                // explicitly ask for 60 raw exchange OHLCV bars.
-                if (snapMatches && snap && snap.candles.length > 0 && !includeCandles) {
-                    const nowMs = Date.now();
-                    const evalCandles = snap.evalCandles && snap.evalCandles.length > 0 ? snap.evalCandles : snap.candles;
-                    const priceScaleMode = snap.priceScaleMode ?? 'normal';
-                    const markNow = liveMarkOf(context) ?? snap.markPrice;
-                    const atr14 = snap.atr14 ?? computeAtr14(evalCandles);
-                    const mergedDrawings = snap.drawings.length > 0 || snap.modelDrawings.length > 0
-                        ? [...snap.drawings, ...snap.modelDrawings]
-                        : (context.chartDrawings ?? []);
-                    const evaluated = evaluateChartDrawings(mergedDrawings, {
-                        symbol: sym,
-                        activeTf: ivl,
-                        candles: evalCandles,
-                        markPrice: markNow,
-                        priceScaleMode,
-                        atr14,
-                        nowMs,
-                    });
-                    const book = await fetchOrderBookDepth(sym).catch(() => null);
-                    const formingCandle = snap.candles[snap.candles.length - 1] ?? null;
-                    const lastClosedBar = evalCandles.length >= 2 ? evalCandles[evalCandles.length - 2] : null;
-                    content = JSON.stringify({
-                        revision: snap.revision ?? null,
-                        symbol: sym,
-                        interval: ivl,
-                        priceScaleMode,
-                        liveMark: markNow,
-                        formingCandle,
-                        lastClosedBar,
-                        atr14,
-                        activeStudies: snap.activeStudies ?? {},
-                        visibleRange: snap.visibleRange ?? null,
-                        levels: snap.levels,
-                        orderBook: book ? {
-                            bestBid: book.bestBid,
-                            bestAsk: book.bestAsk,
-                            spreadPercent: book.spreadPercent,
-                            dominantSide: book.dominantSide,
-                            nearestBuyWall: book.buyWalls?.[0] ?? null,
-                            nearestSellWall: book.sellWalls?.[0] ?? null,
-                        } : null,
-                        userDrawings: evaluated.filter(d => d.origin === 'user'),
-                        agentDrawings: evaluated.filter(d => d.origin === 'agent'),
-                        recentCandles: snap.candles.slice(-15),
-                        checkedAt: new Date(nowMs).toISOString(),
-                    }, null, 2);
-                    break;
-                }
-
-                const { fetchKlinesTagged, spotMirrorSourceNote } = await import('.././KlineService');
-                const [tagged, mi, book] = await Promise.all([
-                    fetchKlinesTagged(sym, ivl, 60, { noCache: true }),
-                    fetchMarkIndex(sym),
-                    fetchOrderBookDepth(sym).catch(() => null),
-                ]);
-                const klines = tagged.candles;
-                if (klines.length === 0) {
-                    content = dataUnavailable('get_chart_view', `no candles returned for ${sym} ${ivl}`, 'The source failed; do not infer an empty chart');
-                    break;
-                }
-                const sourceNote = spotMirrorSourceNote(tagged.source);
-                const rows = klines.map(k => fullKlineRow(k)).join('\n');
-                const bookLines: string[] = [];
-                if (book) {
-                    bookLines.push(`Order book: best bid ${book.bestBid} · best ask ${book.bestAsk} · spread ${formatSpreadPct(book.spreadPercent)} · dominant side ${book.dominantSide}`);
-                    const fmtWall = (w: { price: number; usdValue?: number } | undefined): string | null =>
-                        w ? `${w.price}${w.usdValue ? ` ($${Math.round(w.usdValue / 1000)}k)` : ''}` : null;
-                    const buyWall = fmtWall(book.buyWalls?.[0]);
-                    const sellWall = fmtWall(book.sellWalls?.[0]);
-                    if (buyWall) bookLines.push(`Nearest buy wall: ${buyWall}`);
-                    if (sellWall) bookLines.push(`Nearest sell wall: ${sellWall}`);
-                } else {
-                    bookLines.push('Order book unavailable (the depth fetch failed).');
-                }
-                const { describeDrawingsForModel } = await import('../../trade/chartDrawings');
-                const freshMark = liveMarkOf(context);
-                const canvasMark = typeof freshMark === 'number'
-                    && Number.isFinite(freshMark)
-                    && freshMark > 0
-                    ? freshMark
-                    : null;
-                const restMark = mi.available
-                    && Number.isFinite(mi.markPrice)
-                    && mi.markPrice > 0
-                    ? mi.markPrice
-                    : null;
-                const markNow = canvasMark ?? restMark;
-                const evalCandles = snapMatches && snap?.evalCandles?.length
-                    ? snap.evalCandles
-                    : klines.map(k => ({ time: Math.floor(k.time / 1000), open: k.open, high: k.high, low: k.low, close: k.close }));
-                const drawingsPool = snapMatches && snap
-                    ? [...snap.drawings, ...snap.modelDrawings]
-                    : (context.chartDrawings ?? []);
-                content = [
-                    `CHART VIEW — ${sym} · ${ivl}${snapMatches && snap?.revision ? ` · rev=${snap.revision}` : ''} · scale=${snapMatches && snap?.priceScaleMode ? snap.priceScaleMode : 'normal'} · last ${klines.length} candles (oldest→newest)`,
-                    `Live mark price: ${markNow ?? 'unavailable'}`,
-                    ...(sourceNote ? [sourceNote] : []),
-                    context.chartLevels && context.chartLevels.length > 0
-                        ? `Levels drawn on the chart: ${context.chartLevels.map(l => `${l.label} ${l.price}`).join(' · ')}`
-                        : 'No verdict levels are drawn on the chart right now.',
-                    ...bookLines,
-                    describeDrawingsForModel(drawingsPool, { priceNow: markNow, nowMs: Date.now() }, {
-                        symbol: sym,
-                        activeTf: ivl,
-                        candles: evalCandles,
-                        markPrice: markNow,
-                        priceScaleMode: snapMatches && snap?.priceScaleMode ? snap.priceScaleMode : 'normal',
-                        atr14: snapMatches ? snap?.atr14 : undefined,
-                    }) || 'The user has not drawn any shapes on the chart.',
-                    rows,
-                ].join('\n');
+                content = await runGetChartView(call, context, fallback);
                 break;
             }
             case 'get_chart_studies': {
-                const sym = asSymbol(call.arguments.symbol, fallback);
-                const ivl = String(call.arguments.interval || context.chartInterval || '15m');
-                const { fetchKlinesTagged, spotMirrorSourceNote } = await import('.././KlineService');
-                // 300 bars, not 60: EMA(200) and Bollinger need the deeper
-                // window to have warmed up at all, and a study that reads "—"
-                // tells the model nothing.
-                const tagged = await fetchKlinesTagged(sym, ivl, 300, { noCache: true });
-                const klines = tagged.candles;
-                if (klines.length === 0) {
-                    content = dataUnavailable('get_chart_studies', `no candles returned for ${sym} ${ivl}`, 'The source failed; do not infer an empty chart');
-                    break;
-                }
-                const { readChartStudies, formatChartStudies } = await import('../../trade/chartStudiesRead');
-                const sourceNote = spotMirrorSourceNote(tagged.source);
-                content = [
-                    formatChartStudies(readChartStudies(klines, sym, ivl)),
-                    ...(sourceNote ? [sourceNote] : []),
-                ].join('\n');
+                content = await runGetChartStudies(call, context, fallback);
                 break;
             }
             case 'get_key_levels':
@@ -3289,93 +3125,6 @@ export async function executeDeskTools(
  * Bounded tool loop before the final streamed analysis reply.
  * chat_completions: native tools. Other formats: text-protocol tags.
  */
-/**
- * One tool-loop round over a STREAMING turn: text deltas are forwarded to
- * `onTextDelta` as they land (the caller renders them live) while the full
- * ChatTurnResult contract of the non-streaming sendTurn is preserved —
- * native tool calls arrive via the stream's onStreamToolCalls callback at
- * end-of-stream, and the assistant tool_calls message is rebuilt here so the
- * native-tool loop can push results back exactly as before.
- */
-export const runStreamingTurn = async (
-    streamTurn: DeskStreamTurn,
-    config: import('../../../types/provider').ProviderConfig,
-    messages: import('../../providers/GenericProviderService').ChatMessage[],
-    options: import('../../providers/GenericProviderService').ChatRequestOptions,
-    onTextDelta?: (delta: string) => void,
-    onToken?: (delta: string) => void,
-    onStreamReset?: () => void,
-): Promise<import('../../providers/GenericProviderService').ChatTurnResult> => {
-    let text = '';
-    let reasoning = '';
-    let toolCalls: Array<{ id: string; name: string; arguments: Record<string, unknown> }> = [];
-    let suppressTextProtocolMarkup = false;
-    const prevReasoning = options.onReasoning;
-    // The stream reports its stop signal on the way through; a turn that hit
-    // the token ceiling produced this text AND is incomplete, which the
-    // CONVICTION probe on the final round has to know before it reads a tail.
-    let finishReason: FinishReason = 'unknown';
-    const prevFinish = options.onFinishReason;
-    const stream = streamTurn(config, messages, {
-        ...options,
-        onReasoning: chunk => {
-            reasoning += chunk;
-            prevReasoning?.(chunk);
-        },
-        onOrphanThinkClose: () => {
-            if (text) {
-                reasoning += text;
-                prevReasoning?.(text);
-                text = '';
-            }
-            suppressTextProtocolMarkup = false;
-            onStreamReset?.();
-        },
-        onFinishReason: reason => {
-            finishReason = reason;
-            prevFinish?.(reason);
-        },
-        onStreamToolCalls: calls => { toolCalls = calls; },
-    });
-    for await (const delta of stream) {
-        const prevLen = text.length;
-        text += delta;
-        if (!suppressTextProtocolMarkup) {
-            const tagAt = text.search(/<(?:tool_call\b|function\s*=|parameter\s*=)/i);
-            if (tagAt >= 0) {
-                suppressTextProtocolMarkup = true;
-                if (tagAt > prevLen) {
-                    const cleanPrefix = text.slice(prevLen, tagAt);
-                    if (cleanPrefix) {
-                        onTextDelta?.(cleanPrefix);
-                        onToken?.(cleanPrefix);
-                    }
-                }
-                continue;
-            }
-            onTextDelta?.(delta);
-            onToken?.(delta);
-        }
-    }
-    return {
-        text,
-        reasoning,
-        toolCalls,
-        finishReason,
-        truncated: truncatesOutput(finishReason),
-        assistantMessage: toolCalls.length > 0
-            ? {
-                role: 'assistant',
-                content: text || null,
-                tool_calls: toolCalls.map(c => ({
-                    id: c.id,
-                    type: 'function' as const,
-                    function: { name: c.name, arguments: JSON.stringify(c.arguments) },
-                })),
-            }
-            : undefined,
-    };
-};
 
 /** The shapes are this file's own: `skill_index` answers with JSON carrying
  *  `"skills":[…]` and `"version":"<8 hex>"`, and a head `skill_view` answers
@@ -3386,47 +3135,8 @@ export const runStreamingTurn = async (
  *  its own transcript is a round-trip the trader pays for. */
 
 /**
- * Add the desk-tool mandate to a turn's system prompt. The harness contract is
- * inserted when the caller's prompt does not already carry it: the desk loop is
- * one of the four live writers of a harness-authored user turn, so its seat has
- * to be told whose words those are. Analysis sends already compose the contract
- * and must not receive a second copy.
- */
-export function withDeskToolsSystemPrompt(
-    messages: ChatMessage[],
-    nativeTools: boolean,
-    offeredTools?: readonly string[],
-    catalogue?: string,
-): ChatMessage[] {
-    const block = `${deskToolsMandateFor(offeredTools, Boolean(catalogue))}${nativeTools ? '' : TEXT_TOOL_FALLBACK_PROMPT}${catalogue ? `\n\n**TOOL CATALOGUE (call load_tools with these names)**\n${catalogue}` : ''}`;
-    const out = messages.map(m => ({ ...m }));
-    const sysIdx = out.findIndex(m => m.role === 'system');
-    if (sysIdx >= 0) {
-        const prev = out[sysIdx].content;
-        const prevText = typeof prev === 'string' ? prev : '';
-        if (!prevText.includes('DESK TOOLS')) {
-            const contract = prevText.includes('HARNESS CONTRACT') ? '' : `${HARNESS_CONTRACT_PROMPT}\n\n`;
-            out[sysIdx] = {
-                ...out[sysIdx],
-                content: `${contract}${prevText}\n\n${block}`.trim(),
-            };
-        } else if (catalogue && !prevText.includes('TOOL CATALOGUE')) {
-            // The caller pre-composed a desk mandate (the analysis path uses the
-            // static DESK_TOOLS_PROMPT). It cannot know which tools THIS turn
-            // deferred, so the catalogue is appended here — without it the seat
-            // sees the core schemas and has no way to name the rest.
-            out[sysIdx] = {
-                ...out[sysIdx],
-                content: `${prevText}\n\n**TOOL CATALOGUE (call load_tools with these names)**\nOnly the core tools are loaded on this turn. Call \`load_tools\` with exact names from this list before you rely on one.\n${catalogue}`,
-            };
-        }
-        return out;
-    }
-    return [{ role: 'system', content: `${HARNESS_CONTRACT_PROMPT}\n\n${block}` }, ...out];
-}
-
-/**
  * Stream a chat reply with an optional bounded desk-tool loop first.
  * Used by analysis, debate rebuttals/clarifications, and moderator turns
  * so every seat can look up live data anytime Desk Tools is enabled.
  */
+export { runStreamingTurn, withDeskToolsSystemPrompt } from './turnHandlers';

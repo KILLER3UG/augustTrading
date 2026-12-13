@@ -10,8 +10,9 @@ import { TradeAnalysis } from '../../types';
 import { parsePrice } from '../../utils/analysisUtils';
 import { BenchmarkAlpha, settleBenchmarkAlpha } from '../analysis/benchmarkAlpha';
 import { fetchHybridData, generateHybridPromptInjection, HybridDataPacket } from '../analysis/HybridIntelligenceService';
-import { fetchFuturesOHLCVFromTime, Kline } from '../analysis/MarketDataService';
-import { scanTradeOutcome, resolveOutcomeFromScan, computeTradeExcursions, realizedRFromPrices } from '../backtesting/outcomeEngine';
+import { fetchFuturesOHLCVFromTime, Kline, normalizeSymbol } from '../analysis/MarketDataService';
+import { scanTradeOutcome, resolveOutcomeFromScan, computeTradeExcursions, realizedRFromPrices, formatDurationMs } from '../backtesting/outcomeEngine';
+import { intervalMsOf } from '../../utils/chartIntervals';
 import {
     calculateIndicators,
     calculateVWAP,
@@ -101,32 +102,9 @@ export interface AutoCaptureResult {
 }
 
 /**
- * Format duration in human-readable form
- */
-const formatDuration = (ms: number): string => {
-    const minutes = Math.floor(ms / 60000);
-    const hours = Math.floor(minutes / 60);
-    const remainingMinutes = minutes % 60;
-
-    if (hours > 0) {
-        return `${hours}h ${remainingMinutes}m`;
-    }
-    return `${minutes}m`;
-};
-
-/**
  * Convert timeframe string to milliseconds
  */
-const getIntervalMs = (interval: string): number => {
-    const unit = interval.slice(-1);
-    const value = parseInt(interval.slice(0, -1)) || 1;
-    switch (unit) {
-        case 'm': return value * 60 * 1000;
-        case 'h': return value * 60 * 60 * 1000;
-        case 'd': return value * 24 * 60 * 60 * 1000;
-        default: return 60 * 60 * 1000;
-    }
-};
+const getIntervalMs = (interval: string): number => intervalMsOf(interval) ?? 60 * 60 * 1000;
 
 /**
  * Align timestamp to the start of a candle interval
@@ -376,7 +354,7 @@ export const verifyHistoricalOutcome = async (
         // Clamp at 0: when the entry triggers inside the analysis candle, the
         // aligned candle start precedes the exact analysis timestamp and the
         // raw delta goes negative ("-1h -1m").
-        const entryTimeAfterAnalysis = formatDuration(Math.max(0, klines[entryTriggeredAtIndex].time - analysisTime));
+        const entryTimeAfterAnalysis = formatDurationMs(Math.max(0, klines[entryTriggeredAtIndex].time - analysisTime));
         console.log(`[AutoCapture] Entry triggered at candle #${entryTriggeredAtIndex} (${entryTimeAfterAnalysis} after analysis)`);
 
         // Shared canonical scan — identical semantics to validateTradeOutcome
@@ -399,7 +377,7 @@ export const verifyHistoricalOutcome = async (
             price: h.price,
             candleIndex: h.candleIndex,
             candleTime: h.candleTime,
-            timeAfterAnalysis: formatDuration(klines[h.candleIndex].time - analysisTime),
+            timeAfterAnalysis: formatDurationMs(klines[h.candleIndex].time - analysisTime),
         }));
 
         // SL record for reporting: initial-SL fill first; the 150% hard-stop
@@ -411,7 +389,7 @@ export const verifyHistoricalOutcome = async (
                 price: scan.slTouchPrice ?? stopLoss,
                 candleIndex: scan.slTouchIndex,
                 candleTime: scan.slTouchTime ?? '',
-                timeAfterAnalysis: formatDuration(klines[scan.slTouchIndex].time - analysisTime),
+                timeAfterAnalysis: formatDurationMs(klines[scan.slTouchIndex].time - analysisTime),
             };
         }
         if (scan.extendedSlExceeded && scan.slExceededIndex !== undefined) {
@@ -419,14 +397,14 @@ export const verifyHistoricalOutcome = async (
                 price: scan.extendedSlPrice,
                 candleIndex: scan.slExceededIndex,
                 candleTime: scan.slExceededTime ?? '',
-                timeAfterAnalysis: formatDuration(klines[scan.slExceededIndex].time - analysisTime),
+                timeAfterAnalysis: formatDurationMs(klines[scan.slExceededIndex].time - analysisTime),
             };
         } else if (scan.breakevenHit && scan.breakevenIndex !== undefined && !slHit) {
             slHit = {
                 price: entryPrice,
                 candleIndex: scan.breakevenIndex,
                 candleTime: scan.breakevenTime ?? '',
-                timeAfterAnalysis: formatDuration(klines[scan.breakevenIndex].time - analysisTime),
+                timeAfterAnalysis: formatDurationMs(klines[scan.breakevenIndex].time - analysisTime),
             };
         }
 
@@ -445,14 +423,14 @@ export const verifyHistoricalOutcome = async (
             priceAtHit = resolution.exitPrice;
             hitCandleTime = resolution.exitTime;
             candlesFromAnalysis = resolution.exitCandleIndex;
-            timeToOutcome = candlesFromAnalysis !== undefined ? formatDuration(klines[candlesFromAnalysis].time - analysisTime) : undefined;
+            timeToOutcome = candlesFromAnalysis !== undefined ? formatDurationMs(klines[candlesFromAnalysis].time - analysisTime) : undefined;
         } else if (resolution.outcome === 'LOSS') {
             outcome = 'SL_HIT';
             hitTarget = 'SL';
             priceAtHit = resolution.exitPrice;
             hitCandleTime = resolution.exitTime;
             candlesFromAnalysis = resolution.exitCandleIndex;
-            timeToOutcome = candlesFromAnalysis !== undefined ? formatDuration(klines[candlesFromAnalysis].time - analysisTime) : undefined;
+            timeToOutcome = candlesFromAnalysis !== undefined ? formatDurationMs(klines[candlesFromAnalysis].time - analysisTime) : undefined;
         } else {
             outcome = 'STILL_OPEN';
             hitTarget = undefined;
@@ -823,14 +801,10 @@ export const extractSymbolFromAnalysis = (analysis: TradeAnalysis): string | nul
 
     if (!coinName) return null;
 
-    // Normalize to USDT pair format
-    if (coinName.endsWith('USDT')) {
-        return coinName;
-    } else if (coinName.endsWith('USD')) {
-        return coinName.replace('USD', 'USDT');
-    } else {
-        return `${coinName}USDT`;
-    }
+    // A bare USD quote names the USDT pair; dropping it first keeps
+    // normalizeSymbol from appending a second quote (BTCUSD → BTCUSDUSDT).
+    const quoted = coinName.endsWith('USD') ? coinName.slice(0, -3) : coinName;
+    return normalizeSymbol(quoted);
 };
 
 /**

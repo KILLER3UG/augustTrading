@@ -46,6 +46,18 @@ function createSseParser(apiFormat) {
         return slot;
     };
 
+    // `message.tool_calls` and `delta.tool_calls` carry the same fragment shape.
+    const accumulateToolCalls = (toolCalls) => {
+        if (!Array.isArray(toolCalls)) return;
+        for (const [position, tc] of toolCalls.entries()) {
+            const key = tc.index ?? position;
+            const slot = slotFor(key, { id: '', name: '', args: '' });
+            if (tc.id) slot.id = tc.id;
+            if (tc.function?.name && tc.function.name !== slot.name) slot.name += tc.function.name;
+            if (typeof tc.function?.arguments === 'string') slot.args += tc.function.arguments;
+        }
+    };
+
 
     /**
      * A provider that fails MID-STREAM says so in the event data, not in an HTTP
@@ -85,13 +97,7 @@ function createSseParser(apiFormat) {
             ], '\n');
             if (reasoning) events.push({ type: 'reasoning', delta: reasoning });
             if (split.text) events.push({ type: 'text', delta: split.text });
-            for (const [position, tc] of (Array.isArray(message.tool_calls) ? message.tool_calls : []).entries()) {
-                const key = tc.index ?? position;
-                const slot = slotFor(key, { id: '', name: '', args: '' });
-                if (tc.id) slot.id = tc.id;
-                if (tc.function?.name && tc.function.name !== slot.name) slot.name += tc.function.name;
-                if (typeof tc.function?.arguments === 'string') slot.args += tc.function.arguments;
-            }
+            accumulateToolCalls(message.tool_calls);
             return { events, done: false };
         }
         const delta = choice.delta || {};
@@ -118,15 +124,7 @@ function createSseParser(apiFormat) {
                 }
             }
         }
-        if (Array.isArray(delta.tool_calls)) {
-            for (const [position, tc] of delta.tool_calls.entries()) {
-                const key = tc.index ?? position;
-                const slot = slotFor(key, { id: '', name: '', args: '' });
-                if (tc.id) slot.id = tc.id;
-                if (tc.function?.name && tc.function.name !== slot.name) slot.name += tc.function.name;
-                if (typeof tc.function?.arguments === 'string') slot.args += tc.function.arguments;
-            }
-        }
+        accumulateToolCalls(delta.tool_calls);
         return { events, done: false };
     };
 

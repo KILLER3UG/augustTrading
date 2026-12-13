@@ -12,11 +12,11 @@
  * disagree about what "fresh" means.
  */
 
-const INTERVAL_MS: Record<string, number> = {
-    '5m': 5 * 60_000,
-    '15m': 15 * 60_000,
-    '1h': 60 * 60_000,
-};
+import { intervalMsOf } from './chartIntervals';
+
+/** The intervals whose candles the cache aligns to. A slower or unknown bar
+ *  keeps the flat wall-clock bound. */
+const ALIGNED_INTERVALS: ReadonlySet<string> = new Set(['5m', '15m', '1h']);
 
 const FLAT_TTL_MS = 30_000;
 const MAX_TTL_MS = 300_000;
@@ -29,8 +29,8 @@ const FLOOR_MS = 5_000;
  *  floor stops a read in a bar's last seconds from pinning a bar that is
  *  about to print its close. */
 export const candleAlignedTtlMs = (interval: string, now: number): number => {
-    const span = INTERVAL_MS[interval];
-    if (!span || span > 60 * 60_000) return FLAT_TTL_MS;
+    const span = ALIGNED_INTERVALS.has(interval) ? intervalMsOf(interval) : undefined;
+    if (!span) return FLAT_TTL_MS;
     const remaining = span - (now % span);
     return Math.max(FLOOR_MS, Math.min(remaining, MAX_TTL_MS));
 };

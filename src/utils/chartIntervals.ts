@@ -35,11 +35,19 @@ const KLINE_OF: Partial<Record<ChartInterval, string>> = { '1D': '1d', '3D': '3d
  *  monthly, and lowercasing it would silently request 1-minute bars. */
 export const toKlineInterval = (interval: ChartInterval): string => KLINE_OF[interval] ?? interval;
 
-/** Bar length in SECONDS for each timeframe — the drawings' data-space ruler. */
-const INTERVAL_SECONDS: Record<ChartInterval, number> = {
-    '1m': 60, '3m': 180, '5m': 300, '15m': 900, '30m': 1800,
-    '1h': 3600, '2h': 7200, '4h': 14400, '6h': 21600, '12h': 43200,
-    '1D': 86400, '3D': 259200, '1W': 604800, '1M': 2592000,
-};
+/** Bar length in MILLISECONDS, by kline interval spelling. ONE table: the
+ *  candle TTL, the desk tools, plan validity and outcome capture all read it.
+ *  '1M' is the monthly (Binance's own spelling); every other key is lowercase. */
+const INTERVAL_MS: Readonly<Record<string, number>> = Object.freeze({
+    '1m': 60_000, '3m': 180_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000,
+    '1h': 3_600_000, '2h': 7_200_000, '4h': 14_400_000, '6h': 21_600_000, '8h': 28_800_000,
+    '12h': 43_200_000, '1d': 86_400_000, '3d': 259_200_000, '1w': 604_800_000, '1M': 2_592_000_000,
+});
 
-export const intervalSeconds = (interval: ChartInterval): number => INTERVAL_SECONDS[interval] ?? 900;
+/** Exact-spelling bar length in ms, or undefined. Each caller keeps its own
+ *  fallback: the desk tools use 0, plan validity 24 h, outcome capture 1 h. */
+export const intervalMsOf = (interval: string): number | undefined => INTERVAL_MS[interval];
+
+/** Bar length in SECONDS for each timeframe — the drawings' data-space ruler. */
+export const intervalSeconds = (interval: ChartInterval): number =>
+    (intervalMsOf(interval === '1M' ? interval : interval.toLowerCase()) ?? 900_000) / 1000;

@@ -26,6 +26,7 @@ import {
     fetchLongShortRatio, fetchRecentLiquidations, verifySymbolAgainstUniverse,
     fetchFundingInfo, fetchSpotOHLCV,
 } from './MarketDataService';
+import { intervalMsOf } from '../../utils/chartIntervals';
 import { baseOf } from '../../utils/symbol';
 import { atr14, detectEqualLevels, detectSweepReversals } from '../../utils/smcStructure';
 import type { Kline } from '../../types/message';
@@ -82,21 +83,7 @@ export interface MarketToolEnvelope<T> {
     one_line_summary: string;
 }
 
-const INTERVAL_MS: Record<string, number> = {
-    '1m': 60_000,
-    '3m': 180_000,
-    '5m': 300_000,
-    '15m': 900_000,
-    '30m': 1_800_000,
-    '1h': 3_600_000,
-    '2h': 7_200_000,
-    '4h': 14_400_000,
-    '6h': 21_600_000,
-    '12h': 43_200_000,
-    '1d': 86_400_000,
-};
-
-const intervalMs = (tf: string): number => INTERVAL_MS[tf] ?? 0;
+const intervalMs = (tf: string): number => intervalMsOf(tf) ?? 0;
 
 /** Closed candles only: a bar counts when it OPENED + interval ≤ asof — the
  *  same rule the signal resolver states, applied to every tool input. */
@@ -222,6 +209,27 @@ const envelope = <T,>(
     one_line_summary: args.values === null ? (args.reason ?? 'unavailable') : args.summary,
 });
 
+/** The one refusal shape: no values, no distances, no summary, and the reason
+ *  carried in `data_quality` (the one-line summary falls back to it). */
+const refusalEnvelope = (
+    args: {
+        tool: string;
+        asof: number;
+        symbol: string;
+        tf: string;
+        params: Record<string, unknown>;
+        barsUsed: number;
+        notes: string[];
+        evidence: EvidenceLevel;
+        reason: string;
+    },
+): MarketToolEnvelope<never> => envelope<never>({
+    ...args,
+    values: null,
+    distancesAtr: {},
+    summary: '',
+});
+
 // ─── volume_profile ─────────────────────────────────────────────────────
 
 export type ProfileAnchor = 'session' | 'day' | 'week' | 'visible' | 'swing' | 'custom';
@@ -274,11 +282,11 @@ export const runVolumeProfileTool = async (
         } else {
             tf = '15m';
             if (typeof customTime !== 'number' || !Number.isFinite(customTime)) {
-                return JSON.stringify(envelope({
+                return JSON.stringify(refusalEnvelope({
                     tool: 'volume_profile', asof: asofMs, symbol, tf,
                     params: { anchor, bins }, barsUsed: 0, notes,
-                    values: null, distancesAtr: {}, evidence: 'structural',
-                    summary: '', reason: 'custom anchor needs customTime (ms epoch)',
+                    evidence: 'structural',
+                    reason: 'custom anchor needs customTime (ms epoch)',
                 }));
             }
             candles = await fetchRange(symbol, tf, customTime, asofMs);
@@ -287,11 +295,11 @@ export const runVolumeProfileTool = async (
         const atr = atr14(candles);
         const profile = buildVolumeProfile(candles, { bins });
         if (!profile || !(atr > 0)) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'volume_profile', asof: asofMs, symbol, tf,
                 params: { anchor, bins }, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'structural',
-                summary: '', reason: candles.length < 5 ? 'fewer than 5 closed candles in the anchor window' : 'profile degenerate (single-price window)',
+                evidence: 'structural',
+                reason: candles.length < 5 ? 'fewer than 5 closed candles in the anchor window' : 'profile degenerate (single-price window)',
             }));
         }
         if (!profile.buySellKnown) notes.push('some candles lack taker-buy volume — bin buy/sell split omitted');
@@ -333,11 +341,11 @@ export const runVolumeProfileTool = async (
             summary: `price ${position.replace('_', ' ')} the ${windowLabel} value area; POC ${r4(profile.poc)} (${dPoc} ATR away), POC migration ${profile.developingPoc?.migration ?? 'n/a'}`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'volume_profile', asof: asofMs, symbol, tf,
             params: { anchor, bins }, barsUsed: candles.length,
             notes: [...notes, `fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'structural', summary: '',
+            evidence: 'structural',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -366,11 +374,11 @@ export const runNakedPocsTool = async (
                 : '';
             const sessionNotes = clipNote ? [...notes, clipNote] : notes;
             if (candles.length < 50) {
-                return JSON.stringify(envelope({
+                return JSON.stringify(refusalEnvelope({
                     tool: 'naked_pocs', asof: asofMs, symbol, tf,
                     params: { granularity, lookback }, barsUsed: candles.length, notes: sessionNotes,
-                    values: null, distancesAtr: {}, evidence: 'documented',
-                    summary: '', reason: `not enough 5m candles for ${lookback} sessions (${candles.length})${clipNote ? ` — ${clipNote}` : ''}`,
+                    evidence: 'documented',
+                    reason: `not enough 5m candles for ${lookback} sessions (${candles.length})${clipNote ? ` — ${clipNote}` : ''}`,
                 }));
             }
             const atr = atr14(candles.slice(-100));
@@ -439,11 +447,11 @@ export const runNakedPocsTool = async (
                 : `no naked weekly POCs in the last ${pocs.length} weeks`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'naked_pocs', asof: asofMs, symbol, tf: granularity === 'day' ? '5m' : '1h',
             params: { granularity, lookback }, barsUsed: 0,
             notes: [...notes, `fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'documented', summary: '',
+            evidence: 'documented',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -466,11 +474,11 @@ export const runVwapTool = async (
     // Explicit allowlist: an unknown anchor is an honest refusal naming the
     // valid options — it used to fall through to swing_low semantics.
     if (!(VALID_VWAP_ANCHORS as readonly string[]).includes(anchorInput)) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'vwap', asof: asofMs, symbol, tf: '1h',
             params: { anchor: anchorInput }, barsUsed: 0, notes,
-            values: null, distancesAtr: {}, evidence: 'structural',
-            summary: '', reason: `unknown anchor "${anchorInput}" — valid anchors: session_open, swing_high, swing_low, custom (custom also needs custom_time, ms epoch)`,
+            evidence: 'structural',
+            reason: `unknown anchor "${anchorInput}" — valid anchors: session_open, swing_high, swing_low, custom (custom also needs custom_time, ms epoch)`,
         }));
     }
     const anchor = anchorInput as VwapAnchor;
@@ -483,11 +491,11 @@ export const runVwapTool = async (
         } else if (anchor === 'custom') {
             tf = '15m';
             if (typeof customTime !== 'number' || !Number.isFinite(customTime)) {
-                return JSON.stringify(envelope({
+                return JSON.stringify(refusalEnvelope({
                     tool: 'vwap', asof: asofMs, symbol, tf,
                     params: { anchor }, barsUsed: 0, notes,
-                    values: null, distancesAtr: {}, evidence: 'structural',
-                    summary: '', reason: 'custom anchor needs customTime (ms epoch)',
+                    evidence: 'structural',
+                    reason: 'custom anchor needs customTime (ms epoch)',
                 }));
             }
             candles = await fetchRange(symbol, tf, customTime, asofMs);
@@ -500,11 +508,11 @@ export const runVwapTool = async (
         const vwap = slice ? computeVwap(slice) : null;
         const last = slice?.[slice.length - 1]?.close;
         if (!vwap || !slice || !last || !(atr > 0)) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'vwap', asof: asofMs, symbol, tf,
                 params: { anchor }, barsUsed: slice?.length ?? 0, notes,
-                values: null, distancesAtr: {}, evidence: 'structural',
-                summary: '', reason: 'not enough closed candles from the anchor to compute VWAP',
+                evidence: 'structural',
+                reason: 'not enough closed candles from the anchor to compute VWAP',
             }));
         }
         const position = vwapPosition(vwap, slice, last);
@@ -533,11 +541,11 @@ export const runVwapTool = async (
             summary: `price ${dAtr} ATR ${position?.side ?? '?'} session VWAP ${r4(vwap.vwap)}; participants ${position?.verdict === 'participants_in_profit' ? 'in profit' : 'underwater'} (estimate)`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'vwap', asof: asofMs, symbol, tf: '5m',
             params: { anchor }, barsUsed: 0,
             notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'structural', summary: '',
+            evidence: 'structural',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -558,11 +566,11 @@ export const runOrderFlowTool = async (
         const atr = atr14(candles);
         const series = deltaSeries(candles);
         if (!series || candles.length < 20 || !(atr > 0)) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'order_flow', asof: asofMs, symbol, tf,
                 params: { window }, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'documented',
-                summary: '', reason: candles.length < 20
+                evidence: 'documented',
+                reason: candles.length < 20
                     ? 'fewer than 20 closed candles'
                     : 'candles lack taker-buy volume — delta is not measurable on this venue/window',
             }));
@@ -606,11 +614,11 @@ export const runOrderFlowTool = async (
             summary: `CVD ${Math.round(series.cvd)}, window net delta ${Math.round(netDelta)}${divergence ? `, ${divergence} price/CVD divergence` : ''}${events?.events.length ? `, ${events.events.length} absorption/exhaustion event(s)` : ''}${spotPerp.available ? `, spot/perp ${spotPerp.classification}` : ''}${vpinRead.available ? `, VPIN ${vpinRead.vpin} (p${vpinRead.vpinPercentile ?? '?'})${vpinRead.toxicityWarning ? ' TOXICITY WARNING' : ''}` : ''}`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'order_flow', asof: asofMs, symbol, tf,
             params: { window }, barsUsed: 0,
             notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'documented', summary: '',
+            evidence: 'documented',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -630,11 +638,11 @@ export const runEffortResultTool = async (
         const atr = atr14(candles);
         const read = candles.length >= 20 && atr > 0 ? effortVsResult(candles, atr) : null;
         if (!read) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'effort_vs_result', asof: asofMs, symbol, tf,
                 params: {}, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'documented',
-                summary: '', reason: 'need ≥20 closed candles and a measurable ATR',
+                evidence: 'documented',
+                reason: 'need ≥20 closed candles and a measurable ATR',
             }));
         }
         const values = {
@@ -656,11 +664,11 @@ export const runEffortResultTool = async (
             summary: `${notable}/${read.bars.length} recent bars non-routine (drive/no-result/climax); ${read.divergence ? `${read.divergence} volume-price divergence` : 'no volume-price divergence'}`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'effort_vs_result', asof: asofMs, symbol, tf,
             params: {}, barsUsed: 0,
             notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'documented', summary: '',
+            evidence: 'documented',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -688,20 +696,20 @@ export const runAuctionStateTool = async (
         const all = [...prior, ...today];
         const atr = atr14(all.slice(-100));
         if (today.length < 2 || !(atr > 0)) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'auction_state', asof: asofMs, symbol, tf: '5m',
                 params: {}, barsUsed: today.length, notes,
-                values: null, distancesAtr: {}, evidence: 'documented',
-                summary: '', reason: 'fewer than 2 closed candles in the UTC day so far',
+                evidence: 'documented',
+                reason: 'fewer than 2 closed candles in the UTC day so far',
             }));
         }
         const ib = initialBalance(today, prior, atr, asofMs);
         if (!ib) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'auction_state', asof: asofMs, symbol, tf: '5m',
                 params: {}, barsUsed: today.length, notes,
-                values: null, distancesAtr: {}, evidence: 'documented',
-                summary: '', reason: 'initial balance not formed yet (no closed candles in 00:00–01:00 UTC)',
+                evidence: 'documented',
+                reason: 'initial balance not formed yet (no closed candles in 00:00–01:00 UTC)',
             }));
         }
         const priorDayCandles = prior.filter(c => c.time >= day - UTC_DAY_MS && c.time < day);
@@ -755,11 +763,11 @@ export const runAuctionStateTool = async (
             summary: `${ot?.type ?? 'open n/a'} open, ${dt?.type ?? 'day n/a'} day, IB ${ib.widthAtr} ATR${failedExt.failed ? `, FAILED ${failedExt.side === 'above_ib_high' ? 'upside' : 'downside'} extension` : ''}${poor?.poorHigh || poor?.poorLow ? `, ${poor.poorHigh ? 'poor high' : 'poor low'}` : ''}`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'auction_state', asof: asofMs, symbol, tf: '5m',
             params: {}, barsUsed: 0,
             notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'documented', summary: '',
+            evidence: 'documented',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -778,11 +786,11 @@ export const runRegimeTool = async (
         const candles = await fetchRecent(symbol, tf, 220, asofMs);
         const read = regimeRead(candles);
         if (!read) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'get_regime', asof: asofMs, symbol, tf,
                 params: {}, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'structural',
-                summary: '', reason: `need ≥80 closed candles on ${tf} (got ${candles.length})`,
+                evidence: 'structural',
+                reason: `need ≥80 closed candles on ${tf} (got ${candles.length})`,
             }));
         }
         recordCachedRegime(symbol, resolveDirectionalRegimeLabel(candles, read.direction), tf, asofMs);
@@ -842,11 +850,11 @@ export const runRegimeTool = async (
             summary: `${read.direction} (ADX ${read.directionStrength}, efficiency ${read.efficiency}, dwell ${read.dwell} bars) · volatility ${read.volatility}${read.atrPercentile !== null ? ` (ATR p${read.atrPercentile})` : ''}${quant.bbKcSqueeze ? ' · BB-in-KC squeeze' : ''}${quant.nr7.isNr7 ? ' · NR7' : ''}${brooks.barbwire ? ' · BARBWIRE (no stop entries)' : ''}${brooks.climaxBar ? ' · climax bar' : ''}`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'get_regime', asof: asofMs, symbol, tf,
             params: {}, barsUsed: 0,
             notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'structural', summary: '',
+            evidence: 'structural',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -879,11 +887,11 @@ export const runTradeMathTool = async (
             candles,
         );
         if (!read) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'trade_math', asof: asofMs, symbol, tf,
                 params: { direction, entry, stopLoss }, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'structural',
-                summary: '', reason: 'entry, stop loss and every take-profit must be positive finite numbers',
+                evidence: 'structural',
+                reason: 'entry, stop loss and every take-profit must be positive finite numbers',
             }));
         }
         if (read.gross.inverted) notes.push('plan is INVERTED for its stated direction — stop/target on the wrong sides; levels refused, not repaired');
@@ -956,11 +964,11 @@ export const runTradeMathTool = async (
             summary: `R:R ${read.gross.ratio} gross, ${netPart}${blendedNote}${read.gross.inverted ? ' — INVERTED PLAN' : ''}${read.sizing.available ? `, size ${read.sizing.qty} @ ${read.sizing.leverageNeeded}× needed` : ', size unavailable (no equity)'}`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'trade_math', asof: asofMs, symbol, tf,
             params: { direction, entry, stopLoss }, barsUsed: 0,
             notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'structural', summary: '',
+            evidence: 'structural',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -1085,12 +1093,12 @@ export const runDerivativesStateTool = async (
 
         const everythingEmpty = !oi && !funding && !positioning;
         if (everythingEmpty) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'derivatives_state', asof: asofMs, symbol, tf: '1h',
                 params: {}, barsUsed: candles.length,
                 notes: [...notes, 'no derivatives series came back for this asset'],
-                values: null, distancesAtr: {}, evidence: 'documented',
-                summary: '', reason: 'derivatives data unavailable for this asset — never invent OI, funding or positioning numbers',
+                evidence: 'documented',
+                reason: 'derivatives data unavailable for this asset — never invent OI, funding or positioning numbers',
             }));
         }
         const values = {
@@ -1119,10 +1127,10 @@ export const runDerivativesStateTool = async (
             ...(!bits.length ? { reason: 'series too thin for any read' } : {}),
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'derivatives_state', asof: asofMs, symbol, tf: '1h',
             params: {}, barsUsed: 0, notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'documented', summary: '',
+            evidence: 'documented',
             reason: 'derivatives fetch failed',
         }));
     }
@@ -1150,11 +1158,11 @@ export const runPlaybooksTool = async (
         const candles = await fetchRecent(symbol, tf, 220, asofMs);
         const atr = atr14(candles);
         if (candles.length < 40 || !(atr > 0)) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'scan_playbooks', asof: asofMs, symbol, tf,
                 params: {}, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'documented',
-                summary: '', reason: `need ≥40 closed candles and a measurable ATR on ${tf}`,
+                evidence: 'documented',
+                reason: `need ≥40 closed candles and a measurable ATR on ${tf}`,
             }));
         }
         // The structure/flow reads run on the tool's own timeframe.
@@ -1241,10 +1249,10 @@ export const runPlaybooksTool = async (
                 : 'no playbook matches on this tape — that is a reading, not a failure',
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'scan_playbooks', asof: asofMs, symbol, tf,
             params: {}, barsUsed: 0, notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'documented', summary: '',
+            evidence: 'documented',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -1330,11 +1338,11 @@ export const runSetupReplayTool = async (
     } catch (error) {
         return {
             ok: false,
-            content: JSON.stringify(envelope({
+            content: JSON.stringify(refusalEnvelope({
                 tool: 'setup_replay', asof: asofMs, symbol, tf,
                 params: { setup: setupName, lookbackBars }, barsUsed: 0,
                 notes: [`fetch failed: ${(error as Error).message}`],
-                values: null, distancesAtr: {}, evidence: 'documented', summary: '',
+                evidence: 'documented',
                 reason: 'candle fetch failed — retry once; if it fails again the feed is down',
             })),
         };
@@ -1364,11 +1372,11 @@ export const runBtcRelativeTool = async (
             window,
         );
         if (!read) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'btc_relative', asof: asofMs, symbol, tf: '1h',
                 params: { window }, barsUsed: alt.length, notes,
-                values: null, distancesAtr: {}, evidence: 'documented',
-                summary: '', reason: `need ≥10 aligned 1h closes for the pair (alt ${alt.length}, BTC ${btc.length})`,
+                evidence: 'documented',
+                reason: `need ≥10 aligned 1h closes for the pair (alt ${alt.length}, BTC ${btc.length})`,
             }));
         }
         // Relative-strength rank vs the declared majors (skipped when the
@@ -1394,10 +1402,10 @@ export const runBtcRelativeTool = async (
             summary: `alt/BTC z ${read.ratioZScore}, momentum ${read.ratioMomentumPct}% over ${read.windowBars}h; corr(BTC) ${read.correlationBtc}, beta ${read.betaBtc}${rank ? `; RS rank ${rank.find(r => r.rank === 1)?.symbol ?? ''} leads` : ''}`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'btc_relative', asof: asofMs, symbol, tf: '1h',
             params: { window }, barsUsed: 0, notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'documented', summary: '',
+            evidence: 'documented',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -1421,11 +1429,11 @@ export const runSwingStructureTool = async (
         const atr = atr14(candles);
         const structure = candles.length >= 12 ? readStructure(candles) : null;
         if (!structure || !(atr > 0)) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'swing_structure', asof: asofMs, symbol, tf,
                 params: {}, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'structural',
-                summary: '', reason: `need ≥12 closed candles with pivotable swings on ${tf}`,
+                evidence: 'structural',
+                reason: `need ≥12 closed candles with pivotable swings on ${tf}`,
             }));
         }
         const fib = activeSwingFib(candles, atr);
@@ -1469,10 +1477,10 @@ export const runSwingStructureTool = async (
             summary: `${structure.trend} on ${tf}${structure.lastBreak ? `; last ${structure.lastBreak.kind} ${structure.lastBreak.direction} through ${r4(structure.lastBreak.level)}` : ''}${fib ? `; fib from the ${fib.direction} swing, best confluence ${Math.max(...fib.levels.map(l => l.confluence))}` : ''}${pullback ? `; ${pullback.label} pullback count` : ''}${clusters.length > 0 ? `; ${clusters.map(c => c.kind).join('/')} cluster` : ''}`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'swing_structure', asof: asofMs, symbol, tf,
             params: {}, barsUsed: 0, notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'structural', summary: '',
+            evidence: 'structural',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -1491,11 +1499,11 @@ export const runLiquidityTool = async (
         const candles = await fetchRecent(symbol, tf, 220, asofMs);
         const atr = atr14(candles);
         if (candles.length < 60 || !(atr > 0)) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'liquidity', asof: asofMs, symbol, tf,
                 params: {}, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'structural',
-                summary: '', reason: `need ≥60 closed candles on ${tf}`,
+                evidence: 'structural',
+                reason: `need ≥60 closed candles on ${tf}`,
             }));
         }
         const last = candles[candles.length - 1].close;
@@ -1548,10 +1556,10 @@ export const runLiquidityTool = async (
             summary: `${equalRows.length} equal-level pool(s), ${sweeps.length} sweep candidate(s), ${untested.length} untested swing extreme(s)`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'liquidity', asof: asofMs, symbol, tf,
             params: {}, barsUsed: 0, notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'structural', summary: '',
+            evidence: 'structural',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -1571,11 +1579,11 @@ export const runImbalancesTool = async (
         const atr = atr14(candles);
         const gaps = candles.length >= 10 && atr > 0 ? readImbalances(candles, atr) : null;
         if (gaps === null) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'imbalances', asof: asofMs, symbol, tf,
                 params: {}, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'structural',
-                summary: '', reason: 'need ≥10 closed candles and a measurable ATR',
+                evidence: 'structural',
+                reason: 'need ≥10 closed candles and a measurable ATR',
             }));
         }
         const last = candles[candles.length - 1].close;
@@ -1601,10 +1609,10 @@ export const runImbalancesTool = async (
             summary: `${gaps.length} FVG(s) ≥0.3×ATR with displacement, ${unfilled} unfilled${microGaps.length > 0 ? `, ${microGaps.length} micro measuring gap(s)` : ''}`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'imbalances', asof: asofMs, symbol, tf,
             params: {}, barsUsed: 0, notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'structural', summary: '',
+            evidence: 'structural',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -1625,11 +1633,11 @@ export const runSrZonesTool = async (
         const zones = candles.length >= 30 && atr > 0 ? readSrZones(candles, atr) : null;
         const range = candles.length >= 20 && atr > 0 ? readRangeState(candles, atr) : null;
         if (!zones && !range) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'sr_zones', asof: asofMs, symbol, tf,
                 params: {}, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'structural',
-                summary: '', reason: 'need ≥30 closed candles and a measurable ATR',
+                evidence: 'structural',
+                reason: 'need ≥30 closed candles and a measurable ATR',
             }));
         }
         const values = {
@@ -1654,10 +1662,10 @@ export const runSrZonesTool = async (
             summary: `${zones?.zones.length ?? 0} S/R zone(s); price in ${range?.verdict ?? 'n/a'} of the ${tf} dealing range`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'sr_zones', asof: asofMs, symbol, tf,
             params: {}, barsUsed: 0, notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'structural', summary: '',
+            evidence: 'structural',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -1677,11 +1685,11 @@ export const runWyckoffTool = async (
         const atr = atr14(candles);
         const read = candles.length >= 40 && atr > 0 ? readWyckoff(candles, atr) : null;
         if (!read) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'wyckoff_events', asof: asofMs, symbol, tf,
                 params: {}, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'documented',
-                summary: '', reason: 'need ≥40 closed candles and a measurable ATR',
+                evidence: 'documented',
+                reason: 'need ≥40 closed candles and a measurable ATR',
             }));
         }
         const values = {
@@ -1712,10 +1720,10 @@ export const runWyckoffTool = async (
                 : `no qualifying range on ${tf} (last 30 bars wider than ${read.thresholds.maxWidthAtr}×ATR)`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'wyckoff_events', asof: asofMs, symbol, tf,
             params: {}, barsUsed: 0, notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'documented', summary: '',
+            evidence: 'documented',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -1737,11 +1745,11 @@ export const runDivergencesTool = async (
     try {
         const candles = await fetchRecent(symbol, tf, 240, asofMs);
         if (candles.length < 30) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'divergences', asof: asofMs, symbol, tf,
                 params: { ...options }, barsUsed: candles.length, notes,
-                values: null, distancesAtr: {}, evidence: 'structural',
-                summary: '', reason: `need ≥30 closed candles on ${tf} (got ${candles.length})`,
+                evidence: 'structural',
+                reason: `need ≥30 closed candles on ${tf} (got ${candles.length})`,
             }));
         }
         // `fetchRecent` already ran `closedCandles`, so `candles` contains strictly closed bars.
@@ -1767,11 +1775,11 @@ export const runDivergencesTool = async (
                 : `no confirmed divergences on ${tf} (${read.barsAnalyzed} closed bars scanned)`,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'divergences', asof: asofMs, symbol, tf,
             params: { ...options }, barsUsed: 0,
             notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'structural', summary: '',
+            evidence: 'structural',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down',
         }));
     }
@@ -1792,10 +1800,10 @@ export const runStructureTool = (tool: string, symbol: string, tf: string): Prom
         case 'imbalances': return runImbalancesTool(symbol, tf);
         case 'sr_zones': return runSrZonesTool(symbol, tf);
         case 'wyckoff_events': return runWyckoffTool(symbol, tf);
-        default: return Promise.resolve(JSON.stringify(envelope({
+        default: return Promise.resolve(JSON.stringify(refusalEnvelope({
             tool, asof: Date.now(), symbol, tf,
-            params: {}, barsUsed: 0, notes: [], values: null, distancesAtr: {},
-            evidence: 'structural', summary: '', reason: `"${tool}" has no runner`,
+            params: {}, barsUsed: 0, notes: [],
+            evidence: 'structural', reason: `"${tool}" has no runner`,
         })));
     }
 };
@@ -1816,10 +1824,10 @@ export const runKeyLevelsEnvelope = async (symbolInput: string, asofMs: number =
             ...(payload.rows.length === 0 ? { reason: 'no candle coverage for the day/week/month windows' } : {}),
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'get_key_levels', asof: asofMs, symbol, tf: '1h',
             params: {}, barsUsed: 0, notes: [`fetch failed: ${(error as Error).message}`],
-            values: null, distancesAtr: {}, evidence: 'structural', summary: '',
+            evidence: 'structural',
             reason: 'candle fetch failed — retry once; if it fails again the feed is down, treat the read as UNKNOWN and say so rather than inferring a level',
         }));
     }
@@ -2086,7 +2094,7 @@ export const runSpotVsPerpTool = async (
     try {
         const perpKlines = await fetchRecent(symbol, tf, safeLimit, asofMs);
         if (perpKlines.length < 5) {
-            return JSON.stringify(envelope({
+            return JSON.stringify(refusalEnvelope({
                 tool: 'spot_vs_perp',
                 asof: asofMs,
                 symbol,
@@ -2094,10 +2102,7 @@ export const runSpotVsPerpTool = async (
                 params: { limit: safeLimit },
                 barsUsed: perpKlines.length,
                 notes,
-                values: null,
-                distancesAtr: {},
                 evidence: 'structural',
-                summary: '',
                 reason: 'fewer than 5 closed perp candles available',
             }));
         }
@@ -2139,7 +2144,7 @@ export const runSpotVsPerpTool = async (
             summary: result.summary,
         }));
     } catch (error) {
-        return JSON.stringify(envelope({
+        return JSON.stringify(refusalEnvelope({
             tool: 'spot_vs_perp',
             asof: asofMs,
             symbol,
@@ -2147,10 +2152,7 @@ export const runSpotVsPerpTool = async (
             params: { limit: safeLimit },
             barsUsed: 0,
             notes: [`fetch failed: ${(error as Error).message}`],
-            values: null,
-            distancesAtr: {},
             evidence: 'structural',
-            summary: '',
             reason: 'spot/perp comparison fetch failed',
         }));
     }

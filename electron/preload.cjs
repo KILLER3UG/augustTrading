@@ -2,6 +2,13 @@
 // With contextIsolation: true, the renderer cannot access Node.js directly.
 const { contextBridge, ipcRenderer } = require('electron');
 
+// Register one channel listener and return its unsubscribe.
+const subscribe = (channel, callback) => {
+    const handler = (_event, payload) => callback(payload);
+    ipcRenderer.on(channel, handler);
+    return () => ipcRenderer.removeListener(channel, handler);
+};
+
 /**
  * Expose a safe, minimal API to the renderer for auto-update control.
  * The renderer calls these via window.electronAPI.*
@@ -39,10 +46,9 @@ contextBridge.exposeInMainWorld('electronAPI', {
     // with the desk's own executor (services/infrastructure/agentBridgeService).
     agentBridge: {
         onRequest: (callback) => {
-            const handler = (_event, req) => callback(req);
-            ipcRenderer.on('agent-bridge:request', handler);
+            const unsubscribe = subscribe('agent-bridge:request', callback);
             ipcRenderer.send('agent-bridge:ready');
-            return () => ipcRenderer.removeListener('agent-bridge:request', handler);
+            return unsubscribe;
         },
         respond: (res) => ipcRenderer.send('agent-bridge:response', res),
         status: () => ipcRenderer.invoke('agent-bridge:status'),
@@ -85,28 +91,15 @@ contextBridge.exposeInMainWorld('electronAPI', {
     localModels: {
         pull: (req) => ipcRenderer.invoke('local-models:pull', req),
         cancel: (requestId) => ipcRenderer.invoke('local-models:cancel', requestId),
-        onProgress: (callback) => {
-            const handler = (_event, p) => callback(p);
-            ipcRenderer.on('local-models:progress', handler);
-            return () => ipcRenderer.removeListener('local-models:progress', handler);
-        },
+        onProgress: (callback) => subscribe('local-models:progress', callback),
     },
 
     // Live streaming deltas for a providerChat call that set stream:true.
     // Payload: { requestId, type: 'text' | 'reasoning', delta }. The
     // providerChat promise still resolves with the accumulated final result;
     // these events only drive the realtime paint.
-    onProviderChunk: (callback) => {
-        const handler = (_event, chunk) => callback(chunk);
-        ipcRenderer.on('provider:chunk', handler);
-        return () => ipcRenderer.removeListener('provider:chunk', handler);
-    },
+    onProviderChunk: (callback) => subscribe('provider:chunk', callback),
 
     // Listen for real-time status updates pushed from main process
-    onUpdateStatus: (callback) => {
-        const handler = (_event, status) => callback(status);
-        ipcRenderer.on('update-status', handler);
-        // Return an unsubscribe function
-        return () => ipcRenderer.removeListener('update-status', handler);
-    },
+    onUpdateStatus: (callback) => subscribe('update-status', callback),
 });

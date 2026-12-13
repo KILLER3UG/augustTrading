@@ -14,6 +14,7 @@
  * from ever pinging twice, across reloads.
  */
 
+import { intervalMsOf } from '../../utils/chartIntervals';
 import { phtClock, phtStamp } from '../../utils/timezone';
 // The canonical price reader. The drawing tools were the one place that used a
 // bare Number(), which is why "69,000" parsed everywhere else and not here.
@@ -62,13 +63,8 @@ export const PLAN_VALIDITY_BARS = 24;
 const PLAN_VALIDITY_MIN_MS = 2 * 3_600_000;
 const PLAN_VALIDITY_MAX_MS = 7 * 86_400_000;
 const PLAN_VALIDITY_DEFAULT_MS = 86_400_000;
-const INTERVAL_MS: Record<string, number> = {
-    '1m': 60_000, '3m': 180_000, '5m': 300_000, '15m': 900_000, '30m': 1_800_000,
-    '1h': 3_600_000, '2h': 7_200_000, '4h': 14_400_000, '6h': 21_600_000, '8h': 28_800_000,
-    '12h': 43_200_000, '1d': 86_400_000, '3d': 259_200_000, '1w': 604_800_000,
-};
 export const planValidityMs = (interval?: string | null): number => {
-    const bar = interval ? INTERVAL_MS[interval.trim().toLowerCase()] ?? INTERVAL_MS[interval.trim()] : undefined;
+    const bar = interval ? intervalMsOf(interval.trim().toLowerCase()) ?? intervalMsOf(interval.trim()) : undefined;
     if (!bar) return PLAN_VALIDITY_DEFAULT_MS;
     return Math.min(PLAN_VALIDITY_MAX_MS, Math.max(PLAN_VALIDITY_MIN_MS, bar * PLAN_VALIDITY_BARS));
 };

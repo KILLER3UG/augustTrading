@@ -142,6 +142,14 @@ const createMcpHost = (opts = {}) => {
         pending.resolve(message.result);
     };
 
+    const send = (state, message, timeoutMs, onHttpError) => {
+        if (state.config.transport === 'stdio') {
+            state.child.stdin.write(`${JSON.stringify(message)}\n`);
+            return;
+        }
+        void postHttp(state, message, timeoutMs).catch(onHttpError);
+    };
+
     const request = (state, method, params, timeoutMs = DEFAULT_TIMEOUT_MS) => new Promise((resolve, reject) => {
         const id = ++state.nextId;
         const timer = setTimeout(() => {
@@ -151,17 +159,13 @@ const createMcpHost = (opts = {}) => {
         state.pending.set(id, { resolve, reject, timer });
         const message = { jsonrpc: '2.0', id, method, params: params ?? {} };
         try {
-            if (state.config.transport === 'stdio') {
-                state.child.stdin.write(`${JSON.stringify(message)}\n`);
-            } else {
-                void postHttp(state, message, timeoutMs).catch(error => {
-                    const pending = state.pending.get(id);
-                    if (!pending) return;
-                    state.pending.delete(id);
-                    clearTimeout(pending.timer);
-                    pending.reject(error);
-                });
-            }
+            send(state, message, timeoutMs, error => {
+                const pending = state.pending.get(id);
+                if (!pending) return;
+                state.pending.delete(id);
+                clearTimeout(pending.timer);
+                pending.reject(error);
+            });
         } catch (error) {
             state.pending.delete(id);
             clearTimeout(timer);
@@ -172,8 +176,7 @@ const createMcpHost = (opts = {}) => {
     const notify = (state, method, params) => {
         const message = { jsonrpc: '2.0', method, params: params ?? {} };
         try {
-            if (state.config.transport === 'stdio') state.child.stdin.write(`${JSON.stringify(message)}\n`);
-            else void postHttp(state, message, DEFAULT_TIMEOUT_MS).catch(() => { /* notification ack loss is not fatal */ });
+            send(state, message, DEFAULT_TIMEOUT_MS, () => { /* notification ack loss is not fatal */ });
         } catch { /* a dead child is handled by its exit listener */ }
     };
 
