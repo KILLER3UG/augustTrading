@@ -1,6 +1,7 @@
 import { DeskStreamTurn, DeskToolCall, DeskToolDefinition, DeskToolLoopResult, DeskToolResult, StreamWithDeskToolsOptions, ToolPayload } from './deskTools/types';
 import { skillReviewFromTranscript } from './deskTools/handlers/memorySkillHandlers';
-import { DESK_TOOL_DEFINITIONS, INITIAL_CHART_ACTION_NAMES, INITIAL_DESK_TOOL_NAMES, LOAD_TOOLS_DEFINITION, SILENT_LEGACY_TOOL_ALIASES, buildDeskToolCatalogue, loadableDeskToolNamesFor } from './deskTools/definitions';
+import { DESK_TOOL_DEFINITIONS, LOAD_TOOLS_DEFINITION, SILENT_LEGACY_TOOL_ALIASES, buildDeskToolCatalogue, initialChartActionNamesFor, initialDeskToolNamesFor, loadableDeskToolNamesFor, turnOneMcpToolNamesFor } from './deskTools/definitions';
+import { resolveEffectivePromptProfile } from '../../constants/prompts/tradingKernel';
 import { DESK_ROUND_MAX_TOKENS, DESK_TURN_BUDGET_MS, DESK_TURN_WRAPUP_AT, MAX_DESK_TOOL_ROUNDS, ToolCallOutcome, appendTurnNotice, compactOutbound, detectConsecutiveToolFailures, detectStalledLoop, withinToolDeadline } from './deskTools/turnBudget';
 import { beforeCommitHoldFor, fencedToolResult, formatToolResultsForModel, recallHoldFor, rejectedResult, seatAllows, seatAllowsMcp, seatIsRestricted } from './deskTools/guards';
 import { executeDeskTools, runStreamingTurn, withDeskToolsSystemPrompt } from './deskTools/executor';
@@ -44,7 +45,7 @@ export type { DeskToolDefinition, DeskToolCall, DeskToolResult, ToolPayload, Too
 export { MAX_DESK_TOOL_ROUNDS, DESK_TURN_BUDGET_MS, DESK_TURN_WRAPUP_AT, DESK_TOOL_TIMEOUT_MS, DESK_ROUND_MAX_TOKENS, withinToolDeadline, detectStalledLoop, detectConsecutiveToolFailures } from './deskTools/turnBudget';
 export { TOOL_CACHE_TTL_MS, READ_PAGE_CHARS, klineBackedCacheTtlMs, isRepeatGatedTool, clearDeskToolCache } from './deskTools/toolCache';
 export { MAX_TOOL_CONTENT_CHARS, spillReceiptAllowed, seatIsRestricted, seatAllows, seatAllowsMcp, budgetToolContent, beforeCommitHoldFor, RECALL_HOLD_MIN_CASES, recallHoldFor, fencedToolResult, formatToolResultsForModel } from './deskTools/guards';
-export { DESK_TOOL_DEFINITIONS, SILENT_LEGACY_TOOL_ALIASES, INITIAL_CHART_ACTION_NAMES, INITIAL_DESK_TOOL_NAMES, LOAD_TOOLS_DEFINITION, loadableDeskToolNamesFor, buildDeskToolCatalogue, toAnthropicTools } from './deskTools/definitions';
+export { DESK_TOOL_DEFINITIONS, SILENT_LEGACY_TOOL_ALIASES, INITIAL_CHART_ACTION_NAMES, INITIAL_DESK_TOOL_NAMES, COMPACT_LOCAL_INITIAL_DESK_TOOL_NAMES, COMPACT_LOCAL_INITIAL_CHART_ACTION_NAMES, COMPACT_LOCAL_TURN1_MCP_TOOL_SLUGS, initialDeskToolNamesFor, initialChartActionNamesFor, turnOneMcpToolNamesFor, LOAD_TOOLS_DEFINITION, loadableDeskToolNamesFor, buildDeskToolCatalogue, toAnthropicTools } from './deskTools/definitions';
 export { safeResultUrl, PRICE_SNAPSHOT_INTERVALS, type PriceSnapshotInterval, normalizePriceSnapshotInterval, runAllTimeframes } from './deskTools/handlers/marketHandlers';
 export { skillReviewFromTranscript } from './deskTools/handlers/memorySkillHandlers';
 export { executeDeskTool, executeDeskTools, withDeskToolsSystemPrompt } from './deskTools/executor';
@@ -299,14 +300,22 @@ export async function runDeskToolLoop(params: {
     for (const pre of initialViewedSkills) {
         if (pre?.slug) recordViewedSkill(pre.slug, pre.body, pre.version);
     }
+    // The Turn-1 set follows the prompt profile: compact_local swaps rarely
+    // needed tools for the per-setup reads (see COMPACT_LOCAL_INITIAL_DESK_TOOL_NAMES).
+    const turnOneProfile = resolveEffectivePromptProfile(config);
+    const turnOneDeskNames = initialDeskToolNamesFor(turnOneProfile);
+    const turnOneChartNames = initialChartActionNamesFor(turnOneProfile);
     const initialDeskDefs = DESK_TOOL_DEFINITIONS.filter(
-        d => INITIAL_DESK_TOOL_NAMES.includes(d.function.name) && (!planMode || !isBlockedInPlanMode(d.function.name)),
+        d => turnOneDeskNames.includes(d.function.name) && (!planMode || !isBlockedInPlanMode(d.function.name)),
     );
     const mcpToolNames = mcpToolDefs.map(d => d.function.name);
+    /** Connected-MCP tools promoted to Turn 1 (compact_local only; empty when
+     *  no server offers them or the seat holds no MCP grant). */
+    const turnOneMcpNames = seatAllowsMcp(allowedTools) ? turnOneMcpToolNamesFor(turnOneProfile, mcpToolNames) : [];
     /** Deferred names THIS seat may call. A restricted seat with a narrow list
      *  can have nothing to defer, and then no catalogue/loader is offered at
      *  all — every definition fits, and a load round would be pure cost. */
-    const loadableDeskToolNames = loadableDeskToolNamesFor(nativeTools, allowedTools, planMode, mcpToolNames);
+    const loadableDeskToolNames = loadableDeskToolNamesFor(nativeTools, allowedTools, planMode, mcpToolNames, [...turnOneDeskNames, ...turnOneMcpNames]);
     const canLoadTools = loadableDeskToolNames.length > 0;
     let finalText = '';
     let reasoning = '';
@@ -362,7 +371,7 @@ export async function runDeskToolLoop(params: {
     const isDeferredChartExtra = (name: string): boolean =>
         canLoadTools
         && CHART_ACTION_TOOL_DEFS.some(d => d.function.name === name)
-        && !INITIAL_CHART_ACTION_NAMES.has(name);
+        && !turnOneChartNames.has(name);
     const loadableExtraNames = extraToolDefs
         .map(d => d.function.name)
         .filter(name => isDeferredChartExtra(name)
@@ -385,7 +394,7 @@ export async function runDeskToolLoop(params: {
                 ...DESK_TOOL_DEFINITIONS.filter(
                     d => loadedToolNames.has(d.function.name) && (!planMode || !isBlockedInPlanMode(d.function.name)),
                 ),
-                ...mcpToolDefs.filter(d => loadedToolNames.has(d.function.name)),
+                ...mcpToolDefs.filter(d => turnOneMcpNames.includes(d.function.name) || loadedToolNames.has(d.function.name)),
                 LOAD_TOOLS_DEFINITION,
             ]
             : DESK_TOOL_DEFINITIONS.filter(d => !planMode || !isBlockedInPlanMode(d.function.name));
@@ -1440,12 +1449,17 @@ export async function* streamChatWithDeskTools(
             : Array.isArray(effectiveAllowed)
                 ? effectiveAllowed.filter(n => allToolNames.includes(n))
                 : [];
-    const loadableDeskToolNames = loadableDeskToolNamesFor(nativeTools, effectiveAllowed, planMode, mcpToolNames);
+    // The catalogue must name exactly what the loop defers: the SAME
+    // profile-specific Turn-1 sets runDeskToolLoop offers.
+    const catalogueProfile = resolveEffectivePromptProfile(config);
+    const catalogueTurnOneMcp = seatAllowsMcp(effectiveAllowed) ? turnOneMcpToolNamesFor(catalogueProfile, mcpToolNames) : [];
+    const loadableDeskToolNames = loadableDeskToolNamesFor(nativeTools, effectiveAllowed, planMode, mcpToolNames, [...initialDeskToolNamesFor(catalogueProfile), ...catalogueTurnOneMcp]);
+    const catalogueChartInitial = initialChartActionNamesFor(catalogueProfile);
     const loadableChartNames = loadableDeskToolNames.length > 0 && nativeTools
         ? extraDefs
             .map(d => d.function.name)
             .filter(name => CHART_ACTION_TOOL_DEFS.some(c => c.function.name === name)
-                && !INITIAL_CHART_ACTION_NAMES.has(name)
+                && !catalogueChartInitial.has(name)
                 && (!planMode || !isBlockedInPlanMode(name)))
         : [];
     const catalogueNames = [...loadableDeskToolNames, ...loadableChartNames];

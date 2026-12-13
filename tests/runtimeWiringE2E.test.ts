@@ -339,6 +339,11 @@ describe('Runtime wiring E2E — the production chain, live', () => {
             isBuiltIn: false,
             models: ['mock-e2e-model'],
             selectedModel: 'mock-e2e-model',
+            // The mock listens on 127.0.0.1, which auto-resolves to the
+            // compact_local profile (its own swapped Turn-1 set, pinned in
+            // compactLocalTurnOne.test.ts). This test is about the loop, so it
+            // pins the default profile whose Turn-1 set it asserts.
+            modelOverrides: { 'mock-e2e-model': { promptProfile: 'standard' as const } },
         };
 
         // Image pruning is the Pass-0 compaction the loop runs every round:

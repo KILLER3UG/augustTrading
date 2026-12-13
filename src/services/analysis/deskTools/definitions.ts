@@ -128,6 +128,75 @@ export const LOAD_TOOLS_DEFINITION: DeskToolDefinition = {
     },
 };
 
+/**
+ * compact_local Turn 1 — a SWAP, not a second, larger set.
+ *
+ * A small local model (≤32k window, Ollama / LM Studio / llama.cpp) pays for
+ * every schema on every round, and it spends a whole round of its 8 on
+ * `load_tools` before it can read a higher timeframe or the funding tape.
+ * So this profile trades the tools a setup read rarely needs on Turn 1
+ * (find_best_setups, skill_view, memory_add/memory_update, update_plan,
+ * paper_account/paper_order, switch_chart_symbol) for the three reads every
+ * setup needs (get_all_timeframes, get_derivatives, get_indicators). The
+ * swapped-out tools stay one `load_tools` away. Names the compact kernel
+ * routes to (`trade_math`, `session_search`, `memory`, `skill_manage`) stay.
+ * The `reasoning` / `standard` profiles keep INITIAL_DESK_TOOL_NAMES.
+ */
+export const COMPACT_LOCAL_INITIAL_DESK_TOOL_NAMES: readonly string[] = [
+    'get_market_packet',
+    'get_all_timeframes',
+    'get_derivatives',
+    'get_indicators',
+    'get_chart_view',
+    'get_key_levels',
+    'read_tool_output',
+    'trade_math',
+    'emit_signal',
+    'ask_user_input',
+    'memory',
+    'session_search',
+    'skill_manage',
+];
+
+/** compact_local chart actions on Turn 1: `present_trade` already draws the
+ *  entry/stop/targets, so `mark_trade_levels` and `draw_tool_levels` defer. */
+export const COMPACT_LOCAL_INITIAL_CHART_ACTION_NAMES: ReadonlySet<string> = new Set([
+    'draw_on_chart',
+    'present_trade',
+    'decline_trade',
+    'watch_price',
+    'inspect_chart_image',
+]);
+
+/** MCP tool slugs a compact_local turn gets on Turn 1 WHEN a connected server
+ *  offers them (the Agentic-Trading macro/news + trap gate). Matched on the
+ *  tool slug, never the server slug, and never named in a static prompt —
+ *  a disconnected server simply contributes nothing. */
+export const COMPACT_LOCAL_TURN1_MCP_TOOL_SLUGS: readonly string[] = [
+    'symbol_traps_and_news',
+    'macro_news_brief',
+];
+
+type TurnOneProfile = 'reasoning' | 'standard' | 'compact_local' | undefined;
+
+/** The desk tools offered on Turn 1 for a prompt profile. */
+export const initialDeskToolNamesFor = (profile: TurnOneProfile): readonly string[] =>
+    profile === 'compact_local' ? COMPACT_LOCAL_INITIAL_DESK_TOOL_NAMES : INITIAL_DESK_TOOL_NAMES;
+
+/** The chart actions offered on Turn 1 for a prompt profile. */
+export const initialChartActionNamesFor = (profile: TurnOneProfile): ReadonlySet<string> =>
+    profile === 'compact_local' ? COMPACT_LOCAL_INITIAL_CHART_ACTION_NAMES : INITIAL_CHART_ACTION_NAMES;
+
+/** The discovered `mcp__<server>__<tool>` names promoted to Turn 1 for a
+ *  profile. Empty unless compact_local AND a server actually offers one. */
+export const turnOneMcpToolNamesFor = (profile: TurnOneProfile, mcpToolNames: readonly string[]): string[] => {
+    if (profile !== 'compact_local') return [];
+    return mcpToolNames.filter(name => {
+        const match = /^mcp__.+?__(.+)$/.exec(name);
+        return Boolean(match && COMPACT_LOCAL_TURN1_MCP_TOOL_SLUGS.includes(match[1]));
+    });
+};
+
 /** The catalogue line for one deferred tool: its exact name and a bounded
  *  description. The name is what `load_tools` takes; the line exists so the
  *  seat knows the tool is there at all. */
@@ -164,18 +233,21 @@ export const loadableDeskToolNamesFor = (
     allowedTools?: SeatToolGrant,
     planMode = false,
     extraNames: readonly string[] = [],
+    /** The names already on Turn 1 (profile-specific desk set plus any
+     *  promoted MCP names); they are never also offered as loadable. */
+    initialNames: readonly string[] = INITIAL_DESK_TOOL_NAMES,
 ): string[] => {
     if (!nativeTools) return [];
     const staticNames = DESK_TOOL_DEFINITIONS
         .map(d => d.function.name)
-        .filter(name => !INITIAL_DESK_TOOL_NAMES.includes(name)
+        .filter(name => !initialNames.includes(name)
             && !SILENT_LEGACY_TOOL_ALIASES.has(name)
             && seatAllows(allowedTools, name)
             && (!planMode || !isBlockedInPlanMode(name)));
     // Dynamic MCP names are granted by the trader's server config, not by the
     // static seat list; Plan Mode is already applied by the discovery filter.
     const extras = extraNames.filter(name => !staticNames.includes(name)
-        && !INITIAL_DESK_TOOL_NAMES.includes(name)
+        && !initialNames.includes(name)
         && (!planMode || !isBlockedInPlanMode(name))
         && (name.startsWith('mcp__')
             ? seatAllowsMcp(allowedTools)
