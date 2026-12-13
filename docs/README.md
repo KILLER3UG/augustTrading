@@ -19,6 +19,8 @@ One reading path. Everything else is evidence, kept where it belongs.
    that proves each row is still open.
 7. [architecture/system-map.md](architecture/system-map.md) — how the code implements the flow.
    [architecture/learning-loop.md](architecture/learning-loop.md) is the memory loop in depth.
+   [architecture/chat-stores.md](architecture/chat-stores.md) documents the two chat stores:
+   what each holds, who writes and reads each, their bounds and their backup/restore behaviour.
    [architecture/app-flow.md](architecture/app-flow.md) is the end-to-end execution graph: every
    live node, edge, guardrail and write-owner, verified against the current tree.
 8. [PARITY.md](PARITY.md) — one screen: every core capability mapped to its automated sensor, or an explicit `manual` row.
@@ -28,7 +30,7 @@ One reading path. Everything else is evidence, kept where it belongs.
 | Directory | What lives here | Read when |
 |---|---|---|
 | `product/` | the current focus, the goal, and the UX: charter, surfaces, voice | designing anything the trader sees |
-| `architecture/` | the system map and the learning loop | changing a call path, a store, or a prompt |
+| `architecture/` | the system map, the learning loop and the chat stores | changing a call path, a store, or a prompt |
 | `engineering/` | gates, code conventions, the canonical modules | before writing code or claiming a change |
 | `plan/` | the working register | choosing what to build next |
 

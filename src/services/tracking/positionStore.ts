@@ -31,7 +31,14 @@ import type {
 } from '../../types/tracking';
 import { TRACKED_MAX_CLOSED_POSITIONS } from '../../types/tracking';
 import { parseTrackedDiagnosis, parseTrackedPosition } from '../../schemas/tracking';
-import { readStore, writeStore, removeStore } from '../infrastructure/storeBackend';
+import {
+    jsonStoreKey,
+    parseJsonValue,
+    readJsonRaw,
+    removeJson,
+    writeJson,
+    type JsonStoreKey,
+} from '../infrastructure/jsonStore';
 import { isNativePlatform } from '../infrastructure/SqliteService';
 import { getSqliteDb, runExclusiveWrite } from '../infrastructure/SqliteServiceHelpers';
 import { getPreference, removePreference } from '../infrastructure/PreferencesService';
@@ -46,8 +53,8 @@ export type TrackingWrite =
     | { ok: true }
     | { ok: false; error: string };
 
-const storeKey = (kind: TrackingKind, username: string): string =>
-    `tracked_${kind}_v1_${username}`;
+const storeKey = <T>(kind: TrackingKind, username: string): JsonStoreKey<T> =>
+    jsonStoreKey<T>(`tracked_${kind}_v1_${username}`);
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
@@ -126,18 +133,18 @@ const readRaw = async (
     username: string,
 ): Promise<{ ok: true; value: string | null } | { ok: false; error: string }> => {
     if (isNativePlatform()) return nativeRead(kind, username);
-    const res = await readStore(storeKey(kind, username));
-    return res.ok ? { ok: true, value: res.value } : { ok: false, error: res.error };
+    return readJsonRaw(storeKey<string | null>(kind, username));
 };
 
 const writeRaw = async (
     kind: TrackingKind,
     username: string,
-    payload: string,
+    value: unknown,
 ): Promise<TrackingWrite> => {
+    const payload = JSON.stringify(value);
     if (isNativePlatform()) return nativeWrite(kind, username, payload);
-    const wrote = await writeStore(storeKey(kind, username), payload);
-    if (!wrote.ok) return { ok: false, error: wrote.error ?? 'store write failed' };
+    const wrote = await writeJson(storeKey(kind, username), value);
+    if (!wrote.ok) return { ok: false, error: wrote.error };
     const back = await readRaw(kind, username);
     if (!back.ok) return { ok: false, error: back.error };
     if (back.value !== payload) {
@@ -154,12 +161,9 @@ const readArray = async <T>(
     const raw = await readRaw(kind, username);
     if (!raw.ok) return raw;
     if (raw.value === null) return { ok: true, value: [], skipped: 0 };
-    let parsed: unknown;
-    try {
-        parsed = JSON.parse(raw.value);
-    } catch (e) {
-        return { ok: false, error: `stored ${kind} is not JSON: ${errorText(e)}` };
-    }
+    const parsedResult = parseJsonValue(raw.value, kind);
+    if (!parsedResult.ok) return parsedResult;
+    const parsed = parsedResult.value;
     if (!Array.isArray(parsed)) {
         return { ok: false, error: `stored ${kind} is not an array` };
     }
@@ -212,7 +216,7 @@ export const saveTrackedPosition = async (
         if (!read.ok) return { ok: false as const, error: read.error };
         const next = read.value.filter(p => p.id !== position.id);
         next.push(position);
-        return writeRaw('positions', username, JSON.stringify(prunePositions(next)));
+        return writeRaw('positions', username, prunePositions(next));
     });
 };
 
@@ -233,7 +237,7 @@ export const saveDiagnosis = async (
         next.push(diagnosis);
         // The diagnosis is the audit record; it is never count-pruned. It is
         // small (prose, not a price path), and the skill provenance points here.
-        return writeRaw('diagnoses', username, JSON.stringify(next));
+        return writeRaw('diagnoses', username, next);
     });
 };
 
@@ -270,7 +274,7 @@ export const writeDiagnosisQueue = async (
 ): Promise<TrackingWrite> => {
     const key = storeKey('diagnosis_queue', username);
     return withKeyLock(key, async () =>
-        writeRaw('diagnosis_queue', username, JSON.stringify([...queue])),
+        writeRaw('diagnosis_queue', username, [...queue]),
     );
 };
 
@@ -316,7 +320,7 @@ export const __clearTrackingForTests = async (username: string): Promise<void> =
             }
             try { await removePreference(storeKey(kind, username)); } catch { /* best effort */ }
         } else {
-            await removeStore(storeKey(kind, username));
+            await removeJson(storeKey(kind, username));
         }
     }
 };

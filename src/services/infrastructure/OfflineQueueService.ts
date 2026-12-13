@@ -80,6 +80,30 @@ const initDB = (): Promise<IDBDatabase> => {
 };
 
 /**
+ * Run one request against the queue's object store and resolve with its
+ * result. Every CRUD function below shares this transaction/onsuccess/
+ * onerror shape; `onSuccess` is for the few that act on the stored value.
+ */
+const runStoreRequest = async <T>(
+    mode: IDBTransactionMode,
+    operation: (store: IDBObjectStore) => IDBRequest<T>,
+    onSuccess?: (result: T, store: IDBObjectStore) => void,
+): Promise<T> => {
+    const database = await initDB();
+    return new Promise((resolve, reject) => {
+        const transaction = database.transaction([STORE_NAME], mode);
+        const store = transaction.objectStore(STORE_NAME);
+        const request = operation(store);
+
+        request.onsuccess = () => {
+            onSuccess?.(request.result, store);
+            resolve(request.result);
+        };
+        request.onerror = () => reject(request.error);
+    });
+};
+
+/**
  * Add a request to the offline queue. The `username` is stamped here (from
  * the argument when the caller knows it, otherwise from the module's
  * ACTIVE-USER marker — the same value processQueue gates on, so an item
@@ -89,7 +113,6 @@ const initDB = (): Promise<IDBDatabase> => {
 export const addToQueue = async (
     request: Omit<QueuedRequest, 'id' | 'createdAt' | 'retryCount' | 'username'> & { username?: string },
 ): Promise<string> => {
-    const database = await initDB();
     const id = `queue-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
 
     const queuedRequest: QueuedRequest = {
@@ -100,33 +123,16 @@ export const addToQueue = async (
         retryCount: 0
     };
 
-    return new Promise((resolve, reject) => {
-        const transaction = database.transaction([STORE_NAME], 'readwrite');
-        const store = transaction.objectStore(STORE_NAME);
-        const addRequest = store.add(queuedRequest);
-
-        addRequest.onsuccess = () => {
-            console.log(`[OfflineQueue] Added request ${id} to queue`);
-            resolve(id);
-        };
-        addRequest.onerror = () => reject(addRequest.error);
-    });
+    await runStoreRequest('readwrite', store => store.add(queuedRequest));
+    console.log(`[OfflineQueue] Added request ${id} to queue`);
+    return id;
 };
 
 /**
  * Get all queued requests
  */
 export const getAllQueued = async (): Promise<QueuedRequest[]> => {
-    const database = await initDB();
-
-    return new Promise((resolve, reject) => {
-        const transaction = database.transaction([STORE_NAME], 'readonly');
-        const store = transaction.objectStore(STORE_NAME);
-        const request = store.getAll();
-
-        request.onsuccess = () => resolve(request.result);
-        request.onerror = () => reject(request.error);
-    });
+    return runStoreRequest('readonly', store => store.getAll());
 };
 
 /**
@@ -134,61 +140,29 @@ export const getAllQueued = async (): Promise<QueuedRequest[]> => {
  * items (the badge should reflect what THIS session can actually replay).
  */
 export const getQueueCount = async (username?: string): Promise<number> => {
-    const database = await initDB();
-
-    return new Promise((resolve, reject) => {
-        const transaction = database.transaction([STORE_NAME], 'readonly');
-        const store = transaction.objectStore(STORE_NAME);
-        const request = store.getAll();
-
-        request.onsuccess = () => {
-            const items = request.result as QueuedRequest[];
-            resolve(username ? items.filter(i => i.username === username).length : items.length);
-        };
-        request.onerror = () => reject(request.error);
-    });
+    const items = await runStoreRequest<QueuedRequest[]>('readonly', store => store.getAll());
+    return username ? items.filter(i => i.username === username).length : items.length;
 };
 
 /**
  * Remove a request from the queue
  */
 export const removeFromQueue = async (id: string): Promise<void> => {
-    const database = await initDB();
-
-    return new Promise((resolve, reject) => {
-        const transaction = database.transaction([STORE_NAME], 'readwrite');
-        const store = transaction.objectStore(STORE_NAME);
-        const request = store.delete(id);
-
-        request.onsuccess = () => {
-            console.log(`[OfflineQueue] Removed request ${id} from queue`);
-            resolve();
-        };
-        request.onerror = () => reject(request.error);
-    });
+    await runStoreRequest('readwrite', store => store.delete(id));
+    console.log(`[OfflineQueue] Removed request ${id} from queue`);
 };
 
 /**
  * Update retry count for a queued request
  */
 export const updateRetryCount = async (id: string): Promise<void> => {
-    const database = await initDB();
-
-    return new Promise((resolve, reject) => {
-        const transaction = database.transaction([STORE_NAME], 'readwrite');
-        const store = transaction.objectStore(STORE_NAME);
-        const getRequest = store.get(id);
-
-        getRequest.onsuccess = () => {
-            const item = getRequest.result as QueuedRequest;
-            if (item) {
-                item.retryCount++;
-                item.lastAttempt = new Date().toISOString(); // Track when we last tried
-                store.put(item);
-            }
-            resolve();
-        };
-        getRequest.onerror = () => reject(getRequest.error);
+    await runStoreRequest('readwrite', store => store.get(id), (result, store) => {
+        const item = result as QueuedRequest;
+        if (item) {
+            item.retryCount++;
+            item.lastAttempt = new Date().toISOString(); // Track when we last tried
+            store.put(item);
+        }
     });
 };
 
@@ -196,19 +170,8 @@ export const updateRetryCount = async (id: string): Promise<void> => {
  * Clear all queued requests
  */
 export const clearQueue = async (): Promise<void> => {
-    const database = await initDB();
-
-    return new Promise((resolve, reject) => {
-        const transaction = database.transaction([STORE_NAME], 'readwrite');
-        const store = transaction.objectStore(STORE_NAME);
-        const request = store.clear();
-
-        request.onsuccess = () => {
-            console.log('[OfflineQueue] Queue cleared');
-            resolve();
-        };
-        request.onerror = () => reject(request.error);
-    });
+    await runStoreRequest('readwrite', store => store.clear());
+    console.log('[OfflineQueue] Queue cleared');
 };
 
 /**

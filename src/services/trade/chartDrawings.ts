@@ -15,7 +15,7 @@ import { getActiveUsername } from '../../utils/activeUser';
 import { phtStamp } from '../../utils/timezone';
 import { fmtRiskReward, plannedRiskReward, plannedRiskRewardSigned, type PlannedRiskDirection } from '../../utils/riskReward';
 import { priceArgError, usablePrice } from './tradePlanLevels';
-import { readStore, writeStore, removeStore } from '../infrastructure/storeBackend';
+import { parseJsonValue, readJsonRaw, removeJson, writeJson } from '../infrastructure/jsonStore';
 import type { PatternAnchor } from '../../utils/patternDetection';
 import { snapPriceToStructure } from '../../utils/patternDetection';
 import {
@@ -112,6 +112,16 @@ export const CLICK_COMMIT_THRESHOLD_PX = 6;
 
 export const MAX_DRAWINGS_PER_SYMBOL = 40;
 export const MAX_POINTS_PER_DRAWING = 200;
+
+/** How many COINS one session's drawing bucket keeps. `MAX_DRAWINGS_PER_SYMBOL`
+ *  bounds each coin, never the map: a long-running session that visited every
+ *  coin kept every one of them, so the file grew with the market's listing
+ *  count. The map now keeps the newest coins (by their newest shape) and a
+ *  dropped coin is REPORTED at write time, never silently forgotten. The
+ *  export side caps this store at 1 MiB and skips an over-cap store, so this
+ *  coin cap together with the per-symbol cap is what keeps it near that
+ *  budget (20 coins x 40 shapes x 200 points can still approach it). */
+export const MAX_COINS_PER_SESSION_DRAWINGS = 20;
 
 const KINDS: readonly string[] = [
     'trend', 'hline', 'hray', 'vline', 'ray', 'rect', 'price_range', 'brush', 'fib', 'text',
@@ -248,6 +258,22 @@ const pendingFlushes = new Map<string, ReturnType<typeof setTimeout>>();
  *  mirror entry is gone, but the flush already HOLDS the old map. */
 const deletedStores = new Set<string>();
 
+/** What a pending flush must protect. `keep` holds coins written with shapes
+ *  since the last flush: a legacy-migrated coin ranks old by `createdAt`, yet
+ *  its legacy key is deleted once this write reports success. `cleared` holds
+ *  coins explicitly emptied: the empty bucket must win over the stored copy,
+ *  or the read-merge-write would resurrect the drawings the trader erased.
+ *  Both are dropped only after a verified write. */
+const flushGuards = new Map<string, { keep: Set<string>; cleared: Set<string> }>();
+const guardsFor = (storeKey: string): { keep: Set<string>; cleared: Set<string> } => {
+    let guards = flushGuards.get(storeKey);
+    if (!guards) {
+        guards = { keep: new Set(), cleared: new Set() };
+        flushGuards.set(storeKey, guards);
+    }
+    return guards;
+};
+
 /** Keys whose mirror came from a completed store read. A key that was never
  *  read can still be WRITTEN (a model shape arriving for a bucket the chart
  *  has not opened) — its flush must merge with the disk's current content,
@@ -266,19 +292,29 @@ const flushCoinMap = (storeKey: string): Promise<boolean> => {
     const mirror = coinMapMirror.get(storeKey);
     if (!mirror) return Promise.resolve(false);
     if (mirrorLoaded.has(storeKey)) {
-        return writeStore(storeKey, JSON.stringify(mirror)).then(res => res.ok);
+        return writeJson(storeKey, mirror).then(res => {
+            if (res.ok) flushGuards.delete(storeKey);
+            return res.ok;
+        });
     }
-    return readStore(storeKey).then(res => {
+    return readCoinMap(storeKey).then(res => {
         if (deletedStores.has(storeKey)) return false; // deleted mid-read
         // A read we could not complete is NOT an empty map. Writing the
         // partial mirror here would drop the file's other coins, and the
         // caller would then delete the legacy key on a "successful" write.
         // Leave the bytes alone; a later load retries.
         if (!res.ok) return false;
-        const merged = { ...parseCoinMap(res.value), ...mirror };
+        const guards = flushGuards.get(storeKey);
+        const merged = { ...res.value, ...mirror };
+        for (const coin of guards?.cleared ?? []) delete merged[coin];
+        const fitted = fitCoinMap(merged, guards?.keep);
+        reportDroppedCoins(fitted.dropped);
         mirrorLoaded.add(storeKey);
-        coinMapMirror.set(storeKey, merged);
-        return writeStore(storeKey, JSON.stringify(merged)).then(r => r.ok);
+        coinMapMirror.set(storeKey, fitted.store);
+        return writeJson(storeKey, fitted.store).then(r => {
+            if (r.ok) flushGuards.delete(storeKey);
+            return r.ok;
+        });
     }).catch(() => false);
 };
 
@@ -293,24 +329,70 @@ if (typeof window !== 'undefined') {
     document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
 }
 
-const parseCoinMap = (raw: string | null): Record<string, ChartDrawing[]> => {
-    if (raw === null) return {};
-    try {
-        const parsed = JSON.parse(raw) as unknown;
-        if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return {};
-        const obj = parsed as Record<string, unknown>;
-        const store: Record<string, ChartDrawing[]> = {};
-        if (typeof obj.symbol === 'string' && Array.isArray(obj.drawings)) {
-            // Earlier single-symbol shape → migrate that one coin.
-            store[(obj.symbol as string).toUpperCase()] = sanitizeDrawings(obj.drawings);
-        } else {
-            for (const [coin, list] of Object.entries(obj)) {
-                if (Array.isArray(list)) store[coin] = sanitizeDrawings(list);
+const parseCoinMapValue = (parsed: unknown): Record<string, ChartDrawing[]> | null => {
+    if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+    const obj = parsed as Record<string, unknown>;
+    const store: Record<string, ChartDrawing[]> = {};
+    if (typeof obj.symbol === 'string' && Array.isArray(obj.drawings)) {
+        // Earlier single-symbol shape → migrate that one coin.
+        store[(obj.symbol as string).toUpperCase()] = sanitizeDrawings(obj.drawings);
+    } else {
+        for (const [coin, list] of Object.entries(obj)) {
+            if (Array.isArray(list)) store[coin] = sanitizeDrawings(list);
+        }
+    }
+    return store;
+};
+
+/** Read one coin-map bucket. A read failure is reported; corrupt bytes read
+ *  as an empty map, so the mirror can repair them on the next flush. */
+const readCoinMap = async (storeKey: string): Promise<{ ok: true; value: Record<string, ChartDrawing[]> } | { ok: false; error: string }> => {
+    const res = await readJsonRaw(storeKey);
+    if (!res.ok) return res;
+    if (res.value === null) return { ok: true, value: {} };
+    const parsed = parseJsonValue(res.value, 'drawings');
+    return { ok: true, value: parsed.ok ? (parseCoinMapValue(parsed.value) ?? {}) : {} };
+};
+
+/** Keep the newest coins in a session map and NAME the ones evicted. "Newest"
+ *  is the coin's newest shape, so a coin drawn on yesterday outranks one
+ *  abandoned last week whatever order the keys were written in. Applies on the
+ *  WRITE path only: the read path must not quietly lose a coin the trader can
+ *  still see until the next save.
+ *
+ *  `mustKeep` names the coins a pending write cannot lose. Each survives even
+ *  when its shapes are old: a legacy migration imports a coin whose
+ *  `createdAt` long predates the session, and the caller deletes the legacy
+ *  bucket once this write reports success. Only coins with shapes are pinned
+ *  here; a cleared coin is carried by the flush guard's tombstone instead, so
+ *  an empty bucket never displaces another coin's drawings. */
+const fitCoinMap = (store: Record<string, ChartDrawing[]>, mustKeep?: Iterable<string>): { store: Record<string, ChartDrawing[]>; dropped: string[] } => {
+    const coins = Object.keys(store);
+    if (coins.length <= MAX_COINS_PER_SESSION_DRAWINGS) return { store, dropped: [] };
+    const newestAt = (coin: string): number => store[coin].reduce((n, d) => Math.max(n, d.createdAt || 0), 0);
+    const ranked = [...coins].sort((a, b) => newestAt(b) - newestAt(a));
+    const keep = new Set(ranked.slice(0, MAX_COINS_PER_SESSION_DRAWINGS));
+    const pinned = new Set([...(mustKeep ?? [])].filter(c => (store[c]?.length ?? 0) > 0));
+    for (const coin of pinned) {
+        if (keep.has(coin)) continue;
+        for (let i = ranked.length - 1; i >= 0; i--) {
+            const victim = ranked[i];
+            if (keep.has(victim) && !pinned.has(victim)) {
+                keep.delete(victim);
+                break;
             }
         }
-        return store;
-    } catch {
-        return {}; // corrupt store — start clean rather than guess
+        keep.add(coin);
+    }
+    const dropped = coins.filter(c => !keep.has(c));
+    const next: Record<string, ChartDrawing[]> = {};
+    for (const c of coins) if (keep.has(c)) next[c] = store[c];
+    return { store: next, dropped };
+};
+
+const reportDroppedCoins = (dropped: string[]): void => {
+    if (dropped.length > 0) {
+        console.warn(`[chartDrawings] dropped ${dropped.length} oldest coin bucket(s) over the ${MAX_COINS_PER_SESSION_DRAWINGS}-coin cap: ${dropped.join(', ')}`);
     }
 };
 
@@ -320,7 +402,7 @@ const parseCoinMap = (raw: string | null): Record<string, ChartDrawing[]> => {
  *  overlaps a write — is served from the mirror. */
 const loadCoinMap = async (storeKey: string): Promise<Record<string, ChartDrawing[]>> => {
     if (coinMapMirror.has(storeKey)) return coinMapMirror.get(storeKey)!;
-    const res = await readStore(storeKey);
+    const res = await readCoinMap(storeKey);
     // A write that happened while the read was in flight wins.
     if (coinMapMirror.has(storeKey)) return coinMapMirror.get(storeKey)!;
     if (!res.ok) {
@@ -331,7 +413,7 @@ const loadCoinMap = async (storeKey: string): Promise<Record<string, ChartDrawin
         // write that lands before any successful read.
         return {};
     }
-    coinMapMirror.set(storeKey, parseCoinMap(res.value));
+    coinMapMirror.set(storeKey, res.value);
     mirrorLoaded.add(storeKey);
     return coinMapMirror.get(storeKey)!;
 };
@@ -341,7 +423,20 @@ const saveCoinMap = (storeKey: string, symbol: string, drawings: ChartDrawing[])
     const store = coinMapMirror.get(storeKey) ?? {};
     store[wanted] = drawings.slice(-MAX_DRAWINGS_PER_SYMBOL)
         .map(d => ({ ...d, points: d.points.slice(0, MAX_POINTS_PER_DRAWING) }));
-    coinMapMirror.set(storeKey, store);
+    const guards = guardsFor(storeKey);
+    if (store[wanted].length > 0) {
+        // Only the LATEST write is pinned: the cap still ranks everything else
+        // by recency, while the legacy migration's coin survives its own flush.
+        guards.keep.clear();
+        guards.keep.add(wanted);
+        guards.cleared.delete(wanted);
+    } else {
+        guards.cleared.add(wanted);
+        guards.keep.delete(wanted);
+    }
+    const fitted = fitCoinMap(store, guards.keep);
+    reportDroppedCoins(fitted.dropped);
+    coinMapMirror.set(storeKey, fitted.store);
     if (pendingFlushes.has(storeKey)) clearTimeout(pendingFlushes.get(storeKey)!);
     pendingFlushes.set(storeKey, setTimeout(() => { pendingFlushes.delete(storeKey); void flushCoinMap(storeKey); }, DRAWINGS_FLUSH_MS));
 };
@@ -433,7 +528,7 @@ export const deleteSessionDrawings = async (sessionId: string, username = getAct
         deletedStores.add(storeKey); // an in-flight flush must not resurrect this
         coinMapMirror.delete(storeKey);
         mirrorLoaded.delete(storeKey);
-        await removeStore(storeKey);
+        await removeJson(storeKey);
     }
 };
 

@@ -23,7 +23,7 @@
  */
 
 import {
-    ChatSession, StoredChatEntry, createSession, loadSessions, saveSessions, storageKey,
+    ChatSession, StoredChatEntry, ProjectedChatEntry, createSession, loadSessions, saveSessions, storageKey,
     MAX_SESSIONS, pinnedSessionIdsFor,
 } from './chatSessions';
 import { getActiveUsername, LAST_ACTIVE_USER_KEY } from '../../utils/activeUser';
@@ -68,51 +68,27 @@ export interface TurnTrace {
     planMode?: boolean;
 }
 
-export type LiveEntry = StoredChatEntry & {
+/** The twelve decision-card fields a dock entry shares with a projected
+ *  conversation row. They are declared once, on `ProjectedChatEntry`, and
+ *  picked here so the two shapes cannot drift apart. */
+type ProjectedCardField =
+    | 'proposal'
+    | 'settlementCorrection'
+    | 'tradeAction'
+    | 'riskChange'
+    | 'aiSettingChange'
+    | 'strategyActivation'
+    | 'sessionPlan'
+    | 'ruleProposal'
+    | 'statsCard'
+    | 'contextDiagnostic'
+    | 'doctorDiagnostic'
+    | 'compactReceipt';
+
+export type LiveEntry = StoredChatEntry & Pick<ProjectedChatEntry, ProjectedCardField> & {
     streaming?: boolean;
     /** The Execution Trace row (chatTurnRunner records it at settle). */
     trace?: TurnTrace;
-    /** A trade the model PRESENTED via the present_trade tool — the dock
-     *  renders it as a card with Log-this-trade / Cancel. Not persisted. */
-    proposal?: TradeProposal;
-    /** A PROPOSED settlement fix (correct_trade_outcome) — the dock renders
-     *  it as a confirm card. Runtime-only like `proposal`: the proposal lives
-     *  in services/trade/settlementCorrection's store, the journal row is
-     *  written only when the trader confirms, and never by this entry. */
-    settlementCorrection?: import('./settlementCorrection').SettlementCorrectionProposal;
-    /** A PROPOSED action on an ARMED plan (update_trade / close_trade) —
-     *  rendered as a confirm card. Runtime-only; the watch/journal are
-     *  written only on the trader's confirm. */
-    tradeAction?: import('./tradeActionProposal').TradeActionProposal;
-    /** A PROPOSED change to one risk limit / the guard preset
-     *  (propose_risk_change) — rendered as a decision card. Runtime-only;
-     *  the setting is written only on the trader's confirm, through the
-     *  settings path the trader owns. */
-    riskChange?: import('./riskChangeProposal').RiskChangeProposal;
-    /** A PROPOSED toggle of an AI-behavior setting (Hybrid Intelligence /
-     *  Desk Tools) — rendered as a decision card. Runtime-only; the setting
-     *  is written only on the trader's confirm, through the settings path
-     *  the trader owns. */
-    aiSettingChange?: import('./aiSettingProposal').AiSettingProposal;
-    /** A PROPOSED strategy activation/retirement (propose_strategy_activation)
-     *  — rendered as a decision card. Runtime-only; the plan status is written
-     *  only on the trader's confirm, through the store writer the trader owns. */
-    strategyActivation?: import('./strategyActivation').StrategyActivationProposal;
-    /** A PROPOSED session plan (propose_session_plan) — rendered as a decision
-     *  card. Runtime-only; the plan is activated only by the trader's confirm. */
-    sessionPlan?: import('./sessionPlan').SessionPlanProposal;
-    /** A PROPOSED trading rule (propose_rule_change) — rendered as a gated
-     *  decision card. Runtime-only; the rule and its TTL start only on confirm. */
-    ruleProposal?: import('../learning/candidateRuleLoop').RuleProposal;
-    /** A stats-tool receipt rendered as a CARD (P-5): get_setup_history_stats,
-     *  playbook_attribution or get_trade_log. Runtime-only — the card holds
-     *  the receipt's own fields; the one-tap way to the numbers stays the
-     *  Journal's stats tab. */
-    statsCard?: import('./statsCard').StatsCardSnapshot;
-    /** Ephemeral diagnostic snapshots for `/context`, `/doctor`, and `/compact` (zero-LLM local commands). */
-    contextDiagnostic?: import('./diagnosticsCore').ContextDiagnosticSnapshot;
-    doctorDiagnostic?: import('./diagnosticsCore').DoctorDiagnosticSnapshot;
-    compactReceipt?: import('./compactCore').CompactReceiptSnapshot;
     /** The live-only "still working" line for a slow call; not persisted. */
     liveProgress?: string;
 };

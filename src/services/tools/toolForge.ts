@@ -49,6 +49,13 @@ export interface ForgedTool {
 }
 
 const KEY = 'desk_tools_forged_v1';
+/** The forge's COUNT cap. A model can re-propose forever and a human can
+ *  approve forever; the store had no bound, so a long-lived desk grew its
+ *  localStorage blob without limit. Status outranks recency: confirmed tools
+ *  first, then candidates, then retired. Within a rank the newest rows win (by
+ *  `updatedAt`, which a use stamps too) and an evicted tool is NAMED in the
+ *  log: a tool that vanished silently would be a worse bug than the growth. */
+export const MAX_FORGED_TOOLS = 50;
 const FORGE_ALLOWED_METHODS = ['GET', 'POST'] as const;
 /** URL length + response budget guards. */
 const MAX_URL_LENGTH = 600;
@@ -382,6 +389,44 @@ const load = (): ForgedTool[] => {
     } catch { return []; }
 };
 
+/** Eviction order by status: a human-approved tool is the one in use, a
+ *  candidate may still be approved, and a retired tool is never offered again.
+ *  Keeping a retired row over a confirmed one because it was touched later is
+ *  how an approval silently disappears. */
+const FORGED_EVICTION_RANK: Record<ForgedTool['status'], number> = {
+    confirmed: 0,
+    candidate: 1,
+    retired: 2,
+};
+
+/** Keep the highest-priority rows and report the evicted ids. Status ranks
+ *  first (confirmed → candidate → retired), then recency. Ties (proposals in
+ *  the same millisecond) resolve to the LATER row: insertion order is the only
+ *  recency left when the timestamps agree, and keeping the earlier one would
+ *  drop the tool that was just proposed. */
+const fitForgedTools = (items: ForgedTool[]): ForgedTool[] => {
+    if (items.length <= MAX_FORGED_TOOLS) return items;
+    const stampOf = (t: ForgedTool): string =>
+        typeof t.updatedAt === 'string' && t.updatedAt
+            ? t.updatedAt
+            : typeof t.createdAt === 'string' ? t.createdAt : '';
+    const keep = new Set(items
+        .map((t, i) => ({ t, i }))
+        .sort((a, b) => {
+            const ra = FORGED_EVICTION_RANK[a.t.status] ?? FORGED_EVICTION_RANK.candidate;
+            const rb = FORGED_EVICTION_RANK[b.t.status] ?? FORGED_EVICTION_RANK.candidate;
+            if (ra !== rb) return ra - rb;
+            const ka = stampOf(a.t);
+            const kb = stampOf(b.t);
+            return ka === kb ? b.i - a.i : kb.localeCompare(ka);
+        })
+        .slice(0, MAX_FORGED_TOOLS)
+        .map(x => x.t.id));
+    const dropped = items.filter(t => !keep.has(t.id)).map(t => t.id);
+    console.warn(`[toolForge] dropped ${dropped.length} lowest-priority forged tool(s) over the ${MAX_FORGED_TOOLS}-tool cap: ${dropped.join(', ')}`);
+    return items.filter(t => keep.has(t.id));
+};
+
 /**
  * Persist the list, and SAY whether it landed.
  *
@@ -394,7 +439,7 @@ const load = (): ForgedTool[] => {
 const save = (items: ForgedTool[]): boolean => {
     if (typeof window === 'undefined' || !window.localStorage) return false;
     try {
-        window.localStorage.setItem(KEY, JSON.stringify(items));
+        window.localStorage.setItem(KEY, JSON.stringify(fitForgedTools(items)));
         return true;
     } catch { return false; }
 };

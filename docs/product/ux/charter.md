@@ -82,12 +82,16 @@ container and it resolves against the nearest positioned ancestor and inflates t
 
 ## Type and numbers
 
-- [ ] **Sizes come from the `text-ui-*` ramp, never a `text-[Npx]` literal.** The ramp is
-      `--text-ui-{xl,lg,base,caption,sm,dense,xs,2xs}` (= 19/17/15/14/13/12/11/10/9px at the default
-      dial), every step an offset from one dial, `--ui-font-size` (15px). Roles, not sizes:
-      `text-ui-xs` says "micro-label", `text-[10px]` says nothing and cannot be scaled.
-      A pixel literal on any heading tag is banned the same way. Display roles exist
-      (`display` = base + 12, `hero` = base + 18); name the role, or add a step deliberately.
+- [ ] **Sizes come from the `text-ui-*` ramp, never a `text-[Npx]` literal.** Every step is an
+      offset from one dial, `--ui-font-size` (15px at the default), and `src/index.css` owns the
+      offsets. Descending: `hero` (+18), `display` (+12), `price` (+8), `xl` (+4), `lg` (+2),
+      `lede` (+1), `base` (0), `caption` (−1), `sm` (−2), `dense` (−3), `xs` (−4), `2xs` (−4.5),
+      `micro` (−4.5) — 33/27/23/19/17/16/15/14/13/12/11/10.5/10.5px at the default dial. `2xs`
+      and `micro` share the floor size but stay separate roles (`micro` carries the 1.4
+      line-height), and `price`, `display` and `hero` carry their own tighter leading. Roles, not
+      sizes: `text-ui-xs` says "micro-label", `text-[10px]` says nothing and cannot be scaled.
+      A pixel literal on any heading tag is banned the same way. Name the role, or add a step
+      deliberately.
 - [ ] Geist Variable for UI, JetBrains Mono for data. **No serif face ships** (owner ruling,
       2026-10-22). `font-serif` and `font-reading` survive as ROLES, both resolving to the UI stack
       — do not delete them, because Tailwind's own `font-serif` default would then quietly bring

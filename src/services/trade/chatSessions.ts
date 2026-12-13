@@ -13,7 +13,8 @@
  * side-effect rows (memory/skill/tool proposals) the transcript renders.
  */
 
-import { readStore, writeStore, storeBackendKind } from '../infrastructure/storeBackend';
+import { storeBackendKind } from '../infrastructure/storeBackend';
+import { jsonStoreKey, parseJson, readJsonRaw, writeJsonRaw } from '../infrastructure/jsonStore';
 import { getActiveUsername } from '../../utils/activeUser';
 import type { Message, ToolAction } from '../../types/message';
 import { MessageRole } from '../../types/enums';
@@ -351,7 +352,7 @@ export const primeChatSessions = async (username = getActiveUsername()): Promise
     primedFor = username;
     primedRaw = undefined;
     try {
-        const res = await readStore(`trade_chat_sessions_v1_${username}`);
+        const res = await readJsonRaw(jsonStoreKey<ChatSession[]>(`trade_chat_sessions_v1_${username}`));
         if (primedFor !== username) return;
         if (res.ok) primedRaw = res.value;
     } catch {
@@ -377,10 +378,10 @@ export const loadSessions = (): ChatSession[] => {
         if (!raw) return [];
         const cached = cachedSessions();
         if (cached && cached.raw === raw && cached.user === user) return cached.sessions;
-        const parsed: unknown = JSON.parse(raw);
-        if (!Array.isArray(parsed)) return [];
+        const parsed = parseJson(raw, value => (Array.isArray(value) ? value : null), 'chat sessions');
+        if (!parsed.ok) return [];
         const now = Date.now();
-        const sessions: ChatSession[] = parsed
+        const sessions: ChatSession[] = parsed.value
             .filter(validSession)
             // The Coach inbox used to be a dock session (kind 'coach') holding
             // no transcript of its own. It is the Learning surface's tab now, so a
@@ -587,20 +588,21 @@ const withoutAnyImages = (sessions: ChatSession[]): ChatSession[] =>
  * rail needs it to say so. Returns null when nothing pinned was harmed.
  */
 export const saveSessions = (sessions: ChatSession[], pinnedIds: readonly string[] = []): SessionSaveNotice | null => {
-    const key = storageKey();
+    const key = jsonStoreKey<ChatSession[]>(storageKey());
     const pinned = pinnedSet(pinnedIds);
     const { sessions: capped, pinsDropped } = fitToMaxSessions(sessions, pinned);
     const { sessions: trimmed, pinnedTrimmed } = fitToByteBudget(capped, pinned);
     const notice = (): SessionSaveNotice | null =>
         pinsDropped.length > 0 || pinnedTrimmed.length > 0 ? { pinsDropped, pinnedTrimmed } : null;
-    // ONE write path, whichever store is behind it. `writeStore` writes the file
-    // on desktop (recording a failure and keeping a localStorage copy when the
-    // file write is refused) and is localStorage-only on web; it RESOLVES, so this
-    // stays the fire-and-forget call the callers already had. The payload is also
-    // primed, so a later sync read inside this session sees what was just saved.
+    // ONE write path, whichever store is behind it. `writeJsonRaw` writes the
+    // file on desktop (recording a failure and keeping a localStorage copy when
+    // the file write is refused) and is localStorage-only on web; it RESOLVES,
+    // so this stays the fire-and-forget call the callers already had. The
+    // payload is also primed, so a later sync read inside this session sees
+    // what was just saved.
     const payload = serialized(trimmed);
     primedRaw = payload;
-    void writeStore(key, payload).then(async res => {
+    void writeJsonRaw(key, payload).then(async res => {
         if (res.ok) return;
         // The transcript is worth more than its screenshots: retry without them
         // before accepting a loss, and say which of the two happened.
@@ -609,14 +611,14 @@ export const saveSessions = (sessions: ChatSession[], pinnedIds: readonly string
             console.error('[chatSessions] transcript NOT persisted:', res.error);
             return;
         }
-        const retry = await writeStore(key, smaller);
+        const retry = await writeJsonRaw(key, smaller);
         if (retry.ok) {
             primedRaw = smaller;
             console.warn('[chatSessions] saved without screenshots after a failed write');
         } else {
             console.error('[chatSessions] transcript NOT persisted:', retry.error);
         }
-    }).catch(() => { /* writeStore resolves; belt and braces */ });
+    }).catch(() => { /* the store write resolves; belt and braces */ });
     return notice();
 };
 

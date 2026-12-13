@@ -961,6 +961,9 @@ the eval scheduler, hygiene and the supervisor — and it says which legs are st
 
 ### G.7 Persistence, backup and export
 
+The dock's two chat keys are documented in [chat-stores.md](chat-stores.md): owners, bounds and
+backup/restore behaviour for `trade_chat_sessions_v1_<user>` and `trade_chat_active_v1_<user>`.
+
 | What | Key |
 |---|---|
 | dock sessions · active id · tool payloads | `trade_chat_sessions_v1_` · `trade_chat_active_v1_` · `trade_tool_payloads_v1_` |
@@ -1183,7 +1186,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 | 36 | providers → Preferences, keys encrypted | `saveProviderConfigs src/services/infrastructure/ProviderConfigService.ts › saveProviderConfigs` writes the whole roster and encrypts each key at rest on desktop |
 | 37 | every provider call → the policy | GenericProviderService is configured by `providerRequestPolicy src/services/providers/GenericProviderService.ts` — the same shared module the vite dev proxy and electron main import |
 | 38 | dev calls → the proxy | the dev proxy mounts `__provider_proxy vite.config.ts › devProviderProxy` |
-| 39 | desktop calls → IPC → sseParser → chunks | `trustedHandle electron/main.cjs › trustedHandle` → `consumeProviderStream electron/main.cjs › extractStopReasonFromSse` → `createSseParser electron/sseParser.cjs › createSseParser` |
+| 39 | desktop calls → IPC → sseParser → chunks | `trustedHandle electron/main.cjs › trustedHandle` → `consumeProviderStream electron/providerTransport.cjs › extractStopReasonFromSse` → `createSseParser electron/sseParser.cjs › createSseParser` |
 | 40 | reasoning deltas → their own field | the trace rides ON THE ROW: `thoughtProcesses src/types/message.ts › Message` is what the Thinking row draws. It is display state — never persisted. The old reasoning-corpus store (`ThinkingStoreService`) was deleted as dead weight: nothing ever read a stored trace |
 | 41 | notebook writes → byte tiers | a write asks `notebookPressureAllows src/services/learning/MemoryFilesService.ts › notebookPressureAllows` before the notebook may grow; the tiers come from utils/memoryBudget.ts and Settings Health reads memoryHealth.ts |
 | 42 | heartbeat → notebook hygiene | `useLearningHeartbeat src/hooks/useLearningHeartbeat.ts › useLearningHeartbeat` → `runMemoryHygieneIfDue src/services/learning/memoryHygiene.ts › runMemoryHygieneIfDue` |
