@@ -9,20 +9,13 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createStorageShim, swapGlobals } from './helpers/testEnvironment';
 
 // Minimal DOM/storage shim for offline tests
-const memStorage = new Map<string, string>();
-const localStorageShim = {
-    getItem: (k: string) => memStorage.get(k) ?? null,
-    setItem: (k: string, v: string) => { memStorage.set(k, String(v)); },
-    removeItem: (k: string) => { memStorage.delete(k); },
-    clear: () => { memStorage.clear(); },
-    key: (i: number) => Array.from(memStorage.keys())[i] ?? null,
-    get length() { return memStorage.size; },
-};
+const { storage: localStorageShim, backing: memStorage } = createStorageShim();
 
 const desktopStore = new Map<string, unknown>();
-(globalThis as unknown as { localStorage: Storage }).localStorage = localStorageShim as unknown as Storage;
+(globalThis as unknown as { localStorage: Storage }).localStorage = localStorageShim;
 (globalThis as unknown as { window: Record<string, unknown> }).window = {
     localStorage: localStorageShim,
     setTimeout,
@@ -545,25 +538,24 @@ test('Data: filterVerifiedTrajectories enforces grounding + outcome join + secre
     desktopStore.clear();
     memStorage.clear();
     const g = globalThis as unknown as {
-        localStorage?: Storage;
         window?: Record<string, unknown>;
     };
-    const prevStorage = g.localStorage;
-    const prevWindow = g.window;
-    g.localStorage = localStorageShim as unknown as Storage;
-    g.window = {
-        ...(prevWindow ?? {}),
+    const restoreGlobals = swapGlobals({
         localStorage: localStorageShim,
-        setTimeout,
-        clearTimeout,
-        electronAPI: {
-            isElectron: true,
-            store: {
-                read: async (k: string) => ({ ok: true, value: desktopStore.get(k) }),
-                write: async (k: string, v: unknown) => { desktopStore.set(k, structuredClone(v)); return { ok: true }; },
+        window: {
+            ...(g.window ?? {}),
+            localStorage: localStorageShim,
+            setTimeout,
+            clearTimeout,
+            electronAPI: {
+                isElectron: true,
+                store: {
+                    read: async (k: string) => ({ ok: true, value: desktopStore.get(k) }),
+                    write: async (k: string, v: unknown) => { desktopStore.set(k, structuredClone(v)); return { ok: true }; },
+                },
             },
         },
-    };
+    });
     try {
         setCaptureEnabled(true);
 
@@ -786,7 +778,6 @@ test('Data: filterVerifiedTrajectories enforces grounding + outcome join + secre
         assert.equal(rawRow.labeled, true);
     }
     } finally {
-        if (prevStorage) g.localStorage = prevStorage;
-        if (prevWindow) g.window = prevWindow;
+        restoreGlobals();
     }
 });

@@ -14,19 +14,14 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-const backing = new Map<string, string>([['last_active_user', 'wave1-test-trader']]);
-const storageShim = {
-    get length() { return backing.size; },
-    clear: () => { backing.clear(); },
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    getItem: (k: string): string | null => (backing.has(k) ? (backing.get(k) as string) : null),
-    setItem: (k: string, v: string): void => { backing.set(k, String(v)); },
-    removeItem: (k: string): void => { backing.delete(k); },
-};
+import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
+
+const { storage: storageShim } = installStorageShim({
+    initial: [['last_active_user', 'wave1-test-trader']],
+    session: true,
+});
+installWindowShim({ localStorage: storageShim, sessionStorage: storageShim, intervals: false });
 const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) g.localStorage = storageShim;
-if (!g.sessionStorage) g.sessionStorage = storageShim;
-if (!g.window) g.window = { localStorage: storageShim, sessionStorage: storageShim, setTimeout, clearTimeout };
 
 import {
     buildChatSurfaceSystemPrompt,

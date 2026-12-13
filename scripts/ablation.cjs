@@ -67,6 +67,7 @@
 const os = require('os');
 const path = require('path');
 const fs = require('fs');
+const bench = require('./bench-helpers.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -540,12 +541,7 @@ const main = async () => {
     // and the full sample list go into the artifact either way, so any run is
     // reproducible from its own file.
     const anchorArg = args.anchor;
-    let anchorMs = Date.now();
-    if (anchorArg !== undefined) {
-        const parsed = /^\d+$/.test(String(anchorArg)) ? Number(anchorArg) : Date.parse(anchorArg);
-        if (!Number.isFinite(parsed)) { console.error(`ablation: --anchor needs an ISO date or epoch ms, got "${anchorArg}"`); process.exit(1); }
-        anchorMs = parsed;
-    }
+    const anchorMs = bench.resolveAnchor(anchorArg, 'ablation');
     const now = anchorMs;
     const gridStart = now - LOOKBACK_DAYS * 24 * HOUR;
     const horizonEnd = now - HORIZON_HOURS * HOUR; // a sample needs its horizon resolved
@@ -701,8 +697,8 @@ const main = async () => {
 
     // Paired bootstrap over common SCORED samples.
     const bootstrapCI = (armA, armB) => pairedBootstrap(
-        new Map(results[armA].filter(r => typeof r.netR === 'number').map(r => [r.sample, r.netR])),
-        new Map(results[armB].filter(r => typeof r.netR === 'number').map(r => [r.sample, r.netR])),
+        bench.pairRows(results[armA], r => r.netR, { keep: r => typeof r.netR === 'number' }),
+        bench.pairRows(results[armB], r => r.netR, { keep: r => typeof r.netR === 'number' }),
         seed,
     );
 
@@ -738,8 +734,7 @@ const main = async () => {
         skipped: skipLog,
         results: Object.fromEntries(armNames.map(a => [a, results[a]])),
     };
-    const dir = path.join(ROOT, '.probe-artifacts');
-    try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(path.join(dir, `ablation-${Date.now()}.json`), JSON.stringify(artifact, null, 1)); } catch { /* best effort */ }
+    bench.writeArtifact('ablation', artifact);
     if (dryRun) console.log('\nDRY RUN COMPLETE — the harness, packs and labels work; a real run needs the AUGUST_EVAL_* env.');
 };
 

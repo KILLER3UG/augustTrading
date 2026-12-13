@@ -21,37 +21,13 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
 // ── Storage shims — installed BEFORE any production import ──────────────────
-const backing = new Map<string, string>([['last_active_user', 'Probe User']]);
-const storageShim = {
-    getItem: (key: string): string | null => (backing.has(key) ? (backing.get(key) as string) : null),
-    setItem: (key: string, value: string): void => { backing.set(key, String(value)); },
-    removeItem: (key: string): void => { backing.delete(key); },
-    clear: (): void => { backing.clear(); },
-    key: (index: number): string | null => (Array.from(backing.keys())[index] ?? null),
-    get length(): number { return backing.size; },
-};
-const globalShim = globalThis as unknown as Record<string, unknown>;
-globalShim.localStorage = storageShim;
-globalShim.sessionStorage = storageShim;
-globalShim.window = {
-    setTimeout,
-    clearTimeout,
-    setInterval,
-    clearInterval,
-    requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16),
-    cancelAnimationFrame: (id: number) => clearTimeout(id),
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => true,
-};
+import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
+
+installStorageShim({ initial: [['last_active_user', 'Probe User']], session: true });
+installWindowShim({ animationFrame: true });
 // chartDrawings registers a visibilitychange flush at module load; node has
 // no document, so the shim carries the two members production code touches.
-globalShim.document = {
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => true,
-    hidden: false,
-};
+installDocumentShim();
 
 const USER = 'Probe User';
 

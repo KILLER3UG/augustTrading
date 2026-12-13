@@ -44,6 +44,7 @@ const { _electron: electron } = require('@playwright/test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { parseTimeout, sanitizeEnv, terminateProcessTree, runCommand } = require('./probe-process.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const APP_PRODUCT = 'August Trading';
@@ -56,9 +57,6 @@ const KEEP_PROFILE = process.env.INSTALLER_APP_KEEP_PROFILE === '1';
 const SKIP_BUILD = process.env.INSTALLER_APP_SKIP_BUILD === '1';
 const EVIDENCE_DIR = path.join(ROOT, 'docs', 'evidence', 'installed-app');
 
-const SENSITIVE_ENV_KEY = /(?:^|_)(?:API|TOKEN|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL|PRIVATE|KEY)(?:_|$)|(?:OPENAI|ANTHROPIC|GEMINI|GOOGLE|AWS|AZURE|GITHUB|NPM|PROVIDER|COHERE|MISTRAL|DEEPSEEK|GROQ|PERPLEXITY|CLOUDFLARE|STRIPE|SENDGRID|MAILGUN)/i;
-const PROXY_ENV_KEY = /^(?:HTTP|HTTPS|ALL|NO)_PROXY$/i;
-const FORBIDDEN_ENV_KEY = /^(?:NODE_OPTIONS|ELECTRON_RUN_AS_NODE)$/i;
 const BENIGN_CONSOLE_PATTERNS = [
     /fapi[12]?\.binance\.com.*(?:CORS|ERR_FAILED)/i,
     /data-api\.binance\.vision.*(?:CORS|ERR_FAILED)/i,
@@ -92,65 +90,7 @@ function check(name, ok, detail) {
     return ok;
 }
 
-function parseTimeout(value, fallback) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
-}
-
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
-
-function sanitizeEnv(source = process.env) {
-    const result = {};
-    for (const [key, value] of Object.entries(source)) {
-        if (value === undefined) continue;
-        if (SENSITIVE_ENV_KEY.test(key) || PROXY_ENV_KEY.test(key) || FORBIDDEN_ENV_KEY.test(key)) continue;
-        result[key] = String(value);
-    }
-    // NOT installer-smoke: that flag makes the packaged main process REFUSE
-    // every provider request ("disabled during installer smoke"), which would
-    // starve the mock-driven card turns. The update check stays safe — the
-    // unsigned-channel verifiability gate refuses it without a publisher
-    // identity, and the route filter below blocks the GitHub hosts anyway.
-    delete result.AUGUST_SMOKE_TEST;
-    result.ELECTRON_DISABLE_SECURITY_WARNINGS = '1';
-    return result;
-}
-
-function terminateProcessTree(child) {
-    if (!child || child.pid === undefined) return;
-    if (process.platform === 'win32') {
-        try {
-            spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore', windowsHide: true });
-        } catch { /* best-effort */ }
-        return;
-    }
-    try { child.kill('SIGTERM'); } catch { /* best-effort */ }
-}
-
-function runCommand(command, args, { timeoutMs, env, cwd }) {
-    return new Promise((resolve, reject) => {
-        const child = spawn(command, args, { cwd, env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-        let settled = false;
-        let output = '';
-        const append = (chunk) => { output = (output + String(chunk)).slice(-16000); process.stdout.write(String(chunk)); };
-        child.stdout.on('data', append);
-        child.stderr.on('data', append);
-        const timer = setTimeout(() => {
-            if (settled) return;
-            settled = true;
-            terminateProcessTree(child);
-            reject(new Error(`${command} timed out after ${timeoutMs}ms\n${output}`));
-        }, timeoutMs);
-        child.on('error', (err) => { if (!settled) { settled = true; clearTimeout(timer); reject(err); } });
-        child.on('exit', (code, signal) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            if (code === 0) resolve();
-            else reject(new Error(`${command} exited code=${code} signal=${signal}\n${output}`));
-        });
-    });
-}
 
 function findInstaller() {
     const override = process.env.INSTALLER_APP_SETUP;

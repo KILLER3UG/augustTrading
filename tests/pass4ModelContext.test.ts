@@ -10,19 +10,12 @@ import assert from 'node:assert/strict';
 import type { ProviderConfig } from '../src/types/provider';
 import type { ChatMessage } from '../src/services/providers/GenericProviderService';
 import type { SkillFile } from '../src/services/learning/SkillFileService';
+import { createStorageShim } from './helpers/testEnvironment';
 
 // Use the suite's existing storage shim when one is installed; only create a
 // private fallback when this file is run alone. Never overwrite another test
 // file's shim — with --test-isolation=none the process is shared.
-const scratch = new Map<string, string>();
-const fallbackStorage: Storage = {
-    get length() { return scratch.size; },
-    clear: () => scratch.clear(),
-    getItem: (k: string) => (scratch.has(k) ? (scratch.get(k) as string) : null),
-    key: (i: number) => Array.from(scratch.keys())[i] ?? null,
-    removeItem: (k: string) => { scratch.delete(k); },
-    setItem: (k: string, v: string) => { scratch.set(k, String(v)); },
-};
+const { storage: fallbackStorage } = createStorageShim();
 const g = globalThis as unknown as Record<string, unknown>;
 if (typeof g.localStorage === 'undefined') g.localStorage = fallbackStorage;
 

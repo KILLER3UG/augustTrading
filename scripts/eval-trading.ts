@@ -537,35 +537,28 @@ async function main(): Promise<void> {
         }, new Set(['get_chart_view']), u);
         assert.equal(created.ok, true, JSON.stringify(created));
 
+        const appendResolvedSignals = (prefix: string, count: number, firstIndex: number, source: 'simulated' | 'signal', thesis: string): void => {
+            for (let i = 0; i < count; i += 1) {
+                const tEmit = BASE_MS + (i + firstIndex) * 72 * HOUR_MS;
+                const id = `${prefix}-${i}`;
+                appendSignalEvent({
+                    v: 1, type: 'emit', at: tEmit, id,
+                    signal: { id, coin: 'BTCUSDT', direction: 'long', entry: 100, stop: 95, target: 110, emittedAt: tEmit, expiresAt: tEmit + HOUR_MS * 10, evidenceRefs: [], dataHash: 'h', provider: 'p', model: 'm', promptVersion: 'v1', source: source as unknown as 'signal', thesis },
+                }, u);
+                appendSignalEvent({
+                    v: 1, type: 'resolve', at: tEmit + HOUR_MS, id,
+                    resolution: { status: 'won', at: tEmit + HOUR_MS, grossR: 2, feeR: 0.05, outcomeR: 1.95, usedBarTimes: [], path: 'bar', ambiguous: false, crossCheck: 'unavailable', primarySource: 'okx' },
+                }, u);
+            }
+        };
+
         // Simulated-only rows must NOT count toward promotion
-        for (let i = 0; i < 6; i += 1) {
-            const tEmit = BASE_MS + i * 72 * HOUR_MS;
-            const id = `sim-${i}`;
-            appendSignalEvent({
-                v: 1, type: 'emit', at: tEmit, id,
-                signal: { id, coin: 'BTCUSDT', direction: 'long', entry: 100, stop: 95, target: 110, emittedAt: tEmit, expiresAt: tEmit + HOUR_MS * 10, evidenceRefs: [], dataHash: 'h', provider: 'p', model: 'm', promptVersion: 'v1', source: 'simulated' as unknown as 'signal', thesis: 'sim' },
-            }, u);
-            appendSignalEvent({
-                v: 1, type: 'resolve', at: tEmit + HOUR_MS, id,
-                resolution: { status: 'won', at: tEmit + HOUR_MS, grossR: 2, feeR: 0.05, outcomeR: 1.95, usedBarTimes: [], path: 'bar', ambiguous: false, crossCheck: 'unavailable', primarySource: 'okx' },
-            }, u);
-        }
+        appendResolvedSignals('sim', 6, 0, 'simulated', 'sim');
         const refusedSim = await promoteSkillToVerified(slug, undefined, u);
         assert.equal(refusedSim.promoted, false);
 
         // Real signal rows spaced >48h apart clear MIN_HOLDOUT_SAMPLE (O-150)
-        for (let i = 0; i < 32; i += 1) {
-            const tEmit = BASE_MS + (i + 10) * 72 * HOUR_MS;
-            const id = `real-${i}`;
-            appendSignalEvent({
-                v: 1, type: 'emit', at: tEmit, id,
-                signal: { id, coin: 'BTCUSDT', direction: 'long', entry: 100, stop: 95, target: 110, emittedAt: tEmit, expiresAt: tEmit + HOUR_MS * 10, evidenceRefs: [], dataHash: 'h', provider: 'p', model: 'm', promptVersion: 'v1', source: 'signal', thesis: 'real' },
-            }, u);
-            appendSignalEvent({
-                v: 1, type: 'resolve', at: tEmit + HOUR_MS, id,
-                resolution: { status: 'won', at: tEmit + HOUR_MS, grossR: 2, feeR: 0.05, outcomeR: 1.95, usedBarTimes: [], path: 'bar', ambiguous: false, crossCheck: 'unavailable', primarySource: 'okx' },
-            }, u);
-        }
+        appendResolvedSignals('real', 32, 10, 'signal', 'real');
         const passedReal = await promoteSkillToVerified(slug, undefined, u);
         assert.equal(passedReal.promoted, true, passedReal.reason);
         return `simRefused=true, realPromoted=${passedReal.nEffective}`;

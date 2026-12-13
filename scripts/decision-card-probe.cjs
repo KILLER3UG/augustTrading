@@ -32,15 +32,17 @@
 
 const { spawn } = require('child_process');
 const { mkdirSync } = require('fs');
-const net = require('net');
 const path = require('path');
 const { chromium } = require('@playwright/test');
+const {
+    sleep, waitForServer, isPortFree, probeTradeRow, seedProfile,
+    waitForComposerReady, sendInDock: sendInDockShared, createCheckHarness,
+} = require('./probe-helpers.cjs');
 
 const PORT = process.env.PROBE_PORT ? Number(process.env.PROBE_PORT) : 4187;
 const MOCK_PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8791;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ROOT = path.join(__dirname, '..');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // The scripted present_trade calls, in the order the probe's turns fire.
 // Entries sit FAR from any live mark with a huge stop distance, so the
@@ -120,27 +122,22 @@ const SETTLEMENT_FIX = {
     reason: 'The tape shows the shelf held — this row recorded backwards.',
 };
 
-async function waitForServer(url, timeoutMs = 30000) {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        try {
-            const res = await fetch(url);
-            if (res.ok || res.status === 404) return true;
-        } catch { /* not up yet */ }
-        await sleep(250);
-    }
-    return false;
-}
-
 /** Seed the profile the way dock-card-probe does (the mount-armed save flush
- *  would overwrite an external write, so this runs from favicon.ico). */
+ *  would overwrite an external write). */
 async function seed(page) {
-    await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
-    await page.evaluate(() => {
-        localStorage.clear();
-        sessionStorage.clear();
-        localStorage.setItem('august_surface_v1', 'trade');
-        sessionStorage.setItem('activeUsername', 'Probe User');
+    await seedProfile(page, {
+        url: `${BASE}/`,
+        tradeLog: [
+            probeTradeRow('pt-2', 280, 'LOSS', 'scalp', 'Short', 'BTCUSDT'),
+            probeTradeRow('pt-3', 260, 'WIN', 'swing', 'Long', 'ETHUSDT'),
+        ],
+        providerConfigs: [{
+            id: 'mock', name: 'Mock', apiKey: 'mock-key',
+            baseUrl: `http://127.0.0.1:${MOCK_PORT}/v1`,
+            apiFormat: 'chat_completions',
+            isEnabled: true, isBuiltIn: false,
+            models: ['mock-mini'], selectedModel: 'mock-mini',
+        }],
     });
     // Guard headroom for the early walks: the deterministic session guard
     // (daily loss, trade cap, streak pause, cooldown) would otherwise refuse
@@ -153,58 +150,6 @@ async function seed(page) {
             guardMaxTradesPerDay: 20, guardDailyLossPct: 20, guardPostLossCooldownMin: 0,
         }));
     });
-    await page.evaluate(async (mockPort) => {
-        const db = await new Promise((resolve, reject) => {
-            const request = indexedDB.open('FuturesAI-DB', 1);
-            request.onupgradeneeded = () => {
-                if (!request.result.objectStoreNames.contains('userProfiles')) {
-                    request.result.createObjectStore('userProfiles', { keyPath: 'username' });
-                }
-            };
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-        });
-        const analysis = (over) => ({
-            direction: 'Long', confidence: 'High', coinName: 'BTCUSDT',
-            entryPoints: [{ price: '84210.5', description: 'reclaim' }],
-            stopLoss: '83100', takeProfit: [{ price: '87900' }],
-            probability: 62, reasoning: 'Holding above the 200-EMA into thin sell-side.',
-            marketConditions: {}, activeStrategies: [], validationWarnings: [],
-            ...over,
-        });
-        const tradeRow = (id, minsAgo, outcome, tradeType, direction, coin) => ({
-            id,
-            outcome,
-            tradeType,
-            timestamp: new Date(Date.now() - minsAgo * 60000).toISOString(),
-            leverage: 10,
-            analysis: analysis({ direction, coinName: coin }),
-        });
-        const tx = db.transaction('userProfiles', 'readwrite');
-        tx.objectStore('userProfiles').put({
-            username: 'Probe User',
-            conversations: [],
-            tradeLog: [
-                tradeRow('pt-2', 280, 'LOSS', 'scalp', 'Short', 'BTCUSDT'),
-                tradeRow('pt-3', 260, 'WIN', 'swing', 'Long', 'ETHUSDT'),
-            ],
-            tradeSummaries: [],
-            finalTradeSummary: null,
-            settings: { activeFrameworks: [] },
-        });
-        await new Promise((resolve, reject) => {
-            tx.oncomplete = () => resolve();
-            tx.onerror = () => reject(tx.error);
-        });
-        db.close();
-        localStorage.setItem('provider_configs_v1', JSON.stringify([{
-            id: 'mock', name: 'Mock', apiKey: 'mock-key',
-            baseUrl: `http://127.0.0.1:${mockPort}/v1`,
-            apiFormat: 'chat_completions',
-            isEnabled: true, isBuiltIn: false,
-            models: ['mock-mini'], selectedModel: 'mock-mini',
-        }]));
-    }, MOCK_PORT);
 }
 
 /** Read the WHOLE journal back — the approve writes a PENDING row the
@@ -300,36 +245,10 @@ async function readDeclines(page) {
     });
 }
 
-/** Send one dock message the way a person does (native value setter + Send). */
-async function waitForComposerReady(page, timeoutMs = 30000) {
-    await page.waitForFunction(() => {
-        const ta = document.querySelector('textarea');
-        if (!ta || ta.disabled) return false;
-        return [...document.querySelectorAll('button')].some((b) => !b.disabled && /send/i.test(
-            `${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`,
-        ));
-    }, null, { timeout: timeoutMs });
-}
-
-async function sendInDock(page, text) {
-    await scrollTranscriptToBottom(page);
-    await waitForComposerReady(page);
-    const sent = await page.evaluate((needle) => {
-        const ta = document.querySelector('textarea');
-        if (!ta || ta.disabled) return 'no composer';
-        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')
-            .set.call(ta, needle);
-        ta.dispatchEvent(new Event('input', { bubbles: true }));
-        const btn = [...document.querySelectorAll('button')].find((b) => /send/i.test(
-            `${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`,
-        ));
-        if (!btn) return 'no send button';
-        if (btn.disabled) return 'send disabled';
-        btn.click();
-        return 'clicked';
-    }, text);
-    if (sent !== 'clicked') throw new Error(`send failed: ${sent}`);
-}
+/** Send one dock message, re-anchoring the virtualized transcript first. */
+const sendInDock = (page, text) => sendInDockShared(page, text, {
+    beforeSend: () => scrollTranscriptToBottom(page),
+});
 
 
 /** Re-locate and read a card's text, tolerating a virtualized unmount mid-read
@@ -349,11 +268,7 @@ async function cardText(page, cardSelector, text, tries = 4) {
     return last;
 }
 
-const failures = [];
-const check = (name, ok, detail) => {
-    if (!ok) failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
-    console.log(`${ok ? '  ok  ' : ' FAIL '} ${name}${detail ? ` (${detail})` : ''}`);
-};
+const { failures, check } = createCheckHarness();
 
 /** Scroll the dock transcript UP — the transcript is VIRTUALIZED, so a card
  *  a couple of rows above the newest one can be unmounted, and the approval
@@ -616,14 +531,8 @@ async function waitForTextScrolling(page, needle, timeoutMs = 45000) {
 }
 
 async function main() {
-    const free = (port) => new Promise((resolve) => {
-        const probe = net.createServer();
-        probe.once('error', () => resolve(false));
-        probe.once('listening', () => probe.close(() => resolve(true)));
-        probe.listen(port, '127.0.0.1');
-    });
     for (const [label, port] of [['dev server', PORT], ['mock provider', MOCK_PORT]]) {
-        if (await free(port)) continue;
+        if (await isPortFree(port)) continue;
         console.error(`DECISION CARD PROBE FAIL: port ${port} (${label}) is already owned — refusing to drive it.`);
         process.exitCode = 1;
         return;

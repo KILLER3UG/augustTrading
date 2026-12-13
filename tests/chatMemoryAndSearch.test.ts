@@ -9,33 +9,11 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 
-const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) {
-    const backing = new Map<string, string>();
-    g.localStorage = {
-        getItem: (k: string) => (backing.has(k) ? backing.get(k) as string : null),
-        setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-        removeItem: (k: string) => { backing.delete(k); },
-        clear: () => backing.clear(),
-        key: (i: number) => Array.from(backing.keys())[i] ?? null,
-        get length() { return backing.size; },
-    };
-}
-if (!g.window) {
-    g.window = {
-        setTimeout: (fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => setTimeout(fn, ms, ...a),
-        clearTimeout: (id: number) => clearTimeout(id),
-        setInterval: (fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => setInterval(fn, ms, ...a),
-        clearInterval: (id: number) => clearInterval(id),
-        requestAnimationFrame: (cb: (t: number) => void) => setTimeout(() => cb(performance.now()), 16),
-        cancelAnimationFrame: (id: number) => clearTimeout(id),
-        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-        localStorage: g.localStorage,
-    };
-}
-if (!g.document) {
-    g.document = { hidden: false, visibilityState: 'visible', addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true };
-}
+import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
+
+const { storage: storageShim } = installStorageShim();
+installWindowShim({ localStorage: storageShim, animationFrame: true, forwardTimerArgs: true });
+installDocumentShim({ visibilityState: true });
 
 const chatStore = await import('../src/services/trade/chatStore');
 const { turnCitationHref, parseTurnCitationHref } = await import('../src/utils/turnCitation');

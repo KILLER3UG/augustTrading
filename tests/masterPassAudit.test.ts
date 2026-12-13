@@ -5,25 +5,14 @@
  */
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
+import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
-const backing = new Map<string, string>([['last_active_user', 'master-audit-user']]);
-const storageShim: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
-const g = globalThis as unknown as Record<string, unknown>;
-g.localStorage = storageShim;
-g.sessionStorage = storageShim;
-g.window = {
-    localStorage: storageShim,
-    setTimeout, clearTimeout, setInterval, clearInterval,
-    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-};
-g.document = { addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true, hidden: false };
+const { storage: storageShim, backing } = installStorageShim({
+    initial: [['last_active_user', 'master-audit-user']],
+    session: true,
+});
+installWindowShim({ localStorage: storageShim });
+installDocumentShim();
 
 const policy = await import('../shared/providerRequestPolicy.cjs');
 const providerSvc = await import('../src/services/providers/GenericProviderService');

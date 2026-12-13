@@ -12,29 +12,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
+import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
-const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) {
-    const backing = new Map<string, string>();
-    g.localStorage = {
-        getItem: (k: string) => (backing.has(k) ? backing.get(k) as string : null),
-        setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-        removeItem: (k: string) => { backing.delete(k); },
-        clear: () => backing.clear(),
-        key: (i: number) => Array.from(backing.keys())[i] ?? null,
-        get length() { return backing.size; },
-    };
-}
-const storage = globalThis.localStorage as Storage;
-if (!g.window) {
-    g.window = {
-        setTimeout: (fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => setTimeout(fn, ms, ...a),
-        clearTimeout: (id: number) => clearTimeout(id),
-        addEventListener: () => {},
-        removeEventListener: () => {},
-        localStorage: storage,
-    };
-}
+const { storage } = installStorageShim();
+installWindowShim({ localStorage: storage, forwardTimerArgs: true, intervals: false });
 
 const restoreActiveUser = (t: { after: (fn: () => void) => void }): void => {
     const previous = storage.getItem('last_active_user');

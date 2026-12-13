@@ -20,20 +20,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
+import { installStorageShim } from './helpers/testEnvironment';
 
+const { storage } = installStorageShim();
 const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) {
-    const backing = new Map<string, string>();
-    g.localStorage = {
-        getItem: (k: string) => (backing.has(k) ? backing.get(k) as string : null),
-        setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-        removeItem: (k: string) => { backing.delete(k); },
-        clear: () => backing.clear(),
-        key: (i: number) => Array.from(backing.keys())[i] ?? null,
-        get length() { return backing.size; },
-    };
-}
-const storage = globalThis.localStorage as Storage;
 if (!g.window) {
     g.window = {
         setTimeout: (fn: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => setTimeout(fn, ms, ...a),

@@ -13,6 +13,7 @@ import { executeDeskTool, streamChatWithDeskTools } from '../src/services/analys
 import { initMemoryFiles } from '../src/services/learning/MemoryFilesService';
 import { deleteSkillFile, skillIndexRows, usableSkillRows } from '../src/services/learning/SkillFileService';
 import { seedBundledSkills } from '../src/services/learning/bundledSkills';
+import { createStorageShim, swapGlobals } from './helpers/testEnvironment';
 
 const require = createRequire(import.meta.url);
 const { createSseParser } = require('../electron/sseParser.cjs') as {
@@ -25,26 +26,14 @@ const { createSseParser } = require('../electron/sseParser.cjs') as {
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
 const withMemoryStorage = async (user: string, fn: () => Promise<void>): Promise<void> => {
-    const store = new Map<string, string>();
-    const prevStorage = (globalThis as { localStorage?: unknown }).localStorage;
-    const prevWindow = (globalThis as { window?: unknown }).window;
-    (globalThis as { localStorage: Storage }).localStorage = {
-        get length() { return store.size; },
-        clear() { store.clear(); },
-        getItem(k: string) { return store.has(k) ? store.get(k)! : null; },
-        key(i: number) { return [...store.keys()][i] ?? null; },
-        removeItem(k: string) { store.delete(k); },
-        setItem(k: string, v: string) { store.set(k, String(v)); },
-    };
-    if (prevWindow === undefined) (globalThis as { window?: unknown }).window = globalThis;
-    localStorage.setItem('last_active_user', user);
+    const { storage } = createStorageShim([['last_active_user', user]]);
+    const values: Record<string, unknown> = { localStorage: storage };
+    if ((globalThis as { window?: unknown }).window === undefined) values.window = globalThis;
+    const restore = swapGlobals(values);
     try {
         await fn();
     } finally {
-        if (prevStorage === undefined) delete (globalThis as { localStorage?: unknown }).localStorage;
-        else (globalThis as { localStorage?: unknown }).localStorage = prevStorage;
-        if (prevWindow === undefined) delete (globalThis as { window?: unknown }).window;
-        else (globalThis as { window?: unknown }).window = prevWindow;
+        restore();
     }
 };
 
@@ -232,7 +221,6 @@ describe('DeskToolsService — Wave A-C model visibility & stream continuity', (
             if (i === 216) { o = base + 830; h = base + 950; l = base + 450; c = base + 900; }
             return [t, o.toFixed(2), h.toFixed(2), l.toFixed(2), c.toFixed(2), '123.45', t + 3_599_000, '7400000', 420, '68.12', '4080000', '0'];
         });
-        const prevFetch = globalThis.fetch;
         const mockFetch = async (input: RequestInfo | URL) => {
             const url = String(input);
             if (url.includes('/fapi/v1/exchangeInfo')) return new Response(JSON.stringify({ symbols: [{ symbol: 'BTCUSDT', status: 'TRADING' }] }), { status: 200 });
@@ -246,7 +234,7 @@ describe('DeskToolsService — Wave A-C model visibility & stream continuity', (
         };
         __futuresRateLimitTestHooks.reset();
         __futuresRateLimitTestHooks.setFetchImpl(mockFetch as (url: string) => Promise<Response>);
-        globalThis.fetch = mockFetch as typeof fetch;
+        const restoreFetch = swapGlobals({ fetch: mockFetch as typeof fetch });
         await withMemoryStorage('stream-audit', async () => {
             try {
                 const sampleTrades = Array.from({ length: 12 }, (_, i) => ({
@@ -289,7 +277,7 @@ describe('DeskToolsService — Wave A-C model visibility & stream continuity', (
                     }
                 }
             } finally {
-                globalThis.fetch = prevFetch;
+                restoreFetch();
                 __futuresRateLimitTestHooks.reset();
             }
         });
@@ -334,7 +322,7 @@ describe('DeskToolsService — Wave A-C model visibility & stream continuity', (
         };
         __futuresRateLimitTestHooks.reset();
         __futuresRateLimitTestHooks.setFetchImpl(mockMarketFetch as (url: string) => Promise<Response>);
-        globalThis.fetch = mockMarketFetch as typeof fetch;
+        const restoreFetch = swapGlobals({ fetch: mockMarketFetch as typeof fetch });
 
         await withMemoryStorage('stream-reset-check', async () => {
             try {
@@ -356,7 +344,7 @@ describe('DeskToolsService — Wave A-C model visibility & stream continuity', (
                 // Only one pre-tool reset is expected (between round 1 tool call and round 2); never an extra post-answer reset.
                 assert.ok(resets <= 1, `unexpected extra reset (${resets})`);
             } finally {
-                globalThis.fetch = prevFetch;
+                restoreFetch();
                 __futuresRateLimitTestHooks.reset();
                 console.warn = originalWarn;
                 server.close();

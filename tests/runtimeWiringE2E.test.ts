@@ -25,6 +25,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
 // ── Storage shims — installed BEFORE any production import ──────────────────
 // Production modules reach persistence through PreferencesService, which on a
@@ -33,33 +34,13 @@ import type { AddressInfo } from 'node:net';
 // exactly the "fresh install" boot the wiring must survive. `last_active_user`
 // is seeded the way a returning profile boots, so every store key lands under
 // the ONE username the whole chain reads.
-const backing = new Map<string, string>([['last_active_user', 'Probe User']]);
-const storageShim = {
-    getItem: (key: string): string | null => (backing.has(key) ? (backing.get(key) as string) : null),
-    setItem: (key: string, value: string): void => { backing.set(key, String(value)); },
-    removeItem: (key: string): void => { backing.delete(key); },
-    clear: (): void => { backing.clear(); },
-    key: (index: number): string | null => (Array.from(backing.keys())[index] ?? null),
-    get length(): number { return backing.size; },
-};
 const globalShim = globalThis as unknown as Record<string, unknown>;
-globalShim.localStorage = storageShim;
+const { storage: storageShim } = installStorageShim({ initial: [['last_active_user', 'Probe User']] });
 // Production timers are `window.*` in this codebase (chatStore's debounced
 // persist, the desk tool deadline). Node exposes the same timers as globals,
 // so the shim forwards to them; a fake window WITHOUT `electronAPI` keeps the
 // provider service on the direct-fetch path, exactly like a browser tab.
-globalShim.window = {
-    setTimeout,
-    clearTimeout,
-    setInterval,
-    clearInterval,
-    requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16),
-    cancelAnimationFrame: (id: number) => clearTimeout(id),
-    // Capacitor's web backend and the store shims probe these.
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => true,
-};
+installWindowShim({ animationFrame: true });
 // `getActiveUsername()` reads the LOCAL store (`last_active_user`), not the
 // session — the shim above seeds it, so every store key lands under
 // `memory_files_v1_Probe User` and friends consistently.

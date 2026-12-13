@@ -128,57 +128,55 @@ function citationVerdict(fileToken, sym) {
     return { ok: re.test(src), file, reason: re.test(src) ? '' : `no ${sym}` };
 }
 
-function checkLinks(docPath) {
+// One walker, one table. Each rule owns its regex, the counter it feeds, when a
+// match is exempt, and how a match becomes a finding (or null for a clean one).
+const RULES = [
+    {
+        findings: 'links',
+        count: 'links',
+        re: LINK_RE,
+        // External targets are neither counted nor resolved.
+        exempt: (m) => /^(https?:|mailto:|#)/.test(m[1]),
+        check: (docPath, m) => (linkResolves(docPath, m[1]) ? null : `${scriptDirRel(docPath)} → ${m[1]}`),
+    },
+    {
+        findings: 'symbols',
+        count: 'symbols',
+        re: SYMBOL_RE,
+        check: (docPath, m) => {
+            const verdict = citationVerdict(m[1], m[2]);
+            return verdict.ok ? null : `${scriptDirRel(docPath)}: ${verdict.file || m[1]} — ${verdict.reason}`;
+        },
+    },
+    {
+        findings: 'paths',
+        count: 'paths',
+        re: PATH_RE,
+        check: (docPath, m) => (resolveSource(m[1]) ? null : `${scriptDirRel(docPath)}: ${m[1]}`),
+    },
+    {
+        findings: 'lineNumbers',
+        re: LINE_RE,
+        // The plan register is a dated measurement at a pinned HEAD.
+        skip: (docPath) => docPath.includes(`${path.sep}plan${path.sep}`),
+        check: (docPath, m) => `${scriptDirRel(docPath)}: ${m[0]}`,
+    },
+];
+
+function walkRule(docPath, rule) {
+    if (rule.skip && rule.skip(docPath)) return;
     const text = textOf(docPath);
     let m;
-    LINK_RE.lastIndex = 0;
-    while ((m = LINK_RE.exec(text))) {
-        const target = m[1];
-        if (/^(https?:|mailto:|#)/.test(target)) continue;
-        counts.links++;
-        if (!linkResolves(docPath, target)) {
-            findings.links.push(`${scriptDirRel(docPath)} → ${target}`);
-        }
+    rule.re.lastIndex = 0;
+    while ((m = rule.re.exec(text))) {
+        if (rule.exempt && rule.exempt(m)) continue;
+        if (rule.count) counts[rule.count]++;
+        const finding = rule.check(docPath, m);
+        if (finding) findings[rule.findings].push(finding);
     }
 }
 
-function checkSymbols(docPath) {
-    const text = textOf(docPath);
-    let m;
-    SYMBOL_RE.lastIndex = 0;
-    while ((m = SYMBOL_RE.exec(text))) {
-        counts.symbols++;
-        const verdict = citationVerdict(m[1], m[2]);
-        if (!verdict.ok) findings.symbols.push(`${scriptDirRel(docPath)}: ${verdict.file || m[1]} — ${verdict.reason}`);
-    }
-}
-
-function checkPaths(docPath) {
-    const text = textOf(docPath);
-    let m;
-    PATH_RE.lastIndex = 0;
-    while ((m = PATH_RE.exec(text))) {
-        counts.paths++;
-        if (!resolveSource(m[1])) findings.paths.push(`${scriptDirRel(docPath)}: ${m[1]}`);
-    }
-}
-
-function checkLineNumbers(docPath) {
-    if (docPath.includes(`${path.sep}plan${path.sep}`)) return;
-    const text = textOf(docPath);
-    let m;
-    LINE_RE.lastIndex = 0;
-    while ((m = LINE_RE.exec(text))) {
-        findings.lineNumbers.push(`${scriptDirRel(docPath)}: ${m[0]}`);
-    }
-}
-
-for (const p of DOCS) {
-    checkLinks(p);
-    checkSymbols(p);
-    checkPaths(p);
-    checkLineNumbers(p);
-}
+for (const p of DOCS) for (const rule of RULES) walkRule(p, rule);
 
 const AGENTS = textOf(path.join(ROOT, 'AGENTS.md'));
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));

@@ -107,6 +107,8 @@
 const fs = require('fs');
 const path = require('path');
 const os = require('os');
+const { installStorage } = require('./ablation.cjs');
+const { walk, resolveSpecifier } = require('./repo-scan.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 // Under node_modules so a bare `require` inside a bundle resolves the repo's
@@ -146,14 +148,9 @@ const readSource = (rel) => {
 const readDeskSources = () => {
     const dir = path.join(ROOT, 'src/services/analysis/deskTools');
     const out = [readSource('src/services/analysis/DeskToolsService.ts')];
-    const walk = (d) => {
-        for (const entry of fs.readdirSync(d, { withFileTypes: true })) {
-            const p = path.join(d, entry.name);
-            if (entry.isDirectory()) walk(p);
-            else if (entry.name.endsWith('.ts')) out.push(fs.readFileSync(p, 'utf8'));
-        }
-    };
-    walk(dir);
+    for (const file of walk(dir, { accept: (name) => name.endsWith('.ts') })) {
+        out.push(fs.readFileSync(file, 'utf8'));
+    }
     return out.join('\n');
 };
 
@@ -797,16 +794,11 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
     ok('selfmod: with nothing stored, the agent may change nothing about itself',
         hs.getHarnessSettings().selfModificationMode === 'off');
-    const mem = new Map();
-    global.localStorage = {
-        getItem: k => (mem.has(k) ? mem.get(k) : null),
-        setItem: (k, v) => mem.set(k, String(v)),
-        removeItem: k => mem.delete(k),
-    };
-    mem.set('harness_settings_v1', JSON.stringify({ selfModificationMode: 'everything' }));
+    installStorage();
+    localStorage.setItem('harness_settings_v1', JSON.stringify({ selfModificationMode: 'everything' }));
     ok('selfmod: an unknown stored mode fails to off, not open',
         hs.getHarnessSettings().selfModificationMode === 'off', hs.getHarnessSettings().selfModificationMode);
-    mem.set('harness_settings_v1', JSON.stringify({ selfModificationMode: 'shadow' }));
+    localStorage.setItem('harness_settings_v1', JSON.stringify({ selfModificationMode: 'shadow' }));
     ok("selfmod: a stored 'shadow' mode fails to off — the tier it belonged to is gone (O-148)",
         hs.getHarnessSettings().selfModificationMode === 'off', hs.getHarnessSettings().selfModificationMode);
     delete global.localStorage;
@@ -1215,13 +1207,8 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     });
     hy.risk.__clearRiskChangesForTests();
     hy.strat.__clearStrategyActivationsForTests();
-    const mem = new Map();
-    global.localStorage = {
-        getItem: k => (mem.has(k) ? mem.get(k) : null),
-        setItem: (k, v) => mem.set(k, String(v)),
-        removeItem: k => mem.delete(k),
-    };
-    mem.set('harness_settings_v1', JSON.stringify({ riskPercent: 0.5 }));
+    installStorage();
+    localStorage.setItem('harness_settings_v1', JSON.stringify({ riskPercent: 0.5 }));
     const msg = (id, over) => ({ id, role: 'AI', text: 'x', createdAt: '2026-11-17T00:00:00.000Z', ...over });
     const messages = [
         msg('m1', { riskChange: { id: 'rc-landed', target: 'riskPercent', reason: 'r', currentValue: 1, proposedValue: 0.5, direction: 'tighten', createdAt: '2026-11-17T00:00:00.000Z' } }),
@@ -1276,13 +1263,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
 // ─── 15. profile memory: soft delete, undo, versions, observed context ─────
 (() => {
-    const store = new Map();
-    global.localStorage = {
-        getItem: k => (store.has(k) ? store.get(k) : null),
-        setItem: (k, v) => store.set(k, String(v)),
-        removeItem: k => store.delete(k),
-        clear: () => store.clear(),
-    };
+    installStorage();
     localStorage.setItem('last_active_user', 'contract-user');
     global.Event = class Event { constructor(type) { this.type = type; } };
     global.CustomEvent = class CustomEvent extends global.Event {
@@ -1590,13 +1571,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         sum.shadowPassedR === 2 && sum.shadowRefusedR === -1);
 
     // ── the ledger ──
-    const store = new Map();
-    global.localStorage = {
-        getItem: k => (store.has(k) ? store.get(k) : null),
-        setItem: (k, v) => store.set(k, String(v)),
-        removeItem: k => store.delete(k),
-        clear: () => store.clear(),
-    };
+    installStorage();
     global.window = global;
     localStorage.setItem('last_active_user', 'ledger-user');
     const ledger = loadModule('src/services/signals/signalLedger.ts');
@@ -2062,15 +2037,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // blind overwrites.
     {
         const pm = loadModule('src/services/learning/profileMemory.ts');
-        const store = new Map();
-        global.localStorage = {
-            getItem: k => (store.has(k) ? store.get(k) : null),
-            setItem: (k, v) => store.set(k, String(v)),
-            removeItem: k => store.delete(k),
-            key: i => [...store.keys()][i] ?? null,
-            get clear() { return () => store.clear(); },
-            get length() { return store.size; },
-        };
+        installStorage();
         const U = 'contract-user';
         pm.rememberProfileMemory({ slug: 'risk-per-trade', title: 'One percent risk', section: 'Risk', kind: 'user', description: 'Maximum risk taken on any single trade', body: 'Never risk more than 1% of the account on one trade.' }, U);
         pm.rememberProfileMemory({ slug: 'london-sweep-bos', title: 'London sweep then BOS', section: 'Trading', kind: 'project', description: 'A London liquidity sweep followed by a BOS sets the day bias', body: 'When London sweeps the Asian low and prints a bullish BOS on 15m, the day tends to run.' }, U);
@@ -3385,12 +3352,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // every surface subscribes to, and a repeat must be a no-op rather than
     // a second store emit. chatStore schedules its persist through `window`,
     // so the shim is scoped to this one synchronous check.
-    const mem = new Map();
-    global.localStorage = {
-        getItem: k => (mem.has(k) ? mem.get(k) : null),
-        setItem: (k, v) => mem.set(k, String(v)),
-        removeItem: k => mem.delete(k),
-    };
+    installStorage();
     // A no-op timer: this check is about the in-memory row, and a real
     // deferred persist would fire after the shim is gone and print a false
     // "transcript NOT persisted" error at the end of the gate.
@@ -3553,13 +3515,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 // could block winners forever and nothing could ever prove it. The refusal
 // now carries the full refused geometry and the SAME resolver grades it.
 (() => {
-    global.localStorage = {
-        store: {},
-        getItem(k) { return Object.prototype.hasOwnProperty.call(this.store, k) ? this.store[k] : null; },
-        setItem(k, v) { this.store[k] = String(v); },
-        removeItem(k) { delete this.store[k]; },
-        clear() { this.store = {}; },
-    };
+    installStorage();
     localStorage.setItem('last_active_user', 'refusal-user');
     const ledger = loadModule('src/services/signals/signalLedger.ts');
     const base = {
@@ -3622,14 +3578,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     const sweep = listOf('RAW_LOCAL_STORAGE_PREFIXES');
     const restore = listOf('RESTORABLE_PREFERENCE_KEY_PREFIXES');
 
-    const tsFiles = [];
-    (function walk(d) {
-        for (const e of fs.readdirSync(d, { withFileTypes: true })) {
-            const p = path.join(d, e.name);
-            if (e.isDirectory()) walk(p);
-            else if (/\.(ts|tsx)$/.test(e.name)) tsFiles.push(p);
-        }
-    })(path.join(ROOT, 'src'));
+    const tsFiles = walk(path.join(ROOT, 'src'), { accept: (name) => /\.(ts|tsx)$/.test(name) });
     const owners = tsFiles.filter(f => !f.endsWith(path.join('infrastructure', 'ExportService.ts')));
     const ownerText = owners.map(f => fs.readFileSync(f, 'utf8')).join('\n');
 
@@ -3772,15 +3721,10 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 
 // The pure parser checks cannot reach the serialized notebook or the tool executor.
 const checkSkillWrites = async () => {
-    const storage = new Map();
     let failWrites = false;
-    global.localStorage = {
-        getItem: key => storage.get(key) ?? null,
-        setItem: (key, value) => { if (failWrites) throw new Error('disk full'); storage.set(key, String(value)); },
-        removeItem: key => storage.delete(key),
-        key: index => [...storage.keys()][index] ?? null,
-        get length() { return storage.size; },
-    };
+    installStorage();
+    const setItem = global.localStorage.setItem;
+    global.localStorage.setItem = (key, value) => { if (failWrites) throw new Error('disk full'); setItem(key, value); };
     global.window = global;
     global.dispatchEvent = () => true;
     global.addEventListener = () => {};
@@ -5821,14 +5765,7 @@ const runCaptureChecks = async () => {
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
 (() => {
     const cs = loadModule('src/services/trade/chartIndicatorSettings.ts');
-    const store = new Map();
-    global.localStorage = {
-        getItem: k => store.get(k) ?? null,
-        setItem: (k, v) => store.set(k, String(v)),
-        removeItem: k => store.delete(k),
-        key: i => [...store.keys()][i] ?? null,
-        get length() { return store.size; },
-    };
+    installStorage();
     const d = cs.DEFAULT_CHART_INDICATOR_SETTINGS.visible;
     // Owner 1.4.1: the default chart is CLEAN — price + volume only. The
     // trader (or the desk's toggle_chart_study tool) turns a study on when the
@@ -5845,7 +5782,7 @@ const runCaptureChecks = async () => {
         cs.readChartIndicatorSettings('u1').visible.boll === true
         && cs.readChartIndicatorSettings('u2').visible.boll === false);
     ok('chartIndicators: a malformed blob falls back to the default, not a half-initialised chart',
-        (store.set('chart_indicators_v1_bad', '{"visible":{"boll":"yes","ema20":true}}'),
+        (localStorage.setItem('chart_indicators_v1_bad', '{"visible":{"boll":"yes","ema20":true}}'),
          // "boll" is not a boolean, so it is dropped and takes the clean
          // default; "ema20" IS a boolean for a known id, so it is honoured.
          cs.readChartIndicatorSettings('bad').visible.boll === false
@@ -5939,6 +5876,136 @@ const checkDrawingFlushFailure = async () => {
     global.localStorage.removeItem(legacyKey);
     delete global.window.electronAPI;
     if (savedDocument === undefined) delete global.document; else global.document = savedDocument;
+};
+
+// ─── bounded stores (O-97): a write-time COUNT cap that keeps the newest data
+// and REPORTS the trim. These blobs live below the render, so no probe can see
+// them, and the drawing contract above covers only a failed merge read. ─────
+const checkStoreBounds = async () => {
+    const saved = {
+        localStorage: global.localStorage,
+        window: global.window,
+        document: global.document,
+        warn: console.warn,
+    };
+    installStorage();
+    global.window = { ...(global.window || {}), localStorage: global.localStorage, addEventListener() {}, removeEventListener() {} };
+    global.document = { hidden: false, addEventListener() {}, removeEventListener() {} };
+    const warns = [];
+    console.warn = (...args) => { warns.push(args.join(' ')); };
+    try {
+        // The session drawing bucket is a MAP of coin → shapes: the per-symbol
+        // cap never bounded how many coins one session kept.
+        const cd = loadModule('src/services/trade/chartDrawings.ts');
+        const sid = 'contract-coins-' + Date.now();
+        const last = cd.MAX_COINS_PER_SESSION_DRAWINGS + 2;
+        for (let i = 0; i <= last; i++) {
+            cd.saveSessionDrawings(sid, 'COIN' + i, [{ id: 'd' + i, kind: 'hline', points: [{ t: i, p: 100 + i }], color: '#ffffff', createdAt: 1000 + i }], 'contract');
+        }
+        await cd.flushDrawings();
+        const savedMap = JSON.parse(global.localStorage.getItem(`trade_session_drawings_v1_contract_${sid}`) || '{}');
+        ok('drawings: one session keeps at most MAX_COINS_PER_SESSION_DRAWINGS coins, newest kept',
+            Object.keys(savedMap).length === cd.MAX_COINS_PER_SESSION_DRAWINGS
+            && savedMap.COIN0 === undefined
+            && savedMap['COIN' + last] !== undefined,
+            JSON.stringify({ coins: Object.keys(savedMap).length }));
+        ok('drawings: a coin evicted by the cap is reported, not silently dropped',
+            warns.some(w => w.includes('[chartDrawings]') && w.includes('COIN0')),
+            warns.join(' | '));
+        // A legacy import writes a coin whose shapes are OLD, and the caller
+        // deletes the legacy bucket once the write reports success: evicting it
+        // here would lose the trader's drawings under a "successful" write.
+        cd.saveSessionDrawings(sid, 'LEGACY', [{ id: 'legacy', kind: 'hline', points: [{ t: 1, p: 1 }], color: '#ffffff', createdAt: 1 }], 'contract');
+        await cd.flushDrawings();
+        const afterLegacy = JSON.parse(global.localStorage.getItem(`trade_session_drawings_v1_contract_${sid}`) || '{}');
+        ok('drawings: the coin being written survives the cap even when its shapes are old',
+            afterLegacy.LEGACY !== undefined
+            && Object.keys(afterLegacy).length === cd.MAX_COINS_PER_SESSION_DRAWINGS,
+            JSON.stringify({ coins: Object.keys(afterLegacy).length }));
+
+        const tf = loadModule('src/services/tools/toolForge.ts');
+        for (let i = 0; i <= tf.MAX_FORGED_TOOLS + 2; i++) {
+            tf.proposeForgedTool({ name: `Contract Tool ${i}`, description: 'contract', parameters: {}, urlTemplate: `https://example.com/${i}` }, 'contract');
+        }
+        const tools = tf.loadForgedTools();
+        ok('toolForge: the store keeps at most MAX_FORGED_TOOLS rows, newest kept',
+            tools.length === tf.MAX_FORGED_TOOLS
+            && !tools.some(t => t.id === 'custom_contract_tool_0')
+            && tools.some(t => t.id === `custom_contract_tool_${tf.MAX_FORGED_TOOLS + 2}`),
+            JSON.stringify({ count: tools.length }));
+        ok('toolForge: an evicted tool is reported, not silently dropped',
+            warns.some(w => w.includes('[toolForge]') && w.includes('custom_contract_tool_0')),
+            warns.join(' | '));
+
+        // Status outranks recency: a CONFIRMED tool must outlive a RETIRED row
+        // that is newer, and recency still orders rows inside one rank. Seed the
+        // store directly so the timestamps are fixed rather than clock-dependent.
+        global.localStorage.removeItem('desk_tools_forged_v1');
+        const seedTool = (id, status, updatedAt) => ({
+            id, status, updatedAt, createdAt: updatedAt, uses: 0, successes: 0,
+            proposal: { name: id, description: 'contract', parameters: {}, urlTemplate: `https://example.com/${id}` },
+        });
+        const seeded = [
+            seedTool('custom_contract_confirmed', 'confirmed', '2000-01-01T00:00:00.000Z'),
+            seedTool('custom_contract_retired', 'retired', '2999-01-01T00:00:00.000Z'),
+        ];
+        for (let i = 0; i < tf.MAX_FORGED_TOOLS - 1; i++) {
+            seeded.push(seedTool(`custom_contract_filler_${i}`, 'candidate', `2020-01-01T00:00:${String(i).padStart(2, '0')}.000Z`));
+        }
+        global.localStorage.setItem('desk_tools_forged_v1', JSON.stringify(seeded));
+        tf.proposeForgedTool({ name: 'Contract Newest', description: 'contract', parameters: {}, urlTemplate: 'https://example.com/newest' }, 'contract');
+        const afterStatus = tf.loadForgedTools();
+        ok('toolForge: eviction keeps confirmed before a NEWER retired row, then ranks by recency',
+            afterStatus.length === tf.MAX_FORGED_TOOLS
+            && afterStatus.some(t => t.id === 'custom_contract_confirmed')
+            && !afterStatus.some(t => t.id === 'custom_contract_retired')
+            && !afterStatus.some(t => t.id === 'custom_contract_filler_0')
+            && afterStatus.some(t => t.id === `custom_contract_filler_${tf.MAX_FORGED_TOOLS - 2}`)
+            && afterStatus.some(t => t.id === 'custom_contract_newest'),
+            JSON.stringify({ count: afterStatus.length, droppedRetired: !afterStatus.some(t => t.id === 'custom_contract_retired') }));
+
+        const cl = loadModule('src/utils/checklist.ts');
+        const many = Array.from({ length: cl.MAX_CHECKLIST_ITEMS + 5 }, (_, i) => ({ id: 'item' + i, label: 'Item ' + i }));
+        const stored = cl.saveChecklistConfig({ enabled: true, items: many });
+        ok('checklist: a write caps the item list and returns what was stored',
+            stored.items.length === cl.MAX_CHECKLIST_ITEMS
+            && cl.loadChecklistConfig().items.length === cl.MAX_CHECKLIST_ITEMS,
+            JSON.stringify({ stored: stored.items.length }));
+        ok('checklist: the items dropped by the cap are reported, not silently dropped',
+            warns.some(w => w.includes('[checklist]')),
+            warns.join(' | '));
+        // WHICH items survive matters as much as the count: a default is pinned
+        // by id, and the remaining slots go to the tail, because the list is
+        // append-ordered and position is an item's only recency record.
+        const withDefaults = [...cl.DEFAULT_CHECKLIST,
+            ...Array.from({ length: cl.MAX_CHECKLIST_ITEMS + 5 }, (_, i) => ({ id: 'custom' + i, label: 'Custom ' + i }))];
+        const fitted = cl.saveChecklistConfig({ enabled: true, items: withDefaults });
+        const keptTail = withDefaults.slice(withDefaults.length - (cl.MAX_CHECKLIST_ITEMS - cl.DEFAULT_CHECKLIST.length));
+        ok('checklist: the cap keeps every default and the NEWEST custom items, in stored order',
+            fitted.items.length === cl.MAX_CHECKLIST_ITEMS
+            && JSON.stringify(fitted.items.map(i => i.id))
+                === JSON.stringify([...cl.DEFAULT_CHECKLIST.map(i => i.id), ...keptTail.map(i => i.id)]),
+            JSON.stringify(fitted.items.map(i => i.id)));
+        ok('checklist: a capped write reads back unchanged',
+            JSON.stringify(cl.loadChecklistConfig().items) === JSON.stringify(fitted.items));
+        // A blob written before the cap existed is fitted on READ too, through
+        // the same rule, and the trim is announced rather than shrinking the
+        // list the trader sees on the next capture.
+        const warnsBeforeLegacy = warns.length;
+        localStorage.setItem('trading_checklist_v1', JSON.stringify({ enabled: true, items: withDefaults }));
+        const legacy = cl.loadChecklistConfig();
+        ok('checklist: a legacy over-cap blob loads capped through the same fitter',
+            legacy.items.length === cl.MAX_CHECKLIST_ITEMS
+            && JSON.stringify(legacy.items.map(i => i.id)) === JSON.stringify(fitted.items.map(i => i.id)),
+            JSON.stringify({ loaded: legacy.items.length }));
+        ok('checklist: the read-time trim is reported, not silent',
+            warns.slice(warnsBeforeLegacy).some(w => w.includes('[checklist]')));
+    } finally {
+        console.warn = saved.warn;
+        if (saved.localStorage === undefined) delete global.localStorage; else global.localStorage = saved.localStorage;
+        if (saved.window === undefined) delete global.window; else global.window = saved.window;
+        if (saved.document === undefined) delete global.document; else global.document = saved.document;
+    }
 };
 
 // ─── 48. the model names the chat — sanitized, never over a trader ────────
@@ -6041,15 +6108,7 @@ const checkProviderKeyFlag = async () => {
 // the Memory page rendered empty. A write-side assertion cannot see that; only
 // a round-trip through the real reader can.
 const checkProfileFactFiles = async () => {
-    const store = new Map();
-    global.localStorage = {
-        getItem: k => (store.has(k) ? store.get(k) : null),
-        setItem: (k, v) => store.set(k, String(v)),
-        removeItem: k => store.delete(k),
-        clear: () => store.clear(),
-        key: i => [...store.keys()][i] ?? null,
-        get length() { return store.size; },
-    };
+    installStorage();
     global.Event = class Event { constructor(t) { this.type = t; } };
     global.CustomEvent = class CustomEvent extends global.Event {
         constructor(t, o) { super(t); this.detail = o && o.detail; }
@@ -6133,15 +6192,7 @@ const checkProfileFactFiles = async () => {
 // ASSEMBLED index against the real definitions and both real grant lists, so a
 // name added to the prose cannot ship without a grant.
 const checkPromptIndexGrants = async () => {
-    const store = new Map();
-    global.localStorage = {
-        getItem: k => (store.has(k) ? store.get(k) : null),
-        setItem: (k, v) => store.set(k, String(v)),
-        removeItem: k => store.delete(k),
-        clear: () => store.clear(),
-        key: i => [...store.keys()][i] ?? null,
-        get length() { return store.size; },
-    };
+    installStorage();
     global.Event = class Event { constructor(t) { this.type = t; } };
     global.CustomEvent = class CustomEvent extends global.Event {
         constructor(t, o) { super(t); this.detail = o && o.detail; }
@@ -6201,15 +6252,10 @@ const checkPromptIndexGrants = async () => {
 // drives a real failing store, because a green flush on a healthy disk proves
 // nothing about the failure path.
 const checkInsightWriteDurability = async () => {
-    const storage = new Map();
     let failWrites = false;
-    global.localStorage = {
-        getItem: key => storage.get(key) ?? null,
-        setItem: (key, value) => { if (failWrites) throw new Error('disk full'); storage.set(key, String(value)); },
-        removeItem: key => storage.delete(key),
-        key: index => [...storage.keys()][index] ?? null,
-        get length() { return storage.size; },
-    };
+    installStorage();
+    const setItem = global.localStorage.setItem;
+    global.localStorage.setItem = (key, value) => { if (failWrites) throw new Error('disk full'); setItem(key, value); };
     global.Event = class Event { constructor(t) { this.type = t; } };
     global.CustomEvent = class CustomEvent extends global.Event {
         constructor(t, o) { super(t); this.detail = o && o.detail; }
@@ -6267,14 +6313,7 @@ const checkInsightWriteDurability = async () => {
 // and no trader message, and refuses to accept a gate that only some of them
 // reach.
 const checkUntrustedGateCoversAllWriters = async () => {
-    const storage = new Map();
-    global.localStorage = {
-        getItem: key => storage.get(key) ?? null,
-        setItem: (key, value) => storage.set(key, String(value)),
-        removeItem: key => storage.delete(key),
-        key: index => [...storage.keys()][index] ?? null,
-        get length() { return storage.size; },
-    };
+    installStorage();
     global.Event = class Event { constructor(t) { this.type = t; } };
     global.CustomEvent = class CustomEvent extends global.Event {
         constructor(t, o) { super(t); this.detail = o && o.detail; }
@@ -6855,15 +6894,8 @@ const checkAgentHandExecutor = async () => {
     const rl = loadModule('src/services/learning/candidateRuleLoop.ts');
     const jt = loadModule('src/services/tracking/journalTracking.ts');
     const sc = loadModule('src/services/trade/statsCard.ts');
-    const mem = new Map();
     const prior = global.localStorage;
-    global.localStorage = {
-        getItem: k => (mem.has(k) ? mem.get(k) : null),
-        setItem: (k, v) => { mem.set(k, String(v)); },
-        removeItem: k => { mem.delete(k); },
-        get length() { return mem.size; },
-        key: i => [...mem.keys()][i] ?? null,
-    };
+    installStorage();
     try {
         sp.__clearSessionPlansForTests();
         rl.__clearRuleLoopForTests();
@@ -7158,13 +7190,7 @@ const checkAgentHandExecutor = async () => {
 // RECENCY window (`readDiaryEntries` → `diaryDigestBlock`). This block runs
 // the real loop: append one WIN with a lesson, then read the slice.
 const checkDiaryRetrieval = async () => {
-    const store = new Map();
-    global.localStorage = {
-        getItem: k => (store.has(k) ? store.get(k) : null),
-        setItem: (k, v) => store.set(k, String(v)),
-        removeItem: k => store.delete(k),
-        clear: () => store.clear(),
-    };
+    installStorage();
     localStorage.setItem('last_active_user', 'diary-contract-user');
     global.Event = class Event { constructor(type) { this.type = type; } };
     global.CustomEvent = class CustomEvent extends global.Event {
@@ -7588,13 +7614,7 @@ const checkDiaryRetrieval = async () => {
  *  session-close digest and the simulated isolation — against the real
  *  modules, one shared bundle, offline (fetch stubbed to refuse). */
 const checkMetaRamMemory = async () => {
-    const store = new Map();
-    global.localStorage = {
-        getItem: k => (store.has(k) ? store.get(k) : null),
-        setItem: (k, v) => store.set(k, String(v)),
-        removeItem: k => store.delete(k),
-        clear: () => store.clear(),
-    };
+    installStorage();
     localStorage.setItem('last_active_user', 'metaram-contract-user');
     global.Event = class Event { constructor(type) { this.type = type; } };
     global.CustomEvent = class CustomEvent extends global.Event {
@@ -7814,15 +7834,7 @@ const checkWaveHardeningFixes = () => {
 // allow-lists, promotion floors and the eligibility/lock rules are pinned here
 // so a future "small cleanup" cannot move a number the seat relies on.
 const checkAgentMemorySkills = async () => {
-    const store = new Map();
-    global.localStorage = {
-        getItem: k => (store.has(k) ? store.get(k) : null),
-        setItem: (k, v) => store.set(k, String(v)),
-        removeItem: k => store.delete(k),
-        clear: () => store.clear(),
-        key: i => [...store.keys()][i] ?? null,
-        get length() { return store.size; },
-    };
+    installStorage();
     global.window = global;
     global.window.localStorage = global.localStorage;
     global.Event = class Event { constructor(t) { this.type = t; } };
@@ -8210,13 +8222,7 @@ const checkPass4Fixes = () => {
 };
 
 const checkSingleActiveModel = async () => {
-    const mem = new Map();
-    global.localStorage = {
-        getItem: (k) => (mem.has(k) ? mem.get(k) : null),
-        setItem: (k, v) => { mem.set(k, String(v)); },
-        removeItem: (k) => { mem.delete(k); },
-        clear: () => { mem.clear(); },
-    };
+    installStorage();
     const am = loadModule('src/services/infrastructure/ActiveModelConfig.ts');
     localStorage.removeItem('casual_chat_model');
     localStorage.removeItem('provider_configs_v1');
@@ -8240,15 +8246,8 @@ const checkSingleActiveModel = async () => {
 
     // No second selector, by construction: the picker lives in the shared
     // trio only, and the removed pickers' labels stay out of the tree.
-    const walk = (dir, out = []) => {
-        for (const f of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
-            const p = path.join(dir, f.name);
-            if (f.isDirectory()) walk(p, out);
-            else if (/\.(tsx?|cjs)$/.test(f.name)) out.push(p);
-        }
-        return out;
-    };
-    const files = walk('src/components');
+    const files = walk(path.join(ROOT, 'src/components'), { accept: (name) => /\.(tsx?|cjs)$/.test(name) })
+        .map((file) => path.relative(ROOT, file));
     const allowed = new Set([
         'src/components/shared/ModelPicker.tsx',
         'src/components/shared/ModelMenu.tsx',
@@ -8375,6 +8374,7 @@ const checkPass5Fixes = () => {
         && splitContent.text === 'Visible.' && splitContent.reasoning === 'Hidden.');
 
     const mainSrc = readSource('electron/main.cjs');
+    const transportSrc = readSource('electron/providerTransport.cjs');
     const updatePolicy = require(path.join(ROOT, 'shared/updateVerificationPolicy.cjs'));
     ok('updater: packaged package.json fallback keeps the pinned GitHub identity',
         updatePolicy.PINNED_UPDATE_REPO.owner === 'KILLER3UG'
@@ -8382,7 +8382,7 @@ const checkPass5Fixes = () => {
         && updatePolicy.resolveExpectedUpdateRepo(undefined).repo === 'augustTrading'
         && /resolveExpectedUpdateRepo\(require\('\.\.\/package\.json'\)\?\.build\?\.publish\)/.test(mainSrc));
     ok('reasoning bridge: JSON fallback selection and buffered-tail forwarding stay wired',
-        /policy\.isEventStreamResponse\(response\)/.test(mainSrc)
+        /policy\.isEventStreamResponse\(response\)/.test(transportSrc)
         && /unstreamedReasoningTail\(streamedReasoning, result\.reasoning\)/.test(gpSrc));
 
     ok('reasoning SDK: a complete message yielded by a non-streaming gateway is not treated as an empty delta',
@@ -8426,32 +8426,12 @@ function checkTrackedRelativeImports() {
     const sourceFiles = trackedList.filter(p => /^(?:src|electron|shared|tests|scripts)\/.*\.(?:[cm]?[tj]sx?)$/.test(p));
 
     const EXTS = ['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs', '.json'];
-    const isFile = (abs) => {
-        try { return fs.statSync(abs).isFile(); } catch { return false; }
-    };
-    const toRel = (abs) => path.relative(ROOT, abs).replace(/\\/g, '/');
-    const resolveTarget = (fromRel, spec) => {
-        const clean = spec.split(/[?#]/)[0];
-        if (!clean || !clean.startsWith('.')) return null;
-        const base = path.resolve(path.dirname(path.join(ROOT, fromRel)), clean);
-        const relBase = toRel(base);
-        if (relBase.startsWith('..') || path.isAbsolute(relBase)) return null;
-        if (isFile(base)) return relBase;
-        for (const ext of EXTS) {
-            if (isFile(base + ext)) return toRel(base + ext);
-        }
-        const stripped = base.replace(/\.(?:[cm]?[tj]sx?)$/, '');
-        if (stripped !== base) {
-            for (const ext of ['.ts', '.tsx', '.mts', '.cts', '.d.ts', '.js', '.jsx']) {
-                if (isFile(stripped + ext)) return toRel(stripped + ext);
-            }
-        }
-        for (const ext of EXTS) {
-            const idx = path.join(base, `index${ext}`);
-            if (isFile(idx)) return toRel(idx);
-        }
-        return null;
-    };
+    const resolveTarget = (fromRel, spec) => resolveSpecifier(ROOT, fromRel, spec, {
+        extensions: EXTS,
+        strippedExtensions: ['.ts', '.tsx', '.mts', '.cts', '.d.ts', '.js', '.jsx'],
+        indexExtensions: EXTS,
+        containWithinRoot: true,
+    });
 
     const SPEC_PATTERNS = [
         /(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+)['"]/g,
@@ -8529,6 +8509,7 @@ checkTrackedRelativeImports();
 checkSkillWrites()
     .then(runCaptureChecks)
     .then(checkDrawingFlushFailure)
+    .then(checkStoreBounds)
     .then(checkSessionSearch)
     .then(checkProviderKeyFlag)
     .then(checkProfileFactFiles)

@@ -8,18 +8,9 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
 
-const backing = new Map<string, string>();
-const storage: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => backing.get(k) ?? null,
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
-const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) g.localStorage = storage;
-if (!g.sessionStorage) g.sessionStorage = storage;
+import { installStorageShim } from './helpers/testEnvironment';
+
+installStorageShim({ session: true });
 
 import { calculateADX, calculateAdvancedVolume } from '../src/services/analysis/TechnicalAnalysisService';
 import { deltaSeries } from '../src/services/market/orderFlowCore';

@@ -41,8 +41,8 @@
 const fs = require('fs');
 const path = require('path');
 const ab = require('./ablation.cjs');
+const bench = require('./bench-helpers.cjs');
 
-const ROOT = path.resolve(__dirname, '..');
 const { HOUR, SYMBOLS, HORIZON_HOURS } = ab;
 const DAY = 24 * HOUR;
 const M5 = 5 * 60_000;
@@ -147,8 +147,8 @@ const runRecall = (m, label, stream, seed, report) => {
     for (const { floor, differs, shrink = 0 } of candidates) {
         const r = m.hb.recallSignal(stream, floor, undefined, differs, shrink);
         const pairs = ab.pairedBootstrap(
-            new Map(r.rows.map(x => [x.index, (x.pBase - x.worked) ** 2])),
-            new Map(r.rows.map(x => [x.index, (x.pRecord - x.worked) ** 2])),
+            bench.pairRows(r.rows, x => (x.pBase - x.worked) ** 2, { key: 'index' }),
+            bench.pairRows(r.rows, x => (x.pRecord - x.worked) ** 2, { key: 'index' }),
             seed,
         );
         // The shipped rule after the 2026-12-07 live run: the similarity floor
@@ -168,8 +168,8 @@ const runRules = (m, label, stream, seed, report) => {
     console.log(`\n[rules · ${label}] stand-in proposals ${r.proposed}, adopted ${r.adopted}, retired ${Object.entries(r.retired).map(([k, v]) => `${k} ×${v}`).join(', ') || 'none'}`);
     const removed = r.affected.filter(a => a.skipped);
     const pairs = ab.pairedBootstrap(
-        new Map(r.affected.map(a => [a.index, a.skipped ? 0 : a.r])),
-        new Map(r.affected.map(a => [a.index, a.r])),
+        bench.pairRows(r.affected, a => (a.skipped ? 0 : a.r), { key: 'index' }),
+        bench.pairRows(r.affected, a => a.r, { key: 'index' }),
         seed,
     );
     let verdict;
@@ -380,12 +380,7 @@ const main = async () => {
     if (bad.length) { console.error(`harness-benchmark: unknown section(s) ${bad.join(', ')} — use ${SECTIONS.join(', ')}`); process.exit(1); }
     const days = Math.max(14, Math.min(120, Number(args.days) || 45));
     const seed = Number(args.seed) || 20261203;
-    let anchorMs = Date.now();
-    if (args.anchor !== undefined) {
-        const parsed = /^\d+$/.test(String(args.anchor)) ? Number(args.anchor) : Date.parse(args.anchor);
-        if (!Number.isFinite(parsed)) { console.error(`harness-benchmark: --anchor needs an ISO date or epoch ms, got "${args.anchor}"`); process.exit(1); }
-        anchorMs = parsed;
-    }
+    const anchorMs = bench.resolveAnchor(args.anchor, 'harness-benchmark');
     const m = ab.loadModules([
         `export * as rb from './src/services/learning/recallBenchmarkCore';`,
         `export * as cb from './src/services/learning/caseBook';`,
@@ -440,13 +435,8 @@ const main = async () => {
     if (only.includes('lanes')) runLanes(m, tapes, seed, report);
     if (only.includes('digest')) runDigest(m, seed, report);
 
-    const dir = path.join(ROOT, '.probe-artifacts');
-    const file = path.join(dir, `harness-bench-${Date.now()}.json`);
-    try {
-        fs.mkdirSync(dir, { recursive: true });
-        fs.writeFileSync(file, JSON.stringify({ kind: 'harness-benchmark', seed, days, anchor: new Date(end).toISOString(), anchorIsDefault: args.anchor === undefined, sections: only, report }, null, 1));
-        console.log(`\nartifact: ${path.relative(ROOT, file)}`);
-    } catch { /* best effort */ }
+    const artifact = bench.writeArtifact('harness-bench', { kind: 'harness-benchmark', seed, days, anchor: new Date(end).toISOString(), anchorIsDefault: args.anchor === undefined, sections: only, report });
+    if (artifact) console.log(`\nartifact: ${artifact}`);
 };
 
 if (require.main === module) {

@@ -6,6 +6,7 @@
  *  viewport (the bug this guards: bottom-anchored + unbounded height). */
 const { chromium } = require('@playwright/test');
 const path = require('path');
+const { seedProfile } = require('./probe-helpers.cjs');
 
 const BASE = process.env.LIVE_BASE || 'http://127.0.0.1:4193';
 const SHOTS = path.join(__dirname, '..', '.probe-artifacts');
@@ -20,38 +21,16 @@ const MODELS = [
 (async () => {
     const browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    await page.goto(`${BASE}/favicon.ico`, { waitUntil: 'domcontentloaded' });
-    await page.evaluate((models) => {
-        localStorage.clear();
-        sessionStorage.clear();
-        localStorage.setItem('august_surface_v1', 'trade');
-        sessionStorage.setItem('activeUsername', 'Probe User');
-        localStorage.setItem('provider_configs_v1', JSON.stringify([{
+    // A profile (or the app opens on the profile-selection overlay and the
+    // dock behind it is unreachable) and the dense provider list the chip
+    // must fit.
+    await seedProfile(page, {
+        url: `${BASE}/favicon.ico`,
+        providerConfigs: [{
             id: 'bai', name: 'B.AI', apiKey: 'k', baseUrl: 'http://127.0.0.1:9/v1',
             apiFormat: 'chat_completions', isEnabled: true, isBuiltIn: false,
-            models, selectedModel: 'GLM 5.3 Flash',
-        }]));
-    }, MODELS);
-    // A profile, or the app opens on the profile-selection overlay and the
-    // dock behind it is unreachable.
-    await page.evaluate(async () => {
-        const db = await new Promise((resolve, reject) => {
-            const request = indexedDB.open('FuturesAI-DB', 1);
-            request.onupgradeneeded = () => {
-                if (!request.result.objectStoreNames.contains('userProfiles')) {
-                    request.result.createObjectStore('userProfiles', { keyPath: 'username' });
-                }
-            };
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-        });
-        const tx = db.transaction('userProfiles', 'readwrite');
-        tx.objectStore('userProfiles').put({
-            username: 'Probe User', conversations: [], tradeLog: [],
-            tradeSummaries: [], finalTradeSummary: null, settings: { activeFrameworks: [] },
-        });
-        await new Promise((resolve) => { tx.oncomplete = () => resolve(); });
-        db.close();
+            models: MODELS, selectedModel: 'GLM 5.3 Flash',
+        }],
     });
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 });

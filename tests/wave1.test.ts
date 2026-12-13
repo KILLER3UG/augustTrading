@@ -17,27 +17,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
 // chatStore needs the storage shim before import.
-const backing = new Map<string, string>([['last_active_user', 'Probe User']]);
-const storageShim = {
-    getItem: (k: string): string | null => (backing.has(k) ? (backing.get(k) as string) : null),
-    setItem: (k: string, v: string): void => { backing.set(k, String(v)); },
-    removeItem: (k: string): void => { backing.delete(k); },
-    clear: (): void => backing.clear(),
-    key: (i: number): string | null => Array.from(backing.keys())[i] ?? null,
-    get length(): number { return backing.size; },
-};
-const g = globalThis as unknown as Record<string, unknown>;
-g.localStorage = storageShim;
-g.sessionStorage = storageShim;
-g.window = {
-    setTimeout, clearTimeout, setInterval, clearInterval,
-    requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16),
-    cancelAnimationFrame: (id: number) => clearTimeout(id),
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => true,
-};
-g.document = { addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true, hidden: false };
+import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
+
+installStorageShim({ initial: [['last_active_user', 'Probe User']], session: true });
+installWindowShim({ animationFrame: true });
+installDocumentShim();
 
 // ── 1. Steering: pair-valid synthetic results ───────────────────────────────
 describe('steering — synthetic results pair every unexecuted tool_call_id', async () => {

@@ -23,33 +23,15 @@ import { createServer } from 'node:http';
 import React from 'react';
 import { renderToStaticMarkup } from 'react-dom/server';
 
-const backing = new Map<string, string>([['last_active_user', 'wave2-probe']]);
-const storageShim: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
+import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
+
+const { storage: storageShim } = installStorageShim({
+    initial: [['last_active_user', 'wave2-probe']],
+    session: true,
+});
+installWindowShim({ localStorage: storageShim, animationFrame: true });
+installDocumentShim({ canvas: true });
 const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) g.localStorage = storageShim;
-if (!g.sessionStorage) g.sessionStorage = storageShim;
-if (!g.window) {
-    g.window = {
-        localStorage: storageShim,
-        setTimeout, clearTimeout, setInterval, clearInterval,
-        requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16),
-        cancelAnimationFrame: (id: number) => clearTimeout(id),
-        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-    };
-}
-if (!g.document) {
-    g.document = {
-        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true, hidden: false,
-        createElement: () => ({ getContext: () => null }),
-    };
-}
 
 import type { Kline } from '../src/types/message';
 import type { ProviderConfig } from '../src/types/provider';

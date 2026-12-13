@@ -7,32 +7,23 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 
-const backing = new Map<string, string>([['last_active_user', 'wave2-user']]);
+import { createWindowShim, installStorageShim } from './helpers/testEnvironment';
+
+const { storage: storageShim } = installStorageShim({
+    initial: [['last_active_user', 'wave2-user']],
+    session: true,
+});
 const fileStore = new Map<string, string>();
-const storageShim: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
 const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) g.localStorage = storageShim;
-if (!g.sessionStorage) g.sessionStorage = storageShim;
 if (!g.window) {
     g.window = {
-        localStorage: storageShim,
+        ...createWindowShim({ localStorage: storageShim, animationFrame: true }),
         electronAPI: {
             store: {
                 read: async (k: string) => ({ ok: true, value: fileStore.get(k) ?? null }),
                 write: async (k: string, v: string) => { fileStore.set(k, v); return { ok: true }; },
             },
         },
-        setTimeout, clearTimeout, setInterval, clearInterval,
-        requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16),
-        cancelAnimationFrame: (id: number) => clearTimeout(id),
-        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
     };
 }
 if (!g.document) {

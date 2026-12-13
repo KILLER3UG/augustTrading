@@ -8,6 +8,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { createServer, request as httpRequest } from 'node:http';
 import { AddressInfo } from 'node:net';
+import { createStorageShim, swapGlobals } from './helpers/testEnvironment';
 
 const require = createRequire(import.meta.url);
 const { createMcpHost } = require('../electron/mcpHost.cjs') as {
@@ -208,38 +209,28 @@ describe('Phase 2 — the desk seam stays deferred and fenced', () => {
     });
 
     it('executeDeskTool refuses a write-capable MCP server in Plan Mode', async () => {
-        const g = globalThis as unknown as Record<string, unknown>;
-        const backing = new Map<string, string>([['last_active_user', 'mcp-test']]);
-        const storage = {
-            get length() { return backing.size; },
-            getItem: (k: string) => backing.get(k) ?? null,
-            setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-            removeItem: (k: string) => { backing.delete(k); },
-            clear: () => backing.clear(),
-            key: (i: number) => Array.from(backing.keys())[i] ?? null,
-        };
-        const previousLocal = g.localStorage;
-        const previousSession = g.sessionStorage;
-        g.localStorage = storage;
-        g.sessionStorage = storage;
+        const { storage } = createStorageShim([['last_active_user', 'mcp-test']]);
         const disconnectCalls: string[] = [];
         let toolResult: { ok: boolean; result?: unknown; error?: string } = { ok: true, result: { content: [{ type: 'text', text: 'mcp-data' }] } };
         let statusRows: Array<Record<string, unknown>> = [];
-        const previousWindow = g.window;
-        g.window = {
+        const restoreGlobals = swapGlobals({
             localStorage: storage,
-            electronAPI: {
-                encryptSecret: async (value: string) => value,
-                decryptSecret: async (value: string) => value,
-                mcp: {
-                    connect: async (cfg: Record<string, unknown>) => ({ ok: true, status: { ...cfg, status: 'connected', toolCount: 1 } }),
-                    listTools: async () => ({ ok: true, tools: [{ name: 'echo', description: 'Echo', inputSchema: { type: 'object', properties: {} } }] }),
-                    callTool: async () => toolResult,
-                    disconnect: async (id: string) => { disconnectCalls.push(id); return { ok: true }; },
-                    status: async () => statusRows,
+            sessionStorage: storage,
+            window: {
+                localStorage: storage,
+                electronAPI: {
+                    encryptSecret: async (value: string) => value,
+                    decryptSecret: async (value: string) => value,
+                    mcp: {
+                        connect: async (cfg: Record<string, unknown>) => ({ ok: true, status: { ...cfg, status: 'connected', toolCount: 1 } }),
+                        listTools: async () => ({ ok: true, tools: [{ name: 'echo', description: 'Echo', inputSchema: { type: 'object', properties: {} } }] }),
+                        callTool: async () => toolResult,
+                        disconnect: async (id: string) => { disconnectCalls.push(id); return { ok: true }; },
+                        status: async () => statusRows,
+                    },
                 },
             },
-        };
+        });
         storage.setItem('mcp_servers_v1_mcp-test', JSON.stringify([{
             id: 'mcp-test', name: 'Test server', transport: 'stdio', command: process.execPath,
             args: ['-e', 'process.exit(0)'], enabled: true, allowWrites: true,
@@ -280,9 +271,7 @@ describe('Phase 2 — the desk seam stays deferred and fenced', () => {
             assert.ok(disconnectCalls.includes('orphan'), JSON.stringify(disconnectCalls));
         } finally {
             service.__resetMcpCacheForTests();
-            g.window = previousWindow;
-            g.localStorage = previousLocal;
-            g.sessionStorage = previousSession;
+            restoreGlobals();
         }
     });
 });

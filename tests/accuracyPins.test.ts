@@ -8,25 +8,10 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
-const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) {
-    const backing = new Map<string, string>();
-    g.localStorage = {
-        getItem: (k: string) => (backing.has(k) ? backing.get(k) as string : null),
-        setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-        removeItem: (k: string) => { backing.delete(k); },
-        clear: () => backing.clear(),
-        key: (i: number) => Array.from(backing.keys())[i] ?? null,
-        get length() { return backing.size; },
-    };
-}
-if (!g.window) {
-    g.window = {
-        setTimeout, clearTimeout, setInterval, clearInterval,
-        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-    };
-}
+installStorageShim();
+installWindowShim();
 
 const perf = await import('../src/services/backtesting/ModelPerformanceService');
 const ladder = await import('../src/utils/confidenceLadder');

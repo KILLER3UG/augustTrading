@@ -7,28 +7,13 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync, readdirSync } from 'node:fs';
+import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
-const backing = new Map<string, string>([['last_active_user', 'accuracy-fix-user']]);
-const storageShim: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
-const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) g.localStorage = storageShim;
-if (!g.sessionStorage) g.sessionStorage = storageShim;
-if (!g.window) {
-    g.window = {
-        localStorage: storageShim,
-        setTimeout, clearTimeout, setInterval, clearInterval,
-        requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16),
-        cancelAnimationFrame: (id: number) => clearTimeout(id),
-        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-    };
-}
+const { storage: storageShim } = installStorageShim({
+    initial: [['last_active_user', 'accuracy-fix-user']],
+    session: true,
+});
+installWindowShim({ localStorage: storageShim, animationFrame: true });
 
 import { assessSession } from '../src/services/validation/SessionGuardService';
 import {
@@ -50,9 +35,10 @@ import { applySemanticFixups, createDefaultTradeAnalysis } from '../src/schemas/
 import type { LoggedTrade } from '../src/types/trade';
 import { TradeOutcome } from '../src/types/enums';
 import { HARNESS_CONTRACT_PROMPT } from '../src/constants/prompts/harnessContract';
+import { loggedTrade } from './helpers/factories';
 
 const iso = (msAgo: number) => new Date(Date.now() - msAgo).toISOString();
-const loss = (id: string, simulated: boolean): LoggedTrade => ({
+const loss = (id: string, simulated: boolean): LoggedTrade => loggedTrade({
     id,
     outcome: TradeOutcome.LOSS,
     simulated,
@@ -63,7 +49,6 @@ const loss = (id: string, simulated: boolean): LoggedTrade => ({
     investmentAmount: 1000,
     modelsUsed: { 'test-provider': 'test-model' },
     analysis: {
-        ...createDefaultTradeAnalysis(),
         createdAt: iso(1000),
         confidence: 'Medium',
         coinName: 'BTCUSDT',

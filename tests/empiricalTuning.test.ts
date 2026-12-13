@@ -13,19 +13,10 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
-const backing = new Map<string, string>();
-const storageShim: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
-const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) g.localStorage = storageShim;
-if (!g.window) g.window = { localStorage: storageShim };
+const { storage: storageShim, backing } = installStorageShim();
+installWindowShim({ localStorage: storageShim, timers: false, events: false });
 
 const H = 3_600_000;
 const T = Date.UTC(2026, 10, 10, 3);

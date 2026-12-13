@@ -20,27 +20,14 @@
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import type { SkillMeta } from '../src/services/learning/skillManage';
+import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
-const backing = new Map<string, string>([['last_active_user', 'agent-memory-probe']]);
-const storageShim: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
-const g = globalThis as unknown as Record<string, unknown>;
-g.localStorage = storageShim;
-g.sessionStorage = storageShim;
-g.window = {
-    localStorage: storageShim,
-    setTimeout, clearTimeout, setInterval, clearInterval,
-    requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16),
-    cancelAnimationFrame: (id: number) => clearTimeout(id),
-    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-};
-g.document = { addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true, hidden: false };
+const { storage: storageShim, backing } = installStorageShim({
+    initial: [['last_active_user', 'agent-memory-probe']],
+    session: true,
+});
+installWindowShim({ localStorage: storageShim, animationFrame: true });
+installDocumentShim();
 
 /** Run with a known active user and restore the previous one afterwards. */
 const withUser = async <T,>(user: string, fn: () => Promise<T>): Promise<T> => {

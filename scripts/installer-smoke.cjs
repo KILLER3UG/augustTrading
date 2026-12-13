@@ -29,11 +29,11 @@
  * external renderer traffic, and exits non-zero on any verification failure.
  */
 
-const { spawn, spawnSync } = require('child_process');
 const { _electron: electron } = require('@playwright/test');
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
+const { parseTimeout, sanitizeEnv, terminateProcessTree, runCommand } = require('./probe-process.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const SCRATCH_PARENT = path.join(os.tmpdir(), 'august-smoke');
@@ -44,9 +44,6 @@ const DEFAULT_BUILD_TIMEOUT_MS = 600000;
 const LAUNCH_TIMEOUT_MS = 30000;
 const LIVE_SAMPLE_MS = 3000;
 
-const SENSITIVE_ENV_KEY = /(?:^|_)(?:API|TOKEN|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL|PRIVATE|KEY)(?:_|$)|(?:OPENAI|ANTHROPIC|GEMINI|GOOGLE|AWS|AZURE|GITHUB|NPM|PROVIDER|COHERE|MISTRAL|DEEPSEEK|GROQ|PERPLEXITY|CLOUDFLARE|STRIPE|SENDGRID|MAILGUN)/i;
-const PROXY_ENV_KEY = /^(?:HTTP|HTTPS|ALL|NO)_PROXY$/i;
-const FORBIDDEN_ENV_KEY = /^(?:NODE_OPTIONS|ELECTRON_RUN_AS_NODE)$/i;
 const BENIGN_CONSOLE_PATTERNS = [
     /fapi[12]?\.binance\.com.*(?:CORS|ERR_FAILED)/i,
     /data-api\.binance\.vision.*(?:CORS|ERR_FAILED)/i,
@@ -82,11 +79,6 @@ function fail(msg, err) {
     console.error(`INSTALLER SMOKE FAIL: ${msg}`, err ? err.stack || err : '');
 }
 
-function parseTimeout(value, fallback) {
-    const parsed = Number(value);
-    return Number.isFinite(parsed) && parsed > 0 ? Math.floor(parsed) : fallback;
-}
-
 const PROBE_TIMEOUT_MS = parseTimeout(process.env.INSTALLER_SMOKE_TIMEOUT_MS, DEFAULT_TIMEOUT_MS);
 const BUILD_TIMEOUT_MS = parseTimeout(process.env.INSTALLER_SMOKE_BUILD_TIMEOUT_MS, DEFAULT_BUILD_TIMEOUT_MS);
 const KEEP_PROFILE = process.env.INSTALLER_SMOKE_KEEP_PROFILE === '1';
@@ -95,20 +87,6 @@ const REBUILD = process.env.INSTALLER_SMOKE_REBUILD === '1';
 
 function isBenignConsoleError(text) {
     return BENIGN_CONSOLE_PATTERNS.some((pattern) => pattern.test(text));
-}
-
-function sanitizeEnv(source = process.env) {
-    const result = {};
-    for (const [key, value] of Object.entries(source)) {
-        if (value === undefined) continue;
-        if (SENSITIVE_ENV_KEY.test(key) || PROXY_ENV_KEY.test(key) || FORBIDDEN_ENV_KEY.test(key)) {
-            continue;
-        }
-        result[key] = String(value);
-    }
-    result.AUGUST_SMOKE_TEST = '1';
-    result.ELECTRON_DISABLE_SECURITY_WARNINGS = '1';
-    return result;
 }
 
 function samePath(left, right) {
@@ -161,60 +139,6 @@ function resolveExePath() {
     return resolved;
 }
 
-function terminateProcessTree(child) {
-    if (!child || child.pid === undefined) return;
-    if (process.platform === 'win32') {
-        try {
-            spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], {
-                stdio: 'ignore',
-                windowsHide: true,
-            });
-        } catch { /* best-effort cleanup */ }
-        return;
-    }
-    try { child.kill('SIGTERM'); } catch { /* best-effort cleanup */ }
-}
-
-function runCommand(command, args, options) {
-    const { timeoutMs, env, cwd } = options;
-    return new Promise((resolve, reject) => {
-        const child = spawn(command, args, {
-            cwd,
-            env,
-            stdio: ['ignore', 'pipe', 'pipe'],
-            windowsHide: true,
-        });
-        let settled = false;
-        let output = '';
-        const appendOutput = (chunk) => {
-            const text = String(chunk);
-            output = (output + text).slice(-20000);
-            process.stdout.write(text);
-        };
-        child.stdout.on('data', appendOutput);
-        child.stderr.on('data', appendOutput);
-        const timer = setTimeout(() => {
-            if (settled) return;
-            settled = true;
-            terminateProcessTree(child);
-            reject(new Error(`${command} timed out after ${timeoutMs}ms\n${output}`));
-        }, timeoutMs);
-        child.on('error', (err) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            reject(err);
-        });
-        child.on('exit', (code, signal) => {
-            if (settled) return;
-            settled = true;
-            clearTimeout(timer);
-            if (code === 0) resolve();
-            else reject(new Error(`${command} exited with code=${code} signal=${signal}\n${output}`));
-        });
-    });
-}
-
 async function buildExe() {
     const builderCli = path.join(ROOT, 'node_modules', 'electron-builder', 'out', 'cli', 'cli.js');
     if (!fs.existsSync(builderCli)) {
@@ -224,7 +148,7 @@ async function buildExe() {
     await runCommand(process.execPath, [builderCli, '--dir', '--win'], {
         timeoutMs: BUILD_TIMEOUT_MS,
         env: {
-            ...sanitizeEnv(),
+            ...sanitizeEnv(process.env, { smokeTest: true }),
             CSC_IDENTITY_AUTO_DISCOVERY: 'false',
             npm_config_offline: 'true',
         },
@@ -437,7 +361,7 @@ async function runProbe() {
     exePath = resolveExePath();
     console.log(`[smoke] exe: ${exePath}`);
 
-    const launchEnv = sanitizeEnv();
+    const launchEnv = sanitizeEnv(process.env, { smokeTest: true });
     const launchArgs = [
         `--user-data-dir=${scratchDir}`,
         '--disable-background-networking',

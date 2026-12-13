@@ -16,22 +16,12 @@ import {
 } from '../src/services/market/swingStructureCore';
 import { microMeasuringGaps } from '../src/services/market/imbalanceCore';
 import type { Kline } from '../src/types/message';
+import { createSeededRandom } from './helpers/random';
 
 const bar = (time: number, open: number, high: number, low: number, close: number, volume = 100, takerBuyVolume?: number): Kline => ({
     time, open, high, low, close, volume,
     ...(takerBuyVolume !== undefined ? { takerBuyVolume } : {}),
 });
-
-// Deterministic LCG for synthetic random walks.
-const lcg = (seed: number): (() => number) => {
-    let a = seed >>> 0;
-    return () => {
-        a = (a + 0x6d2b79f5) | 0;
-        let t = Math.imul(a ^ (a >>> 15), 1 | a);
-        t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-        return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-    };
-};
 
 // ─── B1: spot/perp CVD divergence ───────────────────────────────────────────
 
@@ -250,13 +240,13 @@ describe('Wave B — volatility & compression pack', () => {
 
 describe('Wave B — Hurst, variance ratio, trend scanning', () => {
     const randomWalk = (seed: number, n: number): number[] => {
-        const rnd = lcg(seed);
+        const rnd = createSeededRandom(seed);
         const closes = [100];
         for (let i = 1; i < n; i++) closes.push(closes[i - 1] + (rnd() - 0.5) * 2);
         return closes;
     };
     const arTrend = (seed: number, n: number, phi: number): number[] => {
-        const rnd = lcg(seed);
+        const rnd = createSeededRandom(seed);
         const closes = [100];
         let r = 0;
         for (let i = 1; i < n; i++) {

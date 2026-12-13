@@ -7,6 +7,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createStorageShim, swapGlobals } from './helpers/testEnvironment';
 
 const hb = await import('../src/services/learning/harnessBenchCore');
 const fu = await import('../src/services/learning/featureUsage');
@@ -91,12 +92,8 @@ test('digest on vs off: the switch is real and the cache keys on it', () => {
 });
 
 test('feature usage: counts, follow-ups within 10 minutes, and the 120-day window', (t) => {
-    const store = new Map<string, string>();
-    const prev = (globalThis as { localStorage?: unknown }).localStorage;
-    (globalThis as { localStorage?: unknown }).localStorage = {
-        getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => { store.set(k, v); }, removeItem: (k: string) => { store.delete(k); },
-    };
-    t.after(() => { (globalThis as { localStorage?: unknown }).localStorage = prev; });
+    const restoreStorage = swapGlobals({ localStorage: createStorageShim().storage });
+    t.after(restoreStorage);
     const now = Date.UTC(2026, 11, 3, 12);
     fu.recordUsage('trigger.created', 'u', now);
     fu.noteWake('trigger', 'u', now);

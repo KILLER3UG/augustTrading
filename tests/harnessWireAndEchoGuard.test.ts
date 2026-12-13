@@ -2,6 +2,7 @@ import { describe, it, before, after } from 'node:test';
 import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
+import { createStorageShim, createWindowShim } from './helpers/testEnvironment';
 import { detectHarnessEcho } from '../src/utils/harnessEchoGuard';
 import {
     composeUserTurnMessage,
@@ -67,29 +68,10 @@ describe('toolTurn — structural harness-echo recovery & failure path', () => {
 
     before(async () => {
         const g = globalThis as unknown as Record<string, unknown>;
-        if (!g.localStorage) {
-            const store = new Map<string, string>([['last_active_user', 'Echo Test']]);
-            g.localStorage = {
-                getItem: (k: string) => store.get(k) ?? null,
-                setItem: (k: string, v: string) => { store.set(k, String(v)); },
-                removeItem: (k: string) => { store.delete(k); },
-                clear: () => { store.clear(); },
-                key: (i: number) => Array.from(store.keys())[i] ?? null,
-                get length() { return store.size; },
-            };
-        }
+        const { storage } = createStorageShim([['last_active_user', 'Echo Test']]);
+        if (!g.localStorage) g.localStorage = storage;
         if (!g.sessionStorage) g.sessionStorage = g.localStorage;
-        if (!g.window) {
-            g.window = {
-                setTimeout,
-                clearTimeout,
-                setInterval,
-                clearInterval,
-                addEventListener: () => {},
-                removeEventListener: () => {},
-                dispatchEvent: () => true,
-            };
-        }
+        if (!g.window) g.window = createWindowShim();
 
         server = createServer((req, res) => {
             let body = '';

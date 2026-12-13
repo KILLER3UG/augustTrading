@@ -110,6 +110,50 @@ const PROBE_MARKET_FETCH_STUB = () => {
     };
 };
 
+/** In-page helper: set a textarea's value the way a person's keystrokes would.
+ *
+ *  React keeps its own record of a field's value on the DOM node, so a plain
+ *  `ta.value = text` updates the node but leaves React's record stale, and the
+ *  next input event is swallowed as "no change". Writing through the prototype's
+ *  native setter updates both, and the input event is what React listens for.
+ *  Installed with addInitScript (like the market stub) so every page.evaluate
+ *  callback can call it, including after a reload. */
+const PROBE_SET_NATIVE_VALUE = () => {
+    window.__probeSetNativeValue = (el, value) => {
+        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')
+            .set.call(el, value);
+        el.dispatchEvent(new Event('input', { bubbles: true }));
+    };
+};
+
+/** In-page helper: the newest row of a kind, by CONVERSATION index.
+ *
+ *  The transcript is VIRTUALIZED, so the last node in the DOM is only the last
+ *  row of the mounted WINDOW. Rows stamp their own `data-entry-index`, so the
+ *  largest one is the newest row of the conversation wherever the window sits.
+ *  Five checks need exactly this scan and differ only in where they look, which
+ *  rows count, and whether a row without a numeric index is skipped; those
+ *  differences are the parameters. Installed with addInitScript (like the
+ *  market stub) so every page.evaluate callback can call it, including after a
+ *  reload.
+ *
+ *  @param selector      rows to consider, e.g. '[data-testid="chat-entry-ai"]'
+ *  @param root          element to scan (default: document)
+ *  @param requireIndex  skip rows whose data-entry-index is not a finite number
+ *  @returns {{ index: number, el: Element } | null}
+ */
+const PROBE_NEWEST_ROW = () => {
+    window.__probeNewestRow = (selector, root, requireIndex = false) => {
+        let newest = null;
+        for (const el of (root || document).querySelectorAll(selector)) {
+            const index = Number(el.getAttribute('data-entry-index'));
+            if (requireIndex && !Number.isFinite(index)) continue;
+            if (!newest || index > newest.index) newest = { index, el };
+        }
+        return newest;
+    };
+};
+
 /** Evidence shots land in the TRACKED docs/evidence/ ONLY when the run is
  *  explicitly refreshing them (--update-evidence or UPDATE_EVIDENCE=1). By
  *  default they go to os.tmpdir() and are deleted on a pass, so a green
@@ -207,13 +251,7 @@ const waitStableAnswer = async (page) => {
             // it is also the only honest thing to measure: older rows mount and
             // unmount as the box follows the answer, so a sum over the mounted
             // window can repeat itself mid-stream and read as "settled".
-            const ais = [...document.querySelectorAll('[data-testid="chat-entry-ai"]')];
-            let newest = null;
-            for (const el of ais) {
-                const index = Number(el.getAttribute('data-entry-index'));
-                if (!Number.isFinite(index)) continue;
-                if (!newest || index > newest.index) newest = { index, el };
-            }
+            const newest = window.__probeNewestRow('[data-testid="chat-entry-ai"]', document, true);
             const row = newest ? newest.el : null;
             return row ? (row.textContent || '').length : 0;
         });
@@ -328,9 +366,7 @@ async function sendInDock(page, text, netIssues = [], expectedAi = 1) {
     const sent = await page.evaluate((needle) => {
         const ta = document.querySelector('textarea');
         if (!ta || ta.disabled) return 'no composer (missing or disabled)';
-        Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')
-            .set.call(ta, needle);
-        ta.dispatchEvent(new Event('input', { bubbles: true }));
+        window.__probeSetNativeValue(ta, needle);
         const btn = [...document.querySelectorAll('button')].find(b => /send/i.test(
             `${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`,
         ));
@@ -395,11 +431,7 @@ async function sendInDock(page, text, netIssues = [], expectedAi = 1) {
         await page.waitForFunction((awayPx) => {
             const log = document.querySelector('[data-testid="trade-chat-panel"] [role="log"]');
             if (!log) return false;
-            let newest = null;
-            for (const el of log.querySelectorAll('[data-testid="chat-entry-ai"]')) {
-                const index = Number(el.getAttribute('data-entry-index'));
-                if (!newest || index > newest.index) newest = { index, el };
-            }
+            const newest = window.__probeNewestRow('[data-testid="chat-entry-ai"]', log);
             if (!newest) return false;
             if (!/MOCK REPLY|could not answer/.test(newest.el.textContent || '')) return false;
             return log.scrollHeight - log.scrollTop - log.clientHeight <= awayPx;
@@ -460,19 +492,12 @@ async function counts(page, scope) {
         const root = sel ? document.querySelector(sel) : document;
         const q = (s) => [...(root || document).querySelectorAll(s)];
         const log = document.querySelector('[data-testid="trade-chat-panel"] [role="log"]');
-        const rows = log ? [...log.querySelectorAll('[data-entry-index]')] : [];
-        let newest = null;
-        for (const el of rows) {
-            const index = Number(el.getAttribute('data-entry-index'));
-            if (!Number.isFinite(index)) continue;
-            if (!newest || index > newest.index) {
-                newest = {
-                    index,
-                    role: (el.getAttribute('data-testid') || '').replace('chat-entry-', ''),
-                    text: (el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
-                };
-            }
-        }
+        const newestRow = log ? window.__probeNewestRow('[data-entry-index]', log, true) : null;
+        const newest = newestRow ? {
+            index: newestRow.index,
+            role: (newestRow.el.getAttribute('data-testid') || '').replace('chat-entry-', ''),
+            text: (newestRow.el.textContent || '').replace(/\s+/g, ' ').trim().slice(0, 120),
+        } : null;
         const away = log ? log.scrollHeight - log.scrollTop - log.clientHeight : -1;
         return {
             user: q('[data-testid="chat-entry-user"]').length,
@@ -1129,6 +1154,8 @@ async function main() {
         // Market-data stub BEFORE the first navigation: the app bundle then
         // binds the stubbed fetch at module load (see PROBE_MARKET_FETCH_STUB).
         await page.addInitScript(PROBE_MARKET_FETCH_STUB);
+        await page.addInitScript(PROBE_SET_NATIVE_VALUE);
+        await page.addInitScript(PROBE_NEWEST_ROW);
         const pageErrors = [];
         page.on('pageerror', (err) => pageErrors.push(String(err && err.stack || err)));
         // A NATIVE dialog (window.confirm/alert) is the one thing the sweep's
@@ -1257,11 +1284,7 @@ async function main() {
         // then fail on a transcript that is working perfectly.
         const newestAnswer = () => page.evaluate(() => {
             const log = document.querySelector('[data-testid="trade-chat-panel"] [role="log"]');
-            let newest = null;
-            for (const el of (log || document).querySelectorAll('[data-testid="chat-entry-ai"]')) {
-                const index = Number(el.getAttribute('data-entry-index'));
-                if (!newest || index > newest.index) newest = { index, el };
-            }
+            const newest = window.__probeNewestRow('[data-testid="chat-entry-ai"]', log || document);
             const lines = newest ? [...newest.el.querySelectorAll('[data-testid="tool-actions-row"]')] : [];
             return {
                 index: newest ? newest.index : -1,
@@ -1539,9 +1562,7 @@ async function main() {
         await page.evaluate((needle) => {
             const ta = document.querySelector('textarea');
             if (!ta || ta.disabled) return;
-            Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')
-                .set.call(ta, needle);
-            ta.dispatchEvent(new Event('input', { bubbles: true }));
+            window.__probeSetNativeValue(ta, needle);
             const btn = [...document.querySelectorAll('button')].find(b => !b.disabled && /send/i.test(
                 `${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`));
             if (btn) btn.click();
@@ -1811,9 +1832,7 @@ async function main() {
         await page.evaluate((needle) => {
             const ta = document.querySelector('textarea');
             if (!ta || ta.disabled) return;
-            Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')
-                .set.call(ta, needle);
-            ta.dispatchEvent(new Event('input', { bubbles: true }));
+            window.__probeSetNativeValue(ta, needle);
             const btn = [...document.querySelectorAll('button')].find(b => !b.disabled && /send/i.test(
                 `${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`));
             if (btn) btn.click();
@@ -1836,12 +1855,8 @@ async function main() {
                 // in the DOM, which in a virtualized transcript is just the
                 // last row of the mounted window.
                 const log = document.querySelector('[data-testid="trade-chat-panel"] [role="log"]');
-                let row = null;
-                let newest = -1;
-                for (const el of (log || document).querySelectorAll('[data-testid="chat-entry-ai"]')) {
-                    const index = Number(el.getAttribute('data-entry-index'));
-                    if (index > newest) { newest = index; row = el; }
-                }
+                const newest = window.__probeNewestRow('[data-testid="chat-entry-ai"]', log || document, true);
+                const row = newest ? newest.el : null;
                 if (!row) return null;
                 const stillStreaming = [...document.querySelectorAll('button')]
                     .some(b => !b.disabled && /stop/i.test(`${b.getAttribute('aria-label') || ''} ${b.title || ''}`));
@@ -1903,9 +1918,7 @@ async function main() {
         await page.evaluate((needle) => {
             const ta = document.querySelector('textarea');
             if (!ta || ta.disabled) return;
-            Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')
-                .set.call(ta, needle);
-            ta.dispatchEvent(new Event('input', { bubbles: true }));
+            window.__probeSetNativeValue(ta, needle);
             const btn = [...document.querySelectorAll('button')].find(b => !b.disabled && /send/i.test(
                 `${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`));
             if (btn) btn.click();
@@ -2977,9 +2990,7 @@ async function main() {
                 const sent = await page.evaluate((needle) => {
                     const ta = document.querySelector('textarea');
                     if (!ta || ta.disabled) return 'no composer';
-                    Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')
-                        .set.call(ta, needle);
-                    ta.dispatchEvent(new Event('input', { bubbles: true }));
+                    window.__probeSetNativeValue(ta, needle);
                     const btn = [...document.querySelectorAll('button')].find(b => /send/i.test(
                         `${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`));
                     if (!btn) return 'no send button';
@@ -4497,9 +4508,7 @@ async function main() {
         const setComposerDraft = (text) => page.evaluate((next) => {
             const ta = document.querySelector('[data-testid="composer-input"]');
             if (!ta) return;
-            Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')
-                .set.call(ta, next);
-            ta.dispatchEvent(new Event('input', { bubbles: true }));
+            window.__probeSetNativeValue(ta, next);
         }, text);
         await setComposerDraft('');
         await sleep(150);

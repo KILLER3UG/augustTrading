@@ -57,9 +57,9 @@
  */
 'use strict';
 
-const fs = require('fs');
 const path = require('path');
 const ab = require('./ablation.cjs');
+const bench = require('./bench-helpers.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const TAPE_CACHE_HINT = path.join(ROOT, '.probe-artifacts', 'bench-tape-cache');
@@ -196,12 +196,7 @@ const main = async () => {
         console.error('learning-benchmark: a real run needs AUGUST_EVAL_BASE_URL, AUGUST_EVAL_API_KEY and AUGUST_EVAL_MODEL (or use --dry-run).');
         process.exit(1);
     }
-    let anchorMs = Date.now();
-    if (args.anchor !== undefined) {
-        const parsed = /^\d+$/.test(String(args.anchor)) ? Number(args.anchor) : Date.parse(args.anchor);
-        if (!Number.isFinite(parsed)) { console.error(`learning-benchmark: --anchor needs an ISO date or epoch ms, got "${args.anchor}"`); process.exit(1); }
-        anchorMs = parsed;
-    }
+    const anchorMs = bench.resolveAnchor(args.anchor, 'learning-benchmark');
 
     const m = ab.loadModules([
         `export * as rb from './src/services/learning/recallBenchmarkCore';`,
@@ -319,9 +314,10 @@ const main = async () => {
         }
     }
 
-    const netBy = (arm, onlyHeld) => new Map(rows[arm]
-        .filter(r => !onlyHeld || rows[onlyHeld].some(h => h.sample === r.sample && h.held))
-        .map(r => [r.sample, typeof r.netR === 'number' ? r.netR : 0]));
+    const netBy = (arm, onlyHeld) => bench.pairRows(
+        rows[arm].filter(r => !onlyHeld || rows[onlyHeld].some(h => h.sample === r.sample && h.held)),
+        r => (typeof r.netR === 'number' ? r.netR : 0),
+    );
     console.log(`\n── the pre-declared comparisons (paired bootstrap, 10k)${dryRun ? ' — DRY RUN: these score STAND-IN RULES, not a model; they are NOT evidence' : ''} ──`);
     const comparisons = [];
     for (const c of COMPARISONS) {
@@ -360,9 +356,8 @@ const main = async () => {
         historySamples, evalSamples, history, review, lessons, rows, holds, stats, comparisons, skipped: skipLog, integrityFailures,
         counters,
     };
-    const dir = path.join(ROOT, '.probe-artifacts');
-    const file = path.join(dir, `learning-bench-${Date.now()}.json`);
-    try { fs.mkdirSync(dir, { recursive: true }); fs.writeFileSync(file, JSON.stringify(artifact, null, 1)); console.log(`artifact: ${path.relative(ROOT, file)}`); } catch { /* best effort */ }
+    const file = bench.writeArtifact('learning-bench', artifact);
+    if (file) console.log(`artifact: ${file}`);
     if (dryRun) console.log('\nDRY RUN COMPLETE — stand-in decisions (momentum first call; abstain when a lesson or the shown record says the situation mostly fails) and a stand-in review. The data, case book, review stores, hold and scoring paths ran; the numbers say nothing about a model. A real run needs the AUGUST_EVAL_* env.');
     if (integrityFailures > 0) process.exit(2);
 };

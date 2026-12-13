@@ -5,6 +5,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { installStorageShim } from './helpers/testEnvironment';
 
 import {
     formatEquityBasisCaption,
@@ -36,17 +37,7 @@ import {
 
 // The desk reads the venue preference from localStorage; give the offline run
 // a real (in-memory) Storage rather than depending on a Node flag.
-const backing = new Map<string, string>();
-const storageShim: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
-const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) g.localStorage = storageShim;
+installStorageShim();
 
 // ---------------------------------------------------------------------------
 // Equity basis — the live context never borrows the paper number.

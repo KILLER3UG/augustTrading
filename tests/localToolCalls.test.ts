@@ -8,19 +8,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-const backing = new Map<string, string>();
-const storageShim = {
-    get length() { return backing.size; },
-    clear: () => { backing.clear(); },
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    getItem: (k: string): string | null => (backing.has(k) ? (backing.get(k) as string) : null),
-    setItem: (k: string, v: string): void => { backing.set(k, String(v)); },
-    removeItem: (k: string): void => { backing.delete(k); },
-};
-const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) g.localStorage = storageShim;
-if (!g.sessionStorage) g.sessionStorage = storageShim;
-if (!g.window) g.window = { localStorage: storageShim, sessionStorage: storageShim, setTimeout, clearTimeout };
+import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
+
+const { storage: storageShim } = installStorageShim({ session: true });
+installWindowShim({ localStorage: storageShim, sessionStorage: storageShim, intervals: false });
 
 const { parseTextToolCalls, malformedToolCallReason } = await import('../src/services/analysis/DeskToolsService');
 

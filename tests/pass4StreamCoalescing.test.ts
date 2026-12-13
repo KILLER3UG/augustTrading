@@ -11,18 +11,11 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { createStorageShim, createWindowShim, swapProperties } from './helpers/testEnvironment';
 
 const g = globalThis as unknown as Record<string, unknown>;
 if (typeof g.localStorage === 'undefined') {
-    const backing = new Map<string, string>();
-    g.localStorage = {
-        get length() { return backing.size; },
-        clear: () => backing.clear(),
-        getItem: (k: string) => backing.get(k) ?? null,
-        key: (i: number) => Array.from(backing.keys())[i] ?? null,
-        removeItem: (k: string) => { backing.delete(k); },
-        setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-    };
+    g.localStorage = createStorageShim().storage;
 }
 
 type Frame = { cb: FrameRequestCallback; cancelled: boolean };
@@ -32,12 +25,7 @@ const withFrames = (fn: (ctx: {
     runFrame: (id: number) => void;
     timers: () => number;
 }) => void): void => {
-    if (!g.window) {
-        g.window = {
-            setTimeout, clearTimeout, setInterval, clearInterval,
-            addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-        };
-    }
+    if (!g.window) g.window = createWindowShim();
     type TimerHandle = ReturnType<typeof setTimeout>;
     type WinShim = {
         requestAnimationFrame: (cb: FrameRequestCallback) => number;
@@ -48,22 +36,22 @@ const withFrames = (fn: (ctx: {
     const frames = new Map<number, Frame>();
     let nextFrame = 1;
     let persistTimers = 0;
-    const prevRaf = win.requestAnimationFrame;
-    const prevCaf = win.cancelAnimationFrame;
-    const prevTimeout = win.setTimeout;
-    win.requestAnimationFrame = (cb: FrameRequestCallback): number => {
-        const id = nextFrame++;
-        frames.set(id, { cb, cancelled: false });
-        return id;
-    };
-    win.cancelAnimationFrame = (id: number): void => {
-        const frame = frames.get(id);
-        if (frame) frame.cancelled = true;
-    };
-    win.setTimeout = ((cb: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => {
-        if (ms === 400) persistTimers += 1;
-        return prevTimeout.call(win, cb, ms, ...a);
-    }) as typeof win.setTimeout;
+    const nativeTimeout = win.setTimeout;
+    const restoreTimers = swapProperties(win, {
+        requestAnimationFrame: (cb: FrameRequestCallback): number => {
+            const id = nextFrame++;
+            frames.set(id, { cb, cancelled: false });
+            return id;
+        },
+        cancelAnimationFrame: (id: number): void => {
+            const frame = frames.get(id);
+            if (frame) frame.cancelled = true;
+        },
+        setTimeout: ((cb: (...a: unknown[]) => void, ms?: number, ...a: unknown[]) => {
+            if (ms === 400) persistTimers += 1;
+            return nativeTimeout.call(win, cb, ms, ...a);
+        }) as typeof win.setTimeout,
+    });
     try {
         fn({
             frames,
@@ -75,9 +63,7 @@ const withFrames = (fn: (ctx: {
             timers: () => persistTimers,
         });
     } finally {
-        win.requestAnimationFrame = prevRaf;
-        win.cancelAnimationFrame = prevCaf;
-        win.setTimeout = prevTimeout;
+        restoreTimers();
     }
 };
 

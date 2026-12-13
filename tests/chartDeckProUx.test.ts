@@ -12,33 +12,15 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
-const backing = new Map<string, string>([['last_active_user', 'chart-deck-test-user']]);
-const storageShim: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
-const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) g.localStorage = storageShim;
-if (!g.sessionStorage) g.sessionStorage = storageShim;
-if (!g.window) {
-    g.window = {
-        localStorage: storageShim,
-        setTimeout, clearTimeout, setInterval, clearInterval,
-        requestAnimationFrame: (cb: FrameRequestCallback) => setTimeout(() => cb(performance.now()), 16),
-        cancelAnimationFrame: (id: number) => clearTimeout(id),
-        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-    };
-}
-if (!g.document) {
-    g.document = {
-        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true, hidden: false,
-    };
-}
+const { storage: storageShim } = installStorageShim({
+    initial: [['last_active_user', 'chart-deck-test-user']],
+    session: true,
+});
+
+installWindowShim({ localStorage: storageShim, animationFrame: true });
+installDocumentShim();
 
 import {
     ALL_RAIL_TOOLS,

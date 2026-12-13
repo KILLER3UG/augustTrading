@@ -9,25 +9,15 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { setPreference } from '../src/services/infrastructure/PreferencesService';
+import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
-const backing = new Map<string, string>([['last_active_user', 'pass4-paper-probe']]);
-const storageShim: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
+const { storage: storageShim } = installStorageShim({
+    initial: [['last_active_user', 'pass4-paper-probe']],
+    session: true,
+});
+installWindowShim({ localStorage: storageShim });
+installDocumentShim();
 const g = globalThis as unknown as Record<string, unknown>;
-g.localStorage = storageShim;
-g.sessionStorage = storageShim;
-g.window = {
-    localStorage: storageShim,
-    setTimeout, clearTimeout, setInterval, clearInterval,
-    addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-};
-g.document = { addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true, hidden: false };
 
 const SYMBOL = 'BTCUSDT';
 const NOW = Date.parse('2026-11-22T07:00:00.000Z');

@@ -15,26 +15,13 @@
 
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
-const backing = new Map<string, string>([['last_active_user', 'v171-test-user']]);
-const storageShim: Storage = {
-    get length() { return backing.size; },
-    clear: () => backing.clear(),
-    getItem: (k: string) => (backing.has(k) ? (backing.get(k) as string) : null),
-    key: (i: number) => Array.from(backing.keys())[i] ?? null,
-    removeItem: (k: string) => { backing.delete(k); },
-    setItem: (k: string, v: string) => { backing.set(k, String(v)); },
-};
-const g = globalThis as unknown as Record<string, unknown>;
-if (!g.localStorage) g.localStorage = storageShim;
-if (!g.sessionStorage) g.sessionStorage = storageShim;
-if (!g.window) {
-    g.window = {
-        localStorage: storageShim,
-        setTimeout, clearTimeout, setInterval, clearInterval,
-        addEventListener: () => {}, removeEventListener: () => {}, dispatchEvent: () => true,
-    };
-}
+const { storage: storageShim } = installStorageShim({
+    initial: [['last_active_user', 'v171-test-user']],
+    session: true,
+});
+installWindowShim({ localStorage: storageShim });
 
 import type { ProviderConfig } from '../src/types/provider';
 import {

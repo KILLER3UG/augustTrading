@@ -18,6 +18,7 @@ import {
     type CoalescedDeltaBatch,
 } from '../src/utils/streamCoalescerCore';
 import * as chatStore from '../src/services/trade/chatStore';
+import { createWindowShim, swapGlobals } from './helpers/testEnvironment';
 
 describe('markdownBlocksCore — splitStableMarkdownBlocks', () => {
     it('returns empty split for empty input and keeps single growing paragraph in activeTail', () => {
@@ -303,16 +304,9 @@ describe('chatStore — subscribeSidebarMeta streaming isolation', () => {
     });
 
     it('does not notify sidebar listeners on streaming ephemeral text/reasoning deltas, but notifies on structural metadata changes', () => {
-        const g = globalThis as unknown as Record<string, unknown>;
-        const prevWindow = g.window;
-        if (typeof g.window === 'undefined') {
-            g.window = {
-                setTimeout,
-                clearTimeout,
-                addEventListener: () => {},
-                removeEventListener: () => {},
-            };
-        }
+        const restoreWindow = (globalThis as { window?: unknown }).window === undefined
+            ? swapGlobals({ window: createWindowShim({ intervals: false }) })
+            : () => {};
         try {
             const sid = chatStore.bindConversation('conv-sidebar-iso', { symbol: 'BTCUSDT', interval: '15m' });
             chatStore.mutate(sid, s => ({
@@ -352,11 +346,7 @@ describe('chatStore — subscribeSidebarMeta streaming isolation', () => {
 
             unsub();
         } finally {
-            if (prevWindow === undefined) {
-                delete g.window;
-            } else {
-                g.window = prevWindow;
-            }
+            restoreWindow();
         }
     });
 });

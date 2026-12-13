@@ -18,6 +18,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
+import { createStorageShim, withSwappedGlobals } from './helpers/testEnvironment';
 import { activeModelPair, orderReadyByActiveModel, pickActiveModelConfig } from '../src/services/infrastructure/ActiveModelConfig';
 import {
     readChartIndicatorSettings,
@@ -28,24 +29,8 @@ import {
 
 /** Run one test body against a PRIVATE localStorage, restoring whatever was
  *  installed before it (nothing leaked into the shared process). */
-const withIsolatedStorage = async (body: () => void | Promise<void>): Promise<void> => {
-    const g = globalThis as { localStorage?: Storage };
-    const had = Object.prototype.hasOwnProperty.call(g, 'localStorage');
-    const original = g.localStorage;
-    const m = new Map<string, string>();
-    g.localStorage = {
-        getItem: (k: string) => (m.has(k) ? (m.get(k) as string) : null),
-        setItem: (k: string, v: string) => { m.set(k, String(v)); },
-        removeItem: (k: string) => { m.delete(k); },
-        clear: () => { m.clear(); },
-    } as Storage;
-    try {
-        await body();
-    } finally {
-        if (had) g.localStorage = original;
-        else delete g.localStorage;
-    }
-};
+const withIsolatedStorage = (body: () => void | Promise<void>): Promise<void> =>
+    withSwappedGlobals({ localStorage: createStorageShim().storage }, body);
 
 const mkProvider = (id: string, selectedModel: string, models: string[]) => ({
     id, name: id.toUpperCase(), apiKey: 'k', baseUrl: 'https://x/v1',

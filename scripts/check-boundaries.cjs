@@ -31,6 +31,7 @@
 const fs = require('fs');
 const path = require('path');
 const ts = require('typescript');
+const { walk, resolveSpecifier } = require('./repo-scan.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 
@@ -100,40 +101,7 @@ const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist_electron', '.probe-arti
 const TS_EXT = /\.(ts|tsx)$/;
 const CJS_EXT = /\.cjs$/;
 
-const walk = (dir) => {
-    const out = [];
-    for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
-        if (entry.isDirectory()) {
-            if (SKIP_DIRS.has(entry.name)) continue;
-            out.push(...walk(path.join(dir, entry.name)));
-        } else if (entry.isFile() && (TS_EXT.test(entry.name) || CJS_EXT.test(entry.name))) {
-            out.push(path.join(dir, entry.name));
-        }
-    }
-    return out;
-};
-
 const rel = (abs) => path.relative(ROOT, abs).replace(/\\/g, '/');
-
-const resolveSpecifier = (fromFile, rawSpec) => {
-    const spec = rawSpec.split('?')[0]; // ?raw / ?worker / ?url are Vite suffixes
-    if (!spec.startsWith('.')) return null;
-    const base = path.resolve(path.dirname(fromFile), spec);
-    const candidates = [
-        base,
-        `${base}.ts`,
-        `${base}.tsx`,
-        `${base}.cjs`,
-        path.join(base, 'index.ts'),
-        path.join(base, 'index.tsx'),
-    ];
-    for (const candidate of candidates) {
-        try {
-            if (fs.statSync(candidate).isFile()) return rel(candidate);
-        } catch { /* try the next shape */ }
-    }
-    return null;
-};
 
 /** One import/export/require edge, classified. Type-only declarations are
  *  erased at build time; everything else is a runtime edge. */
@@ -212,7 +180,9 @@ const main = () => {
 
     const files = SCAN_ROOTS.flatMap(root => {
         const abs = path.join(ROOT, root);
-        return fs.existsSync(abs) ? walk(abs) : [];
+        return fs.existsSync(abs)
+            ? walk(abs, { skipDirs: SKIP_DIRS, accept: (name) => TS_EXT.test(name) || CJS_EXT.test(name) })
+            : [];
     });
     const FLOOR = 400;
     if (files.length < FLOOR) {
@@ -230,7 +200,11 @@ const main = () => {
         const scriptKind = TS_EXT.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.JS;
         const source = fs.readFileSync(file, 'utf8');
         for (const edge of collectImports(file, source, scriptKind)) {
-            const resolved = resolveSpecifier(file, edge.spec);
+            const resolved = resolveSpecifier(ROOT, file, edge.spec, {
+                // ?raw / ?worker / ?url are Vite suffixes, stripped by the resolver.
+                extensions: ['.ts', '.tsx', '.cjs'],
+                indexExtensions: ['.ts', '.tsx'],
+            });
             if (!resolved) continue; // a bare package or an unresolvable path: tsc's problem
             edges += 1;
             for (const rule of rules) {

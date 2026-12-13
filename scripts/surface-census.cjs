@@ -4,104 +4,15 @@
  *  distribution, heading tags, overflow, and the region skeleton. This is the
  *  evidence layer for the redesign spec — a screenshot can be misread, a
  *  getComputedStyle cannot. Read-only: asserts nothing, modifies nothing. */
-const { spawn } = require('child_process');
 const path = require('path');
 const { chromium } = require('@playwright/test');
+const {
+    ARTIFACTS, SWITCH_ID, sleep, probeConversation,
+    startProbeServers, createProbePage, bootProbePage, clickSurfaceSwitch, seedSurface,
+} = require('./surface-probe.cjs');
 
 const PORT = process.env.PROBE_PORT ? Number(process.env.PROBE_PORT) : 4192;
 const MOCK_PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8792;
-const BASE = `http://127.0.0.1:${PORT}`;
-const ROOT = path.join(__dirname, '..');
-const OUT = path.join(ROOT, '.probe-artifacts');
-const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-
-async function waitForServer(url, timeoutMs = 30000) {
-    const deadline = Date.now() + timeoutMs;
-    while (Date.now() < deadline) {
-        try { const res = await fetch(url); if (res.ok || res.status === 404) return true; }
-        catch { /* not up */ }
-        await sleep(250);
-    }
-    return false;
-}
-
-// Same seeding as surface-shots.
-async function seed(page) {
-    await page.goto(`${BASE}/favicon.ico`, { waitUntil: 'domcontentloaded' });
-    await page.evaluate(() => {
-        localStorage.clear();
-        sessionStorage.clear();
-        localStorage.setItem('august_surface_v1', 'trade');
-        sessionStorage.setItem('activeUsername', 'Probe User');
-    });
-    await page.evaluate(async (mockPort) => {
-        const db = await new Promise((resolve, reject) => {
-            const request = indexedDB.open('FuturesAI-DB', 1);
-            request.onupgradeneeded = () => {
-                if (!request.result.objectStoreNames.contains('userProfiles')) {
-                    request.result.createObjectStore('userProfiles', { keyPath: 'username' });
-                }
-            };
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-        });
-        const tx = db.transaction('userProfiles', 'readwrite');
-        tx.objectStore('userProfiles').put({
-            username: 'Probe User', conversations: [], tradeLog: [],
-            tradeSummaries: [], finalTradeSummary: null, settings: { activeFrameworks: [] },
-        });
-        await new Promise((resolve) => { tx.oncomplete = () => resolve(); });
-        db.close();
-        localStorage.setItem('provider_configs_v1', JSON.stringify([{
-            id: 'mock', name: 'Mock', apiKey: 'mock-key',
-            baseUrl: `http://127.0.0.1:${mockPort}/v1`, apiFormat: 'chat_completions',
-            isEnabled: true, isBuiltIn: false, models: ['mock-mini'], selectedModel: 'mock-mini',
-        }]));
-    }, MOCK_PORT);
-    await page.evaluate(async () => {
-        const analysis = (over) => ({
-            direction: 'Long', confidence: 'High', coinName: 'BTCUSDT',
-            entryPoints: [{ price: '84210.5', description: 'reclaim' }],
-            stopLoss: '83100', takeProfit: [{ price: '87900' }], probability: 62,
-            reasoning: 'Holding above the 200-EMA into thin sell-side.',
-            marketConditions: {}, activeStrategies: [], validationWarnings: [], ...over,
-        });
-        const row = (id, mins, outcome, type, dir, coin) => ({
-            id, outcome, tradeType: type, timestamp: new Date(Date.now() - mins * 60000).toISOString(),
-            leverage: 10, analysis: analysis({ direction: dir, coinName: coin }),
-        });
-        const conv = {
-            id: 'census-conv', timestamp: Date.now() - 600000, title: 'Census seeded',
-            messages: [
-                { id: 'm1', role: 'user', text: 'What is the bias here?', createdAt: new Date(Date.now() - 120000).toISOString() },
-                { id: 'm2', role: 'ai', text: 'Long bias into the reclaim, stop below the shelf.', createdAt: new Date(Date.now() - 110000).toISOString(), modelsUsed: { mock: 'mock-mini' }, analysis: analysis({}) },
-            ],
-        };
-        const db = await new Promise((resolve, reject) => {
-            const request = indexedDB.open('FuturesAI-DB', 1);
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-        });
-        const store = db.transaction('userProfiles', 'readwrite').objectStore('userProfiles');
-        const cur = await new Promise((resolve) => {
-            const g = store.get('Probe User'); g.onsuccess = () => resolve(g.result); g.onerror = () => resolve(null);
-        });
-        store.put({
-            ...(cur || { username: 'Probe User' }),
-            conversations: [conv], lastActiveConversationId: conv.id,
-            tradeLog: [
-                row('t1', 300, 'WIN', 'scalp', 'Long', 'BTCUSDT'),
-                row('t2', 280, 'LOSS', 'scalp', 'Short', 'BTCUSDT'),
-                row('t3', 260, 'WIN', 'swing', 'Long', 'ETHUSDT'),
-                row('t4', 240, 'ENTRY_NOT_HIT', 'swing', 'Short', 'SOLUSDT'),
-            ],
-            tradeSummaries: [], finalTradeSummary: null,
-            settings: { activeFrameworks: [] },
-        });
-        await new Promise((resolve) => { setTimeout(resolve, 200); });
-        db.close();
-    });
-}
 
 // The census function, run inside the page. Scoped to ONE surface root:
 // surfaces mount outside <main> (the overlays rule in AGENTS.md), so the old
@@ -179,37 +90,28 @@ const census = (rootSel) => {
 };
 
 async function main() {
-    const viteBin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
-    const server = spawn(process.execPath, [viteBin, '--port', String(PORT), '--strictPort'],
-        { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
-    const mock = spawn(process.execPath, [path.join(ROOT, 'scripts', 'mock-provider.cjs'), String(MOCK_PORT)],
-        { cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true });
+    const servers = await startProbeServers({ port: PORT, mockPort: MOCK_PORT });
     let browser;
     const out = {};
     try {
-        if (!(await waitForServer(BASE)) || !(await waitForServer(`http://127.0.0.1:${MOCK_PORT}/models`))) {
+        if (!servers.up) {
             console.error('CENSUS FAIL: server/mock did not come up'); process.exitCode = 1; return;
         }
         browser = await chromium.launch({ headless: true });
-        const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-        page.on('pageerror', (e) => console.error('PAGEERROR', String(e)));
-        await seed(page);
-        await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
-        await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 });
-        await page.waitForSelector('[data-testid^="surface-switch-"]', { timeout: 25000 });
+        const page = await createProbePage(browser, (e) => console.error('PAGEERROR', String(e)));
+        await seedSurface(page, {
+            base: servers.base,
+            mockPort: MOCK_PORT,
+            conversation: probeConversation({ id: 'census-conv', title: 'Census seeded' }),
+        });
+        await bootProbePage(page, servers.base);
         await sleep(2000);
 
         // The destination rows are gone, so the switch IS the navigation. Pressed
         // by surface id, and a miss throws: this loop used to ignore navTo's
         // return value, which meant a broken route measured whichever surface
         // happened to be mounted and still reported a number.
-        const SWITCH_ID = { Analyze: 'trade', Journal: 'journal', Agents: 'agents', Learning: 'learn', Skills: 'skills', Memory: 'memory' };
-        const navTo = async (name) => page.evaluate((id) => {
-            const PILL = { trade: 'layout-pill-desk', agents: 'layout-pill-chat' };
-            const hit = document.querySelector(`[data-testid="${PILL[id] || `surface-switch-${id}`}"]`);
-            if (!hit) return false;
-            hit.click(); return true;
-        }, SWITCH_ID[name]);
+        const navTo = async (name) => clickSurfaceSwitch(page, SWITCH_ID[name]);
 
         // Each surface is measured at its own root — not main, which some
         // surfaces never render inside.
@@ -249,14 +151,14 @@ async function main() {
         await page.keyboard.press('Escape');
         await sleep(800);
         const { writeFileSync, mkdirSync } = require('fs');
-        mkdirSync(OUT, { recursive: true });
-        writeFileSync(path.join(OUT, 'census-1440.json'), JSON.stringify(out, null, 2));
+        mkdirSync(ARTIFACTS, { recursive: true });
+        writeFileSync(path.join(ARTIFACTS, 'census-1440.json'), JSON.stringify(out, null, 2));
         console.log(JSON.stringify(out, null, 2));
     } catch (err) {
         console.error('CENSUS FAIL:', err && err.stack || err); process.exitCode = 1;
     } finally {
         if (browser) await browser.close();
-        server.kill(); mock.kill();
+        servers.stop();
     }
 }
 main().catch((e) => { console.error(e); process.exit(1); });
