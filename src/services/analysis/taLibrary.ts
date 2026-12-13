@@ -462,7 +462,12 @@ export const tsi = (bars: readonly Kline[], long = 25, short = 13, source: TaSou
     return rounded(den === 0 ? 0 : (num / den) * 100, 3);
 };
 
-/** Stochastic Momentum Index. */
+/** Stochastic Momentum Index. The chart has no stochastic study to migrate
+ *  onto: `chartIndicators` owns SMA/EMA/RSI/ATR/Bollinger/MACD/TSI/VWAP only,
+ *  so the stochastic-family series here (SMI, and the stochastic pass inside
+ *  `schaffTrendCycle`) stay local. The K/D/J Stochastic in
+ *  `TechnicalAnalysisService` stays on `technicalindicators` for the same
+ *  reason (O-164). */
 export const smi = (bars: readonly Kline[], period = 14, signalPeriod = 3): number => {
     if (bars.length < period + 1) return 0;
     const close = bars.map(b => b.close);

@@ -10,9 +10,9 @@
  * trader reads collapsed is exactly what they get when they open it.
  *
  * So the GRAMMAR lives here, once. `parseToolLine` reads one digest line;
- * `ToolActivityRow` pairs the lines with it, and `turnActivityLabel` and
- * `turnWorkSummary` name the turn with it. One parser, three consumers, and a
- * summary that cannot drift from the rows beneath it.
+ * `ToolActivityRow` pairs the lines with it, and `turnActivityLabel` names the
+ * turn with it. One parser, and a status line that cannot drift from the rows
+ * beneath it.
  *
  * The grammar the desk loop writes (`services/analysis/DeskToolsService.ts`,
  * `digestToolResult`):
@@ -27,7 +27,7 @@
  */
 
 import { stripTraceMarkers } from './traceText';
-import { KIND_ORDER, toolKindCount, toolKindOf, type ToolKind } from './toolKinds';
+import { toolKindOf } from './toolKinds';
 
 /**
  * Lines the desk writes to the SAME tool-event channel that are NOT tool
@@ -187,65 +187,4 @@ export const pairToolRows = (lines: string[]): PairedToolRow[] => {
         }
     });
     return rows;
-};
-
-/**
- * What kinds of work the turn did, counted by CALL: "4 reads, 1 search".
- *
- * The reference's settled summary says what it did in typed counts ("Ran 4
- * commands, read a file") — because a trader who reads only the collapsed row
- * should still know whether the desk LOOKED things up or WROTE something.
- * August could not say that: a step carried no kind at all, so the only
- * honest summary was a count of lines.
- */
-export const turnKindSummary = (lines: string[]): string | null => {
-    const rows = pairToolRows((lines ?? []).filter(line => !isHarnessNoticeLine(line)));
-    if (rows.length === 0) return null;
-    const counts = new Map<ToolKind, number>();
-    for (const row of rows) {
-        const kind = toolKindOf(row.label).kind;
-        counts.set(kind, (counts.get(kind) ?? 0) + 1);
-    }
-    const parts: string[] = [];
-    for (const kind of KIND_ORDER) {
-        const n = counts.get(kind);
-        if (!n) continue;
-        parts.push(toolKindCount(kind, n));
-    }
-    return parts.length > 0 ? parts.join(', ') : null;
-};
-
-/**
- * What the turn DID, named from the transcript it already produced — no model
- * call, no new store.
- *
- * The rows below show these labels, so the summary names the same strings:
- * what the trader reads collapsed is exactly what they get when they open it.
- * Duplicates are folded (four order-book calls are one mention) and the list
- * is capped so a tool-heavy turn does not become a paragraph — and "+N" names
- * how many were left out, not how many the loop happened to reach.
- *
- * These are the NAMES; the COUNTS live in {@link turnKindSummary}, which
- * counts by kind. The two answer different questions, and the settled row
- * shows both: "3 reads, 1 search, order book, indicators".
- */
-export const turnWorkSummary = (tools: string[]): string | null => {
-    const parts: string[] = [];
-    const seen = new Set<string>();
-    for (const raw of tools ?? []) {
-        if (isHarnessNoticeLine(raw)) continue;
-        const parsed = parseToolLine(raw);
-        if (!parsed) continue;
-        const head = parsed.label;
-        if (!head) continue;
-        const key = head.toLowerCase();
-        if (seen.has(key)) continue;
-        seen.add(key);
-        parts.push(head);
-    }
-    if (parts.length === 0) return null;
-    const shown = parts.slice(0, 4);
-    const more = parts.length - shown.length;
-    const label = shown.join(', ');
-    return more > 0 ? `${label} +${more}` : label;
 };

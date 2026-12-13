@@ -117,7 +117,7 @@ export const calculateEntryTimingScore = (
     }
 
     // Collect all key levels
-    const keyLevels = collectKeyLevels(hybridData, direction);
+    const keyLevels = collectKeyLevels(hybridData);
 
     // 1. KEY LEVEL PROXIMITY (0-20 points)
     const keyLevelResult = checkKeyLevelProximity(entryPrice, keyLevels);
@@ -185,7 +185,7 @@ export const calculateEntryTimingScore = (
 // KEY LEVEL COLLECTION
 // ============================================================================
 
-function collectKeyLevels(data: HybridDataPacket, direction: string | undefined): KeyLevel[] {
+function collectKeyLevels(data: HybridDataPacket): KeyLevel[] {
     const levels: KeyLevel[] = [];
 
     // EnhancedKeyLevel.source is a level KIND ('pivot' | 'fibonacci' |
@@ -338,7 +338,7 @@ function checkPlanLevelLocations(
         const { distance, level } = nearestOf(stop, 'support');
         if (Number.isFinite(distance) && distance > MAX_KEY_LEVEL_DISTANCE) {
             out.push(
-                `${isLong ? 'Stop loss' : 'Stop loss'} ${stop} sits ${distance.toFixed(2)}% from the nearest `
+                `Stop loss ${stop} sits ${distance.toFixed(2)}% from the nearest `
                 + `${isLong ? 'support' : 'resistance'}${level ? ` (${level.name})` : ''} — outside any structure the chart has actually traded. `
                 + 'It is placed in empty air, so the plan resolves on a level with no market memory.'
             );
@@ -394,27 +394,27 @@ function checkCandleConfirmation(data: HybridDataPacket, direction: string | und
     return { score, warning };
 }
 
+// One ladder per direction: the momentum that scores full marks, the one that
+// scores partial, and the name used in the "against" warning.
+const MOMENTUM_LADDER = {
+    Long: { accelerating: 'accelerating_up', decelerating: 'decelerating_up' },
+    Short: { accelerating: 'accelerating_down', decelerating: 'decelerating_down' },
+} as const;
+
 function checkMomentumAlignment(data: HybridDataPacket, direction: string | undefined) {
     const mom1h = data.momentum['1h'];
     let score = 10;
     let warning: string | null = null;
 
     // momentum is 'accelerating_up' | 'decelerating_up' | 'accelerating_down' | 'decelerating_down' | 'neutral'
-    if (direction === 'Long') {
-        if (mom1h.momentum === 'accelerating_up') score = 20;
-        else if (mom1h.momentum === 'decelerating_up') score = 15;
+    if (direction === 'Long' || direction === 'Short') {
+        const ladder = MOMENTUM_LADDER[direction];
+        if (mom1h.momentum === ladder.accelerating) score = 20;
+        else if (mom1h.momentum === ladder.decelerating) score = 15;
         else if (mom1h.momentum === 'neutral') score = 10;
         else {
             score = 5;
-            warning = 'Momentum against Long direction';
-        }
-    } else if (direction === 'Short') {
-        if (mom1h.momentum === 'accelerating_down') score = 20;
-        else if (mom1h.momentum === 'decelerating_down') score = 15;
-        else if (mom1h.momentum === 'neutral') score = 10;
-        else {
-            score = 5;
-            warning = 'Momentum against Short direction';
+            warning = `Momentum against ${direction} direction`;
         }
     }
 

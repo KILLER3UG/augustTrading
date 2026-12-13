@@ -148,7 +148,6 @@ export const COLD_STREAK_THRESHOLD = 3;
 // would have been applied to the other. This completes the consolidation of the
 // cold-streak rule, whose THRESHOLD was also duplicated.
 const COLD_STREAK_SCORE_MULTIPLIER = 0.5;
-const UNDERPERFORMER_THRESHOLD = 0.15; // 15% below average to be flagged
 
 /**
  * Model confidence calibration data
@@ -1033,46 +1032,6 @@ export const getSituationalExpertise = (provider: AIProvider): SituationalExpert
         reversalStats,
         continuationStats,
         strongestSituation
-    };
-};
-
-/**
- * Identify the lowest performing model from enabled providers
- */
-export const identifyLowestPerformer = (
-    enabledProviders: AIProvider[]
-): {
-    provider: AIProvider;
-    winRate: number;
-    recentLosses: number;
-    isSignificantlyWorse: boolean;
-} | null => {
-    if (enabledProviders.length === 0) return null;
-
-    const stats = enabledProviders.map(p => ({
-        provider: p,
-        ...getRollingWindowStats(p)
-    }));
-
-    // Filter to providers with enough data
-    const withData = stats.filter(s => s.last20Total >= 3);
-    if (withData.length === 0) return null;
-
-    // Calculate average win rate
-    const avgWinRate = withData.reduce((sum, s) => sum + s.last20WinRate, 0) / withData.length;
-
-    // Find lowest performer
-    const lowest = withData.reduce((min, s) =>
-        s.last20WinRate < min.last20WinRate ? s : min
-    );
-
-    const isSignificantlyWorse = (avgWinRate - lowest.last20WinRate) / 100 >= UNDERPERFORMER_THRESHOLD;
-
-    return {
-        provider: lowest.provider,
-        winRate: lowest.last20WinRate,
-        recentLosses: lowest.coldStreakCount,
-        isSignificantlyWorse
     };
 };
 

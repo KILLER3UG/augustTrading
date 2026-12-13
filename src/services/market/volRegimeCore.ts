@@ -18,7 +18,7 @@
  */
 
 import type { Kline } from '../../types/message';
-import { emaSeries as chartEmaSeries } from '../trade/chartIndicators';
+import { emaSeries as chartEmaSeries, nanSeries } from '../trade/chartIndicators';
 
 export interface YangZhangVol {
     /** Per-bar Yang-Zhang σ in price units of RETURN (decimal). */
@@ -104,7 +104,7 @@ export const percentileRank = (value: number, history: number[]): number | null 
 /** Bar-aligned EMA, NaN until bar `period-1` — the chart module's series
  *  (O-150) in the NaN-padded shape this file reads; [] below the window. */
 const emaSeries = (closes: number[], period: number): number[] =>
-    closes.length < period ? [] : chartEmaSeries(closes, period).map(v => v ?? NaN);
+    closes.length < period ? [] : nanSeries(chartEmaSeries(closes, period));
 
 const atrOfBars = (bars: Kline[]): number => {
     if (bars.length === 0) return 0;

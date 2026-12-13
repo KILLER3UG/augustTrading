@@ -18,7 +18,7 @@
  */
 
 import type { Kline } from '../../types/message';
-import { emaSeries as chartEmaSeries } from '../trade/chartIndicators';
+import { denseSeries, emaSeries as chartEmaSeries } from '../trade/chartIndicators';
 import type { FailedExtensionRead, InitialBalanceRead, VaRotationRead } from './auctionCore';
 import type { FlowEventsRead } from './orderFlowCore';
 import type { RegimeRead } from './regimeCore';
@@ -67,7 +67,7 @@ const r4 = (v: number): number => Number(v.toPrecision(6));
  *  value at bar `period-1`. Computed by the chart's indicator module (O-150) —
  *  this is only the dense shape the playbooks index into. */
 export const emaSeries = (values: number[], period = 20): number[] =>
-    chartEmaSeries(values, period).filter((v): v is number => v !== null);
+    denseSeries(chartEmaSeries(values, period));
 
 const near = (a: number, b: number, tol: number): boolean => Math.abs(a - b) <= tol;
 

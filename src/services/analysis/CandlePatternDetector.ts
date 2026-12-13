@@ -70,7 +70,6 @@ export interface CandlePatternScan {
 const DEFAULT_WINDOW = 30;
 
 const bodyPct = (k: Kline): number => (k.open === 0 ? 0 : ((k.close - k.open) / k.open) * 100);
-const rangePct = (k: Kline): number => (k.open === 0 ? 0 : ((k.high - k.low) / k.open) * 100);
 const upperWickPct = (k: Kline): number => {
     const r = k.high - k.low;
     return r === 0 ? 0 : ((k.high - Math.max(k.open, k.close)) / r) * 100;
@@ -81,6 +80,53 @@ const lowerWickPct = (k: Kline): number => {
 };
 const isBullish = (k: Kline): boolean => k.close > k.open;
 const isBearish = (k: Kline): boolean => k.close < k.open;
+
+// ---------------------------------------------------------------------------
+// DIRECTION-KEYED MIRRORS
+// ---------------------------------------------------------------------------
+
+/**
+ * A mirrored family is one geometry with opposite meaning. Instead of
+ * repeating the condition and the push for each side, a family is ONE table
+ * keyed by direction; the detector walks both keys in order. `level` is the
+ * family's default price anchor (the current candle's close) and a variant
+ * overrides `priceLevel` only when it anchors somewhere else (a wick, a gap
+ * midpoint).
+ */
+type DirectionKey = 'bullish' | 'bearish';
+
+const DIRECTIONS: DirectionKey[] = ['bullish', 'bearish'];
+
+interface MirrorRule<Ctx extends { level: number }> {
+    /** Whether this direction of the family fired on the given candles. */
+    matches: (ctx: Ctx) => boolean;
+    name: string;
+    strength: number;
+    note: string | ((ctx: Ctx) => string);
+    priceLevel?: (ctx: Ctx) => number;
+}
+
+type MirrorTable<Ctx extends { level: number }> = Record<DirectionKey, MirrorRule<Ctx>>;
+
+function emitMirrored<Ctx extends { level: number }>(
+    out: DetectedCandlePattern[],
+    idx: number,
+    table: MirrorTable<Ctx>,
+    ctx: Ctx
+): void {
+    for (const direction of DIRECTIONS) {
+        const rule = table[direction];
+        if (!rule.matches(ctx)) continue;
+        out.push({
+            name: rule.name,
+            index: idx,
+            direction,
+            strength: rule.strength,
+            priceLevel: rule.priceLevel ? rule.priceLevel(ctx) : ctx.level,
+            note: typeof rule.note === 'function' ? rule.note(ctx) : rule.note,
+        });
+    }
+}
 
 // ---------------------------------------------------------------------------
 // SINGLE-CANDLE PATTERNS
@@ -105,6 +151,46 @@ function priorTrendOf(window: Kline[], idx: number): 'bullish' | 'bearish' | 'ne
     if (down > up) return 'bearish';
     return 'neutral';
 }
+
+interface SingleCandleCtx {
+    c: Kline;
+    level: number;
+    bodyRatio: number;
+    upper: number;
+    lower: number;
+}
+
+const BELT_HOLD: MirrorTable<SingleCandleCtx> = {
+    bullish: {
+        matches: ({ c, bodyRatio, upper, lower }) =>
+            isBullish(c) && bodyRatio > 60 && bodyRatio <= 88 && lower < 10 && upper < 30,
+        name: 'bullish_belt_hold',
+        strength: 0.7,
+        note: 'Opened at the low and closed near the high — buying commitment from the open.',
+    },
+    bearish: {
+        matches: ({ c, bodyRatio, upper, lower }) =>
+            isBearish(c) && bodyRatio > 60 && bodyRatio <= 88 && upper < 10 && lower < 30,
+        name: 'bearish_belt_hold',
+        strength: 0.7,
+        note: 'Opened at the high and closed near the low — selling commitment from the open.',
+    },
+};
+
+const MARUBOZU: MirrorTable<SingleCandleCtx> = {
+    bullish: {
+        matches: ({ c, bodyRatio }) => isBullish(c) && bodyRatio > 88,
+        name: 'bullish_marubozu',
+        strength: 0.8,
+        note: ({ bodyRatio }) => `Body ${bodyRatio.toFixed(0)}% of range — strong directional conviction.`,
+    },
+    bearish: {
+        matches: ({ c, bodyRatio }) => isBearish(c) && bodyRatio > 88,
+        name: 'bearish_marubozu',
+        strength: 0.8,
+        note: ({ bodyRatio }) => `Body ${bodyRatio.toFixed(0)}% of range — strong directional conviction.`,
+    },
+};
 
 function detectSingleCandlePatterns(
     c: Kline,
@@ -269,38 +355,11 @@ function detectSingleCandlePatterns(
     // bullish candle with a small upper wick fired "bearish_belt_hold", and a
     // candle with both wicks <10% fired both patterns simultaneously — two
     // contradictory signals in the same prompt.
-    if (isBullish(c) && bodyRatio > 60 && bodyRatio <= 88 && lower < 10 && upper < 30) {
-        out.push({
-            name: 'bullish_belt_hold',
-            index: idx,
-            direction: 'bullish',
-            strength: 0.7,
-            priceLevel: c.close,
-            note: 'Opened at the low and closed near the high — buying commitment from the open.'
-        });
-    }
-    if (isBearish(c) && bodyRatio > 60 && bodyRatio <= 88 && upper < 10 && lower < 30) {
-        out.push({
-            name: 'bearish_belt_hold',
-            index: idx,
-            direction: 'bearish',
-            strength: 0.7,
-            priceLevel: c.close,
-            note: 'Opened at the high and closed near the low — selling commitment from the open.'
-        });
-    }
+    const singleCtx: SingleCandleCtx = { c, level: c.close, bodyRatio, upper, lower };
+    emitMirrored(out, idx, BELT_HOLD, singleCtx);
 
     // Marubozu: very long body, tiny wicks — strong directional conviction
-    if (bodyRatio > 88) {
-        out.push({
-            name: isBullish(c) ? 'bullish_marubozu' : 'bearish_marubozu',
-            index: idx,
-            direction: isBullish(c) ? 'bullish' : 'bearish',
-            strength: 0.8,
-            priceLevel: c.close,
-            note: `Body ${bodyRatio.toFixed(0)}% of range — strong directional conviction.`
-        });
-    }
+    emitMirrored(out, idx, MARUBOZU, singleCtx);
 
     return out;
 }
@@ -309,217 +368,176 @@ function detectSingleCandlePatterns(
 // TWO-CANDLE PATTERNS
 // ---------------------------------------------------------------------------
 
+interface TwoCandleCtx {
+    curr: Kline;
+    prev: Kline;
+    level: number;
+    lowDelta: number;
+    highDelta: number;
+    closeDelta: number;
+}
+
+const ENGULFING: MirrorTable<TwoCandleCtx> = {
+    bullish: {
+        matches: ({ curr, prev }) =>
+            isBearish(prev) && isBullish(curr) &&
+            curr.open <= prev.close && curr.close >= prev.open &&
+            Math.abs(bodyPct(curr)) > Math.abs(bodyPct(prev)) * 0.8,
+        name: 'bullish_engulfing',
+        strength: 0.8,
+        note: 'Bullish candle engulfs prior bearish candle body.',
+    },
+    bearish: {
+        matches: ({ curr, prev }) =>
+            isBullish(prev) && isBearish(curr) &&
+            curr.open >= prev.close && curr.close <= prev.open &&
+            Math.abs(bodyPct(curr)) > Math.abs(bodyPct(prev)) * 0.8,
+        name: 'bearish_engulfing',
+        strength: 0.8,
+        note: 'Bearish candle engulfs prior bullish candle body.',
+    },
+};
+
+const TWEEZER: MirrorTable<TwoCandleCtx> = {
+    bullish: {
+        matches: ({ curr, prev, lowDelta }) => isBearish(prev) && isBullish(curr) && lowDelta < 0.15,
+        name: 'tweezer_bottom',
+        strength: 0.7,
+        priceLevel: ({ curr }) => curr.low,
+        note: ({ lowDelta }) => `Two-candle low test within ${lowDelta.toFixed(2)}% — buyers defended.`,
+    },
+    bearish: {
+        matches: ({ curr, prev, highDelta }) => isBullish(prev) && isBearish(curr) && highDelta < 0.15,
+        name: 'tweezer_top',
+        strength: 0.7,
+        priceLevel: ({ curr }) => curr.high,
+        note: ({ highDelta }) => `Two-candle high test within ${highDelta.toFixed(2)}% — sellers defended.`,
+    },
+};
+
+const haramiMatches = ({ curr, prev }: TwoCandleCtx): boolean => {
+    const prevTop = Math.max(prev.open, prev.close);
+    const prevBottom = Math.min(prev.open, prev.close);
+    const prevRange = prev.high - prev.low;
+    const currTop = Math.max(curr.open, curr.close);
+    const currBottom = Math.min(curr.open, curr.close);
+    return (
+        prevRange > 0 &&
+        (prevTop - prevBottom) / prevRange > 0.4 &&
+        currTop <= prevTop && currBottom >= prevBottom &&
+        (currTop - currBottom) < (prevTop - prevBottom) * 0.7
+    );
+};
+
+const HARAMI: MirrorTable<TwoCandleCtx> = {
+    bullish: {
+        matches: ctx => isBearish(ctx.prev) && isBullish(ctx.curr) && haramiMatches(ctx),
+        name: 'bullish_harami',
+        strength: 0.65,
+        note: 'Small bullish candle nested inside the prior bearish body — selling momentum paused.',
+    },
+    bearish: {
+        matches: ctx => isBullish(ctx.prev) && isBearish(ctx.curr) && haramiMatches(ctx),
+        name: 'bearish_harami',
+        strength: 0.65,
+        note: 'Small bearish candle nested inside the prior bullish body — buying momentum paused.',
+    },
+};
+
+const PIERCING_LINE: MirrorTable<TwoCandleCtx> = {
+    bullish: {
+        matches: ({ curr, prev }) => {
+            if (!isBearish(prev) || !isBullish(curr)) return false;
+            const prevMid = (prev.open + prev.close) / 2;
+            return curr.open < prev.close && curr.close > prevMid && curr.close < prev.open;
+        },
+        name: 'piercing_line',
+        strength: 0.7,
+        note: 'Bullish candle closed more than halfway into the prior bearish body.',
+    },
+    bearish: {
+        matches: ({ curr, prev }) => {
+            if (!isBullish(prev) || !isBearish(curr)) return false;
+            const prevMid = (prev.open + prev.close) / 2;
+            return curr.open > prev.close && curr.close < prevMid && curr.close > prev.open;
+        },
+        name: 'dark_cloud_cover',
+        strength: 0.7,
+        note: 'Bearish candle closed more than halfway into the prior bullish body.',
+    },
+};
+
+const haramiCrossMatches = ({ curr, prev }: TwoCandleCtx): boolean => {
+    if (!(Math.abs(bodyPct(curr)) < 0.1 && Math.abs(bodyPct(prev)) > 0.5)) return false;
+    const prevTop = Math.max(prev.open, prev.close);
+    const prevBottom = Math.min(prev.open, prev.close);
+    return curr.high <= prevTop && curr.low >= prevBottom;
+};
+
+const HARAMI_CROSS: MirrorTable<TwoCandleCtx> = {
+    bullish: {
+        matches: ctx => isBearish(ctx.prev) && haramiCrossMatches(ctx),
+        name: 'harami_cross',
+        strength: 0.7,
+        note: 'Doji nested inside a large bearish body — selling momentum stalled.',
+    },
+    bearish: {
+        matches: ctx => !isBearish(ctx.prev) && haramiCrossMatches(ctx),
+        name: 'harami_cross',
+        strength: 0.7,
+        note: 'Doji nested inside a large bullish body — buying momentum stalled.',
+    },
+};
+
+const KICKING: MirrorTable<TwoCandleCtx> = {
+    bullish: {
+        matches: ({ curr, prev }) =>
+            Math.abs(bodyPct(prev)) > 0.8 && Math.abs(bodyPct(curr)) > 0.8 &&
+            isBearish(prev) && isBullish(curr) && curr.low > prev.high,
+        name: 'kicking_bullish',
+        strength: 0.85,
+        note: 'Bearish marubozu gapped up into a bullish marubozu — decisive reversal.',
+    },
+    bearish: {
+        matches: ({ curr, prev }) =>
+            Math.abs(bodyPct(prev)) > 0.8 && Math.abs(bodyPct(curr)) > 0.8 &&
+            isBullish(prev) && isBearish(curr) && curr.high < prev.low,
+        name: 'kicking_bearish',
+        strength: 0.85,
+        note: 'Bullish marubozu gapped down into a bearish marubozu — decisive reversal.',
+    },
+};
+
+const MEETING_LINES: MirrorTable<TwoCandleCtx> = {
+    bullish: {
+        matches: ({ curr, prev, closeDelta }) => closeDelta < 0.15 && isBearish(prev) && isBullish(curr),
+        name: 'meeting_lines_bullish',
+        strength: 0.65,
+        note: 'Bullish candle closed at the prior bearish close — support defended at that level.',
+    },
+    bearish: {
+        matches: ({ curr, prev, closeDelta }) => closeDelta < 0.15 && isBullish(prev) && isBearish(curr),
+        name: 'meeting_lines_bearish',
+        strength: 0.65,
+        note: 'Bearish candle closed at the prior bullish close — resistance defended at that level.',
+    },
+};
+
+const TWO_CANDLE_MIRRORS: MirrorTable<TwoCandleCtx>[] = [
+    ENGULFING, TWEEZER, HARAMI, PIERCING_LINE, HARAMI_CROSS, KICKING, MEETING_LINES,
+];
+
 function detectTwoCandlePatterns(curr: Kline, prev: Kline, idx: number): DetectedCandlePattern[] {
     const out: DetectedCandlePattern[] = [];
-
-    // Bullish engulfing: prev bearish, curr bullish, curr body covers prev body
-    if (isBearish(prev) && isBullish(curr)) {
-        if (curr.open <= prev.close && curr.close >= prev.open && Math.abs(bodyPct(curr)) > Math.abs(bodyPct(prev)) * 0.8) {
-            out.push({
-                name: 'bullish_engulfing',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.8,
-                priceLevel: curr.close,
-                note: 'Bullish candle engulfs prior bearish candle body.'
-            });
-        }
-    }
-
-    // Bearish engulfing
-    if (isBullish(prev) && isBearish(curr)) {
-        if (curr.open >= prev.close && curr.close <= prev.open && Math.abs(bodyPct(curr)) > Math.abs(bodyPct(prev)) * 0.8) {
-            out.push({
-                name: 'bearish_engulfing',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.8,
-                priceLevel: curr.close,
-                note: 'Bearish candle engulfs prior bullish candle body.'
-            });
-        }
-    }
-
-    // Tweezer bottom: two candles share a low (within 0.1% of each other),
-    // first bearish, second bullish
-    if (isBearish(prev) && isBullish(curr)) {
-        const lowDelta = Math.abs(prev.low - curr.low) / (prev.low || 1) * 100;
-        if (lowDelta < 0.15) {
-            out.push({
-                name: 'tweezer_bottom',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.7,
-                priceLevel: curr.low,
-                note: `Two-candle low test within ${lowDelta.toFixed(2)}% — buyers defended.`
-            });
-        }
-    }
-
-    // Tweezer top: two candles share a high
-    if (isBullish(prev) && isBearish(curr)) {
-        const highDelta = Math.abs(prev.high - curr.high) / (prev.high || 1) * 100;
-        if (highDelta < 0.15) {
-            out.push({
-                name: 'tweezer_top',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.7,
-                priceLevel: curr.high,
-                note: `Two-candle high test within ${highDelta.toFixed(2)}% — sellers defended.`
-            });
-        }
-    }
-
-    // Bullish harami: prev bearish with a large body, curr bullish with a
-    // small body fully inside the prev body — selling momentum pausing.
-    if (isBearish(prev) && isBullish(curr)) {
-        const prevTop = Math.max(prev.open, prev.close);
-        const prevBottom = Math.min(prev.open, prev.close);
-        const prevRange = prev.high - prev.low;
-        const currTop = Math.max(curr.open, curr.close);
-        const currBottom = Math.min(curr.open, curr.close);
-        if (
-            prevRange > 0 &&
-            (prevTop - prevBottom) / prevRange > 0.4 &&
-            currTop <= prevTop && currBottom >= prevBottom &&
-            (currTop - currBottom) < (prevTop - prevBottom) * 0.7
-        ) {
-            out.push({
-                name: 'bullish_harami',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.65,
-                priceLevel: curr.close,
-                note: 'Small bullish candle nested inside the prior bearish body — selling momentum paused.'
-            });
-        }
-    }
-
-    // Bearish harami: mirror
-    if (isBullish(prev) && isBearish(curr)) {
-        const prevTop = Math.max(prev.open, prev.close);
-        const prevBottom = Math.min(prev.open, prev.close);
-        const prevRange = prev.high - prev.low;
-        const currTop = Math.max(curr.open, curr.close);
-        const currBottom = Math.min(curr.open, curr.close);
-        if (
-            prevRange > 0 &&
-            (prevTop - prevBottom) / prevRange > 0.4 &&
-            currTop <= prevTop && currBottom >= prevBottom &&
-            (currTop - currBottom) < (prevTop - prevBottom) * 0.7
-        ) {
-            out.push({
-                name: 'bearish_harami',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.65,
-                priceLevel: curr.close,
-                note: 'Small bearish candle nested inside the prior bullish body — buying momentum paused.'
-            });
-        }
-    }
-
-    // Piercing line: prev bearish, curr bullish opens below prev close and
-    // closes more than halfway into prev body (but below prev open).
-    if (isBearish(prev) && isBullish(curr)) {
-        const prevMid = (prev.open + prev.close) / 2;
-        if (curr.open < prev.close && curr.close > prevMid && curr.close < prev.open) {
-            out.push({
-                name: 'piercing_line',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.7,
-                priceLevel: curr.close,
-                note: 'Bullish candle closed more than halfway into the prior bearish body.'
-            });
-        }
-    }
-
-    // Dark cloud cover: mirror of the piercing line.
-    if (isBullish(prev) && isBearish(curr)) {
-        const prevMid = (prev.open + prev.close) / 2;
-        if (curr.open > prev.close && curr.close < prevMid && curr.close > prev.open) {
-            out.push({
-                name: 'dark_cloud_cover',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.7,
-                priceLevel: curr.close,
-                note: 'Bearish candle closed more than halfway into the prior bullish body.'
-            });
-        }
-    }
-
-    // Harami cross: a DOJI fully inside the prior large body — the strongest
-    // form of a harami (momentum stalling into pure indecision). Direction
-    // follows the prior trend like the regular harami.
-    if (Math.abs(bodyPct(curr)) < 0.1 && Math.abs(bodyPct(prev)) > 0.5) {
-        const prevTop = Math.max(prev.open, prev.close);
-        const prevBottom = Math.min(prev.open, prev.close);
-        if (curr.high <= prevTop && curr.low >= prevBottom) {
-            out.push({
-                name: 'harami_cross',
-                index: idx,
-                direction: isBearish(prev) ? 'bullish' : 'bearish',
-                strength: 0.7,
-                priceLevel: curr.close,
-                note: isBearish(prev)
-                    ? 'Doji nested inside a large bearish body — selling momentum stalled.'
-                    : 'Doji nested inside a large bullish body — buying momentum stalled.'
-            });
-        }
-    }
-
-    // Kicking: a real gap against the prior move, then a strong opposite
-    // marubozu. Rare on crypto (needs a genuine gap) but a decisive signal.
-    if (Math.abs(bodyPct(prev)) > 0.8 && Math.abs(bodyPct(curr)) > 0.8) {
-        if (isBearish(prev) && isBullish(curr) && curr.low > prev.high) {
-            out.push({
-                name: 'kicking_bullish',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.85,
-                priceLevel: curr.close,
-                note: 'Bearish marubozu gapped up into a bullish marubozu — decisive reversal.'
-            });
-        }
-        if (isBullish(prev) && isBearish(curr) && curr.high < prev.low) {
-            out.push({
-                name: 'kicking_bearish',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.85,
-                priceLevel: curr.close,
-                note: 'Bullish marubozu gapped down into a bearish marubozu — decisive reversal.'
-            });
-        }
-    }
-
-    // Meeting lines: opposite colors closing at the SAME level — the prior
-    // direction was rejected exactly at that price.
-    const closeDelta = Math.abs(curr.close - prev.close) / (prev.close || 1) * 100;
-    if (closeDelta < 0.15) {
-        if (isBearish(prev) && isBullish(curr)) {
-            out.push({
-                name: 'meeting_lines_bullish',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.65,
-                priceLevel: curr.close,
-                note: 'Bullish candle closed at the prior bearish close — support defended at that level.'
-            });
-        } else if (isBullish(prev) && isBearish(curr)) {
-            out.push({
-                name: 'meeting_lines_bearish',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.65,
-                priceLevel: curr.close,
-                note: 'Bearish candle closed at the prior bullish close — resistance defended at that level.'
-            });
-        }
-    }
+    const ctx: TwoCandleCtx = {
+        curr,
+        prev,
+        level: curr.close,
+        lowDelta: Math.abs(prev.low - curr.low) / (prev.low || 1) * 100,
+        highDelta: Math.abs(prev.high - curr.high) / (prev.high || 1) * 100,
+        closeDelta: Math.abs(curr.close - prev.close) / (prev.close || 1) * 100,
+    };
+    for (const table of TWO_CANDLE_MIRRORS) emitMirrored(out, idx, table, ctx);
 
     // Thrusting line: a WEAK piercing — the bull closes INTO the prior
     // bearish body but BELOW its midpoint (piercing requires above).
@@ -544,6 +562,155 @@ function detectTwoCandlePatterns(curr: Kline, prev: Kline, idx: number): Detecte
 // THREE-CANDLE PATTERNS
 // ---------------------------------------------------------------------------
 
+interface ThreeCandleCtx {
+    curr: Kline;
+    mid: Kline;
+    prev: Kline;
+    level: number;
+}
+
+const STAR: MirrorTable<ThreeCandleCtx> = {
+    bullish: {
+        matches: ({ curr, mid, prev }) => {
+            if (!isBearish(prev) || !isBullish(curr)) return false;
+            const prevBody = Math.abs(bodyPct(prev));
+            const currBody = Math.abs(bodyPct(curr));
+            const midBody = Math.abs(bodyPct(mid));
+            return prevBody > 0.5 && currBody > 0.5 && midBody < prevBody * 0.4 &&
+                curr.close > (prev.open + prev.close) / 2;
+        },
+        name: 'morning_star',
+        strength: 0.85,
+        note: 'Bearish → indecision → bullish reversal pattern.',
+    },
+    bearish: {
+        matches: ({ curr, mid, prev }) => {
+            if (!isBullish(prev) || !isBearish(curr)) return false;
+            const prevBody = Math.abs(bodyPct(prev));
+            const currBody = Math.abs(bodyPct(curr));
+            const midBody = Math.abs(bodyPct(mid));
+            return prevBody > 0.5 && currBody > 0.5 && midBody < prevBody * 0.4 &&
+                curr.close < (prev.open + prev.close) / 2;
+        },
+        name: 'evening_star',
+        strength: 0.85,
+        note: 'Bullish → indecision → bearish reversal pattern.',
+    },
+};
+
+const opensInsidePrevious = (prev: Kline, mid: Kline, curr: Kline): boolean =>
+    mid.open >= Math.min(prev.open, prev.close) && mid.open <= Math.max(prev.open, prev.close) &&
+    curr.open >= Math.min(mid.open, mid.close) && curr.open <= Math.max(mid.open, mid.close);
+
+const SOLDIERS_CROWS: MirrorTable<ThreeCandleCtx> = {
+    bullish: {
+        matches: ({ curr, mid, prev }) => {
+            if (!(isBullish(prev) && isBullish(mid) && isBullish(curr))) return false;
+            const strongBodies = [prev, mid, curr].every(k => Math.abs(bodyPct(k)) > 0.3);
+            const closesNearHigh = [prev, mid, curr].every(k => upperWickPct(k) < 30);
+            const risingCloses = curr.close > mid.close && mid.close > prev.close;
+            return strongBodies && closesNearHigh && opensInsidePrevious(prev, mid, curr) && risingCloses;
+        },
+        name: 'three_white_soldiers',
+        strength: 0.8,
+        note: 'Three strong bullish candles, each opening within the prior body and closing near its high.',
+    },
+    bearish: {
+        matches: ({ curr, mid, prev }) => {
+            if (!(isBearish(prev) && isBearish(mid) && isBearish(curr))) return false;
+            const strongBodies = [prev, mid, curr].every(k => Math.abs(bodyPct(k)) > 0.3);
+            const closesNearLow = [prev, mid, curr].every(k => lowerWickPct(k) < 30);
+            const fallingCloses = curr.close < mid.close && mid.close < prev.close;
+            return strongBodies && closesNearLow && opensInsidePrevious(prev, mid, curr) && fallingCloses;
+        },
+        name: 'three_black_crows',
+        strength: 0.8,
+        note: 'Three strong bearish candles, each opening within the prior body and closing near its low.',
+    },
+};
+
+const insideBody = (inner: Kline, outer: Kline): boolean =>
+    Math.max(inner.open, inner.close) <= Math.max(outer.open, outer.close) &&
+    Math.min(inner.open, inner.close) >= Math.min(outer.open, outer.close);
+
+const INSIDE: MirrorTable<ThreeCandleCtx> = {
+    bullish: {
+        matches: ({ curr, mid, prev }) =>
+            isBearish(prev) && isBullish(mid) && isBullish(curr) && insideBody(mid, prev) && curr.close > prev.open,
+        name: 'three_inside_up',
+        strength: 0.75,
+        note: 'Small bullish candle inside the bearish body, then a close above it — reversal.',
+    },
+    bearish: {
+        matches: ({ curr, mid, prev }) =>
+            isBullish(prev) && isBearish(mid) && isBearish(curr) && insideBody(mid, prev) && curr.close < prev.open,
+        name: 'three_inside_down',
+        strength: 0.75,
+        note: 'Small bearish candle inside the bullish body, then a close below it — reversal.',
+    },
+};
+
+const FVG: MirrorTable<ThreeCandleCtx> = {
+    bullish: {
+        matches: ({ curr, mid, prev }) => mid.low > prev.high && curr.low > prev.high,
+        name: 'bullish_fvg',
+        strength: 0.6,
+        priceLevel: ({ mid, prev }) => (prev.high + mid.low) / 2,
+        note: ({ mid, prev }) => `Unfilled gap zone between ${prev.high} and ${mid.low} — bullish fair value gap.`,
+    },
+    bearish: {
+        matches: ({ curr, mid, prev }) => mid.high < prev.low && curr.high < prev.low,
+        name: 'bearish_fvg',
+        strength: 0.6,
+        priceLevel: ({ mid, prev }) => (mid.high + prev.low) / 2,
+        note: ({ mid, prev }) => `Unfilled gap zone between ${mid.high} and ${prev.low} — bearish fair value gap.`,
+    },
+};
+
+const ABANDONED_BABY: MirrorTable<ThreeCandleCtx> = {
+    bullish: {
+        matches: ({ curr, mid, prev }) =>
+            Math.abs(bodyPct(mid)) < 0.1 &&
+            isBearish(prev) && mid.high < prev.low &&
+            isBullish(curr) && curr.low > mid.high,
+        name: 'abandoned_baby_bullish',
+        strength: 0.9,
+        note: 'Gap down, doji, gap up — sellers abandoned the move, buyers took over.',
+    },
+    bearish: {
+        matches: ({ curr, mid, prev }) =>
+            Math.abs(bodyPct(mid)) < 0.1 &&
+            isBullish(prev) && mid.low > prev.high &&
+            isBearish(curr) && curr.high < mid.low,
+        name: 'abandoned_baby_bearish',
+        strength: 0.9,
+        note: 'Gap up, doji, gap down — buyers abandoned the move, sellers took over.',
+    },
+};
+
+const TRI_STAR: MirrorTable<ThreeCandleCtx> = {
+    bullish: {
+        matches: ({ curr, mid, prev }) =>
+            [prev, mid, curr].every(c => Math.abs(bodyPct(c)) < 0.1) &&
+            curr.close > mid.close && mid.close > prev.close,
+        name: 'tri_star_bullish',
+        strength: 0.6,
+        note: 'Three dojis with rising closes — indecision drifting bullish.',
+    },
+    bearish: {
+        matches: ({ curr, mid, prev }) =>
+            [prev, mid, curr].every(c => Math.abs(bodyPct(c)) < 0.1) &&
+            curr.close < mid.close && mid.close < prev.close,
+        name: 'tri_star_bearish',
+        strength: 0.6,
+        note: 'Three dojis with falling closes — indecision drifting bearish.',
+    },
+};
+
+const THREE_CANDLE_MIRRORS: MirrorTable<ThreeCandleCtx>[] = [
+    STAR, SOLDIERS_CROWS, INSIDE, FVG, ABANDONED_BABY, TRI_STAR,
+];
+
 /**
  * Candles arrive newest-first: `curr` is the most recent candle, `prev` the
  * oldest of the three (the sequence start). Patterns "complete" at `curr`, so
@@ -557,203 +724,8 @@ function detectThreeCandlePatterns(
     idx: number
 ): DetectedCandlePattern[] {
     const out: DetectedCandlePattern[] = [];
-
-    // Morning star: prev bearish with big body, mid small body (doji-like),
-    // curr bullish with big body that closes well into prev body
-    if (isBearish(prev) && isBullish(curr)) {
-        const prevBody = Math.abs(bodyPct(prev));
-        const currBody = Math.abs(bodyPct(curr));
-        const midBody = Math.abs(bodyPct(mid));
-        if (prevBody > 0.5 && currBody > 0.5 && midBody < prevBody * 0.4) {
-            if (curr.close > (prev.open + prev.close) / 2) {
-                out.push({
-                    name: 'morning_star',
-                    index: idx,
-                    direction: 'bullish',
-                    strength: 0.85,
-                    priceLevel: curr.close,
-                    note: 'Bearish → indecision → bullish reversal pattern.'
-                });
-            }
-        }
-    }
-
-    // Evening star: mirror
-    if (isBullish(prev) && isBearish(curr)) {
-        const prevBody = Math.abs(bodyPct(prev));
-        const currBody = Math.abs(bodyPct(curr));
-        const midBody = Math.abs(bodyPct(mid));
-        if (prevBody > 0.5 && currBody > 0.5 && midBody < prevBody * 0.4) {
-            if (curr.close < (prev.open + prev.close) / 2) {
-                out.push({
-                    name: 'evening_star',
-                    index: idx,
-                    direction: 'bearish',
-                    strength: 0.85,
-                    priceLevel: curr.close,
-                    note: 'Bullish → indecision → bearish reversal pattern.'
-                });
-            }
-        }
-    }
-
-    // Three white soldiers: three consecutive strong bullish candles, each
-    // opening within the *previous* candle's body, each closing near its
-    // high, with rising closes.
-    if (isBullish(prev) && isBullish(mid) && isBullish(curr)) {
-        const strongBodies = [prev, mid, curr].every(k => Math.abs(bodyPct(k)) > 0.3);
-        const closesNearHigh = [prev, mid, curr].every(k => upperWickPct(k) < 30);
-        const opensInsidePrevious =
-            mid.open >= Math.min(prev.open, prev.close) && mid.open <= Math.max(prev.open, prev.close) &&
-            curr.open >= Math.min(mid.open, mid.close) && curr.open <= Math.max(mid.open, mid.close);
-        const risingCloses = curr.close > mid.close && mid.close > prev.close;
-        if (strongBodies && closesNearHigh && opensInsidePrevious && risingCloses) {
-            out.push({
-                name: 'three_white_soldiers',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.8,
-                priceLevel: curr.close,
-                note: 'Three strong bullish candles, each opening within the prior body and closing near its high.'
-            });
-        }
-    }
-
-    // Three black crows: mirror of the soldiers — each opens within the
-    // previous body, closes near its low, with falling closes.
-    if (isBearish(prev) && isBearish(mid) && isBearish(curr)) {
-        const strongBodies = [prev, mid, curr].every(k => Math.abs(bodyPct(k)) > 0.3);
-        const closesNearLow = [prev, mid, curr].every(k => lowerWickPct(k) < 30);
-        const opensInsidePrevious =
-            mid.open >= Math.min(prev.open, prev.close) && mid.open <= Math.max(prev.open, prev.close) &&
-            curr.open >= Math.min(mid.open, mid.close) && curr.open <= Math.max(mid.open, mid.close);
-        const fallingCloses = curr.close < mid.close && mid.close < prev.close;
-        if (strongBodies && closesNearLow && opensInsidePrevious && fallingCloses) {
-            out.push({
-                name: 'three_black_crows',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.8,
-                priceLevel: curr.close,
-                note: 'Three strong bearish candles, each opening within the prior body and closing near its low.'
-            });
-        }
-    }
-
-    // Three inside up: bearish → small bullish candle nested inside it →
-    // bullish candle closing above the first candle's open. Reversal after a
-    // pause (harami + confirmation).
-    if (isBearish(prev) && isBullish(mid) && isBullish(curr)) {
-        const prevTop = Math.max(prev.open, prev.close);
-        const prevBottom = Math.min(prev.open, prev.close);
-        const midTop = Math.max(mid.open, mid.close);
-        const midBottom = Math.min(mid.open, mid.close);
-        if (midTop <= prevTop && midBottom >= prevBottom && curr.close > prev.open) {
-            out.push({
-                name: 'three_inside_up',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.75,
-                priceLevel: curr.close,
-                note: 'Small bullish candle inside the bearish body, then a close above it — reversal.'
-            });
-        }
-    }
-
-    // Three inside down: mirror.
-    if (isBullish(prev) && isBearish(mid) && isBearish(curr)) {
-        const prevTop = Math.max(prev.open, prev.close);
-        const prevBottom = Math.min(prev.open, prev.close);
-        const midTop = Math.max(mid.open, mid.close);
-        const midBottom = Math.min(mid.open, mid.close);
-        if (midTop <= prevTop && midBottom >= prevBottom && curr.close < prev.open) {
-            out.push({
-                name: 'three_inside_down',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.75,
-                priceLevel: curr.close,
-                note: 'Small bearish candle inside the bullish body, then a close below it — reversal.'
-            });
-        }
-    }
-
-    // Fair value gap: the MIDDLE candle leaves an untraded imbalance zone
-    // above the oldest candle's high (bullish FVG) — [prev.high, mid.low] is
-    // unfilled liquidity the market often returns to. Requiring the middle
-    // candle to create the gap (mid.low > prev.high) AND the newest candle to
-    // not have filled it yet (curr.low > prev.high): the old code only tested
-    // the newest candle, so zones the middle candle had already traded
-    // through were reported as "unfilled".
-    if (mid.low > prev.high && curr.low > prev.high) {
-        out.push({
-            name: 'bullish_fvg',
-            index: idx,
-            direction: 'bullish',
-            strength: 0.6,
-            priceLevel: (prev.high + mid.low) / 2,
-            note: `Unfilled gap zone between ${prev.high} and ${mid.low} — bullish fair value gap.`
-        });
-    }
-    if (mid.high < prev.low && curr.high < prev.low) {
-        out.push({
-            name: 'bearish_fvg',
-            index: idx,
-            direction: 'bearish',
-            strength: 0.6,
-            priceLevel: (mid.high + prev.low) / 2,
-            note: `Unfilled gap zone between ${mid.high} and ${prev.low} — bearish fair value gap.`
-        });
-    }
-
-    // Abandoned baby: gap, doji, gap — the market jumped OVER a doji. Rare
-    // (needs two real gaps) but one of the strongest reversal patterns.
-    if (Math.abs(bodyPct(mid)) < 0.1) {
-        if (isBearish(prev) && mid.high < prev.low && isBullish(curr) && curr.low > mid.high) {
-            out.push({
-                name: 'abandoned_baby_bullish',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.9,
-                priceLevel: curr.close,
-                note: 'Gap down, doji, gap up — sellers abandoned the move, buyers took over.'
-            });
-        }
-        if (isBullish(prev) && mid.low > prev.high && isBearish(curr) && curr.high < mid.low) {
-            out.push({
-                name: 'abandoned_baby_bearish',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.9,
-                priceLevel: curr.close,
-                note: 'Gap up, doji, gap down — buyers abandoned the move, sellers took over.'
-            });
-        }
-    }
-
-    // Tri-star: three dojis with drifting closes — extreme indecision
-    // resolving in the direction of the drift.
-    if ([prev, mid, curr].every(c => Math.abs(bodyPct(c)) < 0.1)) {
-        if (curr.close > mid.close && mid.close > prev.close) {
-            out.push({
-                name: 'tri_star_bullish',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.6,
-                priceLevel: curr.close,
-                note: 'Three dojis with rising closes — indecision drifting bullish.'
-            });
-        } else if (curr.close < mid.close && mid.close < prev.close) {
-            out.push({
-                name: 'tri_star_bearish',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.6,
-                priceLevel: curr.close,
-                note: 'Three dojis with falling closes — indecision drifting bearish.'
-            });
-        }
-    }
+    const ctx: ThreeCandleCtx = { curr, mid, prev, level: curr.close };
+    for (const table of THREE_CANDLE_MIRRORS) emitMirrored(out, idx, table, ctx);
 
     // Upside gap two crows: after a strong bull, two bears gap up then fade —
     // the second closes below the first but still above the original bull's
@@ -800,6 +772,35 @@ function detectThreeCandlePatterns(
 // FOUR-CANDLE PATTERNS
 // ---------------------------------------------------------------------------
 
+interface FourCandleCtx {
+    c0: Kline;
+    c1: Kline;
+    c2: Kline;
+    c3: Kline;
+    level: number;
+}
+
+const THREE_LINE_STRIKE: MirrorTable<FourCandleCtx> = {
+    bullish: {
+        matches: ({ c0, c1, c2, c3 }) =>
+            isBullish(c3) && isBullish(c2) && isBullish(c1) && isBearish(c0) &&
+            c1.close > c2.close && c2.close > c3.close &&
+            Math.abs(bodyPct(c0)) > 0.5 && c0.close < c3.open,
+        name: 'three_line_strike_bullish',
+        strength: 0.75,
+        note: 'Three rising bullish candles, then a bearish candle closing below the first open — the pullback was absorbed.',
+    },
+    bearish: {
+        matches: ({ c0, c1, c2, c3 }) =>
+            isBearish(c3) && isBearish(c2) && isBearish(c1) && isBullish(c0) &&
+            c1.close < c2.close && c2.close < c3.close &&
+            Math.abs(bodyPct(c0)) > 0.5 && c0.close > c3.open,
+        name: 'three_line_strike_bearish',
+        strength: 0.75,
+        note: 'Three falling bearish candles, then a bullish candle closing above the first open — the bounce failed.',
+    },
+};
+
 /**
  * Candles arrive newest-first: c0 is the most recent candle, c3 the oldest
  * of the four. Patterns "complete" at c0; the reported index is c0's
@@ -813,46 +814,51 @@ function detectFourCandlePatterns(
     idx: number
 ): DetectedCandlePattern[] {
     const out: DetectedCandlePattern[] = [];
-
-    // Three-line strike: three strong same-direction candles with rising
-    // (bullish) / falling (bearish) closes, then ONE strong opposite candle
-    // that closes BEYOND the first candle's open — the counter-move was
-    // absorbed and the trend resumes. Continuation pattern.
-    if (isBullish(c3) && isBullish(c2) && isBullish(c1) && isBearish(c0)) {
-        const rising = c1.close > c2.close && c2.close > c3.close;
-        const strikeBody = Math.abs(bodyPct(c0)) > 0.5;
-        if (rising && strikeBody && c0.close < c3.open) {
-            out.push({
-                name: 'three_line_strike_bullish',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.75,
-                priceLevel: c0.close,
-                note: 'Three rising bullish candles, then a bearish candle closing below the first open — the pullback was absorbed.'
-            });
-        }
-    }
-    if (isBearish(c3) && isBearish(c2) && isBearish(c1) && isBullish(c0)) {
-        const falling = c1.close < c2.close && c2.close < c3.close;
-        const strikeBody = Math.abs(bodyPct(c0)) > 0.5;
-        if (falling && strikeBody && c0.close > c3.open) {
-            out.push({
-                name: 'three_line_strike_bearish',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.75,
-                priceLevel: c0.close,
-                note: 'Three falling bearish candles, then a bullish candle closing above the first open — the bounce failed.'
-            });
-        }
-    }
-
+    emitMirrored(out, idx, THREE_LINE_STRIKE, { c0, c1, c2, c3, level: c0.close });
     return out;
 }
 
 // ---------------------------------------------------------------------------
 // FIVE-CANDLE PATTERNS
 // ---------------------------------------------------------------------------
+
+interface FiveCandleCtx {
+    c0: Kline;
+    c1: Kline;
+    c2: Kline;
+    c3: Kline;
+    c4: Kline;
+    level: number;
+}
+
+const THREE_METHODS: MirrorTable<FiveCandleCtx> = {
+    bullish: {
+        matches: ({ c0, c1, c2, c3, c4 }) => {
+            if (!isBullish(c4) || !isBullish(c0)) return false;
+            const firstBody = Math.abs(bodyPct(c4));
+            const pullbacks = [c3, c2, c1].every(c => isBearish(c) && Math.abs(bodyPct(c)) < firstBody * 0.6);
+            const pullbacksInside = [c3, c2, c1].every(c => c.high <= c4.high && c.low >= c4.low);
+            const finalBody = Math.abs(bodyPct(c0)) > 0.5;
+            return firstBody > 0.5 && pullbacks && pullbacksInside && finalBody && c0.close > c4.close;
+        },
+        name: 'rising_three_methods',
+        strength: 0.75,
+        note: 'Strong bullish candle, three small bearish pullbacks inside its range, then a strong close above — trend resumed.',
+    },
+    bearish: {
+        matches: ({ c0, c1, c2, c3, c4 }) => {
+            if (!isBearish(c4) || !isBearish(c0)) return false;
+            const firstBody = Math.abs(bodyPct(c4));
+            const pullbacks = [c3, c2, c1].every(c => isBullish(c) && Math.abs(bodyPct(c)) < firstBody * 0.6);
+            const pullbacksInside = [c3, c2, c1].every(c => c.high <= c4.high && c.low >= c4.low);
+            const finalBody = Math.abs(bodyPct(c0)) > 0.5;
+            return firstBody > 0.5 && pullbacks && pullbacksInside && finalBody && c0.close < c4.close;
+        },
+        name: 'falling_three_methods',
+        strength: 0.75,
+        note: 'Strong bearish candle, three small bullish pullbacks inside its range, then a strong close below — downtrend resumed.',
+    },
+};
 
 /**
  * Candles arrive newest-first: c0 is the most recent (the final confirming
@@ -867,45 +873,7 @@ function detectFiveCandlePatterns(
     idx: number
 ): DetectedCandlePattern[] {
     const out: DetectedCandlePattern[] = [];
-
-    // Rising three methods: strong bull, THREE small bearish candles that
-    // pull back WITHIN the first candle's range, then a strong bull closing
-    // above the first close. The pause was a consolidation — trend resumes.
-    if (isBullish(c4) && isBullish(c0)) {
-        const firstBody = Math.abs(bodyPct(c4));
-        const pullbacks = [c3, c2, c1].every(c => isBearish(c) && Math.abs(bodyPct(c)) < firstBody * 0.6);
-        const pullbacksInside = [c3, c2, c1].every(c => c.high <= c4.high && c.low >= c4.low);
-        const finalBody = Math.abs(bodyPct(c0)) > 0.5;
-        if (firstBody > 0.5 && pullbacks && pullbacksInside && finalBody && c0.close > c4.close) {
-            out.push({
-                name: 'rising_three_methods',
-                index: idx,
-                direction: 'bullish',
-                strength: 0.75,
-                priceLevel: c0.close,
-                note: 'Strong bullish candle, three small bearish pullbacks inside its range, then a strong close above — trend resumed.'
-            });
-        }
-    }
-
-    // Falling three methods: mirror.
-    if (isBearish(c4) && isBearish(c0)) {
-        const firstBody = Math.abs(bodyPct(c4));
-        const pullbacks = [c3, c2, c1].every(c => isBullish(c) && Math.abs(bodyPct(c)) < firstBody * 0.6);
-        const pullbacksInside = [c3, c2, c1].every(c => c.high <= c4.high && c.low >= c4.low);
-        const finalBody = Math.abs(bodyPct(c0)) > 0.5;
-        if (firstBody > 0.5 && pullbacks && pullbacksInside && finalBody && c0.close < c4.close) {
-            out.push({
-                name: 'falling_three_methods',
-                index: idx,
-                direction: 'bearish',
-                strength: 0.75,
-                priceLevel: c0.close,
-                note: 'Strong bearish candle, three small bullish pullbacks inside its range, then a strong close below — downtrend resumed.'
-            });
-        }
-    }
-
+    emitMirrored(out, idx, THREE_METHODS, { c0, c1, c2, c3, c4, level: c0.close });
     return out;
 }
 

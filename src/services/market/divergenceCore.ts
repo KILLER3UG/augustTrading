@@ -197,6 +197,67 @@ const scoreStrength = (
     return round4(Math.min(1, Math.max(0.05, (0.4 * pTerm + 0.4 * iTerm + 0.2 * recency))));
 };
 
+/** One pivot scan, mirrored by `side`: lows carry the bullish pair, highs the
+ *  bearish pair. Kept single-source so the two directions cannot drift. */
+const scanPivotDivergences = (
+    pivots: readonly PriceSwing[],
+    side: 'high' | 'low',
+    indicator: DivergenceIndicator,
+    values: ReadonlyArray<number | null>,
+    candles: readonly Kline[],
+    minGap: number,
+    maxGap: number,
+    indRange: number,
+    lastClosedIdx: number,
+    found: DetectedDivergence[],
+): void => {
+    const seenB = new Set<string>();
+    const recent = pivots.slice(-10);
+    for (let bIdx = recent.length - 1; bIdx >= 1; bIdx -= 1) {
+        const pb = recent[bIdx];
+        const vb = values[pb.index];
+        if (vb === null || !Number.isFinite(vb)) continue;
+
+        for (let aIdx = bIdx - 1; aIdx >= 0; aIdx -= 1) {
+            const pa = recent[aIdx];
+            const gap = pb.index - pa.index;
+            if (gap < minGap || gap > maxGap) continue;
+            const va = values[pa.index];
+            if (va === null || !Number.isFinite(va)) continue;
+            if (!segmentClear(candles, pa, pb, side)) continue;
+
+            let kind: DivergenceKind | null = null;
+            if (side === 'low') {
+                if (pb.price < pa.price && vb > va) kind = 'regular_bullish';
+                else if (pb.price > pa.price && vb < va) kind = 'hidden_bullish';
+            } else {
+                if (pb.price > pa.price && vb < va) kind = 'regular_bearish';
+                else if (pb.price < pa.price && vb > va) kind = 'hidden_bearish';
+            }
+            if (!kind) continue;
+
+            const dedupeKey = `${indicator}:${kind}:${pb.index}`;
+            if (seenB.has(dedupeKey)) continue;
+            seenB.add(dedupeKey);
+
+            const barsAgo = lastClosedIdx - pb.index;
+            const priceDeltaPct = pa.price > 0 ? round4(((pb.price - pa.price) / pa.price) * 100) : 0;
+            const indicatorDelta = round4(vb - va);
+            found.push({
+                indicator,
+                kind,
+                pivotA: { time: pa.time, index: pa.index, price: roundPx(pa.price), value: round4(va) },
+                pivotB: { time: pb.time, index: pb.index, price: roundPx(pb.price), value: round4(vb) },
+                barsAgo,
+                priceDeltaPct,
+                indicatorDelta,
+                strength: scoreStrength(priceDeltaPct, indicatorDelta, indRange, barsAgo),
+            });
+            break;
+        }
+    }
+};
+
 /**
  * Detect non-repainting regular & hidden bullish/bearish divergences.
  */
@@ -250,88 +311,10 @@ export const detectDivergences = (
         const maxV = Math.max(...validVals);
         const indRange = Math.max(1e-9, maxV - minV);
 
-        // Scan recent confirmed lows (regular_bullish / hidden_bullish)
-        const seenB = new Set<string>();
-        const recentLows = lows.slice(-10);
-        for (let bIdx = recentLows.length - 1; bIdx >= 1; bIdx -= 1) {
-            const pb = recentLows[bIdx];
-            const vb = values[pb.index];
-            if (vb === null || !Number.isFinite(vb)) continue;
-
-            for (let aIdx = bIdx - 1; aIdx >= 0; aIdx -= 1) {
-                const pa = recentLows[aIdx];
-                const gap = pb.index - pa.index;
-                if (gap < minGap || gap > maxGap) continue;
-                const va = values[pa.index];
-                if (va === null || !Number.isFinite(va)) continue;
-                if (!segmentClear(candles, pa, pb, 'low')) continue;
-
-                let kind: DivergenceKind | null = null;
-                if (pb.price < pa.price && vb > va) kind = 'regular_bullish';
-                else if (pb.price > pa.price && vb < va) kind = 'hidden_bullish';
-                if (!kind) continue;
-
-                const dedupeKey = `${name}:${kind}:${pb.index}`;
-                if (seenB.has(dedupeKey)) continue;
-                seenB.add(dedupeKey);
-
-                const barsAgo = lastClosedIdx - pb.index;
-                const priceDeltaPct = pa.price > 0 ? round4(((pb.price - pa.price) / pa.price) * 100) : 0;
-                const indicatorDelta = round4(vb - va);
-                found.push({
-                    indicator: name,
-                    kind,
-                    pivotA: { time: pa.time, index: pa.index, price: roundPx(pa.price), value: round4(va) },
-                    pivotB: { time: pb.time, index: pb.index, price: roundPx(pb.price), value: round4(vb) },
-                    barsAgo,
-                    priceDeltaPct,
-                    indicatorDelta,
-                    strength: scoreStrength(priceDeltaPct, indicatorDelta, indRange, barsAgo),
-                });
-                break;
-            }
-        }
-
-        // Scan recent confirmed highs (regular_bearish / hidden_bearish)
-        const recentHighs = highs.slice(-10);
-        for (let bIdx = recentHighs.length - 1; bIdx >= 1; bIdx -= 1) {
-            const pb = recentHighs[bIdx];
-            const vb = values[pb.index];
-            if (vb === null || !Number.isFinite(vb)) continue;
-
-            for (let aIdx = bIdx - 1; aIdx >= 0; aIdx -= 1) {
-                const pa = recentHighs[aIdx];
-                const gap = pb.index - pa.index;
-                if (gap < minGap || gap > maxGap) continue;
-                const va = values[pa.index];
-                if (va === null || !Number.isFinite(va)) continue;
-                if (!segmentClear(candles, pa, pb, 'high')) continue;
-
-                let kind: DivergenceKind | null = null;
-                if (pb.price > pa.price && vb < va) kind = 'regular_bearish';
-                else if (pb.price < pa.price && vb > va) kind = 'hidden_bearish';
-                if (!kind) continue;
-
-                const dedupeKey = `${name}:${kind}:${pb.index}`;
-                if (seenB.has(dedupeKey)) continue;
-                seenB.add(dedupeKey);
-
-                const barsAgo = lastClosedIdx - pb.index;
-                const priceDeltaPct = pa.price > 0 ? round4(((pb.price - pa.price) / pa.price) * 100) : 0;
-                const indicatorDelta = round4(vb - va);
-                found.push({
-                    indicator: name,
-                    kind,
-                    pivotA: { time: pa.time, index: pa.index, price: roundPx(pa.price), value: round4(va) },
-                    pivotB: { time: pb.time, index: pb.index, price: roundPx(pb.price), value: round4(vb) },
-                    barsAgo,
-                    priceDeltaPct,
-                    indicatorDelta,
-                    strength: scoreStrength(priceDeltaPct, indicatorDelta, indRange, barsAgo),
-                });
-                break;
-            }
-        }
+        // Scan recent confirmed lows (regular_bullish / hidden_bullish) and
+        // highs (regular_bearish / hidden_bearish) through the same path.
+        scanPivotDivergences(lows, 'low', name, values, candles, minGap, maxGap, indRange, lastClosedIdx, found);
+        scanPivotDivergences(highs, 'high', name, values, candles, minGap, maxGap, indRange, lastClosedIdx, found);
     }
 
     found.sort((a, b) => a.barsAgo - b.barsAgo || b.strength - a.strength);

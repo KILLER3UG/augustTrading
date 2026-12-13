@@ -244,6 +244,58 @@ export const normaliseRegimeQuery = (raw: string): string => {
     return parts.join(':');
 };
 
+/** The envelope every journal tool serializes; `checkedAt` is optional because
+ *  playbook_attribution's payload predates the stamp. */
+type JournalToolEnvelope<T = unknown> = Omit<MarketToolEnvelope<T>, 'checkedAt'> & { checkedAt?: string };
+
+interface JournalEnvelopeConfig {
+    tool: string;
+    asofMs: number;
+    symbol: string;
+    params: Record<string, unknown>;
+    barsUsed: number;
+    notes: string[];
+    /** Stamp `checkedAt` (setup_base_rate and meta_label carry it). */
+    withCheckedAt?: boolean;
+    /** setup_base_rate: null values are unavailable even without a reason, and
+     *  a null-values summary falls back to the reason (or 'unavailable'). */
+    requiresValues?: boolean;
+    /** Top-level fields appended after `one_line_summary` (simulatedView). */
+    extra?: Record<string, unknown>;
+}
+
+/**
+ * The one journal-tool envelope: the same `MarketToolEnvelope` the market
+ * tools return, with `evidence_level: 'documented'` (measured personal
+ * history, not market structure). The three tools differ only in the symbol,
+ * params, bar count and the flags above.
+ */
+const journalEnvelope = (config: JournalEnvelopeConfig) =>
+    (values: unknown, summary: string, reason?: string): string => {
+        const envelope: JournalToolEnvelope = {
+            tool: config.tool,
+            asof: config.asofMs,
+            ...(config.withCheckedAt ? { checkedAt: new Date(config.asofMs).toISOString() } : {}),
+            symbol: config.symbol,
+            tf: 'journal',
+            params: config.params,
+            data_quality: {
+                available: (config.requiresValues ? values !== null : true) && reason === undefined,
+                bars_used: config.barsUsed,
+                notes: config.notes,
+                ...(reason !== undefined ? { reason } : {}),
+            },
+            values,
+            distances_atr: {},
+            evidence_level: 'documented',
+            one_line_summary: config.requiresValues
+                ? (values === null ? (reason ?? 'unavailable') : summary)
+                : (reason ?? summary),
+            ...(config.extra ?? {}),
+        };
+        return JSON.stringify(envelope);
+    };
+
 /** The setup types a caller can ask a base rate for. `family` uses the
  *  strategy-family vocabulary the rows already carry; `regime` and
  *  `playbook` narrow the same rows to an ATTRIBUTED bucket. */
@@ -284,32 +336,23 @@ export const runSetupBaseRateTool = (
         'source: the trader\'s logged journal rows (the same rows get_trade_log reads)',
         'regime comes from the O-46 decision snapshot; playbook from the scan_playbooks tag present_trade stamped — a row without the tag is excluded, never guessed',
     ];
-    const make = (values: Record<string, unknown> | null, summary: string, reason?: string, barsUsed = (trades ?? []).length): string =>
-        JSON.stringify({
-            tool,
-            asof: asofMs,
-            checkedAt: new Date(asofMs).toISOString(),
-            symbol: params.coin ?? '(all)',
-            tf: 'journal',
-            params: {
-                coin: params.coin ?? null,
-                direction: params.direction ?? null,
-                family: params.family ?? null,
-                regime: params.regime ?? null,
-                playbook: params.playbook ?? null,
-                simulationMode: params.simulationMode ?? null,
-            } as Record<string, unknown>,
-            data_quality: {
-                available: values !== null && reason === undefined,
-                bars_used: barsUsed,
-                notes,
-                ...(reason !== undefined ? { reason } : {}),
-            },
-            values,
-            distances_atr: {},
-            evidence_level: 'documented',
-            one_line_summary: values === null ? (reason ?? 'unavailable') : summary,
-        } satisfies MarketToolEnvelope<Record<string, unknown>>);
+    const make = journalEnvelope({
+        tool,
+        asofMs,
+        symbol: params.coin ?? '(all)',
+        params: {
+            coin: params.coin ?? null,
+            direction: params.direction ?? null,
+            family: params.family ?? null,
+            regime: params.regime ?? null,
+            playbook: params.playbook ?? null,
+            simulationMode: params.simulationMode ?? null,
+        } as Record<string, unknown>,
+        barsUsed: (trades ?? []).length,
+        notes,
+        withCheckedAt: true,
+        requiresValues: true,
+    });
 
     const simMode = params.simulationMode ?? 'real';
     const simulatedExcluded = simMode === 'real' ? countSimulatedTrades(trades) : 0;
@@ -591,18 +634,15 @@ export const runMetaLabelTool = async (
         'sources: the journal rows (base rate, heat, drawdown light), the plan\'s own arithmetic (break-even after costs), the 1h regime read',
         `the base rate is conditioned on the live regime only when that bucket holds ≥${MIN_RATE_SAMPLE} closed rows; otherwise it is BLENDED and the scope says so`,
     ];
-    const make = (values: unknown, summary: string, reason?: string): string =>
-        JSON.stringify({
-            tool, asof: asofMs, checkedAt: new Date(asofMs).toISOString(), symbol: '(plan)', tf: 'journal',
-            params: { ...plan } as Record<string, unknown>,
-            data_quality: {
-                available: reason === undefined,
-                bars_used: candles.length,
-                notes,
-                ...(reason !== undefined ? { reason } : {}),
-            },
-            values, distances_atr: {}, evidence_level: 'documented', one_line_summary: reason ?? summary,
-        } satisfies MarketToolEnvelope<unknown>);
+    const make = journalEnvelope({
+        tool,
+        asofMs,
+        symbol: '(plan)',
+        params: { ...plan } as Record<string, unknown>,
+        barsUsed: candles.length,
+        notes,
+        withCheckedAt: true,
+    });
 
     const signed = plannedRiskRewardSigned({
         direction: plan.direction as PlannedRiskDirection,
@@ -719,18 +759,15 @@ export const runPlaybookAttributionTool = (
     const simulatedView = simMode === 'real'
         ? { sample: simClosed.length, coverage: { closed: simClosed.length, tagged: simTagged.length, untagged: simClosed.length - simTagged.length, simulated_excluded: 0 }, detectors: simDetectors, values: { playbooks: simDetectors } }
         : undefined;
-    const make = (values: unknown, summary: string, reason?: string): string =>
-        JSON.stringify({
-            tool, asof: asofMs, symbol: '(journal)', tf: 'journal', params: {},
-            data_quality: {
-                available: reason === undefined,
-                bars_used: closed.length,
-                notes,
-                ...(reason !== undefined ? { reason } : {}),
-            },
-            values, distances_atr: {}, evidence_level: 'documented', one_line_summary: reason ?? summary,
-            ...(simulatedView ? { simulatedView } : {}),
-        });
+    const make = journalEnvelope({
+        tool,
+        asofMs,
+        symbol: '(journal)',
+        params: {},
+        barsUsed: closed.length,
+        notes,
+        extra: simulatedView ? { simulatedView } : undefined,
+    });
 
     if (closed.length === 0) {
         return make(null, '', 'the journal has no closed rows yet — attribution needs resolved outcomes');

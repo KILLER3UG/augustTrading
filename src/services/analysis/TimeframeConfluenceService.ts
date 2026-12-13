@@ -168,28 +168,6 @@ export function calculateConfluenceScore(
     };
 }
 
-/**
- * Generate prompt injection for confluence context
- */
-export function generateConfluencePromptInjection(score: ConfluenceScore): string {
-    const parts: string[] = [];
-
-    parts.push(` **TIMEFRAME CONFLUENCE SCORE: ${score.score}/100** (${score.recommendation.toUpperCase()})`);
-    parts.push(`• ${score.alignedTimeframes} of ${score.totalTimeframes} timeframes align with ${score.direction}`);
-
-    if (score.recommendation === 'strong') {
-        parts.push(` HIGH CONFLUENCE: Multiple timeframes confirm direction. Higher probability setup.`);
-    } else if (score.recommendation === 'moderate') {
-        parts.push(` MODERATE CONFLUENCE: Mixed signals across timeframes. Proceed with caution.`);
-    } else if (score.recommendation === 'weak') {
-        parts.push(` LOW CONFLUENCE: Few timeframes support this direction. Consider waiting for alignment.`);
-    } else {
-        parts.push(` CONFLICTING SIGNALS: Timeframes are mixed. High risk of chop.`);
-    }
-
-    return parts.join('\n');
-}
-
 // ========================= HISTORICAL TRACKING =========================
 
 /**
@@ -235,6 +213,44 @@ function saveConfluenceStats(stats: ConfluenceHistoricalStats): void {
 }
 
 /**
+ * Recompute the averages and optimal threshold from the score buckets.
+ * `refreshWinRates` is set when wins/losses changed in bulk (the trade-log
+ * sync); the incremental path keeps the win rate it just wrote.
+ */
+function recomputeConfluenceStats(stats: ConfluenceHistoricalStats, refreshWinRates = false): void {
+    let totalWinScore = 0, winCount = 0;
+    let totalLoseScore = 0, loseCount = 0;
+
+    for (const [range, data] of Object.entries(stats.byScore)) {
+        if (refreshWinRates) {
+            const total = data.wins + data.losses;
+            data.winRate = total > 0 ? Math.round((data.wins / total) * 100) : 0;
+        }
+
+        const midpoint = parseInt(range.split('-')[0], 10) + 10;
+        totalWinScore += midpoint * data.wins;
+        winCount += data.wins;
+        totalLoseScore += midpoint * data.losses;
+        loseCount += data.losses;
+    }
+
+    stats.avgWinningScore = winCount > 0 ? Math.round(totalWinScore / winCount) : 0;
+    stats.avgLosingScore = loseCount > 0 ? Math.round(totalLoseScore / loseCount) : 0;
+
+    // Find optimal threshold (bucket with best win rate and > 3 samples)
+    let bestWinRate = 0;
+    let bestThreshold = 60;
+    for (const [range, data] of Object.entries(stats.byScore)) {
+        const total = data.wins + data.losses;
+        if (total >= 3 && data.winRate > bestWinRate) {
+            bestWinRate = data.winRate;
+            bestThreshold = parseInt(range.split('-')[0], 10);
+        }
+    }
+    stats.optimalThreshold = bestThreshold;
+}
+
+/**
  * Track confluence outcome for a completed trade
  */
 export function trackConfluenceOutcome(
@@ -263,58 +279,10 @@ export function trackConfluenceOutcome(
         : 0;
 
     // Recalculate averages and optimal threshold
-    let totalWinScore = 0, winCount = 0;
-    let totalLoseScore = 0, loseCount = 0;
-
-    for (const [range, data] of Object.entries(stats.byScore)) {
-        const midpoint = parseInt(range.split('-')[0], 10) + 10;
-        totalWinScore += midpoint * data.wins;
-        winCount += data.wins;
-        totalLoseScore += midpoint * data.losses;
-        loseCount += data.losses;
-    }
-
-    stats.avgWinningScore = winCount > 0 ? Math.round(totalWinScore / winCount) : 0;
-    stats.avgLosingScore = loseCount > 0 ? Math.round(totalLoseScore / loseCount) : 0;
-
-    // Find optimal threshold (bucket with best win rate and > 3 samples)
-    let bestWinRate = 0;
-    let bestThreshold = 60;
-    for (const [range, data] of Object.entries(stats.byScore)) {
-        const total = data.wins + data.losses;
-        if (total >= 3 && data.winRate > bestWinRate) {
-            bestWinRate = data.winRate;
-            bestThreshold = parseInt(range.split('-')[0], 10);
-        }
-    }
-    stats.optimalThreshold = bestThreshold;
+    recomputeConfluenceStats(stats);
 
     saveConfluenceStats(stats);
     console.log(`[Confluence] Tracked ${outcome} at score ${confluenceScore}, bucket ${bucket}`);
-}
-
-/**
- * Get confluence insight for moderator
- */
-export function getConfluenceInsight(currentScore: number): string {
-    const stats = loadConfluenceStats();
-
-    const parts: string[] = [];
-
-    if (stats.avgWinningScore > 0 && stats.avgLosingScore > 0) {
-        parts.push(`**Historical Confluence Insight:**`);
-        parts.push(`• Average winning confluence: ${stats.avgWinningScore}/100`);
-        parts.push(`• Average losing confluence: ${stats.avgLosingScore}/100`);
-        parts.push(`• Optimal threshold: >${stats.optimalThreshold}/100`);
-
-        if (currentScore < stats.optimalThreshold) {
-            parts.push(` Current score (${currentScore}) is BELOW optimal threshold (${stats.optimalThreshold}).`);
-        } else {
-            parts.push(` Current score (${currentScore}) meets optimal threshold.`);
-        }
-    }
-
-    return parts.join('\n');
 }
 
 /**
@@ -350,35 +318,8 @@ export function syncConfluenceFromTradeLog(trades: LoggedTrade[]): void {
         }
     }
 
-    // Recalculate win rates and averages
-    let totalWinScore = 0, winCount = 0;
-    let totalLoseScore = 0, loseCount = 0;
-
-    for (const [range, data] of Object.entries(stats.byScore)) {
-        const total = data.wins + data.losses;
-        data.winRate = total > 0 ? Math.round((data.wins / total) * 100) : 0;
-
-        const midpoint = parseInt(range.split('-')[0], 10) + 10;
-        totalWinScore += midpoint * data.wins;
-        winCount += data.wins;
-        totalLoseScore += midpoint * data.losses;
-        loseCount += data.losses;
-    }
-
-    stats.avgWinningScore = winCount > 0 ? Math.round(totalWinScore / winCount) : 0;
-    stats.avgLosingScore = loseCount > 0 ? Math.round(totalLoseScore / loseCount) : 0;
-
-    // Find optimal threshold
-    let bestWinRate = 0;
-    let bestThreshold = 60;
-    for (const [range, data] of Object.entries(stats.byScore)) {
-        const total = data.wins + data.losses;
-        if (total >= 3 && data.winRate > bestWinRate) {
-            bestWinRate = data.winRate;
-            bestThreshold = parseInt(range.split('-')[0], 10);
-        }
-    }
-    stats.optimalThreshold = bestThreshold;
+    // Recalculate win rates, averages and optimal threshold
+    recomputeConfluenceStats(stats, true);
 
     saveConfluenceStats(stats);
     console.log('[Confluence] Synced stats from trade log:', stats);

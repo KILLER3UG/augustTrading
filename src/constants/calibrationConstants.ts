@@ -59,41 +59,6 @@ export const CONFIDENCE_THRESHOLDS = {
     // Below 30 → Avoid
 } as const;
 
-/**
- * Point penalties for various validation failures.
- * These accumulate to determine final confidence level.
- */
-export const CONFIDENCE_PENALTIES = {
-    // Confluence penalties
-    CONFLUENCE_CONFLICT: 25,           // MTF confluence contradicts direction
-    WEAK_CONFLUENCE: 10,               // Weak MTF confluence
-    CONFLUENCE_MULTIPLE_CONFLICTS: 15, // Multiple conflicting signals
-
-    // Risk/Reward penalties
-    RR_BELOW_MINIMUM: 15,              // R:R ratio below required minimum
-    TIGHT_STOP_LOSS: 20,               // Stop loss tighter than 1x ATR
-    WIDE_STOP_LOSS: 5,                 // Stop loss > 3x ATR (minor warning)
-
-    // Volume penalties
-    LOW_VOLUME: 10,                    // Low volume detected
-    OBV_DIVERGENCE: 20,                // OBV divergence against trade
-    CVD_OPPOSITE: 15,                  // CVD trend opposite to direction
-
-    // Regime penalties
-    COUNTER_TREND_STRONG: 25,          // Counter-trend in strong trend
-    BREAKOUT_IN_RANGE: 15,             // Breakout trade in ranging market
-    RANGE_IN_TREND: 10,                // Range trade in trending market
-    VOLATILE_CHOP: 20,                 // Volatile chop market
-    REGIME_AVOID: 25,                  // Regime suggests avoiding trades
-
-    // Devil's Advocate penalties
-    DEVILS_ADVOCATE_MODERATE: 15,      // Risk score 50-69
-    DEVILS_ADVOCATE_HIGH: 25,          // Risk score >= 70
-
-    // Calibration penalties
-    POOR_HISTORICAL_ACCURACY: 15,      // Historical accuracy < 60% for High conf
-} as const;
-
 // ============================================================================
 // STREAK DETECTION CONFIGURATION
 // ============================================================================

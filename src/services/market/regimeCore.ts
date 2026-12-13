@@ -17,7 +17,7 @@
  */
 
 import type { Kline } from '../../types/message';
-import { atrSeries as chartAtrSeries } from '../trade/chartIndicators';
+import { atrSeries as chartAtrSeries, denseSeries } from '../trade/chartIndicators';
 
 export interface RegimeRead {
     /** Stable, taggable id: `<state>:<vol>:<barsUsed>`. */
@@ -42,12 +42,12 @@ const r4 = (v: number): number => Math.round(v * 10000) / 10000;
  *  the compact shape (warmup dropped) regime callers index into. */
 export const atrSeries = (candles: Kline[], period = 14): number[] => {
     if (candles.length < period + 1) return [];
-    return chartAtrSeries(
+    return denseSeries(chartAtrSeries(
         candles.map(c => c.high),
         candles.map(c => c.low),
         candles.map(c => c.close),
         period,
-    ).filter((v): v is number => v !== null);
+    ));
 };
 
 interface AdxParts {

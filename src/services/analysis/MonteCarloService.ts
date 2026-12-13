@@ -424,6 +424,85 @@ const evaluatePath = (
 // MAIN FUNCTIONS
 // =============================================================================
 
+type PathOutcome = 'TP1' | 'TP2' | 'TP3' | 'SL' | 'TIMEOUT';
+
+/**
+ * Aggregate per-path results into the shared MonteCarloResult fields. Both
+ * path generators feed this (the GBM run and the empirical bootstrap), so the
+ * outcome buckets, EV/win-loss means, drawdown/time averages and percentile
+ * interval are computed exactly once.
+ */
+const aggregateOutcomes = (
+    outcomes: PathOutcome[],
+    pnls: number[],
+    drawdowns: number[],
+    steps: number[],
+    numSimulations: number,
+    timeframe: string,
+    seedUsed: number
+): MonteCarloResult & { resolvedCount: number } => {
+    const counts: Record<PathOutcome, number> = { TP1: 0, TP2: 0, TP3: 0, SL: 0, TIMEOUT: 0 };
+    for (const outcome of outcomes) counts[outcome] += 1;
+
+    const winCount = counts.TP1 + counts.TP2 + counts.TP3;
+    const winRate = (winCount / numSimulations) * 100;
+
+    // EV excludes TIMEOUT runs' mark-to-market PnL: a path that never hit TP
+    // or SL has no realized trade outcome, and folding its final price into
+    // the average (previously) biased EV toward whatever the random walk
+    // wandered to. Drawdown/time/CI still describe the full sample.
+    const resolvedPnls = pnls.filter((_, i) => outcomes[i] !== 'TIMEOUT');
+    const expectedValue = resolvedPnls.length > 0
+        ? resolvedPnls.reduce((a, b) => a + b, 0) / resolvedPnls.length
+        : 0;
+
+    // TRUE average win/loss = means of the positive / negative PnL samples.
+    // (The Kelly input used to be EV/winRate, which is NOT an average win:
+    // it subtracts the loss rate out of every win and systematically
+    // understates b, shrinking the Kelly fraction.)
+    const winSamples = resolvedPnls.filter(p => p > 0);
+    const lossSamples = resolvedPnls.filter(p => p < 0);
+    const avgWinPercent = winSamples.length > 0
+        ? winSamples.reduce((a, b) => a + b, 0) / winSamples.length
+        : 0;
+    const avgLossPercent = lossSamples.length > 0
+        ? Math.abs(lossSamples.reduce((a, b) => a + b, 0) / lossSamples.length)
+        : 0;
+
+    const maxDrawdownAvg = drawdowns.reduce((a, b) => a + b, 0) / numSimulations;
+    const timeToOutcomeAvg = steps.reduce((a, b) => a + b, 0) / numSimulations;
+
+    // Calculate confidence interval (5th and 95th percentile)
+    const sortedPnls = [...pnls].sort((a, b) => a - b);
+    const lowerIdx = Math.floor(numSimulations * 0.05);
+    const upperIdx = Math.floor(numSimulations * 0.95);
+
+    return {
+        simulations: numSimulations,
+        winRate: Math.round(winRate * 10) / 10,
+        winCount,
+        expectedValue: Math.round(expectedValue * 100) / 100,
+        timeframe,
+        avgWinPercent: Math.round(avgWinPercent * 100) / 100,
+        avgLossPercent: Math.round(avgLossPercent * 100) / 100,
+        seedUsed,
+        resolvedCount: numSimulations - counts.TIMEOUT,
+        probabilities: {
+            tp1Hit: Math.round((counts.TP1 / numSimulations) * 1000) / 10,
+            tp2Hit: Math.round((counts.TP2 / numSimulations) * 1000) / 10,
+            tp3Hit: Math.round((counts.TP3 / numSimulations) * 1000) / 10,
+            slHit: Math.round((counts.SL / numSimulations) * 1000) / 10,
+            timeout: Math.round((counts.TIMEOUT / numSimulations) * 1000) / 10
+        },
+        maxDrawdownAvg: Math.round(maxDrawdownAvg * 100) / 100,
+        timeToOutcomeAvg: Math.round(timeToOutcomeAvg * 10) / 10,
+        confidenceInterval: {
+            lower: Math.round(sortedPnls[lowerIdx] * 100) / 100,
+            upper: Math.round(sortedPnls[upperIdx] * 100) / 100
+        }
+    };
+};
+
 /**
  * Run Monte Carlo simulation for a trade setup
  */
@@ -490,70 +569,7 @@ export const runSimulation = (config: SimulationConfig): MonteCarloResult => {
         stepsToResolution.push(result.stepsToOutcome);
     }
 
-    // Aggregate results
-    const tp1Count = outcomes.filter(o => o === 'TP1').length;
-    const tp2Count = outcomes.filter(o => o === 'TP2').length;
-    const tp3Count = outcomes.filter(o => o === 'TP3').length;
-    const slCount = outcomes.filter(o => o === 'SL').length;
-    const timeoutCount = outcomes.filter(o => o === 'TIMEOUT').length;
-
-    const winCount = tp1Count + tp2Count + tp3Count;
-    const winRate = (winCount / numSimulations) * 100;
-
-    // EV excludes TIMEOUT runs' mark-to-market PnL: a path that never hit TP
-    // or SL has no realized trade outcome, and folding its final price into
-    // the average (previously) biased EV toward whatever the random walk
-    // wandered to. Drawdown/time/CI still describe the full sample.
-    const resolvedPnls = pnls.filter((_, i) => outcomes[i] !== 'TIMEOUT');
-    const expectedValue = resolvedPnls.length > 0
-        ? resolvedPnls.reduce((a, b) => a + b, 0) / resolvedPnls.length
-        : 0;
-
-    // TRUE average win/loss = means of the positive / negative PnL samples.
-    // (The Kelly input used to be EV/winRate, which is NOT an average win:
-    // it subtracts the loss rate out of every win and systematically
-    // understates b, shrinking the Kelly fraction.)
-    const winSamples = resolvedPnls.filter(p => p > 0);
-    const lossSamples = resolvedPnls.filter(p => p < 0);
-    const avgWinPercent = winSamples.length > 0
-        ? winSamples.reduce((a, b) => a + b, 0) / winSamples.length
-        : 0;
-    const avgLossPercent = lossSamples.length > 0
-        ? Math.abs(lossSamples.reduce((a, b) => a + b, 0) / lossSamples.length)
-        : 0;
-
-    const maxDrawdownAvg = drawdowns.reduce((a, b) => a + b, 0) / numSimulations;
-    const timeToOutcomeAvg = stepsToResolution.reduce((a, b) => a + b, 0) / numSimulations;
-
-    // Calculate confidence interval (5th and 95th percentile)
-    const sortedPnls = [...pnls].sort((a, b) => a - b);
-    const lowerIdx = Math.floor(numSimulations * 0.05);
-    const upperIdx = Math.floor(numSimulations * 0.95);
-
-    return {
-        simulations: numSimulations,
-        winRate: Math.round(winRate * 10) / 10,
-        winCount,
-        expectedValue: Math.round(expectedValue * 100) / 100,
-        timeframe,
-        avgWinPercent: Math.round(avgWinPercent * 100) / 100,
-        avgLossPercent: Math.round(avgLossPercent * 100) / 100,
-        seedUsed,
-        resolvedCount: numSimulations - timeoutCount,
-        probabilities: {
-            tp1Hit: Math.round((tp1Count / numSimulations) * 1000) / 10,
-            tp2Hit: Math.round((tp2Count / numSimulations) * 1000) / 10,
-            tp3Hit: Math.round((tp3Count / numSimulations) * 1000) / 10,
-            slHit: Math.round((slCount / numSimulations) * 1000) / 10,
-            timeout: Math.round((timeoutCount / numSimulations) * 1000) / 10
-        },
-        maxDrawdownAvg: Math.round(maxDrawdownAvg * 100) / 100,
-        timeToOutcomeAvg: Math.round(timeToOutcomeAvg * 10) / 10,
-        confidenceInterval: {
-            lower: Math.round(sortedPnls[lowerIdx] * 100) / 100,
-            upper: Math.round(sortedPnls[upperIdx] * 100) / 100
-        }
-    };
+    return aggregateOutcomes(outcomes, pnls, drawdowns, stepsToResolution, numSimulations, timeframe, seedUsed);
 };
 
 /**
@@ -1088,19 +1104,9 @@ export const empiricalBootstrapSimulation = (
         steps.push(result.stepsToOutcome);
     }
 
+    const base = aggregateOutcomes(outcomes, pnls, drawdowns, steps, numSimulations, 'empirical', seedUsed);
     const resolvedIdx = outcomes.map((o, i) => (o === 'TIMEOUT' ? -1 : i)).filter(i => i >= 0);
-    const resolvedPnls = resolvedIdx.map(i => pnls[i]);
-    const resolvedRs = resolvedPnls.map(p => p / stopDistancePct);
-    const winCount = outcomes.filter(o => o === 'TP1' || o === 'TP2' || o === 'TP3').length;
-    const resolvedCount = resolvedIdx.length;
-    const expectedValue = resolvedPnls.length ? resolvedPnls.reduce((s, x) => s + x, 0) / resolvedPnls.length : 0;
-    const winSamples = resolvedPnls.filter(p => p > 0);
-    const lossSamples = resolvedPnls.filter(p => p < 0);
-    const avgWinPercent = winSamples.length ? winSamples.reduce((s, x) => s + x, 0) / winSamples.length : 0;
-    const avgLossPercent = lossSamples.length ? Math.abs(lossSamples.reduce((s, x) => s + x, 0) / lossSamples.length) : 0;
-    const sorted = [...pnls].sort((a, b) => a - b);
-    const lower = sorted[Math.floor(numSimulations * 0.05)];
-    const upper = sorted[Math.floor(numSimulations * 0.95)];
+    const resolvedRs = resolvedIdx.map(i => pnls[i] / stopDistancePct);
     const sortedRs = [...resolvedRs].sort((a, b) => a - b);
     const worstCount = Math.max(1, Math.floor(sortedRs.length * 0.05));
     const worstRs = sortedRs.slice(0, worstCount);
@@ -1108,29 +1114,11 @@ export const empiricalBootstrapSimulation = (
     const sortedDrawdowns = [...drawdowns].sort((a, b) => a - b);
     const tailMaeP95 = sortedDrawdowns[Math.floor(numSimulations * 0.95)];
     const resolvedSteps = resolvedIdx.map(i => steps[i]);
-    const pHitTpBeforeSl = resolvedCount > 0 ? (winCount / resolvedCount) * 100 : 0;
+    const pHitTpBeforeSl = base.resolvedCount > 0 ? (base.winCount / base.resolvedCount) * 100 : 0;
     const expectedBarsToBarrier = resolvedSteps.length ? resolvedSteps.reduce((s, x) => s + x, 0) / resolvedSteps.length : 0;
 
     return {
-        simulations: numSimulations,
-        winRate: Math.round((winCount / numSimulations) * 1000) / 10,
-        winCount,
-        expectedValue: Math.round(expectedValue * 100) / 100,
-        timeframe: 'empirical',
-        avgWinPercent: Math.round(avgWinPercent * 100) / 100,
-        avgLossPercent: Math.round(avgLossPercent * 100) / 100,
-        seedUsed: seedUsed,
-        resolvedCount,
-        probabilities: {
-            tp1Hit: Math.round((outcomes.filter(o => o === 'TP1').length / numSimulations) * 1000) / 10,
-            tp2Hit: Math.round((outcomes.filter(o => o === 'TP2').length / numSimulations) * 1000) / 10,
-            tp3Hit: Math.round((outcomes.filter(o => o === 'TP3').length / numSimulations) * 1000) / 10,
-            slHit: Math.round((outcomes.filter(o => o === 'SL').length / numSimulations) * 1000) / 10,
-            timeout: Math.round((outcomes.filter(o => o === 'TIMEOUT').length / numSimulations) * 1000) / 10,
-        },
-        maxDrawdownAvg: Math.round(drawdowns.reduce((s, x) => s + x, 0) / numSimulations * 100) / 100,
-        timeToOutcomeAvg: Math.round(steps.reduce((s, x) => s + x, 0) / numSimulations * 10) / 10,
-        confidenceInterval: { lower: Math.round(lower * 100) / 100, upper: Math.round(upper * 100) / 100 },
+        ...base,
         mode: 'empirical_bootstrap',
         pHitTpBeforeSl: Math.round(pHitTpBeforeSl * 10) / 10,
         expectedBarsToBarrier: Math.round(expectedBarsToBarrier * 10) / 10,

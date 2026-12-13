@@ -280,6 +280,22 @@ const calculatePnlPercent = (trade: LoggedTrade): number | null => {
     return null;
 };
 
+/**
+ * The one group-to-stats summary behind every breakdown: win rate counts ALL
+ * rows, avgPnl averages only rows with a measured PnL (nulls excluded).
+ */
+const summarizeRows = (
+    rows: { outcome: 'WIN' | 'LOSS'; pnl: number | null }[]
+): { winRate: number; count: number; avgPnl: number } => {
+    const wins = rows.filter(r => r.outcome === 'WIN');
+    const pnls = rows.filter(r => r.pnl !== null).map(r => r.pnl as number);
+    return {
+        winRate: rows.length > 0 ? (wins.length / rows.length) * 100 : 0,
+        count: rows.length,
+        avgPnl: pnls.length > 0 ? pnls.reduce((sum, p) => sum + p, 0) / pnls.length : 0
+    };
+};
+
 // =============================================================================
 // MAIN FUNCTIONS
 // =============================================================================
@@ -368,40 +384,27 @@ export const backtestSimilarSetups = (
         pnl: x.pnl
     }));
     const regimes = [...new Set(regimeRows.map(r => r.regime))];
-    const regimeBreakdown: RegimeBreakdown[] = regimes.map(regime => {
-        const regimeTrades = regimeRows.filter(r => r.regime === regime);
-        const regimeWins = regimeTrades.filter(r => r.outcome === 'WIN');
-        const regimePnls = regimeTrades.filter(r => r.pnl !== null).map(r => r.pnl as number);
-        return {
-            regime,
-            winRate: regimeTrades.length > 0 ? (regimeWins.length / regimeTrades.length) * 100 : 0,
-            count: regimeTrades.length,
-            avgPnl: regimePnls.length > 0 ? regimePnls.reduce((sum, p) => sum + p, 0) / regimePnls.length : 0
-        };
-    });
+    const regimeBreakdown: RegimeBreakdown[] = regimes.map(regime => ({
+        regime,
+        ...summarizeRows(regimeRows.filter(r => r.regime === regime))
+    }));
 
     // Pattern breakdown
     const patterns = [...new Set(matches.map(m => m.pattern))];
     const patternBreakdown = patterns.map(pattern => {
-        const patternTrades = matches.filter(m => m.pattern === pattern);
-        const patternWins = patternTrades.filter(m => m.outcome === 'WIN');
-        return {
-            pattern,
-            winRate: patternTrades.length > 0 ? (patternWins.length / patternTrades.length) * 100 : 0,
-            count: patternTrades.length
-        };
+        const { winRate, count } = summarizeRows(
+            matches.filter(m => m.pattern === pattern).map(m => ({ outcome: m.outcome, pnl: m.pnlPercent }))
+        );
+        return { pattern, winRate, count };
     });
 
     // Direction breakdown
     const directions = ['Long', 'Short'];
     const directionBreakdown = directions.map(direction => {
-        const dirTrades = matches.filter(m => m.direction === direction);
-        const dirWins = dirTrades.filter(m => m.outcome === 'WIN');
-        return {
-            direction,
-            winRate: dirTrades.length > 0 ? (dirWins.length / dirTrades.length) * 100 : 0,
-            count: dirTrades.length
-        };
+        const { winRate, count } = summarizeRows(
+            matches.filter(m => m.direction === direction).map(m => ({ outcome: m.outcome, pnl: m.pnlPercent }))
+        );
+        return { direction, winRate, count };
     }).filter(d => d.count > 0);
 
     // Current regime stats — normalize the raw hybrid regime ('strong_trend_up',
@@ -413,19 +416,14 @@ export const backtestSimilarSetups = (
 
     // === SESSION BREAKDOWN ===
     const allSessions: TradingSession[] = ['Asian', 'London', 'Overlap', 'New York'];
-    const sessionBreakdown: SessionBreakdown[] = allSessions.map(session => {
-        const sessionTrades = withPnl.filter(x => getSessionFromTimestamp(x.trade.timestamp) === session);
-        const sessionWins = sessionTrades.filter(x => x.trade.outcome === 'WIN');
-        const sessionPnls = sessionTrades.filter(x => x.pnl !== null).map(x => x.pnl as number);
-        return {
-            session,
-            winRate: sessionTrades.length > 0 ? (sessionWins.length / sessionTrades.length) * 100 : 0,
-            count: sessionTrades.length,
-            avgPnl: sessionPnls.length > 0
-                ? sessionPnls.reduce((sum, p) => sum + p, 0) / sessionPnls.length
-                : 0
-        };
-    }).filter(s => s.count > 0);
+    const sessionBreakdown: SessionBreakdown[] = allSessions.map(session => ({
+        session,
+        ...summarizeRows(
+            withPnl
+                .filter(x => getSessionFromTimestamp(x.trade.timestamp) === session)
+                .map(x => ({ outcome: x.trade.outcome as 'WIN' | 'LOSS', pnl: x.pnl }))
+        )
+    })).filter(s => s.count > 0);
 
     // Find best and worst sessions (minimum 2 trades for significance)
     const significantSessions = sessionBreakdown.filter(s => s.count >= 2);

@@ -229,6 +229,14 @@ export const tsiSeries = (closes: number[], long = 25, short = 13, signal = 13):
     return { tsi, signal: signalLine };
 };
 
+/** Warm-up nulls dropped: the dense series a consumer indexes from its first value. */
+export const denseSeries = (series: Series): number[] =>
+    series.filter((v): v is number => v !== null);
+
+/** Bar-aligned with the warm-up kept as NaN: for consumers that compare numerically. */
+export const nanSeries = (series: Series): number[] =>
+    series.map(v => v ?? NaN);
+
 /** The last non-null value of a series, or null. What a legend prints. */
 export const lastOf = (series: Series): number | null => {
     for (let i = series.length - 1; i >= 0; i -= 1) {

@@ -17,6 +17,7 @@
 import {
     bollingerSeries,
     emaSeries,
+    nanSeries,
     rsiSeries as rsiSeriesCore,
     smaSeries as smaSeriesCore,
 } from './chartIndicators';
@@ -64,19 +65,19 @@ const fmt = (v: number): string => v.toLocaleString('en-US', { maximumFractionDi
  *  (NaN until the seed period completes). The arithmetic is `chartIndicators`';
  *  this wrapper keeps the scanner's NaN-aligned shape for its callers. */
 export const rsiSeries = (candles: ScanCandle[], period = 14): number[] =>
-    rsiSeriesCore(candles.map(c => c.close), period).map(v => v ?? NaN);
+    nanSeries(rsiSeriesCore(candles.map(c => c.close), period));
 
 /** NaN until the window fills. */
 export const smaSeries = (values: number[], period: number): number[] =>
-    smaSeriesCore(values, period).map(v => v ?? NaN);
+    nanSeries(smaSeriesCore(values, period));
 
 /** Bollinger bands (20, 2) over closes — population SD, same as the chart. */
 export const bollinger = (candles: ScanCandle[], period = 20, mult = 2): { mid: number[]; upper: number[]; lower: number[] } => {
     const bands = bollingerSeries(candles.map(c => c.close), period, mult);
     return {
-        mid: bands.mid.map(v => v ?? NaN),
-        upper: bands.upper.map(v => v ?? NaN),
-        lower: bands.lower.map(v => v ?? NaN),
+        mid: nanSeries(bands.mid),
+        upper: nanSeries(bands.upper),
+        lower: nanSeries(bands.lower),
     };
 };
 
