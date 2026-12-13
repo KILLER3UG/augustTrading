@@ -6,6 +6,7 @@ import { ToastProvider } from './components/shared/Toast';
 import ErrorBoundary from './components/shared/ErrorBoundary';
 import { installNavModalityTracking } from './utils/navModality';
 import { primeChatSessions } from './services/trade/chatSessions';
+import { installTauriBridge } from './bridge/tauriBridge';
 
 // Self-hosted fonts (offline-capable, no external CDN dependency)
 // Geist for UI, JetBrains Mono for data. NO serif ships: the owner ruled
@@ -84,10 +85,15 @@ installNavModalityTracking();
 // trip on launch, and no flash of an empty transcript while a file read lands.
 // On web this resolves immediately from localStorage, which is why it is awaited
 // rather than branched on.
+// NO DESKTOP BRIDGE UNTIL THIS RESOLVES. In Tauri the `window.electronAPI`
+// adapter is installed here, before the first React render, so no service can
+// read a half-built bridge. In a browser and in Electron it resolves
+// immediately (no-op detection; the Electron preload already owns the global)
+// and the `@tauri-apps/api` imports are never loaded.
 // Dead-store sweep: the removed sidebar flag (the dead prop the 2026-11-17
 // audit found) left bytes in older profiles — one delete at boot, best-effort.
 try { localStorage.removeItem('trade_sidebar_open_v1'); } catch { /* private mode */ }
-void primeChatSessions().finally(() => {
+void Promise.all([installTauriBridge(), primeChatSessions()]).finally(() => {
   const root = ReactDOM.createRoot(rootElement);
   root.render(
     <React.StrictMode>
