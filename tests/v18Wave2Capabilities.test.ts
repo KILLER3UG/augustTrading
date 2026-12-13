@@ -263,6 +263,7 @@ test('Sensor + Verifier: runPresentTrade stamps conflictFlags & EFFORT_BY_TASK.a
             getAccount: async () => null,
             getFunding: async () => null,
             getCandles: async () => [],
+            getTrapCandles: async () => [],
             getConflictInputs: () => ({
                 regimesByTf: { '4h': 'bear' },
                 fundingRate: 0.0009,
@@ -309,6 +310,7 @@ test('Sensor + Verifier: runPresentTrade stamps conflictFlags & EFFORT_BY_TASK.a
             getAccount: async () => null,
             getFunding: async () => null,
             getCandles: async () => [],
+            getTrapCandles: async () => [],
         },
     );
     assert.equal(cachedOut.ok, true);

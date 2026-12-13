@@ -241,6 +241,7 @@ describe('Wave 2 Power Layer', () => {
                 getAccount: async () => ({ equityUsd: 10_000, riskPercent: 1, leverage: 10 }),
                 getFunding: async () => ({ rate: 0.0001, intervalHours: 8 }),
                 getCandles: async () => makeFlatRangeCandles(40, 100),
+                getTrapCandles: async () => [],
             },
         );
         assert.equal(ptRes.ok, true);

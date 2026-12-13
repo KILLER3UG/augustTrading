@@ -223,6 +223,7 @@ describe('wave1 · present_trade deterministic math gate', () => {
         getAccount: async () => ({ equityUsd: 10_000, riskPercent: 1, leverage: 10 }),
         getFunding: async () => ({ rate: 0.0001, intervalHours: 8 }),
         getCandles: async () => [],
+        getTrapCandles: async () => [],
     };
     const baseArgs = {
         symbol: 'BTCUSDT', direction: 'Long', entry: 100, stopLoss: 98,

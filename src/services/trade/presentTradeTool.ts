@@ -27,7 +27,8 @@ import { beginGateScan, cancelGateScan, evaluatePlanLocalSync, gateReceiptLine }
 import { drawingsFromLevelTool, type ChartDrawing } from './chartDrawings';
 import { computeTradeMath, computeFundingDrag, type TradeMathRead } from '../market/tradeMathCore';
 import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } from '../analysis/toolArgCoercionCore';
-import { evaluateProposalConflicts, type ProposalConflictSensorInput } from './proposalConflictSensorCore';
+import { candleFeedLagBars, evaluateProposalConflicts, technicalTrapInputs, type ProposalConflictSensorInput } from './proposalConflictSensorCore';
+import { rsi } from './regime';
 import {
     collectLiveMarketContextForSymbol,
     getCachedReplayStats,
@@ -51,6 +52,11 @@ export interface PresentTradeMathDeps {
     getAccount?: () => Promise<{ equityUsd: number; riskPercent: number; leverage: number } | null>;
     getFunding?: (symbol: string) => Promise<{ rate: number; intervalHours: number | null } | null>;
     getCandles?: (symbol: string) => Promise<Kline[]>;
+    /** Closed 1H candles (oldest first, >= 169 for the 7-day range) for the
+     *  verified-trap check. Absent/empty = the trap check is skipped, named nowhere. */
+    getTrapCandles?: (symbol: string) => Promise<Kline[]>;
+    /** Clock for the freshness check (tests pin it). */
+    nowMs?: () => number;
     /** Optional override for deterministic offline conflict-sensor tests. */
     getConflictInputs?: (symbol: string) => Partial<ProposalConflictSensorInput> | null;
 }
@@ -104,7 +110,18 @@ const defaultPresentTradeMathDeps: PresentTradeMathDeps = {
             return [];
         }
     },
+    getTrapCandles: async symbol => {
+        try {
+            const { fetchRecentForTools } = await import('../analysis/marketTools');
+            return await withTimeout(fetchRecentForTools(symbol, '1h', 200).catch(() => []), []);
+        } catch {
+            return [];
+        }
+    },
+    nowMs: () => Date.now(),
 };
+
+const FIFTEEN_MIN_MS = 15 * 60_000;
 
 /** The harness's OWN numbers for a presented plan — attached to the card and
  *  the receipt, so no figure a trader reads was ever the model's arithmetic. */
@@ -112,6 +129,9 @@ export interface PresentTradeMathResult {
     /** Null when the levels themselves are uncomputable (refused upstream). */
     read: TradeMathRead | null;
     snapshot: PresentTradeMath;
+    /** Evidence the conflict sensor reads beside the math: 1H trap inputs and
+     *  how stale the 15m feed the math used is. Nulls = not measured. */
+    evidence: { rsi1h: number | null; pos7dRange: number | null; candleFeedLagBars: number | null };
 }
 
 /** Compute the deterministic trade math for a presented plan. Pure over its
@@ -122,11 +142,20 @@ export const computePresentTradeMath = async (
     deps: PresentTradeMathDeps = {},
 ): Promise<PresentTradeMathResult> => {
     const d = { ...defaultPresentTradeMathDeps, ...deps };
-    const [account, funding, candles] = await Promise.all([
+    const [account, funding, candles, trapCandles] = await Promise.all([
         d.getAccount?.() ?? Promise.resolve(null),
         d.getFunding?.(proposal.symbol) ?? Promise.resolve(null),
         d.getCandles?.(proposal.symbol) ?? Promise.resolve(null),
+        d.getTrapCandles?.(proposal.symbol) ?? Promise.resolve(null),
     ]);
+    const traps = trapCandles && trapCandles.length > 0
+        ? technicalTrapInputs(trapCandles, closes => rsi(closes, 14))
+        : { rsi1h: null, pos7dRange: null };
+    const lastOpen = candles && candles.length > 0 ? candles[candles.length - 1].time : null;
+    const evidence = {
+        ...traps,
+        candleFeedLagBars: candleFeedLagBars(lastOpen, FIFTEEN_MIN_MS, (d.nowMs ?? Date.now)()),
+    };
     const read = computeTradeMath({
         direction: proposal.direction,
         entry: proposal.entry,
@@ -165,7 +194,7 @@ export const computePresentTradeMath = async (
         fundingIntervalHours: funding?.intervalHours ?? null,
         inverted: !read || read.gross.inverted,
     };
-    return { read, snapshot };
+    return { read, snapshot, evidence };
 };
 
 /** What the turn is running against: the argument bag, the coin it was asked
@@ -403,6 +432,9 @@ export const runPresentTrade = async (
             spotPerpRegime: getCachedSpotVsPerp(proposal.symbol),
             replayStats: getCachedReplayStats(proposal.symbol),
             fundingRate: math.snapshot.fundingRate ?? liveCtx.fundingRate,
+            rsi1h: math.evidence.rsi1h,
+            pos7dRange: math.evidence.pos7dRange,
+            candleFeedLagBars: math.evidence.candleFeedLagBars,
             openPositions,
             equityUsd: basis.equityUsd,
             equityBasisLabel: basis.label,
