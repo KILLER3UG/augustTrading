@@ -15,6 +15,9 @@ export default tseslint.config(
       'dist/**',
       'dist_electron/**',
       'node_modules/**',
+      // Cargo's build tree: generated JS from tauri-build lives under
+      // target/** and is never shipped or reviewed.
+      'target/**',
       // Agent worktrees are whole checkouts with their own tsconfig; linting
       // them makes typescript-eslint see several tsconfig roots and fail.
       '.claude/**',
