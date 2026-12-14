@@ -19,6 +19,45 @@ use august_runtime::store::Store;
 use state::AppState;
 use tauri::{Emitter, Manager};
 
+/// wry's own WebView2 defaults, kept whenever this shell sets browser args.
+#[cfg(windows)]
+const WEBVIEW2_DEFAULT_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+
+/// The DevTools port the packaged-app smoke attaches to, or `None`.
+///
+/// Only the release smoke (`scripts/installer-smoke.cjs`) asks for one, and it
+/// must set BOTH `AUGUST_SMOKE_TEST=1` and `AUGUST_SMOKE_CDP_PORT`; a normal
+/// launch never opens a debugging port. wry always passes its own WebView2
+/// browser arguments, so `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS` cannot do this.
+#[cfg(windows)]
+fn smoke_devtools_port() -> Option<u16> {
+    if std::env::var("AUGUST_SMOKE_TEST").ok().as_deref() != Some("1") {
+        return None;
+    }
+    std::env::var("AUGUST_SMOKE_CDP_PORT").ok()?.trim().parse::<u16>().ok().filter(|port| *port >= 1024)
+}
+
+/// Build the main window from its config (`create: false` in tauri.conf.json),
+/// after the app state is managed, so the first command it invokes finds it.
+fn build_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+    let config = app
+        .config()
+        .app
+        .windows
+        .iter()
+        .find(|window| window.label == "main")
+        .cloned()
+        .ok_or("tauri.conf.json defines no main window")?;
+    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    #[cfg(windows)]
+    let builder = match smoke_devtools_port() {
+        Some(port) => builder.additional_browser_args(&format!("{WEBVIEW2_DEFAULT_ARGS} --remote-debugging-port={port}")),
+        None => builder,
+    };
+    builder.build()?;
+    Ok(())
+}
+
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
@@ -92,6 +131,7 @@ pub fn run() {
                 agent_bridge,
                 channel_host,
             });
+            build_main_window(app)?;
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

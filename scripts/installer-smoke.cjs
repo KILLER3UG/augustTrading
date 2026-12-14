@@ -77,7 +77,7 @@ function freePort() {
 }
 
 async function connect(port) {
-    const deadline = Date.now() + 30000;
+    const deadline = Date.now() + 60000;
     let lastError = null;
     while (Date.now() < deadline) {
         if (child && child.exitCode !== null) throw new Error(`The app exited during launch (code ${child.exitCode})\n${appOutput}`);
@@ -88,7 +88,7 @@ async function connect(port) {
             await new Promise((resolve) => setTimeout(resolve, 500));
         }
     }
-    throw new Error(`WebView2 never opened its DevTools port: ${lastError}`);
+    throw new Error(`WebView2 never opened its DevTools port: ${lastError}\n${webviewProcesses()}`);
 }
 
 async function appPage(browser) {
@@ -152,6 +152,18 @@ async function verifyTradeSurface(page) {
     if (still.some((visible) => !visible)) throw new Error(`Analyze surface disappeared on re-sample: ${JSON.stringify(still)}`);
 }
 
+/** What WebView2 was actually running, for a failed attach (Windows only). */
+function webviewProcesses() {
+    if (process.platform !== 'win32') return '';
+    const ps = spawnSync('powershell.exe', ['-NoProfile', '-Command',
+        "Get-CimInstance Win32_Process -Filter \"name='msedgewebview2.exe' or name='august-tauri.exe'\" | ForEach-Object { $_.Name + ' :: ' + $_.CommandLine }"],
+    { encoding: 'utf8', timeout: 20000 });
+    const lines = String(ps.stdout || '').split(/\r?\n/).filter(Boolean)
+        .slice(0, 12)
+        .map((line) => `  ${line.slice(0, 400)}`);
+    return lines.length ? `running processes:\n${lines.join('\n')}` : 'no msedgewebview2.exe / august-tauri.exe process found';
+}
+
 function killTree() {
     if (!child || child.exitCode !== null) return;
     if (process.platform === 'win32') spawnSync('taskkill', ['/PID', String(child.pid), '/T', '/F'], { stdio: 'ignore' });
@@ -174,7 +186,10 @@ async function main() {
             // Credential-free: the packaged app must boot without a provider key.
             ...sanitizeEnv(process.env, { smokeTest: true }),
             WEBVIEW2_USER_DATA_FOLDER: scratch,
-            WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${port}`,
+            // The shell opens WebView2's DevTools port only when this AND
+            // AUGUST_SMOKE_TEST=1 are set (src-tauri/src/lib.rs ›
+            // smoke_devtools_port); wry overrides WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
+            AUGUST_SMOKE_CDP_PORT: String(port),
         },
         stdio: ['ignore', 'pipe', 'pipe'],
     });
