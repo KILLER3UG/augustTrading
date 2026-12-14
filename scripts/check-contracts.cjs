@@ -3208,7 +3208,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
             && /surface-switch-settings/.test(read('src/components/shell/shellChrome.tsx'))
             && !/surface-switch-skills/.test(read('src/components/shell/ShellRail.tsx'))
             && !/surface-switch-memory/.test(read('src/components/shell/ShellRail.tsx'))
-            && /tab="skills"/.test(app)
+            && /tab="skills"/.test(read('src/components/settings/settingsSectionRenderer.tsx'))
             && /tab: LearnTab;/.test(read('src/components/learn/LearnView.tsx'))
             && /data-testid="memory-tab"/.test(read('src/components/settings/tabs/MemoryTab.tsx')),
         'the record surfaces are modal sections; LearnView still names its tab');

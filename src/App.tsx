@@ -1,5 +1,5 @@
 
-import React, { useState, useEffect, useRef, useCallback, useMemo, useSyncExternalStore } from 'react';
+import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
 import { reapplyIdleMotionClass } from './services/desk/idleMotion';
 
 // Apply the user's persisted stillness preference to <body> on app startup,
@@ -15,52 +15,17 @@ import { useProfilePersistence } from './hooks/useProfilePersistence';
 import { useConversationHousekeeping } from './hooks/useConversationHousekeeping';
 import { useAgentThreads } from './hooks/useAgentThreads';
 import { useWatchAndAutopilot } from './hooks/useWatchAndAutopilot';
-import { buildProposedTradeMessage, type TradeProposal } from './services/trade/proposedTrade';
-import { ensureStamp } from './services/trade/proposalGate';
-import { confirmSettlementCorrection, dismissSettlementCorrection, type SettlementCorrectionProposal } from './services/trade/settlementCorrection';
-import { confirmTradeAction, dismissTradeAction, type TradeActionProposal } from './services/trade/tradeActionProposal';
-import {
-    formatApprovalReceiptForModel, formatApprovalUndoneForModel,
-    markApprovalReceipt, clearApprovalReceipt, hasApprovalReceipt, recordTraderDecline,
-} from './services/trade/tradeDecision';
-import {
-    confirmRiskChange, dismissRiskChange, markRiskRevertWindow, riskRevertOf,
-    clearRiskRevertWindow, formatRiskChangeAppliedForModel, formatRiskChangeRevertedForModel,
-    type RiskChangeProposal,
-} from './services/trade/riskChangeProposal';
-import {
-    confirmAiSettingChange, dismissAiSettingChange, markAiSettingRevertWindow, aiSettingRevertOf,
-    clearAiSettingRevertWindow, formatAiSettingAppliedForModel, formatAiSettingRevertedForModel,
-    setHybridIntelligenceMirror,
-    type AiSettingProposal,
-} from './services/trade/aiSettingProposal';
-import {
-    confirmStrategyActivation, dismissStrategyActivation, markStrategyRevertWindow, strategyRevertOf,
-    clearStrategyRevertWindow, formatStrategyActivationAppliedForModel, formatStrategyActivationRevertedForModel,
-    restorePendingStrategyActivation, type StrategyActivationProposal,
-} from './services/trade/strategyActivation';
+import { useDecisionCardHandlers } from './hooks/useDecisionCardHandlers';
+import { useDockConversationSync } from './hooks/useDockConversationSync';
+import { setHybridIntelligenceMirror } from './services/trade/aiSettingProposal';
 import { registerPaperJournalSink, getPaperSettlements, startPaperTickMonitor } from './services/paper/PaperBrokerService';
 import { mergePaperSettlements } from './services/paper/paperJournal';
 import type { PaperSettledTrade } from './services/paper/paperCore';
-import {
-    confirmSessionPlan, dismissSessionPlan, revertSessionPlan, markSessionPlanRevertWindow, sessionPlanRevertOf,
-    formatSessionPlanAppliedForModel, formatSessionPlanRevertedForModel,
-    readActiveSessionPlan, type SessionPlanProposal,
-} from './services/trade/sessionPlan';
-import {
-    confirmRuleProposal, dismissRuleProposal, revertRuleProposal, markRuleRevertWindow, ruleProposalRevertOf,
-    formatRuleAppliedForModel, formatRuleRevertedForModel,
-    pruneExpiredRules, type RuleProposal,
-} from './services/learning/candidateRuleLoop';
-import { getActiveUsername } from './utils/activeUser';
-import { harnessTurn } from './utils/harnessMarks';
 import { getWorkspaceLayout, setWorkspaceLayout, toggleWorkspaceLayoutPersisted } from './utils/workspaceLayout';
-import { setStrategyStatus, type StrategyStatus } from './services/learning/strategyStore';
-import { cycleTranscriptViewMode, getHarnessSettings, getSessionGuardConfig, saveHarnessSettings, type HarnessSettings } from './utils/harnessSettings';
+import { cycleTranscriptViewMode, getHarnessSettings, saveHarnessSettings } from './utils/harnessSettings';
 import { buildCommandBarItems, DEFAULT_COMMAND_BAR_TIMEFRAMES, type CommandBarItem } from './utils/commandBarCore';
 import { FALLBACK_SYMBOLS } from './hooks/useSymbolUniverse';
 const CommandBarModal = React.lazy(() => import('./components/shell/CommandBarModal'));
-import { assessSession, applyDailyStanddownLatch, guardEnforcement } from './services/validation/SessionGuardService';
 import * as chatStore from './services/trade/chatStore';
 import * as watchService from './services/trade/watchService';
 import * as levelWatch from './services/trade/levelWatchService';
@@ -92,18 +57,16 @@ const SettingsMenu = React.lazy(() => import('./components/settings/SettingsMenu
 const DataCaptureModal = React.lazy(() => import('./components/modals/DataCaptureModal').then(m => ({ default: m.DataCaptureModal })));
 const EntryNotHitCaptureModal = React.lazy(() => import('./components/modals/EntryNotHitCaptureModal').then(m => ({ default: m.EntryNotHitCaptureModal })));
 const UpdateOverlay = React.lazy(() => import('./components/shared/UpdateOverlay'));
-const StrategyStudio = React.lazy(() => import('./components/dashboards/StrategyStudio'));
 const NewBotDialog = React.lazy(() => import('./components/chat/NewBotDialog'));
 const NewGroupDialog = React.lazy(() => import('./components/chat/NewGroupDialog'));
 const GroupChatView = React.lazy(() => import('./components/chat/GroupChatView'));
-const LearnView = React.lazy(() => import('./components/learn/LearnView'));
-const SkillsLibrary = React.lazy(() => import('./components/skills/SkillsLibrary'));
-import SurfaceOutlet, { SurfaceSkeleton } from './components/shell/SurfaceOutlet';
+import SurfaceOutlet from './components/shell/SurfaceOutlet';
+import { renderSettingsSection as renderSettingsSectionFor } from './components/settings/settingsSectionRenderer';
 import { effortDialUp } from './components/shared/effortDial';
 import { nextEffortTier } from './components/shared/effortScale';
 import { chatModelIdOf, isProviderReady } from './utils/providerUtils';
-import { createNewConversation, findReusableThrowawayConversation, isEmptyConversation } from './utils/conversationUtils';
-import { type ThreadSelection, threadForProvider } from './utils/agentThreads';
+import { isEmptyConversation } from './utils/conversationUtils';
+import { type ThreadSelection } from './utils/agentThreads';
 import {
     groupDisplayName,
     type AgentBot,
@@ -128,7 +91,7 @@ import { useUserProfiles } from './hooks/useUserProfiles';
 import { offlineQueue } from './services/infrastructure/OfflineQueueService';
 import { getPreference, setPreference, removePreference, PREF_KEYS } from './services/infrastructure/PreferencesService';
 // AI Learning Services - Adaptive Learning, Mistake Patterns, Insight Extraction
-import { ProviderConfig, type ReasoningEffort } from './types/provider';
+import { ProviderConfig } from './types/provider';
 import { isProviderOnCooldown } from './services/infrastructure/ProviderHealthService';
 import { useWatchSideEffects } from './hooks/useWatchSideEffects';
 import { useBackupSafety } from './hooks/useBackupSafety';
@@ -138,7 +101,6 @@ import type { AppSurface } from './hooks/useSurface';
 import type { SettingsTab } from './components/settings/SettingsMenu';
 import { isSettingsSection } from './components/settings/settingsSections';
 import type { TradeMode } from './components/trade/TradeView';
-import type { SoloTurnRow } from './services/trade/chatTurnMirror';
 import UtilityRail from './components/shell/UtilityRail';
 import {
     searchAllSessionsForTool, sessionById, type UnifiedSessionSearchHit,
@@ -150,11 +112,6 @@ import { OPEN_TURN_EVENT, type TurnCitation } from './utils/turnCitation';
 import { NAV_RAIL_AUTO_COLLAPSE_PX, NAV_RAIL_EXPANDED_PX } from './components/shell/shellChrome';
 import ShellRail from './components/shell/ShellRail';
 import TitleBar from './components/shell/TitleBar';
-// The Journal pulls recharts + react-virtuoso into its chunk — statically
-// importing it put both on the startup path for a surface most users open
-// after days of logging. Lazy-once like the other surfaces; the deep-link
-// (hash router + openJournal) only mounts it, so Suspense below is enough.
-const Journal = React.lazy(() => import('./components/journal/Journal').then(m => ({ default: m.Journal })));
 import { useModelCatalogRefresh } from './hooks/useModelCatalogRefresh';
 
 /**
@@ -1058,7 +1015,6 @@ const App: React.FC = () => {
         isNewBotOpen, setIsNewBotOpen,
         isNewGroupOpen, setIsNewGroupOpen,
         groupEditTarget, setGroupEditTarget,
-        selectBotThread, selectGroupThread,
         createBot, createGroup, updateGroupMembers,
         deleteGroup,
     } = useAgentThreads({
@@ -1472,256 +1428,6 @@ const App: React.FC = () => {
     // "Full analysis" from the trade chat: run the SAME pipeline the Chat
     // surface runs, resolve with the verdict summary so the dock shows the
     // answer in its own transcript.
-    // "Log this trade" from a Chart AI proposal → append a PENDING analysis
-    // message. The outcome autopilot (useWatchAndAutopilot) registers it and
-    // scores it against the real outcome, so a chat-proposed trade is tracked
-    // like any other logged position.
-    //
-    // It awaits the gate stamp before writing anything. The plan's card and the
-    // level-watch appear instantly (present_trade starts the scan and does not
-    // wait), but the JOURNAL ROW is the one place a probability becomes a record,
-    // so the cap has to be known here — and if the scan could not be measured,
-    // logging fails CLOSED: an explicit confirm, a row stamped `gate:unavailable`,
-    // and never a fabricated confidenceCap of 0.
-    const handleLogProposedTrade = useCallback(async (proposal: TradeProposal, sessionId?: string): Promise<string | false> => {
-        const gate = await ensureStamp(proposal, loggedTrades);
-        const stamped: TradeProposal = { ...proposal, gate };
-        if (gate.refusal) {
-            // The card disables its own button, but a schedule, a replayed row
-            // or a stale transcript can still reach this writer. The refusal is
-            // the trader's own floor or an impossible plan, never a caution.
-            toast.error('Plan refused by the gate', gate.refusal);
-            return false;
-        }
-        // THE SESSION GUARD — the deterministic refusal of a NEW trade while a
-        // guard rule is active (daily loss consumed, trade cap reached, streak
-        // pause, post-loss cooldown). A closure read over `loggedTrades` here
-        // would be stale: the stamp await above can take seconds, and a
-        // settlement landing mid-await (autopilot trips the daily loss or
-        // fills the cap while the trader sits on the card) must be seen. So
-        // every decision point below reads the hook's LIVE ref, and the guard
-        // runs at BOTH write sites: the dedupe recovery (which CREATES a row
-        // when the receipt's row is gone — the bypass the independent review
-        // found) and the first write. An already-logged plan resolving to its
-        // existing row still needs no guard: nothing new is written. The
-        // recourse is the gated path — a risk-change card loosening the limit
-        // — never a same-moment override.
-        const guardStateNow = () => {
-            const settingsNow = getHarnessSettings();
-            const config = getSessionGuardConfig();
-            // F6 ruling: the daily standdown latches for the UTC day — see
-            // applyDailyStanddownLatch.
-            const verdict = applyDailyStanddownLatch(
-                assessSession(liveLoggedTradesRef.current ?? loggedTrades, settingsNow.equityUsd, config),
-                config,
-            );
-            return { verdict, guard: guardEnforcement(verdict) };
-        };
-        const guardBlockNow = (): string | null => guardStateNow().guard.block;
-        if (gate.status === 'unavailable') {
-            const ok = await confirmDialog({
-                title: 'The gate could not be checked',
-                message: `${gate.reason}. Logging now records this plan UNCAPPED, stamped gate:unavailable — its probability is NOT measured against fresh data.`,
-                confirmLabel: 'Log without gate check',
-                destructive: true,
-            });
-            if (!ok) return false;
-        }
-        // A Full analysis that called no market tool gets an amber notice on
-        // its transcript row. Logging the plan is a second, durable claim, so
-        // the warning must bind once: the trader acknowledges it here.
-        const unverified = messages.some(m =>
-            m.proposal?.planId === proposal.planId
-            && (m.liveToolEvents?.desk ?? '').includes('NOTHING LOOKED UP'));
-        if (unverified) {
-            const ok = await confirmDialog({
-                title: 'This plan was not checked against the tape',
-                message: 'The Full analysis called no market tool before presenting this plan. Logging it records numbers the model did not look up. Log it anyway?',
-                confirmLabel: 'Log unverified plan',
-                destructive: true,
-            });
-            if (!ok) return false;
-        }
-        // planId dedupe, keyed on the JOURNAL ROW (`LoggedTrade.planId`) and
-        // the pending card's own field — never on the headline string. The
-        // dock's per-card map stops a double-click on one card; re-presenting
-        // the same plan from another surface used to mint a byte-identical
-        // second card because the only trace of the plan was prose.
-        const duplicate = !!stamped.planId
-            && (loggedTrades.some(t => t.planId === stamped.planId)
-                || messages.some(m => m.planId === stamped.planId));
-        if (duplicate) {
-            // A prior attempt may have written the PENDING row/message but
-            // failed to register the tracker. Retry registration for that
-            // pending receipt; a settled plan needs nothing. The row id is
-            // returned either way: one plan, one row — a replayed approval
-            // resolves to the row that already exists, never a second one.
-            const pendingReceipt = messages.find(m =>
-                m.planId === stamped.planId && m.outcome === TradeOutcome.PENDING);
-            if (pendingReceipt) {
-                // The recovery CREATES a row whenever the receipt's row is
-                // gone (the trader deleted it, or the crash ate the write) —
-                // that is a NEW trade in the guard's terms, so the guard runs
-                // here too. A row that still exists is resolution, not a new
-                // write, and passes without the guard.
-                const rowStillExists = liveLoggedTradesRef.current.some(t => t.id === pendingReceipt.id);
-                if (!rowStillExists) {
-                    const blocked = guardBlockNow();
-                    if (blocked) {
-                        toast.error('The session guard refuses a new trade', blocked);
-                        return false;
-                    }
-                }
-                const tracked = await trackProposedTrade(pendingReceipt);
-                if (!tracked.ok) {
-                    toast.error('Could not track this trade', tracked.error);
-                    return false;
-                }
-                return pendingReceipt.id;
-            }
-            const loggedRow = loggedTrades.find(t => t.planId === stamped.planId);
-            // No row and no pending receipt: the dedupe fired on a message
-            // whose row is gone — nothing reversible exists, so the approval
-            // did not land. (A SETTLED row's id is returned but the undo
-            // refuses non-PENDING rows, so this can never un-settle one.)
-            return loggedRow ? loggedRow.id : false;
-        }
-
-
-        const { guard: guardState } = guardStateNow();
-        if (guardState.block) {
-            toast.error('The session guard refuses a new trade', guardState.block);
-            return false;
-        }
-
-        // The plan's own answer row carries the model and run identity, so the
-        // accepted receipt copies them instead of arriving bare.
-        const presenting = [...messages].reverse().find(m => m.role === MessageRole.AI && m.modelsUsed);
-        const pendingReceipt = buildProposedTradeMessage(stamped, `proposed-${Date.now()}`, presenting);
-        updateMessages(prev => [...prev, pendingReceipt]);
-        // "Track this trade" writes the PENDING journal row and registers the
-        // tracker. The receipt is already in the transcript; a failure keeps
-        // the card live and leaves the PENDING row for the retry above.
-        const tracked = await trackProposedTrade(pendingReceipt);
-        if (!tracked.ok) {
-            toast.error('Could not track this trade', tracked.error);
-            return false;
-        }
-        // THE APPROVAL RECEIPT — one harness turn per decision, so the model
-        // learns in the conversation that its plan was approved and which row
-        // now owns it. A record, not a request: the receipt text fences
-        // authority (no level moves, closes or risk changes without a fresh
-        // card), and the authority tools themselves still only RECORD a
-        // proposal — the structural half of the same fence.
-        if (stamped.planId && !hasApprovalReceipt(stamped.planId)) {
-            markApprovalReceipt(stamped.planId);
-            chatStore.queueHarnessSignal(formatApprovalReceiptForModel({
-                planId: stamped.planId,
-                symbol: stamped.symbol,
-                direction: stamped.direction,
-                entry: stamped.entry,
-                stopLoss: stamped.stopLoss,
-                takeProfits: stamped.takeProfits,
-                rowId: pendingReceipt.id,
-                watchArmed: levelWatch.getArmedPlans().some(p => p.planId === stamped.planId),
-                sessionGuard: guardState.warnings.length > 0 ? guardState.warnings.join(' ') : 'clear',
-            }), sessionId);
-        }
-        return pendingReceipt.id;
-    }, [updateMessages, loggedTrades, confirmDialog, messages, trackProposedTrade, toast]);
-
-    // ── Decision-card writers, shared by BOTH chat homes (audit P-6) ──────
-    // The AGENTS surface's card and the CHART AI dock's card apply through
-    // these same two callbacks: the journal's own correction hooks (so a
-    // confirmed correction carries correctedFrom/correctedAt/resolutionSource)
-    // and the watch service (re-arm with the confirmed levels, or disarm on
-    // close). The confirm half — marking the store's proposal decided — is
-    // the only part that differs per surface, because each home keys its card
-    // by its own row id.
-    const applySettlementCorrection = useCallback((proposal: SettlementCorrectionProposal): void => {
-        if (proposal.outcome !== undefined) handleUpdateTradeOutcome(proposal.tradeId, proposal.outcome);
-        if (proposal.pnlAmount !== undefined || proposal.pnlPercent !== undefined) {
-            handleUpdateTradePnL(proposal.tradeId, { pnlAmount: proposal.pnlAmount, pnlPercent: proposal.pnlPercent });
-        }
-        // The entry arm (GAP-a): the tape's price replaces the mis-logged one,
-        // through the same journal writer a human edit calls.
-        if (proposal.correctedEntry !== undefined) handleUpdateTradeEntry(proposal.tradeId, proposal.correctedEntry);
-    }, [handleUpdateTradeOutcome, handleUpdateTradePnL, handleUpdateTradeEntry]);
-    const applyTradeAction = useCallback((proposal: TradeActionProposal): void => {
-        void (async () => {
-            const { arm, disarm, getArmedPlans } = await import('./services/trade/levelWatchService');
-            if (proposal.kind === 'close') {
-                disarm(proposal.planId);
-                return;
-            }
-            const plan = getArmedPlans().find(p => p.planId === proposal.planId);
-            if (!plan) return;
-            arm({
-                ...plan,
-                ...(proposal.entry !== undefined ? { entry: proposal.entry } : {}),
-                ...(proposal.stopLoss !== undefined ? { stopLoss: proposal.stopLoss } : {}),
-                ...(proposal.takeProfits !== undefined ? { takeProfits: proposal.takeProfits } : {}),
-            }, null);
-        })();
-    }, []);
-    /** The DOCK's confirm: settle the store's proposal, then apply. */
-    const confirmDockSettlementCorrection = useCallback((proposal: SettlementCorrectionProposal): void => {
-        if (confirmSettlementCorrection(proposal.tradeId)) applySettlementCorrection(proposal);
-    }, [applySettlementCorrection]);
-    const dismissDockSettlementCorrection = useCallback((proposal: SettlementCorrectionProposal): void => {
-        dismissSettlementCorrection(proposal.tradeId);
-    }, []);
-    /** The VOID arm of P-6: delete the row instead of applying the correction.
-     *  Gated on the store accepting the decision — the same symmetry the confirm
-     *  has — so a stale or already-resolved card cannot delete a row. The
-     *  journal's OWN delete path does the write (the same one the row menu
-     *  calls, cascade and baseline included); the card only dismisses. */
-    const voidDockSettlementCorrection = useCallback((proposal: SettlementCorrectionProposal): void => {
-        if (dismissSettlementCorrection(proposal.tradeId)) handleDeleteTrades([proposal.tradeId]);
-    }, [handleDeleteTrades]);
-    const confirmDockTradeAction = useCallback((proposal: TradeActionProposal): void => {
-        if (confirmTradeAction(proposal.planId)) applyTradeAction(proposal);
-    }, [applyTradeAction]);
-    const dismissDockTradeAction = useCallback((proposal: TradeActionProposal): void => {
-        dismissTradeAction(proposal.planId);
-    }, []);
-
-    // ── The decision card's REJECT and UNDO (Phase 3) ──────────────────────
-    /** Reject: the trader declines a presented plan. The decline lands in the
-     *  SAME HOLD ledger the model's own decline_trade writes (source 'desk'),
-     *  with the card's optional reason — "the trader declined this" is
-     *  evidence the learning loop can read. Returns whether the record
-     *  landed: false keeps the card live, so a failed write is never a
-     *  silently-lost decline. */
-    const handleRejectProposedTrade = useCallback((proposal: TradeProposal, reason?: string): boolean => {
-        const record = recordTraderDecline(proposal, reason);
-        if (!record) {
-            toast.error('Decline not recorded', 'The decline ledger refused the write; the card stays decidable.');
-            return false;
-        }
-        return true;
-    }, [toast]);
-
-    /** Undo inside the approval window: reverse the WHOLE approval, not just
-     *  the row — the receipt message leaves the transcript, the plan watch
-     *  disarms, and the receipt slot frees so a later re-approve is a fresh
-     *  decision with a fresh receipt. Refuses a non-PENDING row: the window
-     *  is short, but a replayed decision object must never un-settle a row
-     *  the harness already scored. */
-    const handleUndoApproval = useCallback(({ rowId, planId, sessionId }: { rowId: string; planId?: string; entryId: string; sessionId?: string }): void => {
-        const row = loggedTrades.find(t => t.id === rowId);
-        if (row && row.outcome !== TradeOutcome.PENDING) {
-            toast.error('Cannot undo', 'This trade has already been settled — the undo window only reverses a pending approval.');
-            return;
-        }
-        handleDeleteTrades([rowId]);
-        updateMessages(prev => prev.filter(m => m.id !== rowId));
-        if (planId) {
-            levelWatch.disarm(planId);
-            clearApprovalReceipt(planId);
-        }
-        chatStore.queueHarnessSignal(formatApprovalUndoneForModel({ planId, rowId }), sessionId);
-    }, [loggedTrades, handleDeleteTrades, updateMessages, toast]);
 
     // Exchange CSV fills arrive as real journal rows: append by fingerprint,
     // then rebuild the model-performance ledger from the same canonical list.
@@ -1744,183 +1450,14 @@ const App: React.FC = () => {
         } catch { /* the journal write already landed; ledger rebuild is best-effort */ }
     }, [setLoggedTrades]);
 
-    // ── The risk-limit / guard-preset card (Phase 3) ────────────────────────
-    // The agent PROPOSES (propose_risk_change records a card); this is the only
-    // place a confirm turns into a write, and it goes through the SAME
-    // settings writer the trader's own Settings screen uses — the agent never
-    // touches a risk value. The asymmetry lives on the card (one tap to
-    // tighten, an explicit second tap to loosen); a confirmed change keeps a
-    // revert window, and the model learns both directions in the thread.
-    const handleConfirmRiskChange = useCallback((proposal: RiskChangeProposal, sessionId?: string): void => {
-        // The tapped card's id must still BE the pending proposal: a slot is
-        // superseded in place, and resolving by target alone let a stale
-        // card's tap apply its own change while marking the newer proposal
-        // confirmed (review finding F3).
-        const confirmed = confirmRiskChange(proposal.target, proposal.id);
-        if (!confirmed) return;
-        // The bounds were checked at propose time; the write is the trader's
-        // own settings path, so the value lands exactly as Settings would
-        // write it.
-        const next = { ...getHarnessSettings(), [proposal.target]: proposal.proposedValue } as HarnessSettings;
-        saveHarnessSettings(next);
-        markRiskRevertWindow(proposal.id, proposal.currentValue);
-        chatStore.queueHarnessSignal(formatRiskChangeAppliedForModel(proposal), sessionId);
-    }, []);
-
-    const handleDismissRiskChange = useCallback((proposal: RiskChangeProposal): void => {
-        dismissRiskChange(proposal.target, proposal.id);
-    }, []);
-
-    const handleRevertRiskChange = useCallback((proposal: RiskChangeProposal, sessionId?: string): void => {
-        const window = riskRevertOf(proposal.id);
-        if (!window) return;
-        const next = { ...getHarnessSettings(), [proposal.target]: window.previousValue } as HarnessSettings;
-        saveHarnessSettings(next);
-        clearRiskRevertWindow(proposal.id);
-        chatStore.queueHarnessSignal(formatRiskChangeRevertedForModel(proposal), sessionId);
-    }, []);
-
-    // ── Commit 4.7's AI-behavior decision cards ──────────────────────────
-    // The desk only PROPOSES. These handlers are the sole writers, and they
-    // go through the same setters the trader's own Settings screen uses, so
-    // a confirmed card and a human choice land in exactly one place.
-    const handleConfirmAiSettingChange = useCallback((proposal: AiSettingProposal, sessionId?: string): void => {
-        // The tapped card must still BE the pending proposal — a slot is
-        // superseded in place and a stale tap must not apply its own change.
-        const confirmed = confirmAiSettingChange(proposal.target, proposal.id);
-        if (!confirmed) return;
-        if (proposal.target === 'hybridIntelligence') {
-            setHybridIntelligenceMirror(proposal.proposedValue);
-            setIsHybridIntelligenceEnabled(proposal.proposedValue);
-        } else {
-            saveHarnessSettings({ deskToolsEnabled: proposal.proposedValue });
-        }
-        markAiSettingRevertWindow(proposal.id, proposal.currentValue, Date.now(), proposal.target);
-        chatStore.queueHarnessSignal(formatAiSettingAppliedForModel(proposal), sessionId);
-    }, [setIsHybridIntelligenceEnabled]);
-
-    const handleDismissAiSettingChange = useCallback((proposal: AiSettingProposal): void => {
-        dismissAiSettingChange(proposal.target, proposal.id);
-    }, []);
-
-    const handleRevertAiSettingChange = useCallback((proposal: AiSettingProposal, sessionId?: string): void => {
-        const revert = aiSettingRevertOf(proposal.id);
-        if (!revert) return;
-        if (proposal.target === 'hybridIntelligence') {
-            setHybridIntelligenceMirror(revert.previousValue);
-            setIsHybridIntelligenceEnabled(revert.previousValue);
-        } else {
-            saveHarnessSettings({ deskToolsEnabled: revert.previousValue });
-        }
-        clearAiSettingRevertWindow(proposal.id);
-        chatStore.queueHarnessSignal(formatAiSettingRevertedForModel(proposal), sessionId);
-    }, [setIsHybridIntelligenceEnabled]);
-
-    // ── The strategy activation card (the plan's draft/active/retired status) ─
-    // The agent PROPOSES (propose_strategy_activation records a card); this is
-    // the only place a confirm turns into a write, and it goes through the
-    // SAME writer the trader's own Settings screen uses (setStrategyStatus) —
-    // the agent never moves a plan's status. A confirmed change keeps the
-    // risk card's revert window, and the model learns the decision in thread.
-    const handleConfirmStrategyActivation = useCallback((proposal: StrategyActivationProposal, sessionId?: string): void => {
-        // Same id check as the risk card (review finding F3).
-        const confirmed = confirmStrategyActivation(proposal.slug, proposal.id);
-        if (!confirmed) return;
-        // The write is the trader's own path (the journal's notebook write),
-        // exactly as Settings → Strategy plans would write it. AWAITED, not
-        // fire-and-forget: the applied note and the revert window must
-        // describe a write that LANDED — a refusal (no strategies folder, no
-        // file) used to tell the model the status moved when it did not,
-        // while the trader got only a toast (review finding F4).
-        void setStrategyStatus(proposal.slug, proposal.proposedStatus).then(ok => {
-            if (ok) {
-                markStrategyRevertWindow(proposal.id, proposal.currentStatus);
-                chatStore.queueHarnessSignal(formatStrategyActivationAppliedForModel(proposal), sessionId);
-            } else {
-                // Put the proposal back so the card can be retried, and tell
-                // the model the truth — the same posture the approval path
-                // takes when its write fails.
-                restorePendingStrategyActivation(proposal);
-                toast.error('The strategy change did not land', `The notebook refused the write for "${proposal.slug}" — check the strategies folder.`);
-                chatStore.queueHarnessSignal(harnessTurn(
-                    `[STRATEGY CHANGE FAILED — the app, not the trader] The trader confirmed the ${proposal.action} of plan "${proposal.slug}", but the notebook write was refused — the plan's status is UNCHANGED. Do not treat the plan as ${proposal.proposedStatus}; the trader may retry the card.`,
-                ), sessionId);
-            }
-        });
-    }, [toast]);
-
-    const handleDismissStrategyActivation = useCallback((proposal: StrategyActivationProposal): void => {
-        dismissStrategyActivation(proposal.slug, proposal.id);
-    }, []);
-
-    const handleRevertStrategyActivation = useCallback((proposal: StrategyActivationProposal, sessionId?: string): void => {
-        const window = strategyRevertOf(proposal.id);
-        if (!window) return;
-        void setStrategyStatus(proposal.slug, window.previousStatus as StrategyStatus).then(ok => {
-            if (ok) {
-                clearStrategyRevertWindow(proposal.id);
-                chatStore.queueHarnessSignal(formatStrategyActivationRevertedForModel(proposal, window.previousStatus), sessionId);
-            } else {
-                toast.error('The strategy revert did not land', `The notebook refused the write for "${proposal.slug}" — the card keeps its revert window.`);
-            }
-        });
-    }, [toast]);
-
-    // ── The session-plan card (Phase 5) ──────────────────────────────────
-    // The desk proposes bounds; ONLY this tap persists them. The replaced
-    // plan is stamped from the store BEFORE the write, so the 60s revert
-    // puts back a fact rather than an assumption.
-    const handleConfirmSessionPlan = useCallback((proposal: SessionPlanProposal, sessionId?: string): void => {
-        const username = activeUsernameRef.current || getActiveUsername();
-        const previous = readActiveSessionPlan(username);
-        const active = confirmSessionPlan(proposal.id, proposal.dateKey, username);
-        if (!active) return;
-        markSessionPlanRevertWindow(proposal.id, previous);
-        chatStore.queueHarnessSignal(formatSessionPlanAppliedForModel(active), sessionId);
-    }, []);
-
-    const handleDismissSessionPlan = useCallback((proposal: SessionPlanProposal): void => {
-        dismissSessionPlan(proposal.id, activeUsernameRef.current || getActiveUsername());
-    }, []);
-
-    const handleRevertSessionPlan = useCallback((proposal: SessionPlanProposal, sessionId?: string): void => {
-        const window = sessionPlanRevertOf(proposal.id);
-        if (!window) return;
-        const restored = revertSessionPlan(proposal.id, activeUsernameRef.current || getActiveUsername());
-        chatStore.queueHarnessSignal(formatSessionPlanRevertedForModel(restored ?? proposal), sessionId);
-    }, []);
-
-    // ── The trading-rule card (Phase 5) ──────────────────────────────────
-    // Promotion already passed N >= 2 and the anti-hindsight gate at propose
-    // time. Confirm starts the TTL from the CURRENT journal count; the desk
-    // learns the decision in thread, and Undo removes the rule inside 60s.
-    const handleConfirmRuleProposal = useCallback((proposal: RuleProposal, sessionId?: string): void => {
-        const rule = confirmRuleProposal(
-            proposal.id,
-            loggedTradesRef.current?.length ?? 0,
-            activeUsernameRef.current || getActiveUsername(),
-        );
-        if (!rule) return;
-        markRuleRevertWindow(proposal.id, undefined);
-        chatStore.queueHarnessSignal(formatRuleAppliedForModel(rule), sessionId);
-    }, []);
-
-    const handleDismissRuleProposal = useCallback((proposal: RuleProposal): void => {
-        dismissRuleProposal(proposal.id, activeUsernameRef.current || getActiveUsername());
-    }, []);
-
-    const handleRevertRuleProposal = useCallback((proposal: RuleProposal, sessionId?: string): void => {
-        const window = ruleProposalRevertOf(proposal.id);
-        if (!window) return;
-        const restored = revertRuleProposal(proposal.id, activeUsernameRef.current || getActiveUsername());
-        if (restored) chatStore.queueHarnessSignal(formatRuleRevertedForModel(restored), sessionId);
-    }, []);
-
-    // A rule's trade-TTL is checked against the live journal, so EVERY new log
-    // prunes expired rules — no waiting for the next desk turn or a reload.
-    useEffect(() => {
-        pruneExpiredRules(getActiveUsername(), loggedTrades.length);
-    }, [loggedTrades.length]);
+    // Every decision card's confirm / dismiss / revert, and the gated "Log
+    // this trade" path (extracted to hooks/useDecisionCardHandlers.ts). One
+    // memoised object, handed to the workspace whole.
+    const decisionCards = useDecisionCardHandlers({
+        messages, updateMessages, loggedTrades, liveLoggedTradesRef, loggedTradesRef, activeUsernameRef,
+        trackProposedTrade, handleDeleteTrades, handleUpdateTradeOutcome, handleUpdateTradePnL, handleUpdateTradeEntry,
+        setIsHybridIntelligenceEnabled, confirmDialog, toast,
+    });
 
     /** The dock holds a settled verdict's message id, not a copy of the
      *  analysis — a persisted chat session would otherwise store a whole
@@ -1992,288 +1529,43 @@ const App: React.FC = () => {
 
 
 
-    /** The dock's OWN binding, read from the module store. The canonical rows
-     *  projected into a dock session must be chosen by the session the dock is
-     *  actually SHOWING — not by the last roster click (`tradeBotRequest`,
-     *  which a dock-menu open never updates) and not by App's active
-     *  conversation (which a rail open used to change without binding the
-     *  dock, stitching two threads into one transcript). `chatStore` is the
-     *  single source of the binding; `tradeBotRequest` stays only as the
-     *  roster's open request, consumed by the dock's own effect. */
-    const dockSnapshot = useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot, chatStore.getSnapshot);
-    const dockActiveSession = useMemo(
-        () => dockSnapshot.sessions.find(s => s.id === dockSnapshot.activeId),
-        [dockSnapshot],
-    );
-    // Follow the dock's binding (review finding F8): a dock-side session
-    // switch (history menu, roster) changes the store's active session only,
-    // and the dock merges App's ACTIVE conversation rows into any session
-    // with a conversationId — so a switch to a session bound to a DIFFERENT
-    // conversation used to render that conversation's entries stitched under
-    // the previous conversation's canonical rows until the next dock send
-    // flipped App. App now follows: when the dock's bound conversation
-    // changes, it becomes App's active conversation too, and `messages`
-    // (what conversationRows feeds the merge) names the same conversation the
-    // dock shows. A chart-side session has no binding — App stays where it
-    // is, and the merge is skipped for it by construction.
-    const lastFollowedConversationRef = useRef<string | null>(null);
-    useEffect(() => {
-        const bound = dockActiveSession?.conversationId ?? null;
-        if (!bound || conversationHistory.length === 0) return;
-        if (!conversationHistory.some(c => c.id === bound)) {
-            // An orphaned/pre-seed dock binding must yield to App's loaded
-            // active conversation so reloaded/seeded threads render intact.
-            if (activeConversationId && conversationHistory.some(c => c.id === activeConversationId)) {
-                lastFollowedConversationRef.current = activeConversationId;
-                chatStore.bindConversation(activeConversationId);
-            }
-            return;
-        }
-        if (bound === lastFollowedConversationRef.current) return;
-        lastFollowedConversationRef.current = bound;
-        if (bound !== activeConversationId) handleLoadConversation(bound);
-    }, [dockActiveSession?.conversationId, activeConversationId, conversationHistory, handleLoadConversation]);
+    // The dock and App's conversation store name ONE thread: the follow
+    // effect, the bound bot's rows, the dock's turn commits and the
+    // conversation a dock turn speaks into (extracted to
+    // hooks/useDockConversationSync.ts).
+    const {
+        tradeBotThread, commitDockBotTurn, commitSoloChatTurn, ensureDockTurnConversation, bindDockConversation,
+    } = useDockConversationSync({
+        conversationHistory, setConversationHistory, activeConversationId, setActiveConversationId,
+        activeConversation, messages, updateMessages, handleLoadConversation, bots,
+    });
 
-    /** The canonical conversation for the bot the dock is bound to, as rows,
-     *  recomputed whenever `messages` changes.
-     *
-     *  This is what makes a bot session in the dock a VIEW of the conversation
-     *  rather than a copy taken when it was opened: a turn said in the Chat
-     *  surface appears in an already-open dock session with nothing to click.
-     *
-     *  There is deliberately no second copy of this selection anywhere: a
-     *  filter here that disagreed with the Chat rail's would be a filter that
-     *  decides who owns a message, twice. */
-    const tradeBotThread = useMemo(() => {
-        const botId = dockActiveSession?.botId;
-        if (!botId) return [];
-        const b = bots.find(x => x.id === botId);
-        if (!b) return [];
-        return threadForProvider(messages, b.providerId, b.modelId, b.id);
-    }, [dockActiveSession, bots, messages]);
-
-    /** A bot turn asked in the Chart AI dock, committed to the conversation
-     *  that owns it.
-     *
-     *  The dock is a VIEW of `messages` (see `entriesForSession` in
-     *  `services/trade/chatSessions.ts`), and a view cannot write. So the turn
-     *  had to be committed here, and until
-     *  it was, a question asked in Chart AI produced an answer the Chat
-     *  surface could not see — the trader switched surfaces and found the
-     *  exchange had never happened.
-     *
-     *  Both rows go in, because the dock's composer writes into the chat
-     *  session, not the conversation: unlike the Agents surface, the trader's own
-     *  line is NOT already there waiting to be claimed. The answer is stamped
-     *  `botId` + `modelsUsed`, which is what lets `threadForProvider` claim the
-     *  pair as this bot's thread, and what keeps it out of the desk pane —
-     *  one stamp, both behaviours, and no second opinion about ownership.
-     *
-     *  `answer === undefined` is the trader's question; a string is the settled
-     *  answer. Two calls rather than one, so the question is visible in the
-     *  other surface while it is still being answered.
-     */
-    const commitDockBotTurn = useCallback((bot: AgentBot, prompt: string, answer?: string, workedMs?: number, effort?: ReasoningEffort, cards?: SoloTurnRow['cards']): void => {
-        const at = new Date().toISOString();
-        const row: Message = answer === undefined
-            ? { id: `dbu-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: MessageRole.USER, text: prompt, createdAt: at }
-            : {
-                id: `dba-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-                role: MessageRole.AI,
-                text: answer,
-                createdAt: at,
-                modelsUsed: { [bot.providerId]: bot.modelId },
-                botId: bot.id,
-                // The work time the dock's own block measured, committed onto the
-                // message so the Agents surface's collapsed block shows the same
-                // "Analyzed for Ns" this dock row did — and so it survives a
-                // reload. Without it the Chat rail's runStats is the only source
-                // and a dock-native answer shows no duration there. The window
-                // has to agree with itself: startedAt is derived from the
-                // measured duration, not stamped at the commit instant, or the
-                // row reports a run that began after it finished.
-                ...(typeof workedMs === 'number' ? { runStats: { runId: `dock-${bot.id}-${Date.now()}`, startedAt: new Date(Date.parse(at) - workedMs).toISOString(), finishedAt: at, durationMs: workedMs, ...(effort ? { effort } : {}) } } : {}),
-                // F10: the cards mirror onto the canonical Message.
-                ...(cards ?? {}),
-            };
-        updateMessages(prev => [...prev, row], activeConversationId ?? null);
-    }, [updateMessages, activeConversationId]);
-
-    /** A solo (desk) turn asked in the Chart AI panel, committed into the
-     *  conversation that owns it — under the entry's OWN id.
-     *
-     *  `commitDockBotTurn` mints fresh ids because a bot's question has no local
-     *  row to match. A solo turn does: the panel is already painting this exact
-     *  bubble, and `entriesForSession` merges by id. Reusing the id is what makes
-     *  one turn ONE row in both homes — a new id here would append a second
-     *  answer to the pane that just wrote it.
-     *
-     *  Deliberately un-stamped: no `botId`, no `modelsUsed`. A desk answer is the
-     *  desk's, and `deskThread` drops only rows a bot positively owns. */
-    const commitSoloChatTurn = useCallback((
-        row: SoloTurnRow,
-        conversationId: string,
-    ): void => {
-        // The row's stamp is the TURN's send time when the mirror carried it,
-        // not the commit moment: the mirror starts after the context fetch, so
-        // a commit-time stamp started the Agents surface's clock up to ~2.4s
-        // late — one round-boundary from reading younger than the dock's.
-        const at = typeof row.at === 'number' && Number.isFinite(row.at)
-            ? new Date(row.at).toISOString()
-            : new Date().toISOString();
-        // What a mirrored desk turn OWNS on the row. The trace rides under the
-        // answering provider's key — the same key the Agents surface's own live
-        // writer uses — so one turn is one paragraph, not two.
-        const live = (createdAt: string): Partial<Message> => ({
-            isStreaming: !!row.streaming,
-            ...(row.reasoning ? { thoughtProcesses: { [row.speakerKey ?? 'desk']: row.reasoning } } : {}),
-            ...(row.tools ? { toolEvents: row.tools } : {}),
-            ...(row.toolIds ? { toolIds: row.toolIds } : {}),
-            ...(row.error ? { error: row.error } : {}),
-            ...(typeof row.workedMs === 'number'
-                ? { runStats: { runId: `desk-${row.id}`, startedAt: createdAt, finishedAt: createdAt, durationMs: row.workedMs, ...(row.effort ? { effort: row.effort } : {}) } }
-                : {}),
-            // F10: the decision cards mirror onto the canonical row, so a
-            // reload hydrates the pending card (see cardHydration) instead of
-            // losing it.
-            ...(row.cards ? { ...row.cards } : {}),
-        });
-        updateMessages(prev => {
-            const idx = prev.findIndex(m => m.id === row.id);
-            if (idx < 0) {
-                return [...prev, {
-                    id: row.id,
-                    role: row.role === 'user' ? MessageRole.USER : MessageRole.AI,
-                    text: row.text,
-                    createdAt: at,
-                    ...(row.role === 'ai' ? live(at) : {}),
-                }];
-            }
-            // UPSERT, never replace. The dock's mirror writes this row every
-            // ~200ms while the turn runs, and a field another writer owns —
-            // the analysis, the planId receipt, an attached image — must
-            // survive the next patch. Only the mirrored fields move.
-            return prev.map((m, i) => (i === idx
-                ? { ...m, text: row.text, ...(row.role === 'ai' ? live(m.createdAt ?? at) : {}) }
-                : m));
-        }, conversationId);
-    }, [updateMessages]);
-
-    /** Adopt (or mint) the conversation a Chart AI solo turn speaks into, and
-     *  point the Agents surface at it.
-     *
-     *  A dock session started on the Trade screen had no conversation at all, so
-     *  nothing said there could ever appear in the Agents surface — the two homes
-     *  were two transcripts wearing one app. Every solo turn now resolves to a
-     *  thread first: the session's own binding if it still exists, else the
-     *  unused blank conversation the housekeeping reuses for "New chat", else a
-     *  fresh one. Making it ACTIVE is the other half of the sync: the thread you
-     *  are typing in is the thread the other home shows. */
-    const ensureDockTurnConversation = useCallback((conversationId?: string): string | null => {
-        if (conversationId && conversationHistory.some(c => c.id === conversationId)) {
-            if (conversationId !== activeConversationId) setActiveConversationId(conversationId);
-            return conversationId;
-        }
-        // The SEND path's reuse (owner 1.3.2): a thread whose turn never
-        // landed — blank, or a prompt and its error — is the same turn again,
-        // not a new thread. Reusing it here is what stops the starter-chip /
-        // failed-turn spam from minting a twin sidebar row per click.
-        // Ctrl+N keeps the blank-only rule (handleNewConversation).
-        const reusable = findReusableThrowawayConversation(conversationHistory, activeConversationId);
-        if (reusable && !chatStore.isConversationRunning(reusable.id)) {
-            if (reusable.id !== activeConversationId) {
-                setConversationHistory(prev => [
-                    { ...reusable, timestamp: Date.now() },
-                    ...prev.filter(c => c.id !== reusable.id),
-                ]);
-                setActiveConversationId(reusable.id);
-            }
-            return reusable.id;
-        }
-        const newConv = createNewConversation();
-        if (activeConversation) {
-            newConv.ocrModel = activeConversation.ocrModel;
-            newConv.leverage = activeConversation.leverage;
-        }
-        setConversationHistory(prev => [newConv, ...prev]);
-        setActiveConversationId(newConv.id);
-        return newConv.id;
-    }, [conversationHistory, activeConversationId, setActiveConversationId, activeConversation, setConversationHistory]);
-
-    // Settings → Journal's launcher cards route to the JOURNAL SURFACE.
-    // They used to call a handler that re-opened Settings at its own Journal
-    // tab — a launcher loop the audit caught (the surface was never reachable
-    // from Settings). One route now, the same one every other affordance uses.
-    /** The four former surfaces render as sections of the Settings modal.
-     *  Same components, same props — a section of the modal instead of a
-     *  rail route. */
-    const renderSettingsSection = (): React.ReactNode => {
-        switch (settingsSection) {
-            case 'journal':
-                return <React.Suspense fallback={<SurfaceSkeleton />}>
-                    <Journal
-                        isVisible
-                        onClose={() => setIsSettingsMenuVisible(false)}
-                        initialTab={journalTab}
-                        openNonce={journalOpenNonce}
-                        username={activeUsername || undefined}
-                        trades={loggedTrades}
-                        onDeleteTrades={handleDeleteTrades}
-                        onRestoreTrades={handleRestoreTrades}
-                        onClearAllTrades={handleClearAllTrades}
-                        modelIdToName={modelIdToName}
-                        onUpdateInsights={handleManualInsightsUpdate}
-                        isSummarizing={isSummaryInProgress}
-                        currentInsightIds={currentInsightIds}
-                    />
-                </React.Suspense>;
-            case 'learn':
-                return <React.Suspense fallback={<SurfaceSkeleton />}>
-                    <LearnView
-                        username={activeUsername || 'default'}
-                        trades={loggedTrades}
-                        memoryConfig={effectiveMemoryConfig}
-                        isGlobalMemoryEnabled={isGlobalMemoryEnabled}
-                        setIsGlobalMemoryEnabled={setIsGlobalMemoryEnabled}
-                        tab={learnViewTab}
-                        reviewSummary={finalTradeSummary}
-                        reviewLoading={isLoading}
-                        onRegenerateReview={handleRegenerateFinalSummary}
-                    />
-                </React.Suspense>;
-            case 'skills':
-                return <React.Suspense fallback={<SurfaceSkeleton />}>
-                    <LearnView
-                        username={activeUsername || 'default'}
-                        trades={loggedTrades}
-                        memoryConfig={effectiveMemoryConfig}
-                        tab="skills"
-                        renderSkills={() => (
-                            <SkillsLibrary studio={(
-                                <React.Suspense fallback={<SurfaceSkeleton />}>
-                                    <StrategyStudio
-                                        trades={loggedTrades}
-                                        username={activeUsername || undefined}
-                                        memoryConfig={effectiveMemoryConfig}
-                                        providers={providerConfigs}
-                                        formatModel={skillFormatPair}
-                                        currentRegime={(currentHybridData as { regime?: { regime?: string } } | null)?.regime?.regime ?? undefined}
-                                    />
-                                </React.Suspense>
-                            )} />
-                        )}
-                    />
-                </React.Suspense>;
-            case 'memory':
-                // The modal renders its OWN Memory page here (the organized
-                // behavior card + folder cards + entries index) — renderSection
-                // returning null is the "this section is the modal's own"
-                // signal the pane falls through on.
-                return null;
-            default:
-                return null;
-        }
-    };
+    // The four former surfaces render as sections of the Settings modal
+    // (extracted to components/settings/settingsSectionRenderer.tsx).
+    const renderSettingsSection = (): React.ReactNode => renderSettingsSectionFor(settingsSection, {
+        onClose: () => setIsSettingsMenuVisible(false),
+        username: activeUsername,
+        trades: loggedTrades,
+        journalTab,
+        journalOpenNonce,
+        onDeleteTrades: handleDeleteTrades,
+        onRestoreTrades: handleRestoreTrades,
+        onClearAllTrades: handleClearAllTrades,
+        modelIdToName,
+        onUpdateInsights: handleManualInsightsUpdate,
+        isSummarizing: isSummaryInProgress,
+        currentInsightIds,
+        memoryConfig: effectiveMemoryConfig,
+        isGlobalMemoryEnabled,
+        setIsGlobalMemoryEnabled,
+        learnViewTab,
+        reviewSummary: finalTradeSummary,
+        reviewLoading: isLoading,
+        onRegenerateReview: handleRegenerateFinalSummary,
+        providers: providerConfigs,
+        skillFormatModel: skillFormatPair,
+        currentRegime: (currentHybridData as { regime?: { regime?: string } } | null)?.regime?.regime ?? undefined,
+    });
 
     const handleOpenJournal = useCallback((tab: JournalUIState['tab'] = 'log') => {
         openJournal(tab);
@@ -2341,19 +1633,17 @@ const App: React.FC = () => {
         // binding. bindConversation finds or mints the conversation's session
         // and makes it active, so App's active conversation and the dock's
         // active session name the same conversation by construction.
-        lastFollowedConversationRef.current = id;
-        chatStore.bindConversation(id);
+        bindDockConversation(id);
         handleLoadConversation(id);
         selectTeamThread();
         if (surface !== 'trade' && surface !== 'agents') setSurface('agents');
-    }, [handleLoadConversation, selectTeamThread, surface, setSurface]);
+    }, [bindDockConversation, handleLoadConversation, selectTeamThread, surface, setSurface]);
     const startDeskChat = useCallback((opts?: chatStore.BindConversationOpts) => {
         const newId = handleStartNewConversation();
-        lastFollowedConversationRef.current = newId;
-        chatStore.bindConversation(newId, opts);
+        bindDockConversation(newId, opts);
         selectTeamThread();
         if (surface !== 'trade' && surface !== 'agents') setSurface('agents');
-    }, [handleStartNewConversation, selectTeamThread, surface, setSurface]);
+    }, [bindDockConversation, handleStartNewConversation, selectTeamThread, surface, setSurface]);
     startDeskChatRef.current = () => startDeskChat();
     /** Open a recalled turn where it was said: the search drawer's rows and the
      *  seat's `session_search` citations (utils/turnCitation) both land here.
@@ -2907,66 +2197,46 @@ const App: React.FC = () => {
                         onToggleNavRail={toggleNavRail}
                         navRailExpanded={isNavRailOpen}
                         isElectron={isElectronApp}
-                        memoryEnabled={isGlobalMemoryEnabled}
-                        strategiesEnabled={isStrategiesEnabled}
-                        providers={providerConfigs}
-                        selectedChatModel={selectedChatModel}
-                        onSelectChatModel={setSelectedChatModel}
-                        onRefreshModels={refreshModelCatalog}
-                        tradeModeRequest={tradeModeRequest}
-                        activeUsername={activeUsername}
-                        onTradeModeChange={handleTradeModeChange}
-                        botThreadRows={tradeBotThread}
-                        onBotTurnCommit={commitDockBotTurn}
-                        onSoloTurnCommit={commitSoloChatTurn}
-                        onSyncConversation={ensureDockTurnConversation}
-                        conversationRows={messages}
-                        activeConversationId={activeConversationId}
-                        onNewChat={startDockNewChat}
-                        onNewGroup={() => setIsNewGroupOpen(true)}
-                        verdict={chartVerdict}
-                        bots={bots}
-                        trades={loggedTrades}
-                        groupTabs={groups.map(g => ({ id: g.id, name: groupDisplayName(g, bots) }))}
-                        onRunAnalysisFromChat={handleRunAnalysisFromChat}
-                        onAnalysisError={(message) => toast.error(message)}
-                        onCancelAnalysis={handleCancelAnalysis}
-                        getAnalysisMessage={getAnalysisMessage}
-                        onLogProposedTrade={handleLogProposedTrade}
-                        onRejectProposedTrade={handleRejectProposedTrade}
-                        onUndoApproval={handleUndoApproval}
-                        onConfirmRiskChange={handleConfirmRiskChange}
-                        onDismissRiskChange={handleDismissRiskChange}
-                        onRevertRiskChange={handleRevertRiskChange}
-                        onConfirmAiSettingChange={handleConfirmAiSettingChange}
-                        onDismissAiSettingChange={handleDismissAiSettingChange}
-                        onRevertAiSettingChange={handleRevertAiSettingChange}
-                        onConfirmStrategyActivation={handleConfirmStrategyActivation}
-                        onDismissStrategyActivation={handleDismissStrategyActivation}
-                        onRevertStrategyActivation={handleRevertStrategyActivation}
-                        onConfirmSessionPlan={handleConfirmSessionPlan}
-                        onDismissSessionPlan={handleDismissSessionPlan}
-                        onRevertSessionPlan={handleRevertSessionPlan}
-                        onConfirmRuleProposal={handleConfirmRuleProposal}
-                        onDismissRuleProposal={handleDismissRuleProposal}
-                        onRevertRuleProposal={handleRevertRuleProposal}
-                        registerScrollToMessage={registerScrollToMessage}
-                        onToggleWatch={handleToggleWatch}
-                        onOpenWatchList={() => setIsWatchListVisible(true)}
-                        onToggleUtilityRail={() => setUtilityRailOpen(v => !v)}
-                        utilityRailOpen={utilityRailOpen}
-                        /* The CHART AI dock's decision cards (audit P-6):
-                           confirm settles the store's proposal, then applies
-                           through the journal's own writers. */
-                        onConfirmSettlementCorrection={confirmDockSettlementCorrection}
-                        onDismissSettlementCorrection={dismissDockSettlementCorrection}
-                        onVoidSettlementCorrection={voidDockSettlementCorrection}
-                        onConfirmTradeAction={confirmDockTradeAction}
-                        onDismissTradeAction={dismissDockTradeAction}
-                        watchOpenCount={watchedSignals.filter(s => !s.outcome || s.outcome === TradeOutcome.PENDING).length}
-                        watchOpenR={watchOpenR}
-                        pinnedMessageIds={pinnedMessageIds}
-                        renderGroupSurface={renderGroupSurface}
+                        workspace={{
+                            memoryEnabled: isGlobalMemoryEnabled,
+                            strategiesEnabled: isStrategiesEnabled,
+                            providers: providerConfigs,
+                            selectedChatModel,
+                            onSelectChatModel: setSelectedChatModel,
+                            onRefreshModels: refreshModelCatalog,
+                            modeRequest: tradeModeRequest ?? undefined,
+                            activeUsername: activeUsername ?? undefined,
+                            onTradeModeChange: handleTradeModeChange,
+                            /* The same handlers the Chat rail got, so the
+                               dock is the Chat's form rather than a reduced
+                               one: it can open a room, not just list rooms. */
+                            botThreadRows: tradeBotThread,
+                            onBotTurnCommit: commitDockBotTurn,
+                            onSoloTurnCommit: commitSoloChatTurn,
+                            onSyncConversation: ensureDockTurnConversation,
+                            conversationRows: messages,
+                            activeConversationId,
+                            onNewChat: startDockNewChat,
+                            onNewGroup: () => setIsNewGroupOpen(true),
+                            verdict: chartVerdict,
+                            bots,
+                            trades: loggedTrades,
+                            groups: groups.map(g => ({ id: g.id, name: groupDisplayName(g, bots) })),
+                            onRunAnalysis: (prompt, images) => handleRunAnalysisFromChat(prompt, images, true),
+                            onAnalysisError: (message) => toast.error(message),
+                            onStopRun: handleCancelAnalysis,
+                            getAnalysisMessage,
+                            decisionCards,
+                            registerScrollToMessage,
+                            onToggleWatch: handleToggleWatch,
+                            onOpenWatchList: () => setIsWatchListVisible(true),
+                            onToggleUtilityRail: () => setUtilityRailOpen(v => !v),
+                            utilityRailOpen,
+                            watchOpenCount: watchedSignals.filter(s => !s.outcome || s.outcome === TradeOutcome.PENDING).length,
+                            watchOpenR,
+                            pinnedMessageIds,
+                            renderGroupSurface,
+                        }}
                     />
                 </main>
                 {/* The right utility rail sits BESIDE the chat/desk stage, not
