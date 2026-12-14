@@ -2,9 +2,10 @@
  * Agent access — one setup per client, built from the paths the bridge
  * reports. Pure, so the copy text a trader pastes is checked in a test
  * rather than eyeballed. Every client launches the SAME stdio MCP server
- * (`mcpCommand`); only the registration line differs.
+ * (`mcpCommand`); only the registration line differs. A native binary
+ * (`crates/august-cli`) runs directly; only the `.cjs` scripts get `node`.
  */
-import { mcpCommand } from '../../services/infrastructure/agentBridgeService';
+import { clientCommand, isScriptClient, mcpCommand } from '../../services/infrastructure/agentBridgeService';
 
 export type AgentClientId = 'claude' | 'codex' | 'gemini' | 'lmstudio' | 'shell';
 
@@ -23,8 +24,6 @@ export interface AgentClientSetup {
 
 export const AGENT_CLIENT_ORDER: readonly AgentClientId[] = ['claude', 'codex', 'gemini', 'lmstudio', 'shell'];
 
-const slash = (p: string): string => p.replace(/\\/g, '/');
-
 export const agentClientSetups = (paths: { mcpPath: string | null; cliPath: string | null }): AgentClientSetup[] => {
     if (!paths.mcpPath) return [];
     const command = mcpCommand(paths.mcpPath);
@@ -41,10 +40,12 @@ export const agentClientSetups = (paths: { mcpPath: string | null; cliPath: stri
         lmstudio: { id: 'lmstudio', label: 'LM Studio', rows: [
             // LM Studio reads Cursor-style mcp.json: { mcpServers: { name: { command, args } } }.
             { key: 'lmstudio', hint: 'Program → Install → Edit mcp.json, so a local model can use the desk:',
-                value: JSON.stringify({ mcpServers: { august: { command: 'node', args: [paths.mcpPath] } } }, null, 2) },
+                value: JSON.stringify({ mcpServers: { august: isScriptClient(paths.mcpPath)
+                    ? { command: 'node', args: [paths.mcpPath] }
+                    : { command: paths.mcpPath, args: [] } } }, null, 2) },
         ] },
         shell: { id: 'shell', label: 'Shell CLI', rows: [
-            ...(paths.cliPath ? [{ key: 'shell', hint: 'Check the desk from any shell:', value: `node "${slash(paths.cliPath)}" status` }] : []),
+            ...(paths.cliPath ? [{ key: 'shell', hint: 'Check the desk from any shell:', value: `${clientCommand(paths.cliPath)} status` }] : []),
             { key: 'mcp', hint: 'Any other MCP client: a stdio server with this command:', value: command },
         ] },
     };

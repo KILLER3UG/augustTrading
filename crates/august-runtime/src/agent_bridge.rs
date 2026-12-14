@@ -35,6 +35,34 @@ const MAX_IN_FLIGHT: usize = 8;
 const ASK_TIMEOUT: Duration = Duration::from_secs(200);
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 const CLIENT_FILES: [&str; 3] = ["augustBridgeClient.cjs", "august-mcp.cjs", "august-cli.cjs"];
+
+/// The native client binaries (`crates/august-cli`), named for this platform.
+pub fn native_client_files() -> [String; 2] {
+    let suffix = std::env::consts::EXE_SUFFIX;
+    [format!("august-mcp{suffix}"), format!("august-cli{suffix}")]
+}
+
+/// The client a connect command should run from `dir`: the native pair when
+/// both binaries are there (no Node.js needed), else the Node scripts when the
+/// MCP script is there, else nothing. Returns `(mcp, cli)`.
+pub fn preferred_client_paths(dir: &Path) -> Option<(PathBuf, PathBuf)> {
+    let [mcp, cli] = native_client_files();
+    let (native_mcp, native_cli) = (dir.join(mcp), dir.join(cli));
+    if native_mcp.is_file() && native_cli.is_file() {
+        return Some((native_mcp, native_cli));
+    }
+    let script = dir.join("august-mcp.cjs");
+    script.is_file().then(|| (script, dir.join("august-cli.cjs")))
+}
+
+/// The first directory among `candidates` that holds the NATIVE pair.
+pub fn first_native_client(candidates: impl IntoIterator<Item = PathBuf>) -> Option<(PathBuf, PathBuf)> {
+    let [mcp, cli] = native_client_files();
+    candidates.into_iter().find_map(|dir| {
+        let (m, c) = (dir.join(&mcp), dir.join(&cli));
+        (m.is_file() && c.is_file()).then_some((m, c))
+    })
+}
 const CONFIG_NOTE: &str = "August agent bridge. Clients read url + token from here. Turn it off in August: Settings → Data → Agent access.";
 
 /// The access an agent was granted: `read` sees the desk, `full` may also
@@ -246,16 +274,15 @@ impl AgentBridge {
             let state = self.state.lock().await;
             (state.port, state.last_error.clone())
         };
-        let mcp = self.client_dir.join("august-mcp.cjs");
-        let installed = mcp.exists();
+        let installed = preferred_client_paths(&self.client_dir);
         BridgeStatus {
             enabled: config.enabled,
             scope: config.scope,
             listening: port.is_some(),
             url: port.map(|port| format!("http://127.0.0.1:{port}/rpc")),
             config_path: self.config_path.display().to_string(),
-            mcp_path: installed.then(|| mcp.display().to_string()),
-            cli_path: installed.then(|| self.client_dir.join("august-cli.cjs").display().to_string()),
+            mcp_path: installed.as_ref().map(|(mcp, _)| mcp.display().to_string()),
+            cli_path: installed.as_ref().map(|(_, cli)| cli.display().to_string()),
             error,
         }
     }
@@ -372,6 +399,14 @@ impl AgentBridge {
         std::fs::create_dir_all(&self.client_dir)?;
         for file in CLIENT_FILES {
             std::fs::copy(source.join(file), self.client_dir.join(file))?;
+        }
+        // The native binaries are optional: a bundle built without them still
+        // installs the Node scripts, and status falls back to those.
+        for file in native_client_files() {
+            let from = source.join(&file);
+            if from.is_file() {
+                std::fs::copy(from, self.client_dir.join(&file))?;
+            }
         }
         Ok(())
     }
@@ -868,4 +903,38 @@ mod tests {
             assert!(!is_listening(port), "port {port} still accepting after stop");
         }
     }
+
+#[cfg(test)]
+mod client_path_tests {
+    use super::{first_native_client, native_client_files, preferred_client_paths};
+    use std::fs;
+
+    #[test]
+    fn the_native_pair_wins_over_the_scripts_and_needs_both_binaries() {
+        let dir = tempfile::tempdir().unwrap();
+        assert_eq!(preferred_client_paths(dir.path()), None);
+        fs::write(dir.path().join("august-mcp.cjs"), "").unwrap();
+        let (mcp, cli) = preferred_client_paths(dir.path()).unwrap();
+        assert!(mcp.ends_with("august-mcp.cjs") && cli.ends_with("august-cli.cjs"));
+        let [native_mcp, native_cli] = native_client_files();
+        fs::write(dir.path().join(&native_mcp), "").unwrap();
+        assert!(preferred_client_paths(dir.path()).unwrap().0.ends_with("august-mcp.cjs"), "one binary is not a pair");
+        fs::write(dir.path().join(&native_cli), "").unwrap();
+        let (mcp, cli) = preferred_client_paths(dir.path()).unwrap();
+        assert!(mcp.ends_with(&native_mcp) && cli.ends_with(&native_cli));
+    }
+
+    #[test]
+    fn the_first_directory_with_the_native_pair_is_picked() {
+        let empty = tempfile::tempdir().unwrap();
+        let full = tempfile::tempdir().unwrap();
+        for file in native_client_files() {
+            fs::write(full.path().join(file), "").unwrap();
+        }
+        let (mcp, _) = first_native_client([empty.path().to_path_buf(), full.path().to_path_buf()]).unwrap();
+        assert!(mcp.starts_with(full.path()));
+        assert_eq!(first_native_client([empty.path().to_path_buf()]), None);
+    }
+}
+
 }

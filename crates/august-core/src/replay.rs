@@ -1710,6 +1710,67 @@ mod tests {
         }
     }
 
+    fn klines_from(value: &Value) -> Vec<Kline> {
+        value
+            .as_array()
+            .expect("candles array")
+            .iter()
+            .map(|c| Kline {
+                time: c["time"].as_f64().unwrap(),
+                open: c["open"].as_f64().unwrap(),
+                high: c["high"].as_f64().unwrap(),
+                low: c["low"].as_f64().unwrap(),
+                close: c["close"].as_f64().unwrap(),
+                volume: c["volume"].as_f64().unwrap_or(0.0),
+                taker_buy_volume: c["takerBuyVolume"].as_f64(),
+            })
+            .collect()
+    }
+
+    fn input_from(value: &Value) -> SetupReplayInput {
+        SetupReplayInput {
+            symbol: value["symbol"].as_str().unwrap().to_owned(),
+            interval: value["interval"].as_str().unwrap().to_owned(),
+            setup: value["setup"].as_str().unwrap().to_owned(),
+            direction: match value["direction"].as_str() {
+                Some("Long") => Some(ReplayDirection::Long),
+                Some("Short") => Some(ReplayDirection::Short),
+                Some(_) => Some(ReplayDirection::Both),
+                None => None,
+            },
+            lookback_bars: value["lookbackBars"].as_f64(),
+            stop_atr_mult: value["stopAtrMult"].as_f64(),
+            target_r: value["targetR"].as_f64(),
+            max_hold_bars: value["maxHoldBars"].as_f64(),
+        }
+    }
+
+    /// The seeded 500-bar tape: both setups find REAL samples (wins AND
+    /// losses), the Rust read matches TypeScript to the digit, and a 500-bar
+    /// replay stays well inside the desk's 250 ms budget.
+    #[test]
+    fn replay_sample_cases_have_real_wins_and_losses() {
+        let root = fixture();
+        for setup in ["trend_pullback", "sweep_structure_shift"] {
+            let name = format!("replay-sample-{setup}");
+            let case = case(&root, &name);
+            let candles = klines_from(&case["input"]["candles"]);
+            assert_eq!(candles.len(), 500);
+            let input = input_from(&case["input"]["replay"]);
+            assert_replay_fixture(&name, &candles, &input);
+            let exp = &case["expected"];
+            assert!(exp["sampleCount"].as_u64().unwrap() >= 5, "{name}: {}", exp["sampleCount"]);
+            assert!(exp["wins"].as_u64().unwrap() > 0, "{name} has no win");
+            assert!(exp["losses"].as_u64().unwrap() > 0, "{name} has no loss");
+
+            let started = std::time::Instant::now();
+            let _ = run_setup_replay(&candles, &input);
+            let elapsed = started.elapsed();
+            println!("{name}: 500-bar replay in {:.3} ms", elapsed.as_secs_f64() * 1000.0);
+            assert!(elapsed.as_millis() < 250, "{name}: {elapsed:?}");
+        }
+    }
+
     #[test]
     fn replay_fixture_cases() {
         assert_replay_fixture("replay-stop-first", &replay_bars(), &replay_input());

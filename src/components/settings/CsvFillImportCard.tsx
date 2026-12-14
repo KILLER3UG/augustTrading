@@ -4,7 +4,9 @@
  */
 import React, { useCallback, useRef, useState } from 'react';
 import type { LoggedTrade } from '../../types/trade';
-import { parseExchangeFillsCsv, type CsvImportResult } from '../../services/tracking/csvFillImportCore';
+import type { CsvImportResult } from '../../services/tracking/csvFillImportCore';
+// The Rust parser inside Tauri, the identical TypeScript parser elsewhere.
+import { parseExchangeFillsCsv } from '../../services/trade/rustQuantBridge';
 import { toneClass } from '../../utils/runStatus';
 
 const FORMAT_LABEL: Record<string, string> = {
@@ -40,7 +42,7 @@ export const CsvFillImportCard: React.FC<CsvFillImportCardProps> = ({ loggedTrad
         setPreview(null);
         try {
             const text = await file.text();
-            const result = parseExchangeFillsCsv(text, loggedTrades);
+            const result = await parseExchangeFillsCsv(text, loggedTrades);
             setPreview(result);
             if (result.detectedFormat === 'unknown') {
                 setError(result.errors[0]?.reason || 'This CSV does not match a supported exchange export.');

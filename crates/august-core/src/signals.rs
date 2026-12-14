@@ -1304,8 +1304,33 @@ mod tests {
                 let tape = tape600();
                 serde_json::to_value(momentum_baseline_for(&tape[..30])).unwrap()
             }
+            // Self-contained resolution cases: the input is the whole call.
+            name if name.starts_with("resolve-") || name.starts_with("drill-entry-") => {
+                let signal: SignalBracket = serde_json::from_value(input["signal"].clone()).unwrap();
+                let coarse: Vec<SignalCandle> = serde_json::from_value(input["coarse"].clone()).unwrap();
+                let drill: Vec<SignalCandle> = serde_json::from_value(input["drill"].clone()).unwrap();
+                let now = input["now"].as_i64().unwrap();
+                serde_json::to_value(resolve_signal(&signal, &coarse, &drill, now)).unwrap()
+            }
             other => panic!("unhandled fixture case {other}"),
         }
+    }
+
+    #[test]
+    fn the_fixture_pins_every_terminal_status_and_the_minute_drill() {
+        let fixture: Value = serde_json::from_str(FIXTURE).unwrap();
+        let cases = fixture["cases"].as_array().unwrap();
+        let status = |name: &str| {
+            let case = cases.iter().find(|c| c["name"] == name).unwrap_or_else(|| panic!("{name}"));
+            (case["expected"]["status"].as_str().unwrap().to_owned(), case["expected"]["path"].as_str().unwrap().to_owned())
+        };
+        assert_eq!(status("resolve-won").0, "won");
+        assert_eq!(status("resolve-lost").0, "lost");
+        assert_eq!(status("resolve-expired").0, "expired");
+        assert_eq!(status("resolve-never-triggered").0, "never_triggered");
+        // One coarse bar spans entry, stop AND target; the 1m drill orders it.
+        assert_eq!(status("drill-entry-before-target"), ("won".to_owned(), "1m".to_owned()));
+        assert_eq!(status("drill-entry-before-stop"), ("lost".to_owned(), "1m".to_owned()));
     }
 
     #[test]

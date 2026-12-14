@@ -105,7 +105,29 @@ const tape600 = Array.from({ length: 600 }, (_, i) => {
     return candle(T0 + i * BAR, close, close * 1.001, close * 0.999, close);
 });
 const entries = lane.momentumEntryIndices(tape600);
+// Self-contained resolution cases (the input carries the WHOLE call), so the
+// Rust side replays them through one generic arm and every distinct terminal
+// status is pinned — not only "lost". `drill` rows are 1-minute candles inside
+// the coarse bar that spans entry AND target, so the resolver must order them.
+const MIN = 60_000;
+const minute = (bar: number, m: number, o: number, h: number, l: number, c: number) => candle(T0 + bar * BAR + m * MIN, o, h, l, c);
+const resolved = (name: string, signal: any, rows: number[][], now: number, drill: any[] = []) =>
+    ({ name, input: { signal, coarse: coarse(rows), drill, now }, expected: sig.resolveSignal(signal, coarse(rows), drill, now) });
+const wide = bracket({ direction: 'long', stop: 95, target: 110, expiresAt: T0 + 6 * BAR });
+const resolutionCases = [
+    resolved('resolve-won', wide, [[101, 102, 99.5, 100.5], [100.5, 111, 100, 110]], T0 + 10 * BAR),
+    resolved('resolve-lost', wide, [[101, 102, 99.5, 100], [100, 101, 94, 95]], T0 + 10 * BAR),
+    resolved('resolve-expired', wide, [[101, 102, 99.5, 100], [100, 103, 98, 101], [101, 104, 97, 102], [102, 105, 99, 103], [103, 106, 100, 104], [104, 107, 101, 105], [105, 108, 102, 106]], T0 + 10 * BAR),
+    resolved('resolve-never-triggered', wide, [[105, 108, 104, 106], [106, 109, 105, 107], [107, 109, 104, 108]], T0 + 10 * BAR),
+    resolved('drill-entry-before-target', wide, [[103, 111, 94, 109]], T0 + 10 * BAR, [
+        minute(0, 0, 103, 103.5, 101, 101.5), minute(0, 1, 101.5, 102, 99.8, 100.2), minute(0, 2, 100.2, 106, 100, 105.5),
+        minute(0, 3, 105.5, 111, 105, 110.5), minute(0, 4, 110.5, 110.8, 94, 109)]),
+    resolved('drill-entry-before-stop', wide, [[103, 111, 94, 96]], T0 + 10 * BAR, [
+        minute(0, 0, 103, 103.5, 101, 101.5), minute(0, 1, 101.5, 102, 99.8, 100.2), minute(0, 2, 100.2, 100.5, 94, 95),
+        minute(0, 3, 95, 111, 94.5, 108), minute(0, 4, 108, 109, 95.5, 96)]),
+];
 write('signals.json', [
+    ...resolutionCases,
     { name: 'drill-waits-for-entry-minute', input: { signal: bracket(), coarse: coarse([[100, 101.2, 98.9, 100]]), drill: [] }, expected: null },
     { name: 'won-long-excursion', input: { bars: [[102, 103, 99.5, 101], [101, 104, 97.5, 103], [103, 112, 102, 111]] }, expected: sig.resolveSignal(bracket({ stop: 95, target: 110 }), coarse([[102, 103, 99.5, 101], [101, 104, 97.5, 103], [103, 112, 102, 111]]), [], T0 + 10 * BAR) },
     { name: 'ambiguous-stop-first', input: { bars: [[101, 102, 99, 101], [101, 115, 92, 105]] }, expected: sig.resolveSignal(bracket({ stop: 95, target: 110 }), coarse([[101, 102, 99, 101], [101, 115, 92, 105]]), [], T0 + 10 * BAR) },
@@ -127,7 +149,30 @@ const flat = Array.from({ length: 40 }, (_, i) => kline(i * 900_000, 100, 100, 1
 const tradeInput = { entry: 100, stopLoss: 98, takeProfits: [104, 108], takeProfitWeights: [0.5, 0.5], equityUsd: 10_000, riskPercent: 1, leverage: 5, direction: 'Long' } as any;
 const replayBars = Array.from({ length: 60 }, (_, i) => (i === 39 ? kline(i * BAR, 98, 99, 93, 94) : i === 40 ? kline(i * BAR, 94, 97, 93.5, 96) : i === 41 ? kline(i * BAR, 96, 120, 80, 115) : kline(i * BAR, 100, 101, 95, 100)));
 const replayInput = { symbol: 'BTCUSDT', interval: '5m', setup: 'trend_pullback', direction: 'Long', stopAtrMult: 1.5, targetR: 2 } as any;
+// A seeded 500-bar tape (LCG — no Math.random) on which both replayed setups
+// find REAL samples with wins and losses: the degenerate 60-bar tape above
+// only ever proved two empty reads equal.
+const lcg = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
+const seededTape = (seed: number, n: number): any[] => {
+    const r = lcg(seed); let p = 100; const out: any[] = [];
+    for (let i = 0; i < n; i++) {
+        const o = p; const c = Math.max(1, o + Math.sin(i / 35) * 0.25 + (r() - 0.5) * 1.6);
+        const h = Math.max(o, c) + r() * 1.2 + (r() < 0.06 ? 2.5 : 0);
+        const l = Math.min(o, c) - r() * 1.2 - (r() < 0.06 ? 2.5 : 0);
+        const v = 800 + r() * 900;
+        out.push({ time: i * BAR, open: +o.toFixed(4), high: +h.toFixed(4), low: +l.toFixed(4), close: +c.toFixed(4), volume: +v.toFixed(2), takerBuyVolume: +(v * (0.3 + r() * 0.4)).toFixed(2) });
+        p = c;
+    }
+    return out;
+};
+const sampleTape = seededTape(20, 500);
+const sampleCase = (setup: string) => {
+    const input = { symbol: 'BTCUSDT', interval: '5m', setup, direction: 'both', lookbackBars: 500, stopAtrMult: 1.5, targetR: 2 } as any;
+    return { name: `replay-sample-${setup}`, input: { candles: sampleTape, replay: input }, expected: replay.runSetupReplay(sampleTape, input) };
+};
 write('market_replay.json', [
+    sampleCase('trend_pullback'),
+    sampleCase('sweep_structure_shift'),
     { name: 'trade-math-blended', input: tradeInput, expected: tm.computeTradeMath(tradeInput, flat) },
     { name: 'trade-math-refuse-nan', expected: tm.computeTradeMath({ ...tradeInput, entry: NaN }, flat) },
     { name: 'trade-math-refuse-negative-stop', expected: tm.computeTradeMath({ ...tradeInput, stopLoss: -1 }, flat) },

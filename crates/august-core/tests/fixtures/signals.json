@@ -2,6 +2,402 @@
  "version": 1,
  "cases": [
   {
+   "name": "resolve-won",
+   "input": {
+    "signal": {
+     "direction": "long",
+     "entry": 100,
+     "stop": 95,
+     "target": 110,
+     "emittedAt": 2000000000000,
+     "expiresAt": 2000001800000
+    },
+    "coarse": [
+     {
+      "time": 2000000000000,
+      "open": 101,
+      "high": 102,
+      "low": 99.5,
+      "close": 100.5
+     },
+     {
+      "time": 2000000300000,
+      "open": 100.5,
+      "high": 111,
+      "low": 100,
+      "close": 110
+     }
+    ],
+    "drill": [],
+    "now": 2000003000000
+   },
+   "expected": {
+    "status": "won",
+    "grossR": 2,
+    "feeR": 0.02,
+    "outcomeR": 1.98,
+    "usedBarTimes": [
+     2000000000000,
+     2000000300000
+    ],
+    "path": "bar",
+    "ambiguous": false,
+    "triggeredAt": 2000000000000,
+    "exitAt": 2000000300000,
+    "exitPrice": 110,
+    "entryOpenR": 0.2,
+    "exitOpenR": 0.1,
+    "mfeR": 2,
+    "maeR": -0.1
+   }
+  },
+  {
+   "name": "resolve-lost",
+   "input": {
+    "signal": {
+     "direction": "long",
+     "entry": 100,
+     "stop": 95,
+     "target": 110,
+     "emittedAt": 2000000000000,
+     "expiresAt": 2000001800000
+    },
+    "coarse": [
+     {
+      "time": 2000000000000,
+      "open": 101,
+      "high": 102,
+      "low": 99.5,
+      "close": 100
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 101,
+      "low": 94,
+      "close": 95
+     }
+    ],
+    "drill": [],
+    "now": 2000003000000
+   },
+   "expected": {
+    "status": "lost",
+    "grossR": -1,
+    "feeR": 0.02,
+    "outcomeR": -1.02,
+    "usedBarTimes": [
+     2000000000000,
+     2000000300000
+    ],
+    "path": "bar",
+    "ambiguous": false,
+    "triggeredAt": 2000000000000,
+    "exitAt": 2000000300000,
+    "exitPrice": 95,
+    "entryOpenR": 0.2,
+    "exitOpenR": 0,
+    "mfeR": 0.4,
+    "maeR": -1
+   }
+  },
+  {
+   "name": "resolve-expired",
+   "input": {
+    "signal": {
+     "direction": "long",
+     "entry": 100,
+     "stop": 95,
+     "target": 110,
+     "emittedAt": 2000000000000,
+     "expiresAt": 2000001800000
+    },
+    "coarse": [
+     {
+      "time": 2000000000000,
+      "open": 101,
+      "high": 102,
+      "low": 99.5,
+      "close": 100
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 103,
+      "low": 98,
+      "close": 101
+     },
+     {
+      "time": 2000000600000,
+      "open": 101,
+      "high": 104,
+      "low": 97,
+      "close": 102
+     },
+     {
+      "time": 2000000900000,
+      "open": 102,
+      "high": 105,
+      "low": 99,
+      "close": 103
+     },
+     {
+      "time": 2000001200000,
+      "open": 103,
+      "high": 106,
+      "low": 100,
+      "close": 104
+     },
+     {
+      "time": 2000001500000,
+      "open": 104,
+      "high": 107,
+      "low": 101,
+      "close": 105
+     },
+     {
+      "time": 2000001800000,
+      "open": 105,
+      "high": 108,
+      "low": 102,
+      "close": 106
+     }
+    ],
+    "drill": [],
+    "now": 2000003000000
+   },
+   "expected": {
+    "status": "expired",
+    "grossR": 1,
+    "feeR": 0.02,
+    "outcomeR": 0.98,
+    "usedBarTimes": [
+     2000000000000,
+     2000000300000,
+     2000000600000,
+     2000000900000,
+     2000001200000,
+     2000001500000
+    ],
+    "path": "bar",
+    "ambiguous": false,
+    "triggeredAt": 2000000000000,
+    "exitAt": 2000001500000,
+    "exitPrice": 105,
+    "entryOpenR": 0.2,
+    "exitOpenR": 0.8,
+    "mfeR": 1.4,
+    "maeR": -0.6
+   }
+  },
+  {
+   "name": "resolve-never-triggered",
+   "input": {
+    "signal": {
+     "direction": "long",
+     "entry": 100,
+     "stop": 95,
+     "target": 110,
+     "emittedAt": 2000000000000,
+     "expiresAt": 2000001800000
+    },
+    "coarse": [
+     {
+      "time": 2000000000000,
+      "open": 105,
+      "high": 108,
+      "low": 104,
+      "close": 106
+     },
+     {
+      "time": 2000000300000,
+      "open": 106,
+      "high": 109,
+      "low": 105,
+      "close": 107
+     },
+     {
+      "time": 2000000600000,
+      "open": 107,
+      "high": 109,
+      "low": 104,
+      "close": 108
+     }
+    ],
+    "drill": [],
+    "now": 2000003000000
+   },
+   "expected": {
+    "status": "never_triggered",
+    "grossR": 0,
+    "feeR": 0,
+    "outcomeR": 0,
+    "usedBarTimes": [
+     2000000000000,
+     2000000300000,
+     2000000600000
+    ],
+    "path": "bar",
+    "ambiguous": false
+   }
+  },
+  {
+   "name": "drill-entry-before-target",
+   "input": {
+    "signal": {
+     "direction": "long",
+     "entry": 100,
+     "stop": 95,
+     "target": 110,
+     "emittedAt": 2000000000000,
+     "expiresAt": 2000001800000
+    },
+    "coarse": [
+     {
+      "time": 2000000000000,
+      "open": 103,
+      "high": 111,
+      "low": 94,
+      "close": 109
+     }
+    ],
+    "drill": [
+     {
+      "time": 2000000000000,
+      "open": 103,
+      "high": 103.5,
+      "low": 101,
+      "close": 101.5
+     },
+     {
+      "time": 2000000060000,
+      "open": 101.5,
+      "high": 102,
+      "low": 99.8,
+      "close": 100.2
+     },
+     {
+      "time": 2000000120000,
+      "open": 100.2,
+      "high": 106,
+      "low": 100,
+      "close": 105.5
+     },
+     {
+      "time": 2000000180000,
+      "open": 105.5,
+      "high": 111,
+      "low": 105,
+      "close": 110.5
+     },
+     {
+      "time": 2000000240000,
+      "open": 110.5,
+      "high": 110.8,
+      "low": 94,
+      "close": 109
+     }
+    ],
+    "now": 2000003000000
+   },
+   "expected": {
+    "status": "won",
+    "grossR": 2,
+    "feeR": 0.02,
+    "outcomeR": 1.98,
+    "usedBarTimes": [
+     2000000000000
+    ],
+    "path": "1m",
+    "ambiguous": false,
+    "triggeredAt": 2000000000000,
+    "exitAt": 2000000000000,
+    "exitPrice": 110,
+    "entryOpenR": 0.6,
+    "exitOpenR": 1.1,
+    "mfeR": 2,
+    "maeR": -0.04
+   }
+  },
+  {
+   "name": "drill-entry-before-stop",
+   "input": {
+    "signal": {
+     "direction": "long",
+     "entry": 100,
+     "stop": 95,
+     "target": 110,
+     "emittedAt": 2000000000000,
+     "expiresAt": 2000001800000
+    },
+    "coarse": [
+     {
+      "time": 2000000000000,
+      "open": 103,
+      "high": 111,
+      "low": 94,
+      "close": 96
+     }
+    ],
+    "drill": [
+     {
+      "time": 2000000000000,
+      "open": 103,
+      "high": 103.5,
+      "low": 101,
+      "close": 101.5
+     },
+     {
+      "time": 2000000060000,
+      "open": 101.5,
+      "high": 102,
+      "low": 99.8,
+      "close": 100.2
+     },
+     {
+      "time": 2000000120000,
+      "open": 100.2,
+      "high": 100.5,
+      "low": 94,
+      "close": 95
+     },
+     {
+      "time": 2000000180000,
+      "open": 95,
+      "high": 111,
+      "low": 94.5,
+      "close": 108
+     },
+     {
+      "time": 2000000240000,
+      "open": 108,
+      "high": 109,
+      "low": 95.5,
+      "close": 96
+     }
+    ],
+    "now": 2000003000000
+   },
+   "expected": {
+    "status": "lost",
+    "grossR": -1,
+    "feeR": 0.02,
+    "outcomeR": -1.02,
+    "usedBarTimes": [
+     2000000000000
+    ],
+    "path": "1m",
+    "ambiguous": false,
+    "triggeredAt": 2000000000000,
+    "exitAt": 2000000000000,
+    "exitPrice": 95,
+    "entryOpenR": 0.6,
+    "exitOpenR": 0.04000000000000057,
+    "mfeR": 0.7,
+    "maeR": -1
+   }
+  },
+  {
    "name": "drill-waits-for-entry-minute",
    "input": {
     "signal": {

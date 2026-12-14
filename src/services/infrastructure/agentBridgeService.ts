@@ -232,8 +232,20 @@ export interface AgentBridgeStatus {
     error: string | null;
 }
 
-/** The command an MCP client runs. Quoted: the installed app's folder has a space. */
-export const mcpCommand = (mcpPath: string): string => `node "${mcpPath.replace(/\\/g, '/')}"`;
+/** True for the Node client scripts; a native `august-mcp(.exe)` /
+ *  `august-cli(.exe)` from `crates/august-cli` runs on its own. */
+export const isScriptClient = (path: string): boolean => /\.c?js$/i.test(path.trim());
+
+/** The command that launches a client file: `node "<path>"` for the Node
+ *  scripts, the quoted binary alone for a native one. Quoted: the installed
+ *  app's folder has a space. */
+export const clientCommand = (path: string): string => {
+    const quoted = `"${path.replace(/\\/g, '/')}"`;
+    return isScriptClient(path) ? `node ${quoted}` : quoted;
+};
+
+/** The command an MCP client runs. */
+export const mcpCommand = (mcpPath: string): string => clientCommand(mcpPath);
 
 interface BridgeIpc {
     onRequest: (cb: (req: unknown) => void) => () => void;

@@ -51,7 +51,9 @@ import { readWyckoff } from '../market/wyckoffCore';
 import { computeFundingDrag, computeTradeMath, type TradeMathRead } from '../market/tradeMathCore';
 import { buildVolumeProfile, nakedPocs, pricePositionVsValue, sessionPocs } from '../market/volumeProfileCore';
 import { anchoredSlice, computeVwap, vwapPosition } from '../market/vwapCore';
-import { isSupportedReplaySetup, REPLAY_SUPPORTED_SETUPS, runSetupReplay, type SetupReplayInput } from '../market/setupReplayCore';
+import { isSupportedReplaySetup, REPLAY_SUPPORTED_SETUPS, type SetupReplayInput } from '../market/setupReplayCore';
+// The Rust core inside Tauri, the identical TypeScript core everywhere else.
+import { runSetupReplay } from '../trade/rustQuantBridge';
 import { detectDivergences, type DivergenceIndicator } from '../market/divergenceCore';
 import { analyzeSpotVsPerp, type SpotVsPerpResult } from '../market/spotVsPerpCore';
 import {
@@ -1303,7 +1305,7 @@ export const runSetupReplayTool = async (
             targetR: params.targetR,
             maxHoldBars: params.maxHoldBars,
         };
-        const result = runSetupReplay(candles, replayInput);
+        const result = await runSetupReplay(candles, replayInput);
         if (!result.ok) {
             return {
                 ok: false,

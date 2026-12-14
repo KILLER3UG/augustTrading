@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 use tauri::{Manager, State};
 
-use august_runtime::agent_bridge::{AgentScope, ConfigureOptions};
+use august_runtime::agent_bridge::{first_native_client, AgentScope, ConfigureOptions};
 
 use crate::state::AppState;
 
@@ -30,6 +30,26 @@ pub fn agent_bridge_response(state: State<'_, AppState>, res: Value) {
     if !id.is_empty() {
         state.agent_bridge.respond(&id, res);
     }
+}
+
+/// Where a NATIVE client (`crates/august-cli`) may sit: the installed copy
+/// under `<appData>/agent`, beside the app's own executable, then the bundled
+/// resources. A dev checkout also offers `target/release`.
+fn native_client_candidates(app: &tauri::AppHandle) -> Vec<PathBuf> {
+    let mut candidates = Vec::new();
+    if let Ok(data) = app.path().app_data_dir() {
+        candidates.push(data.join("agent"));
+    }
+    if let Some(dir) = std::env::current_exe().ok().and_then(|exe| exe.parent().map(Path::to_path_buf)) {
+        candidates.push(dir);
+    }
+    if let Ok(resource_dir) = app.path().resource_dir() {
+        candidates.push(resource_dir.join("agentClient"));
+    }
+    if cfg!(debug_assertions) {
+        candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/release"));
+    }
+    candidates
 }
 
 /// The first candidate holding the MCP server; a directory without it is not a
@@ -64,10 +84,16 @@ pub async fn agent_bridge_status(
 ) -> Result<Value, String> {
     let mut status = serde_json::to_value(state.agent_bridge.status().await)
         .map_err(|error| error.to_string())?;
-    // The runtime reports the INSTALLED copy under <appData>/agent, which is
-    // the one a client runs and the one whose `../agent-bridge.json` resolves
-    // to the live config. The bundled resource dir is only a fallback for a
-    // client that has never been installed.
+    // A native client needs no Node.js, so it wins wherever it is found; the
+    // installed copy under <appData>/agent is checked first because its
+    // `../agent-bridge.json` resolves to the live config.
+    if let Some((mcp, cli)) = first_native_client(native_client_candidates(&app)) {
+        status["mcpPath"] = json!(mcp.display().to_string());
+        status["cliPath"] = json!(cli.display().to_string());
+        return Ok(status);
+    }
+    // Otherwise the runtime's installed Node copy, then the bundled scripts
+    // for a client that has never been installed.
     if let Some(dir) = agent_client_source(&app) {
         for (key, file) in [("mcpPath", "august-mcp.cjs"), ("cliPath", "august-cli.cjs")] {
             if status.get(key).map(Value::is_null).unwrap_or(true) {
