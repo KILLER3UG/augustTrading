@@ -21,6 +21,25 @@ import React, { useState } from 'react';
 import type { RiskChangeProposal } from '../../../services/trade/riskChangeProposal';
 import { RISK_TARGET_LIMITS } from '../../../services/trade/riskChangeProposal';
 
+/** Which LOOSENING proposals the trader has armed, by proposal id.
+ *
+ *  Module scope on purpose: the transcript is virtualized, so scrolling
+ *  recycles the row and remounts this card. Component state lost the arm on
+ *  every remount, and the second tap the card asks for never appeared.
+ *  Bounded like the proposal dispositions. */
+const MAX_ARMED = 200;
+const armedLoosen = new Set<string>();
+
+export const isLoosenArmed = (id: string): boolean => armedLoosen.has(id);
+
+export const armLoosen = (id: string): void => {
+    if (armedLoosen.size >= MAX_ARMED) {
+        const oldest = armedLoosen.values().next();
+        if (!oldest.done) armedLoosen.delete(oldest.value);
+    }
+    armedLoosen.add(id);
+};
+
 export interface RiskChangeCardProps {
     proposal: RiskChangeProposal;
     /** The change was confirmed and is inside its revert window: the card
@@ -46,7 +65,8 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
 }) => {
     const tighten = proposal.direction === 'tighten';
     // LOOSENING needs the explicit second tap: the first only arms the card.
-    const [loosenArmed, setLoosenArmed] = useState(false);
+    // The arm outlives a remount (see `armedLoosen`).
+    const [loosenArmed, setLoosenArmed] = useState(() => isLoosenArmed(proposal.id));
     const secondsLeft = revert ? Math.max(1, Math.ceil(revert.msLeft / 1000)) : 0;
 
     if (applied) {
@@ -114,7 +134,7 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
                         {tighten ? 'Confirm change' : 'Confirm: apply the looser limit'}
                     </button>
                 ) : (
-                    <button type="button" onClick={() => setLoosenArmed(true)}
+                    <button type="button" onClick={() => { armLoosen(proposal.id); setLoosenArmed(true); }}
                         className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-700"
                         data-testid="risk-change-arm">
                         Loosens risk — confirm?
