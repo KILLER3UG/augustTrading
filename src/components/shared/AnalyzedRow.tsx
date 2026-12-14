@@ -179,7 +179,7 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
                         ))}
                     </span>
                 )}
-                <span className={`reasoning-row-label ${running ? 'motion-tool-shimmer' : ''}`}>
+                <span className={`reasoning-row-label ${running ? 'motion-tool-shimmer font-mono text-ui-xs tabular-nums' : ''}`}>
                     {label}{detail}
                 </span>
                 <ChevronRight

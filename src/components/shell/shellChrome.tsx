@@ -15,9 +15,10 @@ import { useUpdateStatusDot } from '../shared/UpdateButton';
 import { useAutoUpdate } from '../../hooks/useAutoUpdate';
 import { TONE } from '../../utils/runStatus';
 
-/** 240px (was 280): the redesign plan §2.1 — the reference rail is dense with
- *  value; 280px of mostly-empty column cost the chart 19% of a 1440 viewport. */
-export const NAV_RAIL_EXPANDED_PX = 240;
+/** 236px (was 240, 280 before that): the minimal redesign's calm column — wide
+ *  enough for a titled row plus its hover symbol tag, narrow enough that the
+ *  chart keeps its width on a 1440 viewport. */
+export const NAV_RAIL_EXPANDED_PX = 236;
 /** Below this the rail is hidden whatever the user last chose — there is no
  *  room for a 280px panel beside a trade chart, and Electron's floor is
  *  minWidth 800. The choice is applied at render time, not written back, so
@@ -71,7 +72,7 @@ export const AccountRow: React.FC<{
                         data-testid="nav-settings"
                         onClick={onOpenSettings}
                         aria-label="Settings"
-                        className="flex h-9 w-9 items-center justify-center rounded-control text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-zinc-400"
+                        className="flex h-9 w-9 items-center justify-center rounded-control text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-zinc-400"
                     >
                         <Settings className="h-4 w-4" aria-hidden="true" />
                     </button>
@@ -92,13 +93,13 @@ export const AccountRow: React.FC<{
                         data-testid="profile-quick-menu"
                         role="menu"
                         aria-label="Profile quick menu"
-                        className="motion-popover-down absolute bottom-full left-2 right-2 z-shield mb-1.5 rounded-xl border border-white/[0.08] bg-zinc-900 p-1 shadow-elevated"
+                        className="motion-popover-down absolute bottom-full left-2 right-2 z-shield mb-1.5 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
                     >
                         <button
                             type="button"
                             role="menuitem"
                             onClick={() => { setMenuOpen(false); onOpenSettings(); }}
-                            className="flex w-full items-center justify-between gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-white/[0.06]"
+                            className="flex w-full items-center justify-between gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-800"
                         >
                             <span className="flex items-center gap-2">
                                 <Settings className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
@@ -111,7 +112,7 @@ export const AccountRow: React.FC<{
                                 type="button"
                                 role="menuitem"
                                 onClick={() => { setMenuOpen(false); onNewChat(); }}
-                                className="flex w-full items-center justify-between gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-white/[0.06]"
+                                className="flex w-full items-center justify-between gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-800"
                             >
                                 <span className="flex items-center gap-2">
                                     <Plus className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
@@ -128,7 +129,7 @@ export const AccountRow: React.FC<{
                                 type="button"
                                 role="menuitem"
                                 onClick={() => { setMenuOpen(false); onRunDoctor(); }}
-                                className="flex w-full items-center justify-between gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-white/[0.06]"
+                                className="flex w-full items-center justify-between gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-800"
                             >
                                 <span className="flex items-center gap-2">
                                     <Activity className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
@@ -138,12 +139,12 @@ export const AccountRow: React.FC<{
                         )}
                         {onSwitchProfile && (
                             <>
-                                <div aria-hidden="true" className="my-1 h-px bg-white/[0.07]" />
+                                <div aria-hidden="true" className="my-1 border-t border-hairline" />
                                 <button
                                     type="button"
                                     role="menuitem"
                                     onClick={() => { setMenuOpen(false); onSwitchProfile(); }}
-                                    className="flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-white/[0.06]"
+                                    className="flex w-full items-center gap-2 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-800"
                                 >
                                     <SwitchUserIcon className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
                                     Switch profile
@@ -168,7 +169,7 @@ export const AccountRow: React.FC<{
                     aria-haspopup="menu"
                     aria-expanded={menuOpen}
                     onClick={() => setMenuOpen(v => !v)}
-                    className="flex min-w-0 flex-1 items-center gap-2 rounded-control px-1.5 py-1 -ml-1.5 text-left transition-colors hover:bg-white/[0.05] focus-visible:ring-2 focus-visible:ring-zinc-400"
+                    className="flex min-w-0 flex-1 items-center gap-2 rounded-control px-1.5 py-1 -ml-1.5 text-left transition-colors hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-400"
                 >
                     <span className="min-w-0 flex-1">
                         <span className="block truncate text-ui-caption text-zinc-300" data-testid="nav-account-name" title={activeUsername || 'No profile'}>{activeUsername || 'No profile'}</span>
@@ -182,7 +183,7 @@ export const AccountRow: React.FC<{
                             data-testid="nav-activity"
                             onClick={onOpenActivity}
                             aria-label="Activity"
-                            className="flex h-7 w-7 items-center justify-center rounded-control text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-zinc-400"
+                            className="flex h-7 w-7 items-center justify-center rounded-control text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-zinc-400"
                         >
                             <Inbox className="h-4 w-4" aria-hidden="true" />
                         </button>
@@ -195,7 +196,7 @@ export const AccountRow: React.FC<{
                             data-testid="surface-switch-settings"
                             onClick={onOpenSettings}
                             aria-label="Settings — Journal, Learning, Skills, Memory · Ctrl+,"
-                            className="flex h-7 w-7 items-center justify-center rounded-control text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-zinc-400"
+                            className="flex h-7 w-7 items-center justify-center rounded-control text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 focus-visible:ring-2 focus-visible:ring-zinc-400"
                         >
                             <Settings className="h-4 w-4" aria-hidden="true" />
                         </button>

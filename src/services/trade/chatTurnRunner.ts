@@ -59,7 +59,7 @@ import { autopsyRowsFromSignals, classifyUtcSession } from '../learning/executio
 import { getCachedCuratedMemorySnapshot } from '../learning/curatedMemory';
 import { listProfileMemories } from '../learning/profileMemory';
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
-import { parseComposerRefs, focusLineForRefs, parseSlashSkillInvocation } from '../../utils/composerRefs';
+import { parseComposerRefs, focusLineForRefs, parseSlashSkillInvocation, routeQueuedInput } from '../../utils/composerRefs';
 import * as levelWatch from './levelWatchService';
 import { describePlanForModel, type WatchPlan } from './tradePlanLevels';
 
@@ -296,6 +296,11 @@ export interface ChatTurnRunnerDeps {
      *  error bubble once it is running, so the only silent failures left are the
      *  pre-flight ones, and a button that does nothing reads as broken. */
     onAnalysisError?: (message: string) => void;
+    /** Where a QUEUED follow-up or steer lands once the turn settles. The
+     *  shell passes its slash-aware send, so a queued `/plan`, `/compact` or
+     *  `/doctor` runs as the command it is instead of reaching the model as
+     *  raw text. Absent, every queued line goes through the runner's send. */
+    sendQueued?: (raw: string) => Promise<void> | void;
 }
 
 /** The three entry points the shell drives: the composer's send (and the
@@ -832,7 +837,10 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             const followUp = chatStore.takeFollowUp(sid);
             const unpollutedSteer = outcome.steered ? null : chatStore.takeSteering(sid);
             const next = followUp ?? unpollutedSteer;
-            if (next) void send(next);
+            if (next) {
+                if (routeQueuedInput(next) === 'slash' && deps.sendQueued) void deps.sendQueued(next);
+                else void send(next);
+            }
         }
         return outcome.carry;
     };

@@ -12,24 +12,23 @@
  */
 import React, { useCallback, useEffect, useSyncExternalStore } from 'react';
 import { Check, ChevronDown, ListChecks } from '../shared/Icons';
-import { getActiveSession } from '../../services/trade/chatStore';
+import * as chatStore from '../../services/trade/chatStore';
 import {
-    clearTurnPlan, getTurnPlan, subscribeTurnPlanKey,
+    clearTurnPlan, getTurnPlanForKeys, resolveTurnPlanKeys, subscribeTurnPlanKey,
 } from '../../services/trade/turnPlan';
 
-/**
- * The TRUE key a plan is stored under, resolved the same way in the pill and
- * in the settle hook. A chat-surface session is bound to a conversation and
- * its turn runner stores the plan under the conversation id; a chart-side dock
- * session has no conversationId and stores under its own session id. Resolving
- * here — rather than showing the global "latest" — is what stops a second
- * concurrent session's checklist from repainting this composer.
- */
-const resolvePlanKey = (sessionId: string | null): string => {
-    const key = sessionId ?? '';
-    if (!key) return '';
-    const active = getActiveSession();
-    return active?.id === key && active.conversationId ? active.conversationId : key;
+/** The plan keys for one composer, joined so `useSyncExternalStore` compares
+ *  a string (re-rendering only when a session gains or loses a conversation
+ *  binding, never on every streamed chunk). */
+const planKeysSnapshot = (sessionId: string | null): string =>
+    resolveTurnPlanKeys(sessionId, chatStore.getSnapshot().sessions).join('\u0000');
+
+/** The composer's plan keys, kept live against the chat store: a dock session
+ *  that gets bound to a conversation mid-turn re-subscribes at once. */
+const usePlanKeys = (sessionId: string | null): string[] => {
+    const getKeys = useCallback(() => planKeysSnapshot(sessionId), [sessionId]);
+    const joined = useSyncExternalStore(chatStore.subscribe, getKeys, getKeys);
+    return React.useMemo(() => (joined ? joined.split('\u0000') : []), [joined]);
 };
 
 export interface TurnPlanPillProps {
@@ -40,14 +39,15 @@ export interface TurnPlanPillProps {
 
 const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
     const key = sessionId ?? '';
-    const planKey = resolvePlanKey(sessionId);
-    // Subscribe to ONLY this composer's resolved key. A write under another
-    // key does not call this listener, so two concurrent sessions cannot
-    // overwrite each other's visible checklist. `getSnapshot` reads the same
-    // key and returns null when it has no plan — the pill renders nothing.
-    const subscribe = useCallback((onStoreChange: () => void) =>
-        subscribeTurnPlanKey(planKey, onStoreChange), [planKey]);
-    const getSnapshot = useCallback(() => getTurnPlan(planKey), [planKey]);
+    const planKeys = usePlanKeys(sessionId);
+    // Subscribe to THIS composer's keys only — its conversation id and its own
+    // session id. A write under any other key never calls these listeners, so
+    // two concurrent sessions cannot repaint each other's checklist.
+    const subscribe = useCallback((onStoreChange: () => void) => {
+        const offs = planKeys.map(planKey => subscribeTurnPlanKey(planKey, onStoreChange));
+        return () => { for (const off of offs) off(); };
+    }, [planKeys]);
+    const getSnapshot = useCallback(() => getTurnPlanForKeys(planKeys), [planKeys]);
     const getServerSnapshot = useCallback((): null => null, []);
     const plan = useSyncExternalStore(subscribe, getSnapshot, getServerSnapshot);
     const [open, setOpen] = React.useState(false);
@@ -77,7 +77,7 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
                 data-testid="turn-plan-progress-bar"
                 title="Turn progress"
                 onClick={() => setOpen(o => !o)}
-                className="inline-flex items-center gap-2 rounded-control border border-hairline bg-zinc-900/90 px-3 py-1.5 text-ui-xs text-zinc-300 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-100"
+                className="inline-flex items-center gap-2 rounded-control border border-hairline bg-zinc-900/50 px-3 py-1.5 text-ui-xs text-zinc-300 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-100"
             >
                 <ListChecks className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
                 <span className="font-medium text-zinc-200">Progress</span>
@@ -89,7 +89,7 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
                     data-testid="turn-plan-progress-list"
                     role="list"
                     aria-label="Turn plan steps"
-                    className="motion-popover-down absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-60 overflow-y-auto custom-scrollbar rounded-xl border border-white/[0.08] bg-zinc-900 p-2.5 shadow-elevated"
+                    className="motion-popover-down absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-60 overflow-y-auto custom-scrollbar rounded-lg border border-hairline bg-zinc-950 p-2.5 shadow-elevated"
                 >
                     <div className="mb-1.5 flex items-center justify-between border-b border-hairline px-1 pb-1.5">
                         <span className="flex items-center gap-2 text-ui-xs font-medium text-zinc-200">
@@ -100,7 +100,7 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
                             type="button"
                             onClick={() => setOpen(false)}
                             aria-label="Collapse progress checklist"
-                            className="rounded-control p-0.5 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
+                            className="inline-flex h-6 min-w-6 items-center justify-center rounded-control text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                         >
                             <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" />
                         </button>
@@ -140,15 +140,15 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
  *  this clears a session's plan when its streaming flag flips false. Kept as a
  *  named export so the call site reads as an intent, not a bare effect. */
 export const useClearTurnPlanOnSettle = (sessionId: string | null, streaming: boolean): void => {
-    const planKey = resolvePlanKey(sessionId);
+    const planKeys = usePlanKeys(sessionId);
     const wasStreaming = React.useRef(false);
     useEffect(() => {
         if (streaming) { wasStreaming.current = true; return; }
         if (wasStreaming.current) {
             wasStreaming.current = false;
-            clearTurnPlan(planKey);
+            for (const k of planKeys) clearTurnPlan(k);
         }
-    }, [streaming, planKey]);
+    }, [streaming, planKeys]);
 };
 
 export default React.memo(TurnPlanPill);

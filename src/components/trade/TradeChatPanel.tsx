@@ -55,7 +55,8 @@ import {
 } from '../../constants/prompts/tradingKernel';
 import { PAPER_TRADING_PROMPT } from '../../services/analysis/deskToolShared';
 import { activeStrategiesBlock } from '../../services/learning/strategyStore';
-import { WorkspaceGreeting } from './WorkspaceHome';
+import { WorkspaceGreeting, WorkspaceStarters } from './WorkspaceHome';
+import { setWorkspaceLayout } from '../../utils/workspaceLayout';
 import { AUGUST_ASK_EVENT, consumePendingAsk, isAskDelivered, markAskDelivered } from '../settings/TellAugustBar';
 import { deleteSessionDrawings, type ChartDrawing } from '../../services/trade/chartDrawings';
 import type { MessageLevelLines } from '../../services/trade/keyLevels';
@@ -794,6 +795,11 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // buildContextBlock / runSeatTurn / maybeReviewSessions callbacks became
     // internal to the factory), with `effort`, `symbol` and `interval` now
     // explicit instead of arriving only transitively through them.
+    // A queued follow-up flushes through the SLASH-AWARE send below, not the
+    // runner's raw one. The runner is built before that wrapper exists, so it
+    // reaches it through a ref the wrapper refreshes every render.
+    const slashSendRef = useRef<((raw: string) => Promise<void>) | null>(null);
+    const sendQueued = useCallback((raw: string): Promise<void> | void => slashSendRef.current?.(raw), []);
     const runner = useMemo(() => createChatTurnRunner({
         symbol,
         interval,
@@ -830,7 +836,8 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         onSyncConversation,
         onRunAnalysis,
         onAnalysisError,
-    }), [symbol, interval, memoryEnabled, effort, selectedChatModel, chartLevels, allDrawings, trades, getChartSnapshot, onCaptureChart, provider, configForSeat, systemPromptFor, getIndexDeltaNote, bots, activeId, draft, sessions, botThreadRows, conversationRows, activeConversationId, attachments, attachedImages, clearAttachments, setDraft, setContextAt, addModelDrawings, clearModelDrawings, clearAllDrawings, onPlanPresented, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onRunAnalysis, onAnalysisError]);
+        sendQueued,
+    }), [symbol, interval, memoryEnabled, effort, selectedChatModel, chartLevels, allDrawings, trades, getChartSnapshot, onCaptureChart, provider, configForSeat, systemPromptFor, getIndexDeltaNote, bots, activeId, draft, sessions, botThreadRows, conversationRows, activeConversationId, attachments, attachedImages, clearAttachments, setDraft, setContextAt, addModelDrawings, clearModelDrawings, clearAllDrawings, onPlanPresented, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onRunAnalysis, onAnalysisError, sendQueued]);
     const { send: runnerSend, runFullAnalysis, runHarnessTurn } = runner;
     // Slash templates ride HERE, in front of the runner: `/brief /audit /scan`
     // expand to their desk instructions; `/handoff` does NOT send — it mints a
@@ -1092,6 +1099,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         }
         return runnerSend(expandSlashTemplate(template, { symbol, interval }, rest), retryOf);
     }, [runnerSend, getChartSnapshot, symbol, interval, activeSession, systemPromptFor, boundBot, entries, provider, effort, modelDrawings]);
+    slashSendRef.current = send;
 
 
     // ── Per-session composer memory ─────────────────────────────────────────
@@ -2089,21 +2097,34 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                 >
                 {entries.length === 0 && !panelPickerFor && (
                     <div className={`flex flex-1 flex-col items-center justify-center text-center ${isChatFocus ? 'gap-6 py-10' : 'gap-5 py-6'}`}>
-                        {isChatFocus ? (
-                            <h1
-                                data-testid="empty-chat-wordmark"
-                                className="select-none text-[32px] font-semibold tracking-[-0.035em] text-zinc-100"
-                            >
-                                August
-                            </h1>
-                        ) : (
-                            <WorkspaceGreeting compact />
-                        )}
+                        <WorkspaceGreeting compact={!isChatFocus} />
                         {/* The composer rides IN the centered group while the
                             canvas is empty — greeting, composer and starters
                             are one unit — and moves to the bottom as soon as
                             the first message lands (see `emptyCentered`). */}
                         {isChatFocus && <div className="w-full max-w-[740px] text-left">{composerNode}</div>}
+                        {isChatFocus && (
+                            <>
+                                {/* A starter sends when a model is ready; with
+                                    none it drops into the composer so the
+                                    trader sees the question, not a dead click. */}
+                                <WorkspaceStarters onPick={text => {
+                                    if (ready) { void send(text); return; }
+                                    setDraft(text);
+                                    composerRef.current?.focus();
+                                }} />
+                                {/* Chat stays chart-free (owner ruling); the
+                                    chart is one quiet click away, never forced. */}
+                                <button
+                                    type="button"
+                                    data-testid="welcome-show-chart"
+                                    onClick={() => setWorkspaceLayout('desk')}
+                                    className="inline-flex h-6 items-center rounded-control px-2 text-ui-xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                                >
+                                    Show chart
+                                </button>
+                            </>
+                        )}
                         {!isChatFocus && (
                             <div
                                 className="flex w-full max-w-[17rem] flex-col gap-1.5"
@@ -2111,7 +2132,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                             >
                                 {quickPrompts.map(({ text, Icon }) => (
                                     <button key={text} type="button" disabled={!ready} aria-label={text} onClick={() => void send(text)}
-                                        className="group inline-flex w-full items-center gap-2.5 rounded-lg px-3 py-2 text-left text-ui-dense text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-100 disabled:text-zinc-600 disabled:hover:bg-transparent"
+                                        className="group inline-flex w-full items-center gap-2.5 rounded-control px-3 py-2 text-left text-ui-dense text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:text-zinc-600 disabled:hover:bg-transparent"
                                     >
                                         <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition-colors group-hover:text-zinc-200 group-disabled:text-zinc-600" aria-hidden="true" />
                                         {/* No truncate: a starter's full text is

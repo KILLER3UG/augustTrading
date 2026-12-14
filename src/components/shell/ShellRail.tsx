@@ -115,7 +115,7 @@ const ShellRail: React.FC<ShellRailProps> = ({
                     width,
                     ...(overlay ? { maxWidth: 'calc(100vw - 24px)' } : null),
                 }}
-                className={`flex h-full border-r border-white/[0.04] bg-zinc-900/50 ${
+                className={`flex h-full border-r border-hairline bg-zinc-900/50 ${
                     overlay
                         ? 'motion-drawer-left fixed inset-y-0 left-0 z-40 bg-zinc-950 shadow-elevated'
                         : 'relative shrink-0'
@@ -171,7 +171,7 @@ const ShellRail: React.FC<ShellRailProps> = ({
                         title="Drag to resize · double-click to reset"
                         className="absolute inset-y-0 right-0 z-20 hidden w-1.5 cursor-col-resize touch-none items-center justify-center text-zinc-600 transition-colors hover:text-zinc-300 md:flex"
                     >
-                        <span aria-hidden="true" className="block h-8 w-px bg-white/15 opacity-60" />
+                        <span aria-hidden="true" className="block h-8 w-px bg-zinc-700 opacity-60" />
                     </div>
                 </div>
             </aside>

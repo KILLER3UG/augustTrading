@@ -324,7 +324,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                     key={`${row.key}-${i}`}
                                     data-testid="write-receipt-row"
                                     data-kind="paper"
-                                    className="flex items-center gap-2 rounded-control bg-white/[0.02] px-2 py-1 text-ui-dense leading-5 text-zinc-500"
+                                    className="flex items-center gap-2 rounded-control bg-zinc-900/50 px-2 py-1 text-ui-dense leading-5 text-zinc-500"
                                 >
                                     <span className="shrink-0 text-zinc-400">Paper</span>
                                     <span className="min-w-0 flex-1 truncate" title={line}>{line}</span>
@@ -342,7 +342,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                         if (next.has(row.key)) next.delete(row.key); else next.add(row.key);
                                         return next;
                                     })}
-                                    className="h-6 shrink-0 rounded-control px-2 text-ui-2xs uppercase tracking-wider text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200"
+                                    className="h-6 shrink-0 rounded-control px-2 text-ui-2xs uppercase tracking-wider text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                                 >
                                     View
                                 </button>
@@ -352,7 +352,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                     {retainOnClose(`paper-${row.key}`, viewOpen, viewOpen && (
                                         <pre
                                             data-testid="write-receipt-detail-paper"
-                                            className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-control bg-zinc-900/60 px-2 py-1 font-mono text-ui-2xs leading-4 text-zinc-500"
+                                            className="mt-1 max-h-40 overflow-auto whitespace-pre-wrap break-words rounded-control bg-zinc-900/50 px-2 py-1 font-mono text-ui-2xs leading-4 text-zinc-500"
                                         >
                                             {JSON.stringify(receipt ?? { note: why }, null, 2)}
                                         </pre>
@@ -381,7 +381,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                         <div
                             data-testid="write-receipt-row"
                             data-kind={row.kind}
-                            className="flex items-center gap-2 rounded-control bg-white/[0.02] px-2 py-1 text-ui-dense leading-5 text-zinc-500"
+                            className="flex items-center gap-2 rounded-control bg-zinc-900/50 px-2 py-1 text-ui-dense leading-5 text-zinc-500"
                         >
                             <span className="shrink-0 text-zinc-400">
                                 {row.kind === 'memory' ? 'Memory' : row.kind === 'memory_dream' ? 'Dream' : 'Skill'}
@@ -414,7 +414,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                     if (next.has(row.key)) next.delete(row.key); else next.add(row.key);
                                     return next;
                                 })}
-                                className="h-6 shrink-0 rounded-control px-2 text-ui-2xs uppercase tracking-wider text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200"
+                                className="h-6 shrink-0 rounded-control px-2 text-ui-2xs uppercase tracking-wider text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                             >
                                 View
                             </button>
@@ -427,7 +427,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                         className="mt-1 overflow-hidden rounded-control border border-hairline bg-zinc-950/90"
                                     >
                                         {diff && diff.lines.length > 0 && (
-                                            <div className="flex items-center justify-between gap-2 border-b border-hairline bg-zinc-900/60 px-2 py-1 font-mono text-ui-2xs text-zinc-400">
+                                            <div className="flex items-center justify-between gap-2 border-b border-hairline bg-zinc-900/50 px-2 py-1 font-mono text-ui-2xs text-zinc-400">
                                                 <span className="tabular-nums">
                                                     <span className={TONE.positive.text}>+{diff.added}</span>
                                                     {' / '}
@@ -441,7 +441,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                                         if (next.has(row.key)) next.delete(row.key); else next.add(row.key);
                                                         return next;
                                                     })}
-                                                    className="h-6 rounded-control px-2 text-ui-2xs text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
+                                                    className="h-6 rounded-control px-2 text-ui-2xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                                                 >
                                                     {showRaw ? 'Show diff' : 'Raw JSON'}
                                                 </button>
@@ -517,6 +517,61 @@ const extractLivePeekLines = (
         }
     }
     return out;
+};
+
+/** One paused commit, read back from the hold's own tool result. */
+export interface HeldIntercept {
+    /** The commit the desk paused (`emit_signal`, `propose_trade`, …). */
+    action: string;
+    /** `rule` = a standing before-commit rule; `recall` = the graded record. */
+    kind: 'rule' | 'recall';
+    /** The exact rule text or the record's one-line cluster summary. */
+    reason: string;
+}
+
+/**
+ * Parse a HELD tool result into the line the banner shows. The two holds
+ * (`deskTools/guards` › `beforeCommitHoldFor` / `recallHoldFor`) both open
+ * with `HELD — <tool> was NOT executed`; this reads only that contract, so the
+ * banner can never name a rule or a cluster the guard did not cite.
+ */
+export const heldInterceptFrom = (text: string | null | undefined): HeldIntercept | null => {
+    const body = (text ?? '').trim();
+    const head = /^HELD\s+—\s+(\S+?)\s+was NOT executed/.exec(body);
+    if (!head) return null;
+    const action = head[1];
+    const rule = /The trader's standing rules?:\s*([^\n]+?)(?:\.\s+Run\s|\n|$)/.exec(body);
+    if (rule) return { action, kind: 'rule', reason: rule[1].trim() };
+    const record = /(Your graded record for calls like this[^\n]*?|No graded (?:past calls|case) match[^\n]*?)(?:\.\s*(?:\n|Closest|$)|\n|$)/.exec(body);
+    const reason = record ? record[1].replace(/\s*\([^)]*\)\s*$/, '').trim() : 'Your graded record for this situation';
+    return { action, kind: 'recall', reason };
+};
+
+/** The calm monochrome inset that says a commit was PAUSED, and by what. It
+ *  reads the hold's stored payload — the same receipt the tool row opens. */
+const HeldInterceptBanner: React.FC<{ toolIds: readonly string[] }> = ({ toolIds }) => {
+    const holds = useMemo(() => {
+        const out: HeldIntercept[] = [];
+        for (const id of toolIds) {
+            if (!id) continue;
+            const hit = heldInterceptFrom(readToolPayload(id)?.text);
+            if (hit && !out.some(h => h.action === hit.action && h.reason === hit.reason)) out.push(hit);
+        }
+        return out;
+    }, [toolIds]);
+    if (holds.length === 0) return null;
+    return (
+        <div data-testid="held-intercept-banner" role="note" className="space-y-1 rounded-control border border-hairline bg-zinc-900/50 px-3 py-2">
+            {holds.map(h => (
+                <p key={`${h.action}:${h.reason}`} className="text-ui-dense leading-5 text-zinc-400">
+                    <span className="mr-1.5 rounded-[4px] border border-hairline px-1 font-mono text-ui-2xs uppercase tracking-wide text-zinc-300">Held</span>
+                    Paused <span className="font-mono text-zinc-300">{h.action}</span>
+                    {h.kind === 'rule' ? ' — your standing rule: ' : ' — '}
+                    <span className="text-zinc-300">{h.reason}</span>
+                </p>
+            ))}
+        </div>
+    );
 };
 
 export interface ChatWorkTimelineProps {
@@ -797,15 +852,16 @@ const ChatWorkTimeline: React.FC<ChatWorkTimelineProps> = ({ entry, symbol, inte
                 </>
             )}
             {wireAlone && (
-                <div className="rounded-card bg-zinc-900/40 px-3 py-2.5">
+                <div className="rounded-card border border-hairline bg-zinc-900/50 px-3 py-2.5">
                     <WireAuditRow entries={wireAudit} noTrace={noTrace} />
                 </div>
             )}
             {hasActions && (
-                <div className="rounded-card bg-zinc-900/40 px-3 py-2.5">
+                <div className="rounded-card border border-hairline bg-zinc-900/50 px-3 py-2.5">
                     <ToolActionsRow actions={entry.actions!} />
                 </div>
             )}
+            <HeldInterceptBanner toolIds={entry.toolIds ?? []} />
             {/* Additive: reversible memory/skill writes get their own flat
                 rows. The existing status rows above are untouched. */}
             <WriteReceiptRows toolIds={entry.toolIds ?? []} />

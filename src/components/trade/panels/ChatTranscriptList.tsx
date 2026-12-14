@@ -94,7 +94,7 @@ const AttachmentImage: React.FC<{ src: string }> = ({ src }) => {
         return (
             <span
                 data-testid="chat-attachment-fallback"
-                className="flex items-center gap-1.5 rounded-control border border-hairline bg-zinc-900/60 px-2.5 py-1.5 text-ui-dense text-zinc-500"
+                className="flex items-center gap-1.5 rounded-control border border-hairline bg-zinc-900/50 px-2.5 py-1.5 text-ui-dense text-zinc-500"
             >
                 <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Chart snapshot
@@ -174,7 +174,7 @@ const UserPromptBubble: React.FC<{
                     onClick={() => setExpanded(true)}
                     aria-expanded={false}
                     title="Expand full message"
-                    className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-zinc-800/80 px-3 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-800"
+                    className="flex items-center gap-2 rounded-bubble bg-zinc-800 px-3 py-2 text-left text-ui-dense text-zinc-200 transition-colors hover:text-zinc-100"
                 >
                     <FileText className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
                     <span className="min-w-0 truncate">{summary.preview}</span>
@@ -192,7 +192,7 @@ const UserPromptBubble: React.FC<{
 
     return (
         <div className="flex max-w-[78%] flex-col items-end">
-            <p className={`min-w-0 rounded-[20px] border border-white/[0.05] bg-zinc-800/90 px-4 py-2.5 text-ui-base leading-[1.55] text-zinc-100 ${summary.collapsible ? 'whitespace-pre-wrap' : ''}`}>
+            <p className={`min-w-0 rounded-bubble bg-zinc-800 px-4 py-2.5 text-ui-base leading-relaxed text-zinc-100 ${summary.collapsible ? 'whitespace-pre-wrap' : ''}`}>
                 {text}
             </p>
             {(!answerStreaming || summary.collapsible) && (
@@ -202,7 +202,7 @@ const UserPromptBubble: React.FC<{
                             type="button"
                             data-testid="collapse-prompt-btn"
                             onClick={() => setExpanded(false)}
-                            className="rounded-control px-1.5 py-0.5 text-ui-2xs text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
+                            className="inline-flex h-6 items-center rounded-control px-1.5 text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                         >
                             Collapse · {summary.lineCount} lines
                         </button>
@@ -364,7 +364,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                     {!e.image && e.imageOmitted && (
                         <div
                             data-testid="chat-image-omitted"
-                            className="rounded-control border border-hairline bg-zinc-900/60 px-2.5 py-1.5 text-ui-dense text-zinc-500"
+                            className="rounded-control border border-hairline bg-zinc-900/50 px-2.5 py-1.5 text-ui-dense text-zinc-500"
                         >
                             image not backed up ({e.imageOmitted.mime}, {Math.max(1, Math.round(e.imageOmitted.bytes / 1024))} KB)
                         </div>
@@ -441,7 +441,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                                 : undefined}
                         />
                     )}
-                    <div className="text-ui-base leading-relaxed text-zinc-200">
+                    <div className="max-w-[68ch] text-ui-base leading-relaxed text-zinc-200" data-testid="chat-answer-prose">
                         {shownText
                             ? <AnswerBody text={shownText} streaming={!!e.streaming} />
                             : null}

@@ -165,3 +165,32 @@ export const subscribeTurnPlanKey = (key: string, listener: KeyedListener): (() 
         if (current.size === 0) keyedListeners.delete(k);
     };
 };
+
+/**
+ * Every key a composer's plan may live under, conversation id first.
+ *
+ * A Chat-surface session stores its plan under its bound conversation id; a
+ * dock session has no conversation and stores under its own session id. The
+ * pill used to resolve only through the ACTIVE session, so a dock composer
+ * whose session was not the active one (or a session bound to a conversation
+ * mid-turn) read the wrong key and stayed blank. Looking the session up by id
+ * and returning BOTH candidates lets one subscription follow either writer.
+ */
+export const resolveTurnPlanKeys = (
+    sessionId: string | null | undefined,
+    sessions: ReadonlyArray<{ id: string; conversationId?: string }>,
+): string[] => {
+    const sid = (sessionId ?? '').trim();
+    if (!sid) return [];
+    const conversationId = sessions.find(s => s.id === sid)?.conversationId?.trim();
+    return conversationId && conversationId !== sid ? [conversationId, sid] : [sid];
+};
+
+/** The first live plan across `keys` (conversation key wins). */
+export const getTurnPlanForKeys = (keys: readonly string[]): TurnPlan | null => {
+    for (const key of keys) {
+        const plan = plans.get(key);
+        if (plan) return plan;
+    }
+    return null;
+};
