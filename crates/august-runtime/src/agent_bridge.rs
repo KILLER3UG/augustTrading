@@ -39,17 +39,12 @@ const CONFIG_NOTE: &str = "August agent bridge. Clients read url + token from he
 
 /// The access an agent was granted: `read` sees the desk, `full` may also
 /// write, arm and ask August itself.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum AgentScope {
+    #[default]
     Read,
     Full,
-}
-
-impl Default for AgentScope {
-    fn default() -> Self {
-        Self::Read
-    }
 }
 
 /// The stored bridge settings (`agent-bridge.json`), normalised the way the JS
@@ -402,7 +397,7 @@ impl AgentBridge {
             note: CONFIG_NOTE,
         };
         let text = serde_json::to_string_pretty(&file)
-            .map_err(|error| io::Error::new(io::ErrorKind::Other, error))?;
+            .map_err(io::Error::other)?;
         let mut tmp = self.config_path.clone().into_os_string();
         tmp.push(".tmp");
         let tmp = PathBuf::from(tmp);

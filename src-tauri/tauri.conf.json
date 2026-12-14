@@ -24,8 +24,13 @@
     }
   },
   "bundle": {
-    "active": false,
-    "targets": "all",
-    "icon": ["../public/favicon.ico"]
+    "active": true,
+    "targets": ["nsis"],
+    "icon": ["../public/favicon.ico"],
+    "resources": {
+      "../electron/agentClient/august-mcp.cjs": "agentClient/august-mcp.cjs",
+      "../electron/agentClient/august-cli.cjs": "agentClient/august-cli.cjs",
+      "../electron/agentClient/augustBridgeClient.cjs": "agentClient/augustBridgeClient.cjs"
+    }
   }
 }

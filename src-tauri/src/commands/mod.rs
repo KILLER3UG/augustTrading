@@ -14,6 +14,7 @@ pub mod crypto;
 pub mod local_models;
 pub mod mcp;
 pub mod provider;
+pub mod quant;
 pub mod repo;
 pub mod store;
 pub mod update;

@@ -26,6 +26,34 @@ pub fn run() {
             // `<appData>/store` is the Tauri counterpart of Electron's
             // `<userData>/store`; every big store lands under it.
             let data_dir = app.path().app_data_dir()?;
+            // One-time, read-only copy of an Electron install's store into
+            // the Tauri location. It runs only when this app has never
+            // written its own store directory, and never touches Electron's.
+            if let Some(roaming) = data_dir.parent() {
+                // Electron renamed its product folder over the years; the
+                // store lives under the name the install actually used.
+                for name in ["August Trading", "August Trading Harness", "August 3.5"] {
+                    let electron_store = roaming.join(name).join("store");
+                    if !electron_store.is_dir() {
+                        continue;
+                    }
+                    match august_runtime::migration::migrate_electron_store_if_empty(
+                        &electron_store,
+                        &data_dir.join("store"),
+                    ) {
+                        Ok(august_runtime::migration::MigrationOutcome::Migrated { files }) => {
+                            eprintln!("[store] migrated {files} file(s) from the Electron store ({name})");
+                            break;
+                        }
+                        Ok(august_runtime::migration::MigrationOutcome::AlreadyPresent) => break,
+                        Ok(august_runtime::migration::MigrationOutcome::SourceEmpty) => continue,
+                        Err(error) => {
+                            eprintln!("[store] Electron store migration skipped: {error}");
+                            break;
+                        }
+                    }
+                }
+            }
             let store = Store::new(data_dir.join("store"));
 
             // The bridge forwards each authenticated request to the webview
@@ -33,7 +61,13 @@ pub fn run() {
             let (channel_host, mut requests) = ChannelHost::new();
             let channel_host = Arc::new(channel_host);
             let host: Arc<dyn BridgeHost> = channel_host.clone();
-            let agent_bridge = Arc::new(AgentBridge::new(data_dir, host));
+            let mut agent_bridge = AgentBridge::new(data_dir, host);
+            // The MCP server and CLI ship as bundle resources; when present,
+            // the bridge reports their real paths to the renderer.
+            if let Some(source) = commands::agent_bridge::agent_client_source(app.handle()) {
+                agent_bridge = agent_bridge.with_client_source(source);
+            }
+            let agent_bridge = Arc::new(agent_bridge);
 
             let handle = app.handle().clone();
             tauri::async_runtime::spawn(async move {
@@ -91,6 +125,12 @@ pub fn run() {
             commands::provider::provider_discover,
             commands::local_models::local_models_pull,
             commands::local_models::local_models_cancel,
+            commands::quant::quant_setup_replay,
+            commands::quant::quant_resolve_signal,
+            commands::quant::quant_base_rate,
+            commands::quant::quant_csv_import,
+            commands::quant::quant_volume_profile,
+            commands::quant::quant_indicators,
         ])
         .build(tauri::generate_context!())
         .expect("error while building the August Trading Tauri app");

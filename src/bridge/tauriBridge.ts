@@ -60,6 +60,8 @@ export const TAURI_COMMANDS = {
     'provider:discover': 'provider_discover',
     'local-models:pull': 'local_models_pull',
     'local-models:cancel': 'local_models_cancel',
+    'quant:setup-replay': 'quant_setup_replay',
+    'quant:csv-import': 'quant_csv_import',
 } as const;
 
 /** Electron IPC event channel → Tauri event name. Names are identical on
@@ -72,6 +74,12 @@ export const TAURI_EVENTS = {
 } as const;
 
 export type TauriUnsubscribe = () => void;
+
+/** Fast Rust compute the Tauri shell may expose; absent in Electron/browser. */
+export interface TauriQuantBridge {
+    setupReplay: (candles: unknown, input: unknown) => Promise<unknown>;
+    csvImport: (text: string) => Promise<unknown>;
+}
 
 type InvokeFn = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
 type ListenFn = <T>(event: string, handler: (event: { payload: T }) => void) => Promise<TauriUnsubscribe>;
@@ -168,6 +176,8 @@ export interface TauriBridgeAdapter {
     cancelProviderChat: (requestId: string) => Promise<boolean>;
     discoverModels: (config: { baseUrl: string; apiKey: string; apiFormat: string }) => Promise<{ ok: boolean; status?: number; body?: string; message?: string }>;
     localModels: TauriLocalModelsBridge;
+    /** Optional fast-path compute; callers must feature-detect it. */
+    quant?: TauriQuantBridge;
     onProviderChunk: (callback: (chunk: { requestId: string; type: 'text' | 'reasoning'; delta: string }) => void) => TauriUnsubscribe;
     onUpdateStatus: (callback: (status: ElectronUpdateStatus) => void) => TauriUnsubscribe;
 }
@@ -324,6 +334,11 @@ const createAdapter = ({ invoke, listen }: TauriApis): TauriBridgeAdapter => {
             pull: (req) => command(TAURI_COMMANDS['local-models:pull'], { req }),
             cancel: (requestId) => command(TAURI_COMMANDS['local-models:cancel'], { requestId }),
             onProgress: (callback) => subscribe(TAURI_EVENTS['local-models:progress'], callback),
+        },
+
+        quant: {
+            setupReplay: (candles, input) => command(TAURI_COMMANDS['quant:setup-replay'], { candles, input }),
+            csvImport: (text) => command(TAURI_COMMANDS['quant:csv-import'], { text }),
         },
 
         onProviderChunk: (callback) => subscribe(TAURI_EVENTS['provider:chunk'], callback),
