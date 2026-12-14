@@ -122,6 +122,7 @@ const defaultPresentTradeMathDeps: PresentTradeMathDeps = {
 };
 
 const FIFTEEN_MIN_MS = 15 * 60_000;
+const ONE_HOUR_MS = 60 * 60_000;
 
 /** The harness's OWN numbers for a presented plan — attached to the card and
  *  the receipt, so no figure a trader reads was ever the model's arithmetic. */
@@ -130,8 +131,13 @@ export interface PresentTradeMathResult {
     read: TradeMathRead | null;
     snapshot: PresentTradeMath;
     /** Evidence the conflict sensor reads beside the math: 1H trap inputs and
-     *  how stale the 15m feed the math used is. Nulls = not measured. */
-    evidence: { rsi1h: number | null; pos7dRange: number | null; candleFeedLagBars: number | null };
+     *  how stale the 15m math and 1H trap feeds are. Nulls = not measured. */
+    evidence: {
+        rsi1h: number | null;
+        pos7dRange: number | null;
+        candleFeedLagBars: number | null;
+        trapFeedLagBars: number | null;
+    };
 }
 
 /** Compute the deterministic trade math for a presented plan. Pure over its
@@ -152,9 +158,12 @@ export const computePresentTradeMath = async (
         ? technicalTrapInputs(trapCandles, closes => rsi(closes, 14))
         : { rsi1h: null, pos7dRange: null };
     const lastOpen = candles && candles.length > 0 ? candles[candles.length - 1].time : null;
+    const lastTrapOpen = trapCandles && trapCandles.length > 0 ? trapCandles[trapCandles.length - 1].time : null;
+    const now = (d.nowMs ?? Date.now)();
     const evidence = {
         ...traps,
-        candleFeedLagBars: candleFeedLagBars(lastOpen, FIFTEEN_MIN_MS, (d.nowMs ?? Date.now)()),
+        candleFeedLagBars: candleFeedLagBars(lastOpen, FIFTEEN_MIN_MS, now),
+        trapFeedLagBars: candleFeedLagBars(lastTrapOpen, ONE_HOUR_MS, now),
     };
     const read = computeTradeMath({
         direction: proposal.direction,
@@ -435,6 +444,7 @@ export const runPresentTrade = async (
             rsi1h: math.evidence.rsi1h,
             pos7dRange: math.evidence.pos7dRange,
             candleFeedLagBars: math.evidence.candleFeedLagBars,
+            trapFeedLagBars: math.evidence.trapFeedLagBars,
             openPositions,
             equityUsd: basis.equityUsd,
             equityBasisLabel: basis.label,

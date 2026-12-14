@@ -80,9 +80,12 @@ export interface ProposalConflictSensorInput {
     rsi1h?: number | null;
     /** Where the last 1H close sits in the trailing 7-day (168 x 1H) high-low range, 0..1. */
     pos7dRange?: number | null;
-    /** How far the newest CLOSED candle the math read lags the clock, in
+    /** How far the newest CLOSED 15m candle the math read lags the clock, in
      *  candle intervals (0 = the bar that just closed). Null = unknown. */
     candleFeedLagBars?: number | null;
+    /** How far the newest CLOSED 1H trap candle lags the clock, in 1H
+     *  intervals (0 = the bar that just closed). Null = unknown. */
+    trapFeedLagBars?: number | null;
 }
 
 export interface ProposalConflictSensorResult {
@@ -301,14 +304,28 @@ export const evaluateProposalConflicts = (
         });
     }
 
-    // 7. Stale evidence — the math's candle feed is behind the clock.
-    const lag = typeof input.candleFeedLagBars === 'number' && Number.isFinite(input.candleFeedLagBars) ? input.candleFeedLagBars : null;
-    if (lag !== null && lag >= STALE_FEED_LAG_BARS) {
+    // 7. Stale evidence — the 15m math candle feed and/or the 1H trap candle
+    // feed is behind the clock. Fold both into ONE `stale_evidence_conflict`
+    // flag (highest severity wins) so a single upstream outage cannot double-
+    // count toward the adversary trigger.
+    const lag15m = typeof input.candleFeedLagBars === 'number' && Number.isFinite(input.candleFeedLagBars) ? input.candleFeedLagBars : null;
+    const lag1h = typeof input.trapFeedLagBars === 'number' && Number.isFinite(input.trapFeedLagBars) ? input.trapFeedLagBars : null;
+    const stale15m = lag15m !== null && lag15m >= STALE_FEED_LAG_BARS;
+    const stale1h = lag1h !== null && lag1h >= STALE_FEED_LAG_BARS;
+    if (stale15m || stale1h) {
+        const worstLag = Math.max(stale15m ? lag15m : 0, stale1h ? lag1h : 0);
+        const parts: string[] = [];
+        if (stale15m) parts.push(`15m math feed is ${lag15m.toFixed(0)} closes behind`);
+        if (stale1h) parts.push(`1H trap feed is ${lag1h.toFixed(0)} closes behind`);
         flags.push({
             id: 'stale_evidence_conflict',
-            severity: lag >= STALE_FEED_HIGH_LAG_BARS ? 'high' : 'warn',
-            label: 'Candle feed is stale',
-            detail: `Newest closed candle the harness math read is ${lag.toFixed(0)} closes behind the clock — ATR, sizing and regime describe an older market. Re-read the tape before acting.`,
+            severity: worstLag >= STALE_FEED_HIGH_LAG_BARS ? 'high' : 'warn',
+            label: stale15m && stale1h
+                ? '15m & 1H candle feeds are stale'
+                : stale1h
+                    ? '1H trap candle feed is stale'
+                    : 'Candle feed is stale',
+            detail: `${parts.join('; ')} the clock — ATR, sizing, traps and regime describe an older market. Re-read the tape before acting.`,
         });
     }
 

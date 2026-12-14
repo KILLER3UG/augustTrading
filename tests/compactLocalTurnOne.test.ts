@@ -10,10 +10,11 @@
 
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
+import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
 installStorageShim();
 installWindowShim();
+installDocumentShim();
 
 const desk = await import('../src/services/analysis/DeskToolsService');
 const sensor = await import('../src/services/trade/proposalConflictSensorCore');
@@ -132,8 +133,241 @@ test('trade_math checks: wide stop, fee-negative scalp and noise stop are flagge
     assert.equal(scalp.checks.noiseStop, true, '0.1 vs ~2 ATR');
     const clean = computeTradeMath({ direction: 'Long', entry: 100, stopLoss: 98.5, takeProfits: [104] }, flat)!;
     assert.deepEqual([clean.checks.wideStop, clean.checks.feeNegative, clean.checks.noiseStop], [false, false, false]);
-    // Inverted plans quote no fee share.
-    const inv = computeTradeMath({ direction: 'Long', entry: 100, stopLoss: 102, takeProfits: [98] }, flat)!;
+    // Inverted plans suppress wideStop, noiseStop, feeNegative and costShareOfReward.
+    const inv = computeTradeMath({ direction: 'Long', entry: 100, stopLoss: 105, takeProfits: [98] }, flat)!;
+    assert.equal(inv.gross.inverted, true);
     assert.equal(inv.checks.costShareOfReward, null);
     assert.equal(inv.checks.feeNegative, false);
+    assert.equal(inv.checks.wideStop, false);
+    assert.equal(inv.checks.noiseStop, false);
+
+    const invNoise = computeTradeMath({ direction: 'Long', entry: 100, stopLoss: 100.1, takeProfits: [99.5] }, flat)!;
+    assert.equal(invNoise.gross.inverted, true);
+    assert.equal(invNoise.checks.noiseStop, false);
+    assert.equal(invNoise.checks.wideStop, false);
+    assert.equal(invNoise.checks.feeNegative, false);
+});
+
+test('runPresentTrade flags 1H verified traps, stale 15m/1H feeds, and handles empty feeds cleanly', async () => {
+    const { runPresentTrade } = await import('../src/services/trade/presentTradeTool');
+    const m15 = 15 * 60_000;
+    const h1 = 60 * 60_000;
+    const now = 2_000 * h1;
+
+    const makeFresh15m = (lagBars = 0) => Array.from({ length: 30 }, (_, i) => ({
+        time: now - (30 - i + lagBars) * m15,
+        open: 100, high: 101, low: 99, close: 100, volume: 10,
+    }));
+    const makeFalling1h = (lagBars = 0) => Array.from({ length: 180 }, (_, i) => ({
+        time: now - (180 - i + lagBars) * h1,
+        open: 300 - i, high: 301 - i, low: 299 - i, close: 300 - i, volume: 10,
+    }));
+    const makeFlat1h = (lagBars = 0) => Array.from({ length: 180 }, (_, i) => ({
+        time: now - (180 - i + lagBars) * h1,
+        open: 100, high: 101, low: 99, close: 100, volume: 10,
+    }));
+
+    const callLong = (deps: Parameters<typeof runPresentTrade>[2]) => {
+        let captured: import('../src/services/trade/proposedTrade').TradeProposal | null = null;
+        return runPresentTrade(
+            {
+                call: {
+                    id: 'tc-1',
+                    name: 'present_trade',
+                    arguments: {
+                        symbol: 'SOLUSDT',
+                        direction: 'Long',
+                        entry: 100,
+                        stopLoss: 98.5,
+                        takeProfits: [104],
+                        confidence: 'Medium',
+                        rationale: 'Clean structure test',
+                        invalidation: 'Close below 98.5',
+                    },
+                },
+                symbol: 'SOLUSDT',
+                trades: [],
+                drawnPrice: null,
+                crossCanvas: false,
+                watchable: false,
+                canvasNote: '',
+            },
+            { setProposal: p => { captured = p; } },
+            {
+                getAccount: async () => ({ equityUsd: 10_000, riskPercent: 1, leverage: 5 }),
+                getFunding: async () => null,
+                nowMs: () => now,
+                ...deps,
+            },
+        ).then(res => ({ res, captured: captured! }));
+    };
+
+    // 1. Fresh 15m + fresh falling 1H trap candles -> verified_trap_conflict (high), no stale flag.
+    const trapRun = await callLong({
+        getCandles: async () => makeFresh15m(0),
+        getTrapCandles: async () => makeFalling1h(0),
+    });
+    assert.equal(trapRun.res.ok, true);
+    assert.deepEqual(trapRun.captured.conflictFlags?.map(f => f.id), ['verified_trap_conflict']);
+
+    // 2. Stale 15m feed + fresh 1H trap candles -> stale_evidence_conflict (warn).
+    const stale15m = await callLong({
+        getCandles: async () => makeFresh15m(3),
+        getTrapCandles: async () => makeFlat1h(0),
+    });
+    assert.equal(stale15m.res.ok, true);
+    assert.deepEqual(stale15m.captured.conflictFlags?.map(f => f.id), ['stale_evidence_conflict']);
+    assert.equal(stale15m.captured.conflictFlags?.[0]?.severity, 'warn');
+
+    // 3. Empty 15m feed (timed out) + stale 1H trap candles -> 1H stale advisory flag still fires!
+    const stale1hOnly = await callLong({
+        getCandles: async () => [],
+        getTrapCandles: async () => makeFlat1h(6),
+    });
+    assert.equal(stale1hOnly.res.ok, true);
+    assert.deepEqual(stale1hOnly.captured.conflictFlags?.map(f => f.id), ['stale_evidence_conflict']);
+    assert.equal(stale1hOnly.captured.conflictFlags?.[0]?.severity, 'high');
+    assert.match(stale1hOnly.captured.conflictFlags?.[0]?.label ?? '', /1H trap candle feed is stale/);
+
+    // 4. Both 15m and 1H stale fold into ONE flag (never double-counted).
+    const bothStale = await callLong({
+        getCandles: async () => makeFresh15m(2),
+        getTrapCandles: async () => makeFlat1h(6),
+    });
+    assert.equal(bothStale.captured.conflictFlags?.length, 1);
+    assert.equal(bothStale.captured.conflictFlags?.[0]?.id, 'stale_evidence_conflict');
+    assert.equal(bothStale.captured.conflictFlags?.[0]?.severity, 'high');
+
+    // 5. Missing/empty candle arrays degrade cleanly with zero stale or trap flags.
+    const emptyFeeds = await callLong({
+        getCandles: async () => [],
+        getTrapCandles: async () => [],
+    });
+    assert.equal(emptyFeeds.res.ok, true);
+    assert.equal(emptyFeeds.captured.conflictFlags?.length, 0);
+});
+
+test('narrow seat with canLoadTools=false retains allowed MCP tools (including Turn-1 MCP tools)', async () => {
+    const mcpDefs: import('../src/services/analysis/DeskToolsService').DeskToolDefinition[] = [
+        {
+            type: 'function',
+            function: {
+                name: 'mcp__agentic_trading__symbol_traps_and_news',
+                description: 'Trap and news check',
+                parameters: { type: 'object', properties: { symbol: { type: 'string' } }, required: ['symbol'] },
+            },
+        },
+        {
+            type: 'function',
+            function: {
+                name: 'mcp__agentic_trading__macro_news_brief',
+                description: 'Macro brief',
+                parameters: { type: 'object', properties: {} },
+            },
+        },
+    ];
+
+    const config: Parameters<typeof desk.runDeskToolLoop>[0]['config'] = {
+        id: 'local-k2',
+        name: 'K2 Local',
+        baseUrl: 'http://127.0.0.1:8091/v1',
+        apiKey: '',
+        selectedModel: 'k2-horizon',
+        models: [],
+        isEnabled: true,
+        isBuiltIn: false,
+        apiFormat: 'chat_completions',
+    };
+
+    // allowedTools = undefined -> seatAllowsMcp === true, loadableDeskToolNames === [] (canLoadTools === false).
+    let seenWhenAllowed: string[] = [];
+    await desk.runDeskToolLoop({
+        config,
+        messages: [{ role: 'user', content: 'Check SOLUSDT' }],
+        nativeTools: true,
+        allowedTools: undefined,
+        mcpToolDefs: mcpDefs,
+        sendTurn: async (_cfg, _msgs, opts) => {
+            seenWhenAllowed = (opts?.tools ?? []).map(t => t.function.name);
+            return { text: 'ok', reasoning: '', toolCalls: [], finishReason: 'stop', truncated: false };
+        },
+    });
+    assert.ok(seenWhenAllowed.includes('mcp__agentic_trading__symbol_traps_and_news'));
+    assert.ok(seenWhenAllowed.includes('mcp__agentic_trading__macro_news_brief'));
+
+    // Restricted allow-list -> seatAllowsMcp === false -> MCP tools must stay blocked.
+    let seenWhenRestricted: string[] = [];
+    await desk.runDeskToolLoop({
+        config,
+        messages: [{ role: 'user', content: 'Check SOLUSDT' }],
+        nativeTools: true,
+        allowedTools: ['get_market_packet'],
+        mcpToolDefs: mcpDefs,
+        sendTurn: async (_cfg, _msgs, opts) => {
+            seenWhenRestricted = (opts?.tools ?? []).map(t => t.function.name);
+            return { text: 'ok', reasoning: '', toolCalls: [], finishReason: 'stop', truncated: false };
+        },
+    });
+    assert.equal(seenWhenRestricted.some(n => n.startsWith('mcp__')), false);
+    assert.deepEqual(seenWhenRestricted, ['get_market_packet']);
+});
+
+test('export-compact-local-schemas matches live withDeskToolsSystemPrompt and includes all 8 deferred chart tools', async () => {
+    const { buildCompactLocalSchemaExport } = await import('../scripts/export-compact-local-schemas');
+    const { buildTradeChatSystemPrompt } = await import('../src/constants/prompts/tradingKernel');
+
+    const exported = await buildCompactLocalSchemaExport('testsha');
+    const deskInitial = desk.initialDeskToolNamesFor('compact_local');
+    const chartInitial = desk.initialChartActionNamesFor('compact_local');
+    const nonVisionCharts = desk.CHART_ACTION_TOOL_DEFS.filter(d => d.function.name !== 'inspect_chart_image');
+
+    const loadableDeskNames = desk.loadableDeskToolNamesFor(true, 'all', false, [], deskInitial);
+    const loadableChartNames = nonVisionCharts.map(d => d.function.name).filter(n => !chartInitial.has(n));
+    const expectedOffered = [
+        ...desk.DESK_TOOL_DEFINITIONS.map(d => d.function.name),
+        ...nonVisionCharts.map(d => d.function.name),
+    ];
+    const expectedCatalogue = desk.buildDeskToolCatalogue([...loadableDeskNames, ...loadableChartNames]);
+    const expectedMsgs = desk.withDeskToolsSystemPrompt(
+        [{ role: 'system', content: buildTradeChatSystemPrompt('compact_local') }] as never,
+        true,
+        expectedOffered,
+        expectedCatalogue,
+    ) as Array<{ role: string; content: string }>;
+    const expectedPrompt = expectedMsgs.filter(m => m.role === 'system').map(m => m.content).join('\n\n');
+
+    assert.equal(exported.systemPrompt, expectedPrompt);
+
+    // Mandate parity checks when offered = allToolNames (clauses previously dropped when offered was turnOne-only).
+    const mandateOnly = desk.withDeskToolsSystemPrompt(
+        [{ role: 'system', content: 'Base prompt.' }] as never,
+        true,
+        expectedOffered,
+        expectedCatalogue,
+    ) as Array<{ role: string; content: string }>;
+    const mandateText = mandateOnly[0].content;
+    for (const needle of [
+        'MARKET DISCOVERY:',
+        '`get_regime`',
+        '`meta_label`',
+        '`draw_tool_levels`',
+        '`run_monte_carlo`',
+        '`update_plan`',
+    ]) {
+        assert.ok(mandateText.includes(needle), `mandate with allToolNames missing ${needle}`);
+    }
+
+    // All 8 deferred chart actions must appear in loadable AND TOOL CATALOGUE, not in turnOne.
+    const deferredCharts = [
+        'mark_trade_levels', 'draw_tool_levels', 'draw_detected', 'clear_chart_drawings',
+        'wake_me', 'cancel_watch', 'set_chart_timeframe', 'toggle_chart_study',
+    ];
+    const turnOneNames = new Set(exported.turnOne.map(t => t.function.name));
+    const loadableNames = new Set(exported.loadable.map(t => t.function.name));
+    assert.equal(loadableChartNames.length, 8);
+    for (const name of deferredCharts) {
+        assert.equal(turnOneNames.has(name), false, `${name} should be deferred, not Turn 1`);
+        assert.equal(loadableNames.has(name), true, `${name} should be in exported.loadable`);
+        assert.ok(exported.systemPrompt.includes(`- ${name}:`), `${name} should be in TOOL CATALOGUE`);
+    }
 });

@@ -397,7 +397,12 @@ export async function runDeskToolLoop(params: {
                 ...mcpToolDefs.filter(d => turnOneMcpNames.includes(d.function.name) || loadedToolNames.has(d.function.name)),
                 LOAD_TOOLS_DEFINITION,
             ]
-            : DESK_TOOL_DEFINITIONS.filter(d => !planMode || !isBlockedInPlanMode(d.function.name));
+            : [
+                ...DESK_TOOL_DEFINITIONS.filter(d => !planMode || !isBlockedInPlanMode(d.function.name)),
+                ...(seatAllowsMcp(allowedTools)
+                    ? mcpToolDefs.filter(d => !planMode || !isBlockedInPlanMode(d.function.name))
+                    : []),
+            ];
         const activeExtraDefs = canLoadTools
             ? extraToolDefs.filter(
                 d => !isDeferredChartExtra(d.function.name) || loadedToolNames.has(d.function.name),

@@ -48,7 +48,7 @@ import { activeSwingFib, barCountPullback, compositeCandle, insideClusters, read
 import { microMeasuringGaps, readImbalances } from '../market/imbalanceCore';
 import { readSrZones, readRangeState } from '../market/zonesCore';
 import { readWyckoff } from '../market/wyckoffCore';
-import { computeFundingDrag, computeTradeMath, type TradeMathRead } from '../market/tradeMathCore';
+import { computeFundingDrag, computeTradeMath, NOISE_STOP_ATR, WIDE_STOP_PCT, type TradeMathRead } from '../market/tradeMathCore';
 import { buildVolumeProfile, nakedPocs, pricePositionVsValue, sessionPocs } from '../market/volumeProfileCore';
 import { anchoredSlice, computeVwap, vwapPosition } from '../market/vwapCore';
 import { isSupportedReplaySetup, REPLAY_SUPPORTED_SETUPS, runSetupReplay, type SetupReplayInput } from '../market/setupReplayCore';
@@ -898,8 +898,8 @@ export const runTradeMathTool = async (
         const checkFlags: string[] = [];
         if (!read.gross.inverted) {
             if (read.checks.feeNegative) checkFlags.push('FEE-NEGATIVE: round-trip cost eats the whole nearest target');
-            if (read.checks.wideStop) checkFlags.push(`WIDE STOP: ${read.checks.stopPct}% of entry (> 2%)`);
-            if (read.checks.noiseStop) checkFlags.push(`NOISE STOP: ${read.checks.stopAtr} ATR (< 0.5 ATR)`);
+            if (read.checks.wideStop) checkFlags.push(`WIDE STOP: ${read.checks.stopPct}% of entry (> ${WIDE_STOP_PCT}%)`);
+            if (read.checks.noiseStop) checkFlags.push(`NOISE STOP: ${read.checks.stopAtr} ATR (< ${NOISE_STOP_ATR} ATR)`);
         }
         for (const f of checkFlags) notes.push(f);
         // Funding carry: what HOLDING the position costs in R at the coin's

@@ -209,13 +209,13 @@ export const computeTradeMath = (input: TradeMathInput, candles: Kline[]): Trade
         atr,
         checks: {
             stopPct: Math.round(stopDistancePct * 10000) / 10000,
-            wideStop: stopDistancePct > WIDE_STOP_PCT,
+            wideStop: !signed.inverted && stopDistancePct > WIDE_STOP_PCT,
             feeNegative: netRewardR !== null && netRewardR <= 0,
             costShareOfReward: !signed.inverted && cost.known && grossRewardR > 0
                 ? Math.round(((cost.costR as number) / grossRewardR) * 10000) / 10000
                 : null,
             stopAtr: atr && atr > 0 ? Math.round((Math.abs(entry - stopLoss) / atr) * 100) / 100 : null,
-            noiseStop: Boolean(atr && atr > 0 && Math.abs(entry - stopLoss) / atr < NOISE_STOP_ATR),
+            noiseStop: !signed.inverted && Boolean(atr && atr > 0 && Math.abs(entry - stopLoss) / atr < NOISE_STOP_ATR),
         },
     };
 };
