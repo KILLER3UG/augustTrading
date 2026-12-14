@@ -101,6 +101,13 @@ export const planProviderRefresh = (
     return { updates, freshCount };
 };
 
+/** Whether a refresh already running with `running` options answers a new
+ *  request for `wanted`: same or wider scope, and it merges cloud rosters if
+ *  the request asks for that. Otherwise the request queues behind it. */
+export const refreshCovers = (running: RefreshModelsOptions, wanted: RefreshModelsOptions): boolean =>
+    (!running.providerId || wanted.providerId === running.providerId)
+    && (!wanted.mergeCloudModels || Boolean(running.mergeCloudModels));
+
 export const useModelCatalogRefresh = (
     providerConfigs: ProviderConfig[],
     onUpdateProvider: (id: string, updates: Partial<Omit<ProviderConfig, 'id' | 'isBuiltIn'>>) => Promise<void>,
@@ -109,13 +116,21 @@ export const useModelCatalogRefresh = (
     configsRef.current = providerConfigs;
     const updateRef = useRef(onUpdateProvider);
     updateRef.current = onUpdateProvider;
-    // The in-flight refresh: a second click (or the boot sweep) joins it
-    // instead of starting a parallel one, and still gets the real outcome.
-    const inFlightRef = useRef<Promise<ModelRefreshOutcome> | null>(null);
+    // The in-flight refresh: a second request joins it instead of starting a
+    // parallel one, and still gets the real outcome — UNLESS it asks for more
+    // than the running one does. A click on Refresh during the quiet boot
+    // sweep must not inherit "keep curated cloud rosters", or the click would
+    // report on a refresh that never looked for new cloud models.
+    const inFlightRef = useRef<{ promise: Promise<ModelRefreshOutcome>; covers: (o: RefreshModelsOptions) => boolean } | null>(null);
     const [isSweeping, setIsSweeping] = useState(false);
 
     const refreshModels = useCallback((opts: RefreshModelsOptions = {}): Promise<ModelRefreshOutcome> => {
-        if (inFlightRef.current) return inFlightRef.current;
+        const running = inFlightRef.current;
+        if (running) {
+            return running.covers(opts)
+                ? running.promise
+                : running.promise.catch(() => undefined).then(() => refreshModels(opts));
+        }
         const run = async (): Promise<ModelRefreshOutcome> => {
             setIsSweeping(true);
             window.dispatchEvent(new CustomEvent('august:model-refresh-start'));
@@ -161,7 +176,10 @@ export const useModelCatalogRefresh = (
             return { successes, failed, freshCount };
         };
         const pending = run().finally(() => { inFlightRef.current = null; });
-        inFlightRef.current = pending;
+        inFlightRef.current = {
+            promise: pending,
+            covers: wanted => refreshCovers(opts, wanted),
+        };
         return pending;
     }, []);
 

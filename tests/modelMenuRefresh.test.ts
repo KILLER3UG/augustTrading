@@ -17,7 +17,7 @@ const { storage: storageShim } = installStorageShim({ initial: [['last_active_us
 installWindowShim({ localStorage: storageShim, animationFrame: true });
 installDocumentShim();
 
-import { planProviderRefresh } from '../src/hooks/useModelCatalogRefresh';
+import { planProviderRefresh, refreshCovers } from '../src/hooks/useModelCatalogRefresh';
 import { providerKindLabel, refreshStatusText } from '../src/components/shared/ModelMenu';
 import { agentClientSetups } from '../src/components/settings/agentClientSetups';
 import { clientCommand, isScriptClient } from '../src/services/infrastructure/agentBridgeService';
@@ -52,6 +52,16 @@ describe('explicit refresh merges without dropping manual picks', () => {
     });
 });
 
+describe('a click never inherits a weaker refresh', () => {
+    it('joins only a running refresh that already does what it asks', () => {
+        assert.equal(refreshCovers({}, {}), true, 'two quiet sweeps share one run');
+        assert.equal(refreshCovers({}, { mergeCloudModels: true }), false, 'a click during the boot sweep queues');
+        assert.equal(refreshCovers({ mergeCloudModels: true }, {}), true, 'a sweep during a click joins it');
+        assert.equal(refreshCovers({ providerId: 'a', mergeCloudModels: true }, { mergeCloudModels: true }), false, 'one provider does not answer for all');
+        assert.equal(refreshCovers({ mergeCloudModels: true }, { providerId: 'a', mergeCloudModels: true }), true);
+    });
+});
+
 describe('the menu says what happened', () => {
     it('words each outcome honestly', () => {
         assert.equal(refreshStatusText({ successes: 1, failed: 0, freshCount: 3 }), 'Updated · +3 new');
@@ -59,6 +69,8 @@ describe('the menu says what happened', () => {
         assert.equal(refreshStatusText({ successes: 0, failed: 1, freshCount: 0 }), 'Couldn’t reach provider — kept saved list');
         assert.equal(refreshStatusText('error'), 'Couldn’t reach provider — kept saved list');
         assert.equal(refreshStatusText(undefined), 'Up to date');
+        assert.equal(refreshStatusText({ successes: 1, failed: 1, freshCount: 2 }), 'Updated · +2 new · 1 unreachable');
+        assert.equal(refreshStatusText({ successes: 1, failed: 2, freshCount: 0 }), 'Up to date · 2 unreachable');
     });
 
     it('labels a provider Local or API from its base URL', () => {

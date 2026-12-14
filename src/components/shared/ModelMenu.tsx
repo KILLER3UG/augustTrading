@@ -179,8 +179,11 @@ export const refreshStatusText = (outcome: ModelRefreshOutcome | void | 'error')
     if (outcome === 'error' || (outcome && outcome.successes === 0 && outcome.failed > 0)) {
         return 'Couldn\u2019t reach provider \u2014 kept saved list';
     }
-    if (outcome && outcome.freshCount > 0) return `Updated \u00b7 +${outcome.freshCount} new`;
-    return 'Up to date';
+    // A partial failure is still news: "Up to date" over a provider that never
+    // answered would claim a check that did not happen.
+    const unreachable = outcome && outcome.failed > 0 ? ` \u00b7 ${outcome.failed} unreachable` : '';
+    if (outcome && outcome.freshCount > 0) return `Updated \u00b7 +${outcome.freshCount} new${unreachable}`;
+    return `Up to date${unreachable}`;
 };
 
 const REFRESH_STATUS_MS = 4_000;
@@ -227,6 +230,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
     const providerRef = useRef<HTMLDivElement>(null);
     const sliderRef = useRef<HTMLDivElement>(null);
     const searchRef = useRef<HTMLInputElement>(null);
+    const listRef = useRef<HTMLDivElement>(null);
     const rowRefs = useRef(new Map<string, HTMLButtonElement>());
     const prowRefs = useRef(new Map<string, HTMLButtonElement>());
 
@@ -268,10 +272,18 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
     const aBottom = anchor.bottom;
     const aLeft = anchor.left;
     useLayoutEffect(() => {
-        const h = mainRef.current?.getBoundingClientRect().height ?? MAX_H;
+        // Measure the height the panel WANTS, not the height it was last
+        // clamped to: the rendered height already obeys the previous
+        // maxHeight, so reading it alone let the panel shrink but never grow,
+        // and a refresh that added models squeezed them into a scroll strip.
+        const panel = mainRef.current;
+        const list = listRef.current;
+        const h = panel
+            ? panel.getBoundingClientRect().height + (list ? Math.max(0, list.scrollHeight - list.clientHeight) : 0)
+            : MAX_H;
         const next = computeUpward({ top: aTop, bottom: aBottom, left: aLeft, right: aLeft }, h);
         setPos(prev => (prev.top === next.top && prev.left === next.left && prev.maxHeight === next.maxHeight && prev.openUp === next.openUp) ? prev : next);
-    }, [aTop, aBottom, aLeft, rows.length, showEffort, effort]);
+    }, [aTop, aBottom, aLeft, rows.length, starredRows.picked.length, refreshStatus, showEffort, effort]);
 
     // Focus enters the panel on open; it returns to the trigger on close.
     // The trigger arrives as a prop that is `null` on the render that first
@@ -561,7 +573,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                     </p>
                 )}
 
-                <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5"
+                <div ref={listRef} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5"
                     data-testid={searching ? 'model-picker-results' : 'model-menu-rows'}>
                     {!searching && starredRows.picked.length > 0 && (
                         <div className="pb-1">
