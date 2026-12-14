@@ -1,0 +1,315 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "name": "coin-fold",
+   "input": [
+    "btcusdt",
+    "ETH-USDT-SWAP",
+    "SOL/USDT",
+    ""
+   ],
+   "expected": [
+    "BTC",
+    "ETH",
+    "SOL",
+    ""
+   ]
+  },
+  {
+   "name": "regime-fold",
+   "input": [
+    "bull",
+    "Choppy range",
+    "neutral",
+    "",
+    42
+   ],
+   "expected": [
+    "up",
+    "range",
+    "range",
+    null,
+    null
+   ]
+  },
+  {
+   "name": "similarity-direction-filter",
+   "input": {
+    "q": {
+     "coin": "SOLUSDT",
+     "dir": "long",
+     "situation": {
+      "regime": "range",
+      "session": "Asia"
+     }
+    },
+    "c": {
+     "id": "c1",
+     "kind": "signal",
+     "coin": "SOL",
+     "dir": "short",
+     "at": 1700000000000,
+     "situation": {
+      "regime": "range",
+      "session": "Asia"
+     },
+     "r": 1,
+     "movePct": 2,
+     "worked": true,
+     "note": ""
+    }
+   },
+   "expected": -1
+  },
+  {
+   "name": "similarity-weighted",
+   "input": {
+    "q": {
+     "coin": "SOLUSDT",
+     "dir": "long",
+     "situation": {
+      "regime": "range",
+      "session": "Asia"
+     }
+    },
+    "c": {
+     "id": "c1",
+     "kind": "signal",
+     "coin": "SOL",
+     "dir": "long",
+     "at": 1700000000000,
+     "situation": {
+      "regime": "range",
+      "session": "Asia"
+     },
+     "r": 1,
+     "movePct": 2,
+     "worked": true,
+     "note": ""
+    }
+   },
+   "expected": 6
+  },
+  {
+   "name": "recall-summary",
+   "input": {
+    "cases": [
+     {
+      "id": "a",
+      "kind": "signal",
+      "coin": "SOL",
+      "dir": "long",
+      "at": 1700000000000,
+      "situation": {
+       "regime": "range",
+       "session": "Asia"
+      },
+      "r": -1,
+      "movePct": 2,
+      "worked": false,
+      "note": ""
+     },
+     {
+      "id": "b",
+      "kind": "signal",
+      "coin": "SOL",
+      "dir": "long",
+      "at": 1700000000000,
+      "situation": {
+       "regime": "range",
+       "session": "Asia"
+      },
+      "r": -0.8,
+      "movePct": 2,
+      "worked": false,
+      "note": ""
+     },
+     {
+      "id": "c",
+      "kind": "signal",
+      "coin": "SOL",
+      "dir": "long",
+      "at": 1700000000000,
+      "situation": {
+       "regime": "range",
+       "session": "Asia"
+      },
+      "r": 2,
+      "movePct": 2,
+      "worked": true,
+      "note": ""
+     },
+     {
+      "id": "d",
+      "kind": "signal",
+      "coin": "BTC",
+      "dir": "long",
+      "at": 1700000000000,
+      "situation": {},
+      "r": 1,
+      "movePct": 2,
+      "worked": true,
+      "note": ""
+     }
+    ],
+    "q": {
+     "coin": "SOLUSDT",
+     "dir": "long",
+     "situation": {
+      "regime": "range",
+      "session": "Asia"
+     }
+    }
+   },
+   "expected": {
+    "n": 3,
+    "worked": 1,
+    "avgR": 0.07,
+    "avgMovePct": 2,
+    "byKind": {
+     "signal": 3,
+     "decline": 0,
+     "candidate": 0
+    },
+    "top": [
+     {
+      "id": "a",
+      "kind": "signal",
+      "coin": "SOL",
+      "dir": "long",
+      "at": 1700000000000,
+      "situation": {
+       "regime": "range",
+       "session": "Asia"
+      },
+      "r": -1,
+      "movePct": 2,
+      "worked": false,
+      "note": "",
+      "similarity": 6
+     },
+     {
+      "id": "b",
+      "kind": "signal",
+      "coin": "SOL",
+      "dir": "long",
+      "at": 1700000000000,
+      "situation": {
+       "regime": "range",
+       "session": "Asia"
+      },
+      "r": -0.8,
+      "movePct": 2,
+      "worked": false,
+      "note": "",
+      "similarity": 6
+     },
+     {
+      "id": "c",
+      "kind": "signal",
+      "coin": "SOL",
+      "dir": "long",
+      "at": 1700000000000,
+      "situation": {
+       "regime": "range",
+       "session": "Asia"
+      },
+      "r": 2,
+      "movePct": 2,
+      "worked": true,
+      "note": "",
+      "similarity": 6
+     }
+    ],
+    "base": {
+     "worked": 2,
+     "n": 4
+    }
+   }
+  },
+  {
+   "name": "wilson-bars",
+   "input": [
+    [
+     0,
+     8
+    ],
+    [
+     1,
+     8
+    ],
+    [
+     8,
+     8
+    ],
+    [
+     7,
+     8
+    ]
+   ],
+   "expected": [
+    {
+     "lower": 0,
+     "upper": 0.3244156195108769
+    },
+    {
+     "lower": 0.02241690886329617,
+     "upper": 0.4708948057698615
+    },
+    {
+     "lower": 0.6755843804891231,
+     "upper": 1
+    },
+    {
+     "lower": 0.5291051942301386,
+     "upper": 0.9775830911367038
+    }
+   ]
+  },
+  {
+   "name": "t-crit",
+   "input": [
+    7,
+    100
+   ],
+   "expected": [
+    2.365,
+    1.96
+   ]
+  },
+  {
+   "name": "mean-r-bounds",
+   "input": [
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1,
+    -1
+   ],
+   "expected": {
+    "mean": -1,
+    "lower": -1,
+    "upper": -1
+   }
+  },
+  {
+   "name": "situation-table-drops-anecdotes",
+   "input": {
+    "cases": 6
+   },
+   "expected": [
+    {
+     "key": "long · range · Asia",
+     "n": 5,
+     "worked": 5,
+     "avgR": 1,
+     "avgMovePct": 2
+    }
+   ]
+  }
+ ]
+}

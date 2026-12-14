@@ -1,0 +1,362 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "name": "drill-waits-for-entry-minute",
+   "input": {
+    "signal": {
+     "direction": "Long",
+     "entry": 100,
+     "stop": 99,
+     "target": 101,
+     "emittedAt": 2000000000000,
+     "expiresAt": 2000000600000
+    },
+    "coarse": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101.2,
+      "low": 98.9,
+      "close": 100
+     }
+    ],
+    "drill": []
+   },
+   "expected": null
+  },
+  {
+   "name": "won-long-excursion",
+   "input": {
+    "bars": [
+     [
+      102,
+      103,
+      99.5,
+      101
+     ],
+     [
+      101,
+      104,
+      97.5,
+      103
+     ],
+     [
+      103,
+      112,
+      102,
+      111
+     ]
+    ]
+   },
+   "expected": {
+    "status": "lost",
+    "grossR": -1,
+    "feeR": 0.02,
+    "outcomeR": -1.02,
+    "usedBarTimes": [
+     2000000000000
+    ],
+    "path": "bar",
+    "ambiguous": true,
+    "triggeredAt": 2000000000000,
+    "exitAt": 2000000000000,
+    "exitPrice": 95,
+    "entryOpenR": -0.4,
+    "exitOpenR": -0.4,
+    "mfeR": 0,
+    "maeR": -1
+   }
+  },
+  {
+   "name": "ambiguous-stop-first",
+   "input": {
+    "bars": [
+     [
+      101,
+      102,
+      99,
+      101
+     ],
+     [
+      101,
+      115,
+      92,
+      105
+     ]
+    ]
+   },
+   "expected": {
+    "status": "lost",
+    "grossR": -1,
+    "feeR": 0.02,
+    "outcomeR": -1.02,
+    "usedBarTimes": [
+     2000000000000
+    ],
+    "path": "bar",
+    "ambiguous": true,
+    "triggeredAt": 2000000000000,
+    "exitAt": 2000000000000,
+    "exitPrice": 95,
+    "entryOpenR": -0.2,
+    "exitOpenR": -0.2,
+    "mfeR": 0,
+    "maeR": -1
+   }
+  },
+  {
+   "name": "gap-stop",
+   "input": {
+    "bars": [
+     [
+      100,
+      101,
+      99,
+      100
+     ],
+     [
+      92,
+      93,
+      91,
+      92
+     ]
+    ]
+   },
+   "expected": {
+    "status": "lost",
+    "grossR": -1,
+    "feeR": 0.02,
+    "outcomeR": -1.02,
+    "usedBarTimes": [
+     2000000000000
+    ],
+    "path": "bar",
+    "ambiguous": true,
+    "triggeredAt": 2000000000000,
+    "exitAt": 2000000000000,
+    "exitPrice": 95,
+    "entryOpenR": 0,
+    "exitOpenR": 0,
+    "mfeR": 0,
+    "maeR": -1
+   }
+  },
+  {
+   "name": "never-triggered",
+   "input": {
+    "bars": [
+     [
+      105,
+      108,
+      104,
+      106
+     ]
+    ]
+   },
+   "expected": {
+    "status": "lost",
+    "grossR": -1,
+    "feeR": 0.02,
+    "outcomeR": -1.02,
+    "usedBarTimes": [
+     2000000000000
+    ],
+    "path": "bar",
+    "ambiguous": true,
+    "triggeredAt": 2000000000000,
+    "exitAt": 2000000000000,
+    "exitPrice": 95,
+    "entryOpenR": -1,
+    "exitOpenR": -1,
+    "mfeR": 0,
+    "maeR": -1
+   }
+  },
+  {
+   "name": "empty-tape-before-expiry",
+   "input": {
+    "coarse": []
+   },
+   "expected": null
+  },
+  {
+   "name": "empty-tape-after-expiry",
+   "input": {
+    "coarse": []
+   },
+   "expected": {
+    "status": "never_triggered",
+    "grossR": 0,
+    "feeR": 0,
+    "outcomeR": 0,
+    "usedBarTimes": [],
+    "path": "bar",
+    "ambiguous": false
+   }
+  },
+  {
+   "name": "wilson",
+   "input": [
+    5,
+    10
+   ],
+   "expected": {
+    "low": 0.236593090512564,
+    "high": 0.7634069094874361
+   }
+  },
+  {
+   "name": "wilson-empty",
+   "input": [
+    0,
+    0
+   ],
+   "expected": null
+  },
+  {
+   "name": "compare-thin",
+   "input": {
+    "pairs": 5
+   },
+   "expected": {
+    "n": 0,
+    "modelR": null,
+    "ruleR": null,
+    "diffR": null,
+    "ci": null,
+    "verdict": "thin"
+   }
+  },
+  {
+   "name": "compare-beats",
+   "input": {
+    "n": 30
+   },
+   "expected": {
+    "n": 0,
+    "modelR": null,
+    "ruleR": null,
+    "diffR": null,
+    "ci": null,
+    "verdict": "thin"
+   }
+  },
+  {
+   "name": "base-rate-next-open",
+   "input": {
+    "candles": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 200,
+      "low": 99.5,
+      "close": 100
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 100.1,
+      "low": 99.9,
+      "close": 100
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 100.1,
+      "low": 99.9,
+      "close": 100
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 100.1,
+      "low": 99.9,
+      "close": 100
+     }
+    ]
+   },
+   "expected": {
+    "samples": 3,
+    "hitRate": 0,
+    "horizonBars": 2,
+    "riskPct": 0.01,
+    "rewardPct": 0.01
+   }
+  },
+  {
+   "name": "momentum-lane",
+   "input": {
+    "candles": 600,
+    "entries": [
+     45,
+     54,
+     102,
+     160,
+     217,
+     275,
+     303,
+     332,
+     361,
+     389,
+     420,
+     447,
+     479,
+     495,
+     504,
+     552,
+     562
+    ]
+   },
+   "expected": {
+    "entries": [
+     45,
+     54,
+     102,
+     160,
+     217,
+     275,
+     303,
+     332,
+     361,
+     389,
+     420,
+     447,
+     479,
+     495,
+     504,
+     552,
+     562
+    ],
+    "lane": {
+     "rule": "5m close crosses above SMA20 → long at that close · stop −1% · target +2% · 4h",
+     "signals": 17,
+     "fills": 12,
+     "hitRate": 0.16666666666666666,
+     "expectancyR": 0.06389096874014484
+    },
+    "outcomeRs": [
+     1.9,
+     0.5672448514049445,
+     1.9000000000000141,
+     1.3718238625236951,
+     -1.3089539163325103,
+     -1.5734856511287296,
+     -1.4472907381695967,
+     1.4598591124106048,
+     -1.1742546584763873,
+     -1.1349886333432542,
+     1.4655050299282446,
+     -1.2587676339352871
+    ]
+   }
+  },
+  {
+   "name": "momentum-thin-tape",
+   "input": {
+    "candles": 30
+   },
+   "expected": null
+  }
+ ]
+}

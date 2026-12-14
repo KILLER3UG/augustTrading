@@ -127,7 +127,7 @@ pub fn anthropic_should_send_thinking(input: &AnthropicThinkingInput<'_>) -> boo
         return false;
     }
     let max_tokens = input.max_tokens.unwrap_or(4096);
-    if !(max_tokens > MIN_EFFECTIVE_THINKING_TOKENS) {
+    if max_tokens <= MIN_EFFECTIVE_THINKING_TOKENS {
         return false;
     }
     is_extended_thinking_model(
@@ -358,7 +358,7 @@ fn expand_ipv6(host: &str) -> Option<[u16; 8]> {
                 return None;
             }
             let mut words = head;
-            words.extend(std::iter::repeat(0u16).take(fill as usize));
+            words.extend(std::iter::repeat_n(0u16, fill as usize));
             words.extend(rear);
             words.extend(tail);
             words.try_into().ok()

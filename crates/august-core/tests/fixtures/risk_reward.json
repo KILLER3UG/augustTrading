@@ -1,0 +1,142 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "name": "nearest-target-wins",
+   "input": {
+    "entry": 100,
+    "stop": 95,
+    "takeProfits": [
+     120,
+     108
+    ]
+   },
+   "expected": 1.6
+  },
+  {
+   "name": "tie-keeps-first",
+   "input": {
+    "entry": 100,
+    "takeProfits": [
+     110,
+     90
+    ]
+   },
+   "expected": 110
+  },
+  {
+   "name": "targets-by-distance",
+   "input": {
+    "entry": 100,
+    "takeProfits": [
+     120,
+     90,
+     -5,
+     90
+    ]
+   },
+   "expected": [
+    90,
+    120,
+    -5
+   ]
+  },
+  {
+   "name": "inverted-long-is-refused",
+   "input": {
+    "entry": 100,
+    "stopLoss": 105,
+    "takeProfits": [
+     110
+    ],
+    "direction": "Long"
+   },
+   "expected": {
+    "ratio": 0,
+    "risk": 5,
+    "reward": 10,
+    "inverted": true,
+    "orderingValid": false,
+    "fixes": [
+     "Long stop loss 105 is on the wrong side of the 100 entry (a long stop must sit below it) — mirrored to 95."
+    ]
+   }
+  },
+  {
+   "name": "short-with-nonpositive-target",
+   "input": {
+    "entry": 100,
+    "stopLoss": 102,
+    "takeProfits": [
+     -5
+    ],
+    "direction": "Short"
+   },
+   "expected": {
+    "ratio": 0,
+    "risk": 2,
+    "reward": 0,
+    "inverted": false,
+    "orderingValid": true,
+    "fixes": []
+   }
+  },
+  {
+   "name": "short-valid",
+   "input": {
+    "entry": 100,
+    "stopLoss": 102,
+    "takeProfits": [
+     95
+    ],
+    "direction": "Short"
+   },
+   "expected": {
+    "ratio": 2.5,
+    "risk": 2,
+    "reward": 5,
+    "inverted": false,
+    "orderingValid": true,
+    "fixes": []
+   }
+  },
+  {
+   "name": "junk-levels",
+   "input": {
+    "entry": "abc",
+    "stopLoss": {},
+    "takeProfits": [
+     110
+    ]
+   },
+   "expected": 0
+  },
+  {
+   "name": "entry-equals-stop",
+   "input": {
+    "entry": 100,
+    "stopLoss": 100,
+    "takeProfits": [
+     110
+    ]
+   },
+   "expected": 0
+  },
+  {
+   "name": "distances",
+   "input": {
+    "entry": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     120,
+     108
+    ]
+   },
+   "expected": {
+    "risk": 5,
+    "reward": 8,
+    "ratio": 1.6
+   }
+  }
+ ]
+}

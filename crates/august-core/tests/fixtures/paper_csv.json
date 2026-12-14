@@ -1,0 +1,471 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "name": "normalize-config-clamps",
+   "expected": {
+    "enabled": false,
+    "allowAutonomousWatch": false,
+    "startingBalanceUsd": 100,
+    "makerFeeBps": 100,
+    "takerFeeBps": 5,
+    "maxRiskPerTradePct": 1,
+    "maxLeverage": 12,
+    "maxConcurrentPositions": 3,
+    "dailyDrawdownKillSwitchPct": 3
+   }
+  },
+  {
+   "name": "funding-slots-boundaries",
+   "input": [
+    2000027000000,
+    2000059400000
+   ],
+   "expected": [
+    2000044800000
+   ]
+  },
+  {
+   "name": "funding-slots-empty",
+   "input": [
+    2000000000000,
+    2000000000000
+   ],
+   "expected": []
+  },
+  {
+   "name": "isolated-liquidation-long-10x",
+   "input": [
+    100,
+    "long",
+    10
+   ],
+   "expected": 90.5
+  },
+  {
+   "name": "isolated-liquidation-short-10x",
+   "input": [
+    100,
+    "short",
+    10
+   ],
+   "expected": 109.5
+  },
+  {
+   "name": "sizing-notional",
+   "input": {
+    "entryPrice": 100,
+    "stopLoss": 99,
+    "side": "long",
+    "equityUsd": 10000,
+    "freeMarginUsd": 10000,
+    "notionalUsd": 500,
+    "leverage": 5,
+    "limits": {
+     "startingBalanceUsd": 10000,
+     "makerFeeBps": 2,
+     "takerFeeBps": 5,
+     "maxRiskPerTradePct": 1,
+     "maxLeverage": 10,
+     "maxConcurrentPositions": 3,
+     "dailyDrawdownKillSwitchPct": 3
+    }
+   },
+   "expected": {
+    "ok": true,
+    "value": {
+     "qty": 5,
+     "notionalUsd": 500,
+     "riskUsd": 5,
+     "leverage": 5,
+     "marginUsd": 100
+    }
+   }
+  },
+  {
+   "name": "sizing-risk-exceeded",
+   "input": {
+    "riskPct": 5
+   },
+   "expected": {
+    "ok": false,
+    "error": "risk_exceeded",
+    "reason": "risk $500 exceeds the 1% cap ($100)"
+   }
+  },
+  {
+   "name": "sizing-invalid-geometry",
+   "input": {
+    "stopLoss": 100
+   },
+   "expected": {
+    "ok": false,
+    "error": "invalid_geometry",
+    "reason": "stop must be away from entry"
+   }
+  },
+  {
+   "name": "fill-l2-walk",
+   "input": {
+    "notionalUsd": 500,
+    "quote": {
+     "depth": {
+      "asks": [
+       {
+        "price": 100.1,
+        "qty": 10
+       }
+      ],
+      "bids": [
+       {
+        "price": 99.9,
+        "qty": 10
+       }
+      ]
+     }
+    }
+   },
+   "expected": {
+    "price": 100.1,
+    "source": "l2",
+    "fallback": false
+   }
+  },
+  {
+   "name": "kill-switch-arms-on-equity-drawdown",
+   "input": {
+    "account": {
+     "version": 1,
+     "config": {
+      "enabled": true,
+      "allowAutonomousWatch": false,
+      "startingBalanceUsd": 10000,
+      "makerFeeBps": 2,
+      "takerFeeBps": 5,
+      "maxRiskPerTradePct": 1,
+      "maxLeverage": 10,
+      "maxConcurrentPositions": 3,
+      "dailyDrawdownKillSwitchPct": 3
+     },
+     "cashBalanceUsd": 9700,
+     "positions": [],
+     "pendingOrders": [],
+     "closedTrades": [],
+     "dayKey": "2033-05-18",
+     "dayStartEquityUsd": 10000,
+     "killSwitchActive": false
+    }
+   },
+   "expected": {
+    "active": true,
+    "events": 0
+   }
+  },
+  {
+   "name": "csv-binance-two-rows",
+   "input": "Symbol,Side,Realized Profit,Price,Qty,Fee,Date(UTC)\nBTCUSDT,BUY,125.50,64000,0.01,1.25,2026-11-03 14:21:07\nETHUSDT,SELL,-40.00,3100,0.20,0.60,2026-11-04 09:00:00",
+   "expected": {
+    "detectedFormat": "binance",
+    "rows": [
+     {
+      "id": "csv:binance:3d0e100a",
+      "source": "imported_csv",
+      "venue": "binance",
+      "analysis": {
+       "coinName": "BTCUSDT",
+       "direction": "Long",
+       "tradeType": "scalp",
+       "confidence": "Medium",
+       "probability": 0,
+       "strategy": "Imported CSV fill",
+       "activeStrategies": [],
+       "entryPoints": [
+        {
+         "description": "Imported fill",
+         "price": "64000"
+        }
+       ],
+       "stopLoss": "",
+       "takeProfit": [
+        {
+         "price": "64000"
+        }
+       ],
+       "marketConditions": {
+        "pattern": "imported fill",
+        "candleBehavior": "n/a",
+        "timeframeAlignment": "n/a",
+        "rsi": "n/a",
+        "macd": "n/a",
+        "sentiment": "n/a"
+       },
+       "historicalCorrelation": "imported CSV fill",
+       "createdAt": "2026-11-03T14:21:07.000Z"
+      },
+      "outcome": "WIN",
+      "timestamp": "2026-11-03T14:21:07.000Z",
+      "decidedAt": "2026-11-03T14:21:07.000Z",
+      "outcomeResolvedAt": "2026-11-03T14:21:07.000Z",
+      "investmentAmount": 640,
+      "pnlAmount": 124.25,
+      "simulated": false
+     },
+     {
+      "id": "csv:binance:919ba300",
+      "source": "imported_csv",
+      "venue": "binance",
+      "analysis": {
+       "coinName": "ETHUSDT",
+       "direction": "Short",
+       "tradeType": "scalp",
+       "confidence": "Medium",
+       "probability": 0,
+       "strategy": "Imported CSV fill",
+       "activeStrategies": [],
+       "entryPoints": [
+        {
+         "description": "Imported fill",
+         "price": "3100"
+        }
+       ],
+       "stopLoss": "",
+       "takeProfit": [
+        {
+         "price": "3100"
+        }
+       ],
+       "marketConditions": {
+        "pattern": "imported fill",
+        "candleBehavior": "n/a",
+        "timeframeAlignment": "n/a",
+        "rsi": "n/a",
+        "macd": "n/a",
+        "sentiment": "n/a"
+       },
+       "historicalCorrelation": "imported CSV fill",
+       "createdAt": "2026-11-04T09:00:00.000Z"
+      },
+      "outcome": "LOSS",
+      "timestamp": "2026-11-04T09:00:00.000Z",
+      "decidedAt": "2026-11-04T09:00:00.000Z",
+      "outcomeResolvedAt": "2026-11-04T09:00:00.000Z",
+      "investmentAmount": 620,
+      "pnlAmount": -40.6,
+      "simulated": false
+     }
+    ],
+    "skippedZeroPnlOpenings": 0,
+    "duplicateCount": 0,
+    "errors": []
+   }
+  },
+  {
+   "name": "csv-generic-quoted-notes",
+   "input": "symbol,side,entry,exit,pnl,size,fee,timestamp,notes\nSOLUSDT,short,150,145,22.5,10,0.3,2026-11-07T12:00:00Z,\"scaled out, two fills\"",
+   "expected": {
+    "detectedFormat": "generic",
+    "rows": [
+     {
+      "id": "csv:generic:66ea1106",
+      "source": "imported_csv",
+      "venue": "generic",
+      "analysis": {
+       "coinName": "SOLUSDT",
+       "direction": "Short",
+       "tradeType": "scalp",
+       "confidence": "Medium",
+       "probability": 0,
+       "strategy": "Imported CSV fill",
+       "activeStrategies": [],
+       "entryPoints": [
+        {
+         "description": "Imported fill",
+         "price": "150"
+        }
+       ],
+       "stopLoss": "",
+       "takeProfit": [
+        {
+         "price": "145"
+        }
+       ],
+       "marketConditions": {
+        "pattern": "imported fill",
+        "candleBehavior": "n/a",
+        "timeframeAlignment": "n/a",
+        "rsi": "n/a",
+        "macd": "n/a",
+        "sentiment": "n/a"
+       },
+       "historicalCorrelation": "imported CSV fill",
+       "createdAt": "2026-11-07T12:00:00.000Z"
+      },
+      "outcome": "WIN",
+      "timestamp": "2026-11-07T12:00:00.000Z",
+      "decidedAt": "2026-11-07T12:00:00.000Z",
+      "outcomeResolvedAt": "2026-11-07T12:00:00.000Z",
+      "investmentAmount": 1500,
+      "pnlAmount": 22.2,
+      "simulated": false,
+      "postMortem": "scaled out, two fills"
+     }
+    ],
+    "skippedZeroPnlOpenings": 0,
+    "duplicateCount": 0,
+    "errors": []
+   }
+  },
+  {
+   "name": "csv-posside-wins",
+   "input": "symbol,side,posside,entry price,closed pnl,fee,time\nBTCUSDT,SELL,LONG,100,25,0.5,2024-01-01 00:00:00",
+   "expected": {
+    "detectedFormat": "bybit",
+    "rows": [
+     {
+      "id": "csv:bybit:f95e2541",
+      "source": "imported_csv",
+      "venue": "bybit",
+      "analysis": {
+       "coinName": "BTCUSDT",
+       "direction": "Long",
+       "tradeType": "scalp",
+       "confidence": "Medium",
+       "probability": 0,
+       "strategy": "Imported CSV fill",
+       "activeStrategies": [],
+       "entryPoints": [
+        {
+         "description": "Imported fill",
+         "price": "100"
+        }
+       ],
+       "stopLoss": "",
+       "takeProfit": [
+        {
+         "price": "100"
+        }
+       ],
+       "marketConditions": {
+        "pattern": "imported fill",
+        "candleBehavior": "n/a",
+        "timeframeAlignment": "n/a",
+        "rsi": "n/a",
+        "macd": "n/a",
+        "sentiment": "n/a"
+       },
+       "historicalCorrelation": "imported CSV fill",
+       "createdAt": "2024-01-01T00:00:00.000Z"
+      },
+      "outcome": "WIN",
+      "timestamp": "2024-01-01T00:00:00.000Z",
+      "decidedAt": "2024-01-01T00:00:00.000Z",
+      "outcomeResolvedAt": "2024-01-01T00:00:00.000Z",
+      "pnlAmount": 24.5,
+      "simulated": false
+     }
+    ],
+    "skippedZeroPnlOpenings": 0,
+    "duplicateCount": 0,
+    "errors": []
+   }
+  },
+  {
+   "name": "csv-bom-crlf-same-as-plain",
+   "input": "﻿Symbol,Side,Realized Profit,Price,Qty,Fee,Date(UTC)\r\nBTCUSDT,BUY,125.50,64000,0.01,1.25,2026-11-03 14:21:07\r\nETHUSDT,SELL,-40.00,3100,0.20,0.60,2026-11-04 09:00:00",
+   "expected": {
+    "detectedFormat": "binance",
+    "rows": [
+     {
+      "id": "csv:binance:3d0e100a",
+      "source": "imported_csv",
+      "venue": "binance",
+      "analysis": {
+       "coinName": "BTCUSDT",
+       "direction": "Long",
+       "tradeType": "scalp",
+       "confidence": "Medium",
+       "probability": 0,
+       "strategy": "Imported CSV fill",
+       "activeStrategies": [],
+       "entryPoints": [
+        {
+         "description": "Imported fill",
+         "price": "64000"
+        }
+       ],
+       "stopLoss": "",
+       "takeProfit": [
+        {
+         "price": "64000"
+        }
+       ],
+       "marketConditions": {
+        "pattern": "imported fill",
+        "candleBehavior": "n/a",
+        "timeframeAlignment": "n/a",
+        "rsi": "n/a",
+        "macd": "n/a",
+        "sentiment": "n/a"
+       },
+       "historicalCorrelation": "imported CSV fill",
+       "createdAt": "2026-11-03T14:21:07.000Z"
+      },
+      "outcome": "WIN",
+      "timestamp": "2026-11-03T14:21:07.000Z",
+      "decidedAt": "2026-11-03T14:21:07.000Z",
+      "outcomeResolvedAt": "2026-11-03T14:21:07.000Z",
+      "investmentAmount": 640,
+      "pnlAmount": 124.25,
+      "simulated": false
+     },
+     {
+      "id": "csv:binance:919ba300",
+      "source": "imported_csv",
+      "venue": "binance",
+      "analysis": {
+       "coinName": "ETHUSDT",
+       "direction": "Short",
+       "tradeType": "scalp",
+       "confidence": "Medium",
+       "probability": 0,
+       "strategy": "Imported CSV fill",
+       "activeStrategies": [],
+       "entryPoints": [
+        {
+         "description": "Imported fill",
+         "price": "3100"
+        }
+       ],
+       "stopLoss": "",
+       "takeProfit": [
+        {
+         "price": "3100"
+        }
+       ],
+       "marketConditions": {
+        "pattern": "imported fill",
+        "candleBehavior": "n/a",
+        "timeframeAlignment": "n/a",
+        "rsi": "n/a",
+        "macd": "n/a",
+        "sentiment": "n/a"
+       },
+       "historicalCorrelation": "imported CSV fill",
+       "createdAt": "2026-11-04T09:00:00.000Z"
+      },
+      "outcome": "LOSS",
+      "timestamp": "2026-11-04T09:00:00.000Z",
+      "decidedAt": "2026-11-04T09:00:00.000Z",
+      "outcomeResolvedAt": "2026-11-04T09:00:00.000Z",
+      "investmentAmount": 620,
+      "pnlAmount": -40.6,
+      "simulated": false
+     }
+    ],
+    "skippedZeroPnlOpenings": 0,
+    "duplicateCount": 0,
+    "errors": []
+   }
+  }
+ ]
+}

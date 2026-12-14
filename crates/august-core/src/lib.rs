@@ -4,5 +4,14 @@
 //! loopback classification, reasoning/thinking fields). `sse` is the one
 //! server-sent-events parser for every provider wire format.
 
+pub mod csv_import;
+pub mod indicators;
+pub mod learning;
+pub mod market;
+pub mod math;
+pub mod paper;
 pub mod policy;
+pub mod replay;
+pub mod signals;
 pub mod sse;
+pub mod ta;

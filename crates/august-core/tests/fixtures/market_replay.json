@@ -1,0 +1,366 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "name": "trade-math-blended",
+   "input": {
+    "entry": 100,
+    "stopLoss": 98,
+    "takeProfits": [
+     104,
+     108
+    ],
+    "takeProfitWeights": [
+     0.5,
+     0.5
+    ],
+    "equityUsd": 10000,
+    "riskPercent": 1,
+    "leverage": 5,
+    "direction": "Long"
+   },
+   "expected": {
+    "gross": {
+     "ratio": 2,
+     "risk": 2,
+     "reward": 4,
+     "inverted": false
+    },
+    "costs": {
+     "costR": 0.05,
+     "netRewardR": 1.95,
+     "breakEvenWinRatePct": 35,
+     "slippageModeled": false
+    },
+    "sizing": {
+     "available": true,
+     "riskUsd": 100,
+     "qty": 50,
+     "notionalUsd": 5000,
+     "leverageNeeded": 0.5
+    },
+    "liquidation": {
+     "price": 80,
+     "model": "isolated-margin approximation (1/5, maintenance margin ignored)",
+     "distanceAtr": null,
+     "estimate": true
+    },
+    "blendedMultiTp": {
+     "targetsCount": 2,
+     "weights": [
+      0.5,
+      0.5
+     ],
+     "grossRatio": 3,
+     "netRewardR": 2.95
+    },
+    "atr": 0
+   }
+  },
+  {
+   "name": "trade-math-refuse-nan",
+   "expected": null
+  },
+  {
+   "name": "trade-math-refuse-negative-stop",
+   "expected": null
+  },
+  {
+   "name": "trade-math-inverted",
+   "expected": {
+    "gross": {
+     "ratio": 0,
+     "risk": 1,
+     "reward": 1,
+     "inverted": true
+    },
+    "costs": {
+     "costR": 0.1,
+     "netRewardR": null,
+     "breakEvenWinRatePct": 110,
+     "slippageModeled": false
+    },
+    "sizing": {
+     "available": true,
+     "riskUsd": 100,
+     "qty": 100,
+     "notionalUsd": 10000,
+     "leverageNeeded": 1
+    },
+    "liquidation": {
+     "price": 80,
+     "model": "isolated-margin approximation (1/5, maintenance margin ignored)",
+     "distanceAtr": null,
+     "estimate": true
+    },
+    "atr": 0
+   }
+  },
+  {
+   "name": "funding-drag-zero-short",
+   "expected": 0
+  },
+  {
+   "name": "funding-drag-long",
+   "expected": -0.006
+  },
+  {
+   "name": "funding-ascending-sort",
+   "expected": {
+    "current": 0.0005,
+    "percentile": 100,
+    "extreme": true,
+    "drift": 0.0004,
+    "divergence": null,
+    "minutesToSettlement": null,
+    "historyPoints": 6,
+    "note": "funding history depth ≈ 6 settlements (~7 days at 8h) — a percentile off this many points is coarse",
+    "thresholds": {
+     "extremeAbsRate": 0.0005,
+     "driftPoints": 3
+    }
+   }
+  },
+  {
+   "name": "oi-price-divergence",
+   "expected": {
+    "quadrant": "short_covering",
+    "priceChangePct": 3,
+    "oiChangePct": -3,
+    "oiChange": {
+     "1h": -1.02,
+     "4h": null,
+     "24h": null
+    },
+    "divergence": {
+     "kind": "price_up_oi_down",
+     "consecutiveBars": 3,
+     "persistenceRequired": 3
+    },
+    "alignedBars": 4,
+    "thresholds": {
+     "deadbandPct": 0.1,
+     "persistenceBars": 3
+    }
+   }
+  },
+  {
+   "name": "liquidation-bands-stressed",
+   "expected": {
+    "available": true,
+    "intensityPct": 3,
+    "band": "stressed",
+    "dominantSide": "longs",
+    "thresholds": {
+     "stressedPct": 2,
+     "cascadePct": 5
+    }
+   }
+  },
+  {
+   "name": "liquidation-bands-cascade",
+   "expected": {
+    "available": true,
+    "intensityPct": 6,
+    "band": "cascade",
+    "dominantSide": "shorts",
+    "thresholds": {
+     "stressedPct": 2,
+     "cascadePct": 5
+    }
+   }
+  },
+  {
+   "name": "liquidation-unavailable",
+   "expected": {
+    "available": false,
+    "reason": "liquidation or open-interest value unavailable",
+    "intensityPct": null,
+    "band": null,
+    "dominantSide": null,
+    "thresholds": {
+     "stressedPct": 2,
+     "cascadePct": 5
+    }
+   }
+  },
+  {
+   "name": "volume-profile-tie",
+   "expected": {
+    "bins": [
+     {
+      "priceLow": 99,
+      "priceHigh": 99.75,
+      "volume": 1.88
+     },
+     {
+      "priceLow": 99.75,
+      "priceHigh": 100.5,
+      "volume": 3.13
+     },
+     {
+      "priceLow": 100.5,
+      "priceHigh": 101.25,
+      "volume": 3.75
+     },
+     {
+      "priceLow": 101.25,
+      "priceHigh": 102,
+      "volume": 3.75
+     },
+     {
+      "priceLow": 102,
+      "priceHigh": 102.75,
+      "volume": 3.75
+     },
+     {
+      "priceLow": 102.75,
+      "priceHigh": 103.5,
+      "volume": 3.75
+     },
+     {
+      "priceLow": 103.5,
+      "priceHigh": 104.25,
+      "volume": 3.13
+     },
+     {
+      "priceLow": 104.25,
+      "priceHigh": 105,
+      "volume": 1.88
+     }
+    ],
+    "poc": 100.875,
+    "valueAreaHigh": 104.25,
+    "valueAreaLow": 100.5,
+    "hvn": [
+     {
+      "price": 102,
+      "volume": 3.75
+     }
+    ],
+    "lvn": [],
+    "developingPoc": {
+     "early": 100.125,
+     "now": 100.875,
+     "migration": "flat"
+    },
+    "totalVolume": 25,
+    "buySellKnown": false
+   }
+  },
+  {
+   "name": "session-pocs-previous-day",
+   "expected": [
+    {
+     "label": "previous_utc_day",
+     "startMs": 0,
+     "endMs": 1000,
+     "poc": 101.083,
+     "pocShare": 0.03
+    }
+   ]
+  },
+  {
+   "name": "naked-pocs",
+   "expected": []
+  },
+  {
+   "name": "replay-stop-first",
+   "input": {
+    "symbol": "BTCUSDT",
+    "interval": "5m",
+    "setup": "trend_pullback",
+    "direction": "Long",
+    "stopAtrMult": 1.5,
+    "targetR": 2
+   },
+   "expected": {
+    "ok": true,
+    "setup": "trend_pullback",
+    "symbol": "BTCUSDT",
+    "interval": "5m",
+    "direction": "Long",
+    "barsScanned": 60,
+    "sampleCount": 0,
+    "wins": 0,
+    "losses": 0,
+    "targetHits": 0,
+    "stopHits": 0,
+    "timeouts": 0,
+    "winRate": null,
+    "wilson95Ci": null,
+    "grossExpectancyR": null,
+    "netExpectancyR": null,
+    "roundTripFeeRate": 0.001,
+    "medianMfeR": null,
+    "medianMaeR": null,
+    "avgBarsToResolve": null,
+    "sufficientSample": false,
+    "warning": "Insufficient sample (N=0 < 5) — do not claim empirical edge from this replay.",
+    "recentOccurrences": []
+   }
+  },
+  {
+   "name": "replay-lookahead",
+   "input": {
+    "symbol": "BTCUSDT",
+    "interval": "5m",
+    "setup": "trend_pullback",
+    "direction": "Long",
+    "stopAtrMult": 1.5,
+    "targetR": 2,
+    "barsAfter42Replaced": true
+   },
+   "expected": {
+    "ok": true,
+    "setup": "trend_pullback",
+    "symbol": "BTCUSDT",
+    "interval": "5m",
+    "direction": "Long",
+    "barsScanned": 60,
+    "sampleCount": 0,
+    "wins": 0,
+    "losses": 0,
+    "targetHits": 0,
+    "stopHits": 0,
+    "timeouts": 0,
+    "winRate": null,
+    "wilson95Ci": null,
+    "grossExpectancyR": null,
+    "netExpectancyR": null,
+    "roundTripFeeRate": 0.001,
+    "medianMfeR": null,
+    "medianMaeR": null,
+    "avgBarsToResolve": null,
+    "sufficientSample": false,
+    "warning": "Insufficient sample (N=0 < 5) — do not claim empirical edge from this replay.",
+    "recentOccurrences": []
+   }
+  },
+  {
+   "name": "replay-unknown-setup",
+   "expected": {
+    "ok": false,
+    "error": "unknown_setup",
+    "message": "Unknown setup \"magic_unicorn\". Supported setups: turtle_soup, trend_pullback, wyckoff_spring, wyckoff_utad, sweep_structure_shift, vwap_reclaim, absorption_reversal.",
+    "supportedSetups": [
+     "turtle_soup",
+     "trend_pullback",
+     "wyckoff_spring",
+     "wyckoff_utad",
+     "sweep_structure_shift",
+     "vwap_reclaim",
+     "absorption_reversal"
+    ]
+   }
+  },
+  {
+   "name": "replay-insufficient",
+   "expected": {
+    "ok": false,
+    "error": "insufficient_candles",
+    "message": "Need at least 40 closed candles for setup_replay (got 39)."
+   }
+  }
+ ]
+}

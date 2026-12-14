@@ -597,27 +597,28 @@ impl SseParser {
                 }
                 return;
             }
-            if joined.starts_with('{') || joined.starts_with('[') {
-                if serde_json::from_str::<Value>(&joined).is_ok() {
-                    self.data_lines.clear();
-                    self.saw_data = true;
-                    let res = self.handle_data(&joined);
-                    out.events.extend(res.events);
-                    if res.done {
-                        out.done = true;
-                    }
-                }
-            }
-            return;
-        }
-        if self.data_lines.is_empty() && line.trim_start().starts_with('{') {
-            if serde_json::from_str::<Value>(line).is_ok() {
+            if (joined.starts_with('{') || joined.starts_with('['))
+                && serde_json::from_str::<Value>(&joined).is_ok()
+            {
+                self.data_lines.clear();
                 self.saw_data = true;
-                let res = self.handle_data(line);
+                let res = self.handle_data(&joined);
                 out.events.extend(res.events);
                 if res.done {
                     out.done = true;
                 }
+            }
+            return;
+        }
+        if self.data_lines.is_empty()
+            && line.trim_start().starts_with('{')
+            && serde_json::from_str::<Value>(line).is_ok()
+        {
+            self.saw_data = true;
+            let res = self.handle_data(line);
+            out.events.extend(res.events);
+            if res.done {
+                out.done = true;
             }
         }
     }
