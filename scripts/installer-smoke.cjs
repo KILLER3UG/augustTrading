@@ -103,28 +103,30 @@ async function appPage(browser) {
     throw new Error('No app page (tauri.localhost) appeared in the WebView');
 }
 
+/**
+ * Seed a probe profile the way the desktop app stores one: in the FILE store
+ * (`user_profile_v1_<name>`, dbService › desktopWriteProfile), through the
+ * same `window.electronAPI.store` the app uses. On desktop IndexedDB is only a
+ * one-time migration source, so a profile seeded there would be carried and
+ * dropped, never read. The runner's app data is fresh, so this touches no
+ * trader's data.
+ */
 async function seedProfile(page) {
-    await page.evaluate(async () => {
+    const result = await page.evaluate(async () => {
         localStorage.setItem('last_active_user', 'Probe User');
         localStorage.setItem('august_surface_v1', 'trade');
         sessionStorage.setItem('activeUsername', 'Probe User');
-        const db = await new Promise((resolve, reject) => {
-            const request = indexedDB.open('FuturesAI-DB');
-            request.onsuccess = () => resolve(request.result);
-            request.onerror = () => reject(request.error);
-        });
-        try {
-            if (!db.objectStoreNames.contains('userProfiles')) throw new Error('FuturesAI-DB has no userProfiles store');
-            const tx = db.transaction('userProfiles', 'readwrite');
-            tx.objectStore('userProfiles').put({
-                username: 'Probe User', conversations: [], tradeLog: [], tradeSummaries: [], finalTradeSummary: null,
-                settings: { activeFrameworks: [], customInstructions: { general: [] }, isGlobalMemoryEnabled: false },
-            });
-            await new Promise((resolve, reject) => { tx.oncomplete = resolve; tx.onerror = () => reject(tx.error); });
-        } finally {
-            db.close();
-        }
+        const profile = {
+            username: 'Probe User', conversations: [], tradeLog: [], tradeSummaries: [], finalTradeSummary: null,
+            settings: { activeFrameworks: [], customInstructions: { general: [] }, isGlobalMemoryEnabled: false },
+            updatedAt: new Date().toISOString(),
+        };
+        const write = await window.electronAPI.store.write('user_profile_v1_Probe User', JSON.stringify(profile));
+        const back = await window.electronAPI.store.read('user_profile_v1_Probe User');
+        return { write, readBack: Boolean(back && back.ok && back.value) };
     });
+    if (!result.write?.ok || !result.readBack) throw new Error(`Seeding the probe profile failed: ${JSON.stringify(result)}`);
+    console.log('[smoke] probe profile seeded in the desktop file store');
 }
 
 async function verifyBridge(page, expectedVersion) {
@@ -204,16 +206,8 @@ async function main() {
             if (message.type() === 'error' && !isBenign(message.text())) consoleErrors.push(message.text());
         });
         await page.waitForLoadState('load');
-        await page.waitForFunction(() => {
-            try { return indexedDB !== undefined; } catch { return false; }
-        });
+        await page.waitForFunction(() => typeof window.electronAPI?.store?.write === 'function', null, { timeout: PROBE_TIMEOUT_MS });
         await verifyBridge(page, expectedVersion);
-        // The app creates FuturesAI-DB on first boot; seed once it exists.
-        await page.waitForFunction(() => new Promise((resolve) => {
-            const r = indexedDB.open('FuturesAI-DB');
-            r.onsuccess = () => { const ok = r.result.objectStoreNames.contains('userProfiles'); r.result.close(); resolve(ok); };
-            r.onerror = () => resolve(false);
-        }), null, { timeout: PROBE_TIMEOUT_MS });
         await seedProfile(page);
         await page.reload({ waitUntil: 'load' });
         await verifyTradeSurface(page);
