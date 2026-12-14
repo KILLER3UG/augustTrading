@@ -66,3 +66,39 @@ export const formatProposalUsd = (usd: number): string => {
     if (dash) return dash;
     return Math.abs(usd) >= 100 ? `$${Math.round(usd)}` : `$${usd.toFixed(2)}`;
 };
+
+/**
+ * The proportional Risk-to-Reward bar: risk is ONE part, reward is `rewardR`
+ * parts, so a 2.2R plan draws 31.3% rose against 68.8% emerald. Percentages
+ * carry one decimal and always sum to 100. A non-positive or non-finite
+ * reward draws the whole bar as risk: a plan with no measurable upside must
+ * never render a reassuring green segment.
+ */
+export const riskRewardSplit = (rewardR: number): { riskPct: number; rewardPct: number } => {
+    if (!Number.isFinite(rewardR) || rewardR <= 0) return { riskPct: 100, rewardPct: 0 };
+    const riskPct = Math.round((1000 / (1 + rewardR))) / 10;
+    return { riskPct, rewardPct: Math.round((100 - riskPct) * 10) / 10 };
+};
+
+/**
+ * The two plain-English labels under the bar — `−$50.00 max risk` and
+ * `+$110 target reward` — from ONE risk figure and ONE reward multiple, so the
+ * reward can never be computed from a different budget than the risk. An
+ * unknown risk budget says so instead of inventing a dollar figure.
+ */
+export const formatRiskRewardLabels = (
+    riskUsd: number | null | undefined,
+    rewardR: number,
+): { risk: string; reward: string } => {
+    if (riskUsd == null || !Number.isFinite(riskUsd) || riskUsd <= 0) {
+        return {
+            risk: 'Risk budget unset',
+            reward: Number.isFinite(rewardR) && rewardR > 0 ? `${formatProposalR(rewardR)} target reward` : 'No measurable reward',
+        };
+    }
+    const reward = Number.isFinite(rewardR) && rewardR > 0 ? riskUsd * rewardR : null;
+    return {
+        risk: `−${formatProposalUsd(riskUsd)} max risk`,
+        reward: reward !== null ? `+${formatProposalUsd(reward)} target reward` : 'No measurable reward',
+    };
+};

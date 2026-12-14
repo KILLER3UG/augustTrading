@@ -2,8 +2,10 @@
  * TradeProposalMath — the proposal card's numbers, split out of
  * TradeProposalCard as a pure move:
  *
- *  - `ProposalLevelsGrid` is the compact 2-row tabular grid (Entry / SL /
- *    TP1-TP2, then Net R:R / Risk $ / Size / Liq Buffer).
+ *  - `proposalRiskReward` is the ONE risk/reward reading (pill, bar, grid).
+ *  - `RiskRewardBar` draws it as a proportional rose/emerald bar.
+ *  - `ProposalLevelTiles` are Entry / Stop Loss / Target, hover-to-spotlight.
+ *  - `ProposalMetricsGrid` is the pro row (Net R:R / Risk $ / Size / Liq).
  *  - `HarnessMathDrawer` is the foldable HARNESS MATH line with the full
  *    fee/funding detail on click.
  *  - `ModelStatedSizeLine` prints the size the MODEL claimed, kept apart
@@ -21,16 +23,106 @@ import { formatEquityBasisCaption, formatEquityBasisTag } from '../../../service
 import type { ContractSize, LiquidationBuffer } from '../../../utils/ticketSize';
 import { hasSizingBasis } from '../../../utils/ticketSize';
 import { fmtRiskReward } from '../../../utils/riskReward';
-import { toneClass } from '../../../utils/runStatus';
+import { TONE, toneClass } from '../../../utils/runStatus';
 import {
     formatProposalLeverage,
     formatProposalPct,
     formatProposalQty,
     formatProposalR,
     formatProposalUsd,
+    formatRiskRewardLabels,
+    riskRewardSplit,
 } from '../../../utils/proposalFormatCore';
 
-export interface ProposalLevelsGridProps {
+/** Which plan level a hovered or focused tile names — the chart spotlights
+ *  the matching line. `null` clears the spotlight. */
+export type ProposalHighlightLevel = 'entry' | 'stop' | 'tp' | null;
+
+/**
+ * The ONE risk/reward reading the card shows in three places (the header
+ * pill, the bar, the Details grid). Harness math wins when it exists — it is
+ * the net-of-fees figure the journal row will carry — and the trader's own
+ * sizing basis fills in when it does not. Deriving it once is what keeps the
+ * bar's dollars and the grid's dollars from ever disagreeing.
+ */
+export const proposalRiskReward = (
+    proposal: Pick<TradeProposal, 'math'>,
+    rr: number,
+    size: ContractSize | null,
+): { riskUsd: number | null; rewardR: number; isNet: boolean } => {
+    const net = proposal.math?.netRewardR;
+    const isNet = net != null && Number.isFinite(net);
+    const rewardR = isNet ? (net as number) : rr;
+    const riskUsd = proposal.math?.riskUsd != null
+        ? proposal.math.riskUsd
+        : size && hasSizingBasis(size)
+            ? (size.riskAmountUsd > 0 ? size.riskAmountUsd : size.equityUsd * (size.riskPercent / 100))
+            : null;
+    return { riskUsd, rewardR, isNet };
+};
+
+/** The proportional Risk-to-Reward bar with its two plain labels. Rose is the
+ *  stop, emerald the target — the only two hues the card is allowed. */
+export const RiskRewardBar: React.FC<{ riskUsd: number | null; rewardR: number }> = ({ riskUsd, rewardR }) => {
+    const { riskPct, rewardPct } = riskRewardSplit(rewardR);
+    const labels = formatRiskRewardLabels(riskUsd, rewardR);
+    return (
+        <div className="mt-2.5" data-testid="proposal-rr-bar">
+            <div
+                className="flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-800"
+                role="img"
+                aria-label={`Risk ${riskPct}% of the range, reward ${rewardPct}%`}
+            >
+                <span data-testid="proposal-rr-risk" className={`h-full ${TONE.negative.dot}`} style={{ width: `${riskPct}%` }} />
+                {rewardPct > 0 && (
+                    <span data-testid="proposal-rr-reward" className={`h-full ${TONE.positive.dot}`} style={{ width: `${rewardPct}%` }} />
+                )}
+            </div>
+            <div className="mt-1 flex items-center justify-between gap-2 font-mono text-ui-2xs tabular-nums">
+                <span className={toneClass('negative', 'softText')}>{labels.risk}</span>
+                <span className={toneClass('positive', 'softText')}>{labels.reward}</span>
+            </div>
+        </div>
+    );
+};
+
+/** Entry · Stop Loss · Target as three hoverable tiles. Hover or focus names
+ *  the level to the host, which spotlights the same line on the chart; the
+ *  tiles do nothing else, so they are focusable groups, not buttons. */
+export const ProposalLevelTiles: React.FC<{
+    proposal: Pick<TradeProposal, 'entry' | 'stopLoss' | 'takeProfits'>;
+    onHighlightLevel?: (level: ProposalHighlightLevel) => void;
+}> = ({ proposal, onHighlightLevel }) => {
+    const tiles: Array<{ level: Exclude<ProposalHighlightLevel, null>; label: string; value: string; tone: string }> = [
+        { level: 'entry', label: 'Entry', value: String(proposal.entry), tone: 'text-zinc-100' },
+        { level: 'stop', label: 'Stop Loss', value: String(proposal.stopLoss), tone: toneClass('negative') },
+        { level: 'tp', label: 'Target', value: proposal.takeProfits.join(' / ') || '—', tone: toneClass('positive') },
+    ];
+    const clear = (): void => onHighlightLevel?.(null);
+    return (
+        <div className="mt-2.5 grid grid-cols-3 gap-1.5" data-testid="proposal-level-tiles">
+            {tiles.map(t => (
+                <div
+                    key={t.level}
+                    role="group"
+                    tabIndex={onHighlightLevel ? 0 : undefined}
+                    aria-label={`${t.label} ${t.value}`}
+                    data-testid={`proposal-level-${t.level}`}
+                    onMouseEnter={() => onHighlightLevel?.(t.level)}
+                    onFocus={() => onHighlightLevel?.(t.level)}
+                    onMouseLeave={clear}
+                    onBlur={clear}
+                    className="min-w-0 rounded-control border border-hairline bg-zinc-950 px-2.5 py-1.5 transition-colors duration-150 hover:border-line focus-visible:border-line"
+                >
+                    <div className="text-ui-2xs text-zinc-500">{t.label}</div>
+                    <div className={`truncate font-mono text-ui-sm font-semibold tabular-nums ${t.tone}`} title={t.value}>{t.value}</div>
+                </div>
+            ))}
+        </div>
+    );
+};
+
+export interface ProposalMetricsGridProps {
     proposal: TradeProposal;
     rr: number;
     size: ContractSize | null;
@@ -39,28 +131,15 @@ export interface ProposalLevelsGridProps {
     lev: number;
 }
 
-/** Compact 2-row tabular grid: Row 1 (Entry / SL / TP1-TP2), Row 2 (Net R:R / Risk $ / Size / Liq Buffer). */
-export const ProposalLevelsGrid: React.FC<ProposalLevelsGridProps> = ({
+/** The pro row inside "Details & math": Net R:R / Risk $ / Size / Liq Buffer. */
+export const ProposalMetricsGrid: React.FC<ProposalMetricsGridProps> = ({
     proposal, rr, size, equityBasis, liquidated, lev,
-}) => (
-    <div className="mt-2 divide-y divide-white/[0.05] rounded-control border border-hairline bg-white/[0.02] font-mono text-ui-dense tabular-nums">
-        <div className="grid grid-cols-3 gap-2 px-2.5 py-2">
+}) => {
+    const { riskUsd } = proposalRiskReward(proposal, rr, size);
+    return (
+        <div className="grid grid-cols-4 gap-2 rounded-control border border-hairline bg-zinc-950 px-2.5 py-1.5 font-mono text-ui-2xs tabular-nums">
             <div>
-                <div className="text-ui-2xs uppercase text-zinc-500">Entry</div>
-                <div className="font-semibold text-zinc-100">{proposal.entry}</div>
-            </div>
-            <div>
-                <div className="text-ui-2xs uppercase text-zinc-500">SL</div>
-                <div className={`font-semibold ${toneClass('negative')}`}>{proposal.stopLoss}</div>
-            </div>
-            <div>
-                <div className="text-ui-2xs uppercase text-zinc-500">TP1 / TP2</div>
-                <div className={`font-semibold ${toneClass('positive')}`}>{proposal.takeProfits.join(' / ')}</div>
-            </div>
-        </div>
-        <div className="grid grid-cols-4 gap-2 px-2.5 py-1.5 text-ui-2xs">
-            <div>
-                <div className="uppercase text-zinc-500">Net R:R</div>
+                <div className="text-zinc-500">Net R:R</div>
                 <div className="font-medium text-zinc-200">
                     {proposal.math?.netRewardR != null
                         ? formatProposalR(proposal.math.netRewardR)
@@ -70,14 +149,8 @@ export const ProposalLevelsGrid: React.FC<ProposalLevelsGridProps> = ({
                 </div>
             </div>
             <div>
-                <div className="uppercase text-zinc-500">Risk $</div>
-                <div className="font-medium text-zinc-200">
-                    {proposal.math?.riskUsd != null
-                        ? formatProposalUsd(proposal.math.riskUsd)
-                        : size && hasSizingBasis(size)
-                            ? formatProposalUsd(size.riskAmountUsd > 0 ? size.riskAmountUsd : size.equityUsd * (size.riskPercent / 100))
-                            : '—'}
-                </div>
+                <div className="text-zinc-500">Risk $</div>
+                <div className="font-medium text-zinc-200">{riskUsd != null ? formatProposalUsd(riskUsd) : '—'}</div>
                 <div
                     className="mt-0.5 truncate text-ui-2xs text-zinc-600"
                     data-testid="proposal-equity-basis"
@@ -87,7 +160,7 @@ export const ProposalLevelsGrid: React.FC<ProposalLevelsGridProps> = ({
                 </div>
             </div>
             <div data-testid="proposal-size">
-                <div className="uppercase text-zinc-500">Size</div>
+                <div className="text-zinc-500">Size</div>
                 <div className="truncate font-medium text-zinc-200" title={size?.line ?? undefined}>
                     {proposal.math?.qty != null
                         ? `${formatProposalQty(proposal.math.qty)} · ${formatProposalLeverage(proposal.math.leverageNeeded ?? lev)}`
@@ -97,21 +170,21 @@ export const ProposalLevelsGrid: React.FC<ProposalLevelsGridProps> = ({
                 </div>
             </div>
             <div data-testid="proposal-liq-buffer">
-                <div className="uppercase text-zinc-500">Liq Buffer</div>
+                <div className="text-zinc-500">Liq Buffer</div>
                 <div className="truncate font-medium text-zinc-300" title={liquidated?.line ?? undefined}>
                     {liquidated ? formatProposalPct(liquidated.bufferPct) : (proposal.math?.liquidationPrice != null ? `~${proposal.math.liquidationPrice}` : '—')}
                 </div>
             </div>
         </div>
-    </div>
-);
+    );
+};
 
 /** Foldable 1-line HARNESS MATH toggle — keeps the proposal card scannable at
  *  a glance while preserving full fee/funding detail on click. */
 export const HarnessMathDrawer: React.FC<{ math: PresentTradeMath; liquidated: LiquidationBuffer | null }> = ({ math, liquidated }) => {
     const [mathExpanded, setMathExpanded] = useState(false);
     return (
-        <div className="mt-1.5 rounded-control border border-hairline bg-white/[0.02]" data-testid="proposal-harness-math">
+        <div className="rounded-control border border-hairline bg-zinc-950" data-testid="proposal-harness-math">
             <button
                 type="button"
                 data-testid="proposal-harness-math-toggle"
@@ -152,7 +225,7 @@ export const ModelStatedSizeLine: React.FC<{ rationale?: string }> = ({ rational
     const stated = modelStatedSize(rationale);
     if (stated.riskUsd === undefined && stated.notionalUsd === undefined) return null;
     return (
-        <p className="mt-1.5 font-mono text-ui-2xs text-zinc-500" data-testid="proposal-model-size">
+        <p className="font-mono text-ui-2xs text-zinc-500" data-testid="proposal-model-size">
             Model stated:{' '}
             {stated.riskUsd !== undefined && `$${Math.round(stated.riskUsd)} risk`}
             {stated.riskUsd !== undefined && stated.notionalUsd !== undefined && ' · '}

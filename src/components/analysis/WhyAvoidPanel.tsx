@@ -3,12 +3,15 @@ import { TradeAnalysis } from '../../types';
 import { buildConfidenceTimeline, classifyAvoidBasis, confirmationTrigger, ConfidenceStep } from '../../utils/avoidReason';
 import { explainNoTrade } from '../../utils/analysisUtils';
 import { toneClass } from '../../utils/runStatus';
+import Disclosure from '../shared/Disclosure';
 
 /**
- * "Why Avoid?" — the structured replacement for the flat no-trade line.
- * Splits the verdict into hard blockers (untradeable on its own) vs
- * confidence downgrades (still a valid watch), shows the trigger that would
- * make the setup valid, and a compact confidence-change timeline.
+ * "Better to wait" — the calm protection card that replaced the rose "Why
+ * Avoid?" block. A no-trade verdict is the desk protecting the trader, not an
+ * alarm, so it reads in ink: one plain sentence, two or three short reasons
+ * (hard blockers first, then confidence downgrades), the trigger that would
+ * make the setup valid, and — when the host can arm one — a quiet "Watch for
+ * pullback" control. The confidence timeline folds under a disclosure.
  */
 
 const dotTone = (tone: ConfidenceStep['tone']): string => {
@@ -18,15 +21,33 @@ const dotTone = (tone: ConfidenceStep['tone']): string => {
     return 'bg-zinc-600';
 };
 
-const textTone = (tone: ConfidenceStep['tone']): string => {
-    if (tone === 'blocked') return toneClass('negative', 'softText');
-    if (tone === 'warning') return 'text-zinc-300';
-    if (tone === 'good') return toneClass('positive');
-    return 'text-zinc-300';
+/** The most reasons the card lists before it stops — a fourth reason is the
+ *  wall of text the redesign removed. */
+export const BETTER_TO_WAIT_MAX_REASONS = 3;
+
+/** The card's words, computed once: a one-sentence verdict and up to three
+ *  reasons, hard blockers before downgrades. Pure, so the copy is testable. */
+export const betterToWaitSummary = (analysis: TradeAnalysis): { verdict: string; reasons: string[]; hard: boolean } => {
+    const basis = classifyAvoidBasis(analysis);
+    const reasons = [...basis.hard, ...basis.downgrades]
+        .map(item => item.text.trim())
+        .filter((text, i, all) => text.length > 0 && all.indexOf(text) === i)
+        .slice(0, BETTER_TO_WAIT_MAX_REASONS);
+    const hard = basis.hard.length > 0;
+    const verdict = hard
+        ? 'Better to wait — this setup is not safe to enter right now.'
+        : reasons.length > 0
+            ? 'Better to wait — the setup may still work, but it is not confirmed yet.'
+            : explainNoTrade(analysis);
+    return { verdict, reasons, hard };
 };
 
-export const WhyAvoidPanel: React.FC<{ analysis: TradeAnalysis }> = ({ analysis }) => {
-    const basis = classifyAvoidBasis(analysis);
+export const WhyAvoidPanel: React.FC<{
+    analysis: TradeAnalysis;
+    /** Arms a price watch at the confirmation level. Absent ⇒ no button. */
+    onWatchLevel?: (trigger: { text: string; level?: string }) => void;
+}> = ({ analysis, onWatchLevel }) => {
+    const { verdict, reasons } = betterToWaitSummary(analysis);
     // The card renders the Invalidation line directly below this panel, so
     // the "Would be valid if" line only adds sources the user cannot already
     // see (entry timing, gate insights).
@@ -34,66 +55,62 @@ export const WhyAvoidPanel: React.FC<{ analysis: TradeAnalysis }> = ({ analysis 
     const steps = buildConfidenceTimeline(analysis);
     const showTimeline = steps.length > 1;
 
-    if (basis.hard.length === 0 && basis.downgrades.length === 0 && !trigger && !showTimeline) {
-        // Nothing structured to explain (e.g. a plain model-declared Neutral) —
-        // keep the previous flat line so the card never goes blank.
-        return (
-            <div className="rounded-control border border-rose-500/15 bg-rose-500/[0.03] px-3 py-2">
-                <div className={`text-ui-xs font-semibold uppercase tracking-widest ${toneClass('negative', 'softText')}`}>Why no trade</div>
-                <p className="mt-1 text-ui-base leading-6 text-zinc-300">{explainNoTrade(analysis)}</p>
-            </div>
-        );
-    }
-
     return (
-        <div className="rounded-control border border-rose-500/15 bg-rose-500/[0.03] px-3 py-2">
-            <div className={`text-ui-xs font-semibold uppercase tracking-widest ${toneClass('negative', 'softText')}`}>Why Avoid?</div>
+        <div className="rounded-lg border border-hairline bg-zinc-900/50 px-3 py-2.5" data-testid="better-to-wait-card">
+            <div className="text-ui-xs font-medium text-zinc-500">Better to wait</div>
+            <p className="mt-1 text-ui-base leading-6 text-zinc-200" data-testid="better-to-wait-verdict">{verdict}</p>
 
-            {basis.hard.length > 0 && (
-                <div className="mt-2">
-                    <div className="text-ui-xs uppercase tracking-widest text-rose-400/80">Hard blockers — do not enter</div>
-                    <ul className="mt-1 space-y-1">
-                        {basis.hard.map(item => (
-                            <li key={item.text} className="text-ui-base leading-5 text-rose-200/90">{item.text}</li>
-                        ))}
-                    </ul>
-                </div>
-            )}
-
-            {basis.downgrades.length > 0 && (
-                <div className="mt-2">
-                    <div className="text-ui-xs uppercase tracking-widest text-zinc-400">Confidence downgrades — watch, not dead</div>
-                    <ul className="mt-1 space-y-1">
-                        {basis.downgrades.map(item => (
-                            <li key={item.text} className="text-ui-base leading-5 text-zinc-300">{item.text}</li>
-                        ))}
-                    </ul>
-                </div>
+            {reasons.length > 0 && (
+                <ul className="mt-1.5 space-y-1" data-testid="better-to-wait-reasons">
+                    {reasons.map(text => (
+                        <li key={text} className="flex items-start gap-2 text-ui-sm leading-5 text-zinc-400">
+                            <span aria-hidden="true" className="mt-2 h-1 w-1 shrink-0 rounded-full bg-zinc-600" />
+                            <span className="min-w-0">{text}</span>
+                        </li>
+                    ))}
+                </ul>
             )}
 
             {trigger && (
                 <p className="mt-2 text-ui-sm leading-5 text-zinc-400">
-                    <span className="font-medium uppercase tracking-widest text-zinc-500">Would be valid if </span>
+                    <span className="text-zinc-500">Would be valid if </span>
                     {trigger.text}
                     {trigger.level ? ` — at ${trigger.level}` : ''}.
                 </p>
             )}
 
+            {trigger && onWatchLevel && (
+                <button
+                    type="button"
+                    data-testid="better-to-wait-watch"
+                    onClick={() => onWatchLevel(trigger)}
+                    className="mt-2 inline-flex h-7 items-center rounded-control border border-hairline bg-zinc-900/50 px-2.5 text-ui-sm text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                >
+                    Watch for pullback
+                </button>
+            )}
+
             {showTimeline && (
-                <div className="mt-2 border-t border-hairline pt-2">
-                    <div className="text-ui-xs uppercase tracking-widest text-zinc-500">Confidence timeline</div>
-                    <ol className="mt-1 space-y-1">
+                <Disclosure
+                    testId="better-to-wait-timeline"
+                    className="mt-2 border-t border-hairline pt-1.5"
+                    summaryClassName="cursor-pointer text-ui-xs text-zinc-500 hover:text-zinc-300"
+                    bodyClassName="mt-1"
+                    label="How confidence changed"
+                    summary="How confidence changed"
+                >
+                    <ol className="space-y-1">
                         {steps.map((step, index) => (
                             <li key={`${step.label}-${index}`} className="flex items-start gap-2 text-ui-sm leading-5">
                                 <span className={`mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full ${dotTone(step.tone)}`} />
                                 <span className="min-w-0">
                                     <span className="text-zinc-500">{step.label}: </span>
-                                    <span className={`${textTone(step.tone)} line-clamp-2`} title={step.value}>{step.value}</span>
+                                    <span className="line-clamp-2 text-zinc-300" title={step.value}>{step.value}</span>
                                 </span>
                             </li>
                         ))}
                     </ol>
-                </div>
+                </Disclosure>
             )}
         </div>
     );
@@ -108,7 +125,7 @@ export const WaitForConfirmationBanner: React.FC<{ analysis: TradeAnalysis }> = 
     const trigger = confirmationTrigger(analysis, { skipInvalidationSource: true });
     if (!trigger) return null;
     return (
-        <div className="rounded-control border border-line bg-white/[0.03] px-3 py-2">
+        <div className="rounded-lg border border-hairline bg-zinc-900/50 px-3 py-2">
             <div className="text-ui-xs font-semibold uppercase tracking-widest text-zinc-200">Wait for confirmation</div>
             <p className="mt-1 text-ui-base leading-6 text-zinc-300">
                 This setup is a watch, not a no-trade. Enter when {trigger.text}

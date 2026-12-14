@@ -43,7 +43,7 @@ export const AdversaryVerdict: React.FC<{ adversary: Adversary }> = ({ adversary
 export const AdversaryReview: React.FC<{ adversary: Adversary }> = ({ adversary }) => (
     <>
         {adversary.verdict === 'VETO' && !adversary.overridden && (
-            <div data-testid="adversary-detail" className={`mt-2 rounded-control border ${toneClass('negative', 'border')} bg-rose-500/[0.06] p-2`}>
+            <div data-testid="adversary-detail" className="rounded-control border border-hairline bg-zinc-950 p-2">
                 <p className={`text-ui-2xs font-medium ${toneClass('negative')}`}>Adversary review — watch withdrawn pending your override</p>
                 <ul className="mt-1 space-y-0.5">
                     {adversary.objections.map((o, i) => (
@@ -63,14 +63,14 @@ export const AdversaryReview: React.FC<{ adversary: Adversary }> = ({ adversary 
                         }, null));
                         void import('../../../services/trade/chatStore').then(cs => cs.overrideAdversary(plan.planId));
                     }}
-                    className="mt-1.5 rounded-control border border-hairline px-2 py-0.5 text-ui-2xs text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
+                    className="mt-1.5 inline-flex h-6 items-center rounded-control border border-hairline px-2 text-ui-2xs text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                 >
                     Arm the watch anyway
                 </button>
             </div>
         )}
         {adversary.verdict === 'CAUTION' && adversary.objections.length > 0 && (
-            <p data-testid="adversary-caution" className="mt-1.5 text-ui-2xs text-zinc-500">
+            <p data-testid="adversary-caution" className="text-ui-2xs text-zinc-500">
                 Adversary: {adversary.objections[0]}
             </p>
         )}

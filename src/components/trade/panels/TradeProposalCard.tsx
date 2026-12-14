@@ -32,7 +32,6 @@ import { computeRrRatio, buildTradePlan, proposedTicketSize } from '../../../ser
 import { resolveEquityBasis } from '../../../services/trade/equityBaseCore';
 import { formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../../../services/tracking/paperExecution';
 import { assessProposalStaleness, undoWindowOf } from '../../../services/trade/tradeDecision';
-import { fmtRiskReward } from '../../../utils/riskReward';
 import { toneClass } from '../../../utils/runStatus';
 import { humanizeSkillTitle } from '../../../utils/uiFormatting';
 import { computeProposalLiveDrift } from '../../../services/trade/toolVisualCore';
@@ -42,7 +41,11 @@ import type { PaperReceipt } from '../../../services/paper/paperCore';
 import { defaultLeverage } from '../../../utils/conversationUtils';
 import { computeLiquidationBuffer } from '../../../utils/ticketSize';
 import { AdversaryReview, AdversaryVerdict } from './TradeProposalAdversary';
-import { HarnessMathDrawer, ModelStatedSizeLine, ProposalLevelsGrid } from './TradeProposalMath';
+import {
+    HarnessMathDrawer, ModelStatedSizeLine, ProposalLevelTiles, ProposalMetricsGrid, RiskRewardBar, proposalRiskReward,
+    type ProposalHighlightLevel,
+} from './TradeProposalMath';
+import { formatProposalR } from '../../../utils/proposalFormatCore';
 import { PaperExecuteButton, PaperReceiptLine, usePaperExecution } from './TradeProposalPaperExecution';
 
 export { buildPaperOrderFromProposal } from './TradeProposalPaperExecution';
@@ -115,12 +118,22 @@ export interface TradeProposalCardProps {
     paperEnabled?: boolean;
     /** Optional override for deterministic paper execution testing. */
     onPaperExecute?: (proposal: TradeProposal) => Promise<PaperReceipt>;
+    /** Hovering or focusing a level tile names that level, so the chart can
+     *  spotlight the same line; `null` clears it. Absent ⇒ tiles are inert. */
+    onHighlightLevel?: (level: ProposalHighlightLevel) => void;
 }
+
+/** The plain-English name of what the plan does — a beginner reads "Plan to
+ *  buy", not "Long". A playbook or skill names the setup when one exists. */
+export const proposalSetupLabel = (proposal: Pick<TradeProposal, 'direction' | 'skillSlug'>): string =>
+    proposal.skillSlug
+        ? humanizeSkillTitle('', proposal.skillSlug)
+        : proposal.direction === 'Long' ? 'Plan to buy' : 'Plan to sell';
 
 const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     proposal, entryId, canLog, awaitingLog = false, leverage, logNote,
     guardBlock = null, guardWarnings = [], planMode = false, onUnlockPlanMode,
-    paperEnabled, onPaperExecute,
+    paperEnabled, onPaperExecute, onHighlightLevel,
     getMark, presentedAt, undoTick = 0, onUndoWindowClose, onApprove, onReject, onAskWhy, onUndo,
 }) => {
     // The card shows levels the moment the model names them, but the probability,
@@ -184,6 +197,10 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     const needsStaleConfirm = staleness.stale && !staleAcknowledged;
     const [sensorExpanded, setSensorExpanded] = useState(() => (proposal.conflictFlags?.length ?? 0) >= 2);
     const [rejecting, setRejecting] = useState(false);
+    // "Details & math" — the pro numbers fold away for a beginner. A standing
+    // adversary VETO is a decision blocker, so the drawer starts OPEN then.
+    const [detailsOpen, setDetailsOpen] = useState(
+        () => proposal.adversary?.verdict === 'VETO' && !proposal.adversary.overridden);
     const rejectInputRef = useRef<HTMLInputElement | null>(null);
     useEffect(() => {
         if (rejecting) rejectInputRef.current?.focus();
@@ -234,6 +251,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     // — a chip that overstated the plan's reward 2× against the gate's own
     // "R:R ratio (0.05)" line. One number, one precision per magnitude.
     const rr = computeRrRatio(proposal);
+    const { riskUsd, rewardR, isNet } = proposalRiskReward(proposal, rr, size);
     // ROW 2's PRESENT items, in order. The dividers are joined BETWEEN them at
     // render, so a non-simulated proposal without a playbook never opens with
     // a leading `·` — per-fragment dividers fired on every rendered item
@@ -278,41 +296,39 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         });
     }
     return (
-    <div className="motion-card-enter mt-1 rounded-lg border border-hairline bg-zinc-900/60 p-2.5" data-testid="trade-proposal-card">
-        {/* ROW 1 — the decision line: direction, symbol, the planned R:R, the
-            live drift, and the gate's confidence right-aligned. Everything
-            else moved to the quiet status line below. */}
+    <div className="motion-card-enter mt-1 rounded-lg border border-hairline bg-zinc-900/50 p-3" data-testid="trade-proposal-card">
+        {/* ROW 1 — one scannable line: coin, direction, the plain-English
+            setup, the live drift, and the R:R pill right-aligned. */}
         <div className="flex flex-wrap items-center gap-2">
-            <span className={`rounded-control px-1.5 py-0.5 text-ui-xs font-bold ${proposal.direction === 'Long' ? `bg-emerald-500/15 ${toneClass('positive')}` : `bg-rose-500/15 ${toneClass('negative')}`}`}>{proposal.direction}</span>
-            <span className="font-mono text-ui-sm font-bold text-zinc-100">{proposal.symbol}</span>
-            {/* The number that gates "Log this trade" — from the canonical
-                planned-R:R util, the same chip the Agents surface header shows. */}
-            {rr > 0 && (
-                <span className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-mono text-ui-xs font-medium text-zinc-300">
-                    {fmtRiskReward(rr, rr >= 1 ? 1 : 2)} R:R
-                </span>
-            )}
+            <span className="font-mono text-ui-sm font-semibold text-zinc-100">{proposal.symbol}</span>
+            <span
+                data-testid="proposal-direction"
+                className={`rounded-[4px] px-1.5 py-0.5 text-ui-xs font-semibold ${proposal.direction === 'Long' ? `${toneClass('positive', 'surface')} ${toneClass('positive')}` : `${toneClass('negative', 'surface')} ${toneClass('negative')}`}`}
+            >
+                {proposal.direction}
+            </span>
+            <span className="min-w-0 truncate text-ui-sm text-zinc-400" data-testid="proposal-setup-label">{proposalSetupLabel(proposal)}</span>
             {liveDrift && (
                 <span
                     data-testid="proposal-live-drift"
-                    className={`rounded-control border px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums ${
+                    className={`rounded-[4px] border px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums ${
                         liveDrift.slBreached
-                            ? `border-rose-500/40 bg-rose-500/15 ${toneClass('negative', 'softText')}`
+                            ? `${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
                             : liveDrift.favorable
-                                ? `border-hairline bg-white/[0.04] ${toneClass('positive')}`
-                                : 'border-hairline bg-white/[0.04] text-zinc-400'
+                                ? `border-hairline ${toneClass('positive')}`
+                                : 'border-hairline text-zinc-400'
                     }`}
                 >
                     {liveDrift.driftLabel}
                 </span>
             )}
-            {plan ? (
-                <span className="ml-auto font-mono text-ui-xs uppercase tracking-wider text-zinc-500" data-testid="proposal-confidence">
-                    {plan.probability}% · {plan.confidence} confidence
-                </span>
-            ) : (
-                <span className="ml-auto font-mono text-ui-xs uppercase tracking-wider text-zinc-600" data-testid="proposal-gate-pending">
-                    gate: checking…
+            {rewardR > 0 && (
+                <span
+                    data-testid="proposal-rr-pill"
+                    title={isNet ? 'Net of fees and funding (harness math)' : 'Planned reward to the first target'}
+                    className="ml-auto rounded-[4px] border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-xs font-medium tabular-nums text-zinc-200"
+                >
+                    {formatProposalR(rewardR)}
                 </span>
             )}
         </div>
@@ -326,17 +342,26 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                     {item.node}
                 </React.Fragment>
             ))}
+            {plan ? (
+                <span className="ml-auto uppercase tracking-wider" data-testid="proposal-confidence">
+                    {plan.probability}% · {plan.confidence} confidence
+                </span>
+            ) : (
+                <span className="ml-auto uppercase tracking-wider text-zinc-600" data-testid="proposal-gate-pending">
+                    gate: checking…
+                </span>
+            )}
         </div>
         {proposal.conflictFlags !== undefined && proposal.conflictFlags.length > 0 && (
             <div
                 data-testid="proposal-conflict-sensor"
-                className="mt-1.5 rounded-control border border-hairline bg-white/[0.025] px-2 py-1"
+                className="mt-1.5 rounded-control border border-hairline bg-zinc-950 px-2 py-1"
             >
                 <button
                     type="button"
                     aria-expanded={sensorExpanded}
                     onClick={() => setSensorExpanded(v => !v)}
-                    className="flex min-h-[24px] w-full cursor-pointer items-center justify-between gap-2 text-left font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
+                    className="flex min-h-6 w-full cursor-pointer items-center justify-between gap-2 text-left font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
                 >
                     <span className={proposal.conflictFlags.length >= 2 ? toneClass('negative') : 'text-zinc-300'}>
                         {proposal.conflictFlags.length === 1
@@ -363,12 +388,13 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                 </div>
             </div>
         )}
-        <ProposalLevelsGrid proposal={proposal} rr={rr} size={size} equityBasis={equityBasis} liquidated={liquidated} lev={lev} />
+        <RiskRewardBar riskUsd={riskUsd} rewardR={rewardR} />
+        <ProposalLevelTiles proposal={proposal} onHighlightLevel={onHighlightLevel} />
         {liveDrift?.slBreached && (
             <div
                 role="alert"
                 data-testid="proposal-sl-breached"
-                className={`mt-1.5 rounded-control border border-rose-500/40 ${toneClass('negative', 'surface')} px-2.5 py-1.5 font-mono text-ui-dense font-medium ${toneClass('negative', 'softText')}`}
+                className={`mt-1.5 rounded-control border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} px-2.5 py-1.5 font-mono text-ui-dense font-medium ${toneClass('negative', 'softText')}`}
             >
                 Price breached SL — re-audit before entering (mark {liveDrift.markPrice} vs SL {proposal.stopLoss})
             </div>
@@ -379,7 +405,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             and the sizing, not buried under them. The buttons below already
             read these states; now the card's top does too. */}
         {proposal.gate?.refusal && (
-            <p className="mt-1.5 rounded-control border border-line bg-white/[0.03] px-2 py-1.5 text-ui-dense text-zinc-300" data-testid="proposal-refused">
+            <p className="mt-1.5 rounded-control border border-line bg-zinc-950 px-2 py-1.5 text-ui-dense text-zinc-300" data-testid="proposal-refused">
                 Refused — {proposal.gate.refusal}
             </p>
         )}
@@ -387,7 +413,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             // The session guard refuses every new log — the card prints the
             // standing reason and Approve stays down. Same treatment as a
             // gate refusal: deterministic, no same-moment override.
-            <p className="mt-1.5 rounded-control border border-line bg-white/[0.03] px-2 py-1.5 text-ui-dense text-zinc-300" data-testid="proposal-guard-block">
+            <p className="mt-1.5 rounded-control border border-line bg-zinc-950 px-2 py-1.5 text-ui-dense text-zinc-300" data-testid="proposal-guard-block">
                 Session guard — {guardBlock}
             </p>
         )}
@@ -396,7 +422,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             // outlived its validity window. Approving is still the trader's
             // call — but it is a RE-CONFIRM with the drift on screen, never a
             // silent one.
-            <div className="mt-1.5 rounded-control border border-line bg-white/[0.03] p-2" data-testid="proposal-stale">
+            <div className="mt-1.5 rounded-control border border-line bg-zinc-950 p-2" data-testid="proposal-stale">
                 {staleness.reasons.map((r, i) => (
                     <p key={i} className="text-ui-dense leading-relaxed text-zinc-300">{r}</p>
                 ))}
@@ -432,9 +458,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                 {proposal.invalidation}
             </p>
         )}
-        {proposal.math && <HarnessMathDrawer math={proposal.math} liquidated={liquidated} />}
-        <ModelStatedSizeLine rationale={proposal.rationale} />
-        {proposal.rationale && <p className="mt-1.5 text-ui-dense leading-relaxed text-zinc-400">{proposal.rationale}</p>}
+        {proposal.rationale && <p className="mt-2 text-ui-dense leading-relaxed text-zinc-400">{proposal.rationale}</p>}
         {cautions.length > 0 && (
             // The FIRST caution is never click-gated: it is a sentence about the
             // trader's own money, and a warning behind a toggle is a warning
@@ -467,22 +491,45 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                 {logNote}
             </p>
         )}
+        {/* DETAILS & MATH — the pro numbers, one click away: liquidation
+            buffer, size, fee/funding harness math, the adversary's read and
+            what the model itself said about size. Kept MOUNTED while closed
+            (the collapse grid hides it), so every testid stays reachable. */}
+        <div className="mt-2 border-t border-hairline pt-1.5">
+            <button
+                type="button"
+                data-testid="proposal-details-toggle"
+                aria-expanded={detailsOpen}
+                onClick={() => setDetailsOpen(v => !v)}
+                className="inline-flex h-6 items-center gap-1 rounded-control px-1.5 text-ui-xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+            >
+                Details &amp; math
+                <span aria-hidden="true" className={`transition-transform duration-150 ${detailsOpen ? 'rotate-180' : ''}`}>▾</span>
+            </button>
+            <div className="motion-collapse-grid" data-open={detailsOpen ? 'true' : 'false'} aria-hidden={!detailsOpen}>
+                <div>
+                    <div className="space-y-1.5 pt-1.5">
+                        <ProposalMetricsGrid proposal={proposal} rr={rr} size={size} equityBasis={equityBasis} liquidated={liquidated} lev={lev} />
+                        {proposal.math && <HarnessMathDrawer math={proposal.math} liquidated={liquidated} />}
+                        {proposal.adversary && <AdversaryReview adversary={proposal.adversary} />}
+                        <ModelStatedSizeLine rationale={proposal.rationale} />
+                    </div>
+                </div>
+            </div>
+        </div>
         {undo ? (
             // INSIDE THE UNDO WINDOW: the approval landed (the row is in the
             // journal, the receipt is queued) and the trader may still reverse
             // it — one tap, no dialog. When the window lapses this swaps to
             // the settled logged row the host renders beside it.
-            <div className="mt-2.5 flex items-center gap-2 rounded-control border border-hairline bg-white/[0.03] p-2" data-testid="proposal-undo-window">
+            <div className="mt-2.5 flex items-center gap-2 rounded-control border border-hairline bg-zinc-950 p-2" data-testid="proposal-undo-window">
                 <CheckCircle className="h-3.5 w-3.5 shrink-0 text-zinc-300" aria-hidden="true" />
                 <span className="text-ui-dense text-zinc-200">
                     Approved{undo.planId ? ` — plan ${undo.planId} is logged and monitored` : ' — logged and monitored'}.
                 </span>
-        
-                {proposal.adversary && <AdversaryReview adversary={proposal.adversary} />}
-
-        {onUndo && (
+                {onUndo && (
                     <button type="button" onClick={onUndo}
-                        className="ml-auto shrink-0 rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-700"
+                        className="ml-auto h-7 shrink-0 rounded-control border border-line bg-zinc-800 px-2.5 text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-950"
                         data-testid="proposal-undo">
                         Undo ({secondsLeft}s)
                     </button>
@@ -513,7 +560,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                                         setRejecting(false);
                                     }
                                 }}
-                                placeholder="Optional: why decline? (recorded in hold ledger)"
+                                placeholder="Optional: why skip? (kept in your hold ledger)"
                                 maxLength={300}
                                 className="h-7 min-w-0 flex-1 rounded-control border border-hairline bg-zinc-950 px-2 text-ui-dense text-zinc-200 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
                                 data-testid="proposal-decline-reason"
@@ -526,15 +573,15 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                                     setRejecting(false);
                                 }}
                                 data-testid="proposal-confirm-reject"
-                                className={`h-7 shrink-0 rounded-control border border-rose-500/40 bg-rose-500/15 px-2.5 text-ui-dense font-medium ${toneClass('negative', 'softText')} transition-colors hover:bg-rose-500/25 active:scale-[0.98]`}
+                                className={`h-7 shrink-0 rounded-control border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} px-2.5 text-ui-dense font-medium ${toneClass('negative', 'softText')} transition-colors hover:bg-zinc-800 active:scale-[0.98]`}
                             >
-                                Confirm reject
+                                Confirm skip
                             </button>
                             <button
                                 type="button"
                                 tabIndex={rejecting ? 0 : -1}
                                 onClick={() => setRejecting(false)}
-                                className="h-7 shrink-0 rounded-control border border-hairline bg-zinc-900 px-2 text-ui-dense text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                                className="h-7 shrink-0 rounded-control border border-hairline bg-zinc-900/50 px-2 text-ui-dense text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                             >
                                 Cancel
                             </button>
@@ -551,14 +598,14 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                             }}
                             disabled={planMode || awaitingLog || !!refused || !!guardBlock}
                             title={planMode
-                                ? 'Plan Mode is active (read-only). Click "Unlock execution" to approve.'
+                                ? 'Plan Mode is active (read-only). Click "Unlock execution" to track this plan.'
                                 : refused
                                     ? 'The gate refused this plan; the reason is printed above.'
                                     : guardBlock
                                         ? 'The session guard stands down; the reason is printed above.'
                                         : undefined}
                             data-testid="proposal-approve"
-                            className="h-7 rounded-control bg-zinc-100 px-2.5 text-ui-dense font-medium text-zinc-950 transition-colors hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-300">
+                            className="h-7 rounded-control bg-zinc-100 px-3 text-ui-dense font-medium text-zinc-950 transition-colors hover:bg-white active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-400">
                             {planMode
                                 ? 'Locked (Plan Mode)'
                                 : refused
@@ -568,8 +615,8 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                                     : awaitingLog
                                     ? 'Checking the gate…'
                                     : needsStaleConfirm
-                                        ? 'Re-confirm: approve anyway'
-                                        : 'Approve — log & monitor'}
+                                        ? 'Re-confirm: track anyway'
+                                        : 'Track plan'}
                         </button>
                     )}
                     <PaperExecuteButton
@@ -586,7 +633,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                             type="button"
                             onClick={onUnlockPlanMode}
                             data-testid="plan-mode-unlock-btn"
-                            className="h-7 rounded-control border border-hairline bg-zinc-900 px-2.5 text-ui-dense font-medium text-zinc-100 transition-colors hover:bg-zinc-800"
+                            className="h-7 rounded-control border border-hairline bg-zinc-900/50 px-2.5 text-ui-dense font-medium text-zinc-100 transition-colors hover:bg-zinc-800"
                         >
                             Unlock execution
                         </button>
@@ -595,18 +642,18 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                         onClick={() => setRejecting(v => !v)}
                         disabled={awaitingLog}
                         data-testid="proposal-reject"
-                        className="h-7 rounded-control border border-line bg-zinc-800/80 px-2.5 text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40">
-                        Reject
+                        className="h-7 rounded-control border border-hairline bg-zinc-900/50 px-2.5 text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40">
+                        Skip
                     </button>
                     <button type="button"
                         onClick={onAskWhy}
                         disabled={awaitingLog}
                         data-testid="proposal-ask-why"
-                        className="h-7 rounded-control border border-line bg-zinc-800/80 px-2.5 text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40">
+                        className="h-7 rounded-control px-2.5 text-ui-dense text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-40">
                         Ask why
                     </button>
                     <span className="ml-auto font-mono text-ui-2xs text-zinc-600">
-                        nothing logs until you approve
+                        nothing is tracked until you say so
                     </span>
                 </div>
                 {paperReceipt && <PaperReceiptLine receipt={paperReceipt} />}
@@ -625,7 +672,7 @@ export const TradeProposalLoggedRow: React.FC = () => (
         <CheckCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span
             data-testid="simulated-badge"
-            className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
+            className="rounded-[4px] border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
         >
             Simulated
         </span>
