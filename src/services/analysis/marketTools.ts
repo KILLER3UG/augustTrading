@@ -48,7 +48,7 @@ import { activeSwingFib, barCountPullback, compositeCandle, insideClusters, read
 import { microMeasuringGaps, readImbalances } from '../market/imbalanceCore';
 import { readSrZones, readRangeState } from '../market/zonesCore';
 import { readWyckoff } from '../market/wyckoffCore';
-import { computeFundingDrag, computeTradeMath, type TradeMathRead } from '../market/tradeMathCore';
+import { computeFundingDrag, computeTradeMath, NOISE_STOP_ATR, WIDE_STOP_PCT, type TradeMathRead } from '../market/tradeMathCore';
 import { buildVolumeProfile, nakedPocs, pricePositionVsValue, sessionPocs } from '../market/volumeProfileCore';
 import { anchoredSlice, computeVwap, vwapPosition } from '../market/vwapCore';
 import { isSupportedReplaySetup, REPLAY_SUPPORTED_SETUPS, type SetupReplayInput } from '../market/setupReplayCore';
@@ -897,6 +897,13 @@ export const runTradeMathTool = async (
             }));
         }
         if (read.gross.inverted) notes.push('plan is INVERTED for its stated direction — stop/target on the wrong sides; levels refused, not repaired');
+        const checkFlags: string[] = [];
+        if (!read.gross.inverted) {
+            if (read.checks.feeNegative) checkFlags.push('FEE-NEGATIVE: round-trip cost eats the whole nearest target');
+            if (read.checks.wideStop) checkFlags.push(`WIDE STOP: ${read.checks.stopPct}% of entry (> ${WIDE_STOP_PCT}%)`);
+            if (read.checks.noiseStop) checkFlags.push(`NOISE STOP: ${read.checks.stopAtr} ATR (< ${NOISE_STOP_ATR} ATR)`);
+        }
+        for (const f of checkFlags) notes.push(f);
         // Funding carry: what HOLDING the position costs in R at the coin's
         // CURRENT per-settlement rate, counted at the REAL funding interval
         // (/fapi/v1/fundingInfo) or an explicit assumed-8h note. A long PAYS
@@ -963,7 +970,7 @@ export const runTradeMathTool = async (
                 target_atr: read.atr && read.atr > 0 && !read.gross.inverted ? r2(read.gross.reward / read.atr) : null,
             },
             evidence: 'structural',
-            summary: `R:R ${read.gross.ratio} gross, ${netPart}${blendedNote}${read.gross.inverted ? ' — INVERTED PLAN' : ''}${read.sizing.available ? `, size ${read.sizing.qty} @ ${read.sizing.leverageNeeded}× needed` : ', size unavailable (no equity)'}`,
+            summary: `R:R ${read.gross.ratio} gross, ${netPart}${blendedNote}${read.gross.inverted ? ' — INVERTED PLAN' : ''}${checkFlags.length > 0 ? ` — ${checkFlags.map(f => f.split(':')[0]).join(', ')}` : ''}${read.sizing.available ? `, size ${read.sizing.qty} @ ${read.sizing.leverageNeeded}× needed` : ', size unavailable (no equity)'}`,
         }));
     } catch (error) {
         return JSON.stringify(refusalEnvelope({

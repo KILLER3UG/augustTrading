@@ -72,7 +72,30 @@ export interface TradeMathRead {
         netRewardR: number | null;
     };
     atr: number | null;
+    /** Plan-shape checks derived from the numbers above — no new cost model,
+     *  no network. A flag is a reason to look again, never a refusal. */
+    checks: {
+        /** |entry − stop| as % of entry. */
+        stopPct: number;
+        /** Stop wider than WIDE_STOP_PCT of entry. */
+        wideStop: boolean;
+        /** Net reward at the nearest target is ≤ 0R after round-trip cost:
+         *  the fee eats the whole target (a fee-negative scalp). */
+        feeNegative: boolean;
+        /** Cost as a share of gross reward at the nearest target (null when
+         *  either is unknown or the plan is inverted). */
+        costShareOfReward: number | null;
+        /** Stop distance in ATR units (null without ATR). */
+        stopAtr: number | null;
+        /** Stop inside NOISE_STOP_ATR × ATR — normal noise can take it. */
+        noiseStop: boolean;
+    };
 }
+
+/** Stop width above which the plan is flagged (percent of entry). */
+export const WIDE_STOP_PCT = 2.0;
+/** Stop distance below which ordinary noise can tag it (ATR units). */
+export const NOISE_STOP_ATR = 0.5;
 
 export const computeTradeMath = (input: TradeMathInput, candles: Kline[]): TradeMathRead | null => {
     const { entry, stopLoss } = input;
@@ -184,6 +207,16 @@ export const computeTradeMath = (input: TradeMathInput, candles: Kline[]): Trade
         liquidation,
         ...(blendedMultiTp ? { blendedMultiTp } : {}),
         atr,
+        checks: {
+            stopPct: Math.round(stopDistancePct * 10000) / 10000,
+            wideStop: !signed.inverted && stopDistancePct > WIDE_STOP_PCT,
+            feeNegative: netRewardR !== null && netRewardR <= 0,
+            costShareOfReward: !signed.inverted && cost.known && grossRewardR > 0
+                ? Math.round(((cost.costR as number) / grossRewardR) * 10000) / 10000
+                : null,
+            stopAtr: atr && atr > 0 ? Math.round((Math.abs(entry - stopLoss) / atr) * 100) / 100 : null,
+            noiseStop: !signed.inverted && Boolean(atr && atr > 0 && Math.abs(entry - stopLoss) / atr < NOISE_STOP_ATR),
+        },
     };
 };
 

@@ -10,6 +10,12 @@
  *  3. `replay_base_rate_conflict`— setup_replay / gate base rate negative expectancy or <40% WR (N >= 5)
  *  4. `correlated_heat_conflict` — projected BTC-beta portfolio heat >= 80% of cap (without reducing net heat)
  *  5. `extreme_funding_conflict` — live/cached 8h funding >= +0.05% on Long or <= -0.05% on Short
+ *  6. `verified_trap_conflict`   — the plan FADES a 1H extreme that measured as a repeatable loser
+ *                                   (Agentic-Trading EDGE_FIRST_INVENTORY, 2020-23 train AND 2024
+ *                                   check, after fees): Long with 1H RSI(14) < 30 or price in the
+ *                                   bottom 10% of the 7-day range; Short with RSI > 70 or top 10%.
+ *  7. `stale_evidence_conflict`  — the candle feed the harness math read is two or more closes behind
+ *                                   the clock, so ATR/sizing/regime describe an older market.
  *
  * Triggers the bounded 1-pass LLM adversary critique strictly when `flags.length >= 2`.
  */
@@ -27,7 +33,9 @@ export type ProposalConflictFlagId =
     | 'spot_perp_conflict'
     | 'replay_base_rate_conflict'
     | 'correlated_heat_conflict'
-    | 'extreme_funding_conflict';
+    | 'extreme_funding_conflict'
+    | 'verified_trap_conflict'
+    | 'stale_evidence_conflict';
 
 export interface ProposalConflictFlag {
     id: ProposalConflictFlagId;
@@ -68,6 +76,16 @@ export interface ProposalConflictSensorInput {
     betaOverrides?: Readonly<Record<string, number>>;
     /** Live/cached 8h funding rate in decimal (e.g. 0.0005 = +0.05%/8h). */
     fundingRate?: number | null;
+    /** Latest closed 1H RSI(14), Wilder. Null/absent = not measured, no flag. */
+    rsi1h?: number | null;
+    /** Where the last 1H close sits in the trailing 7-day (168 x 1H) high-low range, 0..1. */
+    pos7dRange?: number | null;
+    /** How far the newest CLOSED 15m candle the math read lags the clock, in
+     *  candle intervals (0 = the bar that just closed). Null = unknown. */
+    candleFeedLagBars?: number | null;
+    /** How far the newest CLOSED 1H trap candle lags the clock, in 1H
+     *  intervals (0 = the bar that just closed). Null = unknown. */
+    trapFeedLagBars?: number | null;
 }
 
 export interface ProposalConflictSensorResult {
@@ -79,13 +97,48 @@ export interface ProposalConflictSensorResult {
 
 const FADE_OR_RECLAIM_RE = /\b(?:fade|reclaim|sweep|mean[\s-]?revert|range[\s-]?(?:high|low|edge|boundar))\b/i;
 const MIN_BASE_RATE_SAMPLE = 5;
+/** Trap thresholds — copied from the pre-registered pattern library rules
+ *  (`rsi_oversold_revert`, `range_extreme_fade`), not tuned here. */
+export const TRAP_RSI_OVERSOLD = 30;
+export const TRAP_RSI_OVERBOUGHT = 70;
+export const TRAP_RANGE_EDGE = 0.1;
+/** A feed is stale once it has missed two closes; badly stale at six. */
+export const STALE_FEED_LAG_BARS = 2;
+export const STALE_FEED_HIGH_LAG_BARS = 6;
+
+/** 1H trap inputs from closed 1H candles (oldest first). Pure. RSI uses the
+ *  canonical Wilder series passed in, so this file adds no second RSI. */
+export const technicalTrapInputs = (
+    candles1h: ReadonlyArray<{ high: number; low: number; close: number }>,
+    rsiOf: (closes: number[]) => number | null,
+): { rsi1h: number | null; pos7dRange: number | null } => {
+    if (candles1h.length < 15) return { rsi1h: null, pos7dRange: null };
+    const closes = candles1h.map(c => c.close);
+    const rsi1h = rsiOf(closes);
+    let pos7dRange: number | null = null;
+    if (candles1h.length >= 168) {
+        const week = candles1h.slice(-168);
+        const hi = Math.max(...week.map(c => c.high));
+        const lo = Math.min(...week.map(c => c.low));
+        const last = closes[closes.length - 1];
+        pos7dRange = hi > lo ? (last - lo) / (hi - lo) : null;
+    }
+    return { rsi1h: rsi1h !== null && Number.isFinite(rsi1h) ? rsi1h : null, pos7dRange };
+};
+
+/** Closes the newest closed candle lags the clock by (0 = just closed). */
+export const candleFeedLagBars = (lastOpenMs: number | null | undefined, intervalMs: number, nowMs: number): number | null => {
+    if (typeof lastOpenMs !== 'number' || !Number.isFinite(lastOpenMs) || intervalMs <= 0) return null;
+    const lagMs = nowMs - (lastOpenMs + intervalMs);
+    return lagMs <= 0 ? 0 : Math.floor(lagMs / intervalMs);
+};
 
 const normalizeWinRate01 = (raw: number | null | undefined): number | null => {
     if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 0) return null;
     return raw > 1 ? raw / 100 : raw;
 };
 
-/** Deterministically score 5 conflict checks for a candidate trade proposal. */
+/** Deterministically score the conflict checks for a candidate trade proposal. */
 export const evaluateProposalConflicts = (
     input: ProposalConflictSensorInput,
 ): ProposalConflictSensorResult => {
@@ -225,6 +278,55 @@ export const evaluateProposalConflicts = (
                 detail: `Live 8h funding is ${input.fundingRate >= 0 ? '+' : ''}${pct}%/8h — entering on the crowded carry side.`,
             });
         }
+    }
+
+    // 6. Verified technical traps — fading a 1H extreme. These four rules are
+    // the in-app subset of the verified trap list that needs only candles; the
+    // cross-market traps (Coinbase premium, US10Y, QQQ lag, DXY, pre-catalyst)
+    // come from the macro/trap MCP tool when it is connected.
+    const trapHits: string[] = [];
+    const rsi1h = typeof input.rsi1h === 'number' && Number.isFinite(input.rsi1h) ? input.rsi1h : null;
+    const pos7 = typeof input.pos7dRange === 'number' && Number.isFinite(input.pos7dRange) ? input.pos7dRange : null;
+    if (rsi1h !== null) {
+        if (isLong && rsi1h < TRAP_RSI_OVERSOLD) trapHits.push(`1H RSI ${rsi1h.toFixed(1)} < ${TRAP_RSI_OVERSOLD} (fading oversold)`);
+        if (!isLong && rsi1h > TRAP_RSI_OVERBOUGHT) trapHits.push(`1H RSI ${rsi1h.toFixed(1)} > ${TRAP_RSI_OVERBOUGHT} (fading overbought)`);
+    }
+    if (pos7 !== null) {
+        if (isLong && pos7 < TRAP_RANGE_EDGE) trapHits.push(`price in bottom ${(pos7 * 100).toFixed(0)}% of the 7-day range (fading the low)`);
+        if (!isLong && pos7 > 1 - TRAP_RANGE_EDGE) trapHits.push(`price in top ${((1 - pos7) * 100).toFixed(0)}% of the 7-day range (fading the high)`);
+    }
+    if (trapHits.length > 0) {
+        flags.push({
+            id: 'verified_trap_conflict',
+            severity: 'high',
+            label: `Verified trap: ${isLong ? 'Long' : 'Short'} fades a 1H extreme`,
+            detail: `${trapHits.join('; ')}. Measured as a repeatable loser after fees in both 2020-23 and 2024 — needs a reason beyond the extreme itself.`,
+        });
+    }
+
+    // 7. Stale evidence — the 15m math candle feed and/or the 1H trap candle
+    // feed is behind the clock. Fold both into ONE `stale_evidence_conflict`
+    // flag (highest severity wins) so a single upstream outage cannot double-
+    // count toward the adversary trigger.
+    const lag15m = typeof input.candleFeedLagBars === 'number' && Number.isFinite(input.candleFeedLagBars) ? input.candleFeedLagBars : null;
+    const lag1h = typeof input.trapFeedLagBars === 'number' && Number.isFinite(input.trapFeedLagBars) ? input.trapFeedLagBars : null;
+    const stale15m = lag15m !== null && lag15m >= STALE_FEED_LAG_BARS;
+    const stale1h = lag1h !== null && lag1h >= STALE_FEED_LAG_BARS;
+    if (stale15m || stale1h) {
+        const worstLag = Math.max(stale15m ? lag15m : 0, stale1h ? lag1h : 0);
+        const parts: string[] = [];
+        if (stale15m) parts.push(`15m math feed is ${lag15m.toFixed(0)} closes behind`);
+        if (stale1h) parts.push(`1H trap feed is ${lag1h.toFixed(0)} closes behind`);
+        flags.push({
+            id: 'stale_evidence_conflict',
+            severity: worstLag >= STALE_FEED_HIGH_LAG_BARS ? 'high' : 'warn',
+            label: stale15m && stale1h
+                ? '15m & 1H candle feeds are stale'
+                : stale1h
+                    ? '1H trap candle feed is stale'
+                    : 'Candle feed is stale',
+            detail: `${parts.join('; ')} the clock — ATR, sizing, traps and regime describe an older market. Re-read the tape before acting.`,
+        });
     }
 
     const flagCount = flags.length;
