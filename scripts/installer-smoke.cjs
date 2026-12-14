@@ -45,6 +45,9 @@ const BENIGN_CONSOLE_PATTERNS = [
     /^All fetch attempts failed for /i,
     /^WebSocket connection to '(?:wss?|https?):\/\/[^']+'.* failed:/i,
     /^Failed to fetch futures ticker for /i,
+    // Exchanges geo-block GitHub's US runners (Binance answers 403/451); a
+    // refused market-data host is the runner's network, not an app defect.
+    /^Failed to load resource: the server responded with a status of 4(?:03|51) \(\) \[https:\/\/[^\]]*(?:binance|bybit|okx|coingecko|deribit|coinbase|kraken)[^\]]*\]$/i,
 ];
 const isBenign = (text) => BENIGN_CONSOLE_PATTERNS.some((pattern) => pattern.test(text));
 
@@ -206,7 +209,11 @@ async function main() {
         const page = await appPage(browser);
         page.on('pageerror', (err) => pageErrors.push(String(err && err.stack || err)));
         page.on('console', (message) => {
-            if (message.type() === 'error' && !isBenign(message.text())) consoleErrors.push(message.text());
+            if (message.type() !== 'error') return;
+            // "Failed to load resource" names no URL in its text; the location does.
+            const where = message.location()?.url || '';
+            const text = where && !message.text().includes(where) ? `${message.text()} [${where}]` : message.text();
+            if (!isBenign(text)) consoleErrors.push(text);
         });
         await page.waitForLoadState('load');
         await page.waitForFunction(() => typeof window.electronAPI?.store?.write === 'function', null, { timeout: PROBE_TIMEOUT_MS });

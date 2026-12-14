@@ -141,9 +141,11 @@ jobs:
 
       # The Rust deps and build tree, keyed on Cargo.lock. Never the bundle
       # folder: a cached installer from an older run would be staged and
-      # published as this one.
-      - name: Cache the Rust build
-        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+      # published as this one. Restore and save are split so the save runs
+      # right after the build even when a later gate fails.
+      - name: Restore the Rust build cache
+        id: cargo-cache
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: |
             ~/.cargo/registry/index
@@ -221,6 +223,19 @@ jobs:
           if (Test-Path $sign) { $configs += @('--config', $sign) }
           npx tauri build @configs
           if ($LASTEXITCODE -ne 0) { throw "tauri build failed with exit code $LASTEXITCODE" }
+
+      - name: Save the Rust build cache
+        if: always() && steps.cargo-cache.outputs.cache-matched-key != format('cargo-release-{0}-{1}-{2}', runner.os, hashFiles('Cargo.lock'), github.sha)
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+            !target/release/bundle
+            !target/release/agentClient
+          key: cargo-release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
 
       - name: The packaged app carries working native agent clients
         run: node scripts/check-native-clients.cjs "target/release/agentClient"
