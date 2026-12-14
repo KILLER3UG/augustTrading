@@ -29,6 +29,7 @@ import { toneClass } from '../../utils/runStatus';
 import { phtStamp } from '../../utils/timezone';
 import { excursionR, signedR, trackedPrice, TRACKED_STATUS_WORD } from '../../utils/trackingLabels';
 import { ChevronDownIcon, RefreshIcon } from '../shared/Icons';
+import { askDeskDraft } from '../../utils/askDesk';
 
 interface SignalFeedProps {
     user?: string;
@@ -493,6 +494,14 @@ const SignalFeed: React.FC<SignalFeedProps> = ({ user }) => {
                             a direction, entry, stop, target and expiry it is willing to be graded on. Every one is settled on closed
                             5-minute candles after expiry, with a stop-first rule when a bar contains both levels.
                         </p>
+                        <button
+                            type="button"
+                            data-testid="signal-feed-empty-ask"
+                            onClick={() => askDeskDraft('Scan BTC and ETH and emit a signal if one is clean.')}
+                            className="mt-3 inline-flex h-8 items-center rounded-control border border-hairline px-3 text-ui-sm text-zinc-200 transition-colors hover:bg-zinc-800"
+                        >
+                            Ask August for a setup
+                        </button>
                     </div>
                 ) : (
                     <div className="overflow-x-auto">

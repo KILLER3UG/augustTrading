@@ -42,6 +42,27 @@ const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
  */
 export const MIN_CLOSED_TRADES_FOR_REVIEW = 3;
 
+/**
+ * O-79 — the honest state of the weekly review before a digest exists. The
+ * card used to return null, so "not enough trades yet", "due but no model"
+ * and "never ran" all looked like nothing. Counts the SAME closed-in-7-days
+ * set `runWeeklyReview` gates on, so the bar cannot promise a review the
+ * generator would refuse.
+ */
+export interface WeeklyReviewProgress {
+    closed: number;
+    needed: number;
+    remaining: number;
+    ready: boolean;
+}
+
+export const weeklyReviewProgress = (trades: LoggedTrade[], nowMs: number): WeeklyReviewProgress => {
+    const closed = buildWeekStats(trades, nowMs).closed;
+    const needed = MIN_CLOSED_TRADES_FOR_REVIEW;
+    const remaining = Math.max(0, needed - closed);
+    return { closed: Math.min(closed, needed), needed, remaining, ready: remaining === 0 };
+};
+
 export interface WeeklyReviewDigest {
     /** ISO timestamp of the week this digest covers (its end). */
     generatedAt: string;

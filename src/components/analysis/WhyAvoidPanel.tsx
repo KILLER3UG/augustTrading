@@ -57,7 +57,7 @@ export const WhyAvoidPanel: React.FC<{
 
     return (
         <div className="rounded-lg border border-hairline bg-zinc-900/50 px-3 py-2.5" data-testid="better-to-wait-card">
-            <div className="text-ui-xs font-medium text-zinc-500">Better to wait</div>
+            <div className="text-ui-xs font-medium text-zinc-500">Why no trade · better to wait</div>
             <p className="mt-1 text-ui-base leading-6 text-zinc-200" data-testid="better-to-wait-verdict">{verdict}</p>
 
             {reasons.length > 0 && (

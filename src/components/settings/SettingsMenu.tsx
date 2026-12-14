@@ -37,7 +37,8 @@ const PaperTab = lazy(() => import('./tabs/PaperTab'));
 
 /** Chunk-load placeholder for a tab body — the ONE shared fallback. */
 
-export type SettingsTab = 'profile' | 'general' | 'models' | 'journal' | 'instructions' | 'memory' | 'actions' | 'prompts' | 'strategies' | 'learn' | 'skills' | 'paper';
+import { routeSettingsTab, type SettingsTab } from './settingsSections';
+export type { SettingsTab } from './settingsSections';
 
 /** Tabs whose embedded manager owns the whole scroll container (their own
  *  padding, their own sticky headers) — the workspace adds none. */
@@ -310,6 +311,12 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
     // one explicitly (folder cards, the journal launcher, deep links). The
     // internal tab still serves the settings-native pages and the history.
     const activeTab = props.section ?? internalActiveTab;
+    // A controlled `section` that CHANGES (a deep link such as #/journal, the
+    // journal launcher, a folder card) is mirrored into the internal tab, so
+    // releasing control later never snaps back to a stale page.
+    useEffect(() => {
+        if (props.section !== undefined) setInternalActiveTab(props.section);
+    }, [props.section]);
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
     const [deskToolsEnabled, setDeskToolsEnabled] = useState(() => getHarnessSettings().deskToolsEnabled);
     // A confirmed AiSettingCard writes through saveHarnessSettings — subscribe
@@ -345,8 +352,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
         // A click IS the explicit choice: without this the landing effect
         // below can still overwrite it when providerConfigsLoaded arrives late.
         explicitTabChosenRef.current = true;
-        if (props.onSectionChange) { props.onSectionChange(id); return; }
-        setInternalActiveTab(id);
+        routeSettingsTab(id, props.onSectionChange, setInternalActiveTab);
     }, [props.onSectionChange]);
     const navClick = useCallback((id: SettingsTab): void => {
         changeTab(id);
@@ -461,11 +467,11 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
 
     const jumpTo = useCallback((hit: SettingsSearchHit): void => {
         explicitTabChosenRef.current = true;
-        setInternalActiveTab(hit.tab);
+        routeSettingsTab(hit.tab, props.onSectionChange, setInternalActiveTab);
         setNavQuery('');
         setPendingJump(hit.label);
         setHelpOpen(false);
-    }, []);
+    }, [props.onSectionChange]);
 
     // The tab body is lazy-loaded, so poll briefly for its row before giving
     // up. The scroll + highlight are transform/opacity only (motion-highlight).
@@ -500,16 +506,16 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
         const next = history.index - 1;
         historyNavigationRef.current = true;
         setHistory({ ...history, index: next });
-        setInternalActiveTab(history.stack[next]);
-    }, [history]);
+        routeSettingsTab(history.stack[next], props.onSectionChange, setInternalActiveTab);
+    }, [history, props.onSectionChange]);
 
     const goForward = useCallback((): void => {
         if (history.index >= history.stack.length - 1) return;
         const next = history.index + 1;
         historyNavigationRef.current = true;
         setHistory({ ...history, index: next });
-        setInternalActiveTab(history.stack[next]);
-    }, [history]);
+        routeSettingsTab(history.stack[next], props.onSectionChange, setInternalActiveTab);
+    }, [history, props.onSectionChange]);
 
     if (!isVisible) return null;
 

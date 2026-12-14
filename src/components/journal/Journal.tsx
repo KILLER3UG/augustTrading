@@ -196,7 +196,7 @@ const JournalInner: React.FC<JournalProps> = ({
                         approved-under-holdout, or revert-recommended. Nothing
                         applies without a tap here. */}
                     <HarnessOptimizationCard username={activeUsername} />
-                    <WeeklyReviewCard username={activeUsername} />
+                    <WeeklyReviewCard username={activeUsername} trades={trades} />
                     <MonthlyReportCard username={activeUsername} />
                     <JournalAnalyticsSummary trades={trades} />
                     {/* Phase 4 (P-5, owner 2026-11-17): the three standalone

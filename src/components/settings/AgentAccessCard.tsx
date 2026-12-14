@@ -7,9 +7,10 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    agentBridgeAvailable, configureAgentBridge, getAgentBridgeStatus, mcpCommand,
+    agentBridgeAvailable, configureAgentBridge, getAgentBridgeStatus,
     type AgentBridgeStatus,
 } from '../../services/infrastructure/agentBridgeService';
+import { agentClientSetups, agentListeningLabel, type AgentClientId } from './agentClientSetups';
 import type { AgentScope } from '../../services/infrastructure/agentBridgeCore';
 import { TONE } from '../../utils/runStatus';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
@@ -19,7 +20,7 @@ const SCOPES: Array<{ id: AgentScope; label: string; detail: string }> = [
     { id: 'full', label: 'Full', detail: 'Also signals, memory and skill edits, standing triggers, background tasks, paper orders, trade log edits, and asking August directly.' },
 ];
 
-const BUTTON = 'min-h-[28px] rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
+const BUTTON = 'inline-flex h-7 min-w-6 items-center rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
 
 interface CopyRowProps {
     value: string;
@@ -30,8 +31,8 @@ interface CopyRowProps {
 }
 
 const CopyRow: React.FC<CopyRowProps> = ({ value, copyKey, testId, copied, onCopy }) => (
-    <div className="flex items-center gap-2">
-        <code className="min-w-0 flex-1 truncate rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-xs text-zinc-300" title={value}>
+    <div className="flex items-start gap-2">
+        <code className="min-w-0 flex-1 whitespace-pre-wrap break-all rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-xs text-zinc-300" title={value}>
             {value}
         </code>
         <button type="button" className={`${BUTTON} shrink-0 bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`} onClick={() => onCopy(copyKey, value)} data-testid={testId}>
@@ -45,6 +46,7 @@ export const AgentAccessCard: React.FC = () => {
     const [status, setStatus] = useState<AgentBridgeStatus | null>(null);
     const [busy, setBusy] = useState(false);
     const [copied, setCopied] = useState<string | null>(null);
+    const [client, setClient] = useState<AgentClientId>('claude');
 
     useEffect(() => {
         if (!available) return undefined;
@@ -72,15 +74,12 @@ export const AgentAccessCard: React.FC = () => {
 
     const enabled = status?.enabled ?? false;
     const scope = status?.scope ?? 'read';
-    const command = status?.mcpPath ? mcpCommand(status.mcpPath) : null;
-    const claudeAdd = command ? `claude mcp add august -- ${command}` : null;
-    // LM Studio reads Cursor-style mcp.json: { mcpServers: { name: { command, args } } }.
-    const lmStudioJson = status?.mcpPath
-        ? JSON.stringify({ mcpServers: { august: { command: 'node', args: [status.mcpPath] } } }, null, 2)
-        : null;
+    const setups = agentClientSetups({ mcpPath: status?.mcpPath ?? null, cliPath: status?.cliPath ?? null });
+    const activeSetup = setups.find(c => c.id === client) ?? setups[0];
+    const listening = agentListeningLabel(status?.url ?? null);
 
     return (
-        <section className="rounded-bubble border border-hairline bg-zinc-800/40 p-4" data-testid="agent-access-card" data-settings-row>
+        <section className="rounded-lg border border-hairline bg-zinc-900/50 p-4" data-testid="agent-access-card" data-settings-row>
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <h3 className="text-ui-dense font-semibold text-zinc-200">Agent access</h3>
@@ -133,24 +132,36 @@ export const AgentAccessCard: React.FC = () => {
                                 : !status.enabled
                                     ? 'Off: no agent can connect.'
                                     : status.listening
-                                        ? `On · ${status.scope === 'full' ? 'full' : 'read-only'} access · listening on ${status.url}`
+                                        ? `${listening ?? `Listening · ${status.url}`} · ${status.scope === 'full' ? 'full' : 'read-only'} access`
                                         : 'On, but not listening. Switch it off and on again.'}
                     </p>
 
-                    {enabled && claudeAdd && command && (
+                    {enabled && activeSetup && (
                         <div className="mt-3 space-y-2" data-testid="agent-access-connect">
-                            <p className="text-ui-xs text-zinc-500">Connect Claude Code (run once in a terminal):</p>
-                            <CopyRow value={claudeAdd} copyKey="claude" testId="agent-access-copy-claude" copied={copied} onCopy={copy} />
-                            <p className="text-ui-xs text-zinc-500">Any other MCP client: a stdio server with this command:</p>
-                            <CopyRow value={command} copyKey="mcp" testId="agent-access-copy-mcp" copied={copied} onCopy={copy} />
-                            {lmStudioJson && (
-                                <>
-                                    <p className="text-ui-xs text-zinc-500">LM Studio (Program → Install → Edit mcp.json), so a local model can use the desk:</p>
-                                    <CopyRow value={lmStudioJson} copyKey="lmstudio" testId="agent-access-copy-lmstudio" copied={copied} onCopy={copy} />
-                                </>
-                            )}
+                            <div className="flex flex-wrap gap-1" role="tablist" aria-label="Connect a client">
+                                {setups.map(c => (
+                                    <button
+                                        key={c.id}
+                                        type="button"
+                                        role="tab"
+                                        aria-selected={activeSetup.id === c.id}
+                                        data-testid={`agent-access-client-${c.id}`}
+                                        onClick={() => setClient(c.id)}
+                                        className={`inline-flex h-6 min-w-6 items-center rounded-[4px] px-2 text-ui-xs transition-colors ${activeSetup.id === c.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'}`}
+                                    >
+                                        {c.label}
+                                    </button>
+                                ))}
+                            </div>
+                            <div role="tabpanel" className="space-y-2" data-testid={`agent-access-panel-${activeSetup.id}`}>
+                                {activeSetup.rows.map(row => (
+                                    <React.Fragment key={row.key}>
+                                        <p className="text-ui-xs text-zinc-500">{row.hint}</p>
+                                        <CopyRow value={row.value} copyKey={row.key} testId={`agent-access-copy-${row.key}`} copied={copied} onCopy={copy} />
+                                    </React.Fragment>
+                                ))}
+                            </div>
                             <p className="text-ui-xs leading-4 text-zinc-500">
-                                From a shell: <code className="font-mono text-zinc-400">node &quot;{status?.cliPath?.replace(/\\/g, '/')}&quot; status</code>.
                                 The token lives in {status?.configPath}. The MCP server and CLI read it on every call; a new token stops anything that was given the old one by hand.
                             </p>
                             <button

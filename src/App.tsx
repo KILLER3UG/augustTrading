@@ -136,6 +136,7 @@ import { useSurfaceRouter } from './hooks/useSurfaceRouter';
 import { useColumnResize } from './hooks/useColumnResize';
 import type { AppSurface } from './hooks/useSurface';
 import type { SettingsTab } from './components/settings/SettingsMenu';
+import { isSettingsSection } from './components/settings/settingsSections';
 import type { TradeMode } from './components/trade/TradeView';
 import type { SoloTurnRow } from './services/trade/chatTurnMirror';
 import UtilityRail from './components/shell/UtilityRail';
@@ -2447,6 +2448,18 @@ const App: React.FC = () => {
         window.addEventListener('august:open-search', onOpenSearch);
         return () => window.removeEventListener('august:open-search', onOpenSearch);
     }, []);
+    // `openSettingsSection` (utils/askDesk): an empty state's "Import exchange
+    // fills CSV" lands on Settings → Data, where the CSV importer lives. Only a
+    // known section is honoured; anything else opens Settings where it was.
+    useEffect(() => {
+        const onOpenSettings = (ev: Event): void => {
+            const section = (ev as CustomEvent<{ section?: string }>).detail?.section;
+            if (isSettingsSection(section)) setSettingsSection(section);
+            setIsSettingsMenuVisible(true);
+        };
+        window.addEventListener('august:open-settings', onOpenSettings);
+        return () => window.removeEventListener('august:open-settings', onOpenSettings);
+    }, [setSettingsSection, setIsSettingsMenuVisible]);
     useEffect(() => {
         if (!isSearchOpen || !searchQuery.trim()) {
             setSearchHits([]);

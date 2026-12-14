@@ -8,7 +8,8 @@ import ImageViewerModal from '../modals/ImageViewerModal';
 import { EmptyState } from '../ui/EmptyState';
 import StatusPill, { VerdictReviewPill, type PillTone } from '../ui/StatusPill';
 import { defaultLeverage } from '../../utils/conversationUtils';
-import { askDesk } from '../../utils/askDesk';
+import { askDesk, askDeskDraft, openSettingsSection } from '../../utils/askDesk';
+import { tradeTaughtLesson } from '../../utils/journalProvenance';
 import { addChatSystemEntry } from '../../services/trade/chatStore';
 import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
 import { toneClass } from '../../utils/runStatus';
@@ -417,6 +418,19 @@ const TradeLogRowImpl: React.FC<{
                 </div>
                 <ChevronRightIcon className="w-4 h-4 text-zinc-600 shrink-0" aria-hidden="true" />
             </button>
+            {tradeTaughtLesson(trade) && (
+                // O-77: a settled trade that wrote a post-mortem says so, and
+                // the link lands on the detail view where the lesson is read.
+                <button
+                    type="button"
+                    data-testid="trade-log-lesson-link"
+                    onClick={() => onOpenDetail(trade.id)}
+                    title="Open the lesson this trade's settlement wrote"
+                    className="inline-flex h-6 min-w-6 shrink-0 items-center rounded-control px-2 text-ui-xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
+                >
+                    Lesson →
+                </button>
+            )}
         </div>
     );
 };
@@ -861,7 +875,27 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                         <EmptyState
                             icon={<Bookmark className="w-8 h-8" aria-hidden="true" />}
                             title="No trades logged yet"
-                            description="Run an analysis and log your first trade to start building your journal."
+                            description="Ask August for a setup and track the plan, or bring in the fills you already traded."
+                            action={
+                                <button
+                                    type="button"
+                                    data-testid="journal-empty-ask"
+                                    onClick={() => askDeskDraft('Find me a clean setup on BTC with entry, stop and target.')}
+                                    className="inline-flex h-8 items-center rounded-control bg-zinc-100 px-3 text-ui-sm font-medium text-zinc-950 transition-colors hover:bg-white"
+                                >
+                                    Ask August for a setup
+                                </button>
+                            }
+                            secondaryAction={
+                                <button
+                                    type="button"
+                                    data-testid="journal-empty-import"
+                                    onClick={() => openSettingsSection('actions')}
+                                    className="inline-flex h-8 items-center rounded-control border border-hairline px-3 text-ui-sm text-zinc-300 transition-colors hover:bg-zinc-800"
+                                >
+                                    Import exchange fills CSV
+                                </button>
+                            }
                             className="flex-1"
                         />
                     </div>
