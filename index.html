@@ -18,13 +18,15 @@
          LiveMarket.tsx). A remote script host here would be a hole with
          nothing behind it — and it would hand that script the preload bridge.
        - connect-src: provider APIs (https), WebSocket price feeds (wss/ws),
-         Vite dev HMR (ws://localhost), Electron app:// protocol, blob/data
+         Vite dev HMR (ws://localhost), Tauri IPC (ipc: and
+         http://ipc.localhost; without them every desktop command falls back
+         to the slower postMessage path and logs a CSP violation), blob/data
          for workers + shared images
        - frame-src 'none': the app embeds no frame at all. (It used to name
          TradingView's hosts; that permission had no iframe behind it.)
        - img-src: self + data: (base64 chart images) + blob: -->
   <meta http-equiv="Content-Security-Policy"
-    content="default-src 'self' app:; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' app: https: wss: ws: blob: data:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'" />
+    content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' ipc: http://ipc.localhost https: wss: ws: blob: data:; worker-src 'self' blob:; frame-src 'none'; object-src 'none'; base-uri 'self'" />
   <title>August Trading</title>
 
   <link rel="stylesheet" href="/src/index.css">
