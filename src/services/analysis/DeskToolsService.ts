@@ -322,7 +322,17 @@ export async function runDeskToolLoop(params: {
     // One clock for the whole turn, and the seat's own call history: the round
     // cap counts attempts, neither of these two sees a seat that is spending
     // its attempts on the same lookup over and over.
+    //
+    // The budget counts the HARNESS's time, not the model's. Time spent inside
+    // a provider round (thinking, streaming the answer) is subtracted: at Max
+    // effort a route thinks ~50s a round, so three ordinary rounds of a scan
+    // crossed the wrap-up line on wall clock alone, and the seat was told to
+    // stop and "name what you did not get to" after a scan that had finished —
+    // which it narrated to the trader as a turn timeout. Model time is already
+    // bounded by MAX_DESK_TOOL_ROUNDS and each request's own stream timeout.
     const turnStartedAt = Date.now();
+    let modelMs = 0;
+    const harnessElapsed = (): number => Date.now() - turnStartedAt - modelMs;
     const callHistory: string[] = [];
     const callOutcomeHistory: ToolCallOutcome[] = [];
     let wrapUpSent = false;
@@ -468,9 +478,11 @@ export async function runDeskToolLoop(params: {
         });
         const outboundMessages = carry.messages;
         const turnOptions = { ...roundOptions, maxTokens: outbound.maxTokens };
-        const turn = streamTurn
-            ? await runStreamingTurn(streamTurn, config, outboundMessages, turnOptions, onTextDelta, onToken, onStreamReset)
-            : await sendTurn(config, outboundMessages, turnOptions);
+        const roundStartedAt = Date.now();
+        const turn = await (streamTurn
+            ? runStreamingTurn(streamTurn, config, outboundMessages, turnOptions, onTextDelta, onToken, onStreamReset)
+            : sendTurn(config, outboundMessages, turnOptions)
+        ).finally(() => { modelMs += Date.now() - roundStartedAt; });
         reasoning = [reasoning, turn.reasoning].filter(Boolean).join('\n');
         finalText = turn.text || '';
         // The round right after a continuation request carries the seat's
@@ -783,7 +795,7 @@ export async function runDeskToolLoop(params: {
         // state and must not go through the pure market-data executor.
         const extraResults: DeskToolResult[] = [];
         const coreCalls: DeskToolCall[] = [];
-        const budgetExceeded = (): boolean => Date.now() - turnStartedAt >= DESK_TURN_BUDGET_MS;
+        const budgetExceeded = (): boolean => harnessElapsed() >= DESK_TURN_BUDGET_MS;
         const budgetReceipt = (call: DeskToolCall): DeskToolResult => ({
             toolCallId: call.id,
             name: call.name,
@@ -1184,7 +1196,7 @@ export async function runDeskToolLoop(params: {
         }
         const stalled = detectStalledLoop(callHistory);
         const failedTwice = detectConsecutiveToolFailures(callOutcomeHistory);
-        const elapsed = Date.now() - turnStartedAt;
+        const elapsed = harnessElapsed();
         if (!wrapUpSent && elapsed >= DESK_TURN_BUDGET_MS * DESK_TURN_WRAPUP_AT) {
             wrapUpSent = true;
             appendTurnNotice(messages, `TIME — this turn is near its ${Math.round(DESK_TURN_BUDGET_MS / 1000)}s ceiling. Write your reply now from what you already have, and name what you did not get to rather than filling the gap with a guess.`);

@@ -28,9 +28,12 @@ export const MAX_DESK_TOOL_ROUNDS = 8;
  * the seat is told once, in words, to wrap up.
  *
  * `MAX_DESK_TOOL_ROUNDS` bounds the number of rounds; nothing bounded the
- * TIME. A seat spending a minute per round could sit in eight rounds for a
- * quarter of an hour with no signal to it or to the user. The notice rides the
- * newest tool result rather than a new message, so it cannot break the
+ * TIME the harness spends between them — lookups, chart actions, forged
+ * tools. The clock counts that time only: a provider round (the model
+ * thinking and writing) is excluded, because it is already bounded by the
+ * round cap and each request's stream timeout, and counting it told a
+ * Max-effort seat to stop after an ordinary three-round scan. The notice rides
+ * the newest tool result rather than a new message, so it cannot break the
  * assistant/tool pairing a provider validates.
  */
 export const DESK_TURN_BUDGET_MS = 180_000;
