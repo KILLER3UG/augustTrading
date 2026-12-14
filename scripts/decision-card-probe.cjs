@@ -782,10 +782,18 @@ async function main() {
         await sendInDock(page, 'PROBE_TOOL_ROUND present plan D');
         const cardD = await waitForCard(page, 'trade-proposal-card', 'Probe plan D');
         if (!cardD) { await dumpTranscriptState(page, 'plan D card never mounted'); throw new Error('plan D card never rendered'); }
-        await cardD.locator('[data-testid="proposal-decline-reason"]').fill('R:R too thin for the regime');
+        // Skip is two steps since the compact card: Skip opens the optional
+        // reason row, Confirm skip records the decline. Clicking Skip alone
+        // records nothing — the probe used to stop there and pass on a check
+        // that could not fail (it looked for the card INSIDE the card).
         await cardD.locator('[data-testid="proposal-reject"]').click();
-        await sleep(1500);
-        const rejectGone = (await cardD.locator('[data-testid="trade-proposal-card"]').count()) === 0;
+        await cardD.locator('[data-testid="proposal-decline-reason"]').fill('R:R too thin for the regime');
+        await cardD.locator('[data-testid="proposal-confirm-reject"]').click();
+        let rejectGone = false;
+        for (let i = 0; i < 10 && !rejectGone; i++) {
+            await sleep(300);
+            rejectGone = (await page.locator('[data-testid="trade-proposal-card"]', { hasText: 'Probe plan D' }).count()) === 0;
+        }
         const declines = await readDeclines(page);
         const recorded = declines.some((d) => d.source === 'desk' && /R:R too thin for the regime/.test(d.reason || ''));
         check('Reject resolves the card and records the decline with its reason',
