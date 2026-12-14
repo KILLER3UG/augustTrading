@@ -105,7 +105,7 @@ async function appPage(browser) {
 
 /**
  * Seed a probe profile the way the desktop app stores one: in the FILE store
- * (`user_profile_v1_<name>`, dbService › desktopWriteProfile), through the
+ * (`user_profile_v1_<name>` under storeBackend's file key, dbService › desktopWriteProfile), through the
  * same `window.electronAPI.store` the app uses. On desktop IndexedDB is only a
  * one-time migration source, so a profile seeded there would be carried and
  * dropped, never read. The runner's app data is fresh, so this touches no
@@ -121,8 +121,11 @@ async function seedProfile(page) {
             settings: { activeFrameworks: [], customInstructions: { general: [] }, isGlobalMemoryEnabled: false },
             updatedAt: new Date().toISOString(),
         };
-        const write = await window.electronAPI.store.write('user_profile_v1_Probe User', JSON.stringify(profile));
-        const back = await window.electronAPI.store.read('user_profile_v1_Probe User');
+        // The app writes through storeBackend.ts › fileKeyFor, which maps a
+        // key to a safe file name; the raw store refuses a space. Same rule.
+        const fileKey = `prefs/${'user_profile_v1_Probe User'.replace(/[^A-Za-z0-9._-]/g, (ch) => `-${ch.codePointAt(0).toString(16)}`)}`;
+        const write = await window.electronAPI.store.write(fileKey, JSON.stringify(profile));
+        const back = await window.electronAPI.store.read(fileKey);
         return { write, readBack: Boolean(back && back.ok && back.value) };
     });
     if (!result.write?.ok || !result.readBack) throw new Error(`Seeding the probe profile failed: ${JSON.stringify(result)}`);
