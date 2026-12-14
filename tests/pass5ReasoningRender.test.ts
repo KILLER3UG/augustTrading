@@ -118,11 +118,11 @@ describe('pass5 — 0-tool reasoning render', () => {
             assert.ok(block, 'live reasoning still renders the thinking disclosure');
             const details = block as HTMLDetailsElement;
             assert.equal(details.dataset.state, 'running', 'live state is preserved');
-            assert.equal(details.open, true, 'live disclosure is open immediately');
+            assert.equal(details.open, false, 'live disclosure is collapsed by default (owner, 2026-12-14): the line says Thinking');
             const summary = details.querySelector('summary') as HTMLElement;
             assert.match(summary.textContent ?? '', /Thinking/, 'live label');
             assert.doesNotMatch(summary.textContent ?? '', /Thought for/, 'live never uses the settled headline');
-            assert.match(summary.getAttribute('aria-label') ?? '', /^Thinking.* — collapse$/, 'live aria label');
+            assert.match(summary.getAttribute('aria-label') ?? '', /^Thinking.* — expand$/, 'live aria label');
             assert.equal(summary.tagName, 'SUMMARY', 'native summary keeps keyboard access');
         } finally {
             view.unmount();
@@ -164,7 +164,7 @@ describe('pass5 — 0-tool reasoning render', () => {
             const block = liveWithAnswer.container.querySelector('[data-testid="thinking-block"]') as HTMLDetailsElement | null;
             assert.ok(block, '0-tool thinking block must stay visible while answer text streams');
             assert.equal(block.dataset.state, 'running');
-            assert.equal(block.open, true);
+            assert.equal(block.open, false, 'collapsed by default while live');
             assert.match(block.querySelector('summary')?.textContent ?? '', /Thinking/);
         } finally {
             liveWithAnswer.unmount();
@@ -223,7 +223,10 @@ describe('pass5 — multi-round tool reasoning render', () => {
         const view = await render(page(true));
         try {
             assert.equal(blocks(view.container).length, 3, 'one Thinking row per received reasoning round');
-            assert.ok(blocks(view.container).every(block => block.open), 'earlier rounds stay readable while later tools run');
+            // Owner references (2026-12-14): a settled round inside the work
+            // card reads as one line of its OWN words (not a bare label), and
+            // opens in place. Readable means its text is on screen.
+            assert.ok(blocks(view.container).every(block => /Round (one|two|three)/.test(block.textContent ?? '')), 'earlier rounds stay readable while later tools run');
             assert.match(blocks(view.container)[0].textContent ?? '', /Round one/);
             assert.match(blocks(view.container)[1].textContent ?? '', /Round two/);
             assert.match(blocks(view.container)[2].textContent ?? '', /Round three/);
@@ -243,7 +246,7 @@ describe('pass5 — multi-round tool reasoning render', () => {
                     .dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true }));
             });
             assert.equal(outer.open, true);
-            assert.ok(blocks(view.container).every(block => block.open), 'expanding the work card reveals every round, not labels alone');
+            assert.ok(blocks(view.container).every(block => /Round (one|two|three)/.test(block.textContent ?? '')), 'expanding the work card reveals every round, not labels alone');
             assert.equal(view.container.querySelectorAll('[data-testid="tool-row"]').length, 2);
             const answer = view.container.querySelector('[data-testid="final-answer"]');
             assert.ok(answer);
@@ -320,8 +323,15 @@ describe('pass5 — multi-round tool reasoning render', () => {
             });
             const received = blocks(view.container);
             assert.equal(received.length, 3);
-            assert.ok(received.every(block => block.open), 'stored prose is visible on first expansion after reload');
+            assert.ok(received.every(block => /Round (one|two|three)/.test(block.textContent ?? '')), 'stored prose is visible on first expansion after reload');
             assert.match(received.map(block => block.textContent ?? '').join('\n'), /Round one[\s\S]*Round two[\s\S]*Round three/);
+            // A settled round opens in place to its full thought.
+            const toggle = received[0].querySelector<HTMLButtonElement>('button[aria-expanded]');
+            assert.ok(toggle, 'a settled round is a one-line toggle');
+            assert.equal(toggle.getAttribute('aria-expanded'), 'false');
+            act(() => { toggle.dispatchEvent(new dom.window.MouseEvent('click', { bubbles: true, cancelable: true })); });
+            assert.equal(toggle.getAttribute('aria-expanded'), 'true');
+            assert.match(received[0].textContent ?? '', /Round one/);
         } finally {
             view.unmount();
         }

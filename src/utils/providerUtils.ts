@@ -384,3 +384,10 @@ export const writeStarredModels = (list: string[]): void => {
         // Private mode / quota — the stars simply do not survive the session.
     }
 };
+
+/** The name a provider is saved under. The Display name is optional: left
+ *  blank, the provider is called by its Provider ID (what the trader typed to
+ *  identify it). Empty only when both are blank, which the form refuses. */
+export function resolveProviderDisplayName(name: string, providerId: string): string {
+    return (name || '').trim() || (providerId || '').trim();
+}

@@ -2,7 +2,7 @@ import React, { useEffect, useLayoutEffect, useMemo, useRef, useState } from 're
 import { Check, ChevronRight, Copy, Lightbulb } from './Icons';
 import { formatElapsed } from './elapsed';
 import { thoughtForLabel } from './AnalyzedRow';
-import { stripTraceMarkers } from '../../utils/traceText';
+import { readableReasoning, stripTraceMarkers } from '../../utils/traceText';
 import { copyText } from '../../utils/clipboard';
 import { subscribeSharedTicker } from '../../hooks/useSharedTicker';
 import { useLetterReveal } from '../../hooks/useLetterReveal';
@@ -37,6 +37,10 @@ export interface ReasoningRowProps {
     settledLabel?: 'thinking' | 'thoughtFor';
     className?: string;
     tokens?: number;
+    /** `step`: a thought INSIDE the work card. Settled, it is one line of its
+     *  own text (the reference's "I'm wondering whether…" row) that opens in
+     *  place to the full thought; running, it is the live trace as before. */
+    variant?: 'row' | 'step';
 }
 
 /**
@@ -68,8 +72,12 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
     settledLabel = 'thinking',
     className = '',
     tokens,
+    variant = 'row',
 }) => {
-    const [open, setOpen] = useState(running || defaultOpen);
+    // Collapsed by default, also while running (owner, 2026-12-14): the row
+    // reads "Thinking · 12s" and the trace opens only when the trader asks.
+    const [open, setOpen] = useState(defaultOpen && variant !== 'step');
+    const [stepOpen, setStepOpen] = useState(false);
     const [copied, setCopied] = useState(false);
     const bodyRef = useRef<HTMLDivElement>(null);
     const turnStartMs = typeof startedAt === 'number' && Number.isFinite(startedAt) ? startedAt : null;
@@ -84,14 +92,17 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
     // The live body only follows the stream's bottom while the reader IS at
     // the bottom — scrolling up to re-read must win over the auto-follow.
     const bodyPinnedRef = useRef(true);
-    const trimmed = thinking.trim();
-    const revealSource = running ? thinking.trimStart() : trimmed;
+    // Encrypted reasoning (an opaque `rt1.0.…` blob some gateways put in the
+    // reasoning field) is removed before anything renders: it is not a trace.
+    const readable = useMemo(() => readableReasoning(thinking), [thinking]);
+    const encryptedOnly = readable.trim().length === 0 && thinking.trim().length > 0;
+    const trimmed = readable.trim();
+    const revealSource = running ? readable.trimStart() : trimmed;
 
     useEffect(() => {
         if (running && !wasRunningRef.current) {
             startedAtRef.current = turnStartMs ?? Date.now();
             bodyPinnedRef.current = true;
-            if (!defaultOpen) setOpen(true);
         }
         if (wasRunningRef.current && !running) {
             const start = startedAtRef.current;
@@ -155,7 +166,14 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
         if (body) body.scrollTop = body.scrollHeight;
     }, [visibleTrace, running, open]);
 
-    if (!trimmed) return null;
+    const stepPreview = useMemo(() => {
+        if (variant !== 'step') return '';
+        const first = trimmed.split('\n').map(l => stripTraceMarkers(l).trim()).find(Boolean) ?? '';
+        return first;
+    }, [variant, trimmed]);
+
+    if (encryptedOnly && variant === 'step') return null;
+    if (!trimmed && !encryptedOnly) return null;
 
     const frozenSeconds = typeof persistedMs === 'number'
         ? Math.max(0, Math.round(persistedMs / 1000))
@@ -177,6 +195,45 @@ const ReasoningRow: React.FC<ReasoningRowProps> = ({
             : thoughtSeconds !== null
                 ? thoughtForLabel(thoughtSeconds)
                 : 'Thinking complete';
+
+    if (encryptedOnly) {
+        // Nothing readable to open: one static line that still records the
+        // step and its duration, and says why there is no trace.
+        return (
+            <div className={`thinking-row reasoning-row ${className}`.trim()} data-testid="thinking-block" data-state={running ? 'running' : 'ok'}>
+                <div className="reasoning-row-summary !cursor-default" title="This provider returns its reasoning encrypted; only the model can read it.">
+                    <Lightbulb className={`reasoning-row-glyph ${running ? 'animate-pulse motion-reduce:animate-none text-zinc-500' : ''}`} aria-hidden="true" />
+                    <span className="reasoning-row-label">{rowLabel}</span>
+                    {meta !== null && <span className="reasoning-row-meta">· {meta}</span>}
+                    <span className="reasoning-row-meta">· encrypted by the provider</span>
+                </div>
+            </div>
+        );
+    }
+
+    if (variant === 'step' && !running) {
+        return (
+            <div className={`work-step-thought ${stepOpen ? 'is-open' : ''} ${className}`.trim()} data-testid="thinking-block" data-state="ok">
+                <button
+                    type="button"
+                    className="work-step-thought-toggle group/step"
+                    aria-expanded={stepOpen}
+                    aria-label={`Thought: ${stepPreview} — ${stepOpen ? 'collapse' : 'expand'}`}
+                    onClick={() => setStepOpen(v => !v)}
+                >
+                    {stepOpen ? (
+                        <MarkdownContent content={visibleTrace} className="work-step-thought-text min-w-0 flex-1 text-ui-caption leading-[1.65] text-zinc-400 [&_hr]:border-zinc-800 [&_strong]:text-zinc-300 [&_a]:text-zinc-300 [&_p]:my-1" />
+                    ) : (
+                        <span className="min-w-0 flex-1 truncate text-zinc-400 transition-colors group-hover/step:text-zinc-200">{stepPreview}</span>
+                    )}
+                    <ChevronRight
+                        className={`mt-[3px] h-3 w-3 shrink-0 self-start transition-transform duration-200 ease-[var(--ease-out-quart)] ${stepOpen ? 'rotate-90 text-zinc-300' : 'text-zinc-600 group-hover/step:text-zinc-400'}`}
+                        aria-hidden="true"
+                    />
+                </button>
+            </div>
+        );
+    }
 
     const onCopy = (): void => {
         void copyText(trimmed).then(ok => {

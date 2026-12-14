@@ -71,9 +71,10 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
     foldSummaryTestId,
     children,
 }) => {
-    // Open while the work is live (or when auto-fold is disabled); a settled
-    // row with autoFold=true starts folded.
-    const [open, setOpen] = useState(running || !autoFold);
+    // Collapsed by default, live or settled (owner, 2026-12-14): the line
+    // itself says what the desk is doing ("••• Reading a stored result · 54s");
+    // the steps open on a click. Only auto-fold off (the audit view) opens it.
+    const [open, setOpen] = useState(!autoFold);
     const turnStartMs = typeof startedAt === 'number' && Number.isFinite(startedAt) ? startedAt : null;
     const wasRunningRef = useRef(running);
     const startedAtRef = useRef<number | null>(turnStartMs ?? (running ? Date.now() : null));
@@ -189,7 +190,10 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
             </summary>
             <div className="reasoning-row-body analyzed-row-body">
                 <div className="motion-collapse-grid" data-open={open ? 'true' : 'false'}>
-                    <div className="ml-1 space-y-1.5 border-l border-hairline pl-3">
+                    {/* The reference's work card: one hairline-bordered card
+                        under the line, steps as full-width rows divided by
+                        hairlines — no left rail, no boxes inside boxes. */}
+                    <div className="work-card">
                         {children}
                     </div>
                 </div>

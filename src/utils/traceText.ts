@@ -36,6 +36,38 @@ export const stripTraceMarkers = (text: string): string => {
         .replace(/[ \t]+$/gm, '');
 };
 
+/**
+ * Is this whitespace-free run an OPAQUE reasoning token rather than words?
+ *
+ * Some gateways return the model's reasoning ENCRYPTED (a signed blob such as
+ * `rt1.0.r4+oFSKFd0ioDq…`) in the same field other providers fill with prose.
+ * Shown as thinking it is a line of noise with a scrollbar under it. A token
+ * is opaque when it is long, uses only the base64/url-safe alphabet, mixes
+ * upper case, lower case and digits, and either carries a versioned prefix
+ * (`rt1.0.`), a `+` or `/`, or runs past 64 characters. URLs (`:`), paths
+ * with spaces, tickers, prices and lower-case hex ids are none of those.
+ */
+const OPAQUE_PREFIX = /^[a-z]{1,4}\d+\.\d+\.\S/;
+export const isOpaqueReasoningToken = (run: string): boolean => {
+    if (run.length < 16 || !/^[A-Za-z0-9+/=._-]+$/.test(run)) return false;
+    if (!/[A-Z]/.test(run) || !/[a-z]/.test(run) || !/\d/.test(run)) return false;
+    if (OPAQUE_PREFIX.test(run)) return true;
+    if (run.length < 40) return false;
+    return run.length >= 64 || /[+/]/.test(run);
+};
+
+/** The readable part of a reasoning trace: opaque encrypted runs removed, the
+ *  blank lines they leave collapsed. Tool mirrors (`[Desk tools] …`) and every
+ *  word of real prose pass through unchanged. Empty when the provider sent
+ *  nothing but ciphertext — the row then says so instead of printing it. */
+export const readableReasoning = (text: string): string => {
+    if (!text || !/\S{16,}/.test(text)) return text;
+    const out = text.replace(/\S{16,}/g, run => (isOpaqueReasoningToken(run) ? '' : run));
+    return out === text
+        ? text
+        : out.replace(/[ \t]{2,}/g, ' ').replace(/[ \t]+\n/g, '\n').replace(/\n{3,}/g, '\n\n').trim();
+};
+
 /** Non-empty, marker-stripped lines of a trace — one bullet each. */
 export const traceLines = (text: string): string[] =>
     text.split('\n')

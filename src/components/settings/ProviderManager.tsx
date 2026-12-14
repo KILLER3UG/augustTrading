@@ -49,6 +49,7 @@ import {
     formatModelDisplayName,
     isProviderReady,
     mergeModelContextWindows,
+    resolveProviderDisplayName,
 } from '../../utils/providerUtils';
 import { resolveContextWindow } from '../../utils/contextWindow';
 import { toneClass } from '../../utils/runStatus';
@@ -500,7 +501,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
             const { models, modelOverrides } = catalogEntriesToConfigFields(draft.entries);
             const probeConfig: ProviderConfig = {
                 id: draft.sourceId ?? sanitizeProviderId(draft.providerId || draft.name),
-                name: draft.name.trim() || 'Provider',
+                name: resolveProviderDisplayName(draft.name, draft.providerId) || 'Provider',
                 apiKey: draft.apiKey.trim(),
                 baseUrl: urlValidation.normalizedUrl,
                 apiFormat: draft.apiFormat,
@@ -542,7 +543,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
             const { models, modelOverrides } = catalogEntriesToConfigFields(draft.entries);
             const probeConfig: ProviderConfig = {
                 id: draft.sourceId ?? sanitizeProviderId(draft.providerId || draft.name),
-                name: draft.name.trim() || 'Provider',
+                name: resolveProviderDisplayName(draft.name, draft.providerId) || 'Provider',
                 apiKey: draft.apiKey.trim(),
                 baseUrl: urlValidation.normalizedUrl,
                 apiFormat: draft.apiFormat,
@@ -577,9 +578,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
 
     const handleSave = useCallback(async (): Promise<void> => {
         if (!draft) return;
-        const cleanName = draft.name.trim();
+        const cleanName = resolveProviderDisplayName(draft.name, draft.providerId);
         if (!cleanName) {
-            setSaveError('Display name is required.');
+            setSaveError('Enter a Provider ID (the Display name is optional).');
             return;
         }
         if (!urlValidation.valid) {
@@ -685,7 +686,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                         </button>
                         <span className="text-zinc-600" aria-hidden="true">/</span>
                         <span className="truncate text-ui-sm font-semibold text-zinc-100">
-                            {draft.mode === 'add' ? (draft.name.trim() || 'Add model provider') : draft.name}
+                            {draft.mode === 'add'
+                                ? (resolveProviderDisplayName(draft.name, draft.providerId) || 'Add model provider')
+                                : resolveProviderDisplayName(draft.name, draft.providerId)}
                         </span>
                     </div>
                     <div className="flex shrink-0 items-center gap-2">
@@ -825,14 +828,14 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
 
                     <div>
                         <label htmlFor="provider-name-field" className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
-                            Display name
+                            Display name <span className="normal-case tracking-normal text-zinc-600">· optional</span>
                         </label>
                         <input
                             id="provider-name-field"
                             data-testid="provider-name-input"
                             value={draft.name}
                             onChange={e => setDraft(prev => prev ? { ...prev, name: e.target.value } : prev)}
-                            placeholder="e.g. OpenRouter or Local Gateway"
+                            placeholder={draft.providerId.trim() ? `${draft.providerId.trim()} (from Provider ID)` : 'Defaults to the Provider ID'}
                             className={inputCls}
                         />
                     </div>

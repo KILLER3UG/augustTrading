@@ -23,6 +23,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { getIdleMotionEnabled, subscribeIdleMotion } from '../services/desk/idleMotion';
 import { CHARS_PER_TICK, nextRevealLength } from '../utils/revealPacing';
+import { commonPrefixLength } from '../utils/markdownBlocksCore';
 
 const TICK_MS = 16;
 /** A mount with more text than this is a surface hop mid-stream, not a first
@@ -60,8 +61,15 @@ export const useLetterReveal = (text: string, active: boolean): string => {
             return;
         }
         if (prior.length > 0 && !text.startsWith(prior)) {
-            // A new turn/version — start this text from its first visible slice.
-            setRevealed(Math.min(text.length, Math.max(12, CHARS_PER_TICK)));
+            // The text was EDITED mid-stream (a marker peeled, a tail
+            // trimmed), not replaced: keep what both versions share and type
+            // on from there. Retyping from the first letter is what made a
+            // long answer visibly start over. Only a text that shares nothing
+            // with the last one starts from its first slice.
+            const kept = commonPrefixLength(prior, text);
+            setRevealed(current => (kept > 0
+                ? Math.min(current, kept)
+                : Math.min(text.length, Math.max(12, CHARS_PER_TICK))));
             return;
         }
         setRevealed(current => Math.min(current, text.length));
@@ -101,7 +109,10 @@ export const useLetterReveal = (text: string, active: boolean): string => {
     }, [active]);
 
     if (reduced || !active) return text;
-    // A replaced text must not flash its new body before the reset effect runs.
+    // An edited text shows only the part it shares with what was on screen
+    // until the effect re-bases the reveal — never its new body at once, and
+    // never a blank frame (the blank-then-retype was the visible restart).
     const isAppend = text.startsWith(previous.current) || previous.current.length === 0;
-    return isAppend ? text.slice(0, Math.min(revealed, text.length)) : '';
+    const limit = isAppend ? revealed : Math.min(revealed, commonPrefixLength(previous.current, text));
+    return text.slice(0, Math.min(limit, text.length));
 };

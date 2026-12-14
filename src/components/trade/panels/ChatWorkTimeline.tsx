@@ -489,36 +489,6 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
     );
 };
 
-/** Extract up to the latest 3 non-empty reasoning / live-activity lines for
- *  the Claude-Desktop 3-line rolling thinking peek while a turn is actively
- *  thinking/running tools prior to the first visible answer token. */
-const extractLivePeekLines = (
-    reasoning: string,
-    liveProgress: string | undefined,
-    tools: string[],
-): string[] => {
-    const out: string[] = [];
-    if (reasoning.trim().length > 0) {
-        const rawLines = reasoning.split(/\r?\n/);
-        for (let i = rawLines.length - 1; i >= 0 && out.length < 3; i -= 1) {
-            const line = rawLines[i].trim();
-            if (!line || line.startsWith('[Desk tools]')) continue;
-            out.unshift(line);
-        }
-    }
-    if (out.length === 0 && liveProgress && liveProgress.trim().length > 0) {
-        out.push(liveProgress.trim());
-    }
-    if (out.length === 0 && tools.length > 0) {
-        for (let i = tools.length - 1; i >= 0 && out.length < 3; i -= 1) {
-            const line = tools[i].trim();
-            if (!line || isHarnessNoticeLine(line)) continue;
-            out.unshift(line);
-        }
-    }
-    return out;
-};
-
 /** One paused commit, read back from the hold's own tool result. */
 export interface HeldIntercept {
     /** The commit the desk paused (`emit_signal`, `propose_trade`, …). */
@@ -652,11 +622,9 @@ const ChatWorkTimeline: React.FC<ChatWorkTimelineProps> = ({ entry, symbol, inte
         }),
         [pairedCalls, symbol, interval, entry.workedMs],
     );
-    const showThinkingPeek = running && !hasAnswerText;
-    const peekLines = useMemo(
-        () => (showThinkingPeek ? extractLivePeekLines(reasoning, entry.liveProgress, entry.tools) : []),
-        [showThinkingPeek, reasoning, entry.liveProgress, entry.tools],
-    );
+    // No live "peek" under the card: reasoning lives INSIDE its thinking row
+    // (owner, 2026-12-14 — a trace printed below the card read as text that
+    // escaped its block). The running line names the activity instead.
 
     if (!hasWork && !hasActions && !wireAlone) {
         // Nothing yet: the waiting tip covers
@@ -737,7 +705,7 @@ const ChatWorkTimeline: React.FC<ChatWorkTimelineProps> = ({ entry, symbol, inte
                 <ReasoningRow
                     key={`thought-${s}`}
                     thinking={segs[s]}
-                    defaultOpen
+                    variant="step"
                     running={turnStreaming && s === segs.length - 1 && !hasCallingTool && !hasAnswerText}
                     persistedMs={s === 0 ? entry.workedMs : undefined}
                     startedAt={startedAt}
@@ -832,23 +800,6 @@ const ChatWorkTimeline: React.FC<ChatWorkTimelineProps> = ({ entry, symbol, inte
                             </details>
                         )}
                     </AnalyzedRow>
-                    <div
-                        className="motion-collapse-grid"
-                        data-open={showThinkingPeek && peekLines.length > 0 ? 'true' : 'false'}
-                        aria-hidden={!(showThinkingPeek && peekLines.length > 0)}
-                    >
-                        <div
-                            data-testid="live-thinking-peek"
-                            className="motion-thinking-peek ml-1 border-l border-hairline pl-3 text-ui-dense leading-[1.4] text-zinc-500"
-                        >
-                            {/* The last painted lines ride through the close
-                                glide (retainOnClose), so the peek eases shut
-                                instead of snapping empty on frame 1. */}
-                            {retainOnClose(`peek-${entry.id}`, showThinkingPeek && peekLines.length > 0, peekLines).map((line, idx) => (
-                                <p key={idx} className="truncate">{line}</p>
-                            ))}
-                        </div>
-                    </div>
                 </>
             )}
             {wireAlone && (

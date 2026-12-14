@@ -1036,6 +1036,59 @@ body {
   overflow-y: auto;
 }
 
+/* ── THE WORK CARD, REFERENCE SHAPE ────────────────────────────────────────
+   Owner references (2026-12-14): the steps of a turn sit in ONE rounded card
+   with a hairline edge on the panel step of the ladder; every step is a
+   full-width row, rows are divided by hairlines, a settled thought is one
+   truncated line of its own words. The card's own rows carry the padding so
+   the dividers run edge to edge. */
+.work-card {
+  overflow: hidden;
+  border: 1px solid var(--color-hairline);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-zinc-900) 50%, transparent);
+}
+.work-card > *,
+.work-card .tool-activity-list > * {
+  padding-inline: 12px;
+}
+.work-card .tool-activity-list { padding-inline: 0; }
+.work-card > * + *,
+.work-card .tool-activity-list > * + *,
+.analyzed-row .work-card .tool-activity-list > * + * {
+  border-top: 1px solid var(--color-hairline);
+}
+.analyzed-row .work-card .tool-row > summary,
+.analyzed-row .work-card .tool-row-static,
+.analyzed-row .work-card .reasoning-row > summary {
+  min-height: 34px;
+  padding-block: 7px;
+}
+.work-card .tool-row-body { margin: 0 0 8px; }
+.work-card .reasoning-row .reasoning-row-body { margin: 0 0 8px; }
+.work-card > p { padding-block: 6px; }
+.work-step-thought-toggle {
+  display: flex;
+  width: 100%;
+  min-height: 34px;
+  align-items: center;
+  gap: 8px;
+  padding-block: 7px;
+  text-align: left;
+  font-size: var(--text-ui-caption);
+  line-height: 20px;
+  cursor: pointer;
+}
+.work-step-thought.is-open .work-step-thought-toggle { align-items: flex-start; }
+.work-step-thought.is-open .work-step-thought-text { animation: motion-disclose 220ms var(--ease-out-quart) both; }
+/* A trace is prose: a long unbroken token wraps instead of growing a
+   horizontal scrollbar under the row. */
+.reasoning-row-body,
+.work-step-thought-text {
+  overflow-x: hidden;
+  overflow-wrap: anywhere;
+}
+
 /* ── A tool row that expands onto its real output ────────────────────────── */
 .tool-row > summary {
   cursor: pointer;
@@ -2206,9 +2259,12 @@ body {
   from { background-position: 160% 0; }
   to { background-position: -160% 0; }
 }
+/* Opacity only (DESIGN.md: GPU-only motion). The old blur(3px) re-rasterised
+   every streaming span each frame — the jank behind "make it smooth". A
+   block-level chunk also rises 2px; inline spans ignore the transform. */
 @keyframes motion-stream-dissolve {
-  from { opacity: 0; filter: blur(3px); }
-  to { opacity: 1; filter: blur(0); }
+  from { opacity: 0; transform: translate3d(0, 2px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
 }
 /* A disclosure body opening: content settles down 4px out of a soft blur. */
 @keyframes motion-disclose {
@@ -2340,7 +2396,8 @@ body.motion-reduced .hold-fill[data-holding='true'] { transition-duration: 600ms
    jump cut. Filter and opacity only — inline text is never translated, so
    wrapping cannot jitter. At most MAX_ACTIVE_FADE_SPANS spans carry it at once. */
 .motion-stream-chunk {
-  animation: motion-stream-dissolve 220ms var(--ease-out-quart) both;
+  animation: motion-stream-dissolve 280ms var(--ease-out-quart) both;
+  will-change: opacity;
 }
 .motion-action-bar {
   animation: motion-stream-fade 180ms var(--ease-out-quart) both;

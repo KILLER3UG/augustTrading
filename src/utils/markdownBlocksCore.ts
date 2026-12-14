@@ -159,6 +159,17 @@ export const canRenderPlainStreamingProse = (block: string): boolean => {
     return !BLOCK_SYNTAX_RE.test(block) && !INLINE_SYNTAX_RE.test(block);
 };
 
+/** Length of the longest shared prefix of two strings. The stream helpers use
+ *  it so a mid-stream edit (a half-written `**` peeled, a trailing marker
+ *  trimmed) keeps everything before the edit on screen instead of retyping or
+ *  re-fading the whole text from its first letter. */
+export const commonPrefixLength = (a: string, b: string): number => {
+    const n = Math.min(a.length, b.length);
+    let i = 0;
+    while (i < n && a.charCodeAt(i) === b.charCodeAt(i)) i += 1;
+    return i;
+};
+
 /**
  * Incrementally append newly arrived trailing text slices into bounded fade
  * chunks coalesced by `windowMs` (default 60ms).
@@ -186,6 +197,16 @@ export const appendStreamChunk = (
 
     if (chunks.length === 0 || !fullText.startsWith(prevJoined)) {
         const nextId = chunks.length > 0 ? Math.max(1, chunks[chunks.length - 1].id + 1) : 1;
+        // A divergence that keeps a shared prefix is an EDIT of the same text,
+        // not a new turn: the shared part stays settled (id 0, no fade) and
+        // only what changed after it fades in.
+        const kept = chunks.length > 0 ? commonPrefixLength(prevJoined, fullText) : 0;
+        if (kept > 0) {
+            const rest = fullText.slice(kept);
+            return rest
+                ? [{ id: 0, text: fullText.slice(0, kept), createdAt: nowMs }, { id: nextId, text: rest, createdAt: nowMs }]
+                : [{ id: 0, text: fullText, createdAt: nowMs }];
+        }
         return [{ id: nextId, text: fullText, createdAt: nowMs }];
     }
 

@@ -108,6 +108,9 @@ export const ThinkingTierChip: React.FC<{ effort: ReasoningEffort; className?: s
 const PARSE_STEP = 8;
 const PARSE_MAX_STALE_MS = 40;
 const MAX_ACTIVE_FADE_SPANS = 8;
+/** A streaming mount already holding more than this is a remount, not a
+ *  first chunk (`useLetterReveal` uses the same line for its instant mount). */
+const REMOUNT_SETTLED_CHARS = 120;
 
 const prefersOsReducedMotion = (): boolean => typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'
@@ -120,6 +123,15 @@ export const FadingText: React.FC<{ text: string; streaming: boolean; className?
     const visible = useLetterReveal(text, streaming);
     const typingRef = useRef<HTMLDivElement>(null);
     const scrollerRef = useRef<HTMLElement | null>(null);
+    // The reader's hand wins over the follow (owner, 2026-12-14: "I can't
+    // swipe up while it generates"). Any upward wheel, touch drag, key or
+    // scrollbar drag DETACHES the follow until the reader is back at the very
+    // bottom; the old rule (re-pin whenever within 64px, every 16ms tick) caught
+    // every small trackpad swipe and pulled it back down.
+    const detachedRef = useRef(false);
+    const lastPinnedTopRef = useRef<number | null>(null);
+    const detachCleanupRef = useRef<(() => void) | null>(null);
+    useEffect(() => () => { detachCleanupRef.current?.(); }, []);
     // Bucketed markdown node for formatted growing active block; written during
     // render per the repo's derived-cache idiom (conventions.md).
     const parsedRef = useRef<{ blockIdx: number; len: number; at: number; node: React.ReactNode }>({ blockIdx: -1, len: -1, at: 0, node: null });
@@ -131,11 +143,28 @@ export const FadingText: React.FC<{ text: string; streaming: boolean; className?
     }>({ blockIdx: -1, chunks: [] });
     const mountedBlocksRef = useRef<Set<number>>(new Set());
     const prevVisibleLenRef = useRef(0);
+    // Once this answer has streamed here, it keeps the per-block tree when it
+    // settles: swapping to one whole-document parse replaced every node at the
+    // last token — a visible flash on a long answer. Same keys, same blocks,
+    // so React keeps every settled paragraph and only the tail re-renders.
+    const streamedRef = useRef(false);
+    // Blocks the stream ended before the reveal reached: they fade in at
+    // settle instead of popping. Decided ONCE (the mounted set is cleared
+    // after settle), so a later re-render never replays the fade.
+    const settleFadeRef = useRef<Set<number> | null>(null);
+    // First streaming render of THIS instance. A mount that arrives with a
+    // long answer already received is a remount (surface hop, virtualized
+    // row): what was on screen must not fade in again as if it were new.
+    const firstStreamRenderRef = useRef(true);
 
     // Keep the transcript pinned while letters grow the answer. The check is a
     // live distance, not a flag: a reader who scrolled up stays where they are.
     useLayoutEffect(() => {
         if (!streaming) {
+            detachCleanupRef.current?.();
+            detachCleanupRef.current = null;
+            detachedRef.current = false;
+            lastPinnedTopRef.current = null;
             scrollerRef.current = null;
             mountedBlocksRef.current.clear();
             prevVisibleLenRef.current = 0;
@@ -149,25 +178,70 @@ export const FadingText: React.FC<{ text: string; streaming: boolean; className?
                 if ((overflowY === 'auto' || overflowY === 'scroll')
                     && node.scrollHeight > node.clientHeight) {
                     scrollerRef.current = node;
+                    const scroller = node;
+                    let touchY: number | null = null;
+                    const detach = (): void => { detachedRef.current = true; };
+                    const onWheel = (e: WheelEvent): void => { if (e.deltaY < 0) detach(); };
+                    const onTouchStart = (e: TouchEvent): void => { touchY = e.touches[0]?.clientY ?? null; };
+                    const onTouchMove = (e: TouchEvent): void => {
+                        const y = e.touches[0]?.clientY;
+                        if (touchY !== null && typeof y === 'number' && y > touchY + 2) detach();
+                        if (typeof y === 'number') touchY = y;
+                    };
+                    const onScroll = (): void => {
+                        const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
+                        // Back at the very bottom: the reader re-attached.
+                        if (distance <= 4) { detachedRef.current = false; return; }
+                        // Moved UP from where the follow last put it (keys,
+                        // scrollbar drag): that is the reader, not the stream.
+                        const pinned = lastPinnedTopRef.current;
+                        if (pinned !== null && scroller.scrollTop < pinned - 2) detach();
+                    };
+                    scroller.addEventListener('wheel', onWheel, { passive: true });
+                    scroller.addEventListener('touchstart', onTouchStart, { passive: true });
+                    scroller.addEventListener('touchmove', onTouchMove, { passive: true });
+                    scroller.addEventListener('scroll', onScroll, { passive: true });
+                    detachCleanupRef.current = () => {
+                        scroller.removeEventListener('wheel', onWheel);
+                        scroller.removeEventListener('touchstart', onTouchStart);
+                        scroller.removeEventListener('touchmove', onTouchMove);
+                        scroller.removeEventListener('scroll', onScroll);
+                    };
                     break;
                 }
                 node = node.parentElement;
             }
         }
         const scroller = scrollerRef.current;
-        if (!scroller) return;
+        if (!scroller || detachedRef.current) return;
         const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-        if (distance < 64) scroller.scrollTop = scroller.scrollHeight;
+        if (distance < 64) {
+            scroller.scrollTop = scroller.scrollHeight;
+            lastPinnedTopRef.current = scroller.scrollTop;
+        }
     }, [visible, streaming]);
 
     if (streaming && motionEnabled) {
-        if (visible.length < prevVisibleLenRef.current) {
-            mountedBlocksRef.current.clear();
-            proseTrackRef.current = { blockIdx: -1, chunks: [] };
-        }
-        prevVisibleLenRef.current = visible.length;
+        streamedRef.current = true;
+        settleFadeRef.current = null;
         const { stableBlocks, activeTail } = splitStableMarkdownBlocks(visible);
         const activeIdx = stableBlocks.length;
+        if (firstStreamRenderRef.current) {
+            firstStreamRenderRef.current = false;
+            if (visible.length > REMOUNT_SETTLED_CHARS) {
+                for (let i = 0; i <= activeIdx; i += 1) mountedBlocksRef.current.add(i);
+            }
+        }
+        if (visible.length < prevVisibleLenRef.current) {
+            // An edit shrank the text. Blocks before the active one are still
+            // the same blocks: only those past it are forgotten, so earlier
+            // paragraphs never fade in a second time.
+            for (const idx of [...mountedBlocksRef.current]) {
+                if (idx > activeIdx) mountedBlocksRef.current.delete(idx);
+            }
+            if (proseTrackRef.current.blockIdx > activeIdx) proseTrackRef.current = { blockIdx: -1, chunks: [] };
+        }
+        prevVisibleLenRef.current = visible.length;
         const mdClass = `!text-ui-base [&_p]:my-1 [&_li]:text-ui-base ${className ?? ''}`;
 
         let activeNode: React.ReactNode = null;
@@ -226,6 +300,25 @@ export const FadingText: React.FC<{ text: string; streaming: boolean; className?
         return (
             <div ref={typingRef} className={`text-ui-base leading-relaxed text-zinc-200 ${className ?? ''}`} data-streaming="true">
                 {nodes}
+            </div>
+        );
+    }
+
+    if (streamedRef.current) {
+        const { stableBlocks, activeTail } = splitStableMarkdownBlocks(text);
+        const blocks = activeTail ? [...stableBlocks, activeTail] : stableBlocks;
+        if (settleFadeRef.current === null) {
+            settleFadeRef.current = new Set(blocks.map((_, i) => i).filter(i => !mountedBlocksRef.current.has(i)));
+        }
+        const fadeAtSettle = settleFadeRef.current;
+        const mdClass = `!text-ui-base [&_p]:my-1 [&_li]:text-ui-base ${className ?? ''}`;
+        return (
+            <div ref={typingRef} className={`text-ui-base leading-relaxed text-zinc-200 ${className ?? ''}`}>
+                {blocks.map((block, i) => (
+                    <div key={`block-${i}`} className={motionEnabled && fadeAtSettle.has(i) ? 'motion-stream-chunk' : undefined}>
+                        <MarkdownContent content={block} className={mdClass} />
+                    </div>
+                ))}
             </div>
         );
     }

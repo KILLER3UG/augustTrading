@@ -8392,9 +8392,14 @@ const checkPass5Fixes = () => {
     const traceText = loadModule('src/utils/traceText.ts');
     const segments = traceText.splitReasoningAroundTools('R1\n[Desk tools] calling trade log…\n[Desk tools] trade log · 2 rows\nR2\n[Desk tools] calling market pulse…\n[Desk tools] market pulse · ready\nR3');
     const reasoningRowSrc = readSource('src/components/shared/ReasoningRow.tsx');
-    ok('reasoning timeline: every received tool-round segment is revealed inside the work card',
+    // Owner ruling 2026-12-14: every tool-round segment is its OWN step row
+    // inside the work card, and thinking starts COLLAPSED (live or settled) —
+    // a step reads as one line of its words and opens on a click.
+    ok('reasoning timeline: every received tool-round segment is a collapsed step inside the work card',
         segments.length === 5 && segments[0] === 'R1' && segments[2] === 'R2' && segments[4] === 'R3'
-        && /defaultOpen/.test(tlSrc) && /if\s*\(!defaultOpen\)\s*setOpen\(false\)/.test(reasoningRowSrc));
+        && /variant="step"/.test(tlSrc)
+        && /useState\(defaultOpen && variant !== 'step'\)/.test(reasoningRowSrc)
+        && !/live-thinking-peek/.test(tlSrc));
 
     const transcriptSrc = readSource('src/components/trade/panels/ChatTranscriptList.tsx');
     ok('pass5: ChatTranscriptList does not mount automatic MemoryProvenanceStrip pre-loads',

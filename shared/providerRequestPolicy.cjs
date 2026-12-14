@@ -835,6 +835,9 @@ function extractReasoningPayload(value) {
     if (typeof value === 'string') return value;
     if (Array.isArray(value)) return value.map(extractReasoningPayload).join('');
     if (value && typeof value === 'object') {
+        // `reasoning.encrypted` / redacted details carry ciphertext only the
+        // model can read; printing them as thinking is noise, not a trace.
+        if (/encrypted|redacted/i.test(String(value.type || ''))) return '';
         return mergeReasoningParts([
             value.text, value.summary, value.thinking, value.thought,
             value.content, value.reasoning, value.reasoning_content,
