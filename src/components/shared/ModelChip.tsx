@@ -18,6 +18,7 @@
  * stored-value writes, and the star list — and the testid `composer-model-chip`,
  * which two npm-scripted Playwright harnesses drive.
  */
+import type { RefreshModelsFn } from '../../types/provider';
 import React, { useEffect, useRef, useState } from 'react';
 import { ChevronDown } from './Icons';
 import ModelMenu, { type ModelMenuAnchor } from './ModelMenu';
@@ -33,7 +34,7 @@ export interface ModelChipProps {
     /** `"<providerId>::<modelId>"`, the same encoding both homes write. */
     value: string;
     onChange: (value: string) => void;
-    onRefreshModels?: () => void | Promise<void>;
+    onRefreshModels?: RefreshModelsFn;
     /** Opens Settings → AI setup. Absent ⇒ the panel offers no such row, which
      *  is the honest option wherever the host cannot route there. */
     onManageProviders?: () => void;
@@ -55,7 +56,7 @@ export interface ModelChipProps {
 }
 
 const ModelChip: React.FC<ModelChipProps> = ({
-    providers, value, onChange, onManageProviders, issue, fallbackLabel,
+    providers, value, onChange, onManageProviders, onRefreshModels, issue, fallbackLabel,
     effort, onEffortChange, showEffort = true, compact = false,
 }) => {
     const [open, setOpen] = useState(false);
@@ -126,6 +127,7 @@ const ModelChip: React.FC<ModelChipProps> = ({
                     onEffortChange={onEffortChange}
                     showEffort={showEffort}
                     onManageProviders={onManageProviders}
+                    onRefreshModels={onRefreshModels}
                     anchor={anchor}
                     onClose={() => setOpen(false)}
                     returnFocusTo={triggerRef.current}

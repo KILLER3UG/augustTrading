@@ -219,3 +219,16 @@ export const parseApiFormat = (value: unknown): ApiFormat => {
   }
   return 'chat_completions';
 };
+
+/** What an explicit model refresh did: providers that answered, providers
+ *  that failed, and how many model ids were new. The menu words its one-line
+ *  status from this, so "Up to date" and "kept saved list" are never guesses. */
+export interface ModelRefreshOutcome {
+  successes: number;
+  failed: number;
+  freshCount: number;
+}
+
+/** The refresh a model menu can trigger. `void` is the legacy shape (no
+ *  outcome to report), which the menu reads as "Up to date". */
+export type RefreshModelsFn = () => Promise<ModelRefreshOutcome | void>;

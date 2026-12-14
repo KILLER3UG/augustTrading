@@ -23,6 +23,7 @@
  * containing block for `fixed` and misaligns the panel from its trigger.
  */
 
+import type { RefreshModelsFn } from '../../types/provider';
 import React, { useCallback, useMemo, useRef, useState } from 'react';
 import { ProviderConfig } from '../../types/provider';
 import { formatModelDisplayName, isProviderReady, resolveProviderModelLabel } from '../../utils/providerUtils';
@@ -48,7 +49,7 @@ interface ModelPickerProps {
     /** Show the "Manage providers" row at the foot of the provider panel. */
     onManageModels?: () => void;
     /** Triggers a fresh discovery of models from configured providers. */
-    onRefreshModels?: () => Promise<void>;
+    onRefreshModels?: RefreshModelsFn;
     /** Trigger button label. If omitted, shows current selection text. */
     placeholder?: string;
     /** Extra CSS classes for the trigger button. */
@@ -70,6 +71,7 @@ const ModelPicker: React.FC<ModelPickerProps> = ({
     mode = 'provider-model',
     disabledValues,
     onManageModels,
+    onRefreshModels,
     placeholder = 'Select model',
     className = '',
     compact = false,
@@ -150,6 +152,7 @@ const ModelPicker: React.FC<ModelPickerProps> = ({
                     showEffort={false}
                     disabledValues={disabledValues}
                     onManageProviders={onManageModels}
+                    onRefreshModels={onRefreshModels}
                     anchor={anchor}
                     onClose={() => setIsOpen(false)}
                     returnFocusTo={triggerRef.current}

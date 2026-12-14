@@ -18,6 +18,7 @@
  * Presentation only — no order execution.
  */
 
+import type { RefreshModelsFn } from '../../types/provider';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { ProviderConfig } from '../../types/provider';
 import { TradeAnalysis, LoggedTrade, Message, Kline } from '../../types';
@@ -163,7 +164,7 @@ interface TradeViewProps {
      *  through the function the dock registers (null on unmount). */
     registerScrollToMessage?: (fn: ((messageId: string) => boolean) | null) => void;
     /** Triggers a fresh discovery of models from configured providers. */
-    onRefreshModels?: () => Promise<void>;
+    onRefreshModels?: RefreshModelsFn;
     /** A request to flip this surface's mode (nonce-keyed so a repeat request
      *  applies). Consumed only <lg, where the book is a mode, not a column. */
     modeRequest?: { mode: TradeMode; n: number };

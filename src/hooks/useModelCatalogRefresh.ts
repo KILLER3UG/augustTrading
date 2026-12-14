@@ -15,10 +15,11 @@
  */
 
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { ProviderConfig } from '../types/provider';
+import { ProviderConfig, type ModelRefreshOutcome } from '../types/provider';
 import { discoverProviderModelCatalog } from '../services/infrastructure/ProviderConfigService';
 import { getPreferenceObject, setPreferenceObject } from '../services/infrastructure/PreferencesService';
 import {
+    appendDiscoveredModels,
     mergeDiscoveredModels,
     mergeModelContextWindows,
     sameModelContextWindows,
@@ -43,104 +44,130 @@ interface SweepState {
 const readSweepState = async (): Promise<SweepState> =>
     (await getPreferenceObject<SweepState>(LAST_SWEEP_KEY)) ?? { lastSweepAt: 0 };
 
+export interface RefreshModelsOptions {
+    /** Only this provider (the menu's active one); all ready providers otherwise. */
+    providerId?: string;
+    /** Merge newly discovered ids into a CLOUD provider's curated roster too.
+     *  The quiet background sweep leaves curated cloud rosters alone; a click
+     *  on Refresh is the trader asking for the provider's latest models. */
+    mergeCloudModels?: boolean;
+}
+
 export interface UseModelCatalogRefreshResult {
-    /** Force a sweep now (also resets the interval timer). */
-    refreshNow: () => Promise<void>;
+    /** The user-triggered refresh: every ready provider, cloud rosters merged. */
+    refreshNow: () => Promise<ModelRefreshOutcome>;
+    /** The explicit refresh with its options and an honest outcome. */
+    refreshModels: (opts?: RefreshModelsOptions) => Promise<ModelRefreshOutcome>;
     /** True while a model discovery sweep is currently in progress. */
     isSweeping: boolean;
 }
+
+type ProviderUpdates = Partial<Omit<ProviderConfig, 'id' | 'isBuiltIn'>>;
+
+/**
+ * What one provider's discovered catalog changes, decided without React so it
+ * is testable offline. Local servers always merge (their list IS what is
+ * loaded); a cloud provider with a curated roster keeps it untouched unless
+ * `mergeCloudModels` — and even then discovered ids are APPENDED
+ * (`appendDiscoveredModels`), so manual picks and their order survive and
+ * nothing is ever deleted. `updates` is null
+ * when nothing changed.
+ */
+export const planProviderRefresh = (
+    provider: Pick<ProviderConfig, 'baseUrl' | 'models' | 'selectedModel' | 'modelContextWindows'>,
+    catalog: { ids: string[]; windows?: Record<string, number> },
+    opts: { mergeCloudModels?: boolean } = {},
+): { updates: ProviderUpdates | null; freshCount: number } => {
+    const discovered = catalog.ids;
+    const isLocal = isLocalBaseUrl(provider.baseUrl);
+    const hasCuratedRoster = provider.models.length > 0;
+    const nextModels = isLocal
+        ? mergeDiscoveredModels(provider.models, discovered)
+        : hasCuratedRoster
+            ? (opts.mergeCloudModels ? appendDiscoveredModels(provider.models, discovered) : provider.models)
+            : sortModelsFreeFirst(discovered);
+    const isUnchanged = provider.models.length === nextModels.length
+        && provider.models.every((m, idx) => m === nextModels[idx]);
+    const existing = new Set(provider.models);
+    const freshCount = discovered.filter(m => !existing.has(m)).length;
+    const nextWindows = mergeModelContextWindows(provider.modelContextWindows, catalog.windows ?? {});
+    const windowsChanged = !sameModelContextWindows(provider.modelContextWindows, nextWindows);
+    if (!((!isUnchanged && nextModels.length > 0) || windowsChanged)) return { updates: null, freshCount };
+    const updates: ProviderUpdates = isUnchanged ? {} : { models: nextModels };
+    if (!isUnchanged && provider.selectedModel && !nextModels.includes(provider.selectedModel)) {
+        updates.selectedModel = nextModels[0] || '';
+    }
+    if (windowsChanged) updates.modelContextWindows = nextWindows;
+    return { updates, freshCount };
+};
 
 export const useModelCatalogRefresh = (
     providerConfigs: ProviderConfig[],
     onUpdateProvider: (id: string, updates: Partial<Omit<ProviderConfig, 'id' | 'isBuiltIn'>>) => Promise<void>,
 ): UseModelCatalogRefreshResult => {
-    // Refs keep the effect stable (no re-sweep on every configs change);
-    // the callback always reads the LIVE configs.
     const configsRef = useRef(providerConfigs);
     configsRef.current = providerConfigs;
     const updateRef = useRef(onUpdateProvider);
     updateRef.current = onUpdateProvider;
-    const sweepingRef = useRef(false);
+    // The in-flight refresh: a second click (or the boot sweep) joins it
+    // instead of starting a parallel one, and still gets the real outcome.
+    const inFlightRef = useRef<Promise<ModelRefreshOutcome> | null>(null);
     const [isSweeping, setIsSweeping] = useState(false);
 
-    const sweep = useCallback(async (): Promise<void> => {
-        if (sweepingRef.current) return;
-        sweepingRef.current = true;
-        setIsSweeping(true);
-        window.dispatchEvent(new CustomEvent('august:model-refresh-start'));
-
-        let successes = 0;
-        let freshCount = 0;
-        try {
-            const targets = configsRef.current.filter(
-                p => p.isEnabled && (p.baseUrl || '').trim().length > 0 && ((p.apiKey || '').trim().length > 0 || isLocalBaseUrl(p.baseUrl)),
-            );
-
-            // Query enabled providers concurrently for fast, responsive discovery
-            const results = await Promise.allSettled(
-                targets.map(async provider => {
-                    const catalog = await discoverProviderModelCatalog({
-                        baseUrl: provider.baseUrl,
-                        apiKey: provider.apiKey,
-                        apiFormat: provider.apiFormat,
-                    });
-                    const discovered = catalog.ids;
-                    // Respect the trader's curated active roster: when a
-                    // provider already has models chosen (via presets or the
-                    // `Choose models` modal), the background sweep must NOT
-                    // overwrite `provider.models` with the full remote catalog
-                    // (e.g. 200+ OpenRouter slugs). It still refreshes
-                    // `modelContextWindows` metadata, and seeds `models` only
-                    // when the list is empty (or merges locally pulled models
-                    // for local Ollama/LM Studio endpoints).
-                    const isLocal = isLocalBaseUrl(provider.baseUrl);
-                    const hasCuratedRoster = provider.models.length > 0;
-                    const nextModels = isLocal
-                        ? mergeDiscoveredModels(provider.models, discovered)
-                        : hasCuratedRoster
-                            ? provider.models
-                            : sortModelsFreeFirst(discovered);
-                    const isUnchanged = provider.models.length === nextModels.length
-                        && provider.models.every((m, idx) => m === nextModels[idx]);
-                    const existing = new Set(provider.models);
-                    const fresh = discovered.filter(m => !existing.has(m));
-                    const nextWindows = mergeModelContextWindows(provider.modelContextWindows, catalog.windows);
-                    const windowsChanged = !sameModelContextWindows(provider.modelContextWindows, nextWindows);
-                    if ((!isUnchanged && nextModels.length > 0) || windowsChanged) {
-                        const updates: Partial<Omit<ProviderConfig, 'id' | 'isBuiltIn'>> = isUnchanged
-                            ? {}
-                            : { models: nextModels };
-                        if (!isUnchanged && provider.selectedModel && !nextModels.includes(provider.selectedModel)) {
-                            updates.selectedModel = nextModels[0] || '';
-                        }
-                        if (windowsChanged) updates.modelContextWindows = nextWindows;
-                        await updateRef.current(provider.id, updates);
+    const refreshModels = useCallback((opts: RefreshModelsOptions = {}): Promise<ModelRefreshOutcome> => {
+        if (inFlightRef.current) return inFlightRef.current;
+        const run = async (): Promise<ModelRefreshOutcome> => {
+            setIsSweeping(true);
+            window.dispatchEvent(new CustomEvent('august:model-refresh-start'));
+            let successes = 0;
+            let failed = 0;
+            let freshCount = 0;
+            try {
+                const targets = configsRef.current.filter(
+                    p => p.isEnabled && (p.baseUrl || '').trim().length > 0 && ((p.apiKey || '').trim().length > 0 || isLocalBaseUrl(p.baseUrl))
+                        && (!opts.providerId || p.id === opts.providerId),
+                );
+                const results = await Promise.allSettled(
+                    targets.map(async provider => {
+                        const catalog = await discoverProviderModelCatalog({
+                            baseUrl: provider.baseUrl,
+                            apiKey: provider.apiKey,
+                            apiFormat: provider.apiFormat,
+                        });
+                        const plan = planProviderRefresh(provider, catalog, { mergeCloudModels: opts.mergeCloudModels });
+                        if (plan.updates) await updateRef.current(provider.id, plan.updates);
+                        return plan.freshCount;
+                    }),
+                );
+                results.forEach((r, i) => {
+                    if (r.status === 'fulfilled') {
+                        successes += 1;
+                        freshCount += r.value;
+                    } else {
+                        failed += 1;
+                        console.warn(`[useModelCatalogRefresh] Discovery failed for ${targets[i]?.name || targets[i]?.id}:`, r.reason);
                     }
-                    return { providerId: provider.id, freshCount: fresh.length };
-                }),
-            );
-
-            for (let i = 0; i < results.length; i++) {
-                const r = results[i];
-                if (r.status === 'fulfilled') {
-                    successes += 1;
-                    freshCount += r.value.freshCount;
-                } else {
-                    console.warn(`[useModelCatalogRefresh] Discovery failed for ${targets[i]?.name || targets[i]?.id}:`, r.reason);
+                });
+                // A provider-scoped refresh is not the periodic sweep: only a
+                // full sweep moves the 6h clock.
+                if (!opts.providerId) {
+                    const totalFailure = targets.length > 0 && successes === 0;
+                    await setPreferenceObject<SweepState>(LAST_SWEEP_KEY, { lastSweepAt: Date.now(), lastSweepFailed: totalFailure });
                 }
+            } finally {
+                setIsSweeping(false);
+                window.dispatchEvent(new CustomEvent('august:model-refresh-end', { detail: { successes, failed, freshCount } }));
             }
-
-            // Every provider failed → record it so the next window retries
-            // in 15min instead of waiting out the full 6h (booting offline
-            // should not pin stale dropdowns for six hours).
-            const totalFailure = targets.length > 0 && successes === 0;
-            await setPreferenceObject<SweepState>(LAST_SWEEP_KEY, { lastSweepAt: Date.now(), lastSweepFailed: totalFailure });
-        } finally {
-            sweepingRef.current = false;
-            setIsSweeping(false);
-            window.dispatchEvent(new CustomEvent('august:model-refresh-end', { detail: { successes, freshCount } }));
-        }
+            return { successes, failed, freshCount };
+        };
+        const pending = run().finally(() => { inFlightRef.current = null; });
+        inFlightRef.current = pending;
+        return pending;
     }, []);
+
+    /** The quiet background sweep: conservative, curated cloud rosters kept. */
+    const sweep = useCallback(async (): Promise<void> => { await refreshModels(); }, [refreshModels]);
+    const refreshNow = useCallback(() => refreshModels({ mergeCloudModels: true }), [refreshModels]);
 
     useEffect(() => {
         let cancelled = false;
@@ -177,5 +204,5 @@ export const useModelCatalogRefresh = (
         };
     }, [sweep]);
 
-    return { refreshNow: sweep, isSweeping };
+    return { refreshNow, refreshModels, isSweeping };
 };

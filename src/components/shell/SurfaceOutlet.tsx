@@ -19,6 +19,7 @@
  * still dedupes it to one chunk.
  */
 
+import type { RefreshModelsFn } from '../../types/provider';
 import React from 'react';
 import SidebarToggle from './SidebarToggle';
 import { LayoutMiniToggle } from './LayoutSwitch';
@@ -58,7 +59,7 @@ export interface SurfaceOutletProps {
     providers: ProviderConfig[];
     selectedChatModel: string;
     onSelectChatModel: (modelId: string) => void;
-    onRefreshModels: () => Promise<void>;
+    onRefreshModels: RefreshModelsFn;
     tradeModeRequest: { mode: TradeMode; n: number } | null;
     activeUsername: string | null;
     onTradeModeChange: (mode: TradeMode) => void;

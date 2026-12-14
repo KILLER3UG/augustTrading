@@ -37,6 +37,7 @@
  * No order execution — this is the copilot read of the tape, not a button.
  */
 
+import type { RefreshModelsFn } from '../../types/provider';
 import React, { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import type { FollowOutput, VirtuosoHandle } from 'react-virtuoso';
 import { Activity, ArrowLeft, ArrowRight, ChevronDown, Crosshair, History, MoreHorizontal, PanelRightOpen, Plus, X } from '../shared/Icons';
@@ -303,7 +304,7 @@ interface TradeChatPanelProps {
      *  through App's surface select so the directional enter animation
      *  (Chat arrives from the left) fires like every other Chat hop. */
     /** Triggers a fresh discovery of models from configured providers. */
-    onRefreshModels?: () => Promise<void>;
+    onRefreshModels?: RefreshModelsFn;
     /** Pin / unpin the signal behind an entry. Only entries that carry an
      *  App-side analysis message id can be pinned — a plain chat answer has no
      *  setup to track, and the Pinned list reads the flag off the message. */

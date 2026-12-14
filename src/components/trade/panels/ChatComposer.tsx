@@ -11,6 +11,7 @@
  * Stop while a run is live.
  */
 
+import type { RefreshModelsFn } from '../../../types/provider';
 import React, { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
 import {Brain, Camera, FileText, Plus, TriangleAlert, SendIcon, StopIcon, ChartBarIcon} from '../../shared/Icons';
 import type { ProviderConfig } from '../../../types/provider';
@@ -75,7 +76,7 @@ interface ChatComposerProps {
     /** Keeps the app-wide default AND binds the active session. */
     changeSoloModel: (value: string) => void;
     providers: ProviderConfig[];
-    onRefreshModels?: () => Promise<void>;
+    onRefreshModels?: RefreshModelsFn;
     attachments: Attachment[];
     removeAttachment: (id: string) => void;
     fileInputRef: React.MutableRefObject<HTMLInputElement | null>;

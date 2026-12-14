@@ -321,6 +321,21 @@ export function mergeDiscoveredModels(existing: string[], discovered: string[]):
     return sortModelsFreeFirst([...discovered, ...existing]);
 }
 
+/** The explicit-refresh merge for a CURATED cloud roster: every existing id
+ *  keeps its place (the trader ordered them), newly discovered ids are
+ *  appended in discovery order, nothing is removed. `mergeDiscoveredModels`
+ *  re-sorts free-first, which is right for a local server's loaded list and
+ *  wrong for a roster someone arranged by hand. */
+export function appendDiscoveredModels(existing: string[], discovered: string[]): string[] {
+    const seen = new Set(existing);
+    const fresh = discovered.filter(id => {
+        if (seen.has(id)) return false;
+        seen.add(id);
+        return true;
+    });
+    return [...existing, ...fresh];
+}
+
 // -----------------------------------------------------------------------------
 // "Free models only" picker preference — shared by every provider/model flyout
 // (ModelPicker, team roster menu) so the toggle follows the user across UIs.

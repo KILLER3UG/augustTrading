@@ -25,9 +25,10 @@
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
-import { Box, Check, ChevronRight, Search, StarIcon } from './Icons';
+import { Box, Check, ChevronRight, RefreshIcon, Search, StarIcon, X } from './Icons';
 import StatusPill from '../ui/StatusPill';
-import type { ProviderConfig } from '../../types/provider';
+import type { ModelRefreshOutcome, ProviderConfig, RefreshModelsFn } from '../../types/provider';
+import { isLocalBaseUrl } from '../../../shared/providerRequestPolicy.cjs';
 import {
     isProviderReady,
     readStarredModels,
@@ -75,6 +76,9 @@ export interface ModelMenuProps {
     /** The single destination for "I want to configure providers". Two rows
      *  (`New provider` + `Manage models`) would be one place written twice. */
     onManageProviders?: () => void;
+    /** Ask the provider(s) for their latest models. The menu shows the honest
+     *  one-line outcome; absent, no Refresh button is drawn. */
+    onRefreshModels?: RefreshModelsFn;
     anchor: ModelMenuAnchor;
     onClose: () => void;
     /** Focus lands here when the panel closes. Without it, closing a menu
@@ -165,11 +169,50 @@ const buildRows = (input: {
     return out.sort((a, b) => Number(b.starred) - Number(a.starred));
 };
 
+/** `Local` for a model server on this machine or LAN, `API` for a hosted
+ *  one — read from the base URL by the one wire policy, never from the name. */
+export const providerKindLabel = (provider: Pick<ProviderConfig, 'baseUrl'>): 'Local' | 'API' =>
+    (isLocalBaseUrl(provider.baseUrl) ? 'Local' : 'API');
+
+/** The one quiet line under the search bar after a refresh. */
+export const refreshStatusText = (outcome: ModelRefreshOutcome | void | 'error'): string => {
+    if (outcome === 'error' || (outcome && outcome.successes === 0 && outcome.failed > 0)) {
+        return 'Couldn\u2019t reach provider \u2014 kept saved list';
+    }
+    if (outcome && outcome.freshCount > 0) return `Updated \u00b7 +${outcome.freshCount} new`;
+    return 'Up to date';
+};
+
+const REFRESH_STATUS_MS = 4_000;
+
 const ModelMenu: React.FC<ModelMenuProps> = ({
     providers, value, onChange, effort = 'auto', onEffortChange,
     showEffort = true, disabledValues,
-    onManageProviders, anchor, onClose, returnFocusTo,
+    onManageProviders, onRefreshModels, anchor, onClose, returnFocusTo,
 }) => {
+    const [refreshing, setRefreshing] = useState(false);
+    const [refreshStatus, setRefreshStatus] = useState<string | null>(null);
+    const statusTimerRef = useRef<number | null>(null);
+    const clearRefreshStatus = useCallback((): void => {
+        if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current);
+        statusTimerRef.current = null;
+        setRefreshStatus(null);
+    }, []);
+    useEffect(() => () => { if (statusTimerRef.current !== null) window.clearTimeout(statusTimerRef.current); }, []);
+    const runRefresh = useCallback(async (): Promise<void> => {
+        if (!onRefreshModels || refreshing) return;
+        clearRefreshStatus();
+        setRefreshing(true);
+        let text: string;
+        try {
+            text = refreshStatusText(await onRefreshModels());
+        } catch {
+            text = refreshStatusText('error');
+        }
+        setRefreshing(false);
+        setRefreshStatus(text);
+        statusTimerRef.current = window.setTimeout(() => { statusTimerRef.current = null; setRefreshStatus(null); }, REFRESH_STATUS_MS);
+    }, [onRefreshModels, refreshing, clearRefreshStatus]);
     const readyProviders = useMemo(() => providers.filter(isProviderReady), [providers]);
     const [activeProviderId, setActiveProviderId] = useState<string>(() => {
         const fromValue = value.split('::')[0];
@@ -290,7 +333,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
         focusRow(next.value);
     };
 
-    const pick = (v: string): void => { onChange(v); close(); };
+    const pick = (v: string): void => { clearRefreshStatus(); onChange(v); close(); };
 
     const toggleStar = (v: string): void => {
         setStarred(prev => {
@@ -350,7 +393,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
             onPointerDownCapture={(e) => e.stopPropagation()}
             onKeyDown={onProviderPanelKeyDown}
             style={{ top: providerPanelPos.top, left: providerPanelPos.left, width: PROVIDER_W }}
-            className="fixed z-flyout rounded-xl border border-white/[0.08] bg-surface-panel p-1 shadow-elevated motion-popover-in"
+            className="fixed z-flyout rounded-xl border border-hairline bg-surface-panel p-1 shadow-elevated motion-popover-in"
         >
             <div className="custom-scrollbar max-h-64 overflow-y-auto">
                 {readyProviders.map(p => (
@@ -359,17 +402,18 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                         ref={el => { if (el) prowRefs.current.set(p.id, el); else prowRefs.current.delete(p.id); }}
                         title={`${p.name} — ${p.apiFormat}`}
                         onClick={() => { setActiveProviderId(p.id); setProvidersOpen(false); mainRef.current?.focus(); }}
-                        className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-300 transition-colors hover:bg-white/[0.06]">
+                        className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800">
                         <Check className={`h-3 w-3 shrink-0 ${p.id === activeProviderId ? 'text-zinc-100' : 'opacity-0'}`} aria-hidden="true" />
                         <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span>
-                        <span className="shrink-0 rounded-control border border-hairline px-1 text-ui-2xs uppercase tracking-wider text-zinc-500">API</span>
+                        <span className="shrink-0 font-mono text-ui-2xs tabular-nums text-zinc-500" title={`${p.models.length} models`}>{p.models.length}</span>
+                        <span className="shrink-0 rounded-control border border-hairline px-1 text-ui-2xs uppercase tracking-wider text-zinc-500" data-testid="model-menu-provider-kind">{providerKindLabel(p)}</span>
                     </button>
                 ))}
             </div>
             {onManageProviders && (
                 <button type="button" role="menuitem"
                     onClick={() => { onManageProviders(); close(); }}
-                    className="mt-1 block w-full rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200">
+                    className="mt-1 block w-full rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200">
                     Manage providers
                 </button>
             )}
@@ -378,7 +422,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
 
     const renderRow = (row: MenuRow): React.ReactNode => (
         <div key={row.value} data-testid={`model-row-${row.value}`}
-            className={`flex items-center gap-1 rounded-control py-0.5 pl-1 pr-1.5 transition-colors ${row.disabled ? '' : 'hover:bg-white/[0.06]'}`}>
+            className={`flex items-center gap-1 rounded-control py-0.5 pl-1 pr-1.5 transition-colors ${row.disabled ? '' : 'hover:bg-zinc-800'}`}>
             <button type="button" role="menuitemradio" aria-checked={row.value === value}
                 data-row-value={row.value}
                 ref={el => { if (el) rowRefs.current.set(row.value, el); else rowRefs.current.delete(row.value); }}
@@ -398,7 +442,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
             <button type="button" onClick={() => toggleStar(row.value)}
                 aria-label={row.starred ? `Unstar ${row.label}` : `Star ${row.label}`}
                 aria-pressed={row.starred}
-                className="shrink-0 rounded-full p-1 text-zinc-600 transition-colors hover:text-zinc-300">
+                className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-600 transition-colors hover:text-zinc-300">
                 <StarIcon className={`h-3 w-3 ${row.starred ? 'text-zinc-300' : ''}`} fill={row.starred ? 'currentColor' : 'none'} aria-hidden="true" />
             </button>
             {/* ONE subtle, muted check for the active row — at the right edge,
@@ -432,23 +476,28 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                 onPointerDownCapture={(e) => e.stopPropagation()}
                 onKeyDown={onMainKeyDown}
                 style={{ top: pos.top, left: pos.left, width: MAIN_W, maxHeight: pos.maxHeight }}
-                className={`fixed z-flyout flex flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-surface-panel shadow-elevated outline-none ${pos.openUp ? 'motion-popover-in' : 'motion-popover-down'}`}
+                className={`fixed z-flyout flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface-panel shadow-elevated outline-none ${pos.openUp ? 'motion-popover-in' : 'motion-popover-down'}`}
             >
                 <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={providersOpen}
                     data-testid="model-menu-provider-row"
                     onClick={() => setProvidersOpen(v => !v)}
                     title={`${activeProvider?.name ?? 'No provider'} — ${activeProvider?.apiFormat ?? ''}`}
-                    className="flex shrink-0 items-center gap-2 border-b border-white/[0.05] px-3 py-2.5 text-left transition-colors hover:bg-white/[0.04]">
+                    className="flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-2.5 text-left transition-colors hover:bg-zinc-800">
                     <Box className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate text-ui-sm font-medium text-zinc-100" title={activeProvider?.name ?? 'No ready provider'}>{activeProvider?.name ?? 'No ready provider'}</span>
-                    <span className="shrink-0 rounded-control border border-hairline px-1 text-ui-2xs uppercase tracking-wider text-zinc-500">API</span>
+                    {activeProvider && (
+                        <span className="shrink-0 font-mono text-ui-2xs tabular-nums text-zinc-500" data-testid="model-menu-provider-count" title={`${activeProvider.models.length} models`}>{activeProvider.models.length}</span>
+                    )}
+                    {activeProvider && (
+                        <span className="shrink-0 rounded-control border border-hairline px-1 text-ui-2xs uppercase tracking-wider text-zinc-500">{providerKindLabel(activeProvider)}</span>
+                    )}
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden="true" />
                 </button>
 
                 {/* ONE row: the Models label, a borderless magnifier and the
                     inline search input. Separated by a hairline above the
                     scrolling viewport so rows never clip behind it. */}
-                <div className="flex shrink-0 items-center gap-2 border-b border-white/[0.05] px-3 py-2" data-testid="model-menu-search-bar">
+                <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-2" data-testid="model-menu-search-bar">
                     <span className="shrink-0 text-ui-2xs font-bold uppercase tracking-widest text-zinc-600">Models</span>
                     {searching && (
                         <span className="shrink-0 text-ui-2xs tabular-nums text-zinc-500" data-testid="model-menu-count">
@@ -459,9 +508,22 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                     <input
                         ref={searchRef}
                         value={query}
-                        onChange={ev => setQuery(ev.target.value)}
+                        onChange={ev => { setQuery(ev.target.value); clearRefreshStatus(); }}
                         onKeyDown={e => {
                             e.stopPropagation();
+                            const firstPickable = (searching ? rows : [...starredRows.picked, ...starredRows.main]).find(r => !r.disabled);
+                            // ArrowDown leaves the box for the first match;
+                            // Enter takes the top match without leaving it.
+                            if (e.key === 'ArrowDown' && firstPickable) {
+                                e.preventDefault();
+                                rowRefs.current.get(firstPickable.value)?.focus();
+                                return;
+                            }
+                            if (e.key === 'Enter' && firstPickable) {
+                                e.preventDefault();
+                                pick(firstPickable.value);
+                                return;
+                            }
                             // Escape stops searching FIRST; a bare Escape with
                             // no query closes the panel, which is what the
                             // trader pressed it for.
@@ -475,7 +537,29 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                         data-testid="model-picker-search"
                         className="min-w-0 flex-1 border-0 bg-transparent py-0.5 text-left text-ui-dense text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
                     />
+                    {query && (
+                        <button type="button" data-testid="model-menu-search-clear" aria-label="Clear search"
+                            onClick={() => { setQuery(''); searchRef.current?.focus(); }}
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200">
+                            <X className="h-3.5 w-3.5" aria-hidden="true" />
+                        </button>
+                    )}
+                    {onRefreshModels && (
+                        <button type="button" data-testid="model-menu-refresh" aria-label="Refresh latest models"
+                            title="Refresh latest models"
+                            disabled={refreshing} aria-busy={refreshing}
+                            onClick={() => { void runRefresh(); }}
+                            className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-wait">
+                            <RefreshIcon className={`h-3.5 w-3.5 ${refreshing ? 'animate-spin motion-reduce:animate-none' : ''}`} aria-hidden="true" />
+                        </button>
+                    )}
                 </div>
+                {refreshStatus && (
+                    <p role="status" data-testid="model-menu-refresh-status"
+                        className="shrink-0 border-b border-hairline px-3 py-1.5 text-ui-2xs text-zinc-400 motion-popover-in">
+                        {refreshStatus}
+                    </p>
+                )}
 
                 <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto px-1.5 py-1.5"
                     data-testid={searching ? 'model-picker-results' : 'model-menu-rows'}>
@@ -495,6 +579,14 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                     )}
                 </div>
 
+                {onManageProviders && (
+                    <button type="button" role="menuitem" data-testid="model-menu-manage"
+                        onClick={() => { onManageProviders(); close(); }}
+                        className="flex h-8 shrink-0 items-center border-t border-hairline px-3 text-left text-ui-xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200">
+                        Manage providers
+                    </button>
+                )}
+
                 {showEffort && (
                     <div className="shrink-0 border-t border-hairline px-3 pb-3 pt-2" data-testid="model-menu-effort">
                         <div className="mb-2 flex items-center justify-between gap-2">
@@ -502,7 +594,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                                 <span className="text-ui-2xs font-bold uppercase tracking-widest text-zinc-600">Effort</span>
                                 <span className="text-ui-dense font-medium text-zinc-100">{effortChoiceOf(effort).label}</span>
                             </span>
-                            <kbd className="shrink-0 rounded-full border border-white/[0.12] bg-white/[0.04] px-2 py-0.5 text-ui-2xs font-normal tracking-wide text-zinc-400">{shortcutHint}</kbd>
+                            <kbd className="shrink-0 rounded-full border border-hairline bg-zinc-900/50 px-2 py-0.5 text-ui-2xs font-normal tracking-wide text-zinc-400">{shortcutHint}</kbd>
                         </div>
                         {/* One thick monochrome pill track: zinc-800 rail, a
                             zinc-600 fill, six clickable stop dots and a single
