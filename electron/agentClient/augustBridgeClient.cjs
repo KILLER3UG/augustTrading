@@ -11,15 +11,17 @@
  *   1. AUGUST_BRIDGE_URL + AUGUST_BRIDGE_TOKEN
  *   2. AUGUST_BRIDGE_CONFIG=<path to agent-bridge.json>
  *   3. the folder above this file — the copy main installs at <userData>/agent/
- *   4. the installed app's folder ("August Trading"), then the dev build's
- *      ("august-trading") — whichever is switched on and newest.
+ *   4. the Tauri app's folder ("com.augusttrading.desktop"), the installed
+ *      Electron app's ("August Trading"), the dev build's ("august-trading")
+ *      and the older product names — whichever is switched on and newest.
+ *      The native crates/august-cli discovery reads the same list.
  * Node 18+ (global fetch). No dependencies.
  */
 const fs = require('fs');
 const os = require('os');
 const path = require('path');
 
-const APP_DIRS = ['August Trading', 'august-trading'];
+const APP_DIRS = ['com.augusttrading.desktop', 'August Trading', 'august-trading', 'August Trading Harness', 'August 3.5'];
 
 const userDataRoots = () => {
     const home = os.homedir();

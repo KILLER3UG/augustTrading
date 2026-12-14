@@ -1,0 +1,288 @@
+//! The MCP server: JSON-RPC 2.0 over newline-delimited stdio.
+//!
+//! A thin translator, like the Node server it replaces: each live tool call is
+//! one bridge request, run by the desk's own executor under the scope the
+//! TRADER chose. Three offline quant tools run through `august-core` even with
+//! August closed, and read-only resources and workflow prompts describe the
+//! desk to the client.
+
+use serde_json::{json, Value};
+
+use crate::offline;
+use crate::rpc::Desk;
+
+pub const SUPPORTED_PROTOCOLS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
+
+const INSTRUCTIONS: &str = "August is the trader's local trading desk. These tools run inside the August desktop app with the trader's notebook, journal and live market data.\n\
+The app places no exchange orders: signals, plans, watches, triggers and paper orders are the outputs. The trader decides.\n\
+Chart drawings, plan cards (present_trade) and price watches run inside August's own turn: ask for them with august_ask.\n\
+emit_signal may come back HELD with the trader's own rules or the desk's recall record. Read the hold, then call again to commit (or change the call).\n\
+skill_manage needs skill_index first (an earlier call) and skill_view of the target; pass the if_version it showed.\n\
+The august_offline_* tools run on your own candle data with August closed; they never touch the trader's journal.";
+
+const LIVE_TIMEOUT_MS: u64 = 70_000;
+const QUICK_TIMEOUT_MS: u64 = 20_000;
+const ASK_TIMEOUT_MS: u64 = 210_000;
+
+fn tool(name: &str, description: &str, schema: Value) -> Value {
+    json!({ "name": name, "description": description, "inputSchema": schema })
+}
+
+fn candles_schema() -> Value {
+    json!({ "type": "array", "description": "Candles oldest-first: {time (unix seconds), open, high, low, close, volume}.", "items": { "type": "object" } })
+}
+
+/// The tools every client sees, whether or not August is running.
+pub fn helper_tools() -> Vec<Value> {
+    vec![
+        tool("august_status", "Check the connection to August: the trader's user, the chart symbol, the access scope (read or full) and how many desk tools are available.",
+            json!({ "type": "object", "properties": {}, "additionalProperties": false })),
+        tool("august_ask", "Ask August itself. The message becomes a turn in the desk thread the trader sees; August answers with its own seat, notebook and tools, and the reply is returned. Needs \"full\" access. Takes up to ~3 minutes; if it is still working, the result says pending — call august_read later.",
+            json!({ "type": "object", "properties": {
+                "message": { "type": "string", "description": "What to ask August, e.g. \"Give me a BTC 4h plan with trigger, invalidation and targets.\"" },
+                "timeoutMs": { "type": "number", "description": "How long to wait for the reply (10000–170000, default 170000)." }
+            }, "required": ["message"], "additionalProperties": false })),
+        tool("august_read", "Read the latest entries of a desk thread (the one on screen by default).",
+            json!({ "type": "object", "properties": {
+                "last": { "type": "number", "description": "How many entries (1–50, default 10)." },
+                "sessionId": { "type": "string", "description": "A thread id from an earlier result; omit for the thread on screen." }
+            }, "additionalProperties": false })),
+        tool("august_offline_replay", "Offline (August may be closed): replay a named setup over YOUR candles with zero lookahead and stop-first fills — sample count, win rate with its 95% interval, net expectancy in R. Setups: turtle_soup, trend_pullback, wyckoff_spring, wyckoff_utad, sweep_structure_shift, vwap_reclaim, absorption_reversal.",
+            json!({ "type": "object", "properties": {
+                "candles": candles_schema(),
+                "setup": { "type": "string" },
+                "symbol": { "type": "string", "description": "Label only (default BTCUSDT)." },
+                "interval": { "type": "string", "description": "Label only (default 1h)." },
+                "direction": { "type": "string", "enum": ["Long", "Short", "Both"] }
+            }, "required": ["candles", "setup"], "additionalProperties": false })),
+        tool("august_offline_csv_import", "Offline: parse a closed-fill CSV exported from Binance, Bybit, OKX or Hyperliquid into journal rows. A dry run — nothing is written to the trader's journal.",
+            json!({ "type": "object", "properties": { "csv": { "type": "string", "description": "The CSV text." } }, "required": ["csv"], "additionalProperties": false })),
+        tool("august_offline_indicators", "Offline: the latest SMA/EMA, RSI14, ATR14, Bollinger, MACD, TSI and VWAP over YOUR candles.",
+            json!({ "type": "object", "properties": { "candles": candles_schema() }, "required": ["candles"], "additionalProperties": false })),
+    ]
+}
+
+pub const RESOURCES: [(&str, &str, &str); 3] = [
+    ("august://desk/status", "Desk status", "Who is connected, the chart symbol and the access scope."),
+    ("august://desk/active-thread", "Active desk thread", "The latest entries of the thread on screen."),
+    ("august://desk/tools", "Desk tools", "The desk tools the trader's scope allows."),
+];
+
+fn prompt_catalog() -> Value {
+    json!([
+        { "name": "analyze_symbol", "description": "A full read of one symbol: structure, liquidity, derivatives, then a signal or a refusal.",
+          "arguments": [ { "name": "symbol", "description": "e.g. BTCUSDT", "required": true }, { "name": "interval", "description": "e.g. 4h (default 1h)", "required": false } ] },
+        { "name": "review_open_signals", "description": "Walk the open signals: which still hold, which are invalidated, what to watch.", "arguments": [] },
+        { "name": "post_mortem_recent_losses", "description": "Post-mortem the most recent losing trades and name one process change.",
+          "arguments": [ { "name": "count", "description": "How many recent losses (default 3)", "required": false } ] }
+    ])
+}
+
+fn prompt_text(name: &str, args: &Value) -> Result<String, String> {
+    let arg = |key: &str| args.get(key).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
+    match name {
+        "analyze_symbol" => {
+            let symbol = arg("symbol").ok_or("analyze_symbol needs a symbol")?;
+            let interval = arg("interval").unwrap_or("1h");
+            Ok(format!("Analyze {symbol} on the {interval} with August's desk tools. Cover market structure, liquidity (key levels, sweeps), derivatives (funding, open interest) and the session. Then either give one signal — direction, trigger, invalidation, targets and the evidence for each — or refuse plainly if the read is thin. Cite the tool result behind every number."))
+        }
+        "review_open_signals" => Ok("Review my open signals with August's desk tools. For each: is the thesis still valid, has price come near the trigger or the invalidation, and what would change the call? List anything that should be closed as invalidated.".into()),
+        "post_mortem_recent_losses" => {
+            let count = arg("count").and_then(|c| c.parse::<u32>().ok()).unwrap_or(3).clamp(1, 20);
+            Ok(format!("Post-mortem my {count} most recent losing trades from August's journal. For each: was the plan followed, was the loss inside the planned risk, and what did the tape show at entry? Finish with ONE concrete, falsifiable process change for next week."))
+        }
+        other => Err(format!("no prompt \"{other}\"")),
+    }
+}
+
+fn text_result(text: impl Into<String>, is_error: bool) -> Value {
+    json!({ "content": [ { "type": "text", "text": text.into() } ], "isError": is_error })
+}
+
+fn pretty(value: &Value) -> String {
+    serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
+}
+
+fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
+    args.get(key).and_then(Value::as_str)
+}
+
+pub struct McpServer<D: Desk> {
+    desk: D,
+    session: String,
+}
+
+impl<D: Desk> McpServer<D> {
+    pub fn new(desk: D, session: impl Into<String>) -> Self {
+        Self { desk, session: session.into() }
+    }
+
+    pub fn desk(&self) -> &D {
+        &self.desk
+    }
+
+    fn list_tools(&self) -> Vec<Value> {
+        let mut tools = helper_tools();
+        match self.desk.call("tools.list", json!({}), QUICK_TIMEOUT_MS) {
+            Ok(listed) => {
+                for t in listed.get("tools").and_then(Value::as_array).into_iter().flatten() {
+                    let name = t.get("name").and_then(Value::as_str).unwrap_or_default();
+                    if name.is_empty() {
+                        continue;
+                    }
+                    let kind = t.get("kind").and_then(Value::as_str).map(|k| format!(" [{k}]")).unwrap_or_default();
+                    let description = format!("{}{kind}", t.get("description").and_then(Value::as_str).unwrap_or("")).trim().to_owned();
+                    let schema = t
+                        .get("parameters")
+                        .filter(|p| p.get("type").and_then(Value::as_str) == Some("object"))
+                        .cloned()
+                        .unwrap_or_else(|| json!({ "type": "object", "properties": {} }));
+                    tools.push(tool(name, &description, schema));
+                }
+            }
+            Err(error) => eprintln!("[august-mcp] tools.list: {error}"),
+        }
+        tools
+    }
+
+    fn call_offline(&self, name: &str, args: &Value) -> Result<Value, String> {
+        match name {
+            "august_offline_replay" => offline::replay(
+                args.get("candles").cloned().ok_or("candles is required")?,
+                str_arg(args, "setup").ok_or("setup is required")?,
+                str_arg(args, "symbol").unwrap_or("BTCUSDT"),
+                str_arg(args, "interval").unwrap_or("1h"),
+                str_arg(args, "direction"),
+            ),
+            "august_offline_csv_import" => Ok(offline::csv_import(str_arg(args, "csv").ok_or("csv is required")?)),
+            "august_offline_indicators" => offline::indicators(args.get("candles").cloned().ok_or("candles is required")?),
+            other => Err(format!("no offline tool \"{other}\"")),
+        }
+    }
+
+    pub fn call_tool(&self, name: &str, args: &Value) -> Value {
+        if name.starts_with("august_offline_") {
+            return match self.call_offline(name, args) {
+                Ok(read) => {
+                    let failed = read.get("ok").and_then(Value::as_bool) == Some(false);
+                    text_result(pretty(&read), failed)
+                }
+                Err(error) => text_result(error, true),
+            };
+        }
+        let outcome = match name {
+            "august_status" => self.desk.call("status", json!({}), QUICK_TIMEOUT_MS).map(|r| text_result(pretty(&r), false)),
+            "august_ask" => {
+                let message = str_arg(args, "message").unwrap_or("").trim().to_owned();
+                if message.is_empty() {
+                    return text_result("august_ask needs a message", true);
+                }
+                let mut params = json!({ "message": message });
+                if let Some(ms) = args.get("timeoutMs").filter(|v| v.is_number()) {
+                    params["timeoutMs"] = ms.clone();
+                }
+                self.desk.call("desk.ask", params, ASK_TIMEOUT_MS).map(|r| {
+                    if r.get("pending").and_then(Value::as_bool) == Some(true) {
+                        let thread = r.get("sessionId").and_then(Value::as_str).unwrap_or("?");
+                        return text_result(format!("August is still working in thread {thread}. Call august_read in a minute for the reply."), false);
+                    }
+                    let reply = r.get("reply").and_then(Value::as_str).unwrap_or("").to_owned();
+                    match r.get("error").and_then(Value::as_str) {
+                        Some(error) => text_result(format!("{reply}\n\n(error: {error})"), true),
+                        None => text_result(reply, false),
+                    }
+                })
+            }
+            "august_read" => {
+                let mut params = json!({});
+                if let Some(last) = args.get("last").filter(|v| v.is_number()) {
+                    params["last"] = last.clone();
+                }
+                if let Some(id) = str_arg(args, "sessionId") {
+                    params["sessionId"] = json!(id);
+                }
+                self.desk.call("desk.read", params, QUICK_TIMEOUT_MS).map(|r| text_result(pretty(&r), false))
+            }
+            _ => self
+                .desk
+                .call("tools.call", json!({ "name": name, "arguments": args, "session": self.session }), LIVE_TIMEOUT_MS)
+                .map(|r| live_tool_result(name, &r)),
+        };
+        outcome.unwrap_or_else(|error| text_result(error, true))
+    }
+
+    fn read_resource(&self, uri: &str) -> Result<Value, String> {
+        let (method, params) = match uri {
+            "august://desk/status" => ("status", json!({})),
+            "august://desk/active-thread" => ("desk.read", json!({ "last": 20 })),
+            "august://desk/tools" => ("tools.list", json!({})),
+            other => return Err(format!("no resource \"{other}\"")),
+        };
+        let read = self.desk.call(method, params, QUICK_TIMEOUT_MS)?;
+        Ok(json!({ "contents": [ { "uri": uri, "mimeType": "application/json", "text": pretty(&read) } ] }))
+    }
+
+    /// One JSON-RPC message in, at most one out (notifications get none).
+    pub fn handle(&self, msg: &Value) -> Option<Value> {
+        let id = msg.get("id").cloned().filter(|id| !id.is_null());
+        let method = msg.get("method").and_then(Value::as_str).unwrap_or("");
+        let params = msg.get("params").cloned().unwrap_or(Value::Null);
+        let reply = |result: Value| id.clone().map(|id| json!({ "jsonrpc": "2.0", "id": id, "result": result }));
+        let fail = |code: i64, message: String| id.clone().map(|id| json!({ "jsonrpc": "2.0", "id": id, "error": { "code": code, "message": message } }));
+        match method {
+            "initialize" => {
+                let asked = params.get("protocolVersion").and_then(Value::as_str).unwrap_or("");
+                let version = SUPPORTED_PROTOCOLS.iter().find(|v| **v == asked).copied().unwrap_or(SUPPORTED_PROTOCOLS[0]);
+                if std::env::var("AUGUST_AGENT_NAME").is_err() {
+                    if let Some(client) = params.pointer("/clientInfo/name").and_then(Value::as_str) {
+                        self.desk.set_agent(client);
+                    }
+                }
+                reply(json!({
+                    "protocolVersion": version,
+                    "capabilities": { "tools": { "listChanged": false }, "resources": { "listChanged": false }, "prompts": { "listChanged": false } },
+                    "serverInfo": { "name": "august", "version": env!("CARGO_PKG_VERSION") },
+                    "instructions": INSTRUCTIONS,
+                }))
+            }
+            "ping" => reply(json!({})),
+            "tools/list" => reply(json!({ "tools": self.list_tools() })),
+            "tools/call" => {
+                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+                let args = params.get("arguments").filter(|a| a.is_object()).cloned().unwrap_or_else(|| json!({}));
+                reply(self.call_tool(name, &args))
+            }
+            "resources/list" => reply(json!({ "resources": RESOURCES.iter().map(|(uri, name, description)| json!({
+                "uri": uri, "name": name, "description": description, "mimeType": "application/json"
+            })).collect::<Vec<_>>() })),
+            "resources/read" => match self.read_resource(params.get("uri").and_then(Value::as_str).unwrap_or("")) {
+                Ok(result) => reply(result),
+                Err(error) => fail(-32002, error),
+            },
+            "prompts/list" => reply(json!({ "prompts": prompt_catalog() })),
+            "prompts/get" => {
+                let name = params.get("name").and_then(Value::as_str).unwrap_or("");
+                let args = params.get("arguments").cloned().unwrap_or_else(|| json!({}));
+                match prompt_text(name, &args) {
+                    Ok(text) => reply(json!({ "description": name, "messages": [ { "role": "user", "content": { "type": "text", "text": text } } ] })),
+                    Err(error) => fail(-32602, error),
+                }
+            }
+            _ if id.is_some() => fail(-32601, format!("method not found: {method}")),
+            _ => None,
+        }
+    }
+}
+
+/// A live tool's answer: a HELD commit is said in words the agent cannot
+/// mistake for a success, a refusal is an error result.
+pub fn live_tool_result(name: &str, read: &Value) -> Value {
+    let content = read.get("content").and_then(Value::as_str).map(str::to_owned).unwrap_or_else(|| pretty(read));
+    if read.get("held").and_then(Value::as_bool) == Some(true) {
+        return text_result(
+            format!("HELD — {name} was NOT committed yet.\n\n{content}\n\nRead this, then call {name} again to commit (with the same or changed arguments)."),
+            false,
+        );
+    }
+    text_result(content, read.get("ok").and_then(Value::as_bool) != Some(true))
+}

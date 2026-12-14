@@ -1591,7 +1591,7 @@ mod tests {
             why: "the tape loses here".to_string(),
         };
         let live = rule(DeskRuleStatus::Adopted, DeskRuleAction::Skip, 0, Some(0));
-        let err = propose_desk_rule(&input, &[live.clone()], "dr-new", 10).unwrap_err();
+        let err = propose_desk_rule(&input, std::slice::from_ref(&live), "dr-new", 10).unwrap_err();
         assert_eq!(err, "already adopted: dr-test");
 
         let opposite = rule(DeskRuleStatus::Shadow, DeskRuleAction::Take, 0, None);

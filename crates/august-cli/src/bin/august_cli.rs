@@ -1,0 +1,324 @@
+//! `august-cli` — August's desk from a shell, native (no Node.js).
+//!
+//! Live (the desktop app open, Agent access on):
+//!   status | where | doctor | tools [name] | call <tool> [json|k=v…]
+//!   batch <file.json|-> | ask "<message>" | read [n]
+//! Offline (the app may be closed):
+//!   quant replay --candles <f> --setup <kind> | quant csv-import <fills.csv>
+//!   quant indicators --candles <f> | quant resolve-signal --input <f>
+//!   store list [prefix] | store read <key>   (credential keys are refused)
+//!
+//! Flags: --json, --agent <name>, --session <id>, --symbol <SYM>,
+//! --session-id <id>, --timeout-ms <n>. Exit 0 ok, 1 error or refusal,
+//! 2 a HELD commit.
+
+use std::io::Read;
+use std::process::ExitCode;
+use std::time::Instant;
+
+use serde_json::{json, Map, Value};
+
+use august_cli::discovery::{find_bridge, find_store_root, DiscoveryEnv};
+use august_cli::offline;
+use august_cli::rpc::{call_bridge, DEFAULT_TIMEOUT_MS};
+
+const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|->|ask \"<message>\"|read [n]>\n       august-cli quant <replay --candles f --setup kind|csv-import f|indicators --candles f|resolve-signal --input f>\n       august-cli store <list [prefix]|read key>\nflags: --json --agent name --session id --symbol SYM --session-id id --timeout-ms n";
+
+struct Args {
+    positional: Vec<String>,
+    flags: Map<String, Value>,
+}
+
+impl Args {
+    fn parse(raw: Vec<String>) -> Self {
+        const VALUED: [&str; 12] = ["agent", "session", "symbol", "session-id", "timeout-ms", "candles", "setup", "input", "interval", "direction", "csv", "file"];
+        let mut positional = Vec::new();
+        let mut flags = Map::new();
+        let mut iter = raw.into_iter();
+        while let Some(arg) = iter.next() {
+            match arg.strip_prefix("--") {
+                Some(name) if VALUED.contains(&name) => {
+                    flags.insert(name.into(), json!(iter.next().unwrap_or_default()));
+                }
+                Some(name) if !name.is_empty() => {
+                    flags.insert(name.into(), json!(true));
+                }
+                _ => positional.push(arg),
+            }
+        }
+        Self { positional, flags }
+    }
+
+    fn flag(&self, name: &str) -> Option<&str> {
+        self.flags.get(name).and_then(Value::as_str).filter(|v| !v.is_empty())
+    }
+
+    fn json(&self) -> bool {
+        self.flags.contains_key("json")
+    }
+}
+
+fn print(value: &Value) {
+    match value {
+        Value::String(text) => println!("{text}"),
+        other => println!("{}", serde_json::to_string_pretty(other).unwrap_or_else(|_| other.to_string())),
+    }
+}
+
+fn read_input(path: &str) -> Result<String, String> {
+    if path == "-" {
+        let mut text = String::new();
+        std::io::stdin().read_to_string(&mut text).map_err(|e| e.to_string())?;
+        return Ok(text);
+    }
+    std::fs::read_to_string(path).map_err(|e| format!("{path}: {e}"))
+}
+
+fn read_json(path: &str) -> Result<Value, String> {
+    serde_json::from_str(&read_input(path)?).map_err(|e| format!("{path}: not JSON ({e})"))
+}
+
+/// One JSON object, or key=value pairs (values parsed as JSON when they parse).
+fn parse_tool_args(parts: &[String]) -> Result<Value, String> {
+    if parts.len() == 1 && parts[0].trim_start().starts_with('{') {
+        return serde_json::from_str(&parts[0]).map_err(|e| format!("arguments: {e}"));
+    }
+    let mut out = Map::new();
+    for part in parts {
+        let (key, raw) = part.split_once('=').filter(|(k, _)| !k.is_empty())
+            .ok_or_else(|| format!("argument \"{part}\" is not key=value (or pass one JSON object)"))?;
+        out.insert(key.into(), serde_json::from_str(raw).unwrap_or_else(|_| json!(raw)));
+    }
+    Ok(Value::Object(out))
+}
+
+struct Live {
+    env: DiscoveryEnv,
+    agent: String,
+}
+
+impl Live {
+    fn call(&self, method: &str, params: Value, timeout_ms: u64) -> Result<Value, String> {
+        let bridge = find_bridge(&self.env)?;
+        call_bridge(&bridge, method, params, &self.agent, timeout_ms)
+    }
+}
+
+/// A tool call's exit code: 2 for HELD, 1 for a refusal or failure.
+fn tool_exit(read: &Value) -> u8 {
+    if read.get("held").and_then(Value::as_bool) == Some(true) {
+        2
+    } else if read.get("ok").and_then(Value::as_bool) != Some(true) {
+        1
+    } else {
+        0
+    }
+}
+
+fn run(args: Args) -> Result<u8, String> {
+    let env = DiscoveryEnv::from_process();
+    let agent = args.flag("agent").map(str::to_owned)
+        .or_else(|| std::env::var("AUGUST_AGENT_NAME").ok())
+        .unwrap_or_else(|| "august-cli".into());
+    let session = args.flag("session").map(str::to_owned)
+        .or_else(|| std::env::var("AUGUST_SESSION").ok())
+        .unwrap_or_else(|| "cli".into());
+    let live = Live { env: env.clone(), agent };
+    let as_json = args.json();
+    let pos = &args.positional;
+    let cmd = pos.first().map(String::as_str).unwrap_or("");
+    match cmd {
+        "where" => {
+            match find_bridge(&env) {
+                Ok(bridge) => println!("{}  (from {})", bridge.url, bridge.source),
+                Err(error) => println!("{error}"),
+            }
+            if let Some(root) = find_store_root(&env) {
+                println!("store: {}", root.display());
+            }
+            Ok(0)
+        }
+        "status" => {
+            print(&live.call("status", json!({}), 20_000)?);
+            Ok(0)
+        }
+        "doctor" => {
+            let bridge = find_bridge(&env);
+            let started = Instant::now();
+            let status = bridge.as_ref().ok().map(|b| call_bridge(b, "status", json!({}), &live.agent, 10_000));
+            let latency = started.elapsed().as_millis() as u64;
+            let reachable = matches!(status, Some(Ok(_)));
+            let scope = status.as_ref().and_then(|s| s.as_ref().ok()).and_then(|s| s.get("scope").cloned()).unwrap_or(Value::Null);
+            let report = json!({
+                "config": bridge.as_ref().map(|b| json!(b.source)).unwrap_or_else(|e| json!({ "error": e })),
+                "url": bridge.as_ref().map(|b| json!(b.url)).unwrap_or(Value::Null),
+                "reachable": reachable,
+                "latencyMs": if reachable { json!(latency) } else { Value::Null },
+                "scope": scope,
+                "error": status.and_then(Result::err),
+                "storeRoot": find_store_root(&env).map(|p| p.display().to_string()),
+            });
+            if as_json {
+                print(&report);
+            } else {
+                let mark = |ok: bool| if ok { "OK  " } else { "FAIL" };
+                println!("{} config     {}", mark(bridge.is_ok()), report["config"].as_str().unwrap_or_else(|| report["config"]["error"].as_str().unwrap_or("")));
+                println!("{} bridge     {}{}", mark(reachable), report["url"].as_str().unwrap_or("-"),
+                    if reachable { format!(" · {latency} ms") } else { report["error"].as_str().map(|e| format!(" · {e}")).unwrap_or_default() });
+                println!("{} scope      {}", mark(scope.is_string()), scope.as_str().unwrap_or("unknown"));
+                println!("{} store      {}", mark(report["storeRoot"].is_string()), report["storeRoot"].as_str().unwrap_or("not found (offline store reads need AUGUST_STORE_DIR)"));
+            }
+            Ok(if reachable { 0 } else { 1 })
+        }
+        "tools" => {
+            let listed = live.call("tools.list", json!({}), 20_000)?;
+            let tools = listed.get("tools").and_then(Value::as_array).cloned().unwrap_or_default();
+            let scope = listed.get("scope").and_then(Value::as_str).unwrap_or("?");
+            if let Some(name) = pos.get(1) {
+                let found = tools.iter().find(|t| t.get("name").and_then(Value::as_str) == Some(name.as_str()))
+                    .ok_or_else(|| format!("no tool \"{name}\" under \"{scope}\" access"))?;
+                print(found);
+                return Ok(0);
+            }
+            if as_json {
+                print(&listed);
+                return Ok(0);
+            }
+            println!("{} desk tools under \"{scope}\" access:", tools.len());
+            for t in &tools {
+                let first = t.get("description").and_then(Value::as_str).unwrap_or("").split(". ").next().unwrap_or("");
+                println!("  {:<28} {:<8} {}", t.get("name").and_then(Value::as_str).unwrap_or(""),
+                    t.get("kind").and_then(Value::as_str).unwrap_or(""), first.chars().take(110).collect::<String>());
+            }
+            Ok(0)
+        }
+        "call" => {
+            let name = pos.get(1).ok_or("call needs a tool name")?;
+            let mut arguments = if pos.len() > 2 { parse_tool_args(&pos[2..])? } else { json!({}) };
+            if let (Some(symbol), Some(map)) = (args.flag("symbol"), arguments.as_object_mut()) {
+                map.entry("symbol").or_insert_with(|| json!(symbol));
+            }
+            let read = live.call("tools.call", json!({ "name": name, "arguments": arguments, "session": session }), DEFAULT_TIMEOUT_MS)?;
+            let code = tool_exit(&read);
+            if as_json {
+                print(&read);
+            } else {
+                let content = read.get("content").and_then(Value::as_str).unwrap_or("");
+                if code == 2 {
+                    println!("HELD — not committed yet. Read this, then call again to commit.\n\n{content}");
+                } else {
+                    println!("{content}");
+                }
+            }
+            Ok(code)
+        }
+        "batch" => {
+            let source = pos.get(1).ok_or("batch needs a file (or - for stdin)")?;
+            let calls = read_json(source)?;
+            let calls = calls.as_array().ok_or("batch: expected a JSON array of {\"name\", \"arguments\"}")?;
+            let mut results = Vec::new();
+            let mut worst = 0u8;
+            for (index, entry) in calls.iter().enumerate() {
+                let name = entry.get("name").or_else(|| entry.get("tool")).and_then(Value::as_str)
+                    .ok_or_else(|| format!("batch[{index}]: missing \"name\""))?;
+                let arguments = entry.get("arguments").or_else(|| entry.get("args")).cloned().unwrap_or_else(|| json!({}));
+                let read = live.call("tools.call", json!({ "name": name, "arguments": arguments, "session": session }), DEFAULT_TIMEOUT_MS)
+                    .unwrap_or_else(|error| json!({ "ok": false, "content": error }));
+                let code = tool_exit(&read);
+                worst = worst.max(code);
+                results.push(json!({ "name": name, "ok": code == 0, "held": code == 2, "result": read }));
+            }
+            print(&Value::Array(results));
+            Ok(worst)
+        }
+        "ask" => {
+            let message = pos[1..].join(" ").trim().to_owned();
+            if message.is_empty() {
+                return Err("ask needs a message".into());
+            }
+            let mut params = json!({ "message": message });
+            let timeout = args.flag("timeout-ms").and_then(|t| t.parse::<u64>().ok());
+            if let Some(ms) = timeout {
+                params["timeoutMs"] = json!(ms);
+            }
+            let read = live.call("desk.ask", params, timeout.map(|ms| ms + 30_000).unwrap_or(DEFAULT_TIMEOUT_MS))?;
+            if as_json {
+                print(&read);
+            } else if read.get("pending").and_then(Value::as_bool) == Some(true) {
+                println!("August is still working (thread {}). Run: august-cli read", read.get("sessionId").and_then(Value::as_str).unwrap_or("?"));
+            } else {
+                println!("{}", read.get("reply").and_then(Value::as_str).unwrap_or(""));
+            }
+            Ok(if read.get("error").is_some_and(|e| !e.is_null()) { 1 } else { 0 })
+        }
+        "read" => {
+            let mut params = json!({ "last": pos.get(1).and_then(|n| n.parse::<u64>().ok()).unwrap_or(10) });
+            if let Some(id) = args.flag("session-id") {
+                params["sessionId"] = json!(id);
+            }
+            let read = live.call("desk.read", params, 20_000)?;
+            if as_json {
+                print(&read);
+            } else {
+                for entry in read.get("entries").and_then(Value::as_array).into_iter().flatten() {
+                    let notice = if entry.get("notice").and_then(Value::as_bool) == Some(true) { " (notice)" } else { "" };
+                    println!("── {}{notice}\n{}\n", entry.get("role").and_then(Value::as_str).unwrap_or("?"), entry.get("text").and_then(Value::as_str).unwrap_or(""));
+                }
+            }
+            Ok(0)
+        }
+        "quant" => {
+            let sub = pos.get(1).map(String::as_str).unwrap_or("");
+            let read = match sub {
+                "replay" => offline::replay(
+                    read_json(args.flag("candles").ok_or("replay needs --candles <file.json>")?)?,
+                    args.flag("setup").ok_or("replay needs --setup <kind>")?,
+                    args.flag("symbol").unwrap_or("BTCUSDT"),
+                    args.flag("interval").unwrap_or("1h"),
+                    args.flag("direction"),
+                )?,
+                "csv-import" => offline::csv_import(&read_input(pos.get(2).map(String::as_str).ok_or("csv-import needs a CSV file")?)?),
+                "indicators" => offline::indicators(read_json(args.flag("candles").ok_or("indicators needs --candles <file.json>")?)?)?,
+                "resolve-signal" => offline::resolve_signal(read_json(args.flag("input").ok_or("resolve-signal needs --input <file.json>")?)?)?,
+                _ => return Err(format!("unknown quant command \"{sub}\"\n{USAGE}")),
+            };
+            print(&read);
+            Ok(if read.get("ok").and_then(Value::as_bool) == Some(false) { 1 } else { 0 })
+        }
+        "store" => {
+            let root = find_store_root(&env).ok_or("no August store found (set AUGUST_STORE_DIR)")?;
+            let read = match pos.get(1).map(String::as_str) {
+                Some("list") => offline::store_list(&root, pos.get(2).map(String::as_str).unwrap_or(""))?,
+                Some("read") => offline::store_read(&root, pos.get(2).ok_or("store read needs a key")?)?,
+                _ => return Err(format!("store needs list or read\n{USAGE}")),
+            };
+            if as_json || pos.get(1).map(String::as_str) == Some("read") {
+                print(&read);
+            } else {
+                for key in read.get("keys").and_then(Value::as_array).into_iter().flatten() {
+                    println!("{}", key.as_str().unwrap_or(""));
+                }
+                let hidden = read.get("hidden").and_then(Value::as_u64).unwrap_or(0);
+                if hidden > 0 {
+                    eprintln!("({hidden} credential key(s) hidden)");
+                }
+            }
+            Ok(0)
+        }
+        "" | "help" | "--help" => {
+            println!("{USAGE}");
+            Ok(0)
+        }
+        other => Err(format!("unknown command \"{other}\"\n{USAGE}")),
+    }
+}
+
+fn main() -> ExitCode {
+    match run(Args::parse(std::env::args().skip(1).collect())) {
+        Ok(code) => ExitCode::from(code),
+        Err(error) => {
+            eprintln!("august: {error}");
+            ExitCode::from(1)
+        }
+    }
+}

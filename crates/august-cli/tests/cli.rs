@@ -1,0 +1,104 @@
+//! `august-cli` end to end: offline quant commands, the store guard, and the
+//! closed-desk path — all with the desktop app absent.
+
+mod common;
+
+use std::fs;
+
+use common::{run, stdout_json, tape};
+
+const CLI: &str = env!("CARGO_BIN_EXE_august-cli");
+
+#[test]
+fn quant_replay_runs_offline_and_reports_a_sample() {
+    let dir = tempfile::tempdir().unwrap();
+    let candles = dir.path().join("candles.json");
+    fs::write(&candles, tape(400).to_string()).unwrap();
+    let out = run(CLI, &["quant", "replay", "--candles", candles.to_str().unwrap(), "--setup", "turtle_soup", "--json"], dir.path(), &[], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let read = stdout_json(&out);
+    assert_eq!(read["ok"], true);
+    assert_eq!(read["setup"], "turtle_soup");
+    assert!(read["barsScanned"].as_u64().unwrap() > 0);
+    assert!(read.get("sampleCount").is_some());
+}
+
+#[test]
+fn quant_replay_names_an_unknown_setup_and_exits_1() {
+    let dir = tempfile::tempdir().unwrap();
+    let candles = dir.path().join("candles.json");
+    fs::write(&candles, tape(400).to_string()).unwrap();
+    let out = run(CLI, &["quant", "replay", "--candles", candles.to_str().unwrap(), "--setup", "astrology"], dir.path(), &[], None);
+    assert_eq!(out.status.code(), Some(1));
+    let read = stdout_json(&out);
+    assert_eq!(read["error"], "unknown_setup");
+    assert!(read["supportedSetups"].as_array().unwrap().len() >= 7);
+}
+
+#[test]
+fn quant_indicators_returns_the_latest_reads() {
+    let dir = tempfile::tempdir().unwrap();
+    let candles = dir.path().join("candles.json");
+    fs::write(&candles, tape(120).to_string()).unwrap();
+    let out = run(CLI, &["quant", "indicators", "--candles", candles.to_str().unwrap()], dir.path(), &[], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let read = stdout_json(&out);
+    assert_eq!(read["bars"], 120);
+    for key in ["sma20", "ema20", "ema50", "rsi14", "atr14", "vwap"] {
+        assert!(read[key].is_number(), "{key}: {}", read[key]);
+    }
+    let rsi = read["rsi14"].as_f64().unwrap();
+    assert!((0.0..=100.0).contains(&rsi));
+}
+
+#[test]
+fn quant_csv_import_is_a_dry_run_parse() {
+    let dir = tempfile::tempdir().unwrap();
+    let csv = dir.path().join("fills.csv");
+    fs::write(&csv, "Time(UTC),Symbol,Side,Price,Quantity,Realized Profit,Fee\n2026-01-02 10:00:00,BTCUSDT,SELL,43000,0.01,12.5,0.2\n2026-01-03 11:00:00,ETHUSDT,BUY,2300,0.5,-4.1,0.1\n").unwrap();
+    let out = run(CLI, &["quant", "csv-import", csv.to_str().unwrap()], dir.path(), &[], None);
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let read = stdout_json(&out);
+    assert!(read["rows"].is_array(), "{read}");
+    assert!(read.get("duplicateCount").is_some());
+}
+
+#[test]
+fn store_read_refuses_credential_keys_and_redacts_fields() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = dir.path().join("store");
+    fs::create_dir_all(&store).unwrap();
+    fs::write(store.join("provider_configs.json"), r#"[{"apiKey":"sk-live-123"}]"#).unwrap();
+    fs::write(store.join("prefs.json"), r#"{"theme":"dark","openaiApiKey":"sk-live-456"}"#).unwrap();
+    let env = [("AUGUST_STORE_DIR", store.to_str().unwrap())];
+
+    let refused = run(CLI, &["store", "read", "provider_configs"], dir.path(), &env, None);
+    assert_eq!(refused.status.code(), Some(1));
+    let stderr = String::from_utf8_lossy(&refused.stderr);
+    assert!(stderr.contains("refused"), "{stderr}");
+    assert!(!String::from_utf8_lossy(&refused.stdout).contains("sk-live"));
+
+    let read = run(CLI, &["store", "read", "prefs"], dir.path(), &env, None);
+    assert!(read.status.success(), "{}", String::from_utf8_lossy(&read.stderr));
+    let text = String::from_utf8_lossy(&read.stdout);
+    assert!(!text.contains("sk-live"), "{text}");
+    let value = stdout_json(&read);
+    assert_eq!(value["value"]["theme"], "dark");
+    assert_eq!(value["value"]["openaiApiKey"], "[redacted]");
+
+    let listed = run(CLI, &["store", "list", "--json"], dir.path(), &env, None);
+    let listed = stdout_json(&listed);
+    assert_eq!(listed["keys"], serde_json::json!(["prefs"]));
+    assert_eq!(listed["hidden"], 1);
+}
+
+#[test]
+fn a_closed_desk_is_a_plain_error_not_a_hang() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = run(CLI, &["status"], dir.path(), &[], None);
+    assert_eq!(out.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&out.stderr).contains("agent bridge was not found"));
+    let doctor = run(CLI, &["doctor", "--json"], dir.path(), &[], None);
+    assert_eq!(doctor.status.code(), Some(1));
+    assert_eq!(stdout_json(&doctor)["reachable"], false);
+}

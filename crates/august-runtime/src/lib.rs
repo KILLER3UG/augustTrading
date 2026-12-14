@@ -7,5 +7,6 @@ pub mod mcp;
 pub mod migration;
 pub mod net;
 pub mod provider;
+pub mod quant_wire;
 pub mod secrets;
 pub mod store;

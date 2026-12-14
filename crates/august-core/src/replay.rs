@@ -1676,7 +1676,7 @@ mod tests {
         let exp = &case(&root, case_name)["expected"];
         match run_setup_replay(candles, input) {
             SetupReplayResult::Success(s) => {
-                assert_eq!(exp["ok"].as_bool().unwrap(), true, "{case_name}");
+                assert!(exp["ok"].as_bool().unwrap(), "{case_name}");
                 assert_eq!(s.setup.as_str(), exp["setup"].as_str().unwrap(), "{case_name}");
                 assert_eq!(s.symbol, exp["symbol"].as_str().unwrap());
                 assert_eq!(s.interval, exp["interval"].as_str().unwrap());
@@ -1729,7 +1729,7 @@ mod tests {
         match run_setup_replay(&replay_bars(), &input) {
             SetupReplayResult::Error(e) => {
                 assert_eq!(e.error, ReplayErrorKind::UnknownSetup);
-                assert_eq!(exp["ok"].as_bool().unwrap(), false);
+                assert!(!exp["ok"].as_bool().unwrap());
                 assert_eq!(e.message, exp["message"].as_str().unwrap());
                 let supported: Vec<&str> = exp["supportedSetups"].as_array().unwrap().iter().map(|v| v.as_str().unwrap()).collect();
                 assert_eq!(e.supported_setups.as_deref(), Some(supported.as_slice()));

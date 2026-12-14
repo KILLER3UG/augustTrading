@@ -1,0 +1,77 @@
+//! `august-mcp` over real stdio with August CLOSED: the handshake, the
+//! catalogue (tools, resources, prompts) and an offline tool that answers
+//! anyway.
+
+mod common;
+
+use serde_json::{json, Value};
+
+use common::{run, tape};
+
+const MCP: &str = env!("CARGO_BIN_EXE_august-mcp");
+
+fn session(requests: &[Value]) -> Vec<Value> {
+    let dir = tempfile::tempdir().unwrap();
+    let input: String = requests.iter().map(|r| format!("{r}\n")).collect();
+    let out = run(MCP, &[], dir.path(), &[], Some(&input));
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let mut replies: Vec<Value> = String::from_utf8_lossy(&out.stdout)
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("one JSON object per line"))
+        .collect();
+    replies.sort_by_key(|r| r["id"].as_i64().unwrap_or(-1));
+    replies
+}
+
+#[test]
+fn the_catalogue_answers_with_the_desk_closed() {
+    let replies = session(&[
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-03-26", "clientInfo": { "name": "test" } } }),
+        json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
+        json!({ "jsonrpc": "2.0", "id": 3, "method": "resources/list" }),
+        json!({ "jsonrpc": "2.0", "id": 4, "method": "prompts/list" }),
+        json!({ "jsonrpc": "2.0", "id": 5, "method": "prompts/get", "params": { "name": "analyze_symbol", "arguments": { "symbol": "ETHUSDT", "interval": "4h" } } }),
+        json!({ "jsonrpc": "2.0", "id": 6, "method": "nope" }),
+    ]);
+    assert_eq!(replies.len(), 6, "the notification gets no reply: {replies:?}");
+    assert_eq!(replies[0]["result"]["protocolVersion"], "2025-03-26");
+    assert!(replies[0]["result"]["capabilities"]["resources"].is_object());
+
+    let tools: Vec<&str> = replies[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
+    for name in ["august_status", "august_ask", "august_read", "august_offline_replay", "august_offline_csv_import", "august_offline_indicators"] {
+        assert!(tools.contains(&name), "{name} in {tools:?}");
+    }
+    let uris: Vec<&str> = replies[2]["result"]["resources"].as_array().unwrap().iter().map(|r| r["uri"].as_str().unwrap()).collect();
+    assert_eq!(uris, ["august://desk/status", "august://desk/active-thread", "august://desk/tools"]);
+    let prompts: Vec<&str> = replies[3]["result"]["prompts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
+    assert_eq!(prompts, ["analyze_symbol", "review_open_signals", "post_mortem_recent_losses"]);
+    let text = replies[4]["result"]["messages"][0]["content"]["text"].as_str().unwrap();
+    assert!(text.contains("ETHUSDT") && text.contains("4h"));
+    assert_eq!(replies[5]["error"]["code"], -32601);
+}
+
+#[test]
+fn an_unknown_protocol_falls_back_to_the_newest() {
+    let replies = session(&[json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "1999-01-01" } })]);
+    assert_eq!(replies[0]["result"]["protocolVersion"], "2025-06-18");
+}
+
+#[test]
+fn offline_tools_run_while_live_ones_explain_the_closed_desk() {
+    let replies = session(&[
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "tools/call", "params": { "name": "august_offline_indicators", "arguments": { "candles": tape(80) } } }),
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "august_offline_replay", "arguments": { "candles": tape(400), "setup": "trend_pullback" } } }),
+        json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "august_status", "arguments": {} } }),
+        json!({ "jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": { "uri": "august://desk/status" } }),
+    ]);
+    assert_eq!(replies[0]["result"]["isError"], false);
+    let indicators: Value = serde_json::from_str(replies[0]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(indicators["bars"], 80);
+    assert_eq!(replies[1]["result"]["isError"], false);
+    let replay: Value = serde_json::from_str(replies[1]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(replay["setup"], "trend_pullback");
+    assert_eq!(replies[2]["result"]["isError"], true);
+    assert!(replies[2]["result"]["content"][0]["text"].as_str().unwrap().contains("not found"));
+    assert_eq!(replies[3]["error"]["code"], -32002);
+}

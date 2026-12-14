@@ -1,0 +1,25 @@
+[package]
+name = "august-cli"
+version.workspace = true
+edition.workspace = true
+description = "August's desk from a shell and over MCP stdio — native, no Node.js."
+
+[lib]
+name = "august_cli"
+path = "src/lib.rs"
+
+[[bin]]
+name = "august-cli"
+path = "src/bin/august_cli.rs"
+
+[[bin]]
+name = "august-mcp"
+path = "src/bin/august_mcp.rs"
+
+[dependencies]
+august-core = { path = "../august-core" }
+august-runtime = { path = "../august-runtime" }
+serde_json = "1"
+
+[dev-dependencies]
+tempfile = "3"
