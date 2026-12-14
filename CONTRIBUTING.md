@@ -83,6 +83,10 @@ Run the gate your change needs — the table is in
 - A release is a `v*` tag on `main` whose version matches `package.json` **and**
   `src-tauri/tauri.conf.json`. CI builds the Tauri installer once, verifies it (packaged smoke,
   native clients, Authenticode gate), and only then uploads the bytes.
+- **Dry run before you tag.** A push to `main` that changes the Rust, `src-tauri/`, `build/` or the
+  release scripts runs the whole release workflow without publishing (also: Actions → Build &
+  Release → Run workflow on `main`). It also warms the Rust cache a tag run restores. Tag only on
+  a green dry run.
 - **Never build or publish a release locally.** `npm run tauri:release` refuses on purpose; a
   local upload skips every gate and ships the artifact users install.
 - **The updater trust root.** Every installer is signed with the release key, and installed apps

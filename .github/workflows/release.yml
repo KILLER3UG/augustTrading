@@ -6,18 +6,44 @@ name: Build & Release
 # manually (workflow_dispatch) without ever having passed CI, and publishing
 # to every updater is irreversible. Tag must still match package.json
 # (e.g. tag v1.0.24 === version 1.0.24 in package.json).
+#
+# DRY RUN. Anything that is not a `v*` tag is a dry run: the whole path runs
+# (gates, Tauri build, updater signing, packaged smoke, manifest) and the
+# publish step is skipped. It runs on its own when a push to main changes the
+# Rust or the desktop config — so a broken release path shows up on main, not
+# on a tag — and from "Run workflow" on main. It also warms the Rust cache:
+# a tag run may only restore caches made on main or on that same tag.
 on:
   push:
     tags:
       - 'v*'
+    branches:
+      - main
+    paths:
+      - 'Cargo.lock'
+      - 'Cargo.toml'
+      - 'crates/**'
+      - 'src-tauri/**'
+      - 'build/**'
+      - 'agentClient/**'
+      - 'scripts/installer-smoke.cjs'
+      - 'scripts/make-update-manifest.cjs'
+      - 'scripts/verify-release-signature.cjs'
+      - '.github/workflows/release.yml'
   workflow_dispatch:
+
+# One dry run per ref at a time; a newer push supersedes an older dry run.
+# A tag run is never cancelled.
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: ${{ !startsWith(github.ref, 'refs/tags/v') }}
 
 permissions:
   contents: read
 
 jobs:
   build:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
     # Tauri packaging + the Chromium probes; the 6h default is too long to
     # wait out a hang.
     timeout-minutes: 60
@@ -32,10 +58,15 @@ jobs:
       # Cheap-first: a bad tag must fail BEFORE any step that consumes
       # secrets (the Android-signing detection below reads ANDROID_*).
       - name: Validate release tag
+        id: release-tag
         shell: pwsh
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
-          if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Release tag $env:GITHUB_REF_NAME does not match package version v$version" }
+          $isRelease = $env:GITHUB_REF -like 'refs/tags/v*'
+          if ($isRelease -and $env:GITHUB_REF_NAME -ne "v$version") { throw "Release tag $env:GITHUB_REF_NAME does not match package version v$version" }
+          # A dry run stages its manifest as the version it would release.
+          "release_tag=v$version" >> $env:GITHUB_OUTPUT
+          if (-not $isRelease) { Write-Host "::notice::Dry run of v$version from $env:GITHUB_REF_NAME - everything runs except publishing." }
           # The installer and latest.json carry the Tauri config's version.
           $tauriVersion = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
           if ($tauriVersion -ne $version) { throw "src-tauri/tauri.conf.json version $tauriVersion does not match package version $version" }
@@ -107,6 +138,29 @@ jobs:
           rustup toolchain install stable --profile minimal --no-self-update
           rustup default stable
           cargo --version
+
+      # The Rust deps and build tree, keyed on Cargo.lock. Never the bundle
+      # folder: a cached installer from an older run would be staged and
+      # published as this one.
+      - name: Cache the Rust build
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target
+            !target/release/bundle
+            !target/release/agentClient
+          key: cargo-release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-${{ github.sha }}
+          restore-keys: |
+            cargo-release-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}-
+            cargo-release-${{ runner.os }}-
+
+      - name: No stale installer from a restored cache
+        shell: pwsh
+        run: |
+          if (Test-Path target/release/bundle) { Remove-Item -Recurse -Force target/release/bundle }
 
       - name: Test the native agent clients
         run: cargo test --locked -p august-cli
@@ -188,9 +242,10 @@ jobs:
       # Stage the installer under a space-free name and write latest.json
       # around its release-key signature; refuses an unsigned bundle.
       - name: Stage assets and the updater manifest
-        run: node scripts/make-update-manifest.cjs "target/release/bundle/nsis" "release-assets" "${{ github.ref_name }}" "${{ github.repository }}"
+        run: node scripts/make-update-manifest.cjs "target/release/bundle/nsis" "release-assets" "${{ steps.release-tag.outputs.release_tag }}" "${{ github.repository }}"
 
       - name: Publish the verified installer
+        if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
