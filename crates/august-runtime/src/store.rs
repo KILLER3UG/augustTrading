@@ -20,6 +20,8 @@ use std::fmt;
 use std::fs;
 use std::io::{self, Write as _};
 use std::path::{Component, Path, PathBuf};
+use std::thread;
+use std::time::Duration;
 
 /// One value's ceiling. Well past any real store and far below "the disk is
 /// full because a model looped".
@@ -37,7 +39,7 @@ pub struct StoreError {
 }
 
 impl StoreError {
-    fn new(message: impl Into<String>) -> Self {
+    pub(crate) fn new(message: impl Into<String>) -> Self {
         Self {
             message: message.into(),
         }
@@ -208,11 +210,21 @@ impl Store {
     }
 
     /// Delete a key. A missing file is already the desired state.
+    ///
+    /// The `.<file>.bak` sibling is removed best-effort: once the key is gone,
+    /// a leftover backup is stale bytes that the next write would happily
+    /// resurrect as the "previous version".
     pub fn remove(&self, key: &str) -> Result<(), StoreError> {
         let file = path_for_key(&self.root, key).ok_or_else(invalid_key)?;
         match fs::remove_file(&file) {
-            Ok(()) => Ok(()),
-            Err(err) if err.kind() == io::ErrorKind::NotFound => Ok(()),
+            Ok(()) => {
+                let _ = fs::remove_file(with_suffix(&file, ".bak"));
+                Ok(())
+            }
+            Err(err) if err.kind() == io::ErrorKind::NotFound => {
+                let _ = fs::remove_file(with_suffix(&file, ".bak"));
+                Ok(())
+            }
             Err(err) => Err(StoreError::new(format!(
                 "remove failed: {}",
                 error_code(&err)
@@ -272,22 +284,37 @@ fn walk(dir: &Path, prefix: &str, parts: &mut Vec<String>, out: &mut Vec<String>
     }
 }
 
+/// Backoff before each retry of a rename that hit a transient Windows lock.
+/// The live target is never deleted until every one of these has failed.
+const RENAME_BACKOFF_MS: [u64; 3] = [10, 25, 50];
+
 /// Node's rename replaces an existing file on both platforms, but a locked
-/// target (an antivirus scan, a backup agent) can still refuse. Retrying once
-/// turns a transient lock into a saved turn instead of a lost one.
-fn rename_replace(from: &Path, to: &Path) -> io::Result<()> {
-    match fs::rename(from, to) {
-        Ok(()) => Ok(()),
-        Err(err) if is_transient_lock(&err) => {
-            match fs::remove_file(to) {
-                Ok(()) => {}
-                Err(err) if err.kind() == io::ErrorKind::NotFound => {}
-                Err(err) => return Err(err),
-            }
-            fs::rename(from, to)
+/// target (an antivirus scan, a backup agent) can still refuse. Retry with a
+/// short backoff first: a lock that clears in a few milliseconds must never
+/// cost the live file. Only after the retries does the old fallback run —
+/// delete the target, then rename.
+pub(crate) fn rename_replace(from: &Path, to: &Path) -> io::Result<()> {
+    let mut last = match fs::rename(from, to) {
+        Ok(()) => return Ok(()),
+        Err(err) if is_transient_lock(&err) => err,
+        Err(err) => return Err(err),
+    };
+    for delay in RENAME_BACKOFF_MS {
+        thread::sleep(Duration::from_millis(delay));
+        match fs::rename(from, to) {
+            Ok(()) => return Ok(()),
+            Err(err) if is_transient_lock(&err) => last = err,
+            Err(err) => return Err(err),
         }
-        Err(err) => Err(err),
     }
+    match fs::remove_file(to) {
+        Ok(()) => {}
+        Err(err) if err.kind() == io::ErrorKind::NotFound => {}
+        // The target could not be cleared either; report the rename refusal,
+        // which names the real problem.
+        Err(_) => return Err(last),
+    }
+    fs::rename(from, to)
 }
 
 fn is_transient_lock(err: &io::Error) -> bool {
@@ -297,7 +324,7 @@ fn is_transient_lock(err: &io::Error) -> bool {
 
 /// The `err.code` string the JS reports, for the common cases. Anything else
 /// is `unknown`, which is what the JS falls back to as well.
-fn error_code(err: &io::Error) -> String {
+pub(crate) fn error_code(err: &io::Error) -> String {
     match err.kind() {
         io::ErrorKind::NotFound => "ENOENT".into(),
         io::ErrorKind::PermissionDenied => "EACCES".into(),
@@ -310,7 +337,7 @@ fn error_code(err: &io::Error) -> String {
     }
 }
 
-fn with_suffix(file: &Path, suffix: &str) -> PathBuf {
+pub(crate) fn with_suffix(file: &Path, suffix: &str) -> PathBuf {
     let mut name = file.as_os_str().to_os_string();
     name.push(suffix);
     PathBuf::from(name)
@@ -410,6 +437,32 @@ mod tests {
             "first"
         );
         assert!(!with_suffix(&file, ".tmp").exists());
+    }
+
+    #[test]
+    fn remove_clears_the_backup_too() {
+        let (_dir, store) = store();
+        store.write("profiles/ada/notebook", "first").unwrap();
+        store.write("profiles/ada/notebook", "second").unwrap();
+        let file = path_for_key(&store.root, "profiles/ada/notebook").unwrap();
+        assert!(with_suffix(&file, ".bak").exists());
+
+        store.remove("profiles/ada/notebook").unwrap();
+        assert!(!file.exists());
+        assert!(!with_suffix(&file, ".bak").exists());
+    }
+
+    #[test]
+    fn remove_clears_a_stale_backup_when_the_file_is_gone() {
+        let (_dir, store) = store();
+        store.write("k", "first").unwrap();
+        store.write("k", "second").unwrap();
+        let file = path_for_key(&store.root, "k").unwrap();
+        fs::remove_file(&file).unwrap();
+        assert!(with_suffix(&file, ".bak").exists());
+
+        store.remove("k").unwrap();
+        assert!(!with_suffix(&file, ".bak").exists());
     }
 
     #[test]

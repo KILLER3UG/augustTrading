@@ -4,6 +4,7 @@
 
 pub mod agent_bridge;
 pub mod mcp;
+pub mod migration;
 pub mod net;
 pub mod provider;
 pub mod secrets;
