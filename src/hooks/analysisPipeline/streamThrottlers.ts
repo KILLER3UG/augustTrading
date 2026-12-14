@@ -58,8 +58,18 @@ export function applyCasualStreamUpdate(
 
 // ─── Hook ───────────────────────────────────────────────────────────────────
 
+/** Paint one casual-stream frame into its row. */
+type CasualStreamWriter = (
+    conversationId: string | null,
+    messageId: string,
+    text: string,
+    thinking: string,
+    providerId: string,
+    streaming: boolean,
+) => void;
+
 export interface StreamThrottlers {
-    throttledCasualStream: ReturnType<typeof useRafThrottle<(...args: any[]) => void>>;
+    throttledCasualStream: ReturnType<typeof useRafThrottle<CasualStreamWriter>>;
 }
 
 /**

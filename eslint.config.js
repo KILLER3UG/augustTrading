@@ -80,7 +80,7 @@ export default tseslint.config(
     rules: {
       // Relax rules that would produce too many errors initially.
       //
-      // WARNING RATCHET: `npm run lint` runs with --max-warnings 379 in
+      // WARNING RATCHET: `npm run lint` runs with --max-warnings 91 in
       // package.json. The number must EQUAL the warning count on a clean main,
       // because the cap is only a ratchet if it actually binds.
       //
@@ -106,6 +106,14 @@ export default tseslint.config(
       // 659-warning tree, so 230 warnings could be added and CI would still
       // pass. Re-measured with `npm run lint:loose` and re-tightened to the
       // exact count (2026-10-20).
+      //
+      // 370 -> 92 (2026-12-03): a type-tightening pass over src/, tests/ and
+      // vite.config — unused imports and dead locals dropped, `any` replaced
+      // with the wire/state shapes the code already assumed. The 92 left are
+      // the ones whose fix needs a decision (see the commit series).
+      //
+      // 92 -> 91 (2026-12-14): merged onto a newer main; its own unused locals
+      // and untyped Binance/wire rows typed the same way. Re-measured exactly.
       //
       // App.tsx carries 17 `no-unused-vars` warnings in all: 10 unused LOCAL
       // declarations, plus 7 unused import bindings spread across 5 import

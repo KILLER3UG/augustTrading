@@ -1,10 +1,9 @@
 
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
-import { ConfidenceCalibration, TradeOutcome, GranularCalibrationEntry } from '../../types';
+import { ConfidenceCalibration, GranularCalibrationEntry } from '../../types';
 import {
     initializeCalibration,
     updateGranularCalibration,
-    updateCalibration
 } from '../validation/calibrationStore';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 
@@ -187,10 +186,11 @@ class GlobalLearningService {
                     typeof file.data === 'string' ? file.data : JSON.stringify(file.data)
                 );
             }
-        } catch (error: any) {
+        } catch (error) {
             // File does not exist is fine (fresh start); other errors fall
             // back to Preferences (web builds).
-            if (!(error?.message?.includes('does not exist') || error?.code === 'ENOENT')) {
+            const thrown = error as { message?: string; code?: unknown } | null | undefined;
+            if (!(thrown?.message?.includes('does not exist') || thrown?.code === 'ENOENT')) {
                 console.warn('[GlobalLearningService] Filesystem load failed (web?), falling back to Preferences:', error);
             }
         }

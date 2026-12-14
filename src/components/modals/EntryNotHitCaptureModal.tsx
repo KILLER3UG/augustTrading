@@ -1,6 +1,6 @@
 
 import React from 'react';
-import { Message, TradeOutcome } from '../../types';
+import { Message } from '../../types';
 
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useFocusTrap } from '../../hooks/useFocusTrap';

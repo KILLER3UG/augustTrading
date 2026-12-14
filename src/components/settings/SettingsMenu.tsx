@@ -12,7 +12,6 @@ import type { TradeOutcome } from '../../types';
 import { EmptyState } from '../ui/EmptyState';
 import {AISettingsIcon, GraduationCap, HistoryIcon, LayersIcon, SettingsIcon, CodeIcon, SearchIcon, CloseIcon, ChevronLeftIcon, User, FileText, Brain, BookOpen, Database, Search, ChevronRight, ArrowLeft, ArrowRight, PanelLeft, Info, X} from '../shared/Icons';
 import { getIdleMotionEnabled, subscribeIdleMotion } from '../../services/desk/idleMotion';
-import { loadForgedTools } from '../../services/tools/toolForge';
 import { getHarnessSettings, subscribeHarnessSettings } from '../../utils/harnessSettings';
 import { isProviderReady } from '../../utils/providerUtils';
 import type { LearnTab } from '../learn/LearnView';

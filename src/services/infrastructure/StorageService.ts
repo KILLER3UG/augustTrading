@@ -48,7 +48,7 @@ class UnifiedStorageService {
             const item = localStorage.getItem(key);
             if (!item) return defaultValue;
             return JSON.parse(item) as T;
-        } catch (e) {
+        } catch {
             console.warn(`[StorageService] Failed to load setting ${key}, using default.`);
             return defaultValue;
         }

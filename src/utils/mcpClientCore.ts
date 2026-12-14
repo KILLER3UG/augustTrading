@@ -45,7 +45,6 @@ export interface McpServerStatus {
 export const MCP_TOOL_PREFIX = 'mcp__';
 export const MCP_TOOL_NAME_MAX = 64;
 
-const nonEmpty = (value: unknown): value is string => typeof value === 'string' && value.trim().length > 0;
 
 const safeStringRecord = (value: unknown): value is Record<string, string> =>
     !!value

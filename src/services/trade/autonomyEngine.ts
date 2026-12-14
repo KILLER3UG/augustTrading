@@ -69,7 +69,6 @@ export { noteProviderError } from './autonomySettings';
 export { noteProviderSuccess } from './autonomySettings';
 
 import {
-    MAX_BACKGROUND_CALLS_PER_HOUR,
     MAX_ACTIVE_AGENT_DRAWINGS,
     MAINTENANCE_KEY_PREFIX,
     type BackgroundSeat,

@@ -101,7 +101,7 @@ interface FetchSource {
  * Fetch a URL with an abort-based timeout. Returns the parsed JSON body, or
  * throws on network error / non-OK status / timeout.
  */
-const fetchJson = async (source: FetchSource): Promise<any> => {
+const fetchJson = async (source: FetchSource): Promise<unknown> => {
     const controller = new AbortController();
     const timeoutId = window.setTimeout(() => controller.abort(), source.timeout);
 
@@ -134,9 +134,11 @@ const fetchJson = async (source: FetchSource): Promise<any> => {
  * predate the field or come from a venue without it simply omit it, and the
  * delta consumers treat an absent field as unavailable — never as zero.
  */
-const parseBinanceKlines = (data: any): Kline[] => {
+const parseBinanceKlines = (data: unknown): Kline[] => {
     if (Array.isArray(data) && data.length > 0 && Array.isArray(data[0])) {
-        return data.map((d: any[]) => {
+        // [openTime, open, high, low, close, volume, …, takerBuyBase@9]: the
+        // time is a number, every price and volume a decimal string.
+        return data.map((d: [number, ...string[]]) => {
             const takerBuy = d.length > 9 ? parseFloat(d[9]) : NaN;
             return {
                 time: d[0],
@@ -163,7 +165,7 @@ const parseBinanceKlines = (data: any): Kline[] => {
  */
 const fetchKlinesFromSources = async (
     sources: FetchSource[],
-    parse: (data: any) => Kline[],
+    parse: (data: unknown) => Kline[],
     label: string,
 ): Promise<Kline[]> => {
     const attempts = sources.map(async (source) => {

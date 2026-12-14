@@ -71,7 +71,9 @@ export const fetchAllFuturesSymbols = async (): Promise<SymbolMeta[]> => {
                 }
             }
         }
-        const fromTicker = (t: any, baseAsset: string): SymbolMeta => ({
+        /** A 24h ticker row from /fapi/v1/ticker/24hr (decimals as strings). */
+        type TickerRow = { symbol: string; lastPrice: string; priceChangePercent: string; quoteVolume: string };
+        const fromTicker = (t: TickerRow, baseAsset: string): SymbolMeta => ({
             symbol: t.symbol,
             baseAsset,
             lastPrice: parseFloat(t.lastPrice) || 0,
@@ -79,12 +81,12 @@ export const fetchAllFuturesSymbols = async (): Promise<SymbolMeta[]> => {
             quoteVolume: parseFloat(t.quoteVolume) || 0,
         });
         const rows: SymbolMeta[] = baseByName.size > 0
-            ? (tickers as any[])
-                .filter((t: any) => typeof t?.symbol === 'string' && baseByName.has(t.symbol))
-                .map((t: any) => fromTicker(t, baseByName.get(t.symbol)!))
-            : (tickers as any[])
-                .filter((t: any) => typeof t?.symbol === 'string' && t.symbol.endsWith('USDT') && !/[_-]/.test(t.symbol))
-                .map((t: any) => fromTicker(t, t.symbol.replace(/USDT$/, '')));
+            ? (tickers as TickerRow[])
+                .filter(t => typeof t?.symbol === 'string' && baseByName.has(t.symbol))
+                .map(t => fromTicker(t, baseByName.get(t.symbol)!))
+            : (tickers as TickerRow[])
+                .filter(t => typeof t?.symbol === 'string' && t.symbol.endsWith('USDT') && !/[_-]/.test(t.symbol))
+                .map(t => fromTicker(t, t.symbol.replace(/USDT$/, '')));
         rows.sort((a, b) => b.quoteVolume - a.quoteVolume);
         if (rows.length > 0) setCache(cacheKey, rows);
         return rows;
@@ -158,12 +160,12 @@ export const fetchSymbolUnits = async (symbol: string): Promise<SymbolUnits | nu
         const response = await robustFuturesFetch('/fapi/v1/exchangeInfo', POINT_IN_TIME_FETCH_MS);
         const info = await response.json();
         const row = Array.isArray(info?.symbols)
-            ? info.symbols.find((s: any) => s?.symbol === normalizedSymbol)
+            ? info.symbols.find((s: { symbol?: unknown } | null) => s?.symbol === normalizedSymbol)
             : null;
         if (!row) return null;
         const filters = Array.isArray(row.filters) ? row.filters : [];
-        const price = filters.find((f: any) => f?.filterType === 'PRICE_FILTER');
-        const lot = filters.find((f: any) => f?.filterType === 'LOT_SIZE');
+        const price = filters.find((f: { filterType?: unknown } | null) => f?.filterType === 'PRICE_FILTER');
+        const lot = filters.find((f: { filterType?: unknown } | null) => f?.filterType === 'LOT_SIZE');
         const num = (v: unknown): number | null => {
             const n = Number(v);
             return Number.isFinite(n) && n > 0 ? n : null;

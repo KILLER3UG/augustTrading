@@ -9,7 +9,6 @@ import { AIProvider } from '../../types';
 import {
     getPreferenceObject,
     setPreferenceObject,
-    PREF_KEYS
 } from '../infrastructure/PreferencesService';
 
 export interface ReinforcementSignal {

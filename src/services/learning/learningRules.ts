@@ -13,7 +13,6 @@
  * recurrence count, and the newest 200 rules survive.
  */
 
-import type { LearningRule } from '../../types/learning';
 import type { LoggedTrade } from '../../types/trade';
 import { TradeOutcome } from '../../types/enums';
 import type { LessonClause } from '../../utils/lessonClause';

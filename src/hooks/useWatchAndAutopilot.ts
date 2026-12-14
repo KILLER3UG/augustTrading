@@ -5,7 +5,8 @@ import { PriceAlertService } from '../services/ui/PriceAlertService';
 import { OutcomeAutopilotService, type AutopilotResolution } from '../services/ui/OutcomeAutopilotService';
 import { defaultLeverage } from '../utils/conversationUtils';
 import { TradeOutcome } from '../types';
-import type { Conversation, LoggedTrade, Message } from '../types';
+import type { Conversation, ImageMetadata, LoggedTrade, Message } from '../types';
+import type { SLOptimizationData } from '../services/backtesting/StopLossOptimizerService';
 
 export interface UseWatchAndAutopilotArgs {
     messages: Message[];
@@ -17,12 +18,17 @@ export interface UseWatchAndAutopilotArgs {
     messagesRef: React.MutableRefObject<Message[]>;
     /** Stable send bridge — a fresh identity here would re-create chatContext
      *  (and re-render every visible transcript row) per stream chunk. */
-    stableHandleSendMessage: (...args: any[]) => any;
+    stableHandleSendMessage: (
+        text?: string,
+        images?: ImageMetadata[],
+        hiddenContext?: string,
+        options?: { followUpFromMessageId?: string },
+    ) => unknown;
     handleLoadConversation: (id: string) => void;
     setIsWatchListVisible: (open: boolean) => void;
     /** Returns whether a row was written NOW (`false` = handed to the capture
      *  modal; the caller must not report a logged trade). */
-    confirmAutopilotOutcome: (msg: Message, outcome: TradeOutcome.WIN | TradeOutcome.LOSS, pnlPercent?: number, slData?: any, resolved?: { at?: string; excursions?: { maePercent: number; mfePercent: number }; realizedR?: number }, conversationId?: string) => boolean;
+    confirmAutopilotOutcome: (msg: Message, outcome: TradeOutcome.WIN | TradeOutcome.LOSS, pnlPercent?: number, slData?: SLOptimizationData, resolved?: { at?: string; excursions?: { maePercent: number; mfePercent: number }; realizedR?: number }, conversationId?: string) => boolean;
     confirmAutopilotEntryNotHit: (msg: Message, conversationId?: string) => void;
     handleInitiateLogTrade: (messageId: string, outcome: TradeOutcome.WIN | TradeOutcome.LOSS) => void;
     /** Latest-ref bridge: the pipeline's resolution callbacks read the

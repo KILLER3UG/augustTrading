@@ -42,7 +42,7 @@
  */
 
 import type { ProviderConfig, ReasoningEffort, WireAuditEntry } from '../../types/provider';
-import type { ChatMessage, ChatRequestOptions } from './GenericProviderService';
+import type { ChatRequestOptions } from './GenericProviderService';
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { classifyReasoningGateway } from '../../../shared/providerRequestPolicy.cjs';
 

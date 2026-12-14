@@ -8,7 +8,6 @@ import { coerceCandles } from '../../utils/candleShape';
 import { getSelectedMarketVenue } from '../../utils/marketVenue';
 import { yangZhangVol } from '../market/volRegimeCore';
 import {
-    BINANCE_FUTURES_REST_BASES,
     BINANCE_SPOT_REST_BASES,
     DERIBIT_API_BASE,
 } from '../../config/exchangeEndpoints';
@@ -57,8 +56,18 @@ export {
 
 
 
-const BINANCE_API_BASE = BINANCE_SPOT_REST_BASES[0];
-const BINANCE_FUTURES_API = BINANCE_FUTURES_REST_BASES[0];
+
+/** One Binance kline row as it arrives on the wire (spot /api/v3 and futures
+ *  /fapi/v1 share the layout): times and the trade count are numbers, every
+ *  price and volume is a decimal STRING. */
+type BinanceKlineRow = [
+    openTime: number, open: string, high: string, low: string, close: string, volume: string,
+    closeTime: number, quoteVolume: string, trades: number, takerBuyBaseVolume: string,
+    ...rest: unknown[],
+];
+
+/** A forced-liquidation order from /fapi/v1/forceOrders (decimals as strings). */
+type BinanceForceOrder = { symbol: string; side: string; origQty: string; price: string; time: number };
 
 // mark/index is THE live price the chart streams at 1s (markPrice@1s). Caching
 // it for the full 30s made every "Live mark" line in the model's packet lag
@@ -408,7 +417,7 @@ export const pingBinanceAPI = async (): Promise<boolean> => {
 
             clearTimeout(timeoutId);
             return response.ok;
-        } catch (error) {
+        } catch {
             return false;
         }
     };
@@ -437,7 +446,7 @@ export const pingBinanceAPI = async (): Promise<boolean> => {
  */
 /** Shared row parser — spot (/api/v3) and futures (/fapi/v1) klines have the
  *  identical array layout, so both fetchers map through this. */
-const toKlines = (data: any[][]): Kline[] => data.map((k: any[]) => ({
+const toKlines = (data: BinanceKlineRow[]): Kline[] => data.map((k) => ({
     time: k[0],
     open: parseFloat(k[1]),
     high: parseFloat(k[2]),
@@ -1047,7 +1056,7 @@ export const fetchFundingRateHistory = async (
         const response = await robustFuturesFetch(`/fapi/v1/fundingRate?symbol=${normalizedSymbol}&limit=${limit}`);
         const data = await response.json();
         const rows = (Array.isArray(data) ? data : [])
-            .map((r: any) => ({ t: Number(r.fundingTime), rate: parseFloat(r.fundingRate) }))
+            .map((r: { fundingTime: unknown; fundingRate: string }) => ({ t: Number(r.fundingTime), rate: parseFloat(r.fundingRate) }))
             .filter((r: { t: number; rate: number }) => Number.isFinite(r.t) && Number.isFinite(r.rate))
             .reverse(); // newest first
         setCache(cacheKey, rows);
@@ -1077,7 +1086,7 @@ export const fetchOpenInterestHistory = async (
         const response = await robustFuturesFetch(`/futures/data/openInterestHist?symbol=${normalizedSymbol}&period=${period}&limit=${limit}`);
         const data = await response.json();
         const rows = (Array.isArray(data) ? data : [])
-            .map((r: any) => ({ t: Number(r.timestamp), oi: parseFloat(r.sumOpenInterest), value: parseFloat(r.sumOpenInterestValue) }))
+            .map((r: { timestamp: unknown; sumOpenInterest: string; sumOpenInterestValue: string }) => ({ t: Number(r.timestamp), oi: parseFloat(r.sumOpenInterest), value: parseFloat(r.sumOpenInterestValue) }))
             .filter((r: { t: number; oi: number }) => Number.isFinite(r.t) && Number.isFinite(r.oi));
         setCache(cacheKey, rows);
         return rows;
@@ -1105,7 +1114,7 @@ export const fetchBasisHistory = async (
         const response = await robustFuturesFetch(`/futures/data/basis?symbol=${normalizedSymbol}&period=${period}&limit=${limit}`);
         const data = await response.json();
         const rows = (Array.isArray(data) ? data : [])
-            .map((r: any) => ({ t: Number(r.timestamp), basis: parseFloat(r.basis), basisRate: parseFloat(r.basisRate) }))
+            .map((r: { timestamp: unknown; basis: string; basisRate: string }) => ({ t: Number(r.timestamp), basis: parseFloat(r.basis), basisRate: parseFloat(r.basisRate) }))
             .filter((r: { t: number; basis: number }) => Number.isFinite(r.t) && Number.isFinite(r.basis));
         setCache(cacheKey, rows);
         return rows;
@@ -1496,7 +1505,7 @@ export const fetchRecentLiquidations = async (symbol: string): Promise<Liquidati
     try {
         // Try fetching all recent force orders (without symbol - this is public)
         // Then filter for our symbol client-side
-        let data: any[] = [];
+        let data: BinanceForceOrder[] = [];
 
         try {
             // First try with symbol (may fail without auth)
@@ -1516,7 +1525,7 @@ export const fetchRecentLiquidations = async (symbol: string): Promise<Liquidati
             try {
                 const allResponse = await robustFuturesFetch(`/fapi/v1/allForceOrders?limit=100`);
                 const allData = await allResponse.json();
-                data = (allData || []).filter((o: any) => o.symbol === normalizedSymbol);
+                data = (allData || []).filter((o: BinanceForceOrder) => o.symbol === normalizedSymbol);
                 console.log(`[MarketDataService] Filtered ${data.length} liquidations for ${normalizedSymbol} from all`);
             } catch (allError) {
                 if (isRetiredSourceError(allError)) {
@@ -1532,9 +1541,9 @@ export const fetchRecentLiquidations = async (symbol: string): Promise<Liquidati
 
         // Filter to last hour
         const oneHourAgo = Date.now() - (60 * 60 * 1000);
-        const recentOrders = (data || []).filter((o: any) => o.time >= oneHourAgo);
+        const recentOrders = (data || []).filter((o) => o.time >= oneHourAgo);
 
-        const eventOf = (o: any): LiquidationData['recentEvents'][number] => {
+        const eventOf = (o: BinanceForceOrder): LiquidationData['recentEvents'][number] => {
             const side: 'LONG' | 'SHORT' = o.side === 'BUY' ? 'SHORT' : 'LONG'; // Buy to close = was short, Sell to close = was long
             const qty = parseFloat(o.origQty) || 0;
             const price = parseFloat(o.price) || 0;

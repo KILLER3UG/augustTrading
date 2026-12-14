@@ -7,7 +7,6 @@
 
 import type { ProviderConfig } from '../../../types/provider';
 import type { SkillWriteReview } from '../../learning/SkillFileService';
-import { dataUnavailable } from '../../../utils/harnessMarks';
 import type { ChatMessage, ChatRequestOptions } from '../../providers/GenericProviderService';
 // The moved vocabulary is re-exported for the lazy consumers and the
 // contract suite: one definition, two addresses.
@@ -17,16 +16,14 @@ import type { ChatMessage, ChatRequestOptions } from '../../providers/GenericPro
 // grows it for every boot). Types are erased, so they may import statically.
 
 /** The one lazy door to the market-structure tool adapters. */
-const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
 import { type FormingCandle } from '../../trade/tradeChatContext';
 import type { SignalMemoryRecipe } from '../../../types/signal';
-import { readToolArtifact } from '.././toolArtifactStore';
 import type { LoggedTrade } from '../../../types';
 import type { ToolAction } from '../../../types/message';
 import type { ChartDrawing } from '../../trade/chartDrawings';
 import type { ChartSnapshot } from '../../../components/trade/TradingChart';
 import { type PanelMailbox } from '.././PanelMailbox';
-import { intersectGoalPolicy, type SeatToolGrant } from '../../../utils/toolKinds';
+import { type SeatToolGrant } from '../../../utils/toolKinds';
 
 export interface DeskToolDefinition {
     type: 'function';

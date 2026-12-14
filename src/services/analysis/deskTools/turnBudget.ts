@@ -20,7 +20,6 @@ import { DEFAULT_OUTPUT_RESERVE_TOKENS, measuredContextWindow, outputTokenBudget
 // grows it for every boot). Types are erased, so they may import statically.
 
 /** The one lazy door to the market-structure tool adapters. */
-const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
 
 export const MAX_DESK_TOOL_ROUNDS = 8;
 

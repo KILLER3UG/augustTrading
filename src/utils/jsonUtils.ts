@@ -1,5 +1,4 @@
 
-import { sanitizeJSONString } from './sanitizers';
 
 /**
  * Strips // and /* *\/ comments but ONLY outside JSON string literals, so
@@ -141,7 +140,7 @@ export const robustJsonParse = (jsonString: string): any => {
 
     try {
         return JSON.parse(cleanedString);
-    } catch (finalError: any) {
+    } catch (finalError) {
         console.error("All JSON parsing and repair attempts failed.", { inputLength: jsonString.length, repairedLength: cleanedString.length });
         throw new Error('Failed to parse JSON even after cleaning and repairs.', { cause: finalError });
     }
@@ -157,7 +156,7 @@ export const extractAndParseJson = (text: string): any => {
     if (markdownMatch && markdownMatch[1]) {
         try {
             return robustJsonParse(markdownMatch[1]);
-        } catch (e: any) {
+        } catch {
             console.warn("Found markdown JSON block, but it failed to parse. Falling back to deep scan.", { blockLength: markdownMatch[1].length });
         }
     }
@@ -211,7 +210,7 @@ export const extractAndParseJson = (text: string): any => {
                     const candidate = text.substring(startIndex, i + 1);
                     try {
                         return robustJsonParse(candidate);
-                    } catch (e) {
+                    } catch {
                         // Failed to parse this candidate (e.g. it was just a random bracket pair or error log)
                         // Reset and continue searching from the next character after the opening bracket
                         // We reset 'i' to startIndex to resume scan for nested or subsequent structures properly
@@ -290,7 +289,7 @@ export const extractLastJson = (text: string): any => {
                 try {
                     const candidate = text.substring(i, idx + 1);
                     return robustJsonParse(candidate);
-                } catch (e) {
+                } catch {
                     // Parsing failed, ignore this block candidate
                 }
                 break; // Continue outer loop to find next closing brace

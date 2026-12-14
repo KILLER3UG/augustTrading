@@ -47,7 +47,6 @@ const STOP_TOKENS = new Set([
 const TOOL_TOKENS = new Set(['tool_calls', 'tool_use', 'function_call', 'mcp_call']);
 const FILTER_TOKENS = new Set(['content_filter', 'safety', 'recitation', 'prohibited_content']);
 const REFUSAL_TOKENS = new Set(['refusal']);
-const ERROR_TOKENS = new Set(['error', 'api_error', 'server_error', 'model_context_window_exceeded']);
 
 /** Map a provider's raw stop signal onto `FinishReason`. Unrecognized values
  *  return 'unknown' — deliberately not 'stop', so a new provider vocabulary is

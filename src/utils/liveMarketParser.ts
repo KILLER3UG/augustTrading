@@ -17,7 +17,7 @@ export const parseLiveMarketData = (text: string): ParsedMarketData | null => {
             // Check if this is the expected Live Market structure
             if (data.timeframes) {
                 const prices: Record<string, string> = {};
-                const patterns: any[] = [];
+                const patterns: ParsedMarketData['patterns'] = [];
                 const supports: Set<string> = new Set();
                 const resistances: Set<string> = new Set();
 
@@ -114,7 +114,7 @@ export const parseLiveMarketData = (text: string): ParsedMarketData | null => {
     }
 
     // Extract Patterns
-    const patterns: any[] = [];
+    const patterns: ParsedMarketData['patterns'] = [];
     const patternRegex = /(Head and Shoulders|Inverse Head & Shoulders|Double Bottom|Double Top|Ascending Triangle|Descending Triangle|Symmetrical Triangle|Bearish Engulfing|Bullish Engulfing|Major Bullish Reversal|Major Bearish Reversal)/gi;
     
     let patMatch;

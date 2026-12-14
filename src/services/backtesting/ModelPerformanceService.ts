@@ -377,7 +377,7 @@ export const loadPerformanceData = (): AllModelPerformances => {
             _performanceCache = JSON.parse(stored);
             return _performanceCache!;
         }
-    } catch (e) {
+    } catch {
         // Ignore
     }
 
@@ -855,7 +855,7 @@ export const loadRollingWindowData = (): RollingWindowData => {
             _rollingWindowCache = JSON.parse(stored);
             return _rollingWindowCache!;
         }
-    } catch (e) { /* intentionally ignored: cache parse failure */ }
+    } catch { /* intentionally ignored: cache parse failure */ }
 
     const empty = { entries: [], lastUpdated: new Date().toISOString() };
     _rollingWindowCache = empty;
@@ -1045,7 +1045,6 @@ export const calculateDynamicWeightsEnhanced = (
 ): DynamicWeights => {
     const allTimeData = loadPerformanceData();
     const regimeKey = mapRegimeToKey(currentRegime);
-    const familyKey = mapFamilyToKey(currentFamily);
     const tradeType = mapFamilyToTradeType(currentFamily);
 
     const weights: Record<string, number> = createWeightRecord(enabledProviders);
@@ -1326,7 +1325,7 @@ const loadConfidenceCalibrationData = (): ModelConfidenceCalibrationData => {
             _confidenceCalibrationCache = JSON.parse(stored);
             return _confidenceCalibrationCache!;
         }
-    } catch (e) { /* intentionally ignored: cache parse failure */ }
+    } catch { /* intentionally ignored: cache parse failure */ }
 
     const empty = { providers: {}, lastUpdated: new Date().toISOString() };
     _confidenceCalibrationCache = empty;

@@ -40,7 +40,7 @@ window.addEventListener('unhandledrejection', (event) => {
       stack: event.reason?.stack
     };
     localStorage.setItem('lastPromiseError', JSON.stringify(errorLog));
-  } catch (e) {
+  } catch {
     // Ignore storage errors
   }
 });
@@ -65,7 +65,7 @@ window.addEventListener('error', (event) => {
       colno: event.colno
     };
     localStorage.setItem('lastGlobalError', JSON.stringify(errorLog));
-  } catch (e) {
+  } catch {
     // Ignore storage errors
   }
 });

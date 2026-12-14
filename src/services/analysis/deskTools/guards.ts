@@ -16,7 +16,6 @@ import { clipNote, clipReceipt, harnessNoteLegend, MINIMAL_CLIP_NOTE } from '../
 // grows it for every boot). Types are erased, so they may import statically.
 
 /** The one lazy door to the market-structure tool adapters. */
-const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
 import { RECEIPT_CHARS, isReadBackTool, storeToolArtifact } from '.././toolArtifactStore';
 import { type SeatToolGrant } from '../../../utils/toolKinds';
 

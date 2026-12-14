@@ -22,7 +22,6 @@ import {
     BOT_MEMORY_TOTAL_CHAR_BUDGET,
 } from '../bots/botMemoryBudget';
 import { seatPersonaPrompt } from './seatPersonas';
-import type { AgentBot } from './agentRoster';
 
 /** Anything that identifies an agent well enough to answer as it: a full
  *  roster bot, or the narrow `BotIdentity` a background learner carries. Kept

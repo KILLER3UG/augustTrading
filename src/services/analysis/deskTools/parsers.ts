@@ -16,7 +16,6 @@ import { CHART_ACTION_TOOL_DEFS } from '.././deskToolShared';
 // grows it for every boot). Types are erased, so they may import statically.
 
 /** The one lazy door to the market-structure tool adapters. */
-const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
 
 export function parseOpenAIToolCalls(message: unknown): DeskToolCall[] {
     const msg = message as { tool_calls?: Array<{ id?: string; function?: { name?: string; arguments?: string } }> } | null;

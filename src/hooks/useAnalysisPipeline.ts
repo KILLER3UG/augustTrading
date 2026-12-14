@@ -7,14 +7,15 @@ import {
 
 import { ProviderConfig } from '../types/provider';
 import { readyProviderModels, isProviderReady } from '../utils/providerUtils';
-import type { ToolAction } from '../types/message';
-import { WireAuditEntry, type ReasoningEffort } from '../services/providers/reasoningControls';
+import type { ReasoningEffort } from '../services/providers/reasoningControls';
 import { getActiveUsername } from '../utils/activeUser';
 
 // Analysis / validation / backtesting services
 import type { HybridDataPacket } from '../services/analysis/HybridIntelligenceService';
 import { extractSymbolFromPrompt } from '../services/analysis/MarketDataService';
-import { LabeledMonteCarloResult } from '../services/analysis/MonteCarloService';
+import { LabeledMonteCarloResult, type MonteCarloResult } from '../services/analysis/MonteCarloService';
+import type { LiveBacktestResult } from '../services/backtesting/LiveBacktestService';
+import type { SLOptimization } from '../services/backtesting/StopLossOptimizerService';
 
 // Utils
 import { estimateCostUsd } from '../utils/tokenUsage';
@@ -38,7 +39,7 @@ import type { ToolTurnOutcome } from '../services/trade/toolTurn';
 // console.log calls are gated behind the Vite dev flag so production builds
 // stay clean. console.error / console.warn are kept unconditionally (genuine
 // faults must always surface).
-const devLog = (...args: unknown[]) => { if ((import.meta as any).env?.DEV) console.log(...args); };
+const devLog = (...args: unknown[]) => { if (import.meta.env?.DEV) console.log(...args); };
 
 // Ensemble openings launch each seat this many ms apart. Free-tier gateways
 // dedupe/cache CONCURRENT near-identical requests (the three openings share
@@ -149,12 +150,12 @@ export interface UseAnalysisPipelineParams {
     // From market data:
     currentHybridData: HybridDataPacket | null;
     setCurrentHybridData: (v: HybridDataPacket | null) => void;
-    setLatestMonteCarloResult: (v: any) => void;
-    setLatestBacktestResult: (v: any) => void;
+    setLatestMonteCarloResult: (v: MonteCarloResult | null) => void;
+    setLatestBacktestResult: (v: LiveBacktestResult | null) => void;
     setPerAIMonteCarloResults: React.Dispatch<React.SetStateAction<LabeledMonteCarloResult[]>>;
-    setCurrentSlOptimization: (v: any) => void;
+    setCurrentSlOptimization: (v: SLOptimization | null) => void;
     setCurrentSuggestedEntryPrice: (v: number | null) => void;
-    setCurrentEntryTimingScore: (v: any) => void;
+    setCurrentEntryTimingScore: (v: { score: number; timingQuality: string; suggestedEntry?: { price: number; reason: string } | null } | null) => void;
     setHybridConnectionStatus: React.Dispatch<React.SetStateAction<'disconnected' | 'connecting' | 'connected' | 'error'>>;
 
     // From UI state:

@@ -13,12 +13,11 @@ import { DESK_TOOL_TIMEOUT_MS, withinToolDeadline } from './turnBudget';
  * toolForge) merge into the same loop via their own hardened executor.
  */
 
-import type { ProviderConfig } from '../../../types/provider';
 import type { Kline } from '../../../types/message';
 import { getHarnessSettings } from '../../../utils/harnessSettings';
 import { DEFAULT_SYMBOL } from '../../../config/exchangeEndpoints';
 import { KLINE_INTERVALS_5M_TO_1D } from '../../../utils/chartIntervals';
-import { CACHEABLE_TOOLS, isBlockedInPlanMode, MEMORY_OFF_TOOLS, STAMPED_TOOLS, STATEFUL_DESK_TOOLS, toolLabel } from '../../../utils/toolKinds';
+import { isBlockedInPlanMode, MEMORY_OFF_TOOLS, STAMPED_TOOLS, STATEFUL_DESK_TOOLS, toolLabel } from '../../../utils/toolKinds';
 import { skillFormatIssues } from '../../../utils/skillFrontmatter';
 import { baseOf } from '../../../utils/symbol';
 import { RECENT_TRADES_WINDOW, buildRecentTradesBrief, selectRecentTrades, tallyLine } from '../../../utils/recentTradesBrief';
@@ -31,7 +30,7 @@ import { CHART_ACTION_TOOL_DEFS } from '.././deskToolShared';
 import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } from '.././toolArgCoercionCore';
 // The moved vocabulary is re-exported for the lazy consumers and the
 // contract suite: one definition, two addresses.
-import { fetchFuturesOHLCV, normalizeSymbol, verifySymbolAgainstUniverse } from '.././MarketDataService';
+import { normalizeSymbol, verifySymbolAgainstUniverse } from '.././MarketDataService';
 // The market-structure tools ride in LAZY, like the hybrid packet: the cores
 // and their adapter stay out of the entry graph until a seat actually calls
 // one (O-146 — the entry chunk is over its ratchet; a static import here

@@ -17,7 +17,6 @@ import { findClipIn, isDataUnavailable } from '../../../utils/harnessMarks';
 // grows it for every boot). Types are erased, so they may import statically.
 
 /** The one lazy door to the market-structure tool adapters. */
-const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
 import type { ToolAction } from '../../../types/message';
 
 

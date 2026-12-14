@@ -19,9 +19,7 @@ import { normalizeSymbol } from '.././MarketDataService';
 // grows it for every boot). Types are erased, so they may import statically.
 
 /** The one lazy door to the market-structure tool adapters. */
-const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
 import { formatFormingCandleLine, formatLiveMarkStamp, type FormingCandle } from '../../trade/tradeChatContext';
-import type { ToolAction } from '../../../types/message';
 import { type SeatToolGrant } from '../../../utils/toolKinds';
 
 export const asString = (value: unknown, fallback = ''): string => {

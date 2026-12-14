@@ -17,7 +17,6 @@ import { CHART_ACTION_TOOL_DEFS } from '.././deskToolShared';
 // grows it for every boot). Types are erased, so they may import statically.
 
 /** The one lazy door to the market-structure tool adapters. */
-const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
 import { type SeatToolGrant } from '../../../utils/toolKinds';
 import { MEMORY_TOOL_DEFINITIONS } from './toolSchemas/memoryToolSchemas';
 import { WORKFLOW_TOOL_DEFINITIONS } from './toolSchemas/workflowToolSchemas';

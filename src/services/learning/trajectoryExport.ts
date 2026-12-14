@@ -52,7 +52,6 @@ export interface TrajectoryRecord {
     resolved?: boolean;
 }
 
-const HINDSIGHT_REFUSAL = 'no-lesson';
 
 const triState = (v: boolean | undefined): 'yes' | 'no' | 'unknown' =>
     v === true ? 'yes' : v === false ? 'no' : 'unknown';

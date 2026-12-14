@@ -16,15 +16,12 @@ import {
     addAttributedInsight,
     upsertAttributedInsight,
     loadAttributedInsights,
-    markInsightUsed,
     calculateAggregatedStats,
     calculatePnlR,
     SetupContext,
 } from './PatternMemorySynthesisService';
-import { extractLessonFromPostMortem } from './MemoryFilesService';
 
 /** Minimum insight text length to be considered valuable */
-const MIN_INSIGHT_LENGTH = 20;
 
 // ========================= R-SEVERITY INSIGHT GENERATOR =========================
 

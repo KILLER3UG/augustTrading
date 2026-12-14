@@ -662,9 +662,6 @@ export const runHarnessOptimizationPass = async (
     state.lastPassAt = new Date(now).toISOString();
 
     const rows = readSignals(username);
-    const fills = rows
-        .map(r => r.resolution)
-        .filter((r): r is NonNullable<typeof r> => Boolean(r));
 
     // 1. Holdout first: an approved revision keeps measuring no matter what.
     //    The matching parent pool entry measures on the SAME window.

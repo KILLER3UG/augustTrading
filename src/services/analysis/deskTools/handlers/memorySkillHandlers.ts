@@ -14,7 +14,6 @@ import type { SkillWriteReview } from '../../../learning/SkillFileService';
 // grows it for every boot). Types are erased, so they may import statically.
 
 /** The one lazy door to the market-structure tool adapters. */
-const importMarketTools = (): Promise<typeof import('../.././marketTools')> => import('../.././marketTools');
 
 export const skillReviewFromTranscript = (
     messages: Array<{ content?: unknown }>,

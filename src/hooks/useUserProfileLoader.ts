@@ -42,7 +42,8 @@ import { getFirstReadyProvider } from '../utils/providerUtils';
 import { withTradeSource } from '../utils/tradeSource';
 import { DEFAULT_FRAMEWORKS } from '../constants/models';
 import { MAX_TRADE_SUMMARIES } from './useTradeLogging';
-import type { Conversation, LoggedTrade, CustomInstruction, CustomInstructionsMap, TradeSummary, UserProfile } from '../types';
+import type { Conversation, LoggedTrade, CustomInstruction, CustomInstructionsMap, TradeSummary, UserProfile, GlobalMemory, ImageMetadata } from '../types';
+import type { AutopilotResolution } from '../services/ui/OutcomeAutopilotService';
 import type { ProviderConfig } from '../types/provider';
 
 export interface UseUserProfileLoaderArgs {
@@ -57,7 +58,7 @@ export interface UseUserProfileLoaderArgs {
     setLoggedTrades: React.Dispatch<React.SetStateAction<LoggedTrade[]>>;
     setTradeSummaries: React.Dispatch<React.SetStateAction<TradeSummary[]>>;
     setFinalTradeSummary: React.Dispatch<React.SetStateAction<string | null>>;
-    setGlobalMemory: React.Dispatch<React.SetStateAction<any>>;
+    setGlobalMemory: React.Dispatch<React.SetStateAction<GlobalMemory | undefined>>;
     setIsGlobalMemoryEnabled: React.Dispatch<React.SetStateAction<boolean>>;
     setMemoryConfig: React.Dispatch<React.SetStateAction<ProviderConfig | null>>;
     setMemoryModel: React.Dispatch<React.SetStateAction<string>>;
@@ -74,10 +75,10 @@ export interface UseUserProfileLoaderArgs {
     setIsHybridIntelligenceEnabled: React.Dispatch<React.SetStateAction<boolean>>;
     setIsAutoCapturing: React.Dispatch<React.SetStateAction<boolean>>;
     setIsEntryNotHitCapturing: React.Dispatch<React.SetStateAction<boolean>>;
-    setAutopilotResolutions: React.Dispatch<React.SetStateAction<Record<string, any>>>;
+    setAutopilotResolutions: React.Dispatch<React.SetStateAction<Record<string, AutopilotResolution>>>;
 
     setInput: React.Dispatch<React.SetStateAction<string>>;
-    setImages: React.Dispatch<React.SetStateAction<any[]>>;
+    setImages: React.Dispatch<React.SetStateAction<ImageMetadata[]>>;
     setIsLoading: React.Dispatch<React.SetStateAction<boolean>>;
 
     setActiveUsername: (u: string) => void;

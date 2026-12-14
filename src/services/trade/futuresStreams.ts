@@ -36,8 +36,17 @@ const num = (v: unknown): number => {
     return Number.isFinite(n) ? n : NaN;
 };
 
+/** One decoded frame from the futures combined stream. Every field is read
+ *  through `num()`, so each stays unknown until it is. */
+type StreamFrame = {
+    e?: unknown; p?: unknown; i?: unknown; P?: unknown; T?: unknown; c?: unknown; q?: unknown;
+    b?: unknown; a?: unknown;
+    k?: { t?: unknown; o?: unknown; h?: unknown; l?: unknown; c?: unknown; v?: unknown; x?: unknown };
+} | null | undefined;
+
 /** markPrice@1s: { e:'markPriceUpdate', p: mark, i: index, P: funding, T: next } */
-export const parseMarkPrice = (msg: any): LiveMarkIndex | null => {
+export const parseMarkPrice = (frame: unknown): LiveMarkIndex | null => {
+    const msg = frame as StreamFrame;
     if (!msg || msg.e !== 'markPriceUpdate') return null;
     const markPrice = num(msg.p);
     if (!Number.isFinite(markPrice)) return null;
@@ -45,7 +54,8 @@ export const parseMarkPrice = (msg: any): LiveMarkIndex | null => {
 };
 
 /** 24hrTicker: { e:'24hrTicker', c: last, P: pct, q: quoteVolume } */
-export const parseTicker = (msg: any): LiveTicker | null => {
+export const parseTicker = (frame: unknown): LiveTicker | null => {
+    const msg = frame as StreamFrame;
     if (!msg || msg.e !== '24hrTicker') return null;
     const lastPrice = num(msg.c);
     if (!Number.isFinite(lastPrice)) return null;
@@ -59,7 +69,8 @@ const toLevels = (rows: unknown): LiveLevel[] => Array.isArray(rows)
 
 /** depth20@100ms (diff-style update): { e:'depthUpdate', b: bids, a: asks } —
  *  a zero qty means "remove that level" and is filtered out. */
-export const parseDepth = (msg: any): LiveDepth | null => {
+export const parseDepth = (frame: unknown): LiveDepth | null => {
+    const msg = frame as StreamFrame;
     if (!msg || msg.e !== 'depthUpdate') return null;
     const bids = toLevels(msg.b).filter(l => l.qty > 0);
     const asks = toLevels(msg.a).filter(l => l.qty > 0);
@@ -68,7 +79,8 @@ export const parseDepth = (msg: any): LiveDepth | null => {
 };
 
 /** kline_<interval>: { e:'kline', k: { t,o,h,l,c,v,x } } */
-export const parseKline = (msg: any): LiveKline | null => {
+export const parseKline = (frame: unknown): LiveKline | null => {
+    const msg = frame as StreamFrame;
     const k = msg?.k;
     if (!msg || msg.e !== 'kline' || !k) return null;
     const open = num(k.o), close = num(k.c);

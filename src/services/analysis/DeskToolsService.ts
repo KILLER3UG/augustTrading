@@ -10,7 +10,7 @@ import { TOOL_CACHE_TTL_MS, clearDeskToolCache, isRepeatGatedTool, repeatCallNot
 import { digestToolResult, isActionableToolResult, toolActionFromResult } from './deskTools/digest';
 /** * Desk tools — live lookups analysts can call before writing the trade brief. * Uses existing market services + a keyless web search (DuckDuckGo). * Confirmed ToolForge tools (model-authored HTTP recipes, services/tools/ * toolForge) merge into the same loop via their own hardened executor. */ import type { ProviderConfig } from '../../types/provider';
 import { getHarnessSettings } from '../../utils/harnessSettings';
-import { isBlockedInPlanMode, TOOL_LABELS, toolLabel, UNTRUSTED_RESULT_TOOLS } from '../../utils/toolKinds';
+import { isBlockedInPlanMode, toolLabel, UNTRUSTED_RESULT_TOOLS } from '../../utils/toolKinds';
 import { dataUnavailable, findArtifactIdIn, findClipIn, harnessTurn, isDataUnavailable } from '../../utils/harnessMarks';
 import { buildMemoryHints } from '../../utils/memoryHints';
 import { extractTraderQuestion, TRADER_QUESTION_MARKER } from '../trade/tradeChatContext';
@@ -19,12 +19,11 @@ import type { ChatMessage, ChatRequestOptions } from '../providers/GenericProvid
 import { sendChatTurn, streamChatRequest } from '../providers/GenericProviderService';
 import { carryOverSkillBodies } from '../providers/contextCompact';
 import { stepEffortDown, type ReasoningEffort } from '../providers/reasoningControls';
-import { CHART_ACTION_TOOL_DEFS, deskToolsMandateFor, TEXT_TOOL_FALLBACK_PROMPT, shouldOfferChartImageTool } from './deskToolShared';
+import { CHART_ACTION_TOOL_DEFS, shouldOfferChartImageTool } from './deskToolShared';
 import { canonicalizeArgsForHash, stampAutoRepairBudgetOnRejection } from './toolArgCoercionCore';
 import { checkTurnIdempotency, recordTurnIdempotency } from './turnIdempotencyCore';
 // The moved vocabulary is re-exported for the lazy consumers and the // contract suite: one definition, two addresses. export { deskToolsMandateFor, DESK_TOOLS_PROMPT, TEXT_TOOL_FALLBACK_PROMPT, resolveDefaultSymbol, isMarketReadTool } from './deskToolShared';
 // The market-structure tools ride in LAZY, like the hybrid packet: the cores // and their adapter stay out of the entry graph until a seat actually calls // one (O-146 — the entry chunk is over its ratchet; a static import here // grows it for every boot). Types are erased, so they may import statically. import type { ProfileAnchor } from './marketTools';
-/** The one lazy door to the market-structure tool adapters. */ const importMarketTools = (): Promise<typeof import('./marketTools')> => import('./marketTools');
 import { type FormingCandle } from '../trade/tradeChatContext';
 import type { SignalMemoryRecipe } from '../../types/signal';
 import { clearToolArtifacts } from './toolArtifactStore';

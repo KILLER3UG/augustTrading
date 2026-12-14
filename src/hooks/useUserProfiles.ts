@@ -46,7 +46,7 @@ export const useUserProfiles = (params: UseUserProfilesParams) => {
                 const prefsBackup = (data as unknown as Record<string, unknown>)?._preferencesBackup;
                 if (prefsBackup && typeof prefsBackup === 'object') {
                     try {
-                        const report = await (await import('../services/infrastructure/ExportService')).importPreferencesData(prefsBackup as Record<string, any>);
+                        const report = await (await import('../services/infrastructure/ExportService')).importPreferencesData(prefsBackup as Record<string, unknown>);
                         // Non-silent skip reporting (finding F12): the backup
                         // sweep exports every key it can read, but restores
                         // are gated by the allow-list — surface what did NOT

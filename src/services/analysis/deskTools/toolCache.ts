@@ -16,7 +16,6 @@ import { CACHEABLE_TOOLS, STAMPED_TOOLS } from '../../../utils/toolKinds';
 import { candleAlignedTtlMs } from '../../../utils/candleTtl';
 
 /** The one lazy door to the market-structure tool adapters. */
-const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
 
 export const TOOL_CACHE_TTL_MS = 30_000;
 

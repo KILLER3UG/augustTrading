@@ -10,7 +10,7 @@
 
 import { Capacitor } from '@capacitor/core';
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
-import { LoggedTrade, UserProfile, Conversation, TradeSummary, GlobalMemory, UserSettings, Message } from '../../types';
+import { LoggedTrade, UserProfile, Conversation, TradeSummary, Message } from '../../types';
 import { setSqliteDb, runExclusiveWrite, WritePermit } from './SqliteServiceHelpers';
 import { LEGACY_LEVERAGE } from '../../utils/conversationUtils';
 import { parsePrice } from '../../utils/analysisUtils';

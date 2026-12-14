@@ -14,7 +14,6 @@ import { addChatSystemEntry } from '../../services/trade/chatStore';
 import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
 import { toneClass } from '../../utils/runStatus';
 import SetupLifecycleCard from '../analysis/SetupLifecycleCard';
-import MarkdownContent from '../shared/MarkdownContent';
 import TrackedPostMortem from './TrackedPostMortem';
 import { phtDayYear } from '../../utils/timezone';
 import { isSimulatedTrade, formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../../services/tracking/paperExecution';
@@ -81,8 +80,8 @@ const TradeDetailView: React.FC<{
     modelIdToName: Record<string, string>;
     username?: string;
 }> = ({ trade, onBack, modelIdToName, username }) => {
-    const { analysis, outcome, timestamp, postMortem, postMortemCreatedAt, postMortemModel, postMortemImages, correctedEntry, correctedStopLoss, correctedTakeProfit, pnlAmount, pnlPercent, modelsUsed, geminiModelUsed, deepseekModelUsed, zhipuModelUsed, groqModelUsed, groqNewModelUsed, groqAlt2ModelUsed, openrouterModelUsed, moderatorModel, leverage } = trade;
-    const { direction, stopLoss, stopLossPercentage, entryPoints, takeProfit, activeStrategies, coinName, invalidationCriteria } = analysis;
+    const { analysis, outcome, timestamp, postMortem, postMortemCreatedAt, postMortemModel, correctedEntry, modelsUsed, geminiModelUsed, deepseekModelUsed, zhipuModelUsed, groqModelUsed, groqNewModelUsed, groqAlt2ModelUsed, openrouterModelUsed, moderatorModel, leverage } = trade;
+    const { direction, stopLoss, stopLossPercentage, entryPoints, takeProfit, coinName, invalidationCriteria } = analysis;
     const [viewerImageUrl, setViewerImageUrl] = useState<string | null>(null);
     const safeDirection = direction || 'Neutral';
     // Realized share of the best move the tape offered. Null until the outcome
