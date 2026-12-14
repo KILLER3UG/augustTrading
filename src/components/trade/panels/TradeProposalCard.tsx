@@ -68,10 +68,13 @@ export interface TradeProposalCardProps {
      *  app-wide default; a host that knows the conversation's leverage should
      *  pass it, because the exchange's notional ceiling depends on it. */
     leverage?: number;
-    /** The freshest live mark — the staleness check at approve time reads it
-     *  from the chart's own snapshot, never a re-fetch. Absent ⇒ no drift is
-     *  claimed (the age half of staleness still applies). */
-    getMark?: () => number | null;
+    /** The freshest live mark FOR THE GIVEN SYMBOL — the card asks for its
+     *  own `proposal.symbol`, and the host answers with that coin's mark or
+     *  null (`services/trade/symbolMark` › `liveMarkForSymbol`), never the
+     *  viewed chart's price for another coin. Null or absent ⇒ no drift, no
+     *  SL-breach alarm and no distance claim (the age half of staleness still
+     *  applies). */
+    getMark?: (symbol: string) => number | null;
     /** When the plan was presented (the transcript entry's timestamp), for
      *  the validity-window half of the staleness check. */
     presentedAt?: number;
@@ -185,7 +188,9 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     // emit, so the mark is fresh whenever the trader is looking at it). A
     // stale plan does not block the approval: it names the drift and makes
     // the approval an explicit re-confirm.
-    const liveMark = getMark?.() ?? null;
+    // The mark is asked for BY THIS PLAN'S SYMBOL: a ZEC card on a BTC chart
+    // must read ZEC or nothing (an unverified drift), never BTC's price.
+    const liveMark = getMark?.(proposal.symbol) ?? null;
     const staleness = assessProposalStaleness({
         entry: proposal.entry,
         stopLoss: proposal.stopLoss,

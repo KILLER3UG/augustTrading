@@ -39,6 +39,7 @@ import { getHarnessSettings } from '../../utils/harnessSettings';
 import { plannedRiskUsdOf, resolveEquityBasis, type PendingLiveTrade } from './equityBaseCore';
 import type { Kline } from '../../types/message';
 import type { WatchPlan } from './tradePlanLevels';
+import { sameSymbol } from './symbolMark';
 
 /**
  * Injectable inputs for the deterministic math gate. Tests stub these;
@@ -230,6 +231,11 @@ export interface PresentTradeContext {
     planMode?: boolean;
     /** The note appended to the receipt when `crossCanvas` is true. */
     canvasNote: string;
+    /** The coin the viewed canvas shows, when there is one. The plan's own
+     *  symbol can differ from the turn's (`present_trade` takes a `symbol`
+     *  argument), so `drawnPrice` is only this plan's price when the canvas
+     *  shows the PLAN's coin — otherwise it is dropped, never stamped. */
+    canvasSymbol?: string | null;
     /** Bounded semantic auto-repair allowance remaining for this turn (default 1). */
     autoRepairRemaining?: number;
 }
@@ -496,9 +502,13 @@ export const runPresentTrade = async (
     // receipt quotes and the card's numbers all come from here.
     const planView = buildTradePlan(proposal);
     if (sink.addDrawings) {
+        // The canvas mark is this plan's price only when the canvas shows the
+        // plan's coin; a ZEC plan on a BTC canvas is stamped with no price.
+        const planDrawnPrice = ctx.canvasSymbol && !sameSymbol(ctx.canvasSymbol, planView.symbol)
+            ? null : ctx.drawnPrice;
         const { drawings } = drawingsFromLevelTool(
             { entry: planView.entry, stopLoss: planView.stopLoss, takeProfits: planView.takeProfits },
-            { drawnPrice: ctx.drawnPrice, symbol: planView.symbol },
+            { drawnPrice: planDrawnPrice, symbol: planView.symbol },
         );
         sink.addDrawings(drawings);
     }

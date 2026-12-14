@@ -84,6 +84,7 @@ import { appendToolActions } from '../../utils/toolActions';
 import { recordToolTurnUsage } from '../../utils/sessionUsage';
 import { truncationNotice, withTruncationWindow } from '../../utils/finishReason';
 import { plausibilityNotice } from './replyPlausibility';
+import { liveMarkForSymbol, sameSymbol } from './symbolMark';
 import { maybeRunAgentLearningPass, maybeRunMemoryDreamIfDue } from '../learning/learningPassWiring';
 
 // ─── Pass 5: market grounding on an ordinary Chat turn ──────────────────────
@@ -940,9 +941,13 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
                         ? { ...m, proposal: { ...m.proposal, adversary: clearAdversary } }
                         : m));
                 } else {
+                    // The turn's live context is the REQUEST's coin; the plan
+                    // may name another. Its own mark or none, never borrowed.
                     void import('./adversaryReview').then(ar => ar.runAdversaryReview({
                         plan: reviewedPlan,
-                        markPrice: liveCtx?.markPrice ?? null,
+                        markPrice: liveCtx && sameSymbol(liveCtx.symbol, reviewedPlan.symbol)
+                            ? liveCtx.markPrice
+                            : liveMarkForSymbol(reviewedPlan.symbol),
                         atr: null,
                         candles: [],
                         calibration: null,
@@ -1185,10 +1190,16 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
         if (grounding) final = { ...out, notice: grounding };
         // The numbers in the prose, checked in code against the live mark and
         // the stated direction (O-162). Silent unless something is plainly wrong.
+        // Judged against the coin the levels are about: a presented plan names
+        // its own symbol, and the mark must be that coin's or none.
+        const judgedSymbol = planCapture.symbol || req.symbol || null;
+        const judgedMark = judgedSymbol && liveCtx && sameSymbol(liveCtx.symbol, judgedSymbol)
+            ? liveCtx.markPrice
+            : liveMarkForSymbol(judgedSymbol);
         const implausible = plausibilityNotice({
             answer: out.text,
-            mark: liveCtx?.markPrice ?? null,
-            symbol: req.symbol ?? null,
+            mark: judgedMark ?? null,
+            symbol: judgedSymbol,
             interrupted: out.interrupted,
         });
         if (implausible) final = { ...final, notice: final.notice ? `${final.notice} ${implausible}` : implausible };

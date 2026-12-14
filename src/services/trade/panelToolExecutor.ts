@@ -23,6 +23,7 @@ import * as levelWatch from './levelWatchService';
 import { parsePriceWatch, parseTimeWake } from './chartTriggers';
 import { ensureNotifyPermission } from '../infrastructure/notify';
 import { runPresentTrade } from './presentTradeTool';
+import { liveMarkForSymbol, sameSymbol } from './symbolMark';
 import {
     describeDrawingsForModel, drawingFromChartTool, drawingsFromDetectedPattern, drawingsFromLevelTool, type ChartDrawing,
 } from './chartDrawings';
@@ -371,7 +372,7 @@ export const executePanelTool = async (call: DeskToolCall, turn: PanelTurnContex
         let mintedPlanId = '';
         const mintedRef: { proposal: import('./proposedTrade').TradeProposal | null } = { proposal: null };
         const result = await runPresentTrade(
-            { call, symbol: turn.symbol, trades, drawnPrice, crossCanvas, canvasNote, watchable: !planModeActive, planMode: planModeActive },
+            { call, symbol: turn.symbol, trades, drawnPrice, crossCanvas, canvasNote, canvasSymbol: canvasSymbol || null, watchable: !planModeActive, planMode: planModeActive },
             {
                 setProposal: p => {
                     mintedPlanId = p.planId ?? '';
@@ -453,11 +454,17 @@ Entry window: ${Math.round(planValidityMs(turn.interval) / 3_600_000)} h; untouc
                 }));
             } else {
                 const snap = getChartSnapshot?.() ?? null;
+                // The canvas is evidence for THIS plan only when it shows the
+                // plan's coin. A ZEC plan reviewed while the chart shows BTC
+                // gets ZEC's own fresh mark (or null) and no borrowed BTC
+                // candles/ATR — a review against another coin's tape VETOed a
+                // sound plan as "already through its stop".
+                const onCanvas = !!snap && sameSymbol(snap.symbol, reviewedPlan.symbol);
                 void import('./adversaryReview').then(ar => ar.runAdversaryReview({
                     plan: reviewedPlan,
-                    markPrice: snap?.markPrice ?? null,
-                    atr: snap?.atr14 ?? null,
-                    candles: snap?.evalCandles ?? [],
+                    markPrice: liveMarkForSymbol(reviewedPlan.symbol, snap),
+                    atr: onCanvas ? snap?.atr14 ?? null : null,
+                    candles: onCanvas ? snap?.evalCandles ?? [] : [],
                     calibration: null,
                     conflictFlags,
                 })).then(review => {

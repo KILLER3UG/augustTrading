@@ -40,6 +40,7 @@ import { maybeRunAgentLearningPass, maybeRunMemoryDreamIfDue } from '../learning
 import { CHART_ACTION_TOOL_DEFS, isMarketReadTool } from '../analysis/deskToolShared';
 import { chartDrawGroundingNotice, FULL_ANALYSIS_MANDATE, groundingNotice, shouldRequireTools } from './chatSurfaceTurn';
 import { plausibilityNotice } from './replyPlausibility';
+import { liveMarkForSymbol } from './symbolMark';
 import { focusedGoal } from '../goals/GoalService';
 import { buildTier0UserTurnContext, buildTradeChatContext, composeUserTurnMessage, describeChartSnapshotForModel, extractTraderQuestion } from './tradeChatContext';
 import {
@@ -766,11 +767,19 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             : null;
         // The numbers in the prose, checked in code against the live mark and
         // the stated direction (O-162). Silent unless something is plainly wrong.
+        // The levels are judged against the coin they are about: a plan this
+        // turn presented names its own symbol (a ZEC plan on a BTC turn), and
+        // its mark is that coin's or none — the canvas mark counts only when
+        // the canvas shows that coin. Borrowing the viewed chart's price put
+        // a ZEC target "98% below the live price" of BTC.
+        const judgedSymbol = planCapture.symbol || symbol;
         const implausible = !cutOff
             ? plausibilityNotice({
                 answer: outcome.text,
-                mark: collectLiveMarketContextForSymbol(symbol, { interval })?.markPrice ?? sendSnap?.markPrice ?? null,
-                symbol,
+                mark: liveMarkForSymbol(judgedSymbol, getChartSnapshot?.() ?? null)
+                    ?? collectLiveMarketContextForSymbol(judgedSymbol, { interval })?.markPrice
+                    ?? null,
+                symbol: judgedSymbol,
                 interrupted: outcome.interrupted,
             })
             : null;

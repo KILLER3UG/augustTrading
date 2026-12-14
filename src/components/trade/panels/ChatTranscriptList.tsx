@@ -259,7 +259,9 @@ interface TranscriptRowActions {
     send: (raw: string, retryOf?: string) => Promise<void>;
     setDraftText?: (text: string) => void;
     onChangeSymbol?: (symbol: string) => void;
-    getMark: () => number | null;
+    /** No argument: the viewed chart's mark. With a symbol: that symbol's
+     *  mark, or null — never another coin's price. */
+    getMark: (forSymbol?: string) => number | null;
     onChatLevels: (payload: MessageLevelLines | null, ownerId?: string) => void;
     onToggleWatch?: (messageId: string) => void;
     onLogProposedTrade?: (proposal: TradeProposal, sessionId?: string) => Promise<string | false> | string | false | void;
@@ -840,8 +842,9 @@ interface ChatTranscriptListProps {
     /** Jump chart to a symbol clicked inside an inline ToolVisualCard. */
     onChangeSymbol?: (symbol: string) => void;
     /** The freshest mark for the levels card's Dist column — the canvas
-     *  snapshot's markPrice, never a re-fetch. */
-    getMark: () => number | null;
+     *  snapshot's markPrice, never a re-fetch. Given a symbol (a decision
+     *  card's own coin) it answers for that coin only, or null. */
+    getMark: (forSymbol?: string) => number | null;
     /** The ownership-arbitrated Key Levels → chart channel (dock-owned). */
     onChatLevels: (payload: MessageLevelLines | null, ownerId?: string) => void;
     /** Pin / unpin the signal behind an entry (App-side message ids only). */

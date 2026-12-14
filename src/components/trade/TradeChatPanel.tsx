@@ -68,6 +68,7 @@ import type { RiskChangeProposal } from '../../services/trade/riskChangeProposal
 import type { AiSettingProposal } from '../../services/trade/aiSettingProposal';
 import type { WatchPlan } from '../../services/trade/tradePlanLevels';
 import { entriesForSession, PANEL_MAX_MODELS } from '../../services/trade/chatSessions';
+import { liveMarkForSymbol } from '../../services/trade/symbolMark';
 import * as chatStore from '../../services/trade/chatStore';
 import type { LiveEntry } from '../../services/trade/chatStore';
 import { createChatTurnRunner } from '../../services/trade/chatTurnRunner';
@@ -542,9 +543,14 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     useClearTurnPlanOnSettle(activeId, busy);
 
     /** The freshest mark for the levels card's Dist column + "last" divider —
-     *  read from the canvas snapshot (the markPrice@1s line), never a re-fetch. */
-    const getMarkForDist = useCallback((): number | null => {
-        const m = getChartSnapshot?.()?.markPrice ?? null;
+     *  read from the canvas snapshot (the markPrice@1s line), never a re-fetch.
+     *  Given a symbol (a decision card's own coin), it answers for THAT coin
+     *  only: the canvas mark when the canvas shows it, else that coin's fresh
+     *  stream frame, else null — never the viewed coin's price. */
+    const getMarkForDist = useCallback((forSymbol?: string): number | null => {
+        const snap = getChartSnapshot?.() ?? null;
+        if (forSymbol) return liveMarkForSymbol(forSymbol, snap);
+        const m = snap?.markPrice ?? null;
         return typeof m === 'number' && Number.isFinite(m) && m > 0 ? m : null;
     }, [getChartSnapshot]);
 
