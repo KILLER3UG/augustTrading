@@ -2,7 +2,7 @@
 /**
  * Releases are published by CI, from a tag. This script refuses to do it here.
  *
- * WHY THIS EXISTS. `package.json` had an `electron:release` script that ran
+ * WHY THIS EXISTS. `package.json` once had a release script that ran
  * `electron-builder --publish always` on whatever machine invoked it. No
  * workflow called it, so it existed only to let a developer's laptop publish —
  * which is the exact opposite of how releases are meant to happen, and it
@@ -27,15 +27,15 @@ const lines = [
     'Releases are built and published by CI, not by this machine.',
     '',
     'To ship a release:',
-    '  1. npm run electron:build          # local build ONLY — verify locally, publish nothing',
+    '  1. npm run tauri:build             # local build ONLY — verify locally, publish nothing',
     '  2. git push origin main',
     '  3. git tag -a v<version> -m "..." && git push origin v<version>',
     '',
     'The tag drives .github/workflows/release.yml, which runs on a GitHub',
     'windows runner and executes the full chain: typechecks, tests, lint,',
     'vite build, source-map rejection, e2e smoke, boot probe, render probe,',
-    'packaged installer smoke, the Authenticode signature gate, and only then',
-    '`electron-builder --publish always`.',
+    'packaged installer smoke, the Authenticode signature gate, the signed',
+    'updater manifest, and only then `gh release` publishes the installer.',
     '',
     `Current version in package.json: ${pkg.version}`,
     'The tag must match it, or the release workflow fails at "Validate release tag".',

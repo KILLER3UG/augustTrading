@@ -13,7 +13,7 @@
  *
  * TWO KINDS OF RULE.
  *  - `any`   — not even a type may cross. Used where the layers are different
- *              runtimes (electron/main), or where the lower module is the
+ *              runtimes (the Vite config), or where the lower module is the
  *              vocabulary every implementation imports (types, schemas).
  *  - `value` — a type-only import is erased at build time and is the correct
  *              way to share a shape across a boundary; a value import is not.
@@ -74,30 +74,24 @@ const RULES = [
         why: 'a hook may take a component TYPE; a component value would invert the render tree',
     },
     {
-        from: 'src/components',
-        to: ['electron'],
-        kind: 'any',
-        why: 'the renderer never reaches the desktop main process',
-    },
-    {
         from: 'shared',
         to: ['src'],
         kind: 'any',
-        why: 'shared runs under Electron main and the Vite config; it cannot depend on the app',
+        why: 'shared runs under Node (the Vite config, tests); it cannot depend on the app',
     },
     {
-        from: 'electron',
+        from: 'agentClient',
         to: ['src'],
         kind: 'any',
-        why: 'the desktop shell is a separate runtime from the bundled renderer',
+        why: 'the agent client runs under node outside the app; it cannot load the renderer',
     },
 ];
 
 /** Files this gate reads. `src` is TypeScript; the two cjs roots are the
  *  cross-runtime modules where a `require('../src/…')` would be fatal at
  *  launch and invisible to tsc. */
-const SCAN_ROOTS = ['src', 'shared', 'electron'];
-const SKIP_DIRS = new Set(['node_modules', 'dist', 'dist_electron', '.probe-artifacts', '.git', 'test-results']);
+const SCAN_ROOTS = ['src', 'shared', 'agentClient'];
+const SKIP_DIRS = new Set(['node_modules', 'dist', 'target', '.probe-artifacts', '.git', 'test-results']);
 const TS_EXT = /\.(ts|tsx)$/;
 const CJS_EXT = /\.cjs$/;
 

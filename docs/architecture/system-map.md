@@ -465,15 +465,15 @@ flowchart LR
     D2 --> E
 ```
 
-`electron/sseParser.cjs` mirrors only three dialects — `google` has no desktop SSE
-parser. That is the one place "three formats" is true.
+The desktop SSE parser (`crates/august-core/src/sse.rs`, `create_sse_parser`) reads all
+four dialects, `google` included.
 
 ### F.1 The window, the compactor and the error
 
 The provider layer is four formats (`types/provider.ts`) behind one policy
 (`shared/providerRequestPolicy.cjs`): thinking gates, temperature, host rules and
-the redirect walker are shared by the renderer, the Vite dev proxy and Electron
-main. `GenericProviderService` is the one transport: `sendChatRequest`
+the redirect walker are shared by the renderer and the Vite dev proxy, and the
+desktop's Rust port (`crates/august-core/src/policy.rs`) mirrors them. `GenericProviderService` is the one transport: `sendChatRequest`
 (`src/services/providers/GenericProviderService.ts › sendChatTurn`), `sendChatTurn` (`src/services/providers/GenericProviderService.ts › sendChatTurn`) and
 `streamChatRequest` all use the same retry/timeout wrapper. A
 context-length rejection is the one error that teaches the app a fact: the
@@ -993,9 +993,9 @@ card that forgets it was clicked offers a second journal row.
 ### G.8 Boundaries that keep the stores honest
 
 **Provider secrets** never ride in the notebook: `ProviderConfigService` encrypts
-each key with Electron `safeStorage` on desktop and fails closed to a not-ready
+each key with Windows DPAPI on desktop (`crates/august-runtime/src/secrets.rs`) and fails closed to a not-ready
 provider when decryption fails; `shared/providerRequestPolicy.cjs` is the one host
-policy shared by the renderer, the dev proxy and Electron main. AI output is
+policy shared by the renderer and the dev proxy (the desktop's Rust port mirrors it). AI output is
 sanitized and zod-validated at the boundary (`schemas/tradeAnalysis.ts`), never
 rendered as raw provider JSON.
 
@@ -1125,8 +1125,8 @@ An agent on the trader's machine (Claude Code, Codex, Gemini CLI, any MCP client
 uses the desk through one path, and it is the desk's own:
 
 ```
-agent ──MCP stdio──▶ electron/agentClient/august-mcp.cjs ──POST /rpc, Bearer──▶ electron/agentBridge.cjs (main)
-      ◀────────────────────────────────────────────────────────────────────────── IPC agent-bridge:request
+agent ──MCP stdio──▶ agentClient/august-mcp.cjs (or august-mcp.exe) ──POST /rpc, Bearer──▶ crates/august-runtime/src/agent_bridge.rs
+      ◀────────────────────────────────────────────────────────────────────────── Tauri event agent-bridge:request
 renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentRequest
           tools.call → beforeCommitHoldFor → recallHoldFor → executeDeskTools   (the seat's executor)
           desk.ask   → chatStore.queueHarnessSignal → a harness turn in the thread on screen
@@ -1184,9 +1184,9 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 | 34 | chatStore → localStorage | `saveSessions src/services/trade/chatSessions.ts › saveSessions` → debounced key |
 | 35 | App → profile persistence → engine | `useProfilePersistence src/hooks/useProfilePersistence.ts › useProfilePersistence` → `dbService` or `SqliteService` |
 | 36 | providers → Preferences, keys encrypted | `saveProviderConfigs src/services/infrastructure/ProviderConfigService.ts › saveProviderConfigs` writes the whole roster and encrypts each key at rest on desktop |
-| 37 | every provider call → the policy | GenericProviderService is configured by `providerRequestPolicy src/services/providers/GenericProviderService.ts` — the same shared module the vite dev proxy and electron main import |
+| 37 | every provider call → the policy | GenericProviderService is configured by `providerRequestPolicy src/services/providers/GenericProviderService.ts` — the same shared module the vite dev proxy imports; the desktop's Rust port mirrors it |
 | 38 | dev calls → the proxy | the dev proxy mounts `__provider_proxy vite.config.ts › devProviderProxy` |
-| 39 | desktop calls → IPC → sseParser → chunks | `trustedHandle electron/main.cjs › trustedHandle` → `consumeProviderStream electron/providerTransport.cjs › extractStopReasonFromSse` → `createSseParser electron/sseParser.cjs › createSseParser` |
+| 39 | desktop calls → IPC → sseParser → chunks | `src/bridge/tauriBridge.ts › installTauriBridge` → Tauri command `provider_chat` (`src-tauri/src/commands/provider.rs`) → `crates/august-runtime/src/provider.rs` → `create_sse_parser` (`crates/august-core/src/sse.rs`) |
 | 40 | reasoning deltas → their own field | the trace rides ON THE ROW: `thoughtProcesses src/types/message.ts › Message` is what the Thinking row draws. It is display state — never persisted. The old reasoning-corpus store (`ThinkingStoreService`) was deleted as dead weight: nothing ever read a stored trace |
 | 41 | notebook writes → byte tiers | a write asks `notebookPressureAllows src/services/learning/MemoryFilesService.ts › notebookPressureAllows` before the notebook may grow; the tiers come from utils/memoryBudget.ts and Settings Health reads memoryHealth.ts |
 | 42 | heartbeat → notebook hygiene | `useLearningHeartbeat src/hooks/useLearningHeartbeat.ts › useLearningHeartbeat` → `runMemoryHygieneIfDue src/services/learning/memoryHygiene.ts › runMemoryHygieneIfDue` |
@@ -1230,8 +1230,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 
 1. There is **no `main.tsx`** — the entry is `index.tsx`.
 2. There is **no `deskThread.ts` under utils** — `deskThread` is `utils/agentThreads.ts`.
-3. The provider layer speaks **four** wire formats; "three" describes only `electron/sseParser.cjs`,
-   which has no `google` dialect.
+3. The provider layer speaks **four** wire formats, on the web and on the desktop.
 4. **There is no Approvals destination.** The destination set is exactly
    `trade | journal | agents | learn`, labelled Analyze, Journal, Agents, Learning; Learning is
    Skills → Memory → Health, and the queues that used to wait there apply themselves.

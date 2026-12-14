@@ -32,7 +32,7 @@ const STORE_NAME = 'images';
 const KEY_SEP = '__';
 /** Desktop file-store root: `images/<escaped-conversation>/<escaped-message>`. */
 const FILE_ROOT = 'images';
-/** The file store refuses a path segment longer than this (electron/storeFs.cjs). */
+/** The file store refuses a path segment longer than this (crates/august-runtime/src/store.rs). */
 const SEGMENT_MAX = 120;
 
 export interface StoredMessageImages {

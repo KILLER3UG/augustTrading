@@ -25,12 +25,34 @@
   },
   "bundle": {
     "active": true,
-    "targets": ["nsis"],
-    "icon": ["../public/favicon.ico"],
+    "targets": [
+      "nsis"
+    ],
+    "icon": [
+      "../public/favicon.ico"
+    ],
     "resources": {
-      "../electron/agentClient/august-mcp.cjs": "agentClient/august-mcp.cjs",
-      "../electron/agentClient/august-cli.cjs": "agentClient/august-cli.cjs",
-      "../electron/agentClient/augustBridgeClient.cjs": "agentClient/augustBridgeClient.cjs"
+      "../agentClient/august-mcp.cjs": "agentClient/august-mcp.cjs",
+      "../agentClient/august-cli.cjs": "agentClient/august-cli.cjs",
+      "../agentClient/augustBridgeClient.cjs": "agentClient/augustBridgeClient.cjs"
+    },
+    "licenseFile": "../build/license.txt",
+    "windows": {
+      "nsis": {
+        "installMode": "currentUser",
+        "installerHooks": "../build/installer-hooks.nsh"
+      }
+    }
+  },
+  "plugins": {
+    "updater": {
+      "pubkey": "",
+      "endpoints": [
+        "https://github.com/KILLER3UG/augustTrading/releases/latest/download/latest.json"
+      ],
+      "windows": {
+        "installMode": "passive"
+      }
     }
   }
 }

@@ -5,10 +5,10 @@
  *
  *   node scripts/check-native-clients.cjs [dir]     (default: target/release)
  *
- * electron-builder only WARNS when an extraResources source is missing, so an
- * installer built without `npm run build:native` would silently fall back to
- * the Node clients. The release workflow runs this against the unpacked app to
- * make that a failure instead. The check is behavioural, not a file listing:
+ * The native overlay (src-tauri/tauri.native.conf.json) bundles the exes as
+ * resources; an installer built without `npm run build:native` would ship only
+ * the Node clients. The release workflow runs this against the bundled
+ * resources (target/release/agentClient) to make that a failure instead. The check is behavioural, not a file listing:
  * august-mcp must answer an MCP `initialize` and list its offline tools, and
  * august-cli must run an offline quant command — with discovery pointed at a
  * file that does not exist, so no live desk is ever touched.

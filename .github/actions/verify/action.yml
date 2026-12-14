@@ -34,11 +34,11 @@ runs:
       shell: bash
       run: npm run typecheck:scripts
 
-    # tsc cannot see electron/*.cjs; a syntax break there only surfaces when a
-    # user launches the packaged app.
-    - name: Electron shell parses
+    # tsc cannot see the CommonJS the app ships (agentClient/*.cjs, shared/*.cjs);
+    # a syntax break there only surfaces when an agent or the Vite proxy loads it.
+    - name: Shipped CommonJS parses
       shell: bash
-      run: npm run typecheck:electron
+      run: npm run typecheck:cjs
 
     # Links resolve, symbol citations exist, gate names are real, and no
     # line-number citation has crept back into the live docs.
@@ -76,7 +76,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        for f in scripts/*.cjs electron/*.cjs; do
+        for f in scripts/*.cjs agentClient/*.cjs shared/*.cjs; do
           echo "  node --check $f"
           node --check "$f"
         done

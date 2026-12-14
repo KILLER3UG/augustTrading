@@ -5,7 +5,7 @@
  *
  * What it does, in order:
  *   1. Freshness check: if dist/index.html is older than any source that
- *      feeds the production bundle (src/, public/, shared/, electron/, the
+ *      feeds the production bundle (src/, public/, shared/, the
  *      configs), run `npm run build` first. A stale build is never tested
  *      silently; pass --rebuild to force one explicitly.
  *   2. Launch ONE headless Chromium (launchServer) and hand its endpoint to
@@ -53,7 +53,7 @@ const PROBE_CHROMIUM_ARGS = [`--host-resolver-rules=${[
 ].join(', ')}`];
 
 // ─── dist/ freshness ────────────────────────────────────────────────────────
-const FRESHNESS_ROOTS = ['src', 'public', 'shared', 'electron'];
+const FRESHNESS_ROOTS = ['src', 'public', 'shared'];
 const FRESHNESS_FILES = ['index.html', 'vite.config.ts', 'tsconfig.json', 'package.json', 'capacitor.config.ts'];
 
 const newestMtimeUnder = (dir) => {

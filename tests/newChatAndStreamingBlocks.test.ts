@@ -1,19 +1,10 @@
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import * as chatStore from '../src/services/trade/chatStore';
 import { createThinkingStreamGate, extractAndStripThinkBlocks, splitThinkingFromOutput } from '../src/utils/thinkingSplit';
 import { createBrowserSseParser } from '../src/services/providers/GenericProviderService';
 import { runDeskToolLoop } from '../src/services/analysis/DeskToolsService';
 import type { ProviderConfig } from '../src/types/provider';
-
-const require = createRequire(import.meta.url);
-const { createSseParser } = require('../electron/sseParser.cjs') as {
-    createSseParser: (apiFormat: string) => {
-        push: (chunk: string) => { events: Array<{ type: string; delta?: string; message?: string }>; done: boolean };
-        finish: () => { events: Array<{ type: string; delta?: string }>; done: boolean; toolCalls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>; usage: unknown; sawData: boolean };
-    };
-};
 
 // This file's stores touch `window` (the debounced persist and the frame
 // coalescer) and `localStorage` (the active user). Under the shared-process
@@ -76,98 +67,6 @@ describe('chatStore — new-chat isolation & blank conversation detection', () =
     });
 });
 
-describe('sseParser — reasoning deltas across all four wire formats', () => {
-    it('extracts reasoning_content, reasoning, and reasoning_details arrays while preserving whitespace', () => {
-        const parser = createSseParser('chat_completions');
-        const out = parser.push(
-            'data: {"choices":[{"delta":{"reasoning_content":"Step 1"}}]}\n\n'
-            + 'data: {"choices":[{"delta":{"reasoning":"\\n"}}]}\n\n'
-            + 'data: {"choices":[{"delta":{"reasoning_details":[{"text":"Step 2"}]}}]}\n\n'
-            + 'data: {"choices":[{"delta":{"content":"Answer."}}]}\n\n'
-            + 'data: [DONE]\n\n',
-        );
-        assert.deepEqual(out.events, [
-            { type: 'reasoning', delta: 'Step 1' },
-            { type: 'reasoning', delta: '\n' },
-            { type: 'reasoning', delta: 'Step 2' },
-            { type: 'text', delta: 'Answer.' },
-        ]);
-        assert.equal(out.done, true);
-    });
-
-    it('keeps reasoning_details after an empty alias on the same desktop chunk as tool calls', () => {
-        const parser = createSseParser('chat_completions');
-        const out = parser.push(
-            'data: {"choices":[{"delta":{"reasoning_content":"","reasoning_details":[{"type":"reasoning.text","text":"Read. "},{"type":"reasoning.summary","summary":"Compare."}],"tool_calls":[{"index":0,"id":"call_desktop","type":"function","function":{"name":"get_trade_log","arguments":"{}"}}]}}]}\n\n'
-            + 'data: [DONE]\n\n',
-        );
-        assert.deepEqual(out.events, [{ type: 'reasoning', delta: 'Read. Compare.' }]);
-        const tail = parser.finish();
-        assert.deepEqual(tail.toolCalls.map(call => call.name), ['get_trade_log']);
-    });
-
-    it('reads a bare buffered JSON message without losing reasoning or tool calls', () => {
-        const parser = createSseParser('chat_completions');
-        const batch = parser.push(JSON.stringify({
-            choices: [{
-                message: {
-                    reasoning_content: '',
-                    reasoning_details: [{ type: 'reasoning.text', text: 'Buffered thought.' }],
-                    content: 'Buffered answer.',
-                    tool_calls: [
-                        { id: 'call_buffered_log', type: 'function', function: { name: 'get_trade_log', arguments: '{}' } },
-                        { id: 'call_buffered_context', type: 'function', function: { name: 'get_session_context', arguments: '{"coin":"BTCUSDT"}' } },
-                    ],
-                },
-                finish_reason: 'tool_calls',
-            }],
-        }));
-        const tail = parser.finish();
-        assert.deepEqual([...batch.events, ...tail.events], [
-            { type: 'reasoning', delta: 'Buffered thought.' },
-            { type: 'text', delta: 'Buffered answer.' },
-        ]);
-        assert.deepEqual(tail.toolCalls.map(call => call.name), ['get_trade_log', 'get_session_context']);
-        assert.deepEqual(tail.toolCalls[1].arguments, { coin: 'BTCUSDT' });
-    });
-
-    it('extracts Anthropic messages thinking_delta events', () => {
-        const parser = createSseParser('messages');
-        const out = parser.push(
-            'data: {"type":"content_block_delta","delta":{"type":"thinking_delta","thinking":"Analyzing liquidity"}}\n\n'
-            + 'data: {"type":"content_block_delta","delta":{"type":"text_delta","text":"Bullish above 68k."}}\n\n',
-        );
-        assert.deepEqual(out.events, [
-            { type: 'reasoning', delta: 'Analyzing liquidity' },
-            { type: 'text', delta: 'Bullish above 68k.' },
-        ]);
-    });
-
-    it('extracts OpenAI responses reasoning_summary_text.delta events', () => {
-        const parser = createSseParser('responses');
-        const out = parser.push(
-            'data: {"type":"response.reasoning_summary_text.delta","delta":"Checking OI"} \n\n'
-            + 'data: {"type":"response.output_text.delta","delta":"Hold short."}\n\n'
-            + 'data: {"type":"response.completed","response":{"usage":{"input_tokens":10,"output_tokens":5}}}\n\n',
-        );
-        assert.deepEqual(out.events, [
-            { type: 'reasoning', delta: 'Checking OI' },
-            { type: 'text', delta: 'Hold short.' },
-        ]);
-        assert.equal(out.done, true);
-    });
-
-    it('extracts Gemini thought parts vs answer parts cleanly', () => {
-        const parser = createSseParser('gemini');
-        const out = parser.push(
-            'data: {"candidates":[{"content":{"parts":[{"thought":true,"text":"Evaluating sweep"},{"text":"Wait for reclaim."}]}}]}\n\n',
-        );
-        assert.deepEqual(out.events, [
-            { type: 'reasoning', delta: 'Evaluating sweep' },
-            { type: 'text', delta: 'Wait for reclaim.' },
-        ]);
-    });
-});
 
 describe('thinkingSplit — live tag peeling', () => {
     it('routes split <think> tags across chunks cleanly with zero leaked tags', () => {
@@ -444,34 +343,4 @@ describe('thinking gate — exhaustive inline dialects, split tags, math and tra
         assert.equal(noTagLeak(orphan.visible), true);
     });
 
-    it('browser proxy and Electron bridge produce identical reasoning/answer for mid-split inline tags', () => {
-        const browser = createBrowserSseParser('chat_completions');
-        const electron = createSseParser('chat_completions');
-        const bridgeGate = createThinkingStreamGate();
-        let bText = '', bReason = '', eText = '', eReason = '';
-        const feed = (payload: string): void => {
-            const frame = `data: ${JSON.stringify({ choices: [{ delta: { content: payload } }] })}\n\n`;
-            const batch = browser.push(frame);
-            bText += batch.textDeltas.join('');
-            bReason += batch.reasoningDeltas.join('');
-            const parsed = electron.push(frame);
-            for (const ev of parsed.events) {
-                if (ev.type === 'reasoning') eReason += ev.delta ?? '';
-                else if (ev.type === 'text') {
-                    const gated = bridgeGate.push(ev.delta ?? '');
-                    eText += gated.visible;
-                    eReason += gated.thinking;
-                }
-            }
-        };
-        for (const chunk of ['<thin', 'king>R1</thin', 'king>Answer']) feed(chunk);
-        const bt = browser.flush(), ef = electron.finish(), bf = bridgeGate.flush();
-        bText += bt.textDeltas.join(''); bReason += bt.reasoningDeltas.join('');
-        eText += bf.visible; eReason += bf.thinking;
-        assert.equal(bText, 'Answer');
-        assert.equal(bReason, 'R1');
-        assert.equal(eText, bText, 'Electron visible text matches browser');
-        assert.equal(eReason, bReason, 'Electron reasoning matches browser');
-        assert.equal(ef.toolCalls.length, 0);
-    });
 });

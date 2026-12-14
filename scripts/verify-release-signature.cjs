@@ -3,20 +3,16 @@
  * Fail-closed release gate: the shipped installer must carry a valid
  * Authenticode signature.
  *
- * WHY THIS EXISTS. electron-updater's `NsisUpdater.verifySignature` asks
- * electron-builder's `app-update.yml` for a `publisherName` and compares it to
- * the downloaded installer's signer. This project configures no `publisherName`
- * (see `build.publish` in package.json), so the check has nothing to compare
- * against and returns null — which electron-updater treats as PASS. The
- * auto-updater therefore accepted ANY installer named like ours: the update
- * channel had no publisher identity in it at all. A valid signature closes that
- * (electron-builder writes `publisherName` from the signing cert), and a
- * signature check in the release workflow stops an unsigned artifact from being
- * published in the first place.
- *
- * Verified on this repo's own output before the gate existed: the built
- * `August Trading Setup *.exe` reports `Status: NotSigned`, and its
- * `app-update.yml` carries only owner/repo/provider/releaseType/updaterCacheDirName.
+ * WHY THIS EXISTS. Two signatures protect a release, and they answer
+ * different questions:
+ *   - the RELEASE KEY (minisign, TAURI_SIGNING_PRIVATE_KEY) signs every
+ *     installer, and an installed app verifies each update against the public
+ *     key compiled into it. That binds UPDATES to this project.
+ *   - AUTHENTICODE signs the exe for Windows. It is what SmartScreen and the
+ *     trader see on a FIRST install, before any app exists to check a release
+ *     key, and it is the only publisher identity a fresh download carries.
+ * This gate covers the second: an unsigned installer is refused unless the
+ * release deliberately accepts the gap.
  *
  * THE OVERRIDE. Setting `ALLOW_UNSIGNED_RELEASE=true` skips the failure and
  * prints exactly what is being given up. It exists because a code-signing
@@ -38,11 +34,11 @@ function findInstaller(dir) {
     if (!fs.existsSync(dir)) return null;
     const exes = fs.readdirSync(dir)
         .filter(f => f.toLowerCase().endsWith('.exe'))
-        // electron-builder writes the unpacked app beside the installer; only a
-        // Setup binary is the artifact users download.
+        // Tauri's NSIS bundle names the installer `<product>_<ver>_x64-setup.exe`;
+        // only a setup binary is the artifact users download.
         .filter(f => /setup/i.test(f));
     if (exes.length === 0) return null;
-    // Newest wins: a rebuild in the same dist_electron leaves the old one too.
+    // Newest wins: a rebuild in the same bundle folder leaves the old one too.
     return exes
         .map(f => ({ f, t: fs.statSync(path.join(dir, f)).mtimeMs }))
         .sort((a, b) => b.t - a.t)[0].f;
@@ -123,11 +119,10 @@ function decide({ status, signer }, { allowUnsigned, exeName }) {
             ok: true,
             reason: `ALLOW_UNSIGNED_RELEASE=true — ${exeName} is ${
                 status || 'of unknown signature status'}${signer ? '' : ' with no signer certificate'}. `
-                + 'The updater still checks the sha512 published in latest.yml, so download integrity is '
-                + 'covered: a corrupted or truncated file is caught. What is MISSING is authenticity — with '
-                + 'no publisherName there is no publisher identity in the update channel at all, so nothing '
-                + 'binds the installer to us, and anyone able to publish to this repo can ship an update '
-                + 'the app will install.',
+                + 'Updates stay authenticated: an installed app verifies each one against the release key. '
+                + 'What is MISSING is a publisher identity on a FIRST install — Windows shows an unknown '
+                + 'publisher, SmartScreen may block the download, and nothing but the download page binds '
+                + 'a fresh installer to this project.',
         };
     }
     const detail = status === 'NotSigned'
@@ -136,13 +131,11 @@ function decide({ status, signer }, { allowUnsigned, exeName }) {
     return {
         ok: false,
         reason: `${detail} Refusing to publish an unsigned installer.\n`
-            + '  Why: this release configures no build.publish.publisherName, so electron-updater cannot '
-            + 'check WHO published a downloaded update — verifySignature returns null and treats that as a '
-            + 'pass. The sha512 in latest.yml still catches a corrupted download, but integrity is not '
-            + 'authenticity: nothing binds the installer to this project, so anyone who can publish a '
-            + 'release here can ship an update the app will install with full privileges.\n'
-            + '  Fix: add a code-signing certificate, then set win.certificateFile (or CSC_LINK) in the '
-            + 'build config. electron-builder signs the artifact and writes publisherName from the cert.\n'
+            + '  Why: a first install has no app yet to check the release key, so Authenticode is the only '
+            + 'publisher identity the download carries. Without it Windows shows an unknown publisher and '
+            + 'SmartScreen may block the installer.\n'
+            + '  Fix: add a code-signing certificate as the CSC_LINK secret (base64 .pfx) and CSC_KEY_PASSWORD; '
+            + 'the release workflow then signs through bundle.windows.signCommand.\n'
             + '  Shipping unsigned on purpose? Re-run with ALLOW_UNSIGNED_RELEASE=true, which accepts the '
             + 'gap explicitly rather than by omission.',
     };
@@ -150,7 +143,7 @@ function decide({ status, signer }, { allowUnsigned, exeName }) {
 
 function main() {
     const override = String(process.argv[2] || '').trim();
-    const outDir = path.join(__dirname, '..', 'dist_electron');
+    const outDir = path.join(__dirname, '..', 'target', 'release', 'bundle', 'nsis');
     const exeName = findInstaller(outDir);
     if (!exeName) {
         console.error(`[signature-gate] no installer (*Setup*.exe) in ${outDir}. `

@@ -1,14 +1,16 @@
 /**
  * providerRequestPolicy — the SINGLE source of truth for provider wire-request
- * policy, shared by all three transports:
+ * policy, shared by the JavaScript transports:
  *
  *   · renderer   services/providers/GenericProviderService.ts (bundled by Vite;
  *                served ESM via the interop plugin in vite.config.ts)
  *   · dev proxy  vite.config.ts middleware (Node — direct import)
- *   · desktop    electron/main.cjs (CommonJS — plain require)
  *
- * Why a dependency-free .cjs: main.cjs cannot import TypeScript, the Vite
- * config runs under Node, and the renderer is bundled. Before this module the
+ * The desktop transport is Rust: crates/august-core/src/policy.rs ports these
+ * rules and must move in step with this file.
+ *
+ * Why a dependency-free .cjs: the Vite config runs under Node, and the
+ * renderer is bundled. Before this module the
  * wire policy was hand-built three times and HAD DRIFTED (Claude thinking-gate
  * regex, budget formula, messages temperature, LAN-HTTP host rules — see
  * .review/deep-dive-2026-09-15.md §"Providers / transport"). The semantics
@@ -748,11 +750,11 @@ async function assertSafeResolvedUrl(rawUrl, opts = {}) {
  * WHY IT LIVES HERE and is not duplicated. It was desktop-only: the vite dev
  * proxy forwarded redirects invisibly, so the dev server and the packaged app
  * enforced different hop policies for the same request. The hop rule is part
- * of the provider wire policy, and this module is already imported by all
- * three transports (renderer via the ESM interop, the dev proxy as a plain
- * Node import, electron/main.cjs by require). The fetch IMPLEMENTATION is a
- * parameter because it differs per host — `net.fetch` in the Electron main
- * process, the global `fetch` in the vite config — while the policy cannot.
+ * of the provider wire policy, and this module is already imported by both
+ * JavaScript transports (renderer via the ESM interop, the dev proxy as a
+ * plain Node import; the desktop's Rust port mirrors it). The fetch
+ * IMPLEMENTATION is a parameter because it differs per host, while the policy
+ * cannot.
  *
  * @param {(url: string, init: object) => Promise<any>} fetcher
  * @param {string} url
@@ -895,8 +897,9 @@ function isEventStreamResponse(response) {
  * on the web and not on the desktop — a model behaving differently per runtime,
  * with the Thinking row silently empty where it should not be.
  *
- * It belongs HERE because this is the one module the renderer, the vite dev
- * proxy and electron/main.cjs all import; that is the whole point of it.
+ * It belongs HERE because this is the one module the renderer and the vite
+ * dev proxy both import (and the desktop's Rust port mirrors); that is the
+ * whole point of it.
  */
 function requestReasoningSideChannel(config, params, reasoningEffort) {
     if (reasoningEffort === 'off') return;

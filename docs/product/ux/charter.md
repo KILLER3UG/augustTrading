@@ -153,7 +153,7 @@ container and it resolves against the nearest positioned ancestor and inflates t
       lives in `package.json`; never raise it to go green.
 - [ ] `npm run typecheck && npm run build`.
 - [ ] **Look at it in a browser.** No gate here sees an inflated pill, a clipped column, or a layout
-      that only breaks at 800px — the Electron floor.
+      that only breaks at 800px — the narrowest desktop window we design for.
 - [ ] New or merged surface ⇒ walk it in `npm run render-probe`, the only gate that can see a
       surface mount.
 - [ ] Anything that touches `index.css` focus or theme rules ⇒ `npm run render-probe`. No other

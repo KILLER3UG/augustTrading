@@ -18,7 +18,7 @@ permissions:
 jobs:
   build:
     if: startsWith(github.ref, 'refs/tags/v')
-    # Electron packaging + three Chromium probes; the 6h default is too long to
+    # Tauri packaging + the Chromium probes; the 6h default is too long to
     # wait out a hang.
     timeout-minutes: 60
     runs-on: windows-latest
@@ -36,10 +36,13 @@ jobs:
         run: |
           $version = (Get-Content package.json | ConvertFrom-Json).version
           if ($env:GITHUB_REF_NAME -ne "v$version") { throw "Release tag $env:GITHUB_REF_NAME does not match package version v$version" }
+          # The installer and latest.json carry the Tauri config's version.
+          $tauriVersion = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).version
+          if ($tauriVersion -ne $version) { throw "src-tauri/tauri.conf.json version $tauriVersion does not match package version $version" }
 
       # Android release signing MECHANISM (audit 2026-09-16) — dormant until
       # the repo secrets exist, and a no-op even then until an Android build
-      # step is added (this workflow ships Electron only). When ANDROID_KEYSTORE_B64
+      # step is added (this workflow ships the Windows desktop app only). When ANDROID_KEYSTORE_B64
       # is set, the base64 .jks is decoded to android/release.keystore and its
       # companion secrets are written to android/keystore.properties, which
       # android/app/build.gradle consumes — and ONLY then signs the release.
@@ -93,12 +96,11 @@ jobs:
         uses: ./.github/actions/verify
 
       # The native agent clients (crates/august-cli: august-cli.exe and
-      # august-mcp.exe) ship inside the installer as `build.win.extraResources`,
-      # and Agent access installs them in place of the Node scripts. Built
-      # here, BEFORE either electron-builder run, because electron-builder only
-      # WARNS about a missing extraResources source and would package the Node
-      # fallback without a word. Uses the runner's preinstalled rustup (no
-      # third-party action to pin); `--locked` builds exactly Cargo.lock.
+      # august-mcp.exe) ship inside the installer as bundle resources
+      # (src-tauri/tauri.native.conf.json), and Agent access installs them in
+      # place of the Node scripts. Built BEFORE the Tauri build that bundles
+      # them. Uses the runner's preinstalled rustup (no third-party action to
+      # pin); `--locked` builds exactly Cargo.lock.
       - name: Rust toolchain (stable)
         shell: pwsh
         run: |
@@ -112,31 +114,22 @@ jobs:
       - name: Build the native agent clients
         run: npm run build:native
 
-      # Packaged-Electron smoke (v1.0.20 / v1.0.25 lessons): the renderer-only
-      # boot probe cannot catch prod-only failures that live inside the
-      # packaged main → app:// → renderer chain (custom protocol registration,
-      # safeStorage availability, auto-update IPC, packaged provider wire,
-      # window-state persistence). Build the unpacked output first, drive the
-      # real exe with Playwright's Electron API and a scratch user-data-dir,
-      # and ONLY then build + publish the NSIS installer. A smoke failure here
-      # blocks publish.
-      - name: Build unpacked Electron app (for installer smoke)
-        run: npx electron-builder --dir --win
-
-      # Fail closed: the packaged app must carry both native clients, and they
-      # must answer (MCP initialize + tools/list, an offline quant command).
-      - name: The packaged app carries working native agent clients
-        run: node scripts/check-native-clients.cjs "dist_electron/win-unpacked/resources/agentClient"
-
-      - name: Installer smoke (packaged Electron boot)
-        run: npm run installer-smoke
+      # THE UPDATE TRUST ROOT. Every installer is signed with the release key
+      # (minisign) and the installed app verifies each download against the
+      # public key compiled in from `plugins.updater.pubkey`. A release with no
+      # key, or a build with no public key, could not be verified by anyone:
+      # refuse it here rather than ship an updater that cannot update.
+      - name: Require the updater signing key
+        shell: pwsh
         env:
-          INSTALLER_SMOKE_EXECUTABLE: dist_electron/win-unpacked/August Trading.exe
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+        run: |
+          if (-not $env:TAURI_SIGNING_PRIVATE_KEY) { throw 'TAURI_SIGNING_PRIVATE_KEY secret is missing - the updater could not verify this release. See CONTRIBUTING.md > Releases.' }
+          $pub = (Get-Content src-tauri/tauri.conf.json -Raw | ConvertFrom-Json).plugins.updater.pubkey
+          if (-not $pub -or -not $pub.Trim()) { throw 'plugins.updater.pubkey is empty in src-tauri/tauri.conf.json - installed apps would refuse every update.' }
 
-      # Code-signing, same presence-bridge pattern as the Android step above
-      # (`secrets` is not available in a step-level `if:`, so presence rides out
-      # on a step output). electron-builder reads CSC_LINK/CSC_KEY_PASSWORD
-      # natively, so no extra step is needed once the secrets exist.
+      # Optional Authenticode signing: with CSC_LINK (a base64 .pfx) present,
+      # Tauri signs the app and installer through `bundle.windows.signCommand`.
       - name: Detect Windows signing secrets
         id: win-signing
         shell: pwsh
@@ -146,132 +139,74 @@ jobs:
           if ($env:CSC_LINK) { 'present=true' >> $env:GITHUB_OUTPUT }
           else { 'present=false' >> $env:GITHUB_OUTPUT }
 
-      # Build the installer ONCE, for real, so the signature gate below judges
-      # the ACTUAL published artifact rather than the --dir build above.
-      #
-      # ONE build, ONE publish. This step used to be followed by
-      # `electron-builder --win --publish` (always), which REBUILT the installer
-      # from scratch and shipped those unverified bytes: the gate had judged
-      # a different file from the one users downloaded. The publish step below
-      # now uploads this exact artifact.
-      #
-      # GH_TOKEN is deliberately NOT passed here (and --publish never is
-      # explicit): before the signature check nothing may be creatable. A build
-      # step holding a token that can create a release is one refactor away
-      # from publishing the unsigned artifact the gate exists to reject.
-      - name: Build signed Electron installer
+      - name: Provision the code-signing certificate
+        if: steps.win-signing.outputs.present == 'true'
         shell: pwsh
-        run: |
-          if ("${{ steps.win-signing.outputs.present }}" -ne "true") {
-            Write-Host "::warning::No CSC_LINK secret - this installer will be UNSIGNED and the signature gate below will fail unless the ALLOW_UNSIGNED_RELEASE repository variable is set to 'true'."
-          }
-          $env:GH_TOKEN = ''
-          npx electron-builder --win --publish never
         env:
           CSC_LINK: ${{ secrets.CSC_LINK }}
-          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          $pfx = Join-Path $env:RUNNER_TEMP 'august-codesign.pfx'
+          [IO.File]::WriteAllBytes($pfx, [Convert]::FromBase64String(($env:CSC_LINK -replace '\s', '')))
+          $cmd = "signtool sign /f `"$pfx`" /p %CSC_KEY_PASSWORD% /fd sha256 /tr http://timestamp.digicert.com /td sha256 `"%1`""
+          @{ bundle = @{ windows = @{ signCommand = $cmd } } } | ConvertTo-Json -Depth 5 | Set-Content (Join-Path $env:RUNNER_TEMP 'tauri.sign.conf.json')
 
-      # Fail closed on an unsigned build. This release configures no
-      # build.publish.publisherName, so electron-updater's NsisUpdater has
-      # nothing to compare a downloaded installer's signer against, returns
-      # null, and treats that as a pass — the auto-update channel carries no
-      # publisher identity. Shipping unsigned is a deliberate choice, so it
-      # requires the ALLOW_UNSIGNED_RELEASE repo variable rather than being
-      # inherited by omission.
+      - name: Build the Tauri app and installer
+        shell: pwsh
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+          CSC_KEY_PASSWORD: ${{ secrets.CSC_KEY_PASSWORD }}
+        run: |
+          if ("${{ steps.win-signing.outputs.present }}" -ne "true") {
+            Write-Host "::warning::No CSC_LINK secret - this installer will be UNSIGNED and the signature gate below will fail unless the ALLOW_UNSIGNED_RELEASE repository variable is true."
+          }
+          # tauri.release.conf.json turns on the signed updater artifacts (.sig);
+          # it is CI-only because signing needs TAURI_SIGNING_PRIVATE_KEY.
+          $configs = @('--config', 'src-tauri/tauri.native.conf.json', '--config', 'src-tauri/tauri.release.conf.json')
+          $sign = Join-Path $env:RUNNER_TEMP 'tauri.sign.conf.json'
+          if (Test-Path $sign) { $configs += @('--config', $sign) }
+          npx tauri build @configs
+          if ($LASTEXITCODE -ne 0) { throw "tauri build failed with exit code $LASTEXITCODE" }
+
+      - name: The packaged app carries working native agent clients
+        run: node scripts/check-native-clients.cjs "target/release/agentClient"
+
+      # The renderer-only boot probe cannot catch failures that live in the
+      # packaged shell → WebView2 → renderer chain. Drive the real exe over
+      # WebView2's DevTools port with a scratch WebView profile; a failure here
+      # blocks publish.
+      - name: Installer smoke (packaged Tauri boot)
+        run: npm run installer-smoke
+        env:
+          INSTALLER_SMOKE_EXECUTABLE: target/release/august-tauri.exe
+
       - name: Require a signed installer
         run: node scripts/verify-release-signature.cjs
         env:
           ALLOW_UNSIGNED_RELEASE: ${{ vars.ALLOW_UNSIGNED_RELEASE }}
 
-      # The updater's manifest must name a file that exists.
-      #
-      # This sat missing between v1.0.33 and v1.1.0, and v1.1.0 shipped it broken:
-      # `latest.yml` read `August-Trading-Setup-1.1.0.exe` beside an artifact
-      # named `August.Trading.Setup.1.1.0.exe`. Nothing above noticed — the
-      # publish step only counts `Setup *.exe` matches, and a dot-named file
-      # counts the same as a hyphen-named one. The release looked perfect on the
-      # run that produced it, and every auto-update 404'd with a bare
-      # `Cannot download "<url>"` on a user's machine.
-      #
-      # Root cause: `artifactName` was unset, so the manifest's name and the
-      # packager's name were decided in two different places. `package.json` now
-      # pins `artifactName`; this step makes sure the two agree before a single
-      # byte is uploaded. It reads `latest.yml` and the `.exe` from the SAME
-      # directory the publish step below reads, because checking them apart is
-      # how this got shipped.
-      - name: The updater manifest names a real installer
-        run: node scripts/check-update-manifest.cjs dist_electron
+      # Stage the installer under a space-free name and write latest.json
+      # around its release-key signature; refuses an unsigned bundle.
+      - name: Stage assets and the updater manifest
+        run: node scripts/make-update-manifest.cjs "target/release/bundle/nsis" "release-assets" "${{ github.ref_name }}" "${{ github.repository }}"
 
-      # Publish the bytes the gate just passed — NOT a rebuild.
-      #
-      # electron-builder's own publisher always re-runs the build, so shipping
-      # the verified artifact means uploading the files it produced. That is
-      # exactly the set electron-builder's GitHub publisher would have
-      # uploaded: the NSIS Setup exe, its .blockmap, and latest.yml (the
-      # updater's sha512 manifest, which is what makes an unsigned-but-allowed
-      # release still fail closed on a corrupted download). win-unpacked/ and
-      # the builder-*.yml diagnostics are NOT published.
       - name: Publish the verified installer
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GH_REPO: ${{ github.repository }}
           VERIFIED_TAG: ${{ github.ref_name }}
         run: |
-          $out = 'dist_electron'
-          # Select by WHAT THE MANIFEST NAMES, not by a filename pattern.
-          #
-          # This used to match `'Setup .*\.exe$'`, which hard-codes a separator
-          # and so silently stopped matching the moment the artifact name
-          # changed shape: it found ZERO installers and refused to publish,
-          # rather than publishing the wrong thing. That is the same class of
-          # bug as the one `check-update-manifest` exists to catch — three
-          # places deciding the filename by pattern instead of one declaring
-          # it. latest.yml is the single source of truth: the updater requests
-          # exactly what it names, so that is exactly what gets uploaded.
-          $manifest = Join-Path $out 'latest.yml'
-          if (-not (Test-Path $manifest)) {
-            throw 'latest.yml is missing - the auto-updater would have no manifest to check the download against.'
+          $paths = @(Get-ChildItem release-assets -File | ForEach-Object { $_.FullName })
+          if ($paths.Count -ne 2) { throw "Expected the installer and latest.json in release-assets, found $($paths.Count). Refusing to publish." }
+          if ("${{ steps.win-signing.outputs.present }}" -eq "true") {
+            $sigNote = "Installer is code-signed (Authenticode verified before upload). Updates are verified against the release key."
+          } else {
+            $sigNote = "!! UNSIGNED INSTALLER (no Authenticode). It passed only because ALLOW_UNSIGNED_RELEASE is set. Updates are still verified against the release key."
           }
-          $named = @(Select-String -Path $manifest -Pattern '^\s*(?:path|url):\s*[''"]?([^''"\s]+)' |
-            ForEach-Object { $_.Matches[0].Groups[1].Value })
-          $setupNames = @($named | Where-Object { $_ -like '*.exe' })
-          if ($setupNames.Count -ne 1) {
-            throw "latest.yml names $($setupNames.Count) installer(s) (expected 1): $($setupNames -join ', '). Refusing to publish."
-          }
-          $assets = @()
-          foreach ($n in $named) {
-            $p = Join-Path $out $n
-            if (-not (Test-Path $p)) { throw "latest.yml names '$n' but it is not in $out. Refusing to publish." }
-            $assets += Get-Item $p
-            $bm = "$n.blockmap"
-            if (Test-Path (Join-Path $out $bm)) { $assets += Get-Item (Join-Path $out $bm) }
-          }
-          if ($assets.Count -eq 0) { throw "No publishable assets in $out." }
-          # latest.yml itself rides along: the updater fetches it to learn what
-          # to download, so uploading the installer without it would rebuild
-          # exactly the v1.1.0 failure from the other direction.
-          $manifestItem = Get-Item $manifest
-          if (-not ($assets.FullName -contains $manifestItem.FullName)) {
-            $assets += $manifestItem
-          }
-          Write-Host "Publishing the artifact the signature gate verified: $($setupNames -join ', ')"
-          $paths = @($assets | ForEach-Object { $_.FullName })
           gh release view $env:VERIFIED_TAG *> $null
           if ($LASTEXITCODE -eq 0) {
             gh release upload $env:VERIFIED_TAG @paths --clobber
           } else {
-            if ($LASTEXITCODE -ne 1) { throw "gh release view failed with exit code $LASTEXITCODE" }
-            # State which happened. "Checked by the signature gate" reads as
-            # "signed" to anyone skimming, which is exactly the wrong
-            # impression on an unsigned channel: the updater carries no
-            # publisher identity, so anyone able to push here can ship an
-            # update this app will install.
-            if ("${{ steps.win-signing.outputs.present }}" -eq "true") {
-              $sigNote = "Installer is code-signed (Authenticode verified by scripts/verify-release-signature.cjs before upload)."
-            } else {
-              $sigNote = "!! UNSIGNED INSTALLER. It passed only because the ALLOW_UNSIGNED_RELEASE repository variable is set. The auto-update channel carries no publisher identity, so anyone able to publish to this repo can ship an update this app will install. Do not rely on it to verify authenticity."
-            }
             gh release create $env:VERIFIED_TAG @paths --verify-tag --title "August Trading $env:VERIFIED_TAG" --notes "Automated release for $env:VERIFIED_TAG. $sigNote"
           }
-          if ($LASTEXITCODE -ne 0) { throw "Publishing the verified installer failed with exit code $LASTEXITCODE" }
+          if ($LASTEXITCODE -ne 0) { throw "Publishing failed with exit code $LASTEXITCODE" }

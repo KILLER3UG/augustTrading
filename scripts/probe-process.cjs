@@ -1,13 +1,9 @@
 /**
  * probe-process — the process/env plumbing the desktop probes share.
  *
- * installed-app-probe and installer-smoke both launch a packaged Electron app
- * as a child process, and each carried its own copy of these four helpers. The
- * copies had drifted (a 16k vs 20k output tail, a different exit message), so
- * they live here now. The one difference that is NOT drift stays a caller
- * decision: installer-smoke sets AUGUST_SMOKE_TEST so the packaged main process
- * refuses provider requests, while installed-app-probe deletes it because its
- * mock-driven card turns need providers to answer.
+ * installer-smoke launches the packaged desktop app as a child process; these
+ * helpers keep its environment credential-free and proxy-free and bound the
+ * output it keeps as failure evidence. `smokeTest` sets AUGUST_SMOKE_TEST.
  */
 const { spawn, spawnSync } = require('child_process');
 

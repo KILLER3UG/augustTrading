@@ -30,8 +30,8 @@ import { TradeView } from './components/trade/TradeView';
 import { sanitizeAIResponse } from './utils/sanitizers';
 ```
 
-App code lives under `src/`. `shared/` stays at the repository root because the Electron main
-process, the Vite dev proxy and the bundled renderer all import it.
+App code lives under `src/`. `shared/` stays at the repository root because the Vite dev proxy
+(Node `require`) and the bundled renderer both import it.
 
 ## Components and state
 
@@ -105,7 +105,7 @@ A second implementation is how numbers drift apart. When you need one of these, 
 | `types/provider.ts` | `ReasoningEffort`, `WireAuditEntry`, the wire vocabulary | `services/providers/reasoningControls.ts` owns the schedule and resolution and re-exports the type; resolve the tier **once** (`resolveComposerEffort`) and carry it out on the outcome |
 | `utils/finishReason.ts` | the four providers' stop signals → one `FinishReason` | read the truncation tally with `peekTruncations()`; never re-derive it from a missing regex match |
 | `utils/contextWindow.ts` + `services/providers/contextCompact.ts` | the model's window and the compaction that respects it | resolve with `resolveContextWindow()` (override → a provider-stated limit → `/models` → the 1,000,000 default); size history with `compactForWire()`; the transport retries once on a context-length rejection. Do not add a smaller default to "fix" an overflow |
-| `shared/providerRequestPolicy.cjs` | thinking gates, temperature, provider URL host policy | imported by the renderer, the Vite dev proxy **and** Electron main — one policy, three transports |
+| `shared/providerRequestPolicy.cjs` | thinking gates, temperature, provider URL host policy | imported by the renderer and the Vite dev proxy; the desktop's Rust port (`crates/august-core/src/policy.rs`) mirrors it — one policy, three transports |
 | `utils/harnessMarks.ts` | the one voice for text this app withholds from a model: `DATA_UNAVAILABLE`, clipping notes, the spill receipt, the fence legend | never hand-write a marker or describe one in a prompt |
 | `utils/composePrompt.ts` + `constants/promptRegistry.ts` | prompt layering | the harness contract appears exactly once |
 | `constants/prompts/tradingKernel.ts` | the ONE live kernel (Desk and Chat), its trust order, the app-mark line, the confidence line and the static tool guide | a tag the trust order names must have a producer, and a tool a prompt names must exist and not be a retired alias (`tests/promptStructure.test.ts`); static guidance goes HERE (cached prefix), never into the per-turn context. The turn itself is laid out facts → evidence → directives (`chatTurnRunner`, `chatSurfaceTurn`): a new block joins the tier it belongs to, and a new directive goes last, next to the question. The token caps in `tests/v18Wave1CoreAndPrompts.test.ts` are not raised to fit a line — tighten the wording instead |

@@ -41,7 +41,7 @@ const STORE_NAME = 'archives';
 const DB_VERSION = 1;
 /** Desktop file-store root. One file per user under it. */
 const FILE_ROOT = 'case_book';
-/** The file store refuses a path segment longer than this (electron/storeFs.cjs). */
+/** The file store refuses a path segment longer than this (crates/august-runtime/src/store.rs). */
 const SEGMENT_MAX = 120;
 
 interface ArchiveRecord {

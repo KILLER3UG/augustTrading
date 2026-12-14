@@ -4,7 +4,6 @@ import fs from 'node:fs';
 import http from 'node:http';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { createRequire } from 'node:module';
 import { createBrowserSseParser, readWireBody } from '../src/services/providers/GenericProviderService';
 import { buildReasoningPatch } from '../src/services/providers/reasoningControls';
 import { stripTraceMarkers } from '../src/utils/traceText';
@@ -14,14 +13,6 @@ import { initMemoryFiles } from '../src/services/learning/MemoryFilesService';
 import { deleteSkillFile, skillIndexRows, usableSkillRows } from '../src/services/learning/SkillFileService';
 import { seedBundledSkills } from '../src/services/learning/bundledSkills';
 import { createStorageShim, swapGlobals } from './helpers/testEnvironment';
-
-const require = createRequire(import.meta.url);
-const { createSseParser } = require('../electron/sseParser.cjs') as {
-    createSseParser: (apiFormat: string) => {
-        push: (chunk: string) => { events: Array<{ type: string; delta?: string; message?: string }>; done: boolean };
-        finish: () => { events: Array<{ type: string; delta?: string }>; done: boolean; toolCalls: unknown[]; usage: unknown; sawData: boolean };
-    };
-};
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 
@@ -79,16 +70,6 @@ describe('Streaming SSE parsers — multi-format & Electron parity', () => {
         assert.deepEqual(g2.textDeltas, ['Final level: 65000.']);
     });
 
-    it('electron/sseParser handles apiFormat "google" thought and text parts', () => {
-        const parser = createSseParser('google');
-        const o1 = parser.push('data: {"candidates":[{"content":{"parts":[{"text":"Thinking step","thought":true},{"text":"Visible answer"}]}}]}\n\n');
-        assert.deepEqual(o1.events, [
-            { type: 'reasoning', delta: 'Thinking step' },
-            { type: 'text', delta: 'Visible answer' },
-        ]);
-        const fin = parser.finish();
-        assert.equal(fin.sawData, true);
-    });
 
     it('peels chunk-split <think>, <think >, </think >, <|think|> across all 4 formats and single-newline / NDJSON streams', () => {
         const assertThinkSplit = (
@@ -129,14 +110,6 @@ describe('Streaming SSE parsers — multi-format & Electron parity', () => {
         assert.deepEqual(s2.reasoningDeltas, ['Check funding']);
         assert.deepEqual(s2.textDeltas, ['Short setup.']);
         assert.equal(stripTraceMarkers('<think>Inner</think><|think|>X<|/think|>'), 'InnerX');
-
-        // Electron SSE parser handles single-newline SSE, bare NDJSON, and content array parts
-        const ep = createSseParser('chat_completions');
-        const eo1 = ep.push('data: {"choices":[{"delta":{"content":[{"type":"reasoning","text":"R1 "},{"type":"text","text":"V1 "}]}}]}\n');
-        assert.deepEqual(eo1.events, [{ type: 'reasoning', delta: 'R1 ' }, { type: 'text', delta: 'V1 ' }]);
-        const eo2 = ep.push('{"choices":[{"delta":{"content":"NDJSON"}}]}\n');
-        assert.deepEqual(eo2.events, [{ type: 'text', delta: 'NDJSON' }]);
-        assert.equal(ep.finish().sawData, true);
     });
 
     it('readWireBody peels <think> blocks across all 4 formats and responses requests reasoning summary', () => {

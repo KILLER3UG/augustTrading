@@ -63,7 +63,7 @@ const isNative = (): boolean => Capacitor.isNativePlatform();
  * Desktop is NOT Capacitor — `isNative()` is false in Electron — so this used to
  * fall through to `localStorage` for every store, sharing one ~5 MiB origin
  * budget with the chats and the notebook. Electron now has a file backend
- * (`electron/storeFs.cjs` behind `window.electronAPI.store`), and this module is
+ * (`crates/august-runtime/src/store.rs` behind `window.electronAPI.store`), and this module is
  * the seam: same async API, so no caller changes. Web keeps localStorage.
  */
 

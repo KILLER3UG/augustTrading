@@ -64,7 +64,7 @@ Anatomy and states: [docs/product/ux/surfaces.md](docs/product/ux/surfaces.md).
 
 There are no hardcoded provider/model constants. Providers are configured at runtime
 (Settings → AI setup), stored in Preferences (`provider_configs_v1`, encrypted at rest on desktop via
-Electron `safeStorage`), and every AI call goes through
+Windows DPAPI), and every AI call goes through
 `src/services/providers/GenericProviderService.ts` (chat_completions / messages / responses /
 google wire formats, retry + timeout built in).
 
@@ -77,13 +77,13 @@ npm run typecheck           # tsc --noEmit
 npm run lint                # eslint, warnings capped by a ratchet
 npm run check:contracts     # the pure-logic contracts (node only, no suite)
 npm run check:docs          # doc links + symbol citations + gate names
-npm run electron:dev        # Vite dev server + Electron window
-npm run electron:build      # Windows installer
+npm run tauri:dev           # Vite dev server + the Tauri desktop window
+npm run tauri:build         # Windows installer (local check; releases come from CI)
 ```
 
 CI runs the type checks, the doc and contract gates, `lint`, `build`, and the three browser probes
-(boot, render, skill-approval). A `v*` tag runs the release workflow: it builds once with
-`--publish never`, verifies the installer, and only then publishes it. Neither workflow builds
+(boot, render, skill-approval). A `v*` tag runs the release workflow: it builds the Tauri installer
+once, verifies it, signs the updater manifest, and only then publishes it. Neither workflow builds
 artifacts on a developer machine.
 
 ## Installing
@@ -93,7 +93,7 @@ disclosure ([build/license.txt](build/license.txt)) — and installs per-user on
 A silent install must accept it explicitly, or it exits with code 2 and installs nothing:
 
 ```powershell
-August-Trading-Setup-<version>.exe /S --accept-license
+August.Trading_<version>_x64-setup.exe /S --accept-license
 ```
 
 Auto-updates skip the page: the agreement was accepted on first install.
@@ -108,8 +108,10 @@ Auto-updates skip the page: the agreement was accepted on first install.
 | `src/services/` | providers, learning (memory/skills), backtesting, trade, infrastructure |
 | `src/constants/prompts/` | all model-facing prompts; `promptRegistry.ts` makes them user-editable |
 | `src/schemas/` | zod boundary schemas for AI JSON |
-| `electron/` | desktop shell (safeStorage, auto-update) |
-| `shared/` | `providerRequestPolicy.cjs`, the one wire policy for renderer, dev proxy and Electron |
+| `src-tauri/` | the Tauri desktop shell (commands, verified auto-update, installer config) |
+| `crates/` | Rust: `august-core` (pure logic), `august-runtime` (store, provider wire, agent bridge, MCP), `august-cli` |
+| `agentClient/` | the Node agent client (`august-cli.cjs`, `august-mcp.cjs`) |
+| `shared/` | `providerRequestPolicy.cjs`, the one JS wire policy for the renderer and dev proxy |
 
 ## Documentation
 

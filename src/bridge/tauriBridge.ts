@@ -1,14 +1,14 @@
 /**
  * tauriBridge — the `window.electronAPI` surface, backed by Tauri v2.
  *
- * The renderer is shared between three shells: the browser, the Electron
- * desktop app (whose preload installs `window.electronAPI`) and the Tauri
- * desktop app. This module is the Tauri adapter: when the Tauri IPC internals
- * are present it installs an object with the SAME shape and behaviour as
- * `electron/preload.cjs`, so every consumer keeps reading one global.
+ * The renderer is shared between two shells: the browser and the Tauri desktop
+ * app. This module is the desktop adapter: when the Tauri IPC internals are
+ * present it installs `window.electronAPI` (the name is kept from the retired
+ * Electron shell, whose preload defined the shape), so every consumer keeps
+ * reading one global.
  *
  * LAZY BY CONSTRUCTION. `@tauri-apps/api` is imported with dynamic `import()`
- * inside `installTauriBridge`, so the browser and Electron bundles never load
+ * inside `installTauriBridge`, so the browser bundle never loads
  * it. In a non-Tauri runtime the function resolves `false` without touching
  * the network, the window or the module graph.
  *

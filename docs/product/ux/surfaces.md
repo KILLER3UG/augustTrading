@@ -192,7 +192,7 @@ the trader's journal in bulk; treat it accordingly.
   its collapse rail use the ONE right-panel contract (`src/components/shell/RightPanel.tsx` ›
   `RightPanel`); the old Agents workspace dock (Files/Chart/Live/Evidence) is deleted with the
   second page it served.
-- Electron's floor is 800px wide. A layout that only breaks below 1024 is a bug.
+- The design floor is 800px wide (the desktop window itself stops at 960). A layout that only breaks below 1024 is a bug.
 - Heavy surfaces are `React.lazy` with `SurfaceSkeleton`, never `fallback={null}`.
 - Overlays mount **outside** `<main>`. A probe that measures `<main>` after opening one re-reports
   the previous surface and passes vacuously.

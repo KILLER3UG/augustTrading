@@ -219,7 +219,7 @@ export const handleAgentRequest = async (raw: unknown): Promise<BridgeResponse> 
     return { id: req.id, ok: false, error: 'unhandled method' };
 };
 
-/** What Settings shows: main's view of the endpoint (electron/agentBridge.cjs). */
+/** What Settings shows: main's view of the endpoint (crates/august-runtime/src/agent_bridge.rs). */
 export interface AgentBridgeStatus {
     enabled: boolean;
     scope: AgentScope;

@@ -7,7 +7,7 @@
  * origin budget — while the product ruling is "store everything, no cap". This
  * module is the one place that knows the difference:
  *
- *   desktop  → `window.electronAPI.store` → electron/storeFs.cjs → JSON files
+ *   desktop  → `window.electronAPI.store` → crates/august-runtime/src/store.rs → JSON files
  *              under `<userData>/store`.
  *   web      → `localStorage`, exactly as before.
  *

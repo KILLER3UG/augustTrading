@@ -466,7 +466,7 @@ export const EXPORT_RAW_KEY_CAP_BYTES = 512 * 1024;
  *  never trimmed (measured 2026-10-05, recorded in docs/plan/open-items.md):
  *
  *  - chat sessions 32 MiB — the store's own file ceiling
- *    (`electron/storeFs.cjs` MAX_VALUE_BYTES), and above the desktop byte budget
+ *    (`crates/august-runtime/src/store.rs` MAX_VALUE_BYTES), and above the desktop byte budget
  *    (`chatSessions.storedCharsBudget`, 24 M chars). Entries are no longer
  *    count-capped (owner ruling, 2026-10-27); images are stripped first.
  *  - session drawings 1 MB — `chartDrawings.ts:54-55` bounds a coin at 40 drawings ×

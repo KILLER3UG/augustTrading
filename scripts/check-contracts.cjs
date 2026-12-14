@@ -2309,7 +2309,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // an IMPORTED skill and a SELF-MODIFICATION prompt. A skill the MODEL
     // wrote was not scanned - and a skill body is loaded into the model's
     // context as procedure and persists. This is a source-level contract
-    // (the same shape as the electron require scan above): it exists so the
+    // (the same shape as the agent-client require scan above): it exists so the
     // asymmetry cannot come back silently.
     const src = fs.readFileSync(path.join(ROOT, 'src/services/learning/SkillFileService.ts'), 'utf8');
     ok('skills: the writer runs the same scan the importer runs',
@@ -2370,12 +2370,13 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         sampleSlots(pool, 1000, mulberry32(7)).length === pool.length);
 })();
 
-// ─── 29. the Electron shell's relative requires resolve ────────────────────
+// ─── 29. the shipped agent client's relative requires resolve ──────────────
 (() => {
     // `require('./storeFs')` looked fine and threw on every packaged boot:
-    // Node's resolver adds only .js/.json/.node, never .cjs. This scans the
-    // shell's own relative requires so that class cannot ship again.
-    const dir = path.join(ROOT, 'electron');
+    // Node's resolver adds only .js/.json/.node, never .cjs. The agent client
+    // (agentClient/*.cjs) ships the same way, so its relative requires are
+    // scanned so that class cannot ship again.
+    const dir = path.join(ROOT, 'agentClient');
     const bad = [];
     for (const file of fs.readdirSync(dir).filter(n => n.endsWith('.cjs'))) {
         const src = fs.readFileSync(path.join(dir, file), 'utf8');
@@ -2385,7 +2386,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
             if (!hasKnownExt || !fs.existsSync(path.join(dir, spec))) bad.push(`${file}: ${spec}`);
         }
     }
-    ok('electron shell: every relative require names a file that exists', bad.length === 0, bad.join(', '));
+    ok('agent client: every relative require names a file that exists', bad.length === 0, bad.join(', '));
 })();
 
 // ─── 30. the tracked position — exit order, gaps, excursions, independence ───
@@ -8353,13 +8354,10 @@ const checkPass5Fixes = () => {
     ok('reasoning wire: custom Kilocode asks for the separate reasoning channel',
         kiloParams.include_reasoning === true && kiloParams.reasoning_effort === 'high');
 
-    const desktopParser = require(path.join(ROOT, 'electron/sseParser.cjs')).createSseParser('chat_completions');
-    const desktopBatch = desktopParser.push('data: {"choices":[{"delta":{"reasoning_content":"","reasoning_details":[{"type":"reasoning.text","text":"Read. "},{"type":"reasoning.summary","summary":"Compare."}],"tool_calls":[{"index":0,"id":"call_contract","type":"function","function":{"name":"get_trade_log","arguments":"{}"}}]}}]}\n\n');
-    const desktopTail = desktopParser.finish();
-    ok('reasoning SSE: desktop detail arrays survive an empty alias and co-travel with tool calls',
-        desktopBatch.events.length === 1 && desktopBatch.events[0].type === 'reasoning'
-        && desktopBatch.events[0].delta === 'Read. Compare.'
-        && desktopTail.toolCalls.length === 1 && desktopTail.toolCalls[0].name === 'get_trade_log');
+    // The desktop parser is Rust now: crates/august-core/src/sse.rs ›
+    // chat_completions_detail_arrays_survive_an_empty_alias_beside_tool_calls.
+    ok('reasoning SSE: the desktop parser keeps its detail-array contract test',
+        /fn chat_completions_detail_arrays_survive_an_empty_alias_beside_tool_calls\(\)/.test(readSource('crates/august-core/src/sse.rs')));
 
     const coPopulated = policy.extractReasoningFields({
         reasoning: 'Shared.',
@@ -8373,17 +8371,11 @@ const checkPass5Fixes = () => {
         coPopulated === 'Shared.Detail.Summary.'
         && splitContent.text === 'Visible.' && splitContent.reasoning === 'Hidden.');
 
-    const mainSrc = readSource('electron/main.cjs');
-    const transportSrc = readSource('electron/providerTransport.cjs');
-    const updatePolicy = require(path.join(ROOT, 'shared/updateVerificationPolicy.cjs'));
-    ok('updater: packaged package.json fallback keeps the pinned GitHub identity',
-        updatePolicy.PINNED_UPDATE_REPO.owner === 'KILLER3UG'
-        && updatePolicy.PINNED_UPDATE_REPO.repo === 'augustTrading'
-        && updatePolicy.resolveExpectedUpdateRepo(undefined).repo === 'augustTrading'
-        && /resolveExpectedUpdateRepo\(require\('\.\.\/package\.json'\)\?\.build\?\.publish\)/.test(mainSrc));
-    ok('reasoning bridge: JSON fallback selection and buffered-tail forwarding stay wired',
-        /policy\.isEventStreamResponse\(response\)/.test(transportSrc)
-        && /unstreamedReasoningTail\(streamedReasoning, result\.reasoning\)/.test(gpSrc));
+    const tauriConf = JSON.parse(readSource('src-tauri/tauri.conf.json'));
+    ok('updater: the desktop feed stays pinned to the KILLER3UG/augustTrading GitHub releases',
+        JSON.stringify(tauriConf.plugins?.updater?.endpoints) === JSON.stringify(['https://github.com/KILLER3UG/augustTrading/releases/latest/download/latest.json']));
+    ok('reasoning bridge: buffered-tail forwarding stays wired',
+        /unstreamedReasoningTail\(streamedReasoning, result\.reasoning\)/.test(gpSrc));
 
     ok('reasoning SDK: a complete message yielded by a non-streaming gateway is not treated as an empty delta',
         /const bufferedMessage = choice\?\.message;/.test(gpSrc)
@@ -8428,7 +8420,7 @@ function checkTrackedRelativeImports() {
     });
     const trackedList = rawList.split('\0').filter(Boolean).map(p => p.replace(/\\/g, '/'));
     const trackedSet = new Set(trackedList);
-    const sourceFiles = trackedList.filter(p => /^(?:src|electron|shared|tests|scripts)\/.*\.(?:[cm]?[tj]sx?)$/.test(p));
+    const sourceFiles = trackedList.filter(p => /^(?:src|agentClient|shared|tests|scripts)\/.*\.(?:[cm]?[tj]sx?)$/.test(p));
 
     const EXTS = ['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs', '.json'];
     const resolveTarget = (fromRel, spec) => resolveSpecifier(ROOT, fromRel, spec, {
@@ -8468,43 +8460,23 @@ function checkTrackedRelativeImports() {
         broken.slice(0, 10).join('; '));
 }
 
-// ── Auto-updater major-version contract pin ─────────────────────────────────
-// v1.6.3 ships electron-updater 6.8.9 with a publisherName-less app-update.yml,
-// which verifies releases by SHA-512 only (NsisUpdater.verifySignature returns
-// null when no publisherName is configured). electron-updater 7 tightens the
-// unsigned-NSIS contract, so a silent major bump could break every future
-// update with ERR_UPDATER_INVALID_SIGNATURE. The bump is allowed ONLY when the
-// repo explicitly configures v7 compatibility (verifyUpdateCodeSignature: false
-// in package.json's build config or in a shipped app-update.yml).
-const checkUpdaterMajorPin = async () => {
-    let version = '';
-    try {
-        const lock = JSON.parse(fs.readFileSync(path.join(ROOT, 'package-lock.json'), 'utf8'));
-        version = String(lock.packages?.['node_modules/electron-updater']?.version ?? '');
-    } catch { /* reported below when unparseable */ }
-    const major = Number.parseInt(version.split('.')[0] ?? '', 10);
-    if (Number.isFinite(major) && major < 7) {
-        ok('updater: electron-updater stays on the SHA-512 unsigned contract (major < 7)', true, `electron-updater ${version}`);
-        return;
-    }
-    let configured = false;
-    let where = '';
-    try {
-        const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
-        const sig = pkg.build?.win?.verifyUpdateCodeSignature ?? pkg.updater?.verifyUpdateCodeSignature;
-        if (sig === false) { configured = true; where = 'package.json'; }
-    } catch { /* fall through to the yml candidates */ }
-    if (!configured) {
-        for (const rel of ['app-update.yml', 'build/app-update.yml', 'config/app-update.yml']) {
-            try {
-                const text = fs.readFileSync(path.join(ROOT, rel), 'utf8');
-                if (/verifyUpdateCodeSignature:\s*false/.test(text)) { configured = true; where = rel; break; }
-            } catch { /* no such file */ }
-        }
-    }
-    ok('updater: major >= 7 requires explicit unsigned-NSIS compatibility (verifyUpdateCodeSignature: false)',
-        configured,
-        configured ? `configured in ${where}` : `electron-updater ${version || 'unknown'} — add verifyUpdateCodeSignature: false to package.json build.win (or app-update.yml) before bumping`);
+// ── Auto-updater trust pin ──────────────────────────────────────────────────
+// The desktop updater (tauri-plugin-updater) verifies every download against the
+// release public key compiled into the build. The pin: the plugin is a declared
+// dependency, the build emits signed updater artifacts, and update_check refuses
+// before any network call when the build carries no key.
+const checkUpdaterPin = async () => {
+    const cargo = readSource('src-tauri/Cargo.toml');
+    const conf = JSON.parse(readSource('src-tauri/tauri.conf.json'));
+    const updateRs = readSource('src-tauri/src/commands/update.rs');
+    const check = updateRs.slice(updateRs.indexOf('pub async fn update_check'));
+    ok('updater: tauri-plugin-updater signs artifacts and update_check refuses a keyless build first',
+        /^tauri-plugin-updater\s*=/m.test(cargo)
+        && JSON.parse(readSource('src-tauri/tauri.release.conf.json')).bundle?.createUpdaterArtifacts === true
+        && /tauri\.release\.conf\.json/.test(readSource('.github/workflows/release.yml'))
+        && typeof conf.plugins?.updater?.pubkey === 'string'
+        && check.indexOf('has_public_key(&app)') >= 0
+        && check.indexOf('has_public_key(&app)') < check.indexOf('.check().await'));
 };
 
 // The async blocks above settle in microtasks; the report waits for them so
@@ -8533,6 +8505,6 @@ checkSkillWrites()
     .then(checkSingleActiveModel)
     .then(checkPass4Fixes)
     .then(checkPass5Fixes)
-    .then(checkUpdaterMajorPin)
+    .then(checkUpdaterPin)
     .catch(e => { failures.push(`async runtime checks threw: ${e instanceof Error ? e.stack : String(e)}`); })
     .then(finishReport);

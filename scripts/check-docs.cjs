@@ -70,7 +70,7 @@ const textOf = (p) => {
 const byName = new Map();
 (function walk(dir) {
     for (const e of fs.readdirSync(path.join(ROOT, dir), { withFileTypes: true })) {
-        if (['node_modules', '.git', 'dist', 'dist_electron', '.local-archive', 'android', 'ios', 'docs'].includes(e.name)) continue;
+        if (['node_modules', '.git', 'dist', 'target', '.local-archive', 'android', 'ios', 'docs'].includes(e.name)) continue;
         const rel = dir ? `${dir}/${e.name}` : e.name;
         if (e.isDirectory()) walk(rel);
         else if (/\.(tsx?|jsx?|cjs|mjs)$/.test(e.name)) {

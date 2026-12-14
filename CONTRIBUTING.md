@@ -57,7 +57,8 @@ Run the gate your change needs — the table is in
 | Change | Required |
 |---|---|
 | any TypeScript | `npm run typecheck && npm run lint` |
-| `electron/*.cjs` | `npm run typecheck:electron` |
+| `agentClient/*.cjs`, `shared/*.cjs` | `npm run typecheck:cjs` |
+| `src-tauri/`, `crates/` | `cargo check --workspace` + `cargo test --workspace` |
 | `scripts/**` | `npm run typecheck:scripts` |
 | UI / rendered text / stylesheet | `npm run build && npm run render-probe`, plus a look in a browser |
 | prompts / model input | `npm run check:contracts` |
@@ -79,11 +80,20 @@ Run the gate your change needs — the table is in
 
 ## Releases
 
-- A release is a `v*` tag on `main`. CI builds once with `--publish never`, verifies the installer,
-  and only then uploads the bytes.
-- **Never build or publish a release locally.** `npm run electron:release` refuses on purpose; a
-  local `--publish` skips every gate and ships the artifact users install.
-- The updater manifest must name the installer that was actually uploaded.
+- A release is a `v*` tag on `main` whose version matches `package.json` **and**
+  `src-tauri/tauri.conf.json`. CI builds the Tauri installer once, verifies it (packaged smoke,
+  native clients, Authenticode gate), and only then uploads the bytes.
+- **Never build or publish a release locally.** `npm run tauri:release` refuses on purpose; a
+  local upload skips every gate and ships the artifact users install.
+- **The updater trust root.** Every installer is signed with the release key, and installed apps
+  verify each update against the public key in `plugins.updater.pubkey`. One-time setup, done by
+  the owner (never by an agent): run `npx tauri signer generate -w <path outside the repo>`, put
+  the printed public key in `src-tauri/tauri.conf.json`, and add the private key and its password
+  as the `TAURI_SIGNING_PRIVATE_KEY` and `TAURI_SIGNING_PRIVATE_KEY_PASSWORD` repository secrets.
+  The release workflow refuses to build without both. Losing the private key strands every
+  install: they can no longer verify an update.
+- The updater manifest (`latest.json`, written by `scripts/make-update-manifest.cjs`) must name
+  the installer that was actually uploaded.
 
 ## Documentation
 

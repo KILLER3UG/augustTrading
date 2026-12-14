@@ -1,7 +1,7 @@
 /**
  * mcpClientService — the renderer's outbound-MCP half.
  *
- * The sockets and processes live in `electron/mcpHost.cjs` (main). This module
+ * The sockets and processes live in `crates/august-runtime/src/mcp.rs` (main). This module
  * persists the trader's server list, encrypts secret headers/env at rest on
  * desktop, caches discovered tool schemas, and executes `mcp__*` calls through
  * the host. On a plain web build there is no bridge: every read is empty and

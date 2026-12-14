@@ -930,6 +930,21 @@ mod tests {
         );
     }
 
+    /// Ported from the retired Electron parser's contract: an empty
+    /// `reasoning_content` alias must not hide the `reasoning_details` array on
+    /// the same chunk, and tool calls riding that chunk still accumulate.
+    #[test]
+    fn chat_completions_detail_arrays_survive_an_empty_alias_beside_tool_calls() {
+        let mut parser = create_sse_parser("chat_completions");
+        let result = parser.push(&sse(
+            r#"data: {"choices":[{"delta":{"reasoning_content":"","reasoning_details":[{"type":"reasoning.text","text":"Read. "},{"type":"reasoning.summary","summary":"Compare."}],"tool_calls":[{"index":0,"id":"call_contract","type":"function","function":{"name":"get_trade_log","arguments":"{}"}}]}}]}"#,
+        ));
+        assert_eq!(result.events, vec![reasoning("Read. Compare.")]);
+        let finished = parser.finish();
+        assert_eq!(finished.tool_calls.len(), 1);
+        assert_eq!(finished.tool_calls[0].name, "get_trade_log");
+    }
+
     #[test]
     fn chat_completions_content_array_splits_thinking_from_text() {
         let mut parser = create_sse_parser("chat_completions");

@@ -495,7 +495,7 @@ export const MAX_STORED_CHARS = 3_500_000;
  * The budget that actually applies. 3.5 MB is a BROWSER number — it exists so a
  * shared ~5 MiB origin quota is never spent on one store. A desktop file has no
  * such neighbour, so the same rule buys ~7x the history before it trims, and the
- * per-file ceiling in electron/storeFs.cjs is still far above it.
+ * per-file ceiling in crates/august-runtime/src/store.rs is still far above it.
  */
 export const storedCharsBudget = (): number =>
     storeBackendKind() === 'desktop-files' ? 24_000_000 : MAX_STORED_CHARS;

@@ -27,8 +27,8 @@ const BINARY_EXT = /\.(png|jpe?g|gif|webp|ico|bmp|woff2?|ttf|otf|eot|pdf|zip|gz|
  * promised. `package-lock.json` decides what `npm install` fetches, and
  * `.npmrc` can redirect the registry it fetches from.
  *
- * The build itself runs with `--ignore-scripts` (electron/main.cjs), so a
- * hook is inert even in a checkout that already carried one.
+ * The desktop build runs with `--ignore-scripts` (src-tauri/src/commands/repo.rs),
+ * so a hook is inert even in a checkout that already carried one.
  */
 const DENIED_BUILD_FILES = new Set(['package.json', 'package-lock.json', '.npmrc']);
 /**

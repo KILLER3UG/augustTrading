@@ -7,7 +7,7 @@
  *
  * Where the endpoint is: the desktop app writes `agent-bridge.json` (url +
  * token) into its userData folder when the trader switches Agent access on
- * (electron/agentBridge.cjs). Lookup order:
+ * (crates/august-runtime/src/agent_bridge.rs). Lookup order:
  *   1. AUGUST_BRIDGE_URL + AUGUST_BRIDGE_TOKEN
  *   2. AUGUST_BRIDGE_CONFIG=<path to agent-bridge.json>
  *   3. the folder above this file — the copy main installs at <userData>/agent/

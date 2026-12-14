@@ -10,21 +10,22 @@ assertion count). Do not copy those numbers into prose — name the file that ow
 
 | Gate | Command | Proves | Cannot see |
 |---|---|---|---|
-| Renderer types | `npm run typecheck` | the TS/TSX program compiles | `electron/*.cjs` and `scripts/*.ts` — different programs |
+| Renderer types | `npm run typecheck` | the TS/TSX program compiles | `agentClient/*.cjs`, `shared/*.cjs`, `scripts/*.ts` and the Rust crates — different programs |
 | Script types | `npm run typecheck:scripts` | `scripts/**/*.ts` compiles against the app's real types | runtime behaviour |
-| Electron parses | `npm run typecheck:electron` | `electron/*.cjs` is syntactically valid | anything runtime — the desktop shell has no behavioural gate except the packaged smoke |
+| Shipped CommonJS parses | `npm run typecheck:cjs` | `agentClient/*.cjs` and `shared/*.cjs` are syntactically valid | anything runtime |
+| Rust | `cargo test --workspace` | the desktop shell and crates compile; the store, provider wire, SSE parser, agent bridge and MCP host tests pass | the WebView boot — only the packaged smoke covers launch |
 | Lint | `npm run lint` | zero errors, warnings under a ratchet that binds | taste, layout, rendered text |
 | Build | `npm run build` | `tsc --noEmit` + a production Vite bundle | a prod-only runtime boot failure — that is boot-probe |
 | Bundle ratchet | `npm run check:bundle` | the largest `dist/assets/index-*.js` sits under the entry-chunk ceiling, and not more than 10% under it (so the ratchet keeps binding) | a heavy module parked in a lazy chunk that is still preloaded; needs a fresh `dist/`, so it runs after `npm run build`, never inside `verify:fast` |
 | Contracts | `npm run check:contracts` | the pure-logic contracts (R:R math, retry classification, harness marks, notebook pressure, tool-pair compaction, AI-boundary coercion, the skill document and its duplicate scan, index budget, policy tables, desk tool budget) | anything that needs a DOM, a store or a network |
-| Boundaries | `npm run check:boundaries` | no runtime edge crosses the layer table: types/schemas stay vocabulary, services and hooks take component types only, and `shared/`/`electron/` never import `src/` | a string-built `require`, a bundler alias it cannot resolve, or a boundary the table does not name |
+| Boundaries | `npm run check:boundaries` | no runtime edge crosses the layer table: types/schemas stay vocabulary, services and hooks take component types only, and `shared/`/`agentClient/` never import `src/` | a string-built `require`, a bundler alias it cannot resolve, or a boundary the table does not name |
 | Palette | `npm run check:palette` | the component chrome carries zero forbidden hue utilities (amber/cyan/pink/violet/teal/yellow/sky/orange) and zero backdrop blur (`backdrop-blur-*`, `backdrop-filter`), ratcheted at 0; semantic emerald/rose and the zinc ramp are exempt | a hue painted on the chart canvas in hex, or a theme CSS variable in `index.css` the component scan does not read |
 | Docs | `npm run check:docs` | every local link resolves, every `path` › `symbol` citation names a symbol that exists, and every gate named in `AGENTS.md` exists | whether the prose is *true* — only that its references are real |
 | Boot | `npm run boot-probe` | the production bundle starts, the Analyze surface and the chart dock mount, zero pageerrors | whether any interaction does anything |
 | Render | `npm run render-probe` | rendered row counts per conversation, send order, reload persistence, the three workspace routes and the Settings sections, no inert control on Skills/Memory/Learning/Journal, Settings → Data backup/export/import, computed focus indicator | a layout that only breaks at 800px; a wrong number inside a row it counted |
-| Installer smoke | `npm run installer-smoke` | the **packaged exe** launches and renders | anything after launch; Windows only |
+| Installer smoke | `npm run installer-smoke` | the **packaged Tauri exe** launches, its bridge answers, and the Analyze surface renders (WebView2 over CDP) | anything after launch; Windows CI only (it skips locally) |
 | Signature | `npm run verify:signature` | the installer is signed (or the unsigned release variable is deliberately set) | — |
-| Update manifest | `scripts/check-update-manifest.cjs` | the updater manifest names an installer that exists | the bytes behind it |
+| Update manifest | `scripts/make-update-manifest.cjs` | `latest.json` carries the installer's release-key signature and names the staged asset; refuses an unsigned bundle | whether the public key in the build matches the CI secret — a mismatch shows only when an install checks |
 
 `probe:chip`, `probe:census`, `probe:surfaces` and `ui-inspect` are dev instruments,
 not gates. `replay:plans` is a read-only drift harness.
@@ -52,15 +53,16 @@ not gates. `replay:plans` is a read-only drift harness.
 - **CI** (`.github/workflows/ci.yml`) — every push to `main` and every PR: one ubuntu job that
   installs deps and runs the shared action. That is the whole difference between local and CI.
 - **Release** (`.github/workflows/release.yml`) — a `v*` tag, on `windows-latest`. It runs the
-  SAME action, then packages the dist that action built, runs `installer-smoke`, verifies the
-  signature and the updater manifest, and only then uploads.
+  SAME action, then builds the Tauri installer (refusing without the updater signing key), checks
+  the bundled native clients, runs `installer-smoke` on the packaged exe, verifies the
+  Authenticode signature, writes the signed `latest.json`, and only then uploads.
 
 A composite action, not a reusable workflow, so the release job packages the exact dist the gates
 verified — no artifact round-trip, no second build. Every run step declares `shell: bash`; the
 action runs on both ubuntu and windows, so the shell is never the runner's default by luck.
 
-The release gate is the authoritative one; a local tag or a local `--publish` skips it. `npm run
-electron:release` refuses locally on purpose.
+The release gate is the authoritative one; a local tag or a local upload skips it. `npm run
+tauri:release` refuses locally on purpose.
 
 ## Rules
 
@@ -87,7 +89,8 @@ electron:release` refuses locally on purpose.
 | Change | Required |
 |---|---|
 | any TypeScript | `typecheck`, `lint` |
-| `electron/*.cjs` | `typecheck:electron` + `installer-smoke` before a release |
+| `agentClient/*.cjs`, `shared/*.cjs` | `typecheck:cjs` |
+| `src-tauri/`, `crates/` | `cargo test --workspace`; `installer-smoke` (CI) before a release |
 | `scripts/**` | `typecheck:scripts`; if it is a probe, the guards' parse + lint |
 | UI, rendered text, a surface, a stylesheet | `build`, `render-probe`, and a look in a browser |
 | a prompt or anything the model reads | `check:contracts` if pure; read the composed prompt |

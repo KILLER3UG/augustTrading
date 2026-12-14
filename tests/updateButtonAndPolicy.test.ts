@@ -2,24 +2,11 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import path from 'node:path';
-import { createRequire } from 'node:module';
 import {
     compareSemver,
     isStrictlyNewerVersion,
     shouldShowUpdateButton,
 } from '../src/utils/updateAvailability';
-
-const loadCjs = createRequire(import.meta.url);
-const policy = loadCjs('../shared/updateVerificationPolicy.cjs') as {
-    PINNED_UPDATE_REPO: { owner: string; repo: string };
-    resolveExpectedUpdateRepo: (configured?: { owner?: string; repo?: string } | null) => { owner: string; repo: string };
-    compareSemver: (a: string, b: string) => number | null;
-    isStrictlyNewerVersion: (candidate: string, current: string) => boolean;
-    evaluateUpdateChannelPolicy: (
-        cfg: Record<string, unknown> | null,
-        expectedRepo: { owner?: string; repo?: string },
-    ) => { allowed: boolean; mode: string; verifySignature: boolean; reason: string };
-};
 
 describe('UpdateButton visibility & semver comparison', () => {
     it('compares semver versions strictly and rejects equal or older releases', () => {
@@ -60,135 +47,41 @@ describe('UpdateButton visibility & semver comparison', () => {
     });
 });
 
-describe('Updater verification policy — Authenticode signed vs pinned unsigned GitHub', () => {
-    const pinnedRepo = { owner: 'KILLER3UG', repo: 'augustTrading' };
-
-    it('enforces Authenticode verification when publisherName is configured', () => {
-        const res = policy.evaluateUpdateChannelPolicy(
-            { provider: 'github', owner: 'KILLER3UG', repo: 'augustTrading', publisherName: 'CN=August Trading' },
-            pinnedRepo,
-        );
-        assert.equal(res.allowed, true);
-        assert.equal(res.mode, 'authenticode');
-        assert.equal(res.verifySignature, true);
-    });
-
-    it('allows unsigned personal builds pinned to the exact HTTPS GitHub repo (SHA-512 verified by latest.yml)', () => {
-        const res = policy.evaluateUpdateChannelPolicy(
-            { provider: 'github', owner: 'KILLER3UG', repo: 'augustTrading' },
-            pinnedRepo,
-        );
-        assert.equal(res.allowed, true);
-        assert.equal(res.mode, 'pinned-github-sha512');
-        assert.equal(res.verifySignature, false);
-    });
-
-    it('keeps the pinned repo identity available when the packaged package.json omits build.publish', () => {
-        assert.deepEqual(policy.PINNED_UPDATE_REPO, pinnedRepo);
-        assert.deepEqual(policy.resolveExpectedUpdateRepo(undefined), pinnedRepo);
-        assert.deepEqual(policy.resolveExpectedUpdateRepo({}), pinnedRepo);
-        assert.deepEqual(policy.resolveExpectedUpdateRepo({ owner: 'other', repo: 'other' }), { owner: 'other', repo: 'other' });
-        const res = policy.evaluateUpdateChannelPolicy(
-            { provider: 'github', owner: 'killer3ug', repo: 'augusttrading' },
-            policy.PINNED_UPDATE_REPO,
-        );
-        assert.equal(res.allowed, true);
-        assert.equal(res.mode, 'pinned-github-sha512');
-    });
-
-    it('refuses unsigned builds pointing to a mismatched repo, non-GitHub feed, plain HTTP, or missing config', () => {
-        assert.equal(policy.evaluateUpdateChannelPolicy(null, pinnedRepo).allowed, false);
-        assert.equal(
-            policy.evaluateUpdateChannelPolicy({ provider: 'github', owner: 'attacker', repo: 'augustTrading' }, pinnedRepo).allowed,
-            false,
-        );
-        assert.equal(
-            policy.evaluateUpdateChannelPolicy({ provider: 'generic', url: 'https://evil.example/updates' }, pinnedRepo).allowed,
-            false,
-        );
-        assert.equal(
-            policy.evaluateUpdateChannelPolicy({ provider: 'github', owner: 'KILLER3UG', repo: 'augustTrading', protocol: 'http' }, pinnedRepo).allowed,
-            false,
-        );
-    });
-});
-
-describe('Updater state machine & packaged main/build pins (offline)', () => {
-    const sm = loadCjs('../shared/updaterStateMachine.cjs') as {
-        UPDATE_STARTUP_DELAY_MS: number;
-        UPDATE_CHECK_INTERVAL_MS: number;
-        createUpdateInfo: () => Record<string, unknown>;
-        shouldRunBackgroundCheck: (info: Record<string, unknown>) => boolean;
-        reduceUpdateInfo: (info: Record<string, unknown>, event: Record<string, unknown>, now?: number) => Record<string, unknown>;
-        toPublicUpdateInfo: (info: Record<string, unknown>) => Record<string, unknown>;
+describe('Tauri updater — verified channel pins (offline)', () => {
+    const conf = JSON.parse(fs.readFileSync(path.resolve('src-tauri/tauri.conf.json'), 'utf8')) as {
+        plugins?: { updater?: { pubkey?: string; endpoints?: string[] } };
     };
+    const updateRs = fs.readFileSync(path.resolve('src-tauri/src/commands/update.rs'), 'utf8');
 
-    it('transitions cleanly through checking → available → downloading → downloaded → installing and strips internal fields', () => {
-        let s = sm.createUpdateInfo();
-        assert.equal(s.status, 'idle');
-        assert.equal(sm.shouldRunBackgroundCheck(s), true);
-
-        s = sm.reduceUpdateInfo(s, { type: 'check-start', manual: false }, 1000);
-        assert.equal(s.status, 'checking');
-        assert.equal(sm.shouldRunBackgroundCheck(s), false);
-
-        s = sm.reduceUpdateInfo(s, { type: 'available', version: '1.6.4', currentVersion: '1.6.3', releaseNotes: '## Fixed\n- Bug' }, 2000);
-        assert.equal(s.status, 'available');
-        assert.equal(s.version, '1.6.4');
-        assert.equal(s.lastCheckedAt, 2000);
-
-        s = sm.reduceUpdateInfo(s, { type: 'progress', percent: 42.4, bytesPerSecond: 1024000, transferred: 4240, total: 10000 });
-        assert.equal(s.status, 'downloading');
-        assert.equal(s.progress, 42);
-        assert.equal(sm.shouldRunBackgroundCheck(s), false);
-
-        // install-start is ignored before downloaded
-        assert.strictEqual(sm.reduceUpdateInfo(s, { type: 'install-start' }), s);
-
-        s = sm.reduceUpdateInfo(s, { type: 'downloaded' });
-        assert.equal(s.status, 'downloaded');
-        assert.equal(s.progress, 100);
-        assert.equal(sm.shouldRunBackgroundCheck(s), false);
-
-        s = sm.reduceUpdateInfo(s, { type: 'install-start' });
-        assert.equal(s.status, 'installing');
-
-        const pub = sm.toPublicUpdateInfo(s);
-        assert.equal(Object.prototype.hasOwnProperty.call(pub, 'origin'), false);
-        assert.equal(Object.prototype.hasOwnProperty.call(pub, 'resumeStatus'), false);
-        assert.equal(pub.status, 'installing');
+    it('reads only the pinned GitHub release feed over HTTPS and emits signed updater artifacts', () => {
+        assert.deepEqual(conf.plugins?.updater?.endpoints, [
+            'https://github.com/KILLER3UG/augustTrading/releases/latest/download/latest.json',
+        ]);
+        const release = JSON.parse(fs.readFileSync(path.resolve('src-tauri/tauri.release.conf.json'), 'utf8'));
+        assert.equal(release.bundle.createUpdaterArtifacts, true, 'the CI release build signs updater artifacts');
+        assert.match(fs.readFileSync(path.resolve('.github/workflows/release.yml'), 'utf8'), /tauri\.release\.conf\.json/);
+        assert.equal(typeof conf.plugins?.updater?.pubkey, 'string', 'the pubkey field exists (empty until the release key is set)');
     });
 
-    it('swallows background offline errors silently while surfacing manual check errors visibly', () => {
-        const upToDate = sm.reduceUpdateInfo(sm.createUpdateInfo(), { type: 'not-available' }, 1500);
-        assert.equal(upToDate.status, 'upToDate');
-        assert.equal(upToDate.lastCheckedAt, 1500);
-
-        const bgChecking = sm.reduceUpdateInfo(upToDate, { type: 'check-start', manual: false });
-        const afterBgErr = sm.reduceUpdateInfo(bgChecking, { type: 'error', message: 'net::ERR_INTERNET_DISCONNECTED' });
-        assert.equal(afterBgErr.status, 'upToDate');
-        assert.equal(afterBgErr.error, null);
-
-        const manualChecking = sm.reduceUpdateInfo(upToDate, { type: 'check-start', manual: true });
-        const afterManualErr = sm.reduceUpdateInfo(manualChecking, { type: 'error', message: 'net::ERR_INTERNET_DISCONNECTED' });
-        assert.equal(afterManualErr.status, 'error');
-        assert.equal(afterManualErr.error, 'net::ERR_INTERNET_DISCONNECTED');
+    it('refuses to check without a public key, and installs only a verified download', () => {
+        const check = updateRs.slice(updateRs.indexOf('pub async fn update_check'));
+        assert.ok(check.indexOf('has_public_key(&app)') < check.indexOf('.check().await'), 'the key gate runs before any network check');
+        assert.match(updateRs, /update\s*\.download\(/);
+        assert.match(updateRs, /update\.install\(bytes\)/);
+        assert.doesNotMatch(updateRs, /download_and_install/, 'download and install stay two trader-visible steps');
     });
 
-    it('pins safe updater flags in electron/main.cjs and unsigned SHA-512 GitHub feed in package.json', () => {
-        const mainSrc = fs.readFileSync(path.resolve('electron/main.cjs'), 'utf8');
-        assert.match(mainSrc, /autoUpdater\.autoInstallOnAppQuit\s*=\s*false/);
-        assert.match(mainSrc, /autoUpdater\.disableWebInstaller\s*=\s*true/);
-        assert.match(mainSrc, /autoUpdater\.quitAndInstall\(false,\s*true\)/);
+    it('publishes only statuses the renderer knows', () => {
+        const typesSrc = fs.readFileSync(path.resolve('src/types/electron.ts'), 'utf8');
+        const known = new Set([...typesSrc.matchAll(/'(\w+)'/g)].map(m => m[1]));
+        const published = [...updateRs.matchAll(/status = "(\w+)"/g)].map(m => m[1]);
+        assert.ok(published.length >= 5);
+        for (const status of published) assert.ok(known.has(status), `update.rs publishes unknown status ${status}`);
+    });
 
-        const pkg = JSON.parse(fs.readFileSync(path.resolve('package.json'), 'utf8')) as {
-            build?: { win?: { verifyUpdateCodeSignature?: boolean }; publish?: { provider?: string; owner?: string; repo?: string } };
-        };
-        assert.equal(pkg.build?.win?.verifyUpdateCodeSignature, false);
-        assert.equal(pkg.build?.publish?.provider, 'github');
-        assert.equal(pkg.build?.publish?.owner, 'KILLER3UG');
-        assert.equal(pkg.build?.publish?.repo, 'augustTrading');
-        assert.ok(sm.UPDATE_STARTUP_DELAY_MS >= 3000 && sm.UPDATE_STARTUP_DELAY_MS <= 15000);
-        assert.ok(sm.UPDATE_CHECK_INTERVAL_MS >= 3600_000);
+    it('registers the updater plugin and its state in the Tauri builder', () => {
+        const lib = fs.readFileSync(path.resolve('src-tauri/src/lib.rs'), 'utf8');
+        assert.match(lib, /tauri_plugin_updater::Builder::new\(\)\.build\(\)/);
+        assert.match(lib, /manage\(commands::update::UpdaterState::default\(\)\)/);
     });
 });

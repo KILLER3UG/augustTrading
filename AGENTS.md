@@ -44,9 +44,9 @@ without an owner ruling. Full statement: [docs/product/focus.md](docs/product/fo
 npm run dev                 # dev server on :3000 (127.0.0.1)
 npm run build               # tsc --noEmit && vite build
 npm run preview             # preview the production bundle
-npm run typecheck           # tsc over the app + config TS (not scripts/electron)
+npm run typecheck           # tsc over the app + config TS (not scripts or the shipped .cjs)
 npm run typecheck:scripts   # tsc over scripts/**/*.ts
-npm run typecheck:electron  # node --check on electron/*.cjs
+npm run typecheck:cjs       # node --check on agentClient/*.cjs + shared/*.cjs
 npm run lint                # eslint with a warning ratchet (cap in package.json)
 npm run lint:loose          # eslint without the cap, for a cleanup pass
 npm run check:contracts     # the pure-logic contracts (node only, no suite)
@@ -56,27 +56,27 @@ npm run check:docs          # doc links + symbol citations + gate names
 npm run boot-probe          # the production bundle boots, zero pageerrors
 npm run render-probe        # rendered rows, inert controls, all six surfaces
 npm run probe:fast          # boot-probe + render-probe, one Chromium, build only when dist/ is stale
-npm run installer-smoke     # the packaged Windows exe (release gate)
+npm run installer-smoke     # the packaged Tauri exe over WebView2 CDP (release gate; CI only)
 npm run bench:learning      # recall hold + review lessons on/off on past data (needs AUGUST_EVAL_*; --dry-run without)
 npm run bench:harness       # no key: recall record, shadow test, triggers, digest (--backup <file> for your own cases)
 npm run bench:usage         # -- --backup <file>: what the trader used, against the keep/cut lines
 npm run august -- status    # the desk from a shell, through Agent access (status|tools|call|ask|read)
 npm run august:mcp          # the desk as an MCP stdio server for agent CLIs (Claude Code, Codex, …)
 npm run verify:fast         # all read-only gates concurrently (tests, contracts, docs, boundaries, palette, typechecks, lint)
-npm run electron:dev        # Vite + Electron window
-npm run electron:build      # build + package the Windows installer
-npm run build:native        # cargo release build of august-cli + august-mcp (shipped as extraResources)
+npm run tauri:dev           # Vite + the Tauri desktop window
+npm run tauri:build         # build:native + tauri build: the Windows NSIS installer (local check only)
+npm run build:native        # cargo release build of august-cli + august-mcp (bundled as resources)
 npm run check:native-clients # the native clients exist and answer (CI runs it on the packaged app)
-npm run electron:release    # REFUSES locally by design; releases run in CI
+npm run tauri:release       # REFUSES locally by design; releases run in CI
 ```
 
 ## The gate ladder, and what it misses
 
 | Gate | Proves | Misses |
 |---|---|---|
-| `typecheck` | the TS/TSX program compiles | `electron/*.cjs`, `scripts/*.ts` |
+| `typecheck` | the TS/TSX program compiles | `agentClient/*.cjs`, `shared/*.cjs`, `scripts/*.ts`, the Rust crates |
 | `typecheck:scripts` | script TS compiles against real app types | runtime behaviour |
-| `typecheck:electron` | the desktop shell parses | everything runtime — only the packaged smoke covers launch |
+| `typecheck:cjs` | the shipped CommonJS (agent client, shared policy) parses | everything runtime |
 | `lint` | zero errors, warnings under a binding ratchet | layout, rendered text, taste |
 | `build` | a production bundle is produced | a prod-only boot failure |
 | `check:contracts` | the pure-logic contracts hold | anything needing a DOM, a store or a network |
@@ -106,13 +106,16 @@ src/
   schemas/                        zod boundary schemas for AI JSON
   types/                          the shared vocabulary
   utils/                          pure helpers (see the canonical modules list)
-electron/                         main.cjs + preload.cjs — NOT covered by tsc
-shared/providerRequestPolicy.cjs  the ONE wire policy: renderer, Vite proxy and Electron main
+src-tauri/                        the Tauri desktop shell (commands, updater, bundle config)
+crates/                           august-core (pure logic), august-runtime (store, provider wire,
+                                  agent bridge, MCP host), august-cli (august-cli + august-mcp exes)
+agentClient/                      the Node agent client (august-cli/mcp .cjs) — NOT covered by tsc
+shared/providerRequestPolicy.cjs  the ONE JS wire policy: renderer + Vite proxy (Rust port: august-core › policy)
 scripts/                          gates, probes, dev instruments
 docs/                             the reading path and the plan (see docs/README.md)
 ```
 
-`shared/` stays at the root on purpose: Electron's `require` and the renderer's bundle both load it.
+`shared/` stays at the root on purpose: the Vite config's `require` and the renderer's bundle both load it.
 
 ## Traps
 
@@ -130,7 +133,8 @@ docs/                             the reading path and the plan (see docs/README
 6. **A conversation keeps every turn.** Do not re-add a content cap to "fix" save latency.
 7. **An AI row is claimed by identity (`Message.botId`), never by provider+model.**
 8. **Cite docs by symbol:** `` `src/App.tsx` › `App` ``, never a line number.
-9. **The desktop shell is not type-checked.** Run `node --check` after editing `electron/*.cjs`.
+9. **The shipped CommonJS is not type-checked.** Run `npm run typecheck:cjs` after editing
+   `agentClient/*.cjs` or `shared/*.cjs`, and `cargo check` after editing `src-tauri/` or `crates/`.
 10. **A skill is a document, and there is one pen.** A skill is a folder
     (`skills/<slug>/SKILL.md` + `references/ templates/ scripts/ assets/`), written only through
     `writeSkillFile` (`services/learning/SkillFileService.ts`) — by the model's reachable `skill_manage` tool
@@ -158,20 +162,19 @@ staging, the merge protocol and the release path — are in [CONTRIBUTING.md](CO
 ## Environment
 
 No API keys are needed at build or runtime; providers are configured in-app (Settings → AI setup)
-and encrypted at rest on desktop. Optional: `PORT` for `electron:dev` (default 3000).
+and encrypted at rest on desktop (DPAPI).
 Optional: `AUGUSTTRADING_REPO=<checkout>` (desktop dev only) enables the model's `repo_read` /
 `repo_edit` / `repo_apply` tools against that checkout; writes are sandboxed, checkpointed under
 `.august-checkpoints/`, and gated by `npm run typecheck`.
 Optional: `AUGUSTTRADING_CLONE_URL=<git-url>` makes the INSTALLED app self-hosted: first boot clones
-it into `<userData>/harness-src`, installs, builds, and serves that build; `repo_apply` then builds
-and reloads. Needs git + npm + network; without it the app runs the installer bundle.
-Optional: `AUGUSTTRADING_ALLOW_UNSIGNED_UPDATES=1` lets the desktop app install an update it cannot
-verify. The update channel is only verifiable when the build carries a publisher identity
-(`build.publish.publisherName`, written from the signing certificate), so without one the app
-REFUSES to download or install an update. Set this deliberately, never by accident.
+it into `<userData>/harness-src`, installs, builds, and serves that build. **Not wired in the Tauri
+shell yet** (`repo_setup` refuses; see open-items); the installed app runs the installer bundle.
+**Updates** are verified against the release public key compiled into the build
+(`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`; CI signs with `TAURI_SIGNING_PRIVATE_KEY`).
+A build with no public key REFUSES to check for, download or install an update. There is no override.
 **Agent access** (Settings → Data, desktop, off by default) lets an agent on this machine use the
 desk: main listens on 127.0.0.1 behind a token written to `<userData>/agent-bridge.json`, and the
-MCP server / CLI (`electron/agentClient/`, copied to `<userData>/agent/`) read it. Register with
+MCP server / CLI (`agentClient/`, copied to `<userData>/agent/`) read it. Register with
 `claude mcp add august -- node "<userData>/agent/august-mcp.cjs"` (Settings shows the exact line;
 when the installer shipped the native `august-mcp.exe`, the line runs it directly, without node).
 The trader picks the scope (read or full); no scope places an exchange order. Optional

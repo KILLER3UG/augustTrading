@@ -1,8 +1,8 @@
 /**
  * The agent bridge end to end: the scope filter and request parsing (core),
- * the renderer handler on the REAL desk executor, main's loopback endpoint
- * (token, Origin, Host, readiness), the shared client, and the MCP server
- * speaking stdio — with no Electron: main's module takes its IPC as deps.
+ * the renderer handler on the REAL desk executor, the shared client, and the
+ * MCP server speaking stdio. The desktop endpoint itself (token, Origin, Host,
+ * readiness, native-client install) is tested in Rust: crates/august-runtime.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -23,7 +23,6 @@ const svc = await import('../src/services/infrastructure/agentBridgeService');
 const desk = await import('../src/services/analysis/DeskToolsService');
 const ledger = await import('../src/services/trade/autonomyLedger');
 const require = createRequire(import.meta.url);
-const { createAgentBridge } = require('../electron/agentBridge.cjs') as { createAgentBridge: (deps: unknown) => { start: () => Promise<void>; stop: () => Promise<void>; configPath: string } };
 
 const ALL = desk.DESK_TOOL_DEFINITIONS.map(d => d.function.name);
 const req = (method: string, params: Record<string, unknown> = {}, scope: 'read' | 'full' = 'full') => ({ id: `r-${Math.random()}`, method, params, agent: 'test-agent', scope });
@@ -89,83 +88,59 @@ test('handler: refusals name the reason; the skill review carries across calls; 
 });
 
 /** Main's module with fake IPC, wired to the real renderer handler. */
-const harness = (dir: string, nativeClientDir: string | null = null) => {
-    const listeners = new Map<string, (event: unknown, payload?: unknown) => void>();
-    const handles = new Map<string, (event: unknown, ...a: unknown[]) => unknown>();
-    const contents = {
-        isDestroyed: () => false,
-        send: (_ch: string, request: unknown) => {
-            void svc.handleAgentRequest(request).then(res => listeners.get('agent-bridge:response')?.({ sender: contents }, res));
-        },
-    };
-    const win = { isDestroyed: () => false, webContents: contents };
-    const bridge = createAgentBridge({
-        userDataDir: dir,
-        getWindow: () => win,
-        ipcMain: { on: (ch: string, fn: (e: unknown, p?: unknown) => void) => { listeners.set(ch, fn); } },
-        trustedHandle: (ch: string, fn: (e: unknown, ...a: unknown[]) => unknown) => { handles.set(ch, fn); },
-        isTrustedSenderFrame: () => true,
-        nativeClientDir,
+/**
+ * A stand-in for the desktop endpoint (crates/august-runtime/src/agent_bridge.rs),
+ * with its wire contract: POST /rpc, a bearer token from agent-bridge.json, the
+ * scope re-read from that file on every request, and the renderer's
+ * `handleAgentRequest` answering. The endpoint's own token, Origin, Host and
+ * readiness checks are tested in Rust; this test proves the agent-side clients
+ * and the renderer handler end to end.
+ */
+const standInBridge = async (dir: string) => {
+    const configPath = path.join(dir, 'agent-bridge.json');
+    const token = 'a'.repeat(64);
+    const server = http.createServer((req, res) => {
+        const send = (status: number, body: unknown) => { res.writeHead(status, { 'Content-Type': 'application/json' }); res.end(JSON.stringify(body)); };
+        if (req.headers.authorization !== `Bearer ${token}`) return send(401, { ok: false, error: 'bad or missing token' });
+        let text = '';
+        req.on('data', (c) => { text += c; });
+        req.on('end', () => {
+            const live = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+            if (!live.enabled) return send(403, { ok: false, error: 'Agent access is off in August' });
+            const body = JSON.parse(text || '{}');
+            const request = { id: `r-${Math.random()}`, method: String(body.method ?? ''), params: body.params ?? {}, agent: String(req.headers['x-august-agent'] ?? ''), scope: live.scope };
+            void svc.handleAgentRequest(request).then((out) => {
+                const rest: Record<string, unknown> = { ...(out as object) };
+                delete rest.id;
+                send(200, rest);
+            });
+        });
     });
-    return {
-        bridge,
-        configure: (o: unknown) => handles.get('agent-bridge:configure')!({}, o) as Promise<{ listening: boolean; url: string; scope: string }>,
-        ready: () => listeners.get('agent-bridge:ready')!({ sender: contents }),
-    };
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as { port: number };
+    const url = `http://127.0.0.1:${port}/rpc`;
+    const write = (enabled: boolean, scope: 'read' | 'full') => fs.writeFileSync(configPath, JSON.stringify({ enabled, scope, port, url, token: enabled ? token : null }));
+    return { configPath, write, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 };
 
-const post = (url: string, headers: Record<string, string>, body: unknown) => new Promise<{ status: number; body: { ok: boolean; error?: string; result?: unknown } }>((resolve, reject) => {
-    const u = new URL(url);
-    const r = http.request({ host: u.hostname, port: u.port, path: u.pathname, method: 'POST', headers: { 'Content-Type': 'application/json', ...headers } }, (res) => {
-        let t = '';
-        res.on('data', c => { t += c; });
-        res.on('end', () => resolve({ status: res.statusCode ?? 0, body: JSON.parse(t) }));
-    });
-    r.on('error', reject);
-    r.end(JSON.stringify(body));
-});
-
-test('endpoint: token, Origin and Host are checked; nothing answers before the renderer is ready; off means off', async (t) => {
+test('clients: the shared client and the MCP server reach the desk through the config file; scope applies per request', async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'august-bridge-'));
-    fs.writeFileSync(path.join(dir, 'agent-bridge.json'), JSON.stringify({ enabled: false, scope: 'read', port: 48100 + Math.floor(Math.random() * 800) }));
-    const h = harness(dir);
-    t.after(async () => { await h.bridge.stop(); fs.rmSync(dir, { recursive: true, force: true }); });
-    await h.bridge.start();
-
-    const st = await h.configure({ enabled: true, scope: 'full' });
-    assert.ok(st.listening && st.scope === 'full');
-    const cfg = JSON.parse(fs.readFileSync(path.join(dir, 'agent-bridge.json'), 'utf8'));
-    assert.equal(cfg.url, st.url);
-    assert.ok(cfg.token.length >= 64);
-    const installed = (st as unknown as { mcpPath: string }).mcpPath;
-    assert.ok(installed && fs.existsSync(installed), 'the MCP client is copied next to the config');
+    const bridge = await standInBridge(dir);
+    t.after(async () => { await bridge.close(); fs.rmSync(dir, { recursive: true, force: true }); });
+    bridge.write(true, 'full');
     assert.equal(svc.mcpCommand('C:\\Users\\x\\August Trading\\agent\\august-mcp.cjs'), 'node "C:/Users/x/August Trading/agent/august-mcp.cjs"');
-    const auth = { Authorization: `Bearer ${cfg.token}` };
 
-    assert.equal((await post(st.url, {}, { method: 'status' })).status, 401);
-    assert.equal((await post(st.url, { Authorization: 'Bearer nope' }, { method: 'status' })).status, 401);
-    assert.equal((await post(st.url, { ...auth, Origin: 'https://evil.example' }, { method: 'status' })).status, 403);
-    assert.equal((await post(st.url, { ...auth, Host: 'evil.example' }, { method: 'status' })).status, 403);
-    assert.equal((await post(st.url, auth, { method: 'status' })).status, 503, 'not ready yet');
-
-    h.ready();
-    const ok = await post(st.url, { ...auth, 'X-August-Agent': 'probe' }, { method: 'status' });
-    assert.equal(ok.status, 200);
-    assert.equal((ok.body.result as { scope: string }).scope, 'full');
+    process.env.AUGUST_BRIDGE_CONFIG = bridge.configPath;
+    t.after(() => { delete process.env.AUGUST_BRIDGE_CONFIG; });
+    const client = require('../agentClient/augustBridgeClient.cjs') as { callBridge: (m: string, p?: unknown, o?: unknown) => Promise<{ scope: string }> };
+    assert.equal((await client.callBridge('status', {}, { agent: 'client' })).scope, 'full');
 
     // Downgrade: the next request carries the new scope, no restart needed by the agent.
-    await h.configure({ scope: 'read' });
-    const cfg2 = JSON.parse(fs.readFileSync(path.join(dir, 'agent-bridge.json'), 'utf8'));
-    const ask = await post(cfg2.url, { Authorization: `Bearer ${cfg2.token}` }, { method: 'desk.ask', params: { message: 'hi' } });
-    assert.ok(!ask.body.ok && /full/.test(String(ask.body.error)));
-
-    // The shared client and the MCP server find the bridge through the config file.
-    process.env.AUGUST_BRIDGE_CONFIG = path.join(dir, 'agent-bridge.json');
-    t.after(() => { delete process.env.AUGUST_BRIDGE_CONFIG; });
-    const client = require('../electron/agentClient/augustBridgeClient.cjs') as { callBridge: (m: string, p?: unknown, o?: unknown) => Promise<{ scope: string }> };
+    bridge.write(true, 'read');
     assert.equal((await client.callBridge('status', {}, { agent: 'client' })).scope, 'read');
+    await assert.rejects(client.callBridge('desk.ask', { message: 'hi' }), /full/);
 
-    const mcp = spawn(process.execPath, [path.join('electron', 'agentClient', 'august-mcp.cjs')], { env: { ...process.env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const mcp = spawn(process.execPath, [path.join('agentClient', 'august-mcp.cjs')], { env: { ...process.env }, stdio: ['pipe', 'pipe', 'pipe'] });
     t.after(() => { mcp.kill(); });
     const replies = new Map<number, { result?: { tools?: Array<{ name: string }>; content?: Array<{ text: string }>; isError?: boolean; protocolVersion?: string } }>();
     let buf = '';
@@ -188,37 +163,7 @@ test('endpoint: token, Origin and Host are checked; nothing answers before the r
     assert.equal(call.result?.isError, true);
     assert.match(call.result?.content?.[0]?.text ?? '', /"full"/);
 
-    // Off: the file says so and the endpoint is gone.
-    await h.configure({ enabled: false });
+    // Off: the file says so and the client reports it.
+    bridge.write(false, 'read');
     await assert.rejects(client.callBridge('status'), /off/);
-});
-
-test('install: the shipped native clients are copied and preferred; a lone half is ignored', async (t) => {
-    const exe = process.platform === 'win32' ? '.exe' : '';
-    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'august-bridge-native-'));
-    const shipped = fs.mkdtempSync(path.join(os.tmpdir(), 'august-native-src-'));
-    const half = fs.mkdtempSync(path.join(os.tmpdir(), 'august-native-half-'));
-    fs.writeFileSync(path.join(shipped, `august-mcp${exe}`), 'mcp-binary');
-    fs.writeFileSync(path.join(shipped, `august-cli${exe}`), 'cli-binary');
-    fs.writeFileSync(path.join(half, `august-mcp${exe}`), 'mcp-binary');
-    fs.writeFileSync(path.join(dir, 'agent-bridge.json'), JSON.stringify({ enabled: false, scope: 'read', port: 48100 + Math.floor(Math.random() * 800) }));
-    const h = harness(dir, shipped);
-    t.after(async () => {
-        await h.bridge.stop();
-        for (const d of [dir, shipped, half]) fs.rmSync(d, { recursive: true, force: true });
-    });
-    await h.bridge.start();
-    const st = await h.configure({ enabled: true, scope: 'read' }) as unknown as { mcpPath: string; cliPath: string };
-    assert.equal(st.mcpPath, path.join(dir, 'agent', `august-mcp${exe}`));
-    assert.equal(st.cliPath, path.join(dir, 'agent', `august-cli${exe}`));
-    assert.equal(fs.readFileSync(st.mcpPath, 'utf8'), 'mcp-binary');
-    assert.ok(fs.existsSync(path.join(dir, 'agent', 'august-mcp.cjs')), 'the Node client still ships beside it');
-
-    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'august-bridge-half-'));
-    fs.writeFileSync(path.join(dir2, 'agent-bridge.json'), JSON.stringify({ enabled: false, scope: 'read', port: 48100 + Math.floor(Math.random() * 800) }));
-    const h2 = harness(dir2, half);
-    t.after(async () => { await h2.bridge.stop(); fs.rmSync(dir2, { recursive: true, force: true }); });
-    await h2.bridge.start();
-    const st2 = await h2.configure({ enabled: true, scope: 'read' }) as unknown as { mcpPath: string };
-    assert.equal(st2.mcpPath, path.join(dir2, 'agent', 'august-mcp.cjs'), 'half a native pair falls back to node');
 });

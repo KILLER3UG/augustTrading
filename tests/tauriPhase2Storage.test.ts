@@ -2,7 +2,7 @@
  * Phase 2 desktop file backing for the case-book archive and message images.
  *
  * Runs with a fake `window.electronAPI.store` that enforces the real
- * `electron/storeFs.cjs` key rule (plain segments, bounded length) so an
+ * `crates/august-runtime/src/store.rs` key rule (plain segments, bounded length) so an
  * escaping bug fails here instead of silently dropping bytes on desktop.
  * Node has no `indexedDB`, so the pre-file fallback is exercised through the
  * archive's in-memory mirror, the same source the IndexedDB read uses.

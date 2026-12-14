@@ -13,7 +13,6 @@ export default tseslint.config(
   {
     ignores: [
       'dist/**',
-      'dist_electron/**',
       'node_modules/**',
       // Cargo's build tree: generated JS from tauri-build lives under
       // target/** and is never shipped or reviewed.
@@ -40,29 +39,9 @@ export default tseslint.config(
     ],
   },
   {
-    files: ['electron/**/*.cjs'],
-    languageOptions: {
-      sourceType: 'commonjs',
-      globals: {
-        Buffer: 'readonly',
-        __dirname: 'readonly',
-        console: 'readonly',
-        process: 'readonly',
-        require: 'readonly',
-        setImmediate: 'readonly',
-        Response: 'readonly',
-        URL: 'readonly',
-        setTimeout: 'readonly',
-      },
-    },
-    rules: {
-      '@typescript-eslint/no-require-imports': 'off',
-      'no-undef': 'off',
-    },
-  },
-  {
-    // Node CommonJS modules under shared/ loaded by Electron main and tests.
-    files: ['shared/repoSandbox.cjs', 'shared/updateVerificationPolicy.cjs', 'shared/updaterStateMachine.cjs'],
+    // Node CommonJS shipped beside the app: shared/ (the Vite proxy and tests)
+    // and the agent client (agentClient/, run by node for agent CLIs).
+    files: ['shared/repoSandbox.cjs', 'agentClient/*.cjs'],
     languageOptions: {
       sourceType: 'commonjs',
       globals: {

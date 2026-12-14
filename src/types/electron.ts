@@ -20,7 +20,7 @@ export interface ElectronUpdateStatus {
     progress: number;
     version: string | null;
     error: string | null;
-    /** Download telemetry from electron-updater (downloading phase). */
+    /** Download telemetry from the desktop updater (downloading phase). */
     bytesPerSecond?: number;
     transferred?: number;
     total?: number;

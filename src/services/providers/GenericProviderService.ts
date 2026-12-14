@@ -135,7 +135,7 @@ interface ElectronProviderBridge {
         apply: () => Promise<{ ok: boolean; code?: number; output?: string; error?: string; applied?: string }>;
         setup: () => Promise<{ ok: boolean; root?: string; step?: string; note?: string; output?: string; error?: string }>;
     };
-    /** Outbound MCP host in main (electron/mcpHost.cjs). Public shapes only —
+    /** Outbound MCP host in main (crates/august-runtime/src/mcp.rs). Public shapes only —
      *  headers/env never cross this bridge. */
     mcp?: {
         connect: (config: Record<string, unknown>) => Promise<{ ok: boolean; status?: Record<string, unknown>; error?: string }>;
@@ -428,12 +428,12 @@ function deltaVisibleText(delta: { content?: unknown }): string {
 
 // `requestReasoningSideChannel` now lives in shared/providerRequestPolicy.cjs
 // and is imported below. It used to be a private copy HERE, which meant the
-// PACKAGED APP never sent the flag: the dock asks electron/main.cjs to build
-// the provider request, and main.cjs had no idea this existed. The same seat
+// PACKAGED APP never sent the flag: the dock asks the desktop shell to build
+// the provider request, and the shell had no idea this existed. The same seat
 // therefore returned its thinking on the web and not on the desktop — the
 // Thinking row simply stayed empty, with no error anywhere to explain it. The
-// shared policy module is the one file the renderer, the vite proxy and
-// electron/main.cjs all import; that is the whole point of it.
+// shared policy module is the one file the renderer and the vite proxy import
+// (the desktop's Rust port, crates/august-core/src/policy.rs, mirrors it).
 
 /**
  * Extract the chain of thought from an Anthropic-style messages response.
@@ -562,7 +562,8 @@ export function usesDevProviderProxy(): boolean {
 /**
  * ALL extended-thinking / budget / temperature rules live in
  * shared/providerRequestPolicy.cjs — the single source consumed identically
- * by this renderer transport, the vite dev proxy, and electron/main.cjs.
+ * by this renderer transport and the vite dev proxy, and mirrored by the
+ * desktop's Rust port (crates/august-core/src/policy.rs).
  * (Before that module these rules were hand-copied three times and had
  * verifiably drifted: stale model-id regex, fixed 0.35 budget, missing
  * temperature on the proxies. The wrappers below stay exported because the

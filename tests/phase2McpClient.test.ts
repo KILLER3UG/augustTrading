@@ -1,26 +1,11 @@
 /**
- * Phase 2 — outbound MCP: pure config/name rules, the real main-process host
- * over stdio and Streamable HTTP, and the deferred/Plan-Mode/fenced desk seam.
- * Zero external network: both servers are in-process mocks on loopback.
+ * Phase 2 — outbound MCP: pure config/name rules and the deferred/Plan-Mode/
+ * fenced desk seam. The desktop host itself (stdio and Streamable HTTP) is
+ * tested in Rust: crates/august-runtime/src/mcp.rs.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
-import { createServer, request as httpRequest } from 'node:http';
-import { AddressInfo } from 'node:net';
 import { createStorageShim, swapGlobals } from './helpers/testEnvironment';
-
-const require = createRequire(import.meta.url);
-const { createMcpHost } = require('../electron/mcpHost.cjs') as {
-    createMcpHost: (opts?: { fetchImpl?: typeof fetch }) => {
-        connectServer: (config: unknown) => Promise<{ ok: boolean; status?: Record<string, unknown>; error?: string }>;
-        disconnectServer: (id: string) => Promise<{ ok: boolean }>;
-        disconnectAll: () => Promise<void>;
-        listTools: (id: string) => Promise<{ ok: boolean; tools?: Array<Record<string, unknown>>; error?: string }>;
-        callTool: (id: string, name: string, args: Record<string, unknown>, timeoutMs?: number) => Promise<{ ok: boolean; result?: unknown; error?: string }>;
-        getStatus: () => Array<Record<string, unknown>>;
-    };
-};
 
 import {
     makeMcpToolName,
@@ -31,26 +16,6 @@ import {
 } from '../src/utils/mcpClientCore';
 import { INITIAL_DESK_TOOL_NAMES, fencedToolResult, loadableDeskToolNamesFor } from '../src/services/analysis/DeskToolsService';
 import { NO_TOOLS_ALLOWED } from '../src/utils/toolKinds';
-
-const MOCK_STDIO = [
-    "const readline=require('readline');",
-    "const rl=readline.createInterface({input:process.stdin});",
-    "const send=o=>process.stdout.write(JSON.stringify(o)+'\\n');",
-    "rl.on('line',line=>{",
-    " let m; try{m=JSON.parse(line)}catch{return}",
-    " if(m.method==='initialize') send({jsonrpc:'2.0',id:m.id,result:{protocolVersion:'2025-03-26',capabilities:{},serverInfo:{name:'mock',version:'1'}}});",
-    " else if(m.method==='tools/list') send({jsonrpc:'2.0',id:m.id,result:{tools:[",
-    "  {name:'echo',description:'Echo the arguments',inputSchema:{type:'object',properties:{value:{type:'string'}}}},",
-    "  {name:'delay',description:'Answer late',inputSchema:{type:'object',properties:{}}},",
-    "  {name:'hang',description:'Never answer',inputSchema:{type:'object',properties:{}}}",
-    " ]}});",
-    " else if(m.method==='tools/call'){",
-    "  if(m.params.name==='hang') return;",
-    "  if(m.params.name==='delay'){setTimeout(()=>send({jsonrpc:'2.0',id:m.id,result:{content:[{type:'text',text:'late'}]}}),500);return}",
-    "  send({jsonrpc:'2.0',id:m.id,result:{content:[{type:'text',text:JSON.stringify(m.params.arguments||{})}]}});",
-    " }",
-    "});",
-].join('\n');
 
 describe('Phase 2 — pure MCP core', () => {
     it('names tools deterministically, parses them, and stays <= 64 chars', () => {
@@ -86,114 +51,7 @@ describe('Phase 2 — pure MCP core', () => {
     });
 });
 
-describe('Phase 2 — real mcpHost over stdio', () => {
-    it('initializes, lists, calls, times out and shuts the child down', async () => {
-        const host = createMcpHost();
-        try {
-            const connected = await host.connectServer({
-                id: 'stdio-test', name: 'Stdio test', transport: 'stdio',
-                command: process.execPath, args: ['-e', MOCK_STDIO],
-                enabled: true, allowWrites: false,
-            });
-            assert.equal(connected.ok, true);
-            assert.equal(connected.status?.toolCount, 3);
-            const listed = await host.listTools('stdio-test');
-            assert.equal(listed.ok, true);
-            assert.deepEqual((listed.tools ?? []).map(t => t.name), ['echo', 'delay', 'hang']);
-            const echoed = await host.callTool('stdio-test', 'echo', { value: 'hello' }, 2_000);
-            assert.equal(echoed.ok, true);
-            assert.match(JSON.stringify(echoed.result), /hello/);
-            const hung = await host.callTool('stdio-test', 'hang', {}, 1_000);
-            assert.equal(hung.ok, false);
-            assert.match(hung.error ?? '', /timed out/);
-        } finally {
-            await host.disconnectAll();
-        }
-    });
-});
 
-describe('Phase 2 — real mcpHost over Streamable HTTP', () => {
-    it('initializes, reuses Mcp-Session-Id, lists, calls JSON/SSE and closes', async () => {
-        const seenSessions: Array<string | undefined> = [];
-        const server = createServer((req, res) => {
-            let body = '';
-            req.on('data', chunk => { body += chunk; });
-            req.on('end', () => {
-                seenSessions.push(typeof req.headers['mcp-session-id'] === 'string' ? req.headers['mcp-session-id'] : undefined);
-                let message: { id?: number; method?: string; params?: Record<string, unknown> };
-                try { message = JSON.parse(body); } catch { res.statusCode = 400; res.end(); return; }
-                res.setHeader('mcp-session-id', 'sess-1');
-                if (message.id === undefined) { res.statusCode = 202; res.end(); return; }
-                if (message.method === 'initialize') {
-                    res.setHeader('content-type', 'application/json');
-                    res.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { protocolVersion: '2025-03-26', capabilities: {} } }));
-                    return;
-                }
-                if (message.method === 'tools/list') {
-                    res.setHeader('content-type', 'application/json');
-                    res.end(JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { tools: [{ name: 'echo', description: 'Echo', inputSchema: { type: 'object', properties: {} } }] } }));
-                    return;
-                }
-                if (message.method === 'tools/call') {
-                    res.setHeader('content-type', 'text/event-stream');
-                    res.end(`data: ${JSON.stringify({ jsonrpc: '2.0', id: message.id, result: { content: [{ type: 'text', text: 'sse-ok' }] } })}\n\n`);
-                    return;
-                }
-                res.statusCode = 404;
-                res.end();
-            });
-        });
-        await new Promise<void>(resolve => server.listen(0, '127.0.0.1', resolve));
-        const port = (server.address() as AddressInfo).port;
-        // A real loopback HTTP client without undici's keep-alive pool: the
-        // host still exercises Streamable HTTP, and the test leaves no async
-        // socket handle for --test-force-exit to close twice.
-        const nodeFetch: typeof fetch = (input, init) => new Promise((resolve, reject) => {
-            const url = new URL(String(input));
-            const req = httpRequest({
-                hostname: url.hostname,
-                port: url.port,
-                path: `${url.pathname}${url.search}`,
-                method: init?.method || 'GET',
-                headers: init?.headers as Record<string, string> | undefined,
-                agent: false,
-            }, res => {
-                let body = '';
-                res.setEncoding('utf8');
-                res.on('data', chunk => { body += chunk; });
-                res.on('end', () => resolve(new Response(body, {
-                    status: res.statusCode || 500,
-                    headers: res.headers as Record<string, string>,
-                })));
-            });
-            req.on('error', reject);
-            if (init?.signal) {
-                init.signal.addEventListener('abort', () => req.destroy(new Error('aborted')), { once: true });
-            }
-            if (init?.body) req.write(String(init.body));
-            req.end();
-        });
-        const host = createMcpHost({ fetchImpl: nodeFetch });
-        try {
-            const connected = await host.connectServer({
-                id: 'http-test', name: 'HTTP test', transport: 'http',
-                url: `http://127.0.0.1:${port}/mcp`, enabled: true, allowWrites: false,
-            });
-            assert.equal(connected.ok, true);
-            assert.equal(connected.status?.toolCount, 1);
-            const listed = await host.listTools('http-test');
-            assert.equal(listed.ok, true);
-            const called = await host.callTool('http-test', 'echo', { value: 'x' }, 2_000);
-            assert.equal(called.ok, true);
-            assert.match(JSON.stringify(called.result), /sse-ok/);
-            assert.ok(seenSessions.includes('sess-1'), `session header not reused: ${JSON.stringify(seenSessions)}`);
-        } finally {
-            await host.disconnectAll();
-            server.closeAllConnections?.();
-            await new Promise<void>(resolve => server.close(() => resolve()));
-        }
-    });
-});
 
 describe('Phase 2 — the desk seam stays deferred and fenced', () => {
     it('Turn 1 carries 24 built-ins and zero mcp tools', () => {

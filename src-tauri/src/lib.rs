@@ -22,6 +22,10 @@ use tauri::{Emitter, Manager};
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
     let app = tauri::Builder::default()
+        // Verified auto-update (commands::update): the plugin checks the
+        // release feed and verifies every download against `plugins.updater.pubkey`.
+        .plugin(tauri_plugin_updater::Builder::new().build())
+        .manage(commands::update::UpdaterState::default())
         .setup(|app| {
             // `<appData>/store` is the Tauri counterpart of Electron's
             // `<userData>/store`; every big store lands under it.

@@ -5,7 +5,7 @@
  *
  * THE PATH. The desktop app's main process listens on 127.0.0.1 only, behind a
  * bearer token, and only while the trader has switched "Agent access" on
- * (electron/main.cjs › agent bridge). Every request is forwarded to the
+ * (crates/august-runtime/src/agent_bridge.rs). Every request is forwarded to the
  * renderer, which runs it through the SAME executor the desk's own seat uses
  * (DeskToolsService › executeDeskTools) — one implementation, one allow-list,
  * one set of holds. `scripts/august-mcp.cjs` speaks MCP over stdio for agent

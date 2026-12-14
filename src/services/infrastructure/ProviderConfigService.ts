@@ -534,7 +534,7 @@ export function parseDiscoveredModelIds(body: unknown): string[] {
  * The suffix list and the host rules come from the SHARED policy module —
  * this function used to carry a third inline copy of both, one of the copies
  * that had drifted (the vite dev proxy stripped four suffixes, this and
- * electron/main.cjs stripped six, so a base URL pasted from a provider's docs
+ * the old desktop shell stripped six, so a base URL pasted from a provider's docs
  * resolved to a different origin per transport).
  */
 export function normalizeBaseUrlForModels(rawUrl: string): string {

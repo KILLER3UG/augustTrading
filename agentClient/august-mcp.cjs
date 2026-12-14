@@ -6,7 +6,7 @@
  *   claude mcp add august -- node <repo>/august-mcp.cjs
  *
  * It is a thin translator. Each MCP tool call becomes one request to the
- * running desktop app's agent bridge (electron/agentBridge.cjs), which runs it
+ * running desktop app's agent bridge (crates/august-runtime/src/agent_bridge.rs), which runs it
  * through the desk's own executor under the access the TRADER chose in
  * Settings → Data → Agent access ("read" or "full"). Nothing here decides what
  * an agent may do.

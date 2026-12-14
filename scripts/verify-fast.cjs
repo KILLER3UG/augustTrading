@@ -27,7 +27,7 @@ const ALL_GATES = [
     'check:palette',
     'typecheck',
     'typecheck:scripts',
-    'typecheck:electron',
+    'typecheck:cjs',
     'lint',
 ];
 
