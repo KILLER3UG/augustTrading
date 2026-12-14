@@ -1778,7 +1778,6 @@ const App: React.FC = () => {
     // `august:toggle-chart-focus` event, the same pattern as the rail's
     // `august:open-search`.
     const commandBarItems = useMemo(() => buildCommandBarItems({
-        planModeOn: chatStore.getPlanMode(),
         transcriptMode: getHarnessSettings().transcriptViewMode,
         chatLayout: getWorkspaceLayout() === 'chat',
         symbols: FALLBACK_SYMBOLS.map(s => s.symbol),
@@ -1824,9 +1823,6 @@ const App: React.FC = () => {
         switch (item.id) {
             case 'new-chat':
                 startDeskChatRef.current();
-                return;
-            case 'toggle-plan-mode':
-                chatStore.togglePlanMode();
                 return;
             case 'cycle-transcript-mode':
                 saveHarnessSettings({

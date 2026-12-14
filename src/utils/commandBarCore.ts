@@ -29,7 +29,6 @@ export interface CommandBarItem {
 }
 
 export interface CommandBarContext {
-    planModeOn: boolean;
     transcriptMode: 'normal' | 'audit' | 'calm';
     /** True when the workspace is in the centered Chat layout. */
     chatLayout: boolean;
@@ -58,13 +57,6 @@ export const DEFAULT_COMMAND_BAR_TIMEFRAMES: readonly string[] = ['1m', '5m', '1
  */
 export const buildCommandBarItems = (ctx: CommandBarContext): CommandBarItem[] => {
     const items: CommandBarItem[] = [
-        {
-            id: 'toggle-plan-mode',
-            group: 'desk',
-            label: 'Toggle Plan Mode',
-            detail: ctx.planModeOn ? 'ON' : 'OFF',
-            keywords: 'plan mode read-only locked unlock execution gate',
-        },
         {
             id: 'cycle-transcript-mode',
             group: 'desk',

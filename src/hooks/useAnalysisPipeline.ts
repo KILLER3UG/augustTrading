@@ -595,50 +595,18 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             }], activeConversationId);
         };
 
-        const trimmedCmd = effectiveInput.trim();
+        let trimmedCmd = effectiveInput.trim();
+        // `/plan <request>` runs this ONE turn read-only (no orders, watches or
+        // memory/skill writes). A bare `/plan` is a command still being typed:
+        // nothing is sent and the draft stays.
+        let planThisTurn = false;
         if (/^\/plan\b/i.test(trimmedCmd)) {
-            const [{ parsePlanSlashArgs }, chatStore] = await Promise.all([
-                import('../utils/composerRefs'),
-                import('../services/trade/chatStore'),
-            ]);
-            const rest = trimmedCmd.slice('/plan'.length);
-            const parsed = parsePlanSlashArgs(rest);
-            setInput('');
-            if (parsed.action === 'invalid') {
-                updateMessages(prev => [...prev, {
-                    id: `user-${Date.now()}`,
-                    role: MessageRole.USER,
-                    text: trimmedCmd,
-                    createdAt: new Date().toISOString(),
-                }, {
-                    id: `plan-${Date.now() + 1}`,
-                    role: MessageRole.AI,
-                    text: parsed.usage,
-                    toolEvents: ['Plan Mode · invalid argument (0 LLM tokens)'],
-                    createdAt: new Date().toISOString(),
-                }], activeConversationId);
-                return { ok: true };
-            }
-            const sid = chatStore.getActiveId();
-            const next = parsed.action === 'toggle'
-                ? chatStore.togglePlanMode(sid)
-                : chatStore.setPlanMode(parsed.action === 'on', sid);
-            const msg = next
-                ? 'Plan Mode ON (read-only) — execution, price watches, and memory/skill writes are locked.'
-                : 'Plan Mode OFF — execution and write tools unlocked.';
-            updateMessages(prev => [...prev, {
-                id: `user-${Date.now()}`,
-                role: MessageRole.USER,
-                text: trimmedCmd,
-                createdAt: new Date().toISOString(),
-            }, {
-                id: `plan-${Date.now() + 1}`,
-                role: MessageRole.AI,
-                text: msg,
-                toolEvents: [msg],
-                createdAt: new Date().toISOString(),
-            }], activeConversationId);
-            return { ok: true };
+            const { parsePlanSlashArgs } = await import('../utils/composerRefs');
+            const parsed = parsePlanSlashArgs(trimmedCmd.slice('/plan'.length));
+            if (parsed.action === 'empty') return { ok: true };
+            planThisTurn = true;
+            effectiveInput = parsed.request;
+            trimmedCmd = parsed.request;
         }
 
         if (/^\/context\b/i.test(trimmedCmd)) {
@@ -1374,6 +1342,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                     // dock looked the same question up.
                     const { runChatSurfaceTurn, shouldRequireTools } = await import('../services/trade/chatSurfaceTurn');
                     toolTurn = await runChatSurfaceTurn({
+                        ...(planThisTurn ? { planMode: true } : {}),
                         config: provider.config,
                         history: currentMessages,
                         prompt: promptToSend,

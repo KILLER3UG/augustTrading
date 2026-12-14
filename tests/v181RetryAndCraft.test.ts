@@ -333,7 +333,6 @@ describe('proposalFormatCore — the proposal card precision law', () => {
 
 describe('commandBarCore — the unified Ctrl+K palette', () => {
     const ctx: CommandBarContext = {
-        planModeOn: false,
         transcriptMode: 'normal',
         chatLayout: false,
         symbols: ['BTCUSDT', 'ETHUSDT', 'SOLUSDT', 'DOGEUSDT'],
@@ -345,20 +344,20 @@ describe('commandBarCore — the unified Ctrl+K palette', () => {
         const items = buildCommandBarItems(ctx);
         const ids = items.map(i => i.id);
         for (const expected of [
-            'toggle-plan-mode', 'cycle-transcript-mode', 'toggle-chart-focus', 'switch-layout', 'new-chat',
+            'cycle-transcript-mode', 'toggle-chart-focus', 'switch-layout', 'new-chat',
             'symbol:BTCUSDT', 'symbol:ETHUSDT', 'timeframe:4h',
             'run-compact', 'run-dream', 'run-context', 'run-doctor', 'settings-models', 'settings-data',
             'conversation:c1',
         ]) {
             assert.ok(ids.includes(expected), `missing ${expected}`);
         }
-        assert.equal(items.find(i => i.id === 'toggle-plan-mode')?.detail, 'OFF');
+        // Plan is a /plan slash command now, not a mode the palette toggles.
+        assert.ok(!ids.includes('toggle-plan-mode'));
         assert.equal(items.find(i => i.id === 'toggle-chart-focus')?.hint, 'Ctrl+\\');
     });
 
-    it('ranks prefix matches first for plan, 4h, eth and bench', () => {
+    it('ranks prefix matches first for 4h, eth and bench', () => {
         const items = buildCommandBarItems(ctx);
-        assert.equal(filterAndRankCommands(items, 'plan')[0]?.id, 'toggle-plan-mode');
         assert.equal(filterAndRankCommands(items, '4h')[0]?.id, 'timeframe:4h');
         assert.equal(filterAndRankCommands(items, 'eth')[0]?.id, 'symbol:ETHUSDT');
         assert.equal(filterAndRankCommands(items, 'bench')[0]?.id, 'settings-models');

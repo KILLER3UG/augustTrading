@@ -791,7 +791,7 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
                         ok: false,
                         error: 'plan_mode_locked',
                         tool: call.name,
-                        reason: `${call.name} is locked while Plan Mode (read-only) is active. Exit Plan Mode (/plan off or Shift+Tab) to execute or write.`,
+                        reason: `${call.name} is locked on a /plan turn (read-only). Send the request without /plan to execute or write.`,
                     }),
                 };
             }

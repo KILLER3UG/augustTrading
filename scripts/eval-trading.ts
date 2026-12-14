@@ -603,7 +603,7 @@ async function main(): Promise<void> {
     await runCase(16, 'Slash parser, non-double-counted /context, and electron-free /doctor', async () => {
         assert.equal(slashTemplateOf('/context  '), 'context');
         assert.equal(slashTemplateOf('/doctor   '), 'doctor');
-        assert.equal(parsePlanSlashArgs('bogus').action, 'invalid');
+        assert.equal(parsePlanSlashArgs('  ').action, 'empty');
 
         const embed = '## USER PROFILE\nMax risk 0.5%.';
         const raw = buildContextDiagnostic({ systemPromptText: 'Core sys', curatedMemoryText: embed, loadedSkillsTexts: [], historyTexts: [], toolResultsTexts: [] });

@@ -32,7 +32,7 @@ import ModelChip from '../../shared/ModelChip';
 import ChatAttachmentStrip from './ChatAttachmentStrip';
 import ComposerWorkspaceRow from './ComposerWorkspaceRow';
 import * as chatStore from '../../../services/trade/chatStore';
-import { parseComposerRefs, SLASH_COMMAND_SUGGESTIONS } from '../../../utils/composerRefs';
+import { isIncompleteSlashCommand, parseComposerRefs, SLASH_COMMAND_SUGGESTIONS } from '../../../utils/composerRefs';
 
 interface ChatComposerProps {
     /** Desk dock vs centered Chat focus view. */
@@ -94,9 +94,6 @@ interface ChatComposerProps {
     onTogglePicker: () => void;
     botName: string | null;
     contextAt: number | null;
-    /** Session-scoped read-only Plan Mode flag and toggle callback. */
-    planMode?: boolean;
-    onTogglePlanMode?: () => void;
     /** Context-window usage ring summary + click handler for `/context`. */
     contextRing?: ContextRingUsage | null;
     onRunContext?: () => void;
@@ -139,7 +136,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
     effort, changeEffort, modelIssue, provider, selectedChatModel,
     changeSoloModel, providers, onRefreshModels, attachments, removeAttachment, fileInputRef,
     attachFiles, showAttachMenu, setShowAttachMenu, captureChart, onCaptureChart, composerRef,
-    panelCount, pickerOpen, onTogglePicker, botName, contextAt, planMode = false, onTogglePlanMode,
+    panelCount, pickerOpen, onTogglePicker, botName, contextAt, 
     contextRing = null, onRunContext, installedSkills, chatMemory,
 }) => {
     const harness = useSyncExternalStore(subscribeHarnessSettings, getHarnessSettings, getHarnessSettings);
@@ -272,7 +269,8 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                                     role="option"
                                     data-testid={`slash-option-${item.command}`}
                                     onClick={() => {
-                                        setDraft(`/${item.command}`);
+                                        // The space lets the trader type the request straight after.
+                                        setDraft(`/${item.command} `);
                                         composerRef.current?.focus();
                                     }}
                                     className="flex w-full items-center justify-between gap-3 rounded-control px-2.5 py-1.5 text-left text-ui-dense transition-colors hover:bg-zinc-800"
@@ -321,13 +319,6 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                 disabled={!ready}
                 onChange={ev => setDraft(ev.target.value)}
                 onKeyDown={ev => {
-                    // Shift+Tab toggles read-only Plan Mode strictly when focus
-                    // sits inside the composer textarea (never hijacks global tabbing).
-                    if (ev.key === 'Tab' && ev.shiftKey) {
-                        ev.preventDefault();
-                        onTogglePlanMode?.();
-                        return;
-                    }
                     // Esc while a run is live aborts it (the keyboard twin of
                     // the Stop control) — and never wipes the draft.
                     if (ev.key === 'Escape' && busy) {
@@ -338,6 +329,12 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                     }
                     if (ev.key === 'Enter' && !ev.shiftKey) {
                         ev.preventDefault();
+                        // A command still waiting for its text (`/plan` with
+                        // nothing after it) is never sent: Enter adds the space.
+                        if (isIncompleteSlashCommand(draft)) {
+                            setDraft(`${draft.trim()} `);
+                            return;
+                        }
                         // Respect the trader's Send-while-running default (Steer vs Queue);
                         // Alt+Enter always invokes the opposite action.
                         if (busy && draft.trim()) {
@@ -426,22 +423,6 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                         </>
                     )}
                 </div>
-                <button
-                    type="button"
-                    onClick={onTogglePlanMode}
-                    data-testid="composer-mode-pill"
-                    aria-pressed={planMode}
-                    title={planMode
-                        ? 'Plan Mode (read-only) — click or press Shift+Tab to unlock execution'
-                        : 'Trade mode — execution enabled. Click or press Shift+Tab for read-only Plan Mode'}
-                    className={`inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border px-2.5 font-mono text-ui-2xs transition-colors ${
-                        planMode
-                            ? 'border-line bg-zinc-800 text-zinc-100'
-                            : 'border-hairline bg-transparent text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
-                    }`}
-                >
-                    {planMode ? <span data-testid="plan-mode-pill">Plan · read-only</span> : 'Trade'}
-                </button>
                 {chatMemory?.off && !chatMemory.globallyOff && (
                     <span data-testid="composer-memory-off-pill"
                         title="Memory is off for this chat: nothing is read from or saved to memory, and past chats are not searched."

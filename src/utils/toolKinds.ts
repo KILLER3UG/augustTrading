@@ -684,4 +684,4 @@ export const PLAN_MODE_MANDATE =
     '[PLAN MODE — READ-ONLY] Execution, watch-arming, and memory/skill writes are LOCKED for this turn. '
     + 'Verify geometry and costs deterministically with `trade_math`, run `setup_replay` / `divergences` / `scan_confluence` as needed, '
     + 'plot levels on the chart (`mark_trade_levels` / `draw_on_chart` / `draw_tool_levels`), and emit a reviewable Trade Plan Card with `present_trade` (or decline with `decline_trade`). '
-    + 'Do NOT attempt `paper_order`, `emit_signal`, `watch_price`, `wake_me`, or memory/skill writes until the trader unlocks execution.';
+    + 'Do NOT attempt `paper_order`, `emit_signal`, `watch_price`, `wake_me`, or memory/skill writes on this /plan turn.';

@@ -848,36 +848,18 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         if (!template) return runnerSend(raw, retryOf);
         const rest = raw.trim().slice(('/' + template).length);
         if (template === 'plan') {
-            setDraft('');
-            const sid = activeSession.id;
+            // `/plan <request>` runs ONE read-only turn: execution, watches and
+            // memory/skill writes are locked for it, then unlocked again. A
+            // bare `/plan` is a command still being typed and sends nothing.
             const parsed = parsePlanSlashArgs(rest);
-            if (parsed.action === 'invalid') {
-                chatStore.mutate(sid, st => ({
-                    ...st,
-                    updatedAt: Date.now(),
-                    entries: [
-                        ...st.entries,
-                        { id: newId('u'), role: 'user' as const, text: raw.trim(), tools: [], at: Date.now() },
-                        { id: newId('a'), role: 'ai' as const, text: parsed.usage, tools: ['Plan Mode · invalid argument (0 LLM tokens)'], notice: true, at: Date.now() },
-                    ],
-                }));
-                return;
+            if (parsed.action === 'empty') return;
+            const sid = activeSession.id;
+            chatStore.setPlanMode(true, sid);
+            try {
+                await runnerSend(parsed.request, retryOf);
+            } finally {
+                chatStore.setPlanMode(false, sid);
             }
-            const next = parsed.action === 'toggle'
-                ? chatStore.togglePlanMode(sid)
-                : chatStore.setPlanMode(parsed.action === 'on', sid);
-            const receiptText = next
-                ? 'Plan Mode ON (read-only) — execution, price watches, and memory/skill writes are locked. Verify math & chart levels, then click "Unlock execution" or run /plan off.'
-                : 'Plan Mode OFF — execution and write tools unlocked.';
-            chatStore.mutate(sid, st => ({
-                ...st,
-                updatedAt: Date.now(),
-                entries: [
-                    ...st.entries,
-                    { id: newId('u'), role: 'user' as const, text: raw.trim(), tools: [], at: Date.now() },
-                    { id: newId('a'), role: 'ai' as const, text: '', tools: [receiptText], notice: true, at: Date.now() },
-                ],
-            }));
             return;
         }
         if (template === 'context') {
@@ -1613,9 +1595,6 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     /** ONE composer element, mounted in the centered group while the canvas is
      *  empty (Chat layout) and below the transcript otherwise. */
     const activePlanMode = snap.planMode[activeId] === true;
-    const handleTogglePlanMode = useCallback((): void => {
-        chatStore.togglePlanMode(activeId);
-    }, [activeId]);
     const handleUnlockPlanMode = useCallback((): void => {
         chatStore.setPlanMode(false, activeId);
     }, [activeId]);
@@ -1754,8 +1733,6 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             onTogglePicker={() => setPanelPickerFor(panelPickerFor === activeId ? null : activeId)}
             botName={boundBot ? boundBot.name : null}
             contextAt={contextAt}
-            planMode={activePlanMode}
-            onTogglePlanMode={handleTogglePlanMode}
             contextRing={contextRing}
             onRunContext={handleRunContext}
             chatMemory={{

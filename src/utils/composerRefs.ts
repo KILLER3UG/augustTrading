@@ -75,7 +75,7 @@ export interface SlashCommandSuggestion {
 }
 
 export const SLASH_COMMAND_SUGGESTIONS: readonly SlashCommandSuggestion[] = [
-    { command: 'plan', usage: '/plan [on|off]', description: 'Toggle read-only Plan Mode (locks execution & writes)' },
+    { command: 'plan', usage: '/plan <request>', description: 'Plan read-only: no orders, watches or memory writes this turn' },
     { command: 'context', usage: '/context', description: 'Inspect session token breakdown & compaction headroom' },
     { command: 'doctor', usage: '/doctor', description: 'Run 6-subsystem harness health diagnostics' },
     { command: 'dream', usage: '/dream', description: 'Consolidate curated memory files (0 LLM tokens)' },
@@ -86,20 +86,22 @@ export const SLASH_COMMAND_SUGGESTIONS: readonly SlashCommandSuggestion[] = [
     { command: 'handoff', usage: '/handoff', description: 'Mint a fresh session with a compact checkpoint' },
 ];
 
+/** `/plan <request>` is a slash command, not a mode (owner, 2026-12-14):
+ *  the request after it runs as ONE read-only turn. A bare `/plan` is a
+ *  command still being typed, so it is never sent. */
 export type PlanSlashAction =
-    | { action: 'toggle' }
-    | { action: 'on' }
-    | { action: 'off' }
-    | { action: 'invalid'; usage: string };
+    | { action: 'run'; request: string }
+    | { action: 'empty' };
 
-/** Parse `/plan` arguments safely so trailing whitespace or invalid args never fall through to LLM send. */
 export const parsePlanSlashArgs = (rest: string): PlanSlashAction => {
-    const arg = (rest ?? '').trim().toLowerCase();
-    if (!arg) return { action: 'toggle' };
-    if (arg === 'on' || arg === 'true' || arg === 'enable') return { action: 'on' };
-    if (arg === 'off' || arg === 'false' || arg === 'disable') return { action: 'off' };
-    return { action: 'invalid', usage: 'Usage: `/plan`, `/plan on`, or `/plan off` (Shift+Tab also toggles when focused in the composer).' };
+    const request = (rest ?? '').trim();
+    return request ? { action: 'run', request } : { action: 'empty' };
 };
+
+/** True when the draft is a slash command that needs text after it and has
+ *  none yet — Enter must not send it. */
+export const isIncompleteSlashCommand = (draft: string): boolean =>
+    /^\/plan\s*$/i.test(draft.trim());
 
 /** The draft's slash template, or null. Matches only at position 0. */
 export const slashTemplateOf = (text: string): SlashTemplate | null => {

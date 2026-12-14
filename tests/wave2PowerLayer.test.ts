@@ -77,6 +77,7 @@ import { collectDoctorDiagnostic } from '../src/services/trade/diagnosticsRuntim
 import {
     SLASH_COMMAND_SUGGESTIONS,
     parsePlanSlashArgs,
+    isIncompleteSlashCommand,
     slashTemplateOf,
 } from '../src/utils/composerRefs';
 import { contentVersion } from '../src/services/learning/SkillFileService';
@@ -583,10 +584,13 @@ describe('Wave 2 Power Layer', () => {
         assert.equal(slashTemplateOf('/plan   '), 'plan');
         assert.equal(slashTemplateOf('/context  extra '), 'context');
         assert.equal(slashTemplateOf('/doctor   '), 'doctor');
-        assert.equal(parsePlanSlashArgs('  ').action, 'toggle');
-        assert.equal(parsePlanSlashArgs(' ON ').action, 'on');
-        assert.equal(parsePlanSlashArgs('off').action, 'off');
-        assert.equal(parsePlanSlashArgs('bogus').action, 'invalid');
+        // `/plan <request>` is one read-only turn; a bare `/plan` is never sent.
+        assert.equal(parsePlanSlashArgs('  ').action, 'empty');
+        assert.deepEqual(parsePlanSlashArgs('  a long on BTC '), { action: 'run', request: 'a long on BTC' });
+        assert.equal(isIncompleteSlashCommand('/plan'), true);
+        assert.equal(isIncompleteSlashCommand(' /plan  '), true);
+        assert.equal(isIncompleteSlashCommand('/plan a long on BTC'), false);
+        assert.equal(isIncompleteSlashCommand('/context'), false);
 
         const ctxSnap = buildContextDiagnostic({
             systemPromptText: 'System mandate',
