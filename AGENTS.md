@@ -65,6 +65,8 @@ npm run august:mcp          # the desk as an MCP stdio server for agent CLIs (Cl
 npm run verify:fast         # all read-only gates concurrently (tests, contracts, docs, boundaries, palette, typechecks, lint)
 npm run electron:dev        # Vite + Electron window
 npm run electron:build      # build + package the Windows installer
+npm run build:native        # cargo release build of august-cli + august-mcp (shipped as extraResources)
+npm run check:native-clients # the native clients exist and answer (CI runs it on the packaged app)
 npm run electron:release    # REFUSES locally by design; releases run in CI
 ```
 
@@ -170,6 +172,7 @@ REFUSES to download or install an update. Set this deliberately, never by accide
 **Agent access** (Settings → Data, desktop, off by default) lets an agent on this machine use the
 desk: main listens on 127.0.0.1 behind a token written to `<userData>/agent-bridge.json`, and the
 MCP server / CLI (`electron/agentClient/`, copied to `<userData>/agent/`) read it. Register with
-`claude mcp add august -- node "<userData>/agent/august-mcp.cjs"` (Settings shows the exact line).
+`claude mcp add august -- node "<userData>/agent/august-mcp.cjs"` (Settings shows the exact line;
+when the installer shipped the native `august-mcp.exe`, the line runs it directly, without node).
 The trader picks the scope (read or full); no scope places an exchange order. Optional
 `AUGUST_BRIDGE_URL` + `AUGUST_BRIDGE_TOKEN` or `AUGUST_BRIDGE_CONFIG` point a client elsewhere.

@@ -89,7 +89,7 @@ test('handler: refusals name the reason; the skill review carries across calls; 
 });
 
 /** Main's module with fake IPC, wired to the real renderer handler. */
-const harness = (dir: string) => {
+const harness = (dir: string, nativeClientDir: string | null = null) => {
     const listeners = new Map<string, (event: unknown, payload?: unknown) => void>();
     const handles = new Map<string, (event: unknown, ...a: unknown[]) => unknown>();
     const contents = {
@@ -105,6 +105,7 @@ const harness = (dir: string) => {
         ipcMain: { on: (ch: string, fn: (e: unknown, p?: unknown) => void) => { listeners.set(ch, fn); } },
         trustedHandle: (ch: string, fn: (e: unknown, ...a: unknown[]) => unknown) => { handles.set(ch, fn); },
         isTrustedSenderFrame: () => true,
+        nativeClientDir,
     });
     return {
         bridge,
@@ -190,4 +191,34 @@ test('endpoint: token, Origin and Host are checked; nothing answers before the r
     // Off: the file says so and the endpoint is gone.
     await h.configure({ enabled: false });
     await assert.rejects(client.callBridge('status'), /off/);
+});
+
+test('install: the shipped native clients are copied and preferred; a lone half is ignored', async (t) => {
+    const exe = process.platform === 'win32' ? '.exe' : '';
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'august-bridge-native-'));
+    const shipped = fs.mkdtempSync(path.join(os.tmpdir(), 'august-native-src-'));
+    const half = fs.mkdtempSync(path.join(os.tmpdir(), 'august-native-half-'));
+    fs.writeFileSync(path.join(shipped, `august-mcp${exe}`), 'mcp-binary');
+    fs.writeFileSync(path.join(shipped, `august-cli${exe}`), 'cli-binary');
+    fs.writeFileSync(path.join(half, `august-mcp${exe}`), 'mcp-binary');
+    fs.writeFileSync(path.join(dir, 'agent-bridge.json'), JSON.stringify({ enabled: false, scope: 'read', port: 48100 + Math.floor(Math.random() * 800) }));
+    const h = harness(dir, shipped);
+    t.after(async () => {
+        await h.bridge.stop();
+        for (const d of [dir, shipped, half]) fs.rmSync(d, { recursive: true, force: true });
+    });
+    await h.bridge.start();
+    const st = await h.configure({ enabled: true, scope: 'read' }) as unknown as { mcpPath: string; cliPath: string };
+    assert.equal(st.mcpPath, path.join(dir, 'agent', `august-mcp${exe}`));
+    assert.equal(st.cliPath, path.join(dir, 'agent', `august-cli${exe}`));
+    assert.equal(fs.readFileSync(st.mcpPath, 'utf8'), 'mcp-binary');
+    assert.ok(fs.existsSync(path.join(dir, 'agent', 'august-mcp.cjs')), 'the Node client still ships beside it');
+
+    const dir2 = fs.mkdtempSync(path.join(os.tmpdir(), 'august-bridge-half-'));
+    fs.writeFileSync(path.join(dir2, 'agent-bridge.json'), JSON.stringify({ enabled: false, scope: 'read', port: 48100 + Math.floor(Math.random() * 800) }));
+    const h2 = harness(dir2, half);
+    t.after(async () => { await h2.bridge.stop(); fs.rmSync(dir2, { recursive: true, force: true }); });
+    await h2.bridge.start();
+    const st2 = await h2.configure({ enabled: true, scope: 'read' }) as unknown as { mcpPath: string };
+    assert.equal(st2.mcpPath, path.join(dir2, 'agent', 'august-mcp.cjs'), 'half a native pair falls back to node');
 });

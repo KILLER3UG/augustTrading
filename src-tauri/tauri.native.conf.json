@@ -1,0 +1,8 @@
+{
+  "bundle": {
+    "resources": {
+      "../target/release/august-mcp.exe": "agentClient/august-mcp.exe",
+      "../target/release/august-cli.exe": "agentClient/august-cli.exe"
+    }
+  }
+}

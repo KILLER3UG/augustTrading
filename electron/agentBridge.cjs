@@ -38,6 +38,22 @@ const MAX_IN_FLIGHT = 8;
 const ASK_TIMEOUT_MS = 200_000;
 const CALL_TIMEOUT_MS = 60_000;
 const CLIENT_FILES = ['augustBridgeClient.cjs', 'august-mcp.cjs', 'august-cli.cjs'];
+/** The native Rust clients (crates/august-cli). The release pipeline builds
+ *  them and electron-builder ships them as extraResources; without them the
+ *  Node clients above are the whole client, exactly as before. */
+const EXE = process.platform === 'win32' ? '.exe' : '';
+const NATIVE_FILES = [`august-mcp${EXE}`, `august-cli${EXE}`];
+
+/** Both native binaries in `dir`, or null. A lone half is not a client. */
+function nativePairIn(dir) {
+    if (!dir) return null;
+    const [mcp, cli] = NATIVE_FILES.map(f => path.join(dir, f));
+    try {
+        return fs.statSync(mcp).isFile() && fs.statSync(cli).isFile() ? { mcp, cli } : null;
+    } catch {
+        return null;
+    }
+}
 
 const isLoopback = (addr) => addr === '127.0.0.1' || addr === '::1' || addr === '::ffff:127.0.0.1';
 
@@ -49,7 +65,8 @@ const sameSecret = (a, b) => {
 
 /**
  * @param {{ userDataDir: string, getWindow: () => any, ipcMain: any,
- *           trustedHandle: Function, isTrustedSenderFrame: Function }} deps
+ *           trustedHandle: Function, isTrustedSenderFrame: Function,
+ *           nativeClientDir?: string | null }} deps
  */
 function createAgentBridge(deps) {
     const configPath = path.join(deps.userDataDir, 'agent-bridge.json');
@@ -97,6 +114,20 @@ function createAgentBridge(deps) {
             for (const f of CLIENT_FILES) {
                 fs.writeFileSync(path.join(clientDir, f), fs.readFileSync(path.join(__dirname, 'agentClient', f)));
             }
+            const shipped = nativePairIn(deps.nativeClientDir);
+            if (shipped) {
+                for (const src of [shipped.mcp, shipped.cli]) {
+                    const dest = path.join(clientDir, path.basename(src));
+                    try {
+                        fs.copyFileSync(src, dest);
+                    } catch (e) {
+                        // An agent CLI holding the old exe open locks it on
+                        // Windows. The copy already there still works, so this
+                        // is not a failed install; the next enable retries.
+                        if (!fs.existsSync(dest)) throw e;
+                    }
+                }
+            }
             return true;
         } catch (e) {
             lastError = `could not install the agent client: ${e && e.message ? e.message : e}`;
@@ -106,7 +137,10 @@ function createAgentBridge(deps) {
 
     const publicStatus = () => {
         const cfg = readConfig();
-        const mcp = path.join(clientDir, 'august-mcp.cjs');
+        // The native pair when it was installed, else the Node scripts —
+        // the same preference the Tauri shell applies.
+        const native = nativePairIn(clientDir);
+        const mcp = native ? native.mcp : path.join(clientDir, 'august-mcp.cjs');
         const installed = fs.existsSync(mcp);
         return {
             enabled: cfg.enabled,
@@ -115,7 +149,7 @@ function createAgentBridge(deps) {
             url: listeningPort ? `http://127.0.0.1:${listeningPort}/rpc` : null,
             configPath,
             mcpPath: installed ? mcp : null,
-            cliPath: installed ? path.join(clientDir, 'august-cli.cjs') : null,
+            cliPath: installed ? (native ? native.cli : path.join(clientDir, 'august-cli.cjs')) : null,
             error: lastError,
         };
     };

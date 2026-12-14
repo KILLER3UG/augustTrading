@@ -92,6 +92,26 @@ jobs:
       - name: Verify (the same ladder CI runs)
         uses: ./.github/actions/verify
 
+      # The native agent clients (crates/august-cli: august-cli.exe and
+      # august-mcp.exe) ship inside the installer as `build.win.extraResources`,
+      # and Agent access installs them in place of the Node scripts. Built
+      # here, BEFORE either electron-builder run, because electron-builder only
+      # WARNS about a missing extraResources source and would package the Node
+      # fallback without a word. Uses the runner's preinstalled rustup (no
+      # third-party action to pin); `--locked` builds exactly Cargo.lock.
+      - name: Rust toolchain (stable)
+        shell: pwsh
+        run: |
+          rustup toolchain install stable --profile minimal --no-self-update
+          rustup default stable
+          cargo --version
+
+      - name: Test the native agent clients
+        run: cargo test --locked -p august-cli
+
+      - name: Build the native agent clients
+        run: npm run build:native
+
       # Packaged-Electron smoke (v1.0.20 / v1.0.25 lessons): the renderer-only
       # boot probe cannot catch prod-only failures that live inside the
       # packaged main → app:// → renderer chain (custom protocol registration,
@@ -102,6 +122,11 @@ jobs:
       # blocks publish.
       - name: Build unpacked Electron app (for installer smoke)
         run: npx electron-builder --dir --win
+
+      # Fail closed: the packaged app must carry both native clients, and they
+      # must answer (MCP initialize + tools/list, an offline quant command).
+      - name: The packaged app carries working native agent clients
+        run: node scripts/check-native-clients.cjs "dist_electron/win-unpacked/resources/agentClient"
 
       - name: Installer smoke (packaged Electron boot)
         run: npm run installer-smoke

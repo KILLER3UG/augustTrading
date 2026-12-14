@@ -33,7 +33,9 @@
     "electron:build": "npm run build && electron-builder",
     "electron:release": "node scripts/release-is-ci-only.cjs",
     "tauri:dev": "tauri dev",
-    "tauri:build": "tauri build",
+    "tauri:build": "npm run build:native && tauri build --config src-tauri/tauri.native.conf.json",
+    "build:native": "cargo build --release --locked -p august-cli",
+    "check:native-clients": "node scripts/check-native-clients.cjs",
     "rust:test": "cargo test --workspace",
     "test:fast": "tsx --test --test-concurrency=4 --test-force-exit \"tests/*.test.ts\"",
     "test:probes": "npm run boot-probe && npm run render-probe",
@@ -135,7 +137,17 @@
     "win": {
       "target": "nsis",
       "icon": "public/favicon.ico",
-      "verifyUpdateCodeSignature": false
+      "verifyUpdateCodeSignature": false,
+      "extraResources": [
+        {
+          "from": "target/release/august-mcp.exe",
+          "to": "agentClient/august-mcp.exe"
+        },
+        {
+          "from": "target/release/august-cli.exe",
+          "to": "agentClient/august-cli.exe"
+        }
+      ]
     },
     "nsis": {
       "oneClick": false,

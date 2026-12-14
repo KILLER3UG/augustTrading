@@ -1122,6 +1122,11 @@ app.whenReady().then(() => {
             ipcMain,
             trustedHandle,
             isTrustedSenderFrame,
+            // Packaged: the release build ships the native clients as
+            // extraResources. Dev: a local `npm run build:native` output.
+            nativeClientDir: app.isPackaged
+                ? path.join(process.resourcesPath, 'agentClient')
+                : path.join(__dirname, '..', 'target', 'release'),
         });
         void agentBridge.start();
         app.on('before-quit', () => { void agentBridge.stop(); });
