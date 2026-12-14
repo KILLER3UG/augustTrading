@@ -1,5 +1,5 @@
 import { DeskToolCall, DeskToolContext } from '../types';
-import { asString, asSymbol, liveFormingCandleOf, liveMarkOf } from '../internal';
+import { asString, asSymbol, liveFormingCandleOf, liveMarkForSymbolOf } from '../internal';
 import { dataUnavailable } from '../../../../utils/harnessMarks';
 import { fullKlineRow } from '../../../../utils/klineRows';
 import { computeAtr14, evaluateChartDrawings } from '../../../trade/chartGeometry';
@@ -33,7 +33,7 @@ export const runGetChartView = async (
             revision: snap.revision,
             symbol: sym,
             interval: ivl,
-            liveMark: liveMarkOf(context) ?? snap.markPrice,
+            liveMark: liveMarkForSymbolOf(context, sym) ?? snap.markPrice,
             formingCandle: forming,
             checkedAt: new Date().toISOString(),
         }, null, 2);
@@ -46,7 +46,7 @@ export const runGetChartView = async (
         const nowMs = Date.now();
         const evalCandles = snap.evalCandles && snap.evalCandles.length > 0 ? snap.evalCandles : snap.candles;
         const priceScaleMode = snap.priceScaleMode ?? 'normal';
-        const markNow = liveMarkOf(context) ?? snap.markPrice;
+        const markNow = liveMarkForSymbolOf(context, sym) ?? snap.markPrice;
         const atr14 = snap.atr14 ?? computeAtr14(evalCandles);
         const mergedDrawings = snap.drawings.length > 0 || snap.modelDrawings.length > 0
             ? [...snap.drawings, ...snap.modelDrawings]
@@ -115,7 +115,7 @@ export const runGetChartView = async (
         bookLines.push('Order book unavailable (the depth fetch failed).');
     }
     const { describeDrawingsForModel } = await import('../../../trade/chartDrawings');
-    const freshMark = liveMarkOf(context);
+    const freshMark = liveMarkForSymbolOf(context, sym);
     const canvasMark = typeof freshMark === 'number'
         && Number.isFinite(freshMark)
         && freshMark > 0

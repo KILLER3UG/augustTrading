@@ -1,7 +1,7 @@
 import { DeskToolCall, DeskToolContext, DeskToolResult } from './types';
 import { MAX_TOOL_CONTENT_CHARS, TOOL_BUDGETS, budgetToolContent, rejectedResult, seatAllows, seatAllowsMcp, spillReceiptAllowed } from './guards';
 import { DESK_BOOT_SESSION_ID, READ_PAGE_CHARS, TOOL_CACHE_TTL_MS, cacheAgeNote, cacheTool, cacheableResult, klineBackedCacheTtlMs, toolCache, toolCacheKey } from './toolCache';
-import { asString, asSymbol, goalArrayArg, goalToolPolicyArg, liveMarkOf, packetStamps, resolvedSymbolField } from './internal';
+import { asString, asSymbol, goalArrayArg, goalToolPolicyArg, liveFormingCandleOf, liveMarkForSymbolOf, packetStamps, resolvedSymbolField } from './internal';
 import { DESK_TOOL_DEFINITIONS } from './definitions';
 import { PRICE_SNAPSHOT_INTERVALS, normalizePriceSnapshotInterval, runAllTimeframes, runBtcContext, runDerivatives, runIndicators, runKeyLevels, runLiquidations, runOrderBook, runPriceSnapshot, runSession, runWebSearch } from './handlers/marketHandlers';
 import { runGetChartStudies, runGetChartView } from './handlers/chartHandlers';
@@ -30,7 +30,8 @@ import { CHART_ACTION_TOOL_DEFS } from '.././deskToolShared';
 import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } from '.././toolArgCoercionCore';
 // The moved vocabulary is re-exported for the lazy consumers and the
 // contract suite: one definition, two addresses.
-import { normalizeSymbol, verifySymbolAgainstUniverse } from '.././MarketDataService';
+import { fetchMarkIndex, normalizeSymbol, verifySymbolAgainstUniverse } from '.././MarketDataService';
+import { sameSymbol } from '../../trade/symbolMark';
 // The market-structure tools ride in LAZY, like the hybrid packet: the cores
 // and their adapter stay out of the entry graph until a seat actually calls
 // one (O-146 — the entry chunk is over its ratchet; a static import here
@@ -462,12 +463,24 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     const argCoin = typeof call.arguments?.coin === 'string' && call.arguments.coin
                         ? call.arguments.coin
                         : (context.defaultSymbol ?? fallback);
+                    // The chart is only this signal's tape when it shows this
+                    // signal's coin. A ZEC call made while the chart shows BTC
+                    // must not be stamped with BTC's candles or BTC's price.
+                    const snapAtEmit = context.getChartSnapshot?.() ?? null;
+                    const chartIsSignalCoin = sameSymbol(snapAtEmit?.symbol ?? context.defaultSymbol, argCoin);
+                    // The reference price outcome scoring grades against: this
+                    // coin's live mark, else its own REST mark, else unknown.
+                    // Never another coin's price.
+                    let markAtEmit = liveMarkForSymbolOf(context, argCoin);
+                    if (markAtEmit === null) {
+                        const mi = await fetchMarkIndex(asSymbol(argCoin, fallback)).catch(() => null);
+                        markAtEmit = mi?.available && Number.isFinite(mi.markPrice) && mi.markPrice > 0 ? mi.markPrice : null;
+                    }
                     let marketRegime: string | undefined;
                     let htfAligned: boolean | undefined;
                     try {
-                        const snapAtEmit = context.getChartSnapshot?.() ?? null;
                         const { trendBias } = await import('../../trade/regime');
-                        const closes = (snapAtEmit?.evalCandles ?? []).map(c => c.close);
+                        const closes = chartIsSignalCoin ? (snapAtEmit?.evalCandles ?? []).map(c => c.close) : [];
                         if (closes.length >= 30) marketRegime = trendBias(closes);
                         const daily = snapAtEmit ? await (await import('../../analysis/KlineService')).fetchKlines(argCoin, '1d', 60) : [];
                         if (daily.length >= 30) {
@@ -481,8 +494,8 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     }
                     const outcome = emitSignal(call.arguments, {
                         defaultSymbol: context.defaultSymbol ?? fallback,
-                        markAtEmit: (context.getLiveMarkPrice?.() ?? context.liveMarkPrice) ?? null,
-                        formingCandle: (context.getFormingCandle?.() ?? context.formingCandle) ?? null,
+                        markAtEmit,
+                        formingCandle: chartIsSignalCoin ? liveFormingCandleOf(context) : null,
                         model: context.modelName,
                         provider: context.providerId,
                         // Enhancement 5: WHICH memory slice recipe the emitting
@@ -1940,7 +1953,7 @@ ${body}`);
             case 'get_all_timeframes': {
                 content = await runAllTimeframes(
                     asSymbol(call.arguments.symbol, fallback),
-                    liveMarkOf(context),
+                    liveMarkForSymbolOf(context, asSymbol(call.arguments.symbol, fallback)),
                     { includeCandles: call.arguments.include_candles === true },
                 );
                 break;

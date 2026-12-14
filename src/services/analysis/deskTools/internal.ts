@@ -20,6 +20,7 @@ import { normalizeSymbol } from '.././MarketDataService';
 
 /** The one lazy door to the market-structure tool adapters. */
 import { formatFormingCandleLine, formatLiveMarkStamp, type FormingCandle } from '../../trade/tradeChatContext';
+import { liveMarkForSymbol } from '../../trade/symbolMark';
 import { type SeatToolGrant } from '../../../utils/toolKinds';
 
 export const asString = (value: unknown, fallback = ''): string => {
@@ -93,7 +94,24 @@ export const goalToolPolicyArg = (value: unknown, seat: SeatToolGrant | undefine
 export const liveMarkOf = (context: DeskToolContext): number | null =>
     context.getLiveMarkPrice?.() ?? context.liveMarkPrice ?? null;
 
-export const liveFormingCandleOf = (context: DeskToolContext): FormingCandle | null =>
+/** The live mark for `symbol`, and only when it is known to be that symbol's
+ *  (`services/trade/symbolMark` › `liveMarkForSymbol`). `liveMarkOf` is the
+ *  CHART's mark, whatever coin the chart shows: a tool asked about ZEC while
+ *  the chart shows BTC must not quote BTC's price as ZEC's.
+ *
+ *  Each mark is paired with the coin it was read for. The call-time getter
+ *  reads the canvas now, so its owner is the canvas's symbol; the frozen field
+ *  was read for the surface's symbol at turn start. With a getter the frozen
+ *  value is not used: after a mid-turn chart switch it would be read as the new
+ *  coin's. Off the chart, this symbol's own fresh stream frame, else null. */
+export const liveMarkForSymbolOf = (context: DeskToolContext, symbol: string | null | undefined): number | null => {
+    const chart = context.getLiveMarkPrice
+        ? { symbol: context.getChartSnapshot?.()?.symbol ?? context.defaultSymbol, markPrice: context.getLiveMarkPrice() }
+        : { symbol: context.defaultSymbol, markPrice: context.liveMarkPrice };
+    return liveMarkForSymbol(symbol, chart);
+};
+
+export const liveFormingCandleOf =(context: DeskToolContext): FormingCandle | null =>
     context.getFormingCandle?.() ?? context.formingCandle ?? null;
 
 /** The get_market_packet "this is now" tail: the live websocket mark and the
