@@ -46,6 +46,7 @@ import {
     type ProposalHighlightLevel,
 } from './TradeProposalMath';
 import { formatProposalR } from '../../../utils/proposalFormatCore';
+import { fmtPrice } from '../../../utils/formatters';
 import { PaperExecuteButton, PaperReceiptLine, usePaperExecution } from './TradeProposalPaperExecution';
 
 export { buildPaperOrderFromProposal } from './TradeProposalPaperExecution';
@@ -300,6 +301,15 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             ),
         });
     }
+    // Everything that stands between the trader and an approve, in one panel.
+    const gateUnavailable = proposal.gate?.status === 'unavailable' && !refused;
+    const hasBlockers = !!(liveDrift?.slBreached || refused || guardBlock || staleness.stale || gateUnavailable);
+    // Everything that is worth knowing but does not stop a click, in one list.
+    const cautionLines: Array<{ key: string; text: string; testId?: string }> = [
+        ...cautions.map((text, i) => ({ key: `gate-${i}`, text })),
+        ...(guardBlock ? [] : guardWarnings.map((text, i) => ({ key: `guard-${i}`, text, testId: 'proposal-guard-warning' }))),
+        ...(logNote ? [{ key: 'log-note', text: logNote, testId: 'proposal-log-note' }] : []),
+    ];
     return (
     <div className="motion-card-enter mt-1 rounded-lg border border-hairline bg-zinc-900/50 p-3" data-testid="trade-proposal-card">
         {/* ROW 1 — one scannable line: coin, direction, the plain-English
@@ -395,105 +405,103 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         )}
         <RiskRewardBar riskUsd={riskUsd} rewardR={rewardR} />
         <ProposalLevelTiles proposal={proposal} onHighlightLevel={onHighlightLevel} />
-        {liveDrift?.slBreached && (
-            <div
-                role="alert"
-                data-testid="proposal-sl-breached"
-                className={`mt-1.5 rounded-control border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} px-2.5 py-1.5 font-mono text-ui-dense font-medium ${toneClass('negative', 'softText')}`}
-            >
-                Price breached SL — re-audit before entering (mark {liveDrift.markPrice} vs SL {proposal.stopLoss})
-            </div>
-        )}
-        {/* DECISION BLOCKERS FIRST (the audit's hierarchy fix): a gate
-            refusal, a standing session guard, a stale plan or an unmeasurable
-            gate is the first thing the trader must see — above the rationale
-            and the sizing, not buried under them. The buttons below already
-            read these states; now the card's top does too. */}
-        {proposal.gate?.refusal && (
-            <p className="mt-1.5 rounded-control border border-line bg-zinc-950 px-2 py-1.5 text-ui-dense text-zinc-300" data-testid="proposal-refused">
-                Refused — {proposal.gate.refusal}
-            </p>
-        )}
-        {guardBlock && (
-            // The session guard refuses every new log — the card prints the
-            // standing reason and Approve stays down. Same treatment as a
-            // gate refusal: deterministic, no same-moment override.
-            <p className="mt-1.5 rounded-control border border-line bg-zinc-950 px-2 py-1.5 text-ui-dense text-zinc-300" data-testid="proposal-guard-block">
-                Session guard — {guardBlock}
-            </p>
-        )}
-        {staleness.stale && (
-            // The market moved away from the proposed entry, or the plan
-            // outlived its validity window. Approving is still the trader's
-            // call — but it is a RE-CONFIRM with the drift on screen, never a
-            // silent one.
-            <div className="mt-1.5 rounded-control border border-line bg-zinc-950 p-2" data-testid="proposal-stale">
-                {staleness.reasons.map((r, i) => (
-                    <p key={i} className="text-ui-dense leading-relaxed text-zinc-300">{r}</p>
-                ))}
-                {!staleAcknowledged && (
-                    <p className="mt-1 font-mono text-ui-2xs text-zinc-500">
-                        Approving asks for a re-confirm because of this.
+        {hasBlockers && (
+            // DECISION BLOCKERS FIRST (the audit's hierarchy fix), in ONE
+            // hairline panel: a gate refusal, a standing session guard, a
+            // breached stop, a stale plan or an unmeasurable gate is the first
+            // thing the trader must read — above the rationale and the sizing.
+            // One panel with one line each, not a stack of boxes: four bordered
+            // alerts in a row read as four emergencies and drown the plan.
+            <div className="mt-2 space-y-1 rounded-control border border-hairline bg-zinc-950 px-2.5 py-2" data-testid="proposal-blockers">
+                {liveDrift?.slBreached && (
+                    <p
+                        role="alert"
+                        data-testid="proposal-sl-breached"
+                        className={`text-ui-dense font-medium leading-relaxed ${toneClass('negative', 'softText')}`}
+                    >
+                        Price breached the stop — re-audit before entering{' '}
+                        <span className="font-mono tabular-nums">(mark {fmtPrice(liveDrift.markPrice)} vs stop {fmtPrice(proposal.stopLoss)})</span>
+                    </p>
+                )}
+                {refused && (
+                    <p className="text-ui-dense leading-relaxed text-zinc-300" data-testid="proposal-refused">
+                        Refused — {refused}
+                    </p>
+                )}
+                {guardBlock && (
+                    // The session guard refuses every new log — the card prints the
+                    // standing reason and Approve stays down. Same treatment as a
+                    // gate refusal: deterministic, no same-moment override.
+                    <p className="text-ui-dense leading-relaxed text-zinc-300" data-testid="proposal-guard-block">
+                        Session guard — {guardBlock}
+                    </p>
+                )}
+                {staleness.stale && (
+                    // The market moved away from the proposed entry, or the plan
+                    // outlived its validity window. Approving is still the trader's
+                    // call — but it is a RE-CONFIRM with the drift on screen, never a
+                    // silent one.
+                    <div data-testid="proposal-stale">
+                        {staleness.reasons.map((r, i) => (
+                            <p key={i} className="text-ui-dense leading-relaxed text-zinc-300">{r}</p>
+                        ))}
+                        {!staleAcknowledged && (
+                            <p className="mt-0.5 font-mono text-ui-2xs text-zinc-500">
+                                Approving asks for a re-confirm because of this.
+                            </p>
+                        )}
+                    </div>
+                )}
+                {gateUnavailable && (
+                    // Fail closed: an unmeasurable plan is never quietly logged. The
+                    // handler asks for an explicit confirm, and the row it writes is
+                    // stamped `gate:unavailable` — never confidenceCap 0.
+                    <p className="text-ui-dense leading-relaxed text-zinc-300" data-testid="proposal-gate-unavailable">
+                        Gate could not be checked ({proposal.gate?.reason}) — approving asks you to confirm, and the row is recorded UNCAPPED.
                     </p>
                 )}
             </div>
-        )}
-        {proposal.gate?.status === 'unavailable' && !refused && (
-            // Fail closed: an unmeasurable plan is never quietly logged. The
-            // handler asks for an explicit confirm, and the row it writes is
-            // stamped `gate:unavailable` — never confidenceCap 0.
-            <p className="mt-1.5 text-ui-dense text-zinc-300" data-testid="proposal-gate-unavailable">
-                Gate could not be checked ({proposal.gate.reason}) — approving asks you to confirm, and the row is recorded UNCAPPED.
-            </p>
-        )}
-        {proposal.simulated !== false && (
-            <p
-                data-testid="fill-assumptions"
-                className="mt-1.5 font-mono text-ui-2xs text-zinc-400"
-            >
-                {formatPaperFillAssumptions(proposal.fillAssumptions)} · {PAPER_EXECUTION_RECEIPT}
-            </p>
         )}
         {proposal.invalidation && (
             // The invalidation is the plan's own falsifier — the thing the
             // trader is approving the harness to watch for. Print it, don't
             // bury it in the rationale.
-            <p className="mt-1.5 text-ui-dense leading-relaxed text-zinc-500" data-testid="proposal-invalidation">
-                <span className="font-mono text-ui-2xs uppercase tracking-wider text-zinc-600">Invalidated if </span>
+            <p className="mt-2 text-ui-dense leading-relaxed text-zinc-400" data-testid="proposal-invalidation">
+                <span className="font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">Invalidated if </span>
                 {proposal.invalidation}
             </p>
         )}
-        {proposal.rationale && <p className="mt-2 text-ui-dense leading-relaxed text-zinc-400">{proposal.rationale}</p>}
-        {cautions.length > 0 && (
-            // The FIRST caution is never click-gated: it is a sentence about the
-            // trader's own money, and a warning behind a toggle is a warning
-            // nobody reads. The rest fold into the one expandable panel the app
-            // already owns, so a plan that trips three bands does not stack
-            // three amber paragraphs on the card.
-            <div className="mt-1.5" data-testid="proposal-cautions">
-                <p className="text-ui-dense leading-relaxed text-zinc-300">{cautions[0]}</p>
-                {cautions.length > 1 && (
-                    <Disclosure
-                        testId="proposal-cautions-more"
-                        className="mt-1"
-                        summaryClassName="cursor-pointer font-mono text-ui-2xs uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
-                        bodyClassName="mt-1 space-y-1 text-ui-dense leading-relaxed text-zinc-400"
-                        label={`More cautions about these levels (${cautions.length - 1})`}
-                        summary={`${cautions.length - 1} more caution${cautions.length === 2 ? '' : 's'} about these levels`}
-                    >
-                        {cautions.slice(1).map(c => <p key={c}>{c}</p>)}
-                    </Disclosure>
+        {proposal.rationale && <p className="mt-1.5 text-ui-dense leading-relaxed text-zinc-400">{proposal.rationale}</p>}
+        {cautionLines.length > 0 && (
+            // ONE disclosure for every caution on the plan — the gate's shape
+            // bands, the session's budget lines and a stopped run's note. The
+            // first caution's own words ride the summary, so the one that
+            // matters most is read without a click; the rest wait one tap away
+            // instead of stacking paragraphs over the decision.
+            <Disclosure
+                testId="proposal-cautions"
+                className="mt-2"
+                summaryClassName="flex cursor-pointer items-baseline gap-1.5 text-ui-dense leading-relaxed text-zinc-300 hover:text-zinc-100"
+                bodyClassName="mt-1 space-y-1 border-l border-hairline pl-2.5 text-ui-dense leading-relaxed text-zinc-400"
+                label={`${cautionLines.length} caution${cautionLines.length === 1 ? '' : 's'} about this plan`}
+                summary={(
+                    <>
+                        <span className="shrink-0 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
+                            {cautionLines.length} caution{cautionLines.length === 1 ? '' : 's'}
+                        </span>
+                        <span className="min-w-0 truncate">{cautionLines[0].text}</span>
+                    </>
                 )}
-            </div>
+            >
+                {cautionLines.map(c => <p key={c.key} data-testid={c.testId}>{c.text}</p>)}
+            </Disclosure>
         )}
-        {!guardBlock && guardWarnings.length > 0 && (
-            <p className="mt-1.5 text-ui-dense leading-relaxed text-zinc-300" data-testid="proposal-guard-warning">
-                {guardWarnings[0]}
-            </p>
-        )}
-        {logNote && (
-            <p className="mt-1.5 text-ui-dense leading-relaxed text-zinc-300" data-testid="proposal-log-note">
-                {logNote}
+        {proposal.simulated !== false && (
+            <p
+                data-testid="fill-assumptions"
+                className="mt-2 font-mono text-ui-2xs text-zinc-500"
+            >
+                {formatPaperFillAssumptions(proposal.fillAssumptions)} · {PAPER_EXECUTION_RECEIPT}
             </p>
         )}
         {/* DETAILS & MATH — the pro numbers, one click away: liquidation
@@ -682,6 +690,19 @@ export const TradeProposalLoggedRow: React.FC = () => (
             Simulated
         </span>
         <span>✓ Approved — tracking this simulated trade; nothing executed on any exchange.</span>
+    </p>
+);
+
+/** The running turn's stand-in for its plan card: one quiet line under the
+ *  work card. The card itself mounts under the answer once the turn settles
+ *  (`proposalSlotOf`), so it never lands between steps the model is still
+ *  taking — and the trader still knows a plan is coming. */
+export const TradeProposalPendingRow: React.FC<{ proposal: Pick<TradeProposal, 'symbol' | 'direction'> }> = ({ proposal }) => (
+    <p className="flex items-center gap-1.5 text-ui-dense leading-5 text-zinc-500" data-testid="proposal-pending-row">
+        <CheckCircle className="h-3 w-3 shrink-0 text-zinc-600" aria-hidden="true" />
+        <span className="min-w-0 truncate">
+            Plan ready · <span className="font-mono text-zinc-400">{proposal.symbol}</span> {proposal.direction} — shown under the answer when the turn finishes
+        </span>
     </p>
 );
 

@@ -31,6 +31,7 @@
  */
 
 import { harnessTurn } from '../../utils/harnessMarks';
+import { fmtPrice } from '../../utils/formatters';
 import { recordDecline, type DeclineRecord } from './declineLog';
 import { collectLiveMarketContextForSymbol } from './scopedRulesRuntime';
 
@@ -109,7 +110,7 @@ export const assessProposalStaleness = (input: {
             && Math.abs(drift) > DRIFT_STOP_FRACTION * stopDistance;
         if (driftedPastStop && stopDistance !== null) {
             const dir = drift > 0 ? 'above' : 'below';
-            reasons.push(`The live mark ${mark} is ${dir} the proposed entry ${entry} by ${Math.abs(driftPct).toFixed(2)}% — more than ${Math.round(DRIFT_STOP_FRACTION * 100)}% of the stop distance (${stopDistance}). The R:R you would be approving is not the plan on this card.`);
+            reasons.push(`The live mark ${fmtPrice(mark)} is ${dir} the proposed entry ${fmtPrice(entry)} by ${Math.abs(driftPct).toFixed(2)}% — more than ${Math.round(DRIFT_STOP_FRACTION * 100)}% of the stop distance (${fmtPrice(stopDistance)}). The R:R you would be approving is not the plan on this card.`);
         }
     }
 

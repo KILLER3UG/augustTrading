@@ -39,3 +39,27 @@ export const forgetProposalState = (rowId: string): void => { disposition.delete
 
 /** Test hook: forget every recorded proposal disposition. */
 export const __clearProposalStateForTests = (): void => { disposition.clear(); };
+
+/**
+ * Where a row's trade-plan card goes, decided once for both homes.
+ *
+ * The card belongs to the turn's ANSWER, the way a presented file sits under
+ * the reply in Claude desktop: it mounts only once the turn settles, directly
+ * under the final text. While the turn still runs, the model may keep
+ * thinking and writing after `present_trade`, so a card mounted at the call
+ * ended up wedged between later steps and prose — and the footer that mounts
+ * on settle then landed between the answer and its own card. While running,
+ * the row shows one compact `pending` line instead.
+ */
+export type ProposalSlot = 'none' | 'pending' | 'card' | 'logged';
+
+export const proposalSlotOf = (
+    entry: { proposal?: unknown; streaming?: boolean },
+    state: ProposalState | undefined,
+    undoOpen: boolean,
+): ProposalSlot => {
+    if (!entry.proposal) return 'none';
+    if (entry.streaming) return 'pending';
+    if (!state || (state === 'logged' && undoOpen)) return 'card';
+    return state === 'logged' ? 'logged' : 'none';
+};

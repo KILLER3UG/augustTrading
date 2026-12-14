@@ -634,6 +634,21 @@ async function main() {
         const cardA = await waitForCard(page, 'trade-proposal-card', 'Probe plan A');
         if (!cardA) { await dumpTranscriptState(page, 'plan A card never mounted'); throw new Error('plan A card never rendered'); }
         check('a presented plan renders the decision card', true);
+        // The card belongs to the ANSWER, like a file Claude desktop presents:
+        // it sits after the row's final prose and before the row's footer, and
+        // the settled row carries no pending line.
+        const placement = await cardA.evaluate((card) => {
+            const row = card.closest('[data-entry-id]');
+            if (!row) return 'no row';
+            const prose = row.querySelector('[data-testid="chat-answer-prose"]');
+            const footer = row.querySelector('[data-testid="message-action-bar"]');
+            const follows = (a, b) => !!(a.compareDocumentPosition(b) & 4); // DOCUMENT_POSITION_FOLLOWING
+            if (row.querySelector('[data-testid="proposal-pending-row"]')) return 'pending line left on a settled row';
+            if (prose && !follows(prose, card)) return 'card above the answer';
+            if (footer && !follows(card, footer)) return 'footer between the answer and the card';
+            return 'ok';
+        }).catch((err) => String(err));
+        check('the settled card sits under the answer, above the row footer', placement === 'ok', placement);
         const hasSimBadge = (await cardA.locator('[data-testid="simulated-badge"]').count()) > 0;
         const fillAssumptionsText = await cardA.locator('[data-testid="fill-assumptions"]').innerText().catch(() => '');
         check('the proposal card renders the monochrome Simulated badge and explicit fill assumptions',

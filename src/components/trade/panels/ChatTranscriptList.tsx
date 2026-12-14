@@ -28,7 +28,7 @@ import { parseKeyLevels, type MessageLevelLines } from '../../../services/trade/
 import type { TradeProposal } from '../../../services/trade/proposedTrade';
 import { formatSeatLabel } from '../../../utils/providerUtils';
 import ChatWorkTimeline from './ChatWorkTimeline';
-import TradeProposalCard, { TradeProposalLoggedRow } from './TradeProposalCard';
+import TradeProposalCard, { TradeProposalLoggedRow, TradeProposalPendingRow } from './TradeProposalCard';
 import SettlementCorrectionCard from './SettlementCorrectionCard';
 import RiskChangeCard from './RiskChangeCard';
 import TradeActionCard from './TradeActionCard';
@@ -68,7 +68,7 @@ import { JUMP_AWAY_PX } from '../../shared/JumpToLatestFab';
 import { ageMinutes } from '../../../utils/relativeTime';
 import { formatAssistantFooterMeta, summarizeCollapsiblePrompt } from '../../../utils/uiFormatting';
 import { harnessNoticeDisplay, stripInternalContextMarks } from '../../../utils/chatDisplay';
-import { proposalStateOf as sharedProposalStateOf, rememberProposalState, forgetProposalState } from '../../../services/trade/proposalDisposition';
+import { proposalStateOf as sharedProposalStateOf, rememberProposalState, forgetProposalState, proposalSlotOf } from '../../../services/trade/proposalDisposition';
 import { markUndoWindow, undoWindowOf, clearUndoWindow } from '../../../services/trade/tradeDecision';
 import { CopyChip, PinChip, RetryChip } from '../../shared/chatChips';
 import { effortChoiceOf } from '../../shared/effortScale';
@@ -350,6 +350,68 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
         : 'desk';
     const deskSpeaker = !e.speaker || e.speaker.trim().toLowerCase() === 'desk';
 
+    // The plan card's slot (see `proposalSlotOf`): under the answer once the
+    // turn settles, one pending line under the work card while it runs.
+    const proposalSlot = proposalSlotOf(e, proposalState, !!undoWindowOf(e.id));
+    const proposalCard = proposalSlot === 'card' && e.proposal ? (
+        <TradeProposalCard
+                    proposal={e.proposal}
+                    entryId={e.id}
+                    onHighlightLevel={(level) => spotlightPlanLevel(e.proposal!.symbol, level)}
+                    canLog={!!act.onLogProposedTrade}
+                    guardBlock={sessionGuard?.block ?? null}
+                    guardWarnings={sessionGuard?.warnings ?? []}
+                    planMode={planMode}
+                    onUnlockPlanMode={act.onUnlockPlanMode}
+                    logNote={e.error
+                        ? 'This plan arrived on a run that stopped before it finished — the rest of the answer never came.'
+                        : undefined}
+                    awaitingLog={awaitingLog}
+                    getMark={act.getMark}
+                    presentedAt={e.at}
+                    undoTick={proposalTick}
+                    onUndoWindowClose={act.bumpProposalTick}
+                    onApprove={async () => {
+                        if (sharedProposalStateOf(e.id) || awaitingLog) return;
+                        const stamped = e.proposal!;
+                        act.setAwaitingLogEntryId(e.id);
+                        let approved: string | null;
+                        try {
+                            const res = await act.onLogProposedTrade?.(stamped, sessionId);
+                            approved = typeof res === 'string' ? res : null;
+                        } catch {
+                            approved = null;
+                        } finally {
+                            act.setAwaitingLogEntryId(null);
+                        }
+                        if (!approved) return;
+                        markUndoWindow(e.id, approved, stamped.planId);
+                        rememberProposalState(e.id, 'logged');
+                        act.bumpProposalTick();
+                    }}
+                    onReject={(reason) => {
+                        if (sharedProposalStateOf(e.id)) return;
+                        const recorded = act.onRejectProposedTrade
+                            ? act.onRejectProposedTrade(e.proposal!, reason)
+                            : true;
+                        if (!recorded) return;
+                        rememberProposalState(e.id, 'dismissed');
+                        act.bumpProposalTick();
+                    }}
+                    onAskWhy={() => {
+                        act.setDraftText?.(askWhyPrompt(e.proposal!));
+                    }}
+                    onUndo={() => {
+                        const w = undoWindowOf(e.id);
+                        if (!w) return;
+                        clearUndoWindow(e.id);
+                        act.onUndoApproval?.({ rowId: w.rowId, planId: w.planId, entryId: e.id, sessionId });
+                        forgetProposalState(e.id);
+                        act.bumpProposalTick();
+                    }}
+                />
+    ) : proposalSlot === 'logged' ? <TradeProposalLoggedRow /> : null;
+
     return (
         <div
             className={`chat-fade-in${!isLast ? (layoutMode === 'chat' ? ' pb-8' : ' pb-6') : ''}`}
@@ -432,6 +494,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                         );
                     })()}
                     <ChatWorkTimeline entry={e} symbol={symbol} interval={interval} />
+                    {proposalSlot === 'pending' && e.proposal && <TradeProposalPendingRow proposal={e.proposal} />}
                     <ToolVisualsRow toolIds={e.toolIds} onChangeSymbol={act.onChangeSymbol} />
                     {isLast && !e.streaming && (
                         <NextStepStrip
@@ -455,6 +518,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                             ? <AnswerBody text={shownText} streaming={!!e.streaming} />
                             : null}
                     </div>
+                    {proposalCard}
                     {!e.streaming && <DeskScorecard />}
                     {shownText && !e.streaming && (
                         <div className="motion-action-bar mt-2 flex flex-wrap items-center gap-1.5 pt-0.5" data-testid="message-action-bar">
@@ -709,65 +773,6 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                                 : undefined}
                         />
                     )}
-                    {e.proposal && (!proposalState || (proposalState === 'logged' && !!undoWindowOf(e.id))) && (
-                        <TradeProposalCard
-                            proposal={e.proposal}
-                            entryId={e.id}
-                            onHighlightLevel={(level) => spotlightPlanLevel(e.proposal!.symbol, level)}
-                            canLog={!!act.onLogProposedTrade}
-                            guardBlock={sessionGuard?.block ?? null}
-                            guardWarnings={sessionGuard?.warnings ?? []}
-                            planMode={planMode}
-                            onUnlockPlanMode={act.onUnlockPlanMode}
-                            logNote={e.error
-                                ? 'This plan arrived on a run that stopped before it finished — the rest of the answer never came.'
-                                : undefined}
-                            awaitingLog={awaitingLog}
-                            getMark={act.getMark}
-                            presentedAt={e.at}
-                            undoTick={proposalTick}
-                            onUndoWindowClose={act.bumpProposalTick}
-                            onApprove={async () => {
-                                if (sharedProposalStateOf(e.id) || awaitingLog) return;
-                                const stamped = e.proposal!;
-                                act.setAwaitingLogEntryId(e.id);
-                                let approved: string | null;
-                                try {
-                                    const res = await act.onLogProposedTrade?.(stamped, sessionId);
-                                    approved = typeof res === 'string' ? res : null;
-                                } catch {
-                                    approved = null;
-                                } finally {
-                                    act.setAwaitingLogEntryId(null);
-                                }
-                                if (!approved) return;
-                                markUndoWindow(e.id, approved, stamped.planId);
-                                rememberProposalState(e.id, 'logged');
-                                act.bumpProposalTick();
-                            }}
-                            onReject={(reason) => {
-                                if (sharedProposalStateOf(e.id)) return;
-                                const recorded = act.onRejectProposedTrade
-                                    ? act.onRejectProposedTrade(e.proposal!, reason)
-                                    : true;
-                                if (!recorded) return;
-                                rememberProposalState(e.id, 'dismissed');
-                                act.bumpProposalTick();
-                            }}
-                            onAskWhy={() => {
-                                act.setDraftText?.(askWhyPrompt(e.proposal!));
-                            }}
-                            onUndo={() => {
-                                const w = undoWindowOf(e.id);
-                                if (!w) return;
-                                clearUndoWindow(e.id);
-                                act.onUndoApproval?.({ rowId: w.rowId, planId: w.planId, entryId: e.id, sessionId });
-                                forgetProposalState(e.id);
-                                act.bumpProposalTick();
-                            }}
-                        />
-                    )}
-                    {e.proposal && proposalState === 'logged' && !undoWindowOf(e.id) && <TradeProposalLoggedRow />}
                     </div>
                 </div>
             )}
