@@ -219,6 +219,13 @@ const UserPromptBubble: React.FC<{
     );
 };
 
+/** Hovering a plan tile spotlights the same AI plan line on the chart. The
+ *  chart listens on the window (no prop chain, no re-render): one event per
+ *  hover, one primitive repaint. */
+const spotlightPlanLevel = (symbol: string, level: 'entry' | 'stop' | 'tp' | null): void => {
+    window.dispatchEvent(new CustomEvent('august:chart-plan-spotlight', { detail: { symbol, level } }));
+};
+
 /** Memoized tool-visuals row: reads stored tool payloads strictly when `toolIds`
  *  changes, never on streamed text or reasoning tokens. */
 const ToolVisualsRow = React.memo<{
@@ -704,6 +711,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                         <TradeProposalCard
                             proposal={e.proposal}
                             entryId={e.id}
+                            onHighlightLevel={(level) => spotlightPlanLevel(e.proposal!.symbol, level)}
                             canLog={!!act.onLogProposedTrade}
                             guardBlock={sessionGuard?.block ?? null}
                             guardWarnings={sessionGuard?.warnings ?? []}

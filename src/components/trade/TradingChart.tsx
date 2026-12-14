@@ -24,7 +24,8 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import TimeframeBar from './TimeframeBar';
+import type { PlanOverlayOptions } from './drawingsPrimitive';
+import { findPlanLevelDrawingId, type PlanSpotlightLevel } from '../../services/trade/positionHandleCore';
 import {
     createChart,
     CandlestickSeries,
@@ -384,6 +385,9 @@ interface TradingChartProps {
     onAutoScaleChange?: (auto: boolean) => void;
     /** Imperative reset-view callback ref for bottom footer Reset button. */
     onResetViewRef?: React.MutableRefObject<(() => void) | null>;
+    /** The header's Plan / Guide toggles: shaded plan bands and plain-English
+     *  plan-line names, painted by the drawings primitive (no React layer). */
+    planOverlay?: PlanOverlayOptions;
 }
 
 /** The chart's own candle row, WITH its weight fields. `series.data()` is not
@@ -425,6 +429,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
     scaleMode: controlledScaleMode, onScaleModeChange,
     autoScale: controlledAutoScale, onAutoScaleChange,
     onResetViewRef,
+    planOverlay,
 }) => {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const chartRef = useRef<IChartApi | null>(null);
@@ -829,6 +834,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
      *  not restyle the trader's existing work. */
     const [lineWidth] = useState<number>(DRAW_WIDTH_DEFAULT);
     const drawingsHiddenRef = useRef(drawingsHidden);
+    const planOverlayRef = useRef<PlanOverlayOptions | undefined>(planOverlay);
     drawingsHiddenRef.current = drawingsHidden;
     const showLowerTfRef = useRef(showLowerTfDrawings);
     showLowerTfRef.current = showLowerTfDrawings;
@@ -1024,6 +1030,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             selectedId: overrides?.selectedId !== undefined ? overrides.selectedId : selectedDrawingIdRef.current,
             hoveredId: overrides?.hoveredId !== undefined ? overrides.hoveredId : hoveredDrawingIdRef.current,
             spotlightId: spotlightIdRef.current,
+            planOverlay: planOverlayRef.current,
             hidden: drawingsHiddenRef.current,
             visibilityScope: visibilityScopeRef.current,
             includeLowerTf: showLowerTfRef.current,
@@ -1052,6 +1059,25 @@ const TradingChart: React.FC<TradingChartProps> = ({
         window.addEventListener('august:chart-spotlight', onSpotlight);
         return () => window.removeEventListener('august:chart-spotlight', onSpotlight);
     }, [syncPrimitive]);
+
+    // PLAN SPOTLIGHT — a Trade Plan Card tile names a level; the matching AI
+    // plan line brightens. A ref write plus a primitive repaint: hovering three
+    // tiles never re-renders this component.
+    useEffect(() => {
+        const onPlanSpotlight = (ev: Event): void => {
+            const detail = (ev as CustomEvent<{ symbol?: string; level?: PlanSpotlightLevel | null }>).detail;
+            const sameCoin = !detail?.symbol || detail.symbol.toUpperCase() === symbol.toUpperCase();
+            spotlightIdRef.current = sameCoin ? findPlanLevelDrawingId(modelDrawingsRef.current, detail?.level ?? null) : null;
+            syncPrimitive();
+        };
+        window.addEventListener('august:chart-plan-spotlight', onPlanSpotlight);
+        return () => window.removeEventListener('august:chart-plan-spotlight', onPlanSpotlight);
+    }, [syncPrimitive, symbol]);
+
+    useEffect(() => {
+        planOverlayRef.current = planOverlay;
+        syncPrimitive();
+    }, [planOverlay?.guide, planOverlay?.bands, syncPrimitive]);
 
     useEffect(() => {
         syncPrimitive();
@@ -3894,12 +3920,10 @@ const TradingChart: React.FC<TradingChartProps> = ({
             data-spotlight-drawing={spotlightShortId ?? ''}
         >
             {/* Top Chart Bar (36px): Left = Timeframes + Studies + Candle Style; Right = Undo/Redo, Object Tree, Snapshot, Focus, Settings */}
-            <TimeframeBar
-                interval={interval}
-                onIntervalChange={onIntervalChange}
-                noWrap
-                className="z-30 h-9 border-b border-hairline bg-zinc-950 px-2 py-0"
-            >
+            {/* Chart tool row (36px): studies + candle style on the left, the
+                drawing utilities on the right. The timeframes moved up into
+                the single-row ticker bar (TradeView) with the instrument. */}
+            <div className="relative z-30 flex h-9 shrink-0 flex-nowrap items-center gap-0.5 border-b border-hairline bg-zinc-950 px-2 py-0">
                 <div className="relative ml-0.5 shrink-0">
                     <button type="button" onClick={() => setIndicatorMenuOpen(v => !v)} aria-pressed={indicatorsOn}
                         aria-expanded={indicatorMenuOpen} title="Chart studies"
@@ -4084,7 +4108,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         </>
                     )}
                 </div>
-            </TimeframeBar>
+            </div>
 
             <ChartFrame
                 variant="plain"

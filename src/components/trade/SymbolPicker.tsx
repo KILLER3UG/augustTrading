@@ -14,6 +14,7 @@ import { display as symbolDisplay } from '../../utils/symbol';
 import { shouldOpenUpward } from '../../utils/popoverPlacement';
 import { toneClass } from '../../utils/runStatus';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { listCursorFor } from '../../utils/listKeyboard';
 import { useFlipList } from '../../hooks/useFlipList';
 
 export interface SymbolPickerProps {
@@ -127,7 +128,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                 aria-expanded={open}
                 data-testid="symbol-picker-trigger"
                 onClick={toggle}
-                className="flex items-center gap-1.5 rounded-control px-2 py-1 text-ui-caption font-bold text-zinc-100 transition-colors hover:bg-white/[0.05]"
+                className="flex items-center gap-1.5 min-h-7 rounded-control px-2 py-1 text-ui-caption font-bold text-zinc-100 transition-colors hover:bg-zinc-800"
             >
                 {display(value)}
                 <ChevronDown className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
@@ -144,20 +145,26 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                     <div className="fixed inset-0 z-shield" aria-hidden="true" onClick={() => setOpen(false)} />
                     <div
                         data-testid="symbol-picker"
-                        className={`fixed z-flyout w-80 overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900 shadow-elevated ${anchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
+                        className={`fixed z-flyout w-80 overflow-hidden rounded-lg border border-hairline bg-zinc-950 shadow-elevated ${anchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
                         style={anchor}
                     >
-                        <div className="flex items-center gap-2 border-b border-white/[0.05] px-3 py-2">
+                        <div className="flex items-center gap-2 border-b border-hairline px-3 py-2">
                             <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
                             <input
                                 ref={inputRef}
                                 value={query}
                                 onChange={e => { setQuery(e.target.value); setCursor(0); }}
                                 onKeyDown={e => {
-                                    if (e.key === 'ArrowDown') { e.preventDefault(); setCursor(c => Math.min(c + 1, filtered.length - 1)); }
-                                    else if (e.key === 'ArrowUp') { e.preventDefault(); setCursor(c => Math.max(c - 1, 0)); }
+                                    const next = listCursorFor(e.key, cursor, filtered.length);
+                                    if (next !== null) { e.preventDefault(); setCursor(next); }
                                     else if (e.key === 'Enter') { e.preventDefault(); if (active) commit(active.symbol); }
-                                    else if (e.key === 'Escape') { e.preventDefault(); setOpen(false); }
+                                    else if (e.key === 'Escape') {
+                                        // Closing the picker must not reach the host: an
+                                        // Escape that bubbled would abort a live turn.
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        setOpen(false);
+                                    }
                                 }}
                                 placeholder="Search symbol…"
                                 aria-label="Search symbols"
@@ -182,7 +189,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                                     data-testid={`symbol-row-${s.symbol}`}
                                     onMouseEnter={() => setCursor(i)}
                                     onClick={() => commit(s.symbol)}
-                                    className={`flex w-full items-center gap-2 px-3 py-1.5 text-left ${i === cursor ? 'bg-white/[0.06]' : ''}`}
+                                    className={`flex w-full items-center gap-2 px-3 py-1.5 text-left min-h-7 ${i === cursor ? 'bg-zinc-800' : 'hover:bg-zinc-800'}`}
                                 >
                                     <span className="w-28 shrink-0 truncate font-mono text-ui-sm font-bold text-zinc-100" title={display(s.symbol)}>{display(s.symbol)}</span>
                                     <span className="min-w-0 flex-1 truncate text-ui-dense text-zinc-500" title={`${s.baseAsset} perpetual`}>{s.baseAsset} perpetual</span>
@@ -202,7 +209,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                                         onClick={() => { setOpen(false); onOpenWatchList(); }}
                                         aria-label={`Pinned signals, ${watchOpenCount} open`}
                                         title="Pinned signals"
-                                        className="flex flex-1 items-center justify-center gap-1.5 rounded-control px-2 py-1 text-ui-dense text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100">
+                                        className="flex flex-1 items-center justify-center gap-1.5 rounded-control px-2 py-1 text-ui-dense text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100">
                                         Pinned{watchOpenCount > 0 ? ` · ${watchOpenCount}` : ''}
                                     </button>
                                 )}

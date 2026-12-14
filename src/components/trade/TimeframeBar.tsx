@@ -84,7 +84,7 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                             if (el) setMenuUp(shouldOpenUpward(el.getBoundingClientRect(), MENU_H));
                             setMenuOpen(v => !v);
                         }}
-                        className="flex items-center gap-1 rounded-control px-2 py-1 text-ui-dense font-semibold text-zinc-200 transition-colors hover:bg-white/[0.05]">
+                        className="flex items-center gap-1 rounded-control px-2 py-1 text-ui-dense font-semibold text-zinc-200 transition-colors hover:bg-zinc-800">
                         {interval}
                         <ChevronDown className={`h-3 w-3 text-zinc-500 transition-transform ${menuOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
                     </button>
@@ -97,13 +97,13 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                                 for the same reason. */}
                             <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setMenuOpen(false)} />
                             <div role="menu" data-testid="tf-compact-menu"
-                                className={`absolute left-0 ${menuUp ? 'motion-popover-in bottom-8' : 'motion-popover-down top-8'} z-flyout w-28 rounded-xl border border-white/[0.08] bg-zinc-900 p-1 shadow-elevated`}>
+                                className={`absolute left-0 ${menuUp ? 'motion-popover-in bottom-8' : 'motion-popover-down top-8'} z-flyout w-28 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated`}>
                                 {shownIntervals.map(tf => (
                                     <button key={tf} type="button" role="menuitem"
                                         onClick={() => { onIntervalChange(tf); setMenuOpen(false); }}
                                         aria-current={interval === tf ? 'true' : undefined}
                                         className={`flex w-full items-center justify-between rounded-control px-2 py-1 text-ui-dense transition-colors ${
-                                            interval === tf ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-400 hover:bg-white/[0.05] hover:text-zinc-200'
+                                            interval === tf ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:bg-zinc-800 hover:text-zinc-200'
                                         }`}>
                                         {tf}
                                         {interval === tf && <Check className="h-3 w-3" aria-hidden="true" />}
@@ -123,8 +123,8 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                     key={tf}
                     type="button"
                     onClick={() => onIntervalChange(tf)}
-                    className={`shrink-0 rounded-control ${noWrap ? 'px-1.5 py-1' : 'px-2.5 py-1'} font-mono text-ui-dense font-medium tabular-nums transition-colors ${
-                        interval === tf ? 'bg-white/[0.08] text-zinc-100' : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'
+                    className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-control ${noWrap ? 'px-1.5 py-1' : 'px-2.5 py-1'} font-mono text-ui-dense font-medium tabular-nums transition-colors ${
+                        interval === tf ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'
                     }`}
                 >
                     {tf}
@@ -139,7 +139,7 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                 aria-label="Customize timeframes" aria-expanded={open}
                 title="Choose which timeframes show in this bar"
                 className={`ml-0.5 flex h-6 w-6 shrink-0 items-center justify-center rounded-control transition-colors ${
-                    open ? 'bg-zinc-700 text-zinc-100' : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'
+                    open ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'
                 }`}>
                 <Settings className="h-3.5 w-3.5" aria-hidden="true" />
             </button>
@@ -149,7 +149,7 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                         backdrop must clear the dock (z-drawer) and the panel
                         must clear its own backdrop. */}
                     <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setOpen(false)} />
-                    <div className={`absolute left-2 ${pickerUp ? 'motion-popover-in bottom-9' : 'motion-popover-down top-9'} z-flyout w-40 rounded-xl border border-white/[0.08] bg-zinc-900 p-1 shadow-elevated`} data-testid="tf-picker">
+                    <div className={`absolute left-2 ${pickerUp ? 'motion-popover-in bottom-9' : 'motion-popover-down top-9'} z-flyout w-40 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated`} data-testid="tf-picker">
                         {/* A SECTION HEADING, so it takes the reference's rule:
                             small, muted, sentence case — not the uppercase
                             letter-spaced eyebrow the data readouts keep. */}
@@ -161,7 +161,7 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                                     <button key={tf} type="button" onClick={() => toggle(tf)} disabled={tf === interval}
                                         aria-pressed={isShown}
                                         title={tf === interval ? 'The current timeframe always shows' : undefined}
-                                        className={`flex items-center justify-between rounded-control px-2 py-1 text-ui-dense transition-colors hover:bg-white/[0.06] disabled:opacity-40 ${
+                                        className={`flex items-center justify-between rounded-control px-2 py-1 text-ui-dense transition-colors hover:bg-zinc-800 disabled:opacity-40 ${
                                             isShown ? 'text-zinc-100' : 'text-zinc-500'
                                         }`}>
                                         {tf}

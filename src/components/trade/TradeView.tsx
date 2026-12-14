@@ -34,7 +34,12 @@ import type { TradeProposal } from '../../services/trade/proposedTrade';
 import type { SettlementCorrectionProposal } from '../../services/trade/settlementCorrection';
 import type { TradeActionProposal } from '../../services/trade/tradeActionProposal';
 import { getActiveUsername } from '../../utils/activeUser';
-import { fmtPercent, fmtPrice } from '../../utils/formatters';
+import TimeframeBar from './TimeframeBar';
+import { setWorkspaceLayout } from '../../utils/workspaceLayout';
+import { activeTfDrawingCount } from '../../services/trade/chartDrawings';
+import { readChartIndicatorSettings, subscribeChartIndicatorSettings, writeChartIndicatorSettings } from '../../services/trade/chartIndicatorSettings';
+import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { fmtPercent, fmtPrice, fmtUsd } from '../../utils/formatters';
 import { toneClass } from '../../utils/runStatus';
 import * as levelWatch from '../../services/trade/levelWatchService';
 import { planValidityMs, type WatchPlan } from '../../services/trade/tradePlanLevels';
@@ -384,7 +389,7 @@ const ChartFooterClock: React.FC = () => {
             data-testid="chart-clock-toggle"
             onClick={() => setZone(z => (z === 'PHT' ? 'UTC' : 'PHT'))}
             title="Toggle chart clock between PHT (UTC+8) and UTC"
-            className="inline-flex h-6 items-center justify-center rounded-control px-1.5 font-mono text-ui-2xs tabular-nums text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-200"
+            className="inline-flex h-6 items-center justify-center rounded-control px-1.5 font-mono text-ui-2xs tabular-nums text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
         >
             {`${hh}:${mm}:${ss} ${zone}`}
         </button>
@@ -794,6 +799,22 @@ const TradeView: React.FC<TradeViewProps> = ({
 
     // Order-book drawer: 28px footer strip closed by default, expands on demand.
     const [bookOpen, setBookOpen] = useState(false);
+    // Single-row ticker bar state: the Details popover, and the plan overlay
+    // toggles the drawings primitive paints (bands + plain-English Guide).
+    const [detailsOpen, setDetailsOpen] = useState(false);
+    useEscapeClose(detailsOpen, () => setDetailsOpen(false));
+    const [planBands, setPlanBands] = useState(true);
+    const [guideLabels, setGuideLabels] = useState(false);
+    const planOverlay = useMemo(() => ({ guide: guideLabels, bands: planBands }), [guideLabels, planBands]);
+    // EMA reads and writes the chart's own indicator store, so the header pill
+    // and the chart's Studies menu are one switch, never two.
+    const [emaOn, setEmaOn] = useState(() => readChartIndicatorSettings(getActiveUsername() || 'default').visible.ema20);
+    useEffect(() => subscribeChartIndicatorSettings(next => setEmaOn(next.visible.ema20)), []);
+    const toggleEma = useCallback(() => {
+        const user = getActiveUsername() || 'default';
+        const current = readChartIndicatorSettings(user);
+        writeChartIndicatorSettings(user, { visible: { ...current.visible, ema20: !current.visible.ema20 } });
+    }, []);
     // Full-Chart Focus mode (`Ctrl+\`): hides the right dock and mounts a slim floating composer.
     const [chartFocus, setChartFocus] = useState(false);
     const [chartScaleMode, setChartScaleMode] = useState<ChartScaleMode>('normal');
@@ -1026,6 +1047,7 @@ const TradeView: React.FC<TradeViewProps> = ({
     const expandDock = useCallback(() => setDockCollapsed(false), []);
     const toggleDockExpanded = useCallback(() => setDockExpanded(v => !v), []);
 
+    const tfDrawingCount = useMemo(() => activeTfDrawingCount(chartDrawings, interval), [chartDrawings, interval]);
     const visibleModelDrawings = useMemo(
         () => filterDrawingsForSymbol(modelDrawings, symbol),
         [modelDrawings, symbol],
@@ -1107,7 +1129,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                 dropped. The sparkline left with the merge: the live chart
                 sits directly below, and a second small chart of the same data
                 was the duplication the reference removes. */}
-            <div className={`${chatLayout ? 'hidden' : 'flex'} shrink-0 items-center gap-2 border-b border-white/[0.04] bg-zinc-950 px-3 py-2 sm:px-4`}>
+            <div data-testid="ticker-bar" className={`${chatLayout ? 'hidden' : 'flex'} h-11 shrink-0 items-center gap-2 border-b border-hairline bg-zinc-950 px-3 sm:px-4`}>
                 <div className="flex min-w-0 items-center gap-1.5">
                     {!chatLayout && leadingChrome}
                     <SymbolPicker symbols={symbols} value={symbol} onChange={changeSymbol}
@@ -1129,7 +1151,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                         {Number.isFinite(changePct) && (
                             <span
                                 title="24h change · MARK"
-                                className={`shrink-0 rounded-[5px] px-1.5 py-1 font-mono text-ui-dense font-medium leading-none tabular-nums ${changeTone}`}
+                                className={`shrink-0 rounded-[4px] px-1.5 py-1 font-mono text-ui-dense font-medium leading-none tabular-nums ${changeTone}`}
                             >
                                 {changePct! >= 0 ? '+' : ''}{fmtPercent(changePct!, 2)}
                             </span>
@@ -1152,21 +1174,90 @@ const TradeView: React.FC<TradeViewProps> = ({
                         </span>
                     </div>
                 </div>
-                {/* The chart head is ONE quiet line (v3): the symbol picker,
-                    the hero price, the change, the funding countdown and the
-                    feed dot. The 24h high/low/volume/OI/oracle fields live in
-                    the chart's crosshair readout, and pinned signals live in
-                    the symbol picker's foot —
-                    so no metrics band and no tool buttons ride this row. */}
+                {/* DETAILS — the derivatives readings a beginner rarely needs,
+                    one click away instead of a metrics band. */}
+                <div className="relative shrink-0">
+                    <button
+                        type="button"
+                        data-testid="ticker-details-toggle"
+                        aria-expanded={detailsOpen}
+                        onClick={() => setDetailsOpen(v => !v)}
+                        className="inline-flex h-6 items-center gap-1 rounded-control px-1.5 text-ui-xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                    >
+                        Details <span aria-hidden="true" className={`transition-transform duration-150 ${detailsOpen ? 'rotate-180' : ''}`}>▾</span>
+                    </button>
+                    {detailsOpen && (
+                        <>
+                            <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setDetailsOpen(false)} />
+                            <dl
+                                data-testid="ticker-details"
+                                className="motion-popover-down absolute left-0 top-full z-flyout mt-1 grid w-56 grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border border-hairline bg-zinc-950 p-3 font-mono text-ui-xs tabular-nums shadow-elevated"
+                            >
+                                <dt className="text-zinc-500">Mark</dt><dd className="text-right text-zinc-200">{Number.isFinite(markPrice) ? fmtPrice(markPrice!) : '—'}</dd>
+                                <dt className="text-zinc-500">Oracle</dt><dd className="text-right text-zinc-200">{Number.isFinite(indexPrice) ? fmtPrice(indexPrice!) : '—'}</dd>
+                                <dt className="text-zinc-500">24h Vol</dt><dd className="text-right text-zinc-200">{ohlcvRow.volume24h ? fmtUsd(ohlcvRow.volume24h) : '—'}</dd>
+                                <dt className="text-zinc-500">OI</dt><dd className="text-right text-zinc-200">{ohlcvRow.oiValue ? fmtUsd(ohlcvRow.oiValue) : '—'}</dd>
+                                <dt className="text-zinc-500">Funding</dt><dd className="text-right text-zinc-200">{Number.isFinite(fundingRate) ? fmtPercent(fundingRate! * 100, 4) : '—'}</dd>
+                            </dl>
+                        </>
+                    )}
+                </div>
+                {feed.status === 'polling' && (
+                    <span data-testid="stale-feed-chip" title="Websocket down — prices refresh by REST every 5s"
+                        className="shrink-0 rounded-[4px] border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
+                        Stale feed
+                    </span>
+                )}
+                {tfDrawingCount > 0 && (
+                    <span data-testid="tf-drawing-pill" title="Your drawings on this timeframe"
+                        className="shrink-0 rounded-[4px] border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-500">
+                        {tfDrawingCount} on {interval}
+                    </span>
+                )}
                 <span
                     data-testid="feed-status"
                     role="status"
                     aria-label={`Market feed ${feed.status}`}
                     title={feed.status === 'live' ? 'Live — websocket push (markPrice@1s · depth20@100ms · ticker · kline)' : feed.status === 'connecting' ? 'Opening websockets…' : 'Websocket down — REST polling every 5s'}
-                    className="flex shrink-0 items-center pl-1"
+                    className="flex h-6 min-w-6 shrink-0 items-center justify-center"
                 >
                     <span aria-hidden="true" className={`beacon ${feed.status === 'live' ? 'text-zinc-300' : 'is-quiet text-zinc-600'}`} />
                 </span>
+                {/* RIGHT — timeframes (the gear is the overflow) and the quiet
+                    chart toggles. The order book keeps ONE control: the strip
+                    under the chart (render-probe pins it), so no Book pill here. */}
+                <div className="ml-auto flex min-w-0 shrink items-center gap-1">
+                    <TimeframeBar interval={interval} onIntervalChange={changeInterval} noWrap className="px-0 py-0" />
+                    <span aria-hidden="true" className="mx-1 h-4 border-l border-hairline" />
+                    {([
+                        { id: 'plan', label: 'Plan', on: planBands, onClick: () => setPlanBands(v => !v), title: 'Shade the plan: entry→stop and entry→target' },
+                        { id: 'ema', label: 'EMA', on: emaOn, onClick: toggleEma, title: 'EMA 20 on the chart' },
+                        { id: 'guide', label: 'Guide', on: guideLabels, onClick: () => setGuideLabels(v => !v), title: 'Plain-English names on plan lines: Buy zone, Safety exit, Profit target' },
+                    ] as const).map(t => (
+                        <button
+                            key={t.id}
+                            type="button"
+                            data-testid={`ticker-toggle-${t.id}`}
+                            aria-pressed={t.on}
+                            title={t.title}
+                            onClick={t.onClick}
+                            className={`inline-flex h-6 min-w-6 shrink-0 items-center rounded-control px-1.5 text-ui-xs transition-colors ${
+                                t.on ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'
+                            }`}
+                        >
+                            {t.label}
+                        </button>
+                    ))}
+                    <button
+                        type="button"
+                        data-testid="ticker-hide-chart"
+                        title="Hide the chart — read the conversation full width"
+                        onClick={() => setWorkspaceLayout('chat')}
+                        className="inline-flex h-6 shrink-0 items-center rounded-control px-1.5 text-ui-xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                    >
+                        Hide chart
+                    </button>
+                </div>
             </div>
 
             {/* MOBILE MODE SWITCHER (<lg): Chart | AI | Book, pinned under the
@@ -1274,7 +1365,8 @@ const TradeView: React.FC<TradeViewProps> = ({
                         onScaleModeChange={setChartScaleMode}
                         autoScale={chartAutoScale}
                         onAutoScaleChange={setChartAutoScale}
-                        onResetViewRef={resetChartViewRef} />
+                        onResetViewRef={resetChartViewRef}
+                        planOverlay={planOverlay} />
                     </ErrorBoundary>
                     <LevelAccuracyBadge
                         drawings={visibleModelDrawings}
@@ -1302,7 +1394,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                     <div
                         data-testid="trade-sidebar"
                         data-book-open={bookOpen ? 'true' : 'false'}
-                        className="shrink-0 border-t border-hairline bg-zinc-900/35"
+                        className="shrink-0 border-t border-hairline bg-zinc-950"
                     >
                         <div className="flex h-[28px] items-center justify-between gap-2 px-2" data-testid="chart-bottom-footer">
                             <button
@@ -1322,7 +1414,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                             </button>
                             <div className="flex shrink-0 items-center gap-0.5">
                                 <ChartFooterClock />
-                                <span className="mx-1 h-3 w-px bg-white/[0.08]" aria-hidden="true" />
+                                <span className="mx-1 h-3 border-l border-hairline" aria-hidden="true" />
                                 <button
                                     type="button"
                                     data-testid="price-scale-pct"
@@ -1331,8 +1423,8 @@ const TradeView: React.FC<TradeViewProps> = ({
                                     onClick={() => setChartScaleMode(m => (m === 'percentage' ? 'normal' : 'percentage'))}
                                     className={`inline-flex h-6 min-w-6 items-center justify-center rounded-control px-1.5 font-mono text-ui-2xs transition-colors ${
                                         chartScaleMode === 'percentage'
-                                            ? 'bg-white/[0.10] text-zinc-100'
-                                            : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'
+                                            ? 'bg-zinc-800 text-zinc-100'
+                                            : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'
                                     }`}
                                 >
                                     %
@@ -1345,8 +1437,8 @@ const TradeView: React.FC<TradeViewProps> = ({
                                     onClick={() => setChartScaleMode(m => (m === 'logarithmic' ? 'normal' : 'logarithmic'))}
                                     className={`inline-flex h-6 min-w-6 items-center justify-center rounded-control px-1.5 font-mono text-ui-2xs transition-colors ${
                                         chartScaleMode === 'logarithmic'
-                                            ? 'bg-white/[0.10] text-zinc-100'
-                                            : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'
+                                            ? 'bg-zinc-800 text-zinc-100'
+                                            : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'
                                     }`}
                                 >
                                     Log
@@ -1359,8 +1451,8 @@ const TradeView: React.FC<TradeViewProps> = ({
                                     onClick={() => setChartAutoScale(v => !v)}
                                     className={`inline-flex h-6 min-w-6 items-center justify-center rounded-control px-1.5 font-mono text-ui-2xs transition-colors ${
                                         chartAutoScale
-                                            ? 'bg-white/[0.10] text-zinc-100'
-                                            : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'
+                                            ? 'bg-zinc-800 text-zinc-100'
+                                            : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'
                                     }`}
                                 >
                                     Auto
@@ -1370,7 +1462,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                                     data-testid="chart-reset-view"
                                     title="Reset chart view (Alt+R)"
                                     onClick={() => resetChartViewRef.current?.()}
-                                    className="inline-flex h-6 min-w-6 items-center justify-center rounded-control px-1.5 font-mono text-ui-2xs text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200"
+                                    className="inline-flex h-6 min-w-6 items-center justify-center rounded-control px-1.5 font-mono text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                                 >
                                     Reset
                                 </button>

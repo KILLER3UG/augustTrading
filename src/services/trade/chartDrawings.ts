@@ -1199,3 +1199,10 @@ export const describeDrawingsForModel = (
     const lines = drawings.map(describeOne).filter((l): l is string => Boolean(l));
     return [`DRAWINGS ON THE CHART (user + model — ${drawings.length} shape${drawings.length === 1 ? '' : 's'}), times in Philippine time (UTC+8):`, ...lines].join('\n');
 };
+
+/** The header's Active-TF Drawing Pill count: drawings the trader made ON this
+ *  timeframe (`createdOnTf`), so "3 on 15m" never counts a 4h line. */
+export const activeTfDrawingCount = (
+    drawings: ReadonlyArray<{ createdOnTf?: string }>,
+    interval: string,
+): number => drawings.filter(d => d.createdOnTf === interval).length;

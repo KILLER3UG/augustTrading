@@ -385,3 +385,35 @@ export const buildPositionBoxAuditPrompt = (
         : '';
     return `Audit ${tag}${symbol} ${readout.direction} position: Entry ${readout.entry.toFixed(2)}, SL ${readout.stopLoss.toFixed(2)}, TP ${readout.takeProfit.toFixed(2)} (Net ${readout.netRR.toFixed(2)}R${riskPart}). Check structure, liquidity, and invalidation.`;
 };
+
+/** The three levels a Trade Plan Card tile can spotlight on the chart. */
+export type PlanSpotlightLevel = 'entry' | 'stop' | 'tp';
+
+/**
+ * Which AI plan line a hovered plan tile names: the newest agent `hline` whose
+ * label classifies to that level (TP2/TP3 never answer for "Target"; the tile
+ * names TP1). Pure, so the card↔chart link is testable without a canvas.
+ */
+export const findPlanLevelDrawingId = (
+    drawings: ReadonlyArray<{ id: string; kind: string; label?: string }>,
+    level: PlanSpotlightLevel | null,
+): string | null => {
+    if (!level) return null;
+    const want: AiPlanLevelKind = level === 'entry' ? 'entry' : level === 'stop' ? 'sl' : 'tp1';
+    for (let i = drawings.length - 1; i >= 0; i -= 1) {
+        const d = drawings[i];
+        if (d.kind === 'hline' && classifyAiPlanLevelLabel(d.label) === want) return d.id;
+    }
+    return null;
+};
+
+/** The plain-English name the chart's `Guide` toggle prints beside a plan
+ *  line — "Buy zone" reads where "Entry" assumes the jargon. Null for a line
+ *  that is not a plan level, which then keeps its own label. */
+export const guideLabelFor = (label: string | undefined, direction: 'Long' | 'Short' = 'Long'): string | null => {
+    const kind = classifyAiPlanLevelLabel(label);
+    if (kind === 'entry') return direction === 'Short' ? 'Sell zone' : 'Buy zone';
+    if (kind === 'sl') return 'Safety exit';
+    if (kind === 'tp1' || kind === 'tp2' || kind === 'tp3') return 'Profit target';
+    return null;
+};

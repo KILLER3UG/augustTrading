@@ -7,19 +7,37 @@
 import { useEffect, useState, type ReactElement } from 'react';
 import { intervalSeconds, type ChartInterval } from '../../utils/chartIntervals';
 
+/**
+ * Whole seconds left in the CURRENT bar. When the feed has not delivered the
+ * next bar yet, `barTime` still names the one that just closed; clamping to 0
+ * then froze the label at `0:00` until the next kline landed. Rolling over by
+ * whole periods keeps the clock honest about the bar that is actually open:
+ * at the boundary it reads the full period, never a stuck zero.
+ */
+export const barSecondsLeft = (barTime: number, periodSeconds: number, nowSeconds: number): number => {
+    if (!Number.isFinite(barTime) || !Number.isFinite(periodSeconds) || periodSeconds <= 0) return 0;
+    const elapsed = nowSeconds - barTime;
+    if (elapsed < 0) return Math.ceil(-elapsed) + periodSeconds;
+    const intoBar = elapsed % periodSeconds;
+    return Math.max(1, Math.ceil(periodSeconds - intoBar));
+};
+
+export const formatBarCountdown = (seconds: number): string =>
+    `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, '0')}`;
+
 const ChartBarCountdown = ({ barTime, interval }: { barTime: number; interval: ChartInterval }): ReactElement => {
     const [now, setNow] = useState(() => Date.now());
     useEffect(() => {
         const t = window.setInterval(() => setNow(Date.now()), 1000);
         return () => window.clearInterval(t);
     }, []);
-    const left = Math.max(0, Math.ceil(barTime + intervalSeconds(interval) - now / 1000));
+    const left = barSecondsLeft(barTime, intervalSeconds(interval), now / 1000);
     return (
         <span
             data-testid="bar-countdown"
-            className="rounded-[3px] border border-hairline bg-zinc-900/95 px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums text-zinc-300"
+            className="rounded-[4px] border border-hairline bg-zinc-950 px-1.5 py-0.5 font-mono text-ui-2xs leading-none tabular-nums text-zinc-300"
         >
-            {`${Math.floor(left / 60)}:${String(left % 60).padStart(2, '0')}`}
+            {formatBarCountdown(left)}
         </span>
     );
 };

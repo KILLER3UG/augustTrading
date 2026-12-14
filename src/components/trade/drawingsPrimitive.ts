@@ -24,6 +24,7 @@ import type {
     SeriesType,
     Time,
 } from 'lightweight-charts';
+import { classifyAiPlanLevelLabel, guideLabelFor } from '../../services/trade/positionHandleCore';
 import {
     drawWidthOf,
     FIB_RATIOS,
@@ -67,6 +68,9 @@ export interface DrawingsPrimitiveState {
     hoveredId: string | null;
     /** Optional spotlighted drawing id when hovering a `#Dn` chip in chat. */
     spotlightId?: string | null;
+    /** The chart header's plan toggles: `guide` adds plain-English names to
+     *  AI plan lines, `bands` shades entry→stop rose and entry→target emerald. */
+    planOverlay?: PlanOverlayOptions;
     hidden: boolean;
     /** Granular layer visibility scope ('all' | 'hide_all' | 'hide_ai' | 'hide_user'). */
     visibilityScope?: 'all' | 'hide_all' | 'hide_ai' | 'hide_user';
@@ -115,7 +119,14 @@ interface HlinePill {
     labelY: number;
 }
 
+export interface PlanOverlayOptions {
+    guide: boolean;
+    bands: boolean;
+}
+const NO_PLAN_OVERLAY: PlanOverlayOptions = { guide: false, bands: false };
+
 class CommittedDrawingsRenderer implements IPrimitivePaneRenderer {
+    private planOverlay: PlanOverlayOptions = NO_PLAN_OVERLAY;
     private shapes: ProjectedShape[] = [];
     private priceScaleMode: PriceScaleMode = 'normal';
     private priceAtCoord: (y: number) => number | null = () => null;
@@ -130,7 +141,9 @@ class CommittedDrawingsRenderer implements IPrimitivePaneRenderer {
         priceToCoord: (p: number) => number | null,
         spotlightId: string | null = null,
         sizing: PositionBoxSizing | null = null,
+        planOverlay: PlanOverlayOptions = NO_PLAN_OVERLAY,
     ): void {
+        this.planOverlay = planOverlay;
         this.shapes = shapes;
         this.priceScaleMode = priceScaleMode;
         this.priceAtCoord = priceAtCoord;
@@ -147,6 +160,24 @@ class CommittedDrawingsRenderer implements IPrimitivePaneRenderer {
             const sx = (x: number): number => x * hpr;
             const sy = (y: number): number => y * vpr;
             const fontScale = Math.max(1, (hpr + vpr) / 2);
+            // PLAN BANDS — translucent fills between the AI plan's entry and its
+            // stop (rose) and first target (emerald), under every stroke. The
+            // only two hues the chart may carry, at a low alpha on #09090b.
+            if (this.planOverlay.bands) {
+                const yOf = (kind: string): number | null => {
+                    const hit = this.shapes.find(it => it.origin === 'agent' && it.drawing.kind === 'hline'
+                        && classifyAiPlanLevelLabel(it.drawing.label) === kind && it.pts.length > 0);
+                    return hit ? hit.pts[0].y : null;
+                };
+                const entryY = yOf('entry');
+                const band = (to: number | null, fill: string): void => {
+                    if (entryY === null || to === null) return;
+                    ctx.fillStyle = fill;
+                    ctx.fillRect(0, sy(Math.min(entryY, to)), sx(plotW), sy(Math.abs(to - entryY)));
+                };
+                band(yOf('sl'), 'rgba(244, 63, 94, 0.07)');
+                band(yOf('tp1'), 'rgba(16, 185, 129, 0.07)');
+            }
 
             ctx.save();
             ctx.textAlign = 'left';
@@ -225,6 +256,8 @@ class CommittedDrawingsRenderer implements IPrimitivePaneRenderer {
                     const head: string[] = [];
                     if (isAgent) head.push('AI');
                     if (drawing.label) head.push(drawing.label);
+                    const guide = isAgent && this.planOverlay.guide ? guideLabelFor(drawing.label) : null;
+                    if (guide) head.push(guide);
                     const priceText = Number.isFinite(price) ? fmtPriceCompact(price as number) : '';
                     const text = [head.join(' · '), priceText].filter(Boolean).join(' ');
                     if (!text) continue;
@@ -615,8 +648,9 @@ class CommittedDrawingsPaneView implements IPrimitivePaneView {
         priceToCoord: (p: number) => number | null,
         spotlightId: string | null = null,
         sizing: PositionBoxSizing | null = null,
+        planOverlay: PlanOverlayOptions = NO_PLAN_OVERLAY,
     ): void {
-        this._renderer.setRenderData(shapes, priceScaleMode, priceAtCoord, priceToCoord, spotlightId, sizing);
+        this._renderer.setRenderData(shapes, priceScaleMode, priceAtCoord, priceToCoord, spotlightId, sizing, planOverlay);
     }
 }
 
@@ -747,6 +781,8 @@ export class ChartDrawingsPrimitive implements ISeriesPrimitive<Time> {
                 && prev.selectedId === next.selectedId
                 && prev.hoveredId === next.hoveredId
                 && prev.spotlightId === next.spotlightId
+                && prev.planOverlay?.guide === next.planOverlay?.guide
+                && prev.planOverlay?.bands === next.planOverlay?.bands
                 && prev.hidden === next.hidden
                 && prev.visibilityScope === next.visibilityScope
                 && prev.includeLowerTf === next.includeLowerTf
@@ -854,6 +890,7 @@ export class ChartDrawingsPrimitive implements ISeriesPrimitive<Time> {
             priceToCoord,
             this.state.spotlightId ?? null,
             this.state.sizing ?? null,
+            this.state.planOverlay ?? NO_PLAN_OVERLAY,
         );
         this.selectionView.update(selectedShape, hoveredShape);
         this.rebuildAxisViews();
