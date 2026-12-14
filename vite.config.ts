@@ -623,6 +623,10 @@ export default defineConfig(() => {
         ignored: [
           '**/node_modules/**',
           '**/.git/**',
+          // The Cargo workspace's build output (debug + release) runs to
+          // gigabytes; crawling it starves the dev server until every module
+          // request takes 30s+. No Rust artifact is ever an HMR input.
+          '**/target/**',
           (path: string) => path.toLowerCase().endsWith('.pdf') || path.includes("Pdf's Strategies"),
         ],
       },
