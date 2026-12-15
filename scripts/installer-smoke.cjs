@@ -17,6 +17,13 @@
  * real `%APPDATA%`, so this gate runs only in CI (or with
  * INSTALLER_SMOKE_ALLOW_LOCAL=1 on a machine whose desktop data you can spare).
  *
+ * SINGLE INSTANCE. A normal launch hands itself to an August already running
+ * (`tauri-plugin-single-instance`) and exits. Under `AUGUST_SMOKE_TEST=1` the
+ * shell neither takes nor checks that lock (src-tauri/src/background.rs ›
+ * `Launch::single_instance`), so the exe this script starts is always the one
+ * it drives, even with the trader's August sitting in the tray. That stray
+ * instance still shares the `%APPDATA%` store: the local caveat above.
+ *
  * Usage:
  *   npm run tauri:build            # produces target/release/august-tauri.exe
  *   npm run installer-smoke

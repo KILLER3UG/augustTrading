@@ -1161,6 +1161,15 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   answering because WebView2 starts with timer throttling, renderer backgrounding and occlusion
   detection off (`src-tauri/src/lib.rs` › `build_main_window`). The release smoke
   (`AUGUST_SMOKE_TEST=1`) never starts hidden and always quits.
+- **It is the only one.** `tauri-plugin-single-instance` is the first plugin registered
+  (`src-tauri/src/lib.rs` › `run`), so its setup runs before the store, the window and the bridge:
+  a second launch finds the session's named mutex (keyed on the bundle identifier, so `tauri:dev`
+  and an installed copy count as one app — they share `<appData>` too), forwards its command line
+  and exits. The running instance decides with `src-tauri/src/background.rs` › `second_launch`: a
+  plain launch calls `show_main_window`; a `--background` one (a login task) leaves the window as
+  it is. The release smoke neither takes nor checks the lock (`background.rs` ›
+  `Launch::single_instance`), so `scripts/installer-smoke.cjs` always drives the exe it started.
+  An update's restart releases the lock in `cleanup_before_exit`.
 
 ### G.11 The self-hosted checkout (`repo_setup`, installed app)
 

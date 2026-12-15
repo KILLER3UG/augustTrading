@@ -3,8 +3,11 @@
 //! While Agent access is on, closing the main window hides it to a tray icon
 //! instead of quitting, so the loopback bridge (`august_runtime::agent_bridge`)
 //! and the renderer that answers it stay alive. `--background` starts the app
-//! with the window hidden and the tray shown. The decisions are pure functions
-//! here; `lib.rs` wires them to the window, the tray and the command line.
+//! with the window hidden and the tray shown. A resident app must also be the
+//! only one: a second launch hands its command line to the running instance
+//! (`tauri-plugin-single-instance`) and exits before it opens a store, a
+//! window or a bridge port. The decisions are pure functions here; `lib.rs`
+//! wires them to the window, the tray, the instance lock and the command line.
 
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
@@ -45,6 +48,37 @@ impl Launch {
     pub fn current() -> Self {
         let smoke = std::env::var("AUGUST_SMOKE_TEST").ok().as_deref() == Some("1");
         Self::from_args(std::env::args().skip(1), smoke)
+    }
+}
+
+impl Launch {
+    /// Whether this process takes the single-instance lock. The release smoke
+    /// does not: it must drive the fresh exe it started, never be handed to a
+    /// stray August already in the tray. It runs on its own WebView2 profile,
+    /// and in CI on a runner with no other instance.
+    pub fn single_instance(self) -> bool {
+        !self.smoke
+    }
+}
+
+/// What a second launch of the exe does to the running instance.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum SecondLaunch {
+    /// Bring the main window back (Start menu, taskbar, a double-click).
+    Show,
+    /// Leave the window as it is: a `--background` relaunch (a login task)
+    /// asked for no window, and must not hide one the trader has open.
+    Leave,
+}
+
+/// The second-launch decision, from the second process's command line as the
+/// plugin forwards it (`std::env::args_os`, so the exe path comes first).
+pub fn second_launch<S: AsRef<str>>(argv: &[S]) -> SecondLaunch {
+    let args = argv.iter().skip(1).map(AsRef::as_ref);
+    if Launch::from_args(args, false).background {
+        SecondLaunch::Leave
+    } else {
+        SecondLaunch::Show
     }
 }
 
@@ -150,6 +184,30 @@ mod tests {
         let smoke = Launch::from_args(["--background"], true);
         assert_eq!(close_action(true, smoke), CloseAction::Quit);
         assert_eq!(close_action(false, smoke), CloseAction::Quit);
+    }
+
+    #[test]
+    fn a_plain_second_launch_brings_the_window_back() {
+        assert_eq!(second_launch(&[r"C:\August\August Trading.exe"]), SecondLaunch::Show);
+        assert_eq!(second_launch(&["august.exe", "--foreground"]), SecondLaunch::Show);
+    }
+
+    #[test]
+    fn a_background_second_launch_leaves_the_window_alone() {
+        assert_eq!(second_launch(&["august.exe", "--background"]), SecondLaunch::Leave);
+    }
+
+    #[test]
+    fn the_exe_path_is_never_read_as_the_flag() {
+        assert_eq!(second_launch(&["--background"]), SecondLaunch::Show);
+        assert_eq!(second_launch(&[] as &[&str]), SecondLaunch::Show);
+    }
+
+    #[test]
+    fn only_the_smoke_skips_the_instance_lock() {
+        assert!(PLAIN.single_instance());
+        assert!(BACKGROUND.single_instance());
+        assert!(!Launch::from_args(Vec::<String>::new(), true).single_instance());
     }
 
     #[test]

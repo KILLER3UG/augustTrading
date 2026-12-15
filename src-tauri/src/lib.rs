@@ -88,7 +88,24 @@ pub fn run() {
 
     let launch = background::Launch::current();
 
-    let app = tauri::Builder::default()
+    // One August per Windows session. A second launch (the Start-menu icon
+    // while August sits in the tray) would bind the next bridge port, rewrite
+    // `agent-bridge.json` and share one store and one WebView2 profile, so the
+    // plugin is registered first: its setup runs before ours, and a second
+    // process hands its command line over and exits before it opens anything.
+    // The release smoke opts out (`background::Launch::single_instance`).
+    let builder = tauri::Builder::default();
+    let builder = if launch.single_instance() {
+        builder.plugin(tauri_plugin_single_instance::init(|app, argv, _cwd| {
+            if background::second_launch(&argv) == background::SecondLaunch::Show {
+                background::show_main_window(app);
+            }
+        }))
+    } else {
+        builder
+    };
+
+    let app = builder
         // Verified auto-update (commands::update): the plugin checks the
         // release feed and verifies every download against `plugins.updater.pubkey`.
         .plugin(tauri_plugin_updater::Builder::new().build())
