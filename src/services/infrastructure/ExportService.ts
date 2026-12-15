@@ -202,6 +202,7 @@ export const canShare = async (): Promise<boolean> => {
 
 import { getAllKeys, getPreference, getPreferenceObject, setPreference, setPreferenceObject, PREF_KEYS, listedKeyFor } from './PreferencesService';
 import { readStore } from './storeBackend';
+import { PROFILE_KEY_PREFIX } from './dbService';
 import { getActiveUsername } from '../../utils/activeUser';
 import { ProviderConfig } from '../../types/provider';
 import { validateProviderUrl } from '../../utils/providerUrlValidation';
@@ -784,6 +785,13 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
         const byAddress = new Map<string, string>();
         for (const key of swept) {
             if (!key) continue;
+            // The desktop profile store shares the file store's `prefs/` root,
+            // so the listing names EVERY profile on the machine. A profile is
+            // not a preference: it travels as the backup's envelope and is
+            // restored by its own step (BackupService › restoreBackup). A copy
+            // here doubled the backup, made every desktop restore report a
+            // skipped key, and carried other profiles' data into this one's.
+            if (key.startsWith(PROFILE_KEY_PREFIX)) continue;
             const address = listedKeyFor(key);
             if (!byAddress.has(address) || byAddress.get(address) === address) byAddress.set(address, key);
         }
