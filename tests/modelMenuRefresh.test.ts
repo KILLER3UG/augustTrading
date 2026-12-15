@@ -96,6 +96,7 @@ describe('agent client commands: native vs Node', () => {
         assert.equal(line(native, 'codex'), `codex mcp add august -- ${exe}`);
         assert.equal(line(native, 'gemini'), `gemini mcp add august ${exe}`);
         assert.deepEqual(JSON.parse(line(native, 'lmstudio')).mcpServers.august, { command: 'C:\\App Data\\agent\\august-mcp.exe', args: [] });
+        assert.deepEqual(JSON.parse(line(native, 'antigravity')).mcpServers.august, { command: 'C:\\App Data\\agent\\august-mcp.exe', args: [] });
         assert.equal(line(native, 'shell'), '"C:/App Data/agent/august-cli.exe" status');
         for (const setup of native) for (const row of setup.rows) assert.doesNotMatch(row.value, /^node |"node"/, `${setup.id}/${row.key}`);
 

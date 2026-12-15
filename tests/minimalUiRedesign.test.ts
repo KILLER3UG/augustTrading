@@ -39,7 +39,7 @@ import { heldInterceptFrom } from '../src/components/trade/panels/ChatWorkTimeli
 import { routeSettingsTab, isSettingsSection, SETTINGS_SECTIONS, type SettingsTab } from '../src/components/settings/settingsSections';
 import { tradeTaughtLesson } from '../src/utils/journalProvenance';
 import { weeklyReviewProgress, MIN_CLOSED_TRADES_FOR_REVIEW } from '../src/services/learning/weeklyReview';
-import { agentClientSetups, agentListeningLabel, AGENT_CLIENT_ORDER } from '../src/components/settings/agentClientSetups';
+import { agentClientSetups, agentListeningLabel, AGENT_CLIENT_ORDER, signalSkillPath } from '../src/components/settings/agentClientSetups';
 import { TradeOutcome } from '../src/types/enums';
 import type { LoggedTrade } from '../src/types/trade';
 
@@ -231,6 +231,18 @@ describe('phase 4 — settings, journal, agent access', () => {
         assert.equal(line('codex'), `codex mcp add august -- ${cmd}`);
         assert.equal(line('gemini'), `gemini mcp add august ${cmd}`);
         assert.deepEqual(JSON.parse(line('lmstudio')).mcpServers.august.command, 'node');
+        // Antigravity's mcp_config.json runs the same server as every other row.
+        assert.deepEqual(JSON.parse(line('antigravity')), { mcpServers: { august: { command: 'node', args: ['C:\\Users\\me\\App Data\\agent\\august-mcp.cjs'] } } });
+        assert.deepEqual(JSON.parse(line('antigravity')), JSON.parse(line('lmstudio')));
+        // The signal skill installed beside the server: a folder for Claude Code, a file for Codex.
+        const row = (id: string, key: string): string => setups.find(s => s.id === id)!.rows.find(r => r.key === key)!.value;
+        assert.equal(row('claude', 'claude-skill'), 'C:\\Users\\me\\App Data\\agent\\skills\\august-signal');
+        assert.match(setups.find(s => s.id === 'claude')!.rows[1].hint, /~\/\.claude\/skills\//);
+        assert.equal(row('codex', 'codex-skill'), 'C:\\Users\\me\\App Data\\agent\\skills\\august-signal\\SKILL.md');
+        assert.match(setups.find(s => s.id === 'codex')!.rows[1].hint, /AGENTS\.md/);
+        assert.equal(signalSkillPath('/home/me/.config/August/agent/august-mcp'), '/home/me/.config/August/agent/skills/august-signal/SKILL.md');
+        const keys = setups.flatMap(s => s.rows.map(r => r.key));
+        assert.equal(new Set(keys).size, keys.length, 'copy keys (testids) are unique');
         assert.equal(line('shell'), 'node "C:/x/august.cjs" status');
         assert.equal(setups.find(s => s.id === 'shell')!.rows[1].value, cmd);
     });

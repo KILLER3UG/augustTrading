@@ -7,7 +7,7 @@
  */
 import { clientCommand, isScriptClient, mcpCommand } from '../../services/infrastructure/agentBridgeService';
 
-export type AgentClientId = 'claude' | 'codex' | 'gemini' | 'lmstudio' | 'shell';
+export type AgentClientId = 'claude' | 'codex' | 'gemini' | 'antigravity' | 'lmstudio' | 'shell';
 
 export interface AgentClientRow {
     /** Copy key + testid suffix (`agent-access-copy-<key>`). */
@@ -22,27 +22,49 @@ export interface AgentClientSetup {
     rows: AgentClientRow[];
 }
 
-export const AGENT_CLIENT_ORDER: readonly AgentClientId[] = ['claude', 'codex', 'gemini', 'lmstudio', 'shell'];
+export const AGENT_CLIENT_ORDER: readonly AgentClientId[] = ['claude', 'codex', 'gemini', 'antigravity', 'lmstudio', 'shell'];
+
+/** The `{ command, args }` entry a JSON-configured client (Antigravity, LM
+ *  Studio) runs: the same server `mcpCommand` names, unquoted, split. */
+const mcpServerEntry = (mcpPath: string): { command: string; args: string[] } => (isScriptClient(mcpPath)
+    ? { command: 'node', args: [mcpPath] }
+    : { command: mcpPath, args: [] });
+
+/** The signal skill the client installs beside the MCP server
+ *  (`agentClient/skills/august-signal/SKILL.md`), in the path's own separator. */
+export const signalSkillPath = (mcpPath: string): string => {
+    const cut = Math.max(mcpPath.lastIndexOf('/'), mcpPath.lastIndexOf('\\'));
+    const sep = mcpPath.includes('\\') ? '\\' : '/';
+    const dir = cut >= 0 ? mcpPath.slice(0, cut) : '.';
+    return [dir, 'skills', 'august-signal', 'SKILL.md'].join(sep);
+};
 
 export const agentClientSetups = (paths: { mcpPath: string | null; cliPath: string | null }): AgentClientSetup[] => {
     if (!paths.mcpPath) return [];
     const command = mcpCommand(paths.mcpPath);
+    const skill = signalSkillPath(paths.mcpPath);
+    const skillDir = skill.slice(0, -'SKILL.md'.length - 1);
     const setups: Record<AgentClientId, AgentClientSetup> = {
         claude: { id: 'claude', label: 'Claude Code', rows: [
             { key: 'claude', hint: 'Run once in a terminal:', value: `claude mcp add august -- ${command}` },
+            { key: 'claude-skill', hint: 'For August\'s signal method, copy this folder into ~/.claude/skills/:', value: skillDir },
         ] },
         codex: { id: 'codex', label: 'Codex CLI', rows: [
             { key: 'codex', hint: 'Run once in a terminal:', value: `codex mcp add august -- ${command}` },
+            { key: 'codex-skill', hint: 'For August\'s signal method, add this file\'s Steps to your AGENTS.md:', value: skill },
         ] },
         gemini: { id: 'gemini', label: 'Gemini CLI', rows: [
             { key: 'gemini', hint: 'Run once in a terminal:', value: `gemini mcp add august ${command}` },
         ] },
+        antigravity: { id: 'antigravity', label: 'Antigravity', rows: [
+            // Agent panel → … → MCP Servers → Manage MCP Servers → View raw config.
+            { key: 'antigravity', hint: 'MCP Servers → Manage MCP Servers → View raw config, then add to mcp_config.json:',
+                value: JSON.stringify({ mcpServers: { august: mcpServerEntry(paths.mcpPath) } }, null, 2) },
+        ] },
         lmstudio: { id: 'lmstudio', label: 'LM Studio', rows: [
             // LM Studio reads Cursor-style mcp.json: { mcpServers: { name: { command, args } } }.
             { key: 'lmstudio', hint: 'Program → Install → Edit mcp.json, so a local model can use the desk:',
-                value: JSON.stringify({ mcpServers: { august: isScriptClient(paths.mcpPath)
-                    ? { command: 'node', args: [paths.mcpPath] }
-                    : { command: paths.mcpPath, args: [] } } }, null, 2) },
+                value: JSON.stringify({ mcpServers: { august: mcpServerEntry(paths.mcpPath) } }, null, 2) },
         ] },
         shell: { id: 'shell', label: 'Shell CLI', rows: [
             ...(paths.cliPath ? [{ key: 'shell', hint: 'Check the desk from any shell:', value: `${clientCommand(paths.cliPath)} status` }] : []),
