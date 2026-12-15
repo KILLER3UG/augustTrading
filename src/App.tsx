@@ -593,14 +593,21 @@ const App: React.FC = () => {
     // Agent access (desktop): answer external agents' requests with the desk's
     // own executor. A no-op in the browser build and while access is off
     // (main has no endpoint then, so nothing is ever forwarded).
+    // The cleanup stops only what THIS effect started. A cleanup with its own
+    // import() raced StrictMode's mount → cleanup → mount: its stop could land
+    // after the remount's start and drop the only listener, so main never
+    // heard `agent-bridge:ready` and every agent call answered "not ready".
     useEffect(() => {
         let cancelled = false;
+        let started: { stopAgentBridge: () => void } | null = null;
         void import('./services/infrastructure/agentBridgeService').then((m) => {
-            if (!cancelled) m.startAgentBridge();
+            if (cancelled) return;
+            started = m;
+            m.startAgentBridge();
         });
         return () => {
             cancelled = true;
-            void import('./services/infrastructure/agentBridgeService').then(m => m.stopAgentBridge());
+            started?.stopAgentBridge();
         };
     }, []);
     useEffect(() => {
