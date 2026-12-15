@@ -1,0 +1,76 @@
+import { useCallback, useMemo } from 'react';
+import { MessageRole, type Message } from '../types';
+import type { ProviderConfig } from '../types/provider';
+import type { ChatMessage } from '../services/providers/GenericProviderService';
+import { resolveCompactionComplete } from '../services/trade/contextCompactionJob';
+import { resolveContextWindow } from '../utils/contextWindow';
+import { chatModelIdOf } from '../utils/providerUtils';
+import { useBackgroundCompaction, type BackgroundCompactionOptions } from './useBackgroundCompaction';
+
+export interface ConversationCompactionInput {
+    activeConversationId: string | null | undefined;
+    messages: Message[];
+    existingSummary: string | undefined;
+    onSummary: BackgroundCompactionOptions['onSummary'];
+    busy: boolean;
+    readyProviders: ProviderConfig[];
+    selectedChatModel: string;
+    activeModelPairValue: string;
+}
+
+/**
+ * Background compaction lives at App level, not on one surface: the
+ * conversation store is global, and the dock (Analyze) and the Chat surface
+ * both read `threadSummary` on their next send. A hook mounted only in
+ * AgentsView never wrote a digest for a trader who only used the dock. The
+ * window is the selected model's resolved window, so a 128k model compacts at
+ * 80% of 128k — not 80% of the 1M default. Lifted out of `App` (O-105).
+ */
+export function useConversationCompaction({
+    activeConversationId, messages, existingSummary, onSummary, busy,
+    readyProviders, selectedChatModel, activeModelPairValue,
+}: ConversationCompactionInput): void {
+    const compactionComplete = useCallback(async (prompt: string): Promise<string> => {
+        const fn = await resolveCompactionComplete();
+        if (!fn) throw new Error('No ready provider for background compaction.');
+        return fn(prompt);
+    }, []);
+    const compactionMessages = useMemo<ChatMessage[]>(
+        () => messages.map(m => ({
+            role: m.role === MessageRole.AI ? 'assistant' : m.role === MessageRole.SYSTEM ? 'system' : 'user',
+            content: typeof m.text === 'string' ? m.text : '',
+        })),
+        [messages],
+    );
+    const compactionOwner = useMemo(() => {
+        const pair = activeModelPairValue || selectedChatModel;
+        if (pair && pair.includes('::')) {
+            const [pid, ...rest] = pair.split('::');
+            const mid = rest.join('::');
+            const match = readyProviders.find(p => p.id === pid && (!mid || p.selectedModel === mid || p.models.includes(mid)));
+            if (match) return mid ? { ...match, selectedModel: mid } : match;
+        }
+        return readyProviders.find(p => p.selectedModel === selectedChatModel)
+            ?? readyProviders.find(p => p.models.includes(selectedChatModel))
+            ?? readyProviders[0];
+    }, [readyProviders, selectedChatModel, activeModelPairValue]);
+    const compactionWindowTokens = useMemo(
+        () => resolveContextWindow({
+            id: compactionOwner?.id,
+            name: compactionOwner?.name,
+            selectedModel: compactionOwner?.selectedModel || chatModelIdOf(selectedChatModel),
+            contextWindowTokens: compactionOwner?.contextWindowTokens,
+            modelContextWindows: compactionOwner?.modelContextWindows,
+        }).tokens,
+        [compactionOwner, selectedChatModel],
+    );
+    useBackgroundCompaction({
+        conversationId: activeConversationId ?? null,
+        messages: compactionMessages,
+        windowTokens: compactionWindowTokens,
+        busy,
+        existingSummary,
+        complete: compactionComplete,
+        onSummary,
+    });
+}

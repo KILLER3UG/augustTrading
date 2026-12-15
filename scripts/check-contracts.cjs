@@ -3147,9 +3147,13 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
             && !/<ShellModeSwitch/.test(read('src/components/shell/ShellRail.tsx')),
         'a Search row in the list duplicates the search the Agents column owns');
     // The New chat row prints "Ctrl K", so the chord must do that.
+    // The chord lives with the command bar (O-105 split it out of App); its
+    // New Chat command reaches App's startDeskChat through the ref App fills.
     ok('shell: Ctrl/Cmd+K starts a new chat, as its row promises',
-        /startDeskChat\(\);/.test(read('src/App.tsx'))
-            && /keydown/.test(read('src/App.tsx')),
+        /startDeskChatRef\.current = \(\) => startDeskChat\(\);/.test(read('src/App.tsx'))
+            && /keydown/.test(read('src/hooks/useCommandBar.ts'))
+            && /e\.key !== 'k'/.test(read('src/hooks/useCommandBar.ts'))
+            && /case 'new-chat':\s*startDeskChatRef\.current\(\);/.test(read('src/hooks/useCommandBar.ts')),
         'a printed chord with no handler is the dead-control class');
     ok('the dock carries no conversation tabs',
         !/role="tablist"/.test(dockPanel) && !/rail-tab-/.test(dockPanel),
@@ -3206,7 +3210,9 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         /data-testid="header-save-failed"/.test(chrome),
         'silence is only fine while the write is healthy');
     ok('activity: the drawer keeps a door — the account row, not the bar',
-        /nav-activity/.test(chrome) && /onOpenActivity/.test(app) && /<JobsDrawer/.test(app),
+        /nav-activity/.test(chrome) && /onOpenActivity=\{\(\) => setIsJobsDrawerVisible\(true\)\}/.test(app)
+            && /jobs=\{\{ open: isJobsDrawerVisible/.test(app)
+            && /<JobsDrawer \{\.\.\.jobs\} \/>/.test(read('src/components/shell/AppOverlays.tsx')),
         'removing the pill without a new opener orphans the drawer');
     ok('chart head: no tool buttons and no metrics band',
         !/screener-trigger/.test(trade.slice(0, trade.indexOf('<SymbolPicker')))
@@ -3376,7 +3382,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('new chat: the ⌘K keycap is gone, the Ctrl/Cmd+K chord still works',
         !/<kbd/.test(read('src/components/shell/ConversationGroups.tsx'))
         && /New chat · Ctrl\+K/.test(read('src/components/shell/ConversationGroups.tsx'))
-        && /keydown/.test(read('src/App.tsx')));
+        && /keydown/.test(read('src/hooks/useCommandBar.ts')));
     ok('chart switch: the picker and the desk tool use the ONE session writer',
         /chatStore\.setActiveSymbol\(next\)/.test(trade)
         && /export const setActiveSymbol/.test(read('src/services/trade/chatStore.ts'))

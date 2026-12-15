@@ -22,6 +22,7 @@ flowchart TD
     I --> S["StrictMode › ErrorBoundary › ToastProvider › App (src/index.tsx)"]
     S --> SP["splash leaves #root src/index.tsx — scripts/boot-probe.cjs waits for it gone"]
     SP --> APP["src/App.tsx — surfaces render from App's return down"]
+    APP --> AW["App only wires: each concern is a hook in src/hooks/ (useActiveModelConfigs, useDeskNavigation, useCommandBar, useRunAnalysisFromChat, useAppEventRoutes …) or beside its shell piece in src/components/shell/ (useNavRail, useAppShortcuts, useGroupRooms, AppOverlays, SearchDrawer) and src/components/settings/useSettingsModalRoute.ts"]
     APP --> US["useSurface src/hooks/useSurface.ts key, valid set"]
     US --> UR["useSurfaceRouter src/hooks/useSurfaceRouter.ts openJournal, hash read, serialize"]
     UR --> HASH["src/utils/appHash.ts — hash and state stay equal"]
@@ -35,7 +36,7 @@ flowchart TD
     SR --> C["Agents · the same workspace · src/App.tsx"]
     SR --> K["Learning · learn-view · src/App.tsx"]
     K -.-> AP["NO Approvals tab (removed 2026-11-03) — the queues auto-apply; the memory corrections log is Settings → Memory"]
-    NR["NavRail — DELETED (only the shell-chrome consts src/App.tsx remain), NEVER rendered (see correction 5); its AccountRow export IS, src/App.tsx; NAV_RAIL_AUTO_COLLAPSE_PX and NAV_RAIL_EXPANDED_PX are live too"]:::dead
+    NR["NavRail — DELETED (only the shell-chrome consts src/components/shell/shellChrome.tsx remain), NEVER rendered (see correction 5); its AccountRow export IS, src/components/shell/shellChrome.tsx; NAV_RAIL_AUTO_COLLAPSE_PX and NAV_RAIL_EXPANDED_PX are live too"]:::dead
     SM["SurfaceMenuList — DELETED 2026-11-03 with the old four-tab bar"]:::dead
     classDef dead stroke-dasharray: 5 5,opacity:.5
 ```
@@ -52,13 +53,13 @@ flowchart TD
     subgraph CHAT["The workspace composer (the Chart AI dock, src/components/trade/TradeChatPanel.tsx)"]
         CB["composer textarea — src/components/trade/panels/ChatComposer.tsx ref, Enter"] --> D1{"send() branches on the SESSION kind (solo / panel / room / bot)"}
         D1 -->|a bot session| BOT["the dock's bot turn src/services/trade/chatTurnRunner.ts — the roster persona answers in its own session"]
-        D1 -->|solo| AN["onRunAnalysis src/components/trade/TradeView.tsx → src/App.tsx handleRunAnalysisFromChat"]
+        D1 -->|solo| AN["onRunAnalysis src/components/trade/TradeView.tsx → src/hooks/useRunAnalysisFromChat.ts handleRunAnalysisFromChat"]
     end
     subgraph DOCK["Chart AI dock — inside Trade, src/components/trade/TradeView.tsx"]
         DC["src/components/trade/panels/ChatComposer.tsx "] --> D2{"chatTurnRunner.send src/services/trade/chatTurnRunner.ts — branches on seats"}
         D2 -->|solo| SO["runSeatTurn called src/services/trade/chatTurnRunner.ts, defined "]
         D2 -->|panel, 2+ seats| PN["per-seat src/services/trade/chatTurnRunner.ts + createPanelMailbox + planPanelTurn"]
-        D2 -->|Full analysis button| FA["runFullAnalysis src/components/trade/TradeChatPanel.tsx → the SAME src/App.tsx wrapper — it holds the session run slot and writes no row"]
+        D2 -->|Full analysis button| FA["runFullAnalysis src/components/trade/TradeChatPanel.tsx → the SAME src/hooks/useRunAnalysisFromChat.ts wrapper — it holds the session run slot and writes no row"]
     end
     SO --> TT["runToolTurn — src/services/trade/toolTurn.ts"]
     PN --> TT
@@ -97,9 +98,9 @@ recorded on the row (`Message.injectedSkills`, `src/types/message.ts › Message
 to the 30 the index prints — a row naming skills the model never saw would be an
 audit defect, not an audit trail.
 
-**One entry, both homes.** `handleRunAnalysisFromChat` (`src/App.tsx` › `App`) is the only
-analysis wrapper: the dock passes it as `onRunAnalysis` (`src/App.tsx` › `App`) and the Agents
-surface as `onAnalyze` (`src/App.tsx` › `App`). It was two, and `analysisTurn`
+**One entry, both homes.** `handleRunAnalysisFromChat` (`src/hooks/useRunAnalysisFromChat.ts` ›
+`useRunAnalysisFromChat`) is the only analysis wrapper: App passes it to the dock as `onRunAnalysis`
+(`src/App.tsx` › `App`), the one workspace both routes render. It was two, and `analysisTurn`
 in `src/services/trade/` was deleted (2026-10-17) because a second writer keyed rows with ids no canonical
 row could match — that is what made the two homes disagree.
 
@@ -1227,7 +1228,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 10 | TradeView → TradeChatPanel | the dock, inside Trade `TradeChatPanel src/components/trade/TradeView.tsx › TradeView` |
 | 11 | dock bot session → the bot's answer | a bot-bound session answers through `chatTurnRunner src/services/trade/chatTurnRunner.ts › createChatTurnRunner` with the roster persona |
 | 12 | bot branch → useBotMailbox | autonomous DMs: `runBotTurn src/hooks/useBotMailbox.ts › useBotMailbox` wakes the one thread |
-| 13 | dock composer → analysis branch | `onRunAnalysis src/components/trade/TradeView.tsx › TradeView` → `handleRunAnalysisFromChat src/App.tsx › App` — the Full-analysis button reaches the SAME wrapper |
+| 13 | dock composer → analysis branch | `onRunAnalysis src/components/trade/TradeView.tsx › TradeView` → `handleRunAnalysisFromChat src/hooks/useRunAnalysisFromChat.ts › useRunAnalysisFromChat` — the Full-analysis button reaches the SAME wrapper |
 | 14 | dock Full analysis → the run slot | `runFullAnalysis src/components/trade/TradeChatPanel.tsx › TradeChatPanel` → `beginRun`/`endRunOwned`; it writes **no row**, the pipeline's own messages are projected into the session |
 | 15 | ChatComposer → chatTurnRunner.send | key `Enter src/components/trade/panels/ChatComposer.tsx › ChatComposer` / button `src/components/trade/panels/ChatComposer.tsx › ChatComposer` → `src/services/trade/chatTurnRunner.ts › createChatTurnRunner` |
 | 16 | solo → runSeatTurn | `src/services/trade/chatTurnRunner.ts › createChatTurnRunner` (definition `runSeatTurn src/services/trade/chatTurnRunner.ts › createChatTurnRunner`) |
