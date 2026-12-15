@@ -119,10 +119,10 @@ const findHues = (text) => {
 
 /** Debt another track owns, as a ceiling per file and kind. It ratchets: a
  *  file over its ceiling fails, a file under it prints the lower number to
- *  write here. `src/App.tsx` is being split by Track 1 (open-items O-105);
- *  its surfaces move with the code. */
+ *  write here. `src/App.tsx` was split by Track 1 (open-items O-105, landed
+ *  2026-12-15); its two remaining raw surfaces are the shell root and <main>. */
 const KNOWN_DEBT = {
-    'src/App.tsx': { 'raw surface': 10 },
+    'src/App.tsx': { 'raw surface': 2 },
 };
 
 /** Prove the matcher still sees a forbidden hue and still ignores the controls. */
