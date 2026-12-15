@@ -9282,7 +9282,15 @@
      "grossRatio": 3,
      "netRewardR": 2.95
     },
-    "atr": 0
+    "atr": 0,
+    "checks": {
+     "stopPct": 2,
+     "wideStop": false,
+     "feeNegative": false,
+     "costShareOfReward": 0.025,
+     "stopAtr": null,
+     "noiseStop": false
+    }
    }
   },
   {
@@ -9321,7 +9329,15 @@
      "distanceAtr": null,
      "estimate": true
     },
-    "atr": 0
+    "atr": 0,
+    "checks": {
+     "stopPct": 1,
+     "wideStop": false,
+     "feeNegative": false,
+     "costShareOfReward": null,
+     "stopAtr": null,
+     "noiseStop": false
+    }
    }
   },
   {
