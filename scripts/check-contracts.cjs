@@ -5967,6 +5967,12 @@ const runCaptureChecks = async () => {
         && vrc.bbKcSqueeze(tape.slice(0, 33)) === false);
     ok('O-164: volRegimeCore keeps no private range-average "ATR"',
         !/atrOfBars/.test(readSource('src/services/market/volRegimeCore.ts')));
+    // Two range-average "ATRs" had no caller at all (audit: dead code):
+    // setupScan.scanHistorySetups with its atrAt, and regimeCore.meanCandleRange.
+    // Deleted rather than migrated; nothing a trader or agent read changes.
+    ok('O-164: the dead range-average ATR helpers are gone (scanHistorySetups/atrAt, meanCandleRange)',
+        !/scanHistorySetups|atrAt/.test(readSource('src/services/trade/setupScan.ts'))
+        && !/meanCandleRange/.test(readSource('src/services/market/regimeCore.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────

@@ -258,9 +258,3 @@ export const currentAtr = (candles: Kline[], period = 14): number | null => {
     const s = atrSeries(candles, period);
     return s.length ? s[s.length - 1] : null;
 };
-
-/** The mean candle range — the fallback vol unit when a period ATR is thin. */
-export const meanCandleRange = (candles: Kline[]): number | null => {
-    if (candles.length === 0) return null;
-    return candles.reduce((s, c) => s + (c.high - c.low), 0) / candles.length;
-};
