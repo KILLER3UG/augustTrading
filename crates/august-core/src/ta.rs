@@ -13,7 +13,7 @@
 //! Optional TS arguments (periods, multipliers, sources) are explicit Rust
 //! parameters; the defaults are named in each doc comment.
 
-use crate::indicators::{atr_series, ema_from_series, nan_series, sma_series};
+use crate::indicators::{atr_series, ema_from_series, macd_series, nan_series, sma_series};
 
 /// One OHLCV bar.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -280,12 +280,10 @@ pub fn super_trend(bars: &[Kline], period: usize, multiplier: f64) -> SuperTrend
 /// against the TRUE rolling window extremes.
 pub fn schaff_trend_cycle(bars: &[Kline], length: usize, fast: usize, slow: usize) -> f64 {
     let v = resolve_source(bars, TaSource::Close);
-    let macd_line: Vec<f64> = (0..v.len())
-        .map(|i| {
-            let prefix = &v[..=i];
-            last(&ema_of(prefix, fast), 0.0) - last(&ema_of(prefix, slow), 0.0)
-        })
-        .collect();
+    // The chart's MACD line (`indicators` › [`macd_series`], NaN while
+    // warming up) — it was an EMA re-run over every prefix, O(n²), with the
+    // same values on finite closes.
+    let macd_line: Vec<f64> = nan_series(&macd_series(&v, fast, slow, 9).macd);
     let smooth = |arr: &[f64], p: usize| -> Vec<f64> {
         if p == 0 {
             return vec![0.0; arr.len()];

@@ -6106,6 +6106,24 @@ const runCaptureChecks = async () => {
         JSON.stringify({ now: rsiNow, old: rsiOld }));
     ok('O-164: taLibrary keeps no private RSI loop',
         !/if \(i === period \+ 1\)/.test(readSource('src/services/analysis/taLibrary.ts')));
+
+    // ── taLibrary.schaffTrendCycle's MACD line (TS and the Rust port) ──
+    // The copy it replaced re-ran an EMA over every prefix (O(n²)). It is now
+    // chartIndicators.macdSeries().macd: bit-identical on finite closes, and
+    // the Rust stc-is-a-real-oscillator fixture regenerates unchanged.
+    const lastOrNaN = (a) => (a.length ? a[a.length - 1] : 0);
+    const newLine = ci.nanSeries(ci.macdSeries(taCloses, 23, 26, 9).macd);
+    const oldLine26 = taCloses.map((_, i) => lastOrNaN(tl.emaOf(taCloses.slice(0, i + 1), 23)) - lastOrNaN(tl.emaOf(taCloses.slice(0, i + 1), 26)));
+    const stcFixture = JSON.parse(readSource('crates/august-core/tests/fixtures/indicators.json')).cases
+        .find(c => c.name === 'stc-is-a-real-oscillator').expected;
+    const wave = Array.from({ length: 120 }, (_, i) => { const c = 100 + i + Math.sin(i / 3) * 2; return { time: i * 3_600_000, open: c - 0.5, high: c + 1, low: c - 1, close: c, volume: 10 }; });
+    ok('O-164: Schaff\'s MACD line is the chart\'s macdSeries — bit-identical to the prefix-EMA copy; the STC still equals its Rust fixture',
+        sameNum(newLine, oldLine26)
+        && tl.schaffTrendCycle(wave) === stcFixture,
+        JSON.stringify({ stc: tl.schaffTrendCycle(wave), stcFixture }));
+    ok('O-164: no prefix-EMA MACD left in taLibrary or the Rust port',
+        !/emaOf\(v\.slice\(0, i \+ 1\)/.test(readSource('src/services/analysis/taLibrary.ts'))
+        && !/ema_of\(prefix/.test(readSource('crates/august-core/src/ta.rs')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────

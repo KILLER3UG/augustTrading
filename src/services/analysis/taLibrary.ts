@@ -24,7 +24,7 @@
  */
 import type { Kline } from './MarketDataService';
 import { classifyBar } from '../../utils/htfPhase';
-import { atrSeries, emaFromSeries, nanSeries, rsiSeries, smaSeries, stdevSeries, trueRangeSeries } from '../trade/chartIndicators';
+import { atrSeries, emaFromSeries, macdSeries, nanSeries, rsiSeries, smaSeries, stdevSeries, trueRangeSeries } from '../trade/chartIndicators';
 
 export type TaSource = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4' | 'hlcc4';
 
@@ -442,7 +442,10 @@ export const smi = (bars: readonly Kline[], period = 14, signalPeriod = 3): numb
 /** Schaff Trend Cycle. */
 export const schaffTrendCycle = (bars: readonly Kline[], length = 10, fast = 23, slow = 50): number => {
     const v = resolveSource(bars);
-    const macdLine = v.map((_, i) => last(emaOf(v.slice(0, i + 1), fast), 0) - last(emaOf(v.slice(0, i + 1), slow), 0));
+    // The chart's MACD line (`chartIndicators` › `macdSeries`, NaN while
+    // warming up) — it was an EMA re-run over every prefix, O(n²), with the
+    // same values on finite closes.
+    const macdLine = nanSeries(macdSeries(v, fast, slow, 9).macd);
     const smooth = (arr: number[], p: number): number[] => {
         // TRUE rolling window extremes. Both were `smaOf(arr, p)`, so
         // hh === ll on every bar, range was always 0, and the STC was a
