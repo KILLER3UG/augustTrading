@@ -497,6 +497,7 @@ mod tests {
                 | "zigzag-flat"
                 | "supertrend-falling"
                 | "pivots"
+                | "pivots-daily"
                 | "dpo"
                 | "historical-volatility-hourly" => {}
                 other => panic!("unhandled fixture case {other}"),

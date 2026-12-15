@@ -6204,6 +6204,33 @@ const runCaptureChecks = async () => {
     ok('O-168 D7: TechnicalAnalysisService keeps no private profile bucketing, and the core bins in one place',
         !/volumeByBucket|kline\.volume \/ span/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts'))
         && (readSource('src/services/market/volumeProfileCore.ts').match(/overlap \/ span/g) || []).length === 1);
+
+    // ── D8: get_indicators' pivots are the packet's (taLibrary › pivotSession) ──
+    // The copy it replaced anchored on the previous BAR, and its R3/S3 were
+    // PP ± 2·range where the packet's are H + 2(PP − L) and L − 2(H − PP).
+    const tl = loadModule('src/services/analysis/taLibrary.ts');
+    const oldBarPivots = (bars) => {
+        const p = bars[bars.length - 2]; const pp = (p.high + p.low + p.close) / 3; const range = p.high - p.low;
+        const r = (n) => Math.round(n * 1e4) / 1e4;
+        return { pp: r(pp), r1: r(2 * pp - p.low), r2: r(pp + range), r3: r(pp + 2 * range), s1: r(2 * pp - p.high), s2: r(pp - range), s3: r(pp - 2 * range) };
+    };
+    const lib = tl.pivotPoints(tape);
+    const pk = ta.calculatePivotPoints(tape);
+    const KEYS = ['pp', 'r1', 'r2', 'r3', 's1', 's2', 's3'];
+    ok('O-168 D8: get_indicators\' pivots are the packet\'s — daily anchor, same scope, equal to each one\'s display rounding (≤ 0.005)',
+        lib.scope === 'daily' && pk.scope === 'daily' && KEYS.every(k => Math.abs(lib[k] - pk[k]) <= 0.005),
+        JSON.stringify({ lib, pk }));
+    // Recorded movement on this tape (hourly, last bar on day 2): the anchor
+    // moves from bar 46 (one hour, a ~$270 range) to all of day 1 (a ~$1,500
+    // range), so the pivot band widens about fivefold. That is the point.
+    const was = oldBarPivots(tape);
+    ok('O-168 D8: against the bar-anchored copy, the R1–S1 band widens from one hour\'s range to the day\'s',
+        (lib.r1 - lib.s1) > 4 * (was.r1 - was.s1), JSON.stringify({ was, now: lib }));
+    ok('O-168 D8: with no day boundary the levels say tf-relative, and both pivot paths read the one session picker',
+        tl.pivotPoints(tape.slice(0, 5).map(k => ({ ...k, time: 0 }))).scope === 'tf-relative'
+        && !/bars\[bars\.length - 2\]/.test(readSource('src/services/analysis/taLibrary.ts'))
+        && /pivotSession\(/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts'))
+        && !/completedDays/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────

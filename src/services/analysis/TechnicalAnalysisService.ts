@@ -6,6 +6,7 @@
 import { DEFAULT_PROFILE_BINS, gridLevels, profileGrid } from '../market/volumeProfileCore';
 import { Stochastic } from 'technicalindicators';
 import { atrSeries, bollingerSeries, emaSeries, lastOf, macdSeries, rsiSeries, smaSeries, vwapWindowOf } from '../trade/chartIndicators';
+import { classicPivotLevels, hasUsableTimes, pivotSession, utcDayIndex } from './taLibrary';
 import { deltaSeries } from '../market/orderFlowCore';
 import { adxRead } from '../market/regimeCore';
 import { clamp100 } from '../../utils/math';
@@ -239,23 +240,6 @@ export interface MomentumIndicators {
 // ============================================================================
 // Timestamp helpers (session/day anchoring)
 // ============================================================================
-
-const MS_PER_DAY = 86_400_000;
-
-/** Normalize a kline timestamp to milliseconds. Binance sends ms; some
- *  synthetic/legacy feeds send seconds. Returns NaN for unusable values. */
-const toMs = (t: number): number =>
-    !Number.isFinite(t) || t <= 0 ? NaN : t < 1e12 ? t * 1000 : t;
-
-/** UTC day index for a kline timestamp (NaN when the timestamp is unusable). */
-const utcDayIndex = (k: Kline): number => {
-    const ms = toMs(k.time);
-    return Number.isNaN(ms) ? NaN : Math.floor(ms / MS_PER_DAY);
-};
-
-/** True when every bar carries a usable timestamp. */
-const hasUsableTimes = (klines: Kline[]): boolean =>
-    klines.length > 0 && klines.every(k => !Number.isNaN(utcDayIndex(k)));
 
 /**
  * Magnitude-aware rounding for PRICE-scale values.
@@ -1051,75 +1035,19 @@ export const calculateRegime = (klines: Kline[]): RegimeAnalysis => {
 // ============================================================================
 
 /**
- * Calculate Pivot Points (Classic/Floor Trader)
- *
- * Classic floor-trader pivots are DAILY: they use the high/low/close of the
- * previous completed UTC session. The old code took ONE bar of whatever
- * timeframe was passed — on a 15m chart the "daily" pivots were derived from
- * the previous 15-minute bar's HLC, dressing noise up as high-confidence
- * levels in every prompt. Now we aggregate the intraday bars into the
- * previous completed day; when no day boundary exists in the data (single-day
- * window or missing timestamps) we aggregate all completed bars into one
- * pseudo-session and label the result honestly as `tf-relative`.
+ * Classic floor-trader pivots for the analysis packet. The anchor and the
+ * formulas are the one definition in `taLibrary` › `pivotSession` and
+ * `classicPivotLevels` (O-168 D8): the previous completed UTC day, or every
+ * completed bar labelled `tf-relative` when the window has no day boundary.
+ * Only the price rounding is the packet's.
  */
 export const calculatePivotPoints = (klines: Kline[]): PivotPoints => {
-    const round = roundPrice;
-
-    if (klines.length === 0) {
-        return { pp: 0, r1: 0, r2: 0, r3: 0, s1: 0, s2: 0, s3: 0, scope: 'tf-relative' };
-    }
-
-    const aggregate = (bars: Kline[]): { high: number; low: number; close: number } => ({
-        high: Math.max(...bars.map(b => b.high)),
-        low: Math.min(...bars.map(b => b.low)),
-        close: bars[bars.length - 1].close
-    });
-
-    let hlc: { high: number; low: number; close: number };
-    let scope: PivotPoints['scope'];
-
-    const lastDay = hasUsableTimes(klines) ? utcDayIndex(klines[klines.length - 1]) : NaN;
-    const completedDays = Number.isNaN(lastDay)
-        ? []
-        : [...new Set(klines.map(utcDayIndex))]
-            .filter(d => !Number.isNaN(d) && d < lastDay)
-            .sort((a, b) => a - b);
-
-    if (completedDays.length > 0) {
-        // Most recent COMPLETED UTC day strictly before the forming bar's day
-        // (tolerates gap days where the feed had no prints).
-        const targetDay = completedDays[completedDays.length - 1];
-        const dayBars = klines.filter(k => utcDayIndex(k) === targetDay);
-        hlc = aggregate(dayBars);
-        scope = 'daily';
-    } else {
-        // No day boundary present: fold every completed bar (all except the
-        // forming last one) into one pseudo-session. This is still far more
-        // stable than the old single-bar HLC, but it is TF-relative, not daily.
-        const prevBars = klines.slice(0, -1);
-        const src = prevBars.length > 0 ? prevBars : klines;
-        hlc = aggregate(src);
-        scope = 'tf-relative';
-    }
-
-    const { high, low, close } = hlc;
-    const pp = (high + low + close) / 3;
-    const r1 = 2 * pp - low;
-    const s1 = 2 * pp - high;
-    const r2 = pp + (high - low);
-    const s2 = pp - (high - low);
-    const r3 = high + 2 * (pp - low);
-    const s3 = low - 2 * (high - pp);
-
+    const session = pivotSession(klines);
+    if (!session) return { pp: 0, r1: 0, r2: 0, r3: 0, s1: 0, s2: 0, s3: 0, scope: 'tf-relative' };
+    const l = classicPivotLevels(session);
     return {
-        pp: round(pp),
-        r1: round(r1),
-        r2: round(r2),
-        r3: round(r3),
-        s1: round(s1),
-        s2: round(s2),
-        s3: round(s3),
-        scope
+        pp: roundPrice(l.pp), r1: roundPrice(l.r1), r2: roundPrice(l.r2), r3: roundPrice(l.r3),
+        s1: roundPrice(l.s1), s2: roundPrice(l.s2), s3: roundPrice(l.s3), scope: session.scope,
     };
 };
 

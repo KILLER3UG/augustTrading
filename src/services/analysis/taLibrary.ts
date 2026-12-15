@@ -787,22 +787,81 @@ export const intradayIntensity = (bars: readonly Kline[]): number => {
 
 // -- group 7: overlays --
 
-export interface PivotResult { pp: number; r1: number; r2: number; r3: number; s1: number; s2: number; s3: number }
+// -- the one pivot definition (O-168 D8) ------------------------------------
+// The analysis packet (TechnicalAnalysisService › calculatePivotPoints) and
+// get_indicators both read this. Anchoring on the previous BAR dressed one
+// 15-minute candle up as a daily level; the anchor is the previous completed
+// UTC day, and when the window has no day boundary the levels say so.
 
-/** Classic pivot points from the completed session before the last bar. */
-export const pivotPoints = (bars: readonly Kline[]): PivotResult => {
-    const prev = bars[bars.length - 2];
-    if (!prev) return { pp: 0, r1: 0, r2: 0, r3: 0, s1: 0, s2: 0, s3: 0 };
-    const pp = (prev.high + prev.low + prev.close) / 3;
-    const range = prev.high - prev.low;
+const MS_PER_DAY = 86_400_000;
+
+/** A kline timestamp in milliseconds. Binance sends ms; some synthetic and
+ *  legacy feeds send seconds. NaN for an unusable value. */
+export const toMs = (t: number): number =>
+    !Number.isFinite(t) || t <= 0 ? NaN : t < 1e12 ? t * 1000 : t;
+
+/** UTC day index of a kline (NaN when its timestamp is unusable). */
+export const utcDayIndex = (k: Kline): number => {
+    const ms = toMs(k.time);
+    return Number.isNaN(ms) ? NaN : Math.floor(ms / MS_PER_DAY);
+};
+
+/** True when every bar carries a usable timestamp. */
+export const hasUsableTimes = (bars: readonly Kline[]): boolean =>
+    bars.length > 0 && bars.every(k => !Number.isNaN(utcDayIndex(k)));
+
+/** 'daily' = the previous completed UTC day of the window; 'tf-relative' =
+ *  the window has no day boundary, so every completed bar was folded into one
+ *  pseudo-session (do NOT read those levels as daily). */
+export type PivotScope = 'daily' | 'tf-relative';
+
+/** The session a pivot is anchored on: its high, low and close. */
+export const pivotSession = (bars: readonly Kline[]): { high: number; low: number; close: number; scope: PivotScope } | null => {
+    if (bars.length === 0) return null;
+    const aggregate = (set: readonly Kline[]) => {
+        let high = -Infinity;
+        let low = Infinity;
+        for (const b of set) { if (b.high > high) high = b.high; if (b.low < low) low = b.low; }
+        return { high, low, close: set[set.length - 1].close };
+    };
+    const lastDay = hasUsableTimes(bars) ? utcDayIndex(bars[bars.length - 1]) : NaN;
+    if (!Number.isNaN(lastDay)) {
+        // The most recent completed UTC day strictly before the forming bar's
+        // day (a gap day with no prints is skipped, not invented).
+        let target = -Infinity;
+        for (const b of bars) { const d = utcDayIndex(b); if (d < lastDay && d > target) target = d; }
+        if (Number.isFinite(target)) return { ...aggregate(bars.filter(k => utcDayIndex(k) === target)), scope: 'daily' };
+    }
+    const completed = bars.length > 1 ? bars.slice(0, -1) : bars;
+    return { ...aggregate(completed), scope: 'tf-relative' };
+};
+
+export interface PivotResult { pp: number; r1: number; r2: number; r3: number; s1: number; s2: number; s3: number; scope: PivotScope }
+
+/** Classic floor pivots from a session's HLC, unrounded:
+ *  R3 = H + 2(PP − L), S3 = L − 2(H − PP). */
+export const classicPivotLevels = (s: { high: number; low: number; close: number }): Omit<PivotResult, 'scope'> => {
+    const pp = (s.high + s.low + s.close) / 3;
+    const range = s.high - s.low;
     return {
-        pp: rounded(pp),
-        r1: rounded(2 * pp - prev.low),
-        r2: rounded(pp + range),
-        r3: rounded(pp + 2 * range),
-        s1: rounded(2 * pp - prev.high),
-        s2: rounded(pp - range),
-        s3: rounded(pp - 2 * range),
+        pp,
+        r1: 2 * pp - s.low,
+        r2: pp + range,
+        r3: s.high + 2 * (pp - s.low),
+        s1: 2 * pp - s.high,
+        s2: pp - range,
+        s3: s.low - 2 * (s.high - pp),
+    };
+};
+
+/** Classic pivot points from the previous completed UTC day (4 dp). */
+export const pivotPoints = (bars: readonly Kline[]): PivotResult => {
+    const session = pivotSession(bars);
+    if (!session) return { pp: 0, r1: 0, r2: 0, r3: 0, s1: 0, s2: 0, s3: 0, scope: 'tf-relative' };
+    const l = classicPivotLevels(session);
+    return {
+        pp: rounded(l.pp), r1: rounded(l.r1), r2: rounded(l.r2), r3: rounded(l.r3),
+        s1: rounded(l.s1), s2: rounded(l.s2), s3: rounded(l.s3), scope: session.scope,
     };
 };
 

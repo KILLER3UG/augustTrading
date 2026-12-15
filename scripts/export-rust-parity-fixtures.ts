@@ -92,6 +92,13 @@ write('indicators.json', [
     { name: 'zigzag-flat', input: { bars: 10 }, expected: ta.zigzag(Array.from({ length: 10 }, (_, i) => kline(i * 3_600_000, 100, 100, 100, 100)), 5) },
     { name: 'supertrend-falling', input: { bars: 40 }, expected: ta.superTrend(Array.from({ length: 40 }, (_, i) => kline(i * 3_600_000, 200 - i, 201 - i, 199 - i, 200 - i, 5)), 10, 3) },
     { name: 'pivots', input: { bars: [{ open: 100, high: 110, low: 90, close: 100 }, { open: 100, high: 105, low: 95, close: 99 }] }, expected: ta.pivotPoints([kline(0, 100, 110, 90, 100), kline(1, 100, 105, 95, 99)]) },
+    // O-168 D8: two UTC days of 6h bars, ms timestamps — the daily anchor itself.
+    ((): any => {
+        const day = 86_400_000; const t0 = 19_700 * day;
+        const raw = [[100, 108, 97, 104], [104, 112, 101, 109], [109, 111, 99, 102], [102, 106, 95, 98], [98, 103, 96, 101], [101, 104, 99, 103]];
+        const bars = raw.map(([o, h, l, c], i) => ({ time: t0 + i * 6 * 3_600_000, open: o, high: h, low: l, close: c }));
+        return { name: 'pivots-daily', input: { bars }, expected: ta.pivotPoints(bars.map(b => kline(b.time, b.open, b.high, b.low, b.close))) };
+    })(),
     { name: 'dpo', input: { bars: 22, period: 21 }, expected: ta.dpo(Array.from({ length: 22 }, (_, i) => kline(i * 3_600_000, i + 1, i + 1, i + 1, i + 1, 1)), 21) },
     { name: 'historical-volatility-hourly', input: { bars: 21 }, expected: ta.historicalVolatility(Array.from({ length: 21 }, (_, i) => kline(i * 3_600_000, 100, 101, 99, 100, 1)), 20, true, 365) },
 ]);

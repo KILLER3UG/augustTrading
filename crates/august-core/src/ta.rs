@@ -401,7 +401,75 @@ pub fn historical_volatility(
 
 // ── overlays ─────────────────────────────────────────────────────────────
 
-/// Classic pivot levels from the completed session before the last bar.
+// -- the one pivot definition (O-168 D8): port of taLibrary › pivotSession,
+// classicPivotLevels and pivotPoints. The anchor is the previous completed UTC
+// day; a window with no day boundary folds every completed bar into one
+// pseudo-session and says so (`TfRelative`).
+
+const MS_PER_DAY: f64 = 86_400_000.0;
+
+/// A kline timestamp in milliseconds (seconds are scaled); NaN when unusable.
+fn to_ms(t: f64) -> f64 {
+    if !t.is_finite() || t <= 0.0 {
+        f64::NAN
+    } else if t < 1e12 {
+        t * 1000.0
+    } else {
+        t
+    }
+}
+
+/// UTC day index of a kline (NaN when its timestamp is unusable).
+fn utc_day_index(k: &Kline) -> f64 {
+    let ms = to_ms(k.time);
+    if ms.is_nan() {
+        f64::NAN
+    } else {
+        (ms / MS_PER_DAY).floor()
+    }
+}
+
+/// Which session the pivots are anchored on.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum PivotScope {
+    /// The previous completed UTC day of the window.
+    Daily,
+    /// No day boundary in the window: every completed bar, not a daily level.
+    #[default]
+    TfRelative,
+}
+
+/// The session a pivot is anchored on: (high, low, close, scope).
+pub fn pivot_session(bars: &[Kline]) -> Option<(f64, f64, f64, PivotScope)> {
+    let last = bars.last()?;
+    let aggregate = |set: &[&Kline]| {
+        let high = set.iter().map(|b| b.high).fold(f64::NEG_INFINITY, f64::max);
+        let low = set.iter().map(|b| b.low).fold(f64::INFINITY, f64::min);
+        (high, low, set[set.len() - 1].close)
+    };
+    let usable = bars.iter().all(|b| !utc_day_index(b).is_nan());
+    if usable {
+        let last_day = utc_day_index(last);
+        let target = bars
+            .iter()
+            .map(utc_day_index)
+            .filter(|d| *d < last_day)
+            .fold(f64::NEG_INFINITY, f64::max);
+        if target.is_finite() {
+            let day: Vec<&Kline> = bars.iter().filter(|b| utc_day_index(b) == target).collect();
+            let (h, l, c) = aggregate(&day);
+            return Some((h, l, c, PivotScope::Daily));
+        }
+    }
+    let completed: Vec<&Kline> = if bars.len() > 1 {
+        bars[..bars.len() - 1].iter().collect()
+    } else {
+        bars.iter().collect()
+    };
+    let (h, l, c) = aggregate(&completed);
+    Some((h, l, c, PivotScope::TfRelative))
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Default)]
 pub struct PivotResult {
     pub pp: f64,
@@ -411,25 +479,26 @@ pub struct PivotResult {
     pub s1: f64,
     pub s2: f64,
     pub s3: f64,
+    pub scope: PivotScope,
 }
 
-/// Classic pivot points, rounded to 4 decimals. A tape with fewer than two
-/// bars has no completed session and returns zeros.
+/// Classic floor pivots, rounded to 4 decimals: R3 = H + 2(PP − L),
+/// S3 = L − 2(H − PP). An empty tape returns zeros.
 pub fn pivot_points(bars: &[Kline]) -> PivotResult {
-    if bars.len() < 2 {
+    let Some((high, low, close, scope)) = pivot_session(bars) else {
         return PivotResult::default();
-    }
-    let prev = bars[bars.len() - 2];
-    let pp = (prev.high + prev.low + prev.close) / 3.0;
-    let range = prev.high - prev.low;
+    };
+    let pp = (high + low + close) / 3.0;
+    let range = high - low;
     PivotResult {
         pp: rounded(pp, 4),
-        r1: rounded(2.0 * pp - prev.low, 4),
+        r1: rounded(2.0 * pp - low, 4),
         r2: rounded(pp + range, 4),
-        r3: rounded(pp + 2.0 * range, 4),
-        s1: rounded(2.0 * pp - prev.high, 4),
+        r3: rounded(high + 2.0 * (pp - low), 4),
+        s1: rounded(2.0 * pp - high, 4),
         s2: rounded(pp - range, 4),
-        s3: rounded(pp - 2.0 * range, 4),
+        s3: rounded(low - 2.0 * (high - pp), 4),
+        scope,
     }
 }
 
@@ -587,7 +656,7 @@ mod tests {
                         "{name} direction"
                     );
                 }
-                "pivots" => {
+                "pivots" | "pivots-daily" => {
                     let bars: Vec<Kline> = input["bars"]
                         .as_array()
                         .unwrap()
@@ -595,7 +664,7 @@ mod tests {
                         .enumerate()
                         .map(|(i, b)| {
                             kline(
-                                i as f64,
+                                b["time"].as_f64().unwrap_or(i as f64),
                                 b["open"].as_f64().unwrap(),
                                 b["high"].as_f64().unwrap(),
                                 b["low"].as_f64().unwrap(),
@@ -616,6 +685,11 @@ mod tests {
                     ] {
                         assert_eq!(field, expected[key].as_f64().unwrap(), "{name} {key}");
                     }
+                    let scope = match actual.scope {
+                        PivotScope::Daily => "daily",
+                        PivotScope::TfRelative => "tf-relative",
+                    };
+                    assert_eq!(scope, expected["scope"].as_str().unwrap(), "{name} scope");
                 }
                 "dpo" => {
                     let bars = ramp_bars(input["bars"].as_u64().unwrap() as usize);
@@ -689,7 +763,8 @@ mod tests {
         );
         assert_eq!(dpo(&two, 21, TaSource::Close), 0.0);
         assert_eq!(historical_volatility(&two, 20, true, 365.0), 0.0);
-        assert_eq!(pivot_points(&two[..1]), PivotResult::default());
+        assert_eq!(pivot_points(&[]), PivotResult::default());
+        assert_eq!(pivot_points(&two[..1]).scope, PivotScope::TfRelative);
         assert_eq!(schaff_trend_cycle(&[], 10, 23, 50), 0.0);
         let zz = zigzag(&two, 5.0);
         assert_eq!(zz.point, ZigzagPoint { index: 1, price: 0.0 });
