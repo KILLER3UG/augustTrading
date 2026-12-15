@@ -187,5 +187,12 @@ The trader picks the scope (read or full); no scope places an exchange order. Un
 also draws, arms watches and presents plans on the live chart (`AGENT_CHART_TOOLS`, run by the
 desk panel's sink), and its `emit_signal` / `present_trade` is HELD until its session ran
 `trade_math` and a base rate (`agentEvidenceHold`). Every signal records its `harness` (`desk` or
-`agent:<name>`), and `signal_track_record` shows each harness's graded record. Optional
+`agent:<name>`), and `signal_track_record` shows each harness's graded record. Outside agents get
+August's **signal procedure** — market packet → `swing_structure`/`sr_zones` → derivatives → a base
+rate (`setup_replay`/`setup_base_rate`) → `trade_math` → `emit_signal`, or a refusal when the
+evidence is thin — as the `signal_procedure` MCP prompt (which `analyze_symbol` follows), a short
+form in the server `instructions`, and the skill `agentClient/skills/august-signal/SKILL.md`
+(installed beside the client; Settings shows where Claude Code and Codex take it, and Antigravity's
+`mcp_config.json` entry).
+Both servers' prompt text is pinned to `tests/fixtures/mcpPrompts.golden.json`. Optional
 `AUGUST_BRIDGE_URL` + `AUGUST_BRIDGE_TOKEN` or `AUGUST_BRIDGE_CONFIG` point a client elsewhere.
