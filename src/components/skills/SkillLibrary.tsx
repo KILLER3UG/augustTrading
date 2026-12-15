@@ -43,6 +43,7 @@ import type { ProviderConfig } from '../../types/provider';
 import { ArrowLeft, CodeIcon, Download, Eye, FileText, Layers, Pencil, Plus, Search, Trash2, Upload, Wrench } from '../shared/Icons';
 import MarkdownContent from '../shared/MarkdownContent';
 
+import { rovingKeyDown } from '../shared/rovingKeys';
 export interface SkillLibraryProps {
     /** Open this skill on mount (a deep link or a search result). */
     initialSlug?: string | null;
@@ -555,14 +556,14 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                     </p>
                 </div>
             </div>
-            <div className="flex gap-1" role="tablist" aria-label="Skill detail">
+            <div className="flex gap-1" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })} aria-label="Skill detail">
                 {([['overview', 'Overview'], ['contents', `Contents · ${filesOfCurrent.length}`]] as Array<[DetailTab, string]>).map(([id, label]) => (
                     <button
                         key={id}
                         type="button"
                         role="tab"
                         onClick={() => setTab(id)}
-                        aria-selected={tab === id}
+                        aria-selected={tab === id} tabIndex={(tab === id) ? 0 : -1}
                         data-testid={`skill-tab-${id}`}
                         className={`rounded-control px-3 py-1.5 text-ui-dense font-medium transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${tab === id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-300'}`}
                     >

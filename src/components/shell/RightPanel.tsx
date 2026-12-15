@@ -30,6 +30,7 @@ import { playMotion } from '../../utils/motion';
 import { X } from '../shared/Icons';
 import type { RightPanelDock, RightPanelPresentation } from '../../hooks/useRightPanel';
 
+import { rovingKeyDown } from '../shared/rovingKeys';
 interface RightPanelProps {
     presentation: RightPanelPresentation;
     isResizing: boolean;
@@ -123,7 +124,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
         >
             {showStrip && (
                 <div
-                    role="tablist"
+                    role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })}
                     aria-label={`${label} panels`}
                     data-testid="right-panel-tabs"
                     className="flex shrink-0 items-center gap-1 border-b border-white/[0.04] px-2 pt-2"
@@ -135,7 +136,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
                                 <button
                                     type="button"
                                     role="tab"
-                                    aria-selected={selected}
+                                    aria-selected={selected} tabIndex={(selected) ? 0 : -1}
                                     onClick={() => onSelectDock(dock.id)}
                                     className={`rounded-t-lg px-2.5 py-1.5 text-ui-dense transition-colors ${
                                         selected

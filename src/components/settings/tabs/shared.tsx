@@ -10,6 +10,7 @@
 import React from 'react';
 import { toneClass, TONE } from '../../../utils/runStatus';
 
+import { rovingKeyDown } from '../../shared/rovingKeys';
 const SettingsGroup: React.FC<{
     title?: string;
     description?: string;
@@ -102,14 +103,14 @@ const SegmentedControl: React.FC<{
     onChange: (id: string) => void;
     ariaLabel: string;
 }> = ({ value, options, onChange, ariaLabel }) => (
-    <div role="radiogroup" aria-label={ariaLabel}
+    <div role="radiogroup" onKeyDown={rovingKeyDown({ role: 'radio', activate: true })} aria-label={ariaLabel}
         className="flex items-center gap-0.5 rounded-full border border-hairline bg-zinc-800/70 p-0.5">
         {options.map(o => (
             <button
                 key={o.id}
                 type="button"
                 role="radio"
-                aria-checked={value === o.id}
+                aria-checked={value === o.id} tabIndex={(value === o.id) ? 0 : -1}
                 title={o.title}
                 onClick={() => onChange(o.id)}
                 className={`motion-press rounded-full px-2.5 py-1 text-ui-dense font-semibold transition-colors ${

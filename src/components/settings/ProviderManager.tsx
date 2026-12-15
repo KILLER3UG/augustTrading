@@ -79,6 +79,7 @@ import ProviderConfigJsonModal from './ProviderConfigJsonModal';
 import { LocalModelsCard } from './LocalModelsCard';
 
 import { SectionLabel } from '../ui/SectionLabel';
+import { rovingKeyDown } from '../shared/rovingKeys';
 export interface ProviderManagerProps {
     configs: ProviderConfig[];
     isLoaded?: boolean;
@@ -735,11 +736,11 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                 {/* Preset vs Custom model API tabs (Add flow) */}
                 {draft.mode === 'add' && (
                     <div className="space-y-3">
-                        <div className="inline-flex rounded-control border border-hairline bg-surface-page p-0.5" role="tablist">
+                        <div className="inline-flex rounded-control border border-hairline bg-surface-page p-0.5" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })}>
                             <button
                                 type="button"
                                 role="tab"
-                                aria-selected={draft.addTab === 'preset'}
+                                aria-selected={draft.addTab === 'preset'} tabIndex={(draft.addTab === 'preset') ? 0 : -1}
                                 data-testid="provider-mode-preset"
                                 onClick={() => switchAddTab('preset')}
                                 className={`h-7 rounded-control px-3 text-ui-dense font-medium transition-colors ${
@@ -753,7 +754,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                             <button
                                 type="button"
                                 role="tab"
-                                aria-selected={draft.addTab === 'custom'}
+                                aria-selected={draft.addTab === 'custom'} tabIndex={(draft.addTab === 'custom') ? 0 : -1}
                                 data-testid="provider-mode-custom"
                                 onClick={() => switchAddTab('custom')}
                                 className={`h-7 rounded-control px-3 text-ui-dense font-medium transition-colors ${

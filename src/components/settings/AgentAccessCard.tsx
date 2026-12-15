@@ -15,6 +15,7 @@ import type { AgentScope } from '../../services/infrastructure/agentBridgeCore';
 import { TONE } from '../../utils/runStatus';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
 
+import { rovingKeyDown } from '../shared/rovingKeys';
 const SCOPES: Array<{ id: AgentScope; label: string; detail: string }> = [
     { id: 'read', label: 'Read only', detail: 'Market reads, analysis, journal and memory reads. Nothing is written, armed or emitted.' },
     { id: 'full', label: 'Full', detail: 'Also signals, memory and skill edits, standing triggers, background tasks, paper orders, trade log edits, and asking August directly.' },
@@ -175,13 +176,13 @@ export const AgentAccessCard: React.FC = () => {
 
                     {enabled && activeSetup && (
                         <div className="mt-3 space-y-2" data-testid="agent-access-connect">
-                            <div className="flex flex-wrap gap-1" role="tablist" aria-label="Connect a client">
+                            <div className="flex flex-wrap gap-1" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })} aria-label="Connect a client">
                                 {setups.map(c => (
                                     <button
                                         key={c.id}
                                         type="button"
                                         role="tab"
-                                        aria-selected={activeSetup.id === c.id}
+                                        aria-selected={activeSetup.id === c.id} tabIndex={(activeSetup.id === c.id) ? 0 : -1}
                                         data-testid={`agent-access-client-${c.id}`}
                                         onClick={() => setClient(c.id)}
                                         className={`inline-flex h-6 min-w-6 items-center rounded-badge px-2 text-ui-xs transition-colors ${activeSetup.id === c.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'}`}

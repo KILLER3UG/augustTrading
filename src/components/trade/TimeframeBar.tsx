@@ -14,6 +14,7 @@ import { shouldOpenUpward } from '../../utils/popoverPlacement';
 import { readTfBarSelection, writeTfBarSelection } from './TradingChart';
 import { CHART_INTERVALS, type ChartInterval } from '../../utils/chartIntervals';
 
+import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
 export interface TimeframeBarProps {
     interval: ChartInterval;
     onIntervalChange: (next: ChartInterval) => void;
@@ -96,7 +97,7 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                                 open over the chart. The panel rides z-flyout
                                 for the same reason. */}
                             <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setMenuOpen(false)} />
-                            <div role="menu" data-testid="tf-compact-menu"
+                            <div role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem} data-testid="tf-compact-menu"
                                 className={`absolute left-0 ${menuUp ? 'motion-popover-in bottom-8' : 'motion-popover-down top-8'} z-flyout w-28 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated`}>
                                 {shownIntervals.map(tf => (
                                     <button key={tf} type="button" role="menuitem"

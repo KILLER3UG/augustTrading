@@ -19,6 +19,7 @@ import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { fmtPrice } from '../../utils/formatters';
 import { toneClass } from '../../utils/runStatus';
 
+import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
 export interface ChartContextMenuProps {
     open: boolean;
     x: number;
@@ -84,7 +85,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
             />
             <div
                 data-testid="chart-context-menu"
-                role="menu"
+                role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                 aria-label={`Chart actions at ${priceLabel}`}
                 style={{ left, top }}
                 className="motion-popover-in absolute z-flyout w-[248px] rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"

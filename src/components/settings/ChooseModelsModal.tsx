@@ -17,6 +17,7 @@ import {
 import { toneClass } from '../../utils/runStatus';
 import { fmtCompactCount } from '../../utils/formatters';
 
+import { rovingKeyDown } from '../shared/rovingKeys';
 export interface ChooseModelsModalProps {
     providerName: string;
     fetchedCatalog: readonly ModelCatalogEntry[];
@@ -174,7 +175,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                             {allVisibleChecked ? `Deselect all (${visibleItems.length})` : `Select all (${visibleItems.length})`}
                         </button>
                     </div>
-                    <div className="flex flex-wrap items-center gap-1.5" role="tablist" aria-label="Model capability filters">
+                    <div className="flex flex-wrap items-center gap-1.5" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })} aria-label="Model capability filters">
                         {FILTER_TABS.map(tab => {
                             const active = filter === tab.id;
                             return (
@@ -182,7 +183,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                                     key={tab.id}
                                     type="button"
                                     role="tab"
-                                    aria-selected={active}
+                                    aria-selected={active} tabIndex={(active) ? 0 : -1}
                                     data-testid={`choose-models-filter-${tab.id}`}
                                     onClick={() => setFilter(tab.id)}
                                     className={`h-6 rounded-control border px-2.5 text-ui-2xs font-medium transition-colors ${

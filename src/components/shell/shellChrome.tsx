@@ -15,6 +15,7 @@ import { useUpdateStatusDot } from '../shared/UpdateButton';
 import { useAutoUpdate } from '../../hooks/useAutoUpdate';
 import { TONE } from '../../utils/runStatus';
 
+import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
 /** 236px (was 240, 280 before that): the minimal redesign's calm column — wide
  *  enough for a titled row plus its hover symbol tag, narrow enough that the
  *  chart keeps its width on a 1440 viewport. */
@@ -91,7 +92,7 @@ export const AccountRow: React.FC<{
                     <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setMenuOpen(false)} />
                     <div
                         data-testid="profile-quick-menu"
-                        role="menu"
+                        role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                         aria-label="Profile quick menu"
                         className="motion-popover-down absolute bottom-full left-2 right-2 z-shield mb-1.5 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                     >

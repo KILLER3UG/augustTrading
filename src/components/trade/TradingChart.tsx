@@ -193,6 +193,7 @@ import {
 } from '../../services/trade/chartIndicatorSettings';
 import { CHART_INDICATOR_REGISTRY, offerableIndicatorIds } from '../../services/trade/chartIndicatorRegistry';
 
+import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
 /**
  * Resolve one of index.css's `@theme` CSS custom properties to a concrete
  * color for the JS-side surfaces that cannot take Tailwind classes:
@@ -3939,7 +3940,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                             <button type="button" aria-hidden="true" tabIndex={-1}
                                 onClick={() => setIndicatorMenuOpen(false)}
                                 className="fixed inset-0 z-20 cursor-default" />
-                            <div role="menu" data-testid="chart-indicator-menu"
+                            <div role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem} data-testid="chart-indicator-menu"
                                 className="motion-popover-down absolute left-0 top-full z-30 mt-1 w-44 rounded-lg border border-hairline bg-surface-page py-1 shadow-elevated">
                                 {offerableIndicatorIds.map(id => {
                                     const on = indicatorSettings.visible[id];
@@ -4070,7 +4071,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                             <div className="fixed inset-0 z-shield" aria-hidden="true" onClick={() => setChartSettingsOpen(false)} />
                             <div
                                 data-testid="chart-settings-popover"
-                                role="menu"
+                                role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                                 className="motion-popover-down absolute right-0 top-full z-flyout mt-1 w-48 rounded-lg border border-hairline bg-surface-page p-1.5 shadow-elevated"
                             >
                                 <button

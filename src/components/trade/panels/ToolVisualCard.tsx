@@ -17,6 +17,7 @@ import type {
 } from '../../../services/trade/toolVisualCore';
 import { toneClass } from '../../../utils/runStatus';
 
+import { rovingKeyDown, focusFirstMenuItem } from '../../shared/rovingKeys';
 export interface ToolVisualCardProps {
     visual: ToolVisualModel;
     onJumpToSymbol?: (symbol: string) => void;
@@ -54,7 +55,7 @@ const CardHeaderMenu: React.FC<{
                 <>
                     <div className="fixed inset-0 z-20" aria-hidden onClick={() => setOpen(false)} />
                     <div
-                        role="menu"
+                        role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                         className="absolute right-0 top-7 z-30 min-w-[140px] rounded-control border border-hairline bg-surface-page p-1 shadow-elevated"
                     >
                         <button
@@ -101,7 +102,7 @@ const ScoutVisualBody: React.FC<{
     return (
         <div className="space-y-3">
             {/* Clickable symbol pill tabs */}
-            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Scouted symbols">
+            <div className="flex flex-wrap items-center gap-1" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })} aria-label="Scouted symbols">
                 {visual.items.map(item => {
                     const active = item.symbol === selected.symbol;
                     const shortSym = item.symbol.replace(/USDT$/i, '');
@@ -110,7 +111,7 @@ const ScoutVisualBody: React.FC<{
                             key={item.symbol}
                             type="button"
                             role="tab"
-                            aria-selected={active}
+                            aria-selected={active} tabIndex={(active) ? 0 : -1}
                             data-testid={`visual-tab-${item.symbol}`}
                             onClick={() => setActiveSymbol(item.symbol)}
                             className={`h-6 rounded-control border px-2 font-mono text-ui-2xs font-medium tabular-nums transition-colors ${
@@ -273,11 +274,11 @@ const SetupReplayVisualBody: React.FC<{ visual: SetupReplayVisualModel }> = ({ v
 
     return (
         <div className="space-y-2.5">
-            <div className="flex items-center gap-1" role="tablist">
+            <div className="flex items-center gap-1" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })}>
                 <button
                     type="button"
                     role="tab"
-                    aria-selected={tab === 'summary'}
+                    aria-selected={tab === 'summary'} tabIndex={(tab === 'summary') ? 0 : -1}
                     data-testid="visual-tab-summary"
                     onClick={() => setTab('summary')}
                     className={`h-6 rounded-control border px-2.5 text-ui-2xs font-medium transition-colors ${
@@ -291,7 +292,7 @@ const SetupReplayVisualBody: React.FC<{ visual: SetupReplayVisualModel }> = ({ v
                 <button
                     type="button"
                     role="tab"
-                    aria-selected={tab === 'outcomes'}
+                    aria-selected={tab === 'outcomes'} tabIndex={(tab === 'outcomes') ? 0 : -1}
                     data-testid="visual-tab-outcomes"
                     onClick={() => setTab('outcomes')}
                     className={`h-6 rounded-control border px-2.5 text-ui-2xs font-medium transition-colors ${

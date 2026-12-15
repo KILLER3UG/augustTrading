@@ -58,6 +58,7 @@ import {
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { toneClass, TONE } from '../../utils/runStatus';
 
+import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
 /** Rail width in px — dedicated flex column to the left of the chart canvas. */
 export const CHART_RAIL_WIDTH = 38;
 
@@ -453,7 +454,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                         return (
                             <div
                                 data-testid={`drawing-flyout-${grp.category}`}
-                                role="menu"
+                                role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                                 style={{ top: openFlyout.top, left: openFlyout.left }}
                                 className="fixed z-flyout w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                             >
@@ -514,7 +515,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                     {openFlyout.kind === 'magnet' && (
                         <div
                             data-testid="drawing-flyout-magnet"
-                            role="menu"
+                            role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                             style={{ top: openFlyout.top, left: openFlyout.left }}
                             className="fixed z-flyout w-48 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                         >
@@ -551,7 +552,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                     {openFlyout.kind === 'visibility' && (
                         <div
                             data-testid="drawing-flyout-visibility"
-                            role="menu"
+                            role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                             style={{ top: openFlyout.top, left: openFlyout.left }}
                             className="fixed z-flyout w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                         >
@@ -589,7 +590,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                     {openFlyout.kind === 'trash' && (
                         <div
                             data-testid="drawing-flyout-trash"
-                            role="menu"
+                            role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                             style={{ top: openFlyout.top, left: openFlyout.left }}
                             className="fixed z-flyout w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                         >
