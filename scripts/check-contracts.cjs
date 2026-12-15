@@ -5938,6 +5938,35 @@ const runCaptureChecks = async () => {
     ok('O-164: baselineLane keeps no private SMA loop',
         !/sum -= closes\[i - SMA_PERIOD\]/.test(readSource('src/services/signals/baselineLane.ts'))
         && /chartIndicators/.test(readSource('src/services/signals/baselineLane.ts')));
+
+    // ── volRegimeCore.bbKcSqueeze (get_regime's "BB-in-KC squeeze" flag) ──
+    // RECORDED VALUE CHANGE. The copy it replaced built its Keltner channel
+    // from an EMA(20) re-seeded on a 34-bar tail and an "ATR" that was the
+    // MEAN HIGH−LOW of the last 14 bars (no gaps, no Wilder). It now reads
+    // the chart's EMA(20), Bollinger(20, 2) and Wilder ATR(14) over the whole
+    // window, so the flag agrees with the bands the trader can draw. True
+    // range >= high−low, so the channel can only widen where the tape gaps:
+    // the squeeze flag can newly fire on a gappy tape, never newly vanish
+    // because of the ATR. The canonical tight/dispersed verdicts hold.
+    const vrc = loadModule('src/services/market/volRegimeCore');
+    const expectSqueeze = (bars) => {
+        const cl = bars.map(k => k.close);
+        const mid = ci.lastOf(ci.emaSeries(cl, 20));
+        const bb = ci.bollingerSeries(cl, 20, 2);
+        const atr = ci.atrOf(bars.map(k => k.high), bars.map(k => k.low), cl, 14);
+        return ci.lastOf(bb.upper) < mid + 1.5 * atr && ci.lastOf(bb.lower) > mid - 1.5 * atr;
+    };
+    const windows = [];
+    for (let end = 34; end <= tape.length; end += 1) windows.push(tape.slice(0, end));
+    const mkSq = (i, c, h, l) => ({ time: i * 3_600_000, open: c, high: h, low: l, close: c, volume: 10 });
+    const tight = Array.from({ length: 40 }, (_, i) => { const c = 100 + (i % 2) * 0.1; return mkSq(i, c, c + 0.2, c - 0.2); });
+    const wide = Array.from({ length: 40 }, (_, i) => { const c = 100 + i * 5; return mkSq(i, c, c + 0.2, c - 0.2); });
+    ok('O-164: bbKcSqueeze reads the chart\'s EMA20, Bollinger(20,2) and Wilder ATR14 over the whole window (recorded change from a 34-bar tail and a mean-range ATR)',
+        windows.every(w => vrc.bbKcSqueeze(w) === expectSqueeze(w))
+        && vrc.bbKcSqueeze(tight) === true && vrc.bbKcSqueeze(wide) === false
+        && vrc.bbKcSqueeze(tape.slice(0, 33)) === false);
+    ok('O-164: volRegimeCore keeps no private range-average "ATR"',
+        !/atrOfBars/.test(readSource('src/services/market/volRegimeCore.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
