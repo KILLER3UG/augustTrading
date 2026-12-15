@@ -276,6 +276,14 @@ interface BridgeIpc {
     respond: (res: BridgeResponse) => void;
     status: () => Promise<AgentBridgeStatus | null>;
     configure: (opts: { enabled?: boolean; scope?: AgentScope; rotate?: boolean }) => Promise<AgentBridgeStatus | null>;
+    autostartStatus?: () => Promise<AgentAutostart | null>;
+    autostartSet?: (enabled: boolean) => Promise<AgentAutostart | null>;
+}
+
+/** Start at login, hidden in the tray (desktop release builds on Windows). */
+export interface AgentAutostart {
+    supported: boolean;
+    enabled: boolean;
 }
 
 const bridgeIpc = (): BridgeIpc | undefined =>
@@ -286,6 +294,11 @@ export const agentBridgeAvailable = (): boolean => !!bridgeIpc();
 export const getAgentBridgeStatus = async (): Promise<AgentBridgeStatus | null> => (await bridgeIpc()?.status()) ?? null;
 export const configureAgentBridge = async (opts: { enabled?: boolean; scope?: AgentScope; rotate?: boolean }): Promise<AgentBridgeStatus | null> =>
     (await bridgeIpc()?.configure(opts)) ?? null;
+export const getAgentAutostart = async (): Promise<AgentAutostart | null> =>
+    (await bridgeIpc()?.autostartStatus?.()) ?? null;
+/** Throws the shell's reason when it refuses (a dev build, a registry error). */
+export const setAgentAutostart = async (enabled: boolean): Promise<AgentAutostart | null> =>
+    (await bridgeIpc()?.autostartSet?.(enabled)) ?? null;
 
 let stop: (() => void) | null = null;
 

@@ -43,6 +43,8 @@ export const TAURI_COMMANDS = {
     'agent-bridge:status': 'agent_bridge_status',
     'agent-bridge:configure': 'agent_bridge_configure',
     'agent-bridge:ready': 'agent_bridge_ready',
+    'agent-bridge:autostart-status': 'agent_autostart_status',
+    'agent-bridge:autostart-set': 'agent_autostart_set',
     'mcp:connect': 'mcp_connect',
     'mcp:disconnect': 'mcp_disconnect',
     'mcp:listTools': 'mcp_list_tools',
@@ -123,6 +125,8 @@ export interface TauriAgentBridge {
     respond: (response: unknown) => void;
     status: () => Promise<unknown>;
     configure: (opts: { enabled?: boolean; scope?: string; rotate?: boolean }) => Promise<unknown>;
+    autostartStatus: () => Promise<unknown>;
+    autostartSet: (enabled: boolean) => Promise<unknown>;
 }
 
 export interface TauriMcpBridge {
@@ -324,6 +328,8 @@ const createAdapter = ({ invoke, listen }: TauriApis): TauriBridgeAdapter => {
             respond: (response) => send(TAURI_COMMANDS['agent-bridge:response'], { res: response }),
             status: () => command(TAURI_COMMANDS['agent-bridge:status']),
             configure: (opts) => command(TAURI_COMMANDS['agent-bridge:configure'], { opts }),
+            autostartStatus: () => command(TAURI_COMMANDS['agent-bridge:autostart-status']),
+            autostartSet: (enabled) => command(TAURI_COMMANDS['agent-bridge:autostart-set'], { enabled }),
         },
 
         mcp: {

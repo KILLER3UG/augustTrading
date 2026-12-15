@@ -125,6 +125,24 @@ pub async fn agent_bridge_configure(
     serde_json::to_value(state.agent_bridge.configure(options).await).map_err(|error| error.to_string())
 }
 
+/// Start at login (hidden in the tray): `{ supported, enabled }`. `supported`
+/// is false in a dev build and off Windows, so the card can say why.
+#[tauri::command]
+pub fn agent_autostart_status() -> Value {
+    let enabled = std::env::current_exe()
+        .map(|exe| crate::autostart::is_enabled(&exe))
+        .unwrap_or(false);
+    json!({ "supported": crate::autostart::supported(), "enabled": enabled })
+}
+
+/// Turn start at login on or off for this exe; answers the new status.
+#[tauri::command]
+pub fn agent_autostart_set(enabled: bool) -> Result<Value, String> {
+    let exe = std::env::current_exe().map_err(|error| error.to_string())?;
+    crate::autostart::set_enabled(&exe, enabled)?;
+    Ok(agent_autostart_status())
+}
+
 #[cfg(test)]
 mod tests {
     use super::first_client_dir;

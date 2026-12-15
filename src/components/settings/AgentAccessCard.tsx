@@ -7,8 +7,8 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    agentBridgeAvailable, configureAgentBridge, getAgentBridgeStatus,
-    type AgentBridgeStatus,
+    agentBridgeAvailable, configureAgentBridge, getAgentAutostart, getAgentBridgeStatus, setAgentAutostart,
+    type AgentAutostart, type AgentBridgeStatus,
 } from '../../services/infrastructure/agentBridgeService';
 import { agentClientSetups, agentListeningLabel, type AgentClientId } from './agentClientSetups';
 import type { AgentScope } from '../../services/infrastructure/agentBridgeCore';
@@ -47,13 +47,29 @@ export const AgentAccessCard: React.FC = () => {
     const [busy, setBusy] = useState(false);
     const [copied, setCopied] = useState<string | null>(null);
     const [client, setClient] = useState<AgentClientId>('claude');
+    const [autostart, setAutostart] = useState<AgentAutostart | null>(null);
+    const [autostartError, setAutostartError] = useState<string | null>(null);
 
     useEffect(() => {
         if (!available) return undefined;
         let alive = true;
         void getAgentBridgeStatus().then((s) => { if (alive) setStatus(s); });
+        void getAgentAutostart().then((a) => { if (alive) setAutostart(a); }).catch(() => undefined);
         return () => { alive = false; };
     }, [available]);
+
+    const toggleAutostart = useCallback(async (next: boolean) => {
+        setBusy(true);
+        setAutostartError(null);
+        try {
+            const a = await setAgentAutostart(next);
+            if (a) setAutostart(a);
+        } catch (e) {
+            setAutostartError(e instanceof Error ? e.message : String(e));
+        } finally {
+            setBusy(false);
+        }
+    }, []);
 
     const apply = useCallback(async (opts: { enabled?: boolean; scope?: AgentScope; rotate?: boolean }) => {
         setBusy(true);
@@ -123,6 +139,27 @@ export const AgentAccessCard: React.FC = () => {
                     <p className="mt-1.5 max-w-prose text-ui-xs leading-4 text-zinc-500">
                         {SCOPES.find(s => s.id === scope)?.detail}
                     </p>
+
+                    {autostart && (
+                        <div className="mt-3 flex items-start justify-between gap-3" data-testid="agent-autostart-row">
+                            <div className="min-w-0">
+                                <p className="text-ui-xs font-semibold text-zinc-300">Start at login</p>
+                                <p className="mt-0.5 max-w-prose text-ui-xs leading-4 text-zinc-500" role="status" data-testid="agent-autostart-status">
+                                    {autostartError
+                                        ?? (autostart.supported
+                                            ? 'August starts hidden in the tray when you sign in to Windows, so agents keep the desk after a restart.'
+                                            : 'Available in the installed app: a dev build never registers itself to start at login.')}
+                                </p>
+                            </div>
+                            <ToggleSwitch
+                                checked={autostart.enabled}
+                                onChange={() => { void toggleAutostart(!autostart.enabled); }}
+                                label="Start at login"
+                                disabled={!autostart.supported || busy}
+                                testId="agent-autostart-toggle"
+                            />
+                        </div>
+                    )}
 
                     <p className="mt-2 text-ui-xs leading-4 text-zinc-400" data-testid="agent-access-status" role="status">
                         {!status

@@ -1170,6 +1170,12 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   it is. The release smoke neither takes nor checks the lock (`background.rs` ›
   `Launch::single_instance`), so `scripts/installer-smoke.cjs` always drives the exe it started.
   An update's restart releases the lock in `cleanup_before_exit`.
+- **It can start at login.** Off by default; the Agent access card's "Start at login" switch
+  writes one value, `August Trading`, under the per-user Run key: this exe, quoted, with
+  `--background` (`src-tauri/src/autostart.rs` › `login_command`). The switch shows on only when
+  the stored value names THIS exe (`autostart.rs` › `entry_matches`), so an old install's entry
+  never reads as on. A dev build refuses (`autostart.rs` › `supported`): a debug exe never
+  registers itself. Commands: `agent_autostart_status` / `agent_autostart_set`.
 
 ### G.11 The self-hosted checkout (`repo_setup`, installed app)
 

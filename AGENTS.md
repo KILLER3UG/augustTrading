@@ -201,5 +201,7 @@ While Agent access is on, closing the window **hides it to the tray** (Open Augu
 agents keep the desk; with it off, closing quits. `"August Trading.exe" --background` starts it
 hidden in the tray (never under `AUGUST_SMOKE_TEST`). One August runs per Windows session: a second
 launch hands its command line to the running one and exits — a plain launch brings the window back,
-a `--background` one leaves it as it is; the release smoke skips the lock. Map: system-map › G.10. Optional
+a `--background` one leaves it as it is; the release smoke skips the lock. **Start at login** is an
+opt-in switch on the Agent access card (installed app only): a per-user Run value that starts August
+`--background`. Map: system-map › G.10. Optional
 `AUGUST_BRIDGE_URL` + `AUGUST_BRIDGE_TOKEN` or `AUGUST_BRIDGE_CONFIG` point a client elsewhere.

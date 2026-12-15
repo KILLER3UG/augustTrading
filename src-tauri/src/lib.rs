@@ -7,6 +7,7 @@
 //! [`AgentBridge`] whose desk side is a [`ChannelHost`] forwarding requests to
 //! the webview as `agent-bridge:request` events.
 
+mod autostart;
 mod background;
 mod commands;
 mod repo_sandbox;
@@ -233,6 +234,8 @@ pub fn run() {
             commands::agent_bridge::agent_bridge_status,
             commands::agent_bridge::agent_bridge_configure,
             commands::agent_bridge::agent_bridge_ready,
+            commands::agent_bridge::agent_autostart_status,
+            commands::agent_bridge::agent_autostart_set,
             commands::mcp::mcp_connect,
             commands::mcp::mcp_disconnect,
             commands::mcp::mcp_list_tools,
