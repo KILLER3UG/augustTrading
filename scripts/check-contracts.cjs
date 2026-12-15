@@ -8782,11 +8782,23 @@ function checkTrackedRelativeImports() {
         return;
     }
     const { execFileSync } = require('child_process');
-    const rawList = execFileSync('git', ['ls-files', '-z'], {
-        cwd: ROOT,
-        encoding: 'utf8',
-        maxBuffer: 32 * 1024 * 1024,
-    });
+    let rawList;
+    try {
+        rawList = execFileSync('git', ['ls-files', '-z'], {
+            cwd: ROOT,
+            encoding: 'utf8',
+            maxBuffer: 32 * 1024 * 1024,
+        });
+    } catch (err) {
+        // A sandbox that cannot spawn git (ENOENT, EPERM) used to throw here and
+        // take every later contract down with it. Skip THIS check, loudly, as the
+        // no-.git case does. It is not replaced by a filesystem walk: the check is
+        // about TRACKED files (an import of an uncommitted file passes locally and
+        // breaks CI), and a walk cannot tell tracked from untracked. CI has git.
+        console.warn(`check-contracts: SKIPPED the tracked relative-import check — git could not run (${err.code || err.message}).`);
+        ok('git: relative source import check skipped, git could not run', true);
+        return;
+    }
     const trackedList = rawList.split('\0').filter(Boolean).map(p => p.replace(/\\/g, '/'));
     const trackedSet = new Set(trackedList);
     const sourceFiles = trackedList.filter(p => /^(?:src|agentClient|shared|tests|scripts)\/.*\.(?:[cm]?[tj]sx?)$/.test(p));
