@@ -6006,6 +6006,26 @@ const runCaptureChecks = async () => {
         JSON.stringify({ old: oldAtrPct(gappy), now: chartAtrPct(gappy), vol: volOf(gappy) }));
     ok('O-164: NumericChartService keeps no private range-average ATR',
         !/slice\(0, 14\)\.reduce/.test(readSource('src/services/analysis/NumericChartService.ts')));
+
+    // ── taLibrary primitives (get_indicators' 48 studies, the desk's TA) ──
+    // smaOf and the true range now wrap chartIndicators.smaSeries and the new
+    // chartIndicators.trueRangeSeries (which atrSeries reads too). The copies
+    // they replaced were the same running-sum SMA and the same TR (bar 0 =
+    // its own H−L): bit-identical.
+    const tl = loadModule('src/services/analysis/taLibrary');
+    const taCloses = tape.map(k => k.close);
+    const oldSmaOf = (vals, p) => { const out = []; let sum = 0; for (let i = 0; i < vals.length; i += 1) { sum += vals[i]; if (i >= p) sum -= vals[i - p]; out.push(i >= p - 1 ? sum / p : NaN); } return out; };
+    const oldTr = (bars) => bars.map((b, i) => (i === 0 ? b.high - b.low
+        : Math.max(b.high - b.low, Math.abs(b.high - bars[i - 1].close), Math.abs(b.low - bars[i - 1].close))));
+    const sameNum = (a, b) => a.length === b.length && a.every((v, i) => (Number.isNaN(v) ? Number.isNaN(b[i]) : v === b[i]));
+    ok('O-164: taLibrary.smaOf wraps chartIndicators.smaSeries — bit-identical to the copy it replaced',
+        [5, 20, 47].every(p => sameNum(tl.smaOf(taCloses, p), oldSmaOf(taCloses, p))));
+    ok('O-164: chartIndicators.trueRangeSeries is the true range taLibrary used — bit-identical, bar 0 = H−L',
+        sameNum(ci.trueRangeSeries(tape.map(k => k.high), tape.map(k => k.low), taCloses), oldTr(tape))
+        && ci.trueRangeSeries([], [], []).length === 0);
+    ok('O-164: taLibrary keeps no private SMA or true-range loop',
+        !/sum -= values\[i - period\]/.test(readSource('src/services/analysis/taLibrary.ts'))
+        && !/const pc = bars\[i - 1\]\.close;\s*out\.push/.test(readSource('src/services/analysis/taLibrary.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────

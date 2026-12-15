@@ -13,7 +13,7 @@
 //! Optional TS arguments (periods, multipliers, sources) are explicit Rust
 //! parameters; the defaults are named in each doc comment.
 
-use crate::indicators::ema_from_series;
+use crate::indicators::{ema_from_series, nan_series, sma_series};
 
 /// One OHLCV bar.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,32 +72,14 @@ pub fn last<T: Copy>(arr: &[T], fallback: T) -> T {
 }
 
 // ── primitives ────────────────────────────────────────────────────────────
-// Kept local even though the chart module exports SMA/EMA, because several
-// studies index an average array by bar index; owning the primitives makes
-// the warm-up indexing explicit.
+// The series arithmetic is the chart module's (`indicators`, O-164): the
+// studies keep the NaN-padded, bar-aligned shape they index, and get it by
+// wrapping the chart's series, never by re-deriving it.
 
-/// SMA, NaN-padded to the input length (the TS convention: an offset array
-/// would silently read the wrong bar).
+/// SMA, NaN until the window fills: `indicators` › [`sma_series`] (period 0
+/// reads all-NaN, as the TS wrapper does).
 pub fn sma_of(values: &[f64], period: usize) -> Vec<f64> {
-    if period == 0 {
-        // JS: `i >= period - 1` is always true and the running sum cancels to
-        // zero, so every entry is 0/0 = NaN.
-        return vec![f64::NAN; values.len()];
-    }
-    let mut out = Vec::with_capacity(values.len());
-    let mut sum = 0.0;
-    for (i, value) in values.iter().enumerate() {
-        sum += value;
-        if i >= period {
-            sum -= values[i - period];
-        }
-        out.push(if i + 1 >= period {
-            sum / period as f64
-        } else {
-            f64::NAN
-        });
-    }
-    out
+    nan_series(&sma_series(values, period))
 }
 
 /// EMA seeded like the chart: the SMA of the first `period` finite values,

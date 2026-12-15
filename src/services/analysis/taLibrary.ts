@@ -24,7 +24,7 @@
  */
 import type { Kline } from './MarketDataService';
 import { classifyBar } from '../../utils/htfPhase';
-import { emaFromSeries } from '../trade/chartIndicators';
+import { emaFromSeries, nanSeries, smaSeries, trueRangeSeries } from '../trade/chartIndicators';
 
 export type TaSource = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4' | 'hlcc4';
 
@@ -47,22 +47,13 @@ export const isNum = (n: number): boolean => Number.isFinite(n);
 export const last = <T>(arr: T[], fallback: T): T => (arr.length > 0 ? arr[arr.length - 1] : fallback);
 
 // ── primitives ────────────────────────────────────────────────────────────
-// Kept local even though `technicalindicators` exports SMA/EMA/WMA, because its
-// return arrays are positionally OFFSET by the warm-up period and an EMA seeded
-// differently. Several studies here index an average array by bar index
-// (Schaff's stochastic pass), which silently reads the wrong bar against that
-// library's convention. Owning the primitives makes the indexing explicit.
+// The series arithmetic is `chartIndicators`' (O-164): the studies here keep
+// the NaN-padded, bar-aligned shape they index (Schaff's stochastic pass reads
+// by bar), and get it by wrapping the chart's series, never by re-deriving it.
 
-export const smaOf = (values: number[], period: number): number[] => {
-    const out: number[] = [];
-    let sum = 0;
-    for (let i = 0; i < values.length; i++) {
-        sum += values[i];
-        if (i >= period) sum -= values[i - period];
-        out.push(i >= period - 1 ? sum / period : NaN);
-    }
-    return out;
-};
+/** SMA, NaN until the window fills — the chart's `smaSeries`. */
+export const smaOf = (values: number[], period: number): number[] =>
+    nanSeries(smaSeries(values, period));
 
 /** EMA seeded like the chart (D2): the SMA of the first `period` finite
  *  values, NaN before it. Delegates to the one implementation
@@ -114,19 +105,8 @@ export const wmaOf = (values: number[], period: number): number => {
 };
 
 const typicalPrice = (bars: readonly Kline[]): number[] => bars.map(b => (b.high + b.low + b.close) / 3);
-const trueRange = (bars: readonly Kline[]): number[] => {
-    const out: number[] = [];
-    for (let i = 0; i < bars.length; i++) {
-        if (i === 0) { out.push(bars[i].high - bars[i].low); continue; }
-        const pc = bars[i - 1].close;
-        out.push(Math.max(
-            bars[i].high - bars[i].low,
-            Math.abs(bars[i].high - pc),
-            Math.abs(bars[i].low - pc),
-        ));
-    }
-    return out;
-};
+const trueRange = (bars: readonly Kline[]): number[] =>
+    trueRangeSeries(bars.map(b => b.high), bars.map(b => b.low), bars.map(b => b.close));
 
 const clamp = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, n));
 const rounded = (n: number, dp = 4): number => (isNum(n) ? Math.round(n * 10 ** dp) / 10 ** dp : 0);

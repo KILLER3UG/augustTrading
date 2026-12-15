@@ -93,6 +93,14 @@ export const rsiSeries = (closes: number[], period = 14): Series => {
     return out;
 };
 
+/** True range per bar: max(H−L, |H−prevC|, |L−prevC|); bar 0 has no prior
+ *  close, so its true range is its own H−L. The one TR every ATR, Vortex and
+ *  Choppiness read. */
+export const trueRangeSeries = (highs: number[], lows: number[], closes: number[]): number[] =>
+    closes.map((_, i) => (i <= 0
+        ? highs[0] - lows[0]
+        : Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]))));
+
 /** ATR (Wilder), bar-aligned: `null` until bar `period`. Uses TRUE range.
  *  This is the value the chart draws and the value `smcStructure.atr14` now
  *  reads (it was a simple average of true range before 6b3f4fe9). The other
@@ -106,20 +114,13 @@ export const atrSeries = (
 ): Series => {
     const out: Series = new Array(closes.length).fill(null);
     if (period <= 0 || closes.length <= period) return out;
-    const trueRange = (i: number): number => {
-        if (i <= 0) return highs[0] - lows[0];
-        return Math.max(
-            highs[i] - lows[i],
-            Math.abs(highs[i] - closes[i - 1]),
-            Math.abs(lows[i] - closes[i - 1]),
-        );
-    };
+    const tr = trueRangeSeries(highs, lows, closes);
     let prev = 0;
-    for (let i = 1; i <= period; i += 1) prev += trueRange(i);
+    for (let i = 1; i <= period; i += 1) prev += tr[i];
     prev /= period;
     out[period] = prev;
     for (let i = period + 1; i < closes.length; i += 1) {
-        prev = (prev * (period - 1) + trueRange(i)) / period;
+        prev = (prev * (period - 1) + tr[i]) / period;
         out[i] = prev;
     }
     return out;
