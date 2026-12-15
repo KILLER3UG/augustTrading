@@ -3,6 +3,36 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.9.2 — 2026-12-15
+
+Range: `v1.9.1..main`. The first update delivered through the Tauri updater: a v1.9.1 install
+offers it from Settings and verifies it against the release key.
+
+### Self-hosting and the repo tools (O-165)
+
+- `repo_setup` works in the Tauri shell. With the owner's `AUGUSTTRADING_CLONE_URL` set, the
+  installed app clones it into `<appData>/harness-src`, runs `npm ci` and `npm run build` in the
+  background, and serves that build on the same origin. The model never chooses the URL.
+- An update replaces the installed bundle, never the clone. A clone built for another version is
+  not served until `repo_setup` rebuilds it; `repo_info` › `servingReason` says why.
+- `repo_list`, `repo_read`, `repo_edit` and `repo_apply` work on the active checkout. The path
+  sandbox is ported to Rust (`src-tauri/src/repo_sandbox.rs`): it refuses links that leave the repo,
+  the npm manifest, toolchain config, env and binary files, and Windows aliases such as
+  `package.json.`. Every write keeps the old bytes under `.august-checkpoints/`. `repo_apply`
+  runs typecheck (dev) or build + reload (self-hosted) as a background job the model polls.
+
+### Analysis
+
+- Opt-in quant engine: Settings can offer the K2-CSMF signal (`alpha_symbol_signal`,
+  `alpha_market_scan` from a connected Agentic-Trading MCP server) as a verify tool. Off by
+  default; when off, no profile, catalogue or `load_tools` call can reach it. It never gates or
+  places a trade.
+
+### Fixes
+
+- A desk harness test created its `before_commit` rule at a fixed date and began failing once
+  the rule's 14-day lifetime ran out; it now uses the real clock.
+
 ## v1.9.1 — 2026-12-09
 
 Range: `03c3ff9d..6fb700cf`.
