@@ -3,8 +3,10 @@
  * Calculates precise indicator values from OHLCV data
  */
 
+import { DEFAULT_PROFILE_BINS, gridLevels, profileGrid } from '../market/volumeProfileCore';
 import { Stochastic } from 'technicalindicators';
 import { atrSeries, bollingerSeries, emaSeries, lastOf, macdSeries, rsiSeries, smaSeries, vwapWindowOf } from '../trade/chartIndicators';
+import { classicPivotLevels, hasUsableTimes, pivotSession, utcDayIndex } from './taLibrary';
 import { deltaSeries } from '../market/orderFlowCore';
 import { adxRead } from '../market/regimeCore';
 import { clamp100 } from '../../utils/math';
@@ -238,23 +240,6 @@ export interface MomentumIndicators {
 // ============================================================================
 // Timestamp helpers (session/day anchoring)
 // ============================================================================
-
-const MS_PER_DAY = 86_400_000;
-
-/** Normalize a kline timestamp to milliseconds. Binance sends ms; some
- *  synthetic/legacy feeds send seconds. Returns NaN for unusable values. */
-const toMs = (t: number): number =>
-    !Number.isFinite(t) || t <= 0 ? NaN : t < 1e12 ? t * 1000 : t;
-
-/** UTC day index for a kline timestamp (NaN when the timestamp is unusable). */
-const utcDayIndex = (k: Kline): number => {
-    const ms = toMs(k.time);
-    return Number.isNaN(ms) ? NaN : Math.floor(ms / MS_PER_DAY);
-};
-
-/** True when every bar carries a usable timestamp. */
-const hasUsableTimes = (klines: Kline[]): boolean =>
-    klines.length > 0 && klines.every(k => !Number.isNaN(utcDayIndex(k)));
 
 /**
  * Magnitude-aware rounding for PRICE-scale values.
@@ -805,7 +790,11 @@ const detectOBVDivergence = (klines: Kline[], obvValues: number[]): 'bullish' | 
 const calculateCVD = (klines: Kline[]): number => deltaSeries(klines)?.cvd ?? 0;
 
 /**
- * Calculate Volume Profile (simplified - POC, Value Area + distribution shape)
+ * The packet's volume profile: POC, value area and a distribution shape.
+ * The bins, POC and value area are the canonical grid (`volumeProfileCore` ›
+ * `profileGrid`, O-168 D7), so the packet, the volume_profile tool and the
+ * chart's profile study agree on the same candles. Only the shape read is
+ * the packet's own.
  */
 const calculateVolumeProfile = (klines: Kline[]): {
     poc: number;
@@ -815,89 +804,29 @@ const calculateVolumeProfile = (klines: Kline[]): {
     valueAreaSpan: number;
 } => {
     if (klines.length === 0) return { poc: 0, valueAreaHigh: 0, valueAreaLow: 0, shape: 'flat', valueAreaSpan: 0 };
-
-    // Create price buckets
-    const minPrice = Math.min(...klines.map(k => k.low));
-    const maxPrice = Math.max(...klines.map(k => k.high));
-    if (maxPrice === minPrice) {
-        // Degenerate case: every candle at the same price -> POC is that price.
-        return {
-            poc: Math.round(minPrice * 100) / 100,
-            valueAreaHigh: Math.round(minPrice * 100) / 100,
-            valueAreaLow: Math.round(minPrice * 100) / 100,
-            shape: 'single_cluster',
-            valueAreaSpan: 0
-        };
+    const grid = profileGrid(klines, DEFAULT_PROFILE_BINS);
+    if (!grid) {
+        // Degenerate: no range (every candle at one price) or no volume. The
+        // price is still the only level there is.
+        const only = klines[klines.length - 1].close;
+        return { poc: only, valueAreaHigh: only, valueAreaLow: only, shape: 'single_cluster', valueAreaSpan: 0 };
     }
-    const bucketCount = 50;
-    const bucketSize = (maxPrice - minPrice) / bucketCount;
-
-    const volumeByBucket: Map<number, number> = new Map();
-
-    for (const kline of klines) {
-        // Distribute volume across the candle's range
-        const lowBucket = Math.floor((kline.low - minPrice) / bucketSize);
-        const rawHighBucket = Math.floor((kline.high - minPrice) / bucketSize);
-        // Cap the top edge: a candle touching the max price can land exactly
-        // on bucket 50 (floating point) — the divisor must count only the
-        // buckets that actually receive volume, or that candle loses some.
-        const highBucket = Math.min(rawHighBucket, bucketCount - 1);
-        const span = Math.max(1, highBucket - lowBucket + 1);
-
-        for (let b = lowBucket; b <= highBucket; b++) {
-            volumeByBucket.set(b, (volumeByBucket.get(b) || 0) + kline.volume / span);
-        }
-    }
-
-    // Find POC (highest volume bucket)
-    let maxVolume = 0;
-    let pocBucket = 0;
-    volumeByBucket.forEach((volume, bucket) => {
-        if (volume > maxVolume) {
-            maxVolume = volume;
-            pocBucket = bucket;
-        }
-    });
-
-    const poc = minPrice + (pocBucket + 0.5) * bucketSize;
-
-    // Calculate Value Area (70% of total volume)
-    const totalVolume = Array.from(volumeByBucket.values()).reduce((a, b) => a + b, 0);
-    const targetVolume = totalVolume * 0.7;
-
-    // Expand from POC until we capture 70%
-    let valueAreaVolume = volumeByBucket.get(pocBucket) || 0;
-    let lowVABucket = pocBucket;
-    let highVABucket = pocBucket;
-
-    while (valueAreaVolume < targetVolume && (lowVABucket > 0 || highVABucket < bucketCount - 1)) {
-        const lowVol = lowVABucket > 0 ? volumeByBucket.get(lowVABucket - 1) || 0 : 0;
-        const highVol = highVABucket < bucketCount - 1 ? volumeByBucket.get(highVABucket + 1) || 0 : 0;
-
-        if (lowVol >= highVol && lowVABucket > 0) {
-            lowVABucket--;
-            valueAreaVolume += lowVol;
-        } else if (highVABucket < bucketCount - 1) {
-            highVABucket++;
-            valueAreaVolume += highVol;
-        } else {
-            break;
-        }
-    }
+    const { vols, binCount, pocIdx, lo, hi, totalVolume } = grid;
 
     // Distribution shape: a strong POC with no rival cluster = single_cluster
     // (HVN — one-sided liquidity); two significant clusters ≥20% of the range
     // apart = bimodal (two-sided battle); otherwise flat/balanced.
-    // Average is over ALL buckets (empty ones included) so a two-cluster
-    // profile with only two occupied buckets doesn't average to its own peak.
-    const avgBucketVolume = totalVolume / bucketCount;
-    const clusterMinDist = Math.round(bucketCount * 0.2);
+    // Average is over ALL bins (empty ones included) so a two-cluster
+    // profile with only two occupied bins doesn't average to its own peak.
+    const maxVolume = vols[pocIdx];
+    const avgBinVolume = totalVolume / binCount;
+    const clusterMinDist = Math.round(binCount * 0.2);
     let secondPeak = 0;
-    volumeByBucket.forEach((vol, bucket) => {
-        if (Math.abs(bucket - pocBucket) >= clusterMinDist && vol > secondPeak) secondPeak = vol;
+    vols.forEach((vol, bin) => {
+        if (Math.abs(bin - pocIdx) >= clusterMinDist && vol > secondPeak) secondPeak = vol;
     });
-    const pocRatio = maxVolume / (avgBucketVolume || 1);
-    // 'flat' first: with no meaningful concentration (POC ≈ average bucket)
+    const pocRatio = maxVolume / (avgBinVolume || 1);
+    // 'flat' first: with no meaningful concentration (POC ≈ average bin)
     // a uniform profile must not read as bimodal just because the max volume
     // appears twice. Then: two significant rival peaks = bimodal; otherwise a
     // strong single POC = single_cluster.
@@ -906,11 +835,9 @@ const calculateVolumeProfile = (klines: Kline[]): {
             secondPeak >= maxVolume * 0.6 ? 'bimodal' : 'single_cluster';
 
     return {
-        poc: Math.round(poc * 100) / 100,
-        valueAreaHigh: Math.round((minPrice + (highVABucket + 1) * bucketSize) * 100) / 100,
-        valueAreaLow: Math.round((minPrice + lowVABucket * bucketSize) * 100) / 100,
+        ...gridLevels(grid),
         shape,
-        valueAreaSpan: Math.max(1, highVABucket - lowVABucket + 1) / bucketCount
+        valueAreaSpan: (hi - lo + 1) / binCount,
     };
 };
 
@@ -1108,75 +1035,19 @@ export const calculateRegime = (klines: Kline[]): RegimeAnalysis => {
 // ============================================================================
 
 /**
- * Calculate Pivot Points (Classic/Floor Trader)
- *
- * Classic floor-trader pivots are DAILY: they use the high/low/close of the
- * previous completed UTC session. The old code took ONE bar of whatever
- * timeframe was passed — on a 15m chart the "daily" pivots were derived from
- * the previous 15-minute bar's HLC, dressing noise up as high-confidence
- * levels in every prompt. Now we aggregate the intraday bars into the
- * previous completed day; when no day boundary exists in the data (single-day
- * window or missing timestamps) we aggregate all completed bars into one
- * pseudo-session and label the result honestly as `tf-relative`.
+ * Classic floor-trader pivots for the analysis packet. The anchor and the
+ * formulas are the one definition in `taLibrary` › `pivotSession` and
+ * `classicPivotLevels` (O-168 D8): the previous completed UTC day, or every
+ * completed bar labelled `tf-relative` when the window has no day boundary.
+ * Only the price rounding is the packet's.
  */
 export const calculatePivotPoints = (klines: Kline[]): PivotPoints => {
-    const round = roundPrice;
-
-    if (klines.length === 0) {
-        return { pp: 0, r1: 0, r2: 0, r3: 0, s1: 0, s2: 0, s3: 0, scope: 'tf-relative' };
-    }
-
-    const aggregate = (bars: Kline[]): { high: number; low: number; close: number } => ({
-        high: Math.max(...bars.map(b => b.high)),
-        low: Math.min(...bars.map(b => b.low)),
-        close: bars[bars.length - 1].close
-    });
-
-    let hlc: { high: number; low: number; close: number };
-    let scope: PivotPoints['scope'];
-
-    const lastDay = hasUsableTimes(klines) ? utcDayIndex(klines[klines.length - 1]) : NaN;
-    const completedDays = Number.isNaN(lastDay)
-        ? []
-        : [...new Set(klines.map(utcDayIndex))]
-            .filter(d => !Number.isNaN(d) && d < lastDay)
-            .sort((a, b) => a - b);
-
-    if (completedDays.length > 0) {
-        // Most recent COMPLETED UTC day strictly before the forming bar's day
-        // (tolerates gap days where the feed had no prints).
-        const targetDay = completedDays[completedDays.length - 1];
-        const dayBars = klines.filter(k => utcDayIndex(k) === targetDay);
-        hlc = aggregate(dayBars);
-        scope = 'daily';
-    } else {
-        // No day boundary present: fold every completed bar (all except the
-        // forming last one) into one pseudo-session. This is still far more
-        // stable than the old single-bar HLC, but it is TF-relative, not daily.
-        const prevBars = klines.slice(0, -1);
-        const src = prevBars.length > 0 ? prevBars : klines;
-        hlc = aggregate(src);
-        scope = 'tf-relative';
-    }
-
-    const { high, low, close } = hlc;
-    const pp = (high + low + close) / 3;
-    const r1 = 2 * pp - low;
-    const s1 = 2 * pp - high;
-    const r2 = pp + (high - low);
-    const s2 = pp - (high - low);
-    const r3 = high + 2 * (pp - low);
-    const s3 = low - 2 * (high - pp);
-
+    const session = pivotSession(klines);
+    if (!session) return { pp: 0, r1: 0, r2: 0, r3: 0, s1: 0, s2: 0, s3: 0, scope: 'tf-relative' };
+    const l = classicPivotLevels(session);
     return {
-        pp: round(pp),
-        r1: round(r1),
-        r2: round(r2),
-        r3: round(r3),
-        s1: round(s1),
-        s2: round(s2),
-        s3: round(s3),
-        scope
+        pp: roundPrice(l.pp), r1: roundPrice(l.r1), r2: roundPrice(l.r2), r3: roundPrice(l.r3),
+        s1: roundPrice(l.s1), s2: roundPrice(l.s2), s3: roundPrice(l.s3), scope: session.scope,
     };
 };
 

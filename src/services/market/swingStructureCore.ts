@@ -11,9 +11,10 @@
  * prior swings sit within tolerance of each level), which is what makes a
  * fib line more than a formula.
  *
- * The prose versions that exist elsewhere (`candleFormations.describeMarketStructure`,
- * the packet's SMC block) stay; this module is the tool-grade read with the
- * prices a drawing needs.
+ * `findSwings` (strict, k=2) is THE swing (O-168 D9): the chart data's swing
+ * high/low reads it. The 5-bar Williams fractal (`taLibrary` › `williamsFractal`)
+ * is a separately named study, and `smcStructure` › `detectEqualLevels` keeps
+ * a half-strict rule pending the owner's call (see docs/plan/open-items.md).
  */
 
 import type { Kline } from '../../types/message';
