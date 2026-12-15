@@ -60,6 +60,7 @@ npm run installer-smoke     # the packaged Tauri exe over WebView2 CDP (release 
 npm run bench:learning      # recall hold + review lessons on/off on past data (needs AUGUST_EVAL_*; --dry-run without)
 npm run bench:harness       # no key: recall record, shadow test, triggers, digest (--backup <file> for your own cases)
 npm run bench:usage         # -- --backup <file>: what the trader used, against the keep/cut lines
+npm run bench:agents        # any agent harness (claude/codex/gemini/desk) on frozen past moments, no lookahead (--dry-run without)
 npm run august -- status    # the desk from a shell, through Agent access (status|tools|call|ask|read)
 npm run august:mcp          # the desk as an MCP stdio server for agent CLIs (Claude Code, Codex, …)
 npm run verify:fast         # all read-only gates concurrently (tests, contracts, docs, boundaries, palette, typechecks, lint)
