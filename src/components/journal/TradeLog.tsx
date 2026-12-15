@@ -19,6 +19,7 @@ import { phtDayYear } from '../../utils/timezone';
 import { isSimulatedTrade, formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../../services/tracking/paperExecution';
 
 import { SurfaceTitle } from '../ui/SurfaceTitle';
+import { Button } from '../ui/Button';
 interface TradeLogContentProps {
     trades: LoggedTrade[];
     onDeleteTrades: (ids: string[]) => void;
@@ -921,6 +922,15 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                         icon={<Bookmark className="w-8 h-8" aria-hidden="true" />}
                         title="No matching trades"
                         description="Nothing matches the current filters."
+                        action={
+                            <Button
+                                size="md"
+                                data-testid="journal-clear-filters"
+                                onClick={() => { setTradeTypeFilter('all'); setOutcomeFilter('all'); setSimFilter('all'); }}
+                            >
+                                Clear filters
+                            </Button>
+                        }
                         className="h-full"
                     />
                 ) : (

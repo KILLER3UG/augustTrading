@@ -10,6 +10,7 @@ import { ProviderConfig, ApiFormat, ModelOverride, ProviderRetryPolicy } from '.
 import type { JournalUIState } from '../../hooks/useJournalUI';
 import type { TradeOutcome } from '../../types';
 import { EmptyState } from '../ui/EmptyState';
+import { Button } from '../ui/Button';
 import {AISettingsIcon, GraduationCap, HistoryIcon, LayersIcon, SettingsIcon, CodeIcon, SearchIcon, CloseIcon, ChevronLeftIcon, User, FileText, Brain, BookOpen, Database, Search, ChevronRight, ArrowLeft, ArrowRight, PanelLeft, Info, X} from '../shared/Icons';
 import { getIdleMotionEnabled, subscribeIdleMotion } from '../../services/desk/idleMotion';
 import { getHarnessSettings, subscribeHarnessSettings } from '../../utils/harnessSettings';
@@ -708,6 +709,11 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                         align="start"
                                         icon={<Search className="h-5 w-5" aria-hidden="true" />}
                                         title={`Nothing matches "${navQuery.trim()}"`}
+                                        action={
+                                            <Button data-testid="settings-nav-clear-search" onClick={() => setNavQuery('')}>
+                                                Clear search
+                                            </Button>
+                                        }
                                     />
                                 )}
                             </nav>
