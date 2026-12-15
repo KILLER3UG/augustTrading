@@ -38,7 +38,6 @@ to still be true; it is the thing to read first.
 
 | # | item | source | status | evidence at HEAD | covered by |
 |---|---|---|---|---|---|
-| O-10 | **The full validation gate is NOT wired** — `runValidationGate` has zero production importers. **Re-verified 2026-10-23**: `grep 'runValidationGate\|TradeValidationGate'` over every non-test file returns **only the definition and comments in other files** (`src/services/analysis/EntryTimingService.ts:588`, `src/services/backtesting/StopLossOptimizerService.ts:336`, `src/types/analysis.ts:115`, `src/services/trade/proposalGate.ts:142`). Only the narrower `GateKeeperService` (confidence cap + family pre-filter) is live, via `src/services/trade/proposalGate.ts`. | **Track 1 — agent-friendly code (ruled 2026-12-15).** `06-independent-review` §2.6 | **OPEN — was OPEN-VERIFY** | `src/services/validation/TradeValidationGate.ts:495`; the four comments above | **E-02a / E-02b** (wire it, or retire it) |
 ### 1.2 Risk, cost and size
 
 | # | item | source | status | evidence at HEAD | covered by |

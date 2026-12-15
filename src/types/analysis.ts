@@ -113,9 +113,8 @@ export interface ProposalGate {
      * Plan-shape cautions (E-57 §5): the R:R floor for the stated confidence, a
      * stop tighter than 1× ATR, a stop wider than 3×, a stop further from entry
      * than 5%. Computed by the ONE function that owns those bands
-     * (`AccuracyValidationService.validateRiskReward`), which until now was
-     * called only from `TradeValidationGate` — a module with no production
-     * importer. So the numbers existed and nothing enforced or showed them.
+     * (`AccuracyValidationService.validateRiskReward`); `proposalGate.ts` is
+     * its one call site.
      *
      * They WARN. Per the owner's ruling, only an inverted plan refuses (that is
      * `refusal`), because a stop distance is the trader's judgement and the app
