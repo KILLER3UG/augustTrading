@@ -176,7 +176,10 @@ test('the service persists triggers, wakes the thread that set them, and the des
     assert.equal(ts.listTriggers(T0 + 30_000).length, 1);
 
     const { beforeCommitHoldFor } = await import('../src/services/analysis/DeskToolsService');
-    ts.createTrigger({ condition: { kind: 'before_commit', requireTool: 'trade_math' }, instruction: 'always size it' }, T0);
+    // The hold reads the REAL clock (`beforeCommitRequirements()` defaults to
+    // Date.now()), so the rule is created now: created at the fixed T0 it
+    // expired 14 days later and this test failed from 2026-12-15 03:00 UTC.
+    ts.createTrigger({ condition: { kind: 'before_commit', requireTool: 'trade_math' }, instruction: 'always size it' }, Date.now());
     const call = { id: 'c1', name: 'emit_signal', arguments: {} };
     const held = await beforeCommitHoldFor(call, new Set(['get_chart_view']));
     assert.match(held?.content ?? '', /HELD — emit_signal was NOT executed.*trade_math/);
