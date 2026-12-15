@@ -20,6 +20,7 @@ import { isSimulatedTrade, formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT }
 
 import { SurfaceTitle } from '../ui/SurfaceTitle';
 import { Button } from '../ui/Button';
+import { TradeLessons } from './TradeLessons';
 interface TradeLogContentProps {
     trades: LoggedTrade[];
     onDeleteTrades: (ids: string[]) => void;
@@ -329,6 +330,8 @@ const TradeDetailView: React.FC<{
                         modelIdToName={modelIdToName}
                         title={postMortem?.trim() ? 'Tracked post-mortem' : 'Post-mortem'}
                     />
+
+                    <TradeLessons tradeId={trade.id} username={username} />
                 </div>
             </div>
 

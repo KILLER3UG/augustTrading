@@ -300,6 +300,22 @@ export const readCandidateLessons = (username?: string): CandidateLesson[] => {
     }
 };
 
+/** What one trade fed the learning loop: the candidate lessons that cite it
+ *  and the trader-confirmed rules those lessons (or the trade directly)
+ *  became. Read-only — the Journal's trade detail prints this so a trade says
+ *  what it taught the app, or that it taught nothing yet. */
+export const learningFedByTrade = (
+    tradeId: string,
+    username?: string,
+): { lessons: CandidateLesson[]; rules: ActiveTradingRule[] } => {
+    if (!tradeId) return { lessons: [], rules: [] };
+    const user = username ?? getActiveUsername();
+    const lessons = readCandidateLessons(user).filter(l => Array.isArray(l.tradeIds) && l.tradeIds.includes(tradeId));
+    const promoted = new Set(lessons.map(l => l.promotedRuleId).filter((id): id is string => Boolean(id)));
+    const rules = readRulesRaw(user).filter(r => promoted.has(r.id) || (Array.isArray(r.tradeIds) && r.tradeIds.includes(tradeId)));
+    return { lessons, rules };
+};
+
 /** One trade is always allowed to become a CANDIDATE. A repeat pattern extends
  *  the existing candidate's trade list (deduplicated) instead of minting a
  *  second lesson. */
