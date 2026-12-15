@@ -6,15 +6,16 @@ the trader actually uses it. Every learning-loop and harness feature has a bench
 every benchmark has a **keep / enhance / cut line declared before any run**. A line moves only by
 an owner ruling, never after looking at a result.
 
-Three instruments, by what they need:
+Four instruments, by what they need:
 
 | Command | Needs | Measures |
 |---|---|---|
 | `npm run bench:learning` | a provider key (`AUGUST_EVAL_*`); `--dry-run` without | the model's calls with and without the recall hold and the review's lessons, on past data |
 | `npm run bench:harness` | network (public market data); `--backup <file>` adds the owner's own case book | the recall record's information, the shadow test, standing triggers, the compaction digest |
 | `npm run bench:usage -- --backup <file>` | an exported backup | what the trader actually used: taps, answered wakes, holds that changed a call |
+| `npm run bench:agents` | per harness: a CLI login (`claude`, `codex`, `gemini`) or a provider key (`desk`, `AUGUST_EVAL_*`); `--dry-run` without | any agent harness's signals on frozen past moments, through a server that only knows the past |
 
-All three write their full output to `.probe-artifacts/` (gitignored). The scoring, as-of tape and
+All four write their full output to `.probe-artifacts/` (gitignored). The scoring, as-of tape and
 bootstrap are shared from `scripts/ablation.cjs`. A confidence interval that straddles zero reads
 "cannot tell yet: more data", never "no effect".
 
@@ -37,6 +38,7 @@ bootstrap are shared from `scripts/ablation.cjs`. A confidence interval that str
 | Compaction digest | `bench:harness` digest | decisions that survive compaction, digest on − off, where turns were dropped; its token cost | ≥ +25% for ≤ 10% of the ceiling | over the cost line | under +25% |
 | The desk itself vs a fixed rule (O-08) | `bench:usage` (and Journal → Signals) | net R per filled call, desk − the SMA20-cross rule on the same tape, paired; 95% t-interval | CI above 0 (BEATS_RULE) | CI straddles 0 over ≥ 20 pairs: no edge over a rule shown yet | CI below 0: a rule with no model does better — an owner call on what the desk is for |
 | Agent access (O-158) | `bench:usage` | active days an agent called the desk; share of requests refused | ≥ 4 active days in 30 and ≤ 50% refused | > 50% refused: the scope or catalogue does not fit the work | — (off by default; unused shows UNUSED) |
+| An agent harness as a signal source (declared 2026-12-15, before any real run) | `bench:agents` | net R per decision, abstain and no-decision at 0, bootstrap 95% CI, over ≥ 40 graded moments | CI above 0 *and* ≤ 10% ungrounded levels | CI straddles 0, or it beats `desk` (paired CI above 0) without clearing 0 itself | CI below 0: it loses after costs, or > 25% ungrounded levels |
 | Synonym search (O-164, declared 2026-12-10 before any data) | `bench:usage` | `session_search` calls that returned a turn found ONLY through a synonym (`search.synonym_hit` / `search.query`) | ≥ 10% over ≥ 20 searches | 2–10%: the groups miss the words actually used | < 2%: the lexicon adds noise, not recall |
 
 The usage lines live in code, `src/services/learning/featureUsage.ts` › `usageReport`, so the doc,
@@ -82,6 +84,60 @@ inside the trader's own backup. Agent access is counted by
 refusal; a held commit is not a refusal). The fixed-rule comparison is
 `src/services/signals/signalAccuracy.ts` › `compareToRule`; it pairs only resolutions that carry
 the rule's net R, which the resolver records from 2026-12-04 on.
+
+**`bench:agents`** (`scripts/agent-eval.cjs`, the server `scripts/eval-mcp.cjs`). It asks whether
+an outside agent harness (Claude Code, Codex, Gemini CLI) or the desk's own model makes signals that
+hold up, measured by price outcome, not P&L.
+
+- **Moments.** The ablation's seeded grid: six symbols, a moment every 4h over the 30 days before
+  the anchor, each with its 48h horizon already closed.
+- **The server only knows the past.** Each harness gets one `eval-mcp` process per moment, started
+  with the symbol and the as-of time T. Its tools (`eval_moment`, `get_tape`, `get_indicators`,
+  `get_levels`, `trade_math`) read bars closed at or before T through
+  `scripts/ablation.cjs` › `asOfCandles` and the same cores the desk's tools run. Any argument that
+  names a later time, or a time it cannot read, is refused and logged. The harness ends the moment
+  with `submit_signal` (direction, entry, stop, target, conviction 1-4, thesis) or `abstain`.
+  `tests/agentEval.test.ts` drives the server over stdio against a fetcher that hands out post-T
+  bars and proves none reaches a tool.
+- **Grading.** The runner, not the server, loads the 48h after T and grades the bracket with the
+  real resolver (`scripts/ablation.cjs` › `scoreDecision`, costs in R). A stated price counts as
+  grounded within 0.15 ATR of a price the moment served or of the 48 closed 1h bars before T.
+- **`desk`** answers one packet: the outputs of `eval_moment`, `get_tape` (48 × 1h),
+  `get_indicators` and `get_levels`, produced by the same server code, with the same brief.
+- **Isolation.** The server refuses the future; a harness's own tools are outside it. `claude`
+  runs with its built-in tools off and the eval server as its only MCP server. `codex` keeps its
+  shell. A model may also remember prices from its training: prefer an anchor after its cutoff.
+  The artifact records each harness's isolation.
+- **Errors are not decisions.** A CLI that crashed or timed out before deciding is an error row:
+  excluded from the metric and counted. A harness that ran and never decided is a no-decision, at 0.
+
+### Pre-declared: the agent-harness reading (declared 2026-12-15, before any real run)
+
+**Primary metric:** net R per decision, with abstain and no-decision at 0, errors excluded, and its
+bootstrap (10k) 95% CI (`scripts/agent-eval.cjs` › `PRIMARY_METRIC`). It is the ablation's
+`avgNetRAll`: a harness cannot look better by abstaining on the setups it would lose, and abstaining
+when every simple rule loses about −0.2R per fill after costs (O-163) is a real edge, which the
+metric credits.
+
+**Comparisons, and no others:**
+
+- **A1 (per harness):** the primary metric against 0. This is the keep/cut line in the map above.
+- **A2 (per CLI harness):** harness − `desk`, paired over the moments both decided (paired
+  bootstrap, 10k). It says whether the harness adds anything over the desk's one-shot call on the
+  same data, not whether either is profitable.
+
+Reported beside them, never deciding: hit rate, Brier (conviction 1/2/3/4 → 0.25/0.5/0.7/0.85),
+the ungrounded-level share, abstain rate, lookahead requests the server refused.
+
+**The first real run:** `--samples 40 --seed 20261215 --anchor 2026-12-14T00:00:00Z`, harnesses
+`claude` and `desk`, both on the same moments. Fewer than 40 graded moments for a harness reads
+"cannot tell yet", whatever its CI. Any later sweep (another prompt, another model, more tools)
+owes a holdout window that the first run's anchor does not touch.
+
+**The regression gate:** `--baseline <file>` (an earlier `bench:agents` JSON) exits non-zero when
+a harness's primary mean falls below the lower bound of the baseline's 95% CI for that harness, or
+when more than 10% of its moments errored (`scripts/agent-eval.cjs` › `gateVerdicts`). A harness
+the baseline lacks, or a baseline under 5 decisions, is reported as not gated.
 
 ## What no benchmark here covers
 
