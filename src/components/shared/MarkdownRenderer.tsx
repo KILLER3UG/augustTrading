@@ -170,7 +170,7 @@ const DrawingRefChip: React.FC<{ shortId: string }> = ({ shortId }) => (
     data-drawing-ref={shortId}
     onMouseEnter={() => emitChartSpotlight(shortId)}
     onMouseLeave={() => emitChartSpotlight(null)}
-    className="inline-flex cursor-pointer items-center rounded-[4px] border border-hairline bg-surface-panel px-1 py-0 font-mono text-[11px] leading-snug text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-50"
+    className="inline-flex cursor-pointer items-center rounded-badge border border-hairline bg-surface-panel px-1 py-0 font-mono text-[11px] leading-snug text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-50"
   >
     {shortId}
   </span>
@@ -214,7 +214,7 @@ const MARKDOWN_COMPONENTS: Components = {
     return (
       <code
         {...props}
-        className="rounded-[6px] break-inside-avoid border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-[12.5px] text-zinc-200 whitespace-nowrap before:content-none after:content-none"
+        className="rounded-badge break-inside-avoid border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-[12.5px] text-zinc-200 whitespace-nowrap before:content-none after:content-none"
       >
         {children}
       </code>
@@ -256,7 +256,7 @@ const MARKDOWN_COMPONENTS: Components = {
           data-turn-surface={citation.surface}
           onClick={() => openTurnCitation(citation)}
           title="Open the original turn"
-          className="inline rounded-[4px] text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:text-zinc-100 hover:decoration-zinc-400"
+          className="inline rounded-badge text-zinc-300 underline decoration-zinc-600 underline-offset-2 hover:text-zinc-100 hover:decoration-zinc-400"
         >
           {children}
         </button>

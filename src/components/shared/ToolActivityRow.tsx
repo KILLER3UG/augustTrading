@@ -9,7 +9,7 @@ import { readToolPayload } from '../../services/trade/toolPayloadStore';
 import { readToolArtifact } from '../../services/analysis/toolArtifactStore';
 import { copyText } from '../../utils/clipboard';
 import { formatToolPayload } from '../../utils/toolPayloadFormat';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 export interface ToolActivityRowProps {
     /** Human-readable tool-event lines ("calling order book…", "order book · buy wall …"). */
@@ -134,7 +134,7 @@ const ToolRowGroupView: React.FC<{ group: ToolRowGroup; running: boolean }> = ({
                 <span key="calling" className="h-1.5 w-1.5 shrink-0 rounded-full bg-zinc-400 animate-pulse motion-reduce:animate-none" aria-hidden="true" />
             ) : (
                 <span key={anyFailed ? 'failed' : 'done'} className="motion-settle inline-flex shrink-0">
-                    <Glyph className={`h-3.5 w-3.5 shrink-0 ${anyFailed ? 'text-rose-400/80' : 'text-zinc-600'}`} aria-hidden="true" />
+                    <Glyph className={`h-3.5 w-3.5 shrink-0 ${anyFailed ? `${TONE.negative.mutedText}` : 'text-zinc-600'}`} aria-hidden="true" />
                 </span>
             )}
             <span className={`min-w-0 ${detail ? 'shrink-0 max-w-full truncate' : 'break-words'} transition-colors group-hover/tool:text-zinc-200 ${anyCalling ? 'text-zinc-400' : anyFailed ? 'text-zinc-300' : 'text-zinc-300'}`}>
@@ -148,7 +148,7 @@ const ToolRowGroupView: React.FC<{ group: ToolRowGroup; running: boolean }> = ({
             ) : detail ? (
                 <span key="detail" className="motion-value min-w-0 truncate text-zinc-500 transition-colors group-hover/tool:text-zinc-300" title={detail}>{detail}</span>
             ) : anyFailed ? (
-                <span key="failed" className="motion-value min-w-0 truncate text-rose-400/90" title="failed">failed</span>
+                <span key="failed" className={`motion-value min-w-0 truncate ${TONE.negative.mutedText}`} title="failed">failed</span>
             ) : null}
             {expandable && (
                 <ChevronRight

@@ -8,13 +8,13 @@
 import React from 'react';
 import { Check, Trash2, Ban } from '../shared/Icons';
 import { ForgedTool, loadForgedTools, approveForgedTool, retireForgedTool, deleteForgedTool, forgedToolStats, FORGED_PROPOSAL_EVENT } from '../../services/tools/toolForge';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 const StatusBadge: React.FC<{ tool: ForgedTool }> = ({ tool }) => {
     const map: Record<ForgedTool['status'], string> = {
         candidate: 'bg-zinc-800 text-zinc-300',
         confirmed: 'bg-zinc-700 text-zinc-100',
-        retired: 'bg-zinc-900 text-zinc-600 line-through',
+        retired: 'bg-surface-panel text-zinc-600 line-through',
     };
     return (
         <span className={`rounded-control px-1.5 py-0.5 text-ui-xs font-bold uppercase tracking-wider ${map[tool.status]}`}>
@@ -77,12 +77,12 @@ export const ToolForgeManager: React.FC = () => {
             </p>
             {saveError && (
                 <p role="alert" data-testid="forge-save-error"
-                    className={`rounded-control border border-rose-900/50 bg-rose-950/20 px-3 py-2 text-ui-dense leading-snug ${toneClass('negative', 'softText')}`}>
+                    className={`rounded-control border ${TONE.negative.softBorder} ${TONE.negative.faintSurface} px-3 py-2 text-ui-dense leading-snug ${toneClass('negative', 'softText')}`}>
                     {saveError}
                 </p>
             )}
             {tools.length === 0 && (
-                <p className="rounded-control border border-hairline bg-zinc-900/50 px-3 py-4 text-center text-ui-sm text-zinc-600">
+                <p className="rounded-control border border-hairline bg-surface-panel/50 px-3 py-4 text-center text-ui-sm text-zinc-600">
                     No forged tools yet. Models propose one by calling <code className="text-zinc-400">forge_tool</code> when the desk lacks a lookup they need.
                 </p>
             )}
@@ -91,7 +91,7 @@ export const ToolForgeManager: React.FC = () => {
                 return (
                     <div
                         key={tool.id}
-                        className="rounded-control border border-hairline bg-zinc-900/40 p-3"
+                        className="rounded-control border border-hairline bg-surface-panel/40 p-3"
                         data-testid={`forged-tool-${tool.id}`}
                     >
                         <div className="flex items-center gap-2">
@@ -132,7 +132,7 @@ export const ToolForgeManager: React.FC = () => {
                                 type="button"
                                 onClick={() => act(() => deleteForgedTool(tool.id))}
                                 aria-label={`Delete ${tool.id}`}
-                                className="ml-auto rounded-control p-1 text-zinc-600 hover:bg-zinc-800 hover:text-rose-300"
+                                className={`ml-auto rounded-control p-1 text-zinc-600 hover:bg-zinc-800 ${TONE.negative.hoverSoftText}`}
                             >
                                 <Trash2 className="h-3 w-3" aria-hidden="true" />
                             </button>

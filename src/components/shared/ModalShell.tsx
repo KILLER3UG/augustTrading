@@ -47,7 +47,7 @@ export const ModalShell: React.FC<ModalShellProps> = ({
 
     return (
         <div className="motion-backdrop-in fixed inset-0 z-modal flex items-center justify-center bg-black/60 p-4" ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label={ariaLabel}>
-            <div className={`motion-dialog-in w-full rounded-2xl border border-hairline bg-zinc-950 p-6 shadow-elevated ${panelClassName}`} data-testid={panelTestId}>
+            <div className={`motion-dialog-in w-full rounded-xl border border-hairline bg-surface-page p-6 shadow-elevated ${panelClassName}`} data-testid={panelTestId}>
                 <div className="flex items-start justify-between">
                     <div>{header}</div>
                     <button

@@ -30,6 +30,7 @@ import { playMotion } from '../../utils/motion';
 import { X } from '../shared/Icons';
 import type { RightPanelDock, RightPanelPresentation } from '../../hooks/useRightPanel';
 
+import { rovingKeyDown } from '../shared/rovingKeys';
 interface RightPanelProps {
     presentation: RightPanelPresentation;
     isResizing: boolean;
@@ -115,7 +116,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
                which reads as a broken handle. Restored the moment it lands. */
             className={[
                 presentation === 'fullscreen'
-                    ? 'absolute inset-0 z-modal flex min-h-0 w-full flex-col bg-zinc-900'
+                    ? 'absolute inset-0 z-modal flex min-h-0 w-full flex-col bg-surface-panel'
                     : 'z-drawer flex min-h-0 shrink-0 flex-col',
                 isResizing ? '' : 'transition-[width] duration-[150ms] ease-[var(--ease-snappy)]',
                 className,
@@ -123,7 +124,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
         >
             {showStrip && (
                 <div
-                    role="tablist"
+                    role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })}
                     aria-label={`${label} panels`}
                     data-testid="right-panel-tabs"
                     className="flex shrink-0 items-center gap-1 border-b border-white/[0.04] px-2 pt-2"
@@ -135,9 +136,9 @@ const RightPanel: React.FC<RightPanelProps> = ({
                                 <button
                                     type="button"
                                     role="tab"
-                                    aria-selected={selected}
+                                    aria-selected={selected} tabIndex={(selected) ? 0 : -1}
                                     onClick={() => onSelectDock(dock.id)}
-                                    className={`rounded-t-md px-2.5 py-1.5 text-ui-dense transition-colors ${
+                                    className={`rounded-t-lg px-2.5 py-1.5 text-ui-dense transition-colors ${
                                         selected
                                             ? 'bg-white/[0.06] text-zinc-100'
                                             : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-300'

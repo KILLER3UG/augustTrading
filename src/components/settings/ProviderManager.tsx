@@ -52,7 +52,8 @@ import {
     resolveProviderDisplayName,
 } from '../../utils/providerUtils';
 import { resolveContextWindow } from '../../utils/contextWindow';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
+import { fmtCompactCount } from '../../utils/formatters';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
 import { useToastActions } from '../shared/Toast';
 import SelectMenu from '../shared/SelectMenu';
@@ -77,6 +78,8 @@ import ChooseModelsModal from './ChooseModelsModal';
 import ProviderConfigJsonModal from './ProviderConfigJsonModal';
 import { LocalModelsCard } from './LocalModelsCard';
 
+import { SectionLabel } from '../ui/SectionLabel';
+import { rovingKeyDown } from '../shared/rovingKeys';
 export interface ProviderManagerProps {
     configs: ProviderConfig[];
     isLoaded?: boolean;
@@ -102,11 +105,11 @@ export interface ProviderManagerProps {
 }
 
 const inputCls =
-    'w-full rounded-control border border-hairline bg-zinc-950 px-3 py-2 font-mono text-ui-dense text-zinc-100 ' +
+    'w-full rounded-control border border-hairline bg-surface-page px-3 py-2 font-mono text-ui-dense text-zinc-100 ' +
     'placeholder-zinc-600 transition-colors focus:border-zinc-500 focus:outline-none';
 
 const selectTriggerCls =
-    'w-full rounded-control border border-hairline bg-zinc-950 px-3 py-2 text-ui-dense text-zinc-100 ' +
+    'w-full rounded-control border border-hairline bg-surface-page px-3 py-2 text-ui-dense text-zinc-100 ' +
     'transition-colors hover:border-zinc-700 focus:border-zinc-500 focus:outline-none';
 
 const RETRY_POLICY_OPTIONS: ReadonlyArray<{ value: ProviderRetryPolicy; label: string }> = [
@@ -119,15 +122,6 @@ const API_FORMAT_OPTIONS: ReadonlyArray<{ value: ApiFormat; label: string }> = (
     ['chat_completions', 'messages', 'responses', 'google'] as const
 ).map(v => ({ value: v, label: API_FORMAT_LABELS[v] }));
 
-const formatCompactCtx = (tokens?: number): string | null => {
-    if (!tokens || !Number.isFinite(tokens) || tokens <= 0) return null;
-    if (tokens >= 1_000_000) {
-        const m = Math.round(tokens / 100_000) / 10;
-        return `${m % 1 === 0 ? m.toFixed(0) : m.toFixed(1)}M`;
-    }
-    if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`;
-    return String(tokens);
-};
 
 interface EditorDraft {
     mode: 'add' | 'edit';
@@ -679,7 +673,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                             type="button"
                             onClick={() => void closeEditor()}
                             data-testid="provider-editor-back"
-                            className="flex h-7 items-center gap-1.5 rounded-control border border-hairline bg-zinc-900 px-2.5 text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                            className="flex h-7 items-center gap-1.5 rounded-control border border-hairline bg-surface-panel px-2.5 text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                         >
                             <ArrowLeft className="h-3.5 w-3.5" aria-hidden="true" />
                             Models
@@ -697,7 +691,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                             onClick={() => void handleTestConnection()}
                             disabled={isTesting}
                             data-testid="provider-editor-test-btn"
-                            className="flex h-8 items-center gap-1.5 rounded-control border border-hairline bg-zinc-900 px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800 disabled:opacity-40"
+                            className="flex h-8 items-center gap-1.5 rounded-control border border-hairline bg-surface-panel px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800 disabled:opacity-40"
                         >
                             <RefreshIcon className={`h-3.5 w-3.5 ${isTesting ? 'animate-spin' : ''}`} aria-hidden="true" />
                             {isTesting ? 'Testing…' : 'Test'}
@@ -742,11 +736,11 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                 {/* Preset vs Custom model API tabs (Add flow) */}
                 {draft.mode === 'add' && (
                     <div className="space-y-3">
-                        <div className="inline-flex rounded-control border border-hairline bg-zinc-950 p-0.5" role="tablist">
+                        <div className="inline-flex rounded-control border border-hairline bg-surface-page p-0.5" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })}>
                             <button
                                 type="button"
                                 role="tab"
-                                aria-selected={draft.addTab === 'preset'}
+                                aria-selected={draft.addTab === 'preset'} tabIndex={(draft.addTab === 'preset') ? 0 : -1}
                                 data-testid="provider-mode-preset"
                                 onClick={() => switchAddTab('preset')}
                                 className={`h-7 rounded-control px-3 text-ui-dense font-medium transition-colors ${
@@ -760,7 +754,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                             <button
                                 type="button"
                                 role="tab"
-                                aria-selected={draft.addTab === 'custom'}
+                                aria-selected={draft.addTab === 'custom'} tabIndex={(draft.addTab === 'custom') ? 0 : -1}
                                 data-testid="provider-mode-custom"
                                 onClick={() => switchAddTab('custom')}
                                 className={`h-7 rounded-control px-3 text-ui-dense font-medium transition-colors ${
@@ -786,7 +780,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                             className={`flex min-h-[48px] flex-col items-start justify-center rounded-control border px-3 py-2 text-left transition-colors ${
                                                 active
                                                     ? 'border-zinc-500 bg-zinc-800/80 text-zinc-100'
-                                                    : 'border-hairline bg-zinc-900/50 text-zinc-300 hover:border-zinc-700 hover:bg-zinc-900'
+                                                    : 'border-hairline bg-surface-panel/50 text-zinc-300 hover:border-zinc-700 hover:bg-surface-panel'
                                             }`}
                                         >
                                             <span className="text-ui-dense font-semibold">{preset.name}</span>
@@ -802,11 +796,11 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                 )}
 
                 {/* Core Provider Identity & Connection Form */}
-                <div className="grid grid-cols-1 gap-3.5 rounded-bubble border border-hairline bg-zinc-900/40 p-4 sm:grid-cols-2">
+                <div className="grid grid-cols-1 gap-3.5 rounded-bubble border border-hairline bg-surface-panel/40 p-4 sm:grid-cols-2">
                     <div>
-                        <label htmlFor="provider-id-field" className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" htmlFor="provider-id-field" className="mb-1 block font-medium">
                             Provider ID
-                        </label>
+                        </SectionLabel>
                         {draft.mode === 'add' ? (
                             <input
                                 id="provider-id-field"
@@ -819,7 +813,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                         ) : (
                             <div
                                 data-testid="provider-id-readonly"
-                                className="flex h-[34px] items-center rounded-control border border-hairline bg-zinc-950/70 px-3 font-mono text-ui-dense text-zinc-400"
+                                className="flex h-[34px] items-center rounded-control border border-hairline bg-surface-page/70 px-3 font-mono text-ui-dense text-zinc-400"
                             >
                                 {draft.providerId}
                             </div>
@@ -827,9 +821,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     <div>
-                        <label htmlFor="provider-name-field" className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" htmlFor="provider-name-field" className="mb-1 block font-medium">
                             Display name <span className="normal-case tracking-normal text-zinc-600">· optional</span>
-                        </label>
+                        </SectionLabel>
                         <input
                             id="provider-name-field"
                             data-testid="provider-name-input"
@@ -841,9 +835,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     <div className="sm:col-span-2">
-                        <label htmlFor="provider-url-field" className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" htmlFor="provider-url-field" className="mb-1 block font-medium">
                             Base URL
-                        </label>
+                        </SectionLabel>
                         <input
                             id="provider-url-field"
                             data-testid="provider-url-input"
@@ -858,9 +852,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     <div>
-                        <label className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" className="mb-1 block font-medium">
                             API protocol
-                        </label>
+                        </SectionLabel>
                         <SelectMenu
                             value={draft.apiFormat}
                             onChange={val => setDraft(prev => prev ? { ...prev, apiFormat: val as ApiFormat } : prev)}
@@ -871,9 +865,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     <div>
-                        <label className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" className="mb-1 block font-medium">
                             Retry policy
-                        </label>
+                        </SectionLabel>
                         <SelectMenu
                             value={draft.retryPolicy}
                             onChange={val => setDraft(prev => prev ? { ...prev, retryPolicy: val as ProviderRetryPolicy } : prev)}
@@ -884,9 +878,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     <div className="sm:col-span-2">
-                        <label htmlFor="provider-key-field" className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" htmlFor="provider-key-field" className="mb-1 block font-medium">
                             API key
-                        </label>
+                        </SectionLabel>
                         <div className="flex items-center gap-1.5">
                             <input
                                 id="provider-key-field"
@@ -903,7 +897,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                 onClick={() => setShowKey(v => !v)}
                                 aria-label={showKey ? 'Hide API key' : 'Show API key'}
                                 data-testid="provider-key-toggle"
-                                className="flex h-[34px] w-9 shrink-0 items-center justify-center rounded-control border border-hairline bg-zinc-950 text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                                className="flex h-[34px] w-9 shrink-0 items-center justify-center rounded-control border border-hairline bg-surface-page text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                             >
                                 {showKey ? <EyeOff className="h-4 w-4" aria-hidden="true" /> : <Eye className="h-4 w-4" aria-hidden="true" />}
                             </button>
@@ -914,7 +908,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                 {/* Customized Model Catalog */}
                 <div
                     data-testid="provider-model-catalog"
-                    className="rounded-bubble border border-hairline bg-zinc-900/40"
+                    className="rounded-bubble border border-hairline bg-surface-panel/40"
                 >
                     <div className="flex flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-3">
                         <div>
@@ -934,7 +928,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                     type="button"
                                     onClick={handleRestorePresetDefaults}
                                     data-testid="catalog-restore-defaults-btn"
-                                    className="h-7 rounded-control border border-hairline bg-zinc-950 px-2.5 text-ui-2xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                                    className="h-7 rounded-control border border-hairline bg-surface-page px-2.5 text-ui-2xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                                 >
                                     Restore defaults
                                 </button>
@@ -943,7 +937,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                 type="button"
                                 onClick={() => setShowAddModelRow(v => !v)}
                                 data-testid="catalog-add-model-btn"
-                                className="flex h-7 items-center gap-1 rounded-control border border-hairline bg-zinc-950 px-2.5 text-ui-2xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
+                                className="flex h-7 items-center gap-1 rounded-control border border-hairline bg-surface-page px-2.5 text-ui-2xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
                             >
                                 <PlusIcon className="h-3 w-3" aria-hidden="true" />
                                 Add model
@@ -962,7 +956,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     {showAddModelRow && (
-                        <div className="flex items-center gap-2 border-b border-hairline bg-zinc-950/60 px-4 py-2.5">
+                        <div className="flex items-center gap-2 border-b border-hairline bg-surface-page/60 px-4 py-2.5">
                             <input
                                 value={newModelId}
                                 onChange={e => setNewModelId(e.target.value)}
@@ -992,7 +986,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                             draft.entries.map((entry, idx) => {
                                 const expanded = expandedModelIdx === idx;
                                 const isDefault = draft.selectedModel === entry.id;
-                                const ctxBadge = formatCompactCtx(entry.contextWindow ?? draft.modelContextWindows?.[entry.id]);
+                                const ctxBadge = fmtCompactCount(entry.contextWindow ?? draft.modelContextWindows?.[entry.id]);
                                 const inputTypes = entry.inputTypes ?? { text: true, image: false };
                                 const reasoningLevels: ModelReasoningLevel[] = entry.reasoningLevels ?? [];
                                 return (
@@ -1008,7 +1002,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                             }
                                             dragIndexRef.current = null;
                                         }}
-                                        className="bg-zinc-950/40"
+                                        className="bg-surface-page/40"
                                     >
                                         <div className="flex flex-wrap items-center gap-1.5 px-3 py-2">
                                             <span
@@ -1046,7 +1040,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                 title={isDefault ? 'Default model for this provider' : 'Make default model'}
                                                 className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${
                                                     isDefault
-                                                        ? `border-emerald-400 bg-emerald-500/20 ${toneClass('positive')}`
+                                                        ? `${TONE.positive.strongBorder} ${TONE.positive.strongSurface} ${toneClass('positive')}`
                                                         : 'border-zinc-700 text-transparent hover:border-zinc-500'
                                                 }`}
                                             >
@@ -1058,7 +1052,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                 onChange={e => updateEntryAt(idx, { id: e.target.value })}
                                                 aria-label={`Model ID row ${idx + 1}`}
                                                 data-testid={`catalog-model-id-${idx}`}
-                                                className="min-w-[140px] flex-1 rounded-control border border-transparent bg-transparent px-2 py-1 font-mono text-ui-dense text-zinc-200 transition-colors hover:border-hairline focus:border-zinc-600 focus:bg-zinc-950 focus:outline-none"
+                                                className="min-w-[140px] flex-1 rounded-control border border-transparent bg-transparent px-2 py-1 font-mono text-ui-dense text-zinc-200 transition-colors hover:border-hairline focus:border-zinc-600 focus:bg-surface-page focus:outline-none"
                                             />
 
                                             <input
@@ -1067,22 +1061,22 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                 placeholder={formatModelDisplayName(entry.id) || 'Display name'}
                                                 aria-label={`Display name row ${idx + 1}`}
                                                 data-testid={`catalog-display-name-${idx}`}
-                                                className="min-w-[120px] flex-1 rounded-control border border-hairline bg-zinc-950 px-2 py-1 text-ui-dense text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
+                                                className="min-w-[120px] flex-1 rounded-control border border-hairline bg-surface-page px-2 py-1 text-ui-dense text-zinc-200 placeholder-zinc-600 focus:border-zinc-500 focus:outline-none"
                                             />
 
                                             <div className="flex shrink-0 items-center gap-1">
                                                 {ctxBadge && (
-                                                    <span className="rounded-control border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-400">
+                                                    <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-400">
                                                         {ctxBadge}
                                                     </span>
                                                 )}
                                                 {inputTypes.image && (
-                                                    <span className="rounded-control border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
+                                                    <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
                                                         Img
                                                     </span>
                                                 )}
                                                 {entry.reasoningEnabled && (
-                                                    <span className="rounded-control border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
+                                                    <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
                                                         Think
                                                     </span>
                                                 )}
@@ -1105,7 +1099,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                 onClick={() => removeEntryAt(idx)}
                                                 aria-label={`Remove ${entry.id}`}
                                                 data-testid={`catalog-remove-${idx}`}
-                                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-zinc-500 transition-colors hover:bg-rose-500/10 hover:text-rose-400"
+                                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-zinc-500 transition-colors ${TONE.negative.hoverSurface} ${TONE.negative.hoverText}`}
                                             >
                                                 <CloseIcon className="h-3.5 w-3.5" aria-hidden="true" />
                                             </button>
@@ -1115,13 +1109,13 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                         {expanded && (
                                             <div
                                                 data-testid="catalog-model-overrides"
-                                                className="space-y-3 border-t border-hairline bg-zinc-950/80 px-4 py-3"
+                                                className="space-y-3 border-t border-hairline bg-surface-page/80 px-4 py-3"
                                             >
                                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                                     <div>
-                                                        <label className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                                                        <SectionLabel as="label" className="mb-1 block font-medium">
                                                             Context window (tokens)
-                                                        </label>
+                                                        </SectionLabel>
                                                         <input
                                                             type="number"
                                                             min={512}
@@ -1140,9 +1134,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                         />
                                                     </div>
                                                     <div>
-                                                        <label className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                                                        <SectionLabel as="label" className="mb-1 block font-medium">
                                                             Max output tokens
-                                                        </label>
+                                                        </SectionLabel>
                                                         <input
                                                             type="number"
                                                             min={64}
@@ -1194,9 +1188,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                         </label>
                                                     </div>
                                                     <div>
-                                                        <label className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                                                        <SectionLabel as="label" className="mb-1 block font-medium">
                                                             Prompt profile
-                                                        </label>
+                                                        </SectionLabel>
                                                         <SelectMenu
                                                             value={entry.promptProfile ?? 'auto'}
                                                             onChange={val => {
@@ -1233,10 +1227,10 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                                     data-testid="model-readiness-badge"
                                                                     className={`inline-flex min-h-[24px] items-center rounded-control border px-2 py-0.5 font-mono text-ui-2xs ${
                                                                         entry.readinessBenchmark.grade === 'desk_ready'
-                                                                            ? `border-emerald-500/40 ${toneClass('positive', 'surface')} ${toneClass('positive', 'softText')}`
+                                                                            ? `${TONE.positive.strongBorder} ${toneClass('positive', 'surface')} ${toneClass('positive', 'softText')}`
                                                                             : entry.readinessBenchmark.grade === 'unreliable'
-                                                                                ? `border-rose-500/40 ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
-                                                                                : 'border-hairline bg-zinc-900 text-zinc-300'
+                                                                                ? `${TONE.negative.strongBorder} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
+                                                                                : 'border-hairline bg-surface-panel text-zinc-300'
                                                                     }`}
                                                                 >
                                                                     {formatReadinessBadgeLabel(entry.readinessBenchmark)}
@@ -1247,7 +1241,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                                 data-testid="override-benchmark-btn"
                                                                 disabled={benchmarkState !== null}
                                                                 onClick={() => { void handleBenchmarkModel(idx); }}
-                                                                className="flex h-7 min-w-[24px] items-center gap-1.5 rounded-control border border-hairline bg-zinc-900 px-2.5 text-ui-2xs font-medium text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
+                                                                className="flex h-7 min-w-[24px] items-center gap-1.5 rounded-control border border-hairline bg-surface-panel px-2.5 text-ui-2xs font-medium text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-50"
                                                             >
                                                                 {benchmarkState?.modelId === entry.id
                                                                     ? `Testing ${Math.min(benchmarkState.completed + 1, benchmarkState.total)}/${benchmarkState.total}…`
@@ -1256,7 +1250,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                         </div>
                                                     </div>
                                                     {entry.readinessBenchmark && entry.readinessBenchmark.checks.length > 0 && (
-                                                        <details className="rounded-control border border-hairline bg-zinc-900/60 px-2.5 py-1.5">
+                                                        <details className="rounded-control border border-hairline bg-surface-panel/60 px-2.5 py-1.5">
                                                             <summary className="flex min-h-[24px] cursor-pointer list-none items-center justify-between text-ui-2xs font-medium text-zinc-400 hover:text-zinc-200">
                                                                 <span>
                                                                     {entry.readinessBenchmark.passed}/{entry.readinessBenchmark.total} checks passed
@@ -1340,7 +1334,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                                             reasoningLevels: reasoningLevels.filter((_, ri) => ri !== lIdx),
                                                                         })}
                                                                         aria-label={`Remove reasoning level ${lvl.level || lIdx + 1}`}
-                                                                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-zinc-500 transition-colors hover:bg-rose-500/10 hover:text-rose-400"
+                                                                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-zinc-500 transition-colors ${TONE.negative.hoverSurface} ${TONE.negative.hoverText}`}
                                                                     >
                                                                         <CloseIcon className="h-3.5 w-3.5" aria-hidden="true" />
                                                                     </button>
@@ -1352,7 +1346,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                                 onClick={() => updateEntryAt(idx, {
                                                                     reasoningLevels: [...reasoningLevels, { level: 'max', apiValue: 'high' }],
                                                                 })}
-                                                                className="flex h-7 items-center gap-1 rounded-control border border-hairline bg-zinc-900 px-2.5 text-ui-2xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                                                                className="flex h-7 items-center gap-1 rounded-control border border-hairline bg-surface-panel px-2.5 text-ui-2xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                                                             >
                                                                 <PlusIcon className="h-3 w-3" aria-hidden="true" />
                                                                 Add level
@@ -1370,7 +1364,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                 </div>
 
                 {/* Compact Provider-Level Advanced Disclosure */}
-                <div className="rounded-bubble border border-hairline bg-zinc-900/30 px-4 py-2.5">
+                <div className="rounded-bubble border border-hairline bg-surface-panel/30 px-4 py-2.5">
                     <button
                         type="button"
                         onClick={() => setShowAdvanced(v => !v)}
@@ -1448,7 +1442,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     type="button"
                     onClick={() => setShowConfigJson(true)}
                     data-testid="open-config-json-btn"
-                    className="flex h-7 items-center gap-1.5 rounded-control border border-hairline bg-zinc-900 px-2.5 text-ui-2xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                    className="flex h-7 items-center gap-1.5 rounded-control border border-hairline bg-surface-panel px-2.5 text-ui-2xs font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                 >
                     <Code className="h-3.5 w-3.5" aria-hidden="true" />
                     Open configuration
@@ -1456,7 +1450,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
             </div>
 
             {!isLoaded ? (
-                <div className="rounded-bubble border border-hairline bg-zinc-900/40 px-4 py-6 text-center text-ui-dense text-zinc-500">
+                <div className="rounded-bubble border border-hairline bg-surface-panel/40 px-4 py-6 text-center text-ui-dense text-zinc-500">
                     Loading providers…
                 </div>
             ) : (
@@ -1468,7 +1462,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                             <div
                                 key={config.id}
                                 data-testid={`provider-roster-row-${config.id}`}
-                                className="flex flex-wrap items-center gap-3 rounded-bubble border border-hairline bg-zinc-900/50 px-4 py-3 transition-colors hover:border-zinc-700"
+                                className="flex flex-wrap items-center gap-3 rounded-bubble border border-hairline bg-surface-panel/50 px-4 py-3 transition-colors hover:border-zinc-700"
                             >
                                 <span
                                     aria-hidden="true"
@@ -1481,7 +1475,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                             {config.name}
                                         </span>
                                         {isCustom && (
-                                            <span className="shrink-0 rounded-control border border-hairline bg-zinc-950 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
+                                            <span className="shrink-0 rounded-control border border-hairline bg-surface-page px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
                                                 Custom
                                             </span>
                                         )}
@@ -1504,7 +1498,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                         type="button"
                                         onClick={() => openEdit(config)}
                                         data-testid={`provider-edit-${config.id}`}
-                                        className="h-7 rounded-control border border-hairline bg-zinc-950 px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+                                        className="h-7 rounded-control border border-hairline bg-surface-page px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
                                     >
                                         Edit
                                     </button>
@@ -1513,7 +1507,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                         onClick={() => void handleDeleteProvider(config)}
                                         aria-label={`Delete ${config.name}`}
                                         data-testid={`provider-delete-${config.id}`}
-                                        className="flex h-7 w-7 items-center justify-center rounded-control border border-hairline bg-zinc-950 text-zinc-400 transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-400"
+                                        className={`flex h-7 w-7 items-center justify-center rounded-control border border-hairline bg-surface-page text-zinc-400 transition-colors ${TONE.negative.hoverBorder} ${TONE.negative.hoverSurface} ${TONE.negative.hoverText}`}
                                     >
                                         <TrashIcon className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>
@@ -1526,7 +1520,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                         type="button"
                         onClick={openAdd}
                         data-testid="add-model-provider-btn"
-                        className="flex h-11 w-full items-center justify-center gap-2 rounded-bubble border border-dashed border-zinc-700 bg-zinc-950/60 text-ui-dense font-medium text-zinc-300 transition-colors hover:border-zinc-500 hover:bg-zinc-900/60 hover:text-zinc-100"
+                        className="flex h-11 w-full items-center justify-center gap-2 rounded-bubble border border-dashed border-zinc-700 bg-surface-page/60 text-ui-dense font-medium text-zinc-300 transition-colors hover:border-zinc-500 hover:bg-surface-panel/60 hover:text-zinc-100"
                     >
                         <PlusIcon className="h-4 w-4" aria-hidden="true" />
                         Add model provider

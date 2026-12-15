@@ -193,7 +193,7 @@ const LearnView: React.FC<LearnViewProps> = ({
                                             </span>
                                         </span>
                                     )}
-                                    summaryClassName="flex w-full items-center justify-between gap-4 rounded-bubble border border-hairline bg-zinc-900/50 px-4 py-3 text-left transition-colors hover:bg-zinc-800/40"
+                                    summaryClassName="flex w-full items-center justify-between gap-4 rounded-bubble border border-hairline bg-surface-panel/50 px-4 py-3 text-left transition-colors hover:bg-zinc-800/40"
                                     bodyClassName="mt-3 space-y-3 animate-fade-in"
                                 >
                                     <Suspense fallback={<Fallback />}>
@@ -258,7 +258,7 @@ const LearnView: React.FC<LearnViewProps> = ({
                     onResizeReset={rightPanel.resetWidth}
                     label="Learning panels"
                     testId="learn-right-panel"
-                    className="border-l border-zinc-800/80 bg-zinc-900 lg:w-[var(--panel-w)]"
+                    className="border-l border-zinc-800/80 bg-surface-panel lg:w-[var(--panel-w)]"
                 >
                     {rightPanel.activeId === MEMORY_TOPIC_DOCK && topicFileId
                         ? <MemoryTopicPanel fileId={topicFileId}

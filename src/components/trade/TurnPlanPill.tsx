@@ -77,7 +77,7 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
                 data-testid="turn-plan-progress-bar"
                 title="Turn progress"
                 onClick={() => setOpen(o => !o)}
-                className="inline-flex items-center gap-2 rounded-control border border-hairline bg-zinc-900/50 px-3 py-1.5 text-ui-xs text-zinc-300 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-100"
+                className="inline-flex items-center gap-2 rounded-control border border-hairline bg-surface-panel/50 px-3 py-1.5 text-ui-xs text-zinc-300 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-100"
             >
                 <ListChecks className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
                 <span className="font-medium text-zinc-200">Progress</span>
@@ -89,7 +89,7 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
                     data-testid="turn-plan-progress-list"
                     role="list"
                     aria-label="Turn plan steps"
-                    className="motion-popover-down absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-60 overflow-y-auto custom-scrollbar rounded-lg border border-hairline bg-zinc-950 p-2.5 shadow-elevated"
+                    className="motion-popover-down absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-60 overflow-y-auto custom-scrollbar rounded-lg border border-hairline bg-surface-page p-2.5 shadow-elevated"
                 >
                     <div className="mb-1.5 flex items-center justify-between border-b border-hairline px-1 pb-1.5">
                         <span className="flex items-center gap-2 text-ui-xs font-medium text-zinc-200">

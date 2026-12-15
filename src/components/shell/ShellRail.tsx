@@ -115,9 +115,9 @@ const ShellRail: React.FC<ShellRailProps> = ({
                     width,
                     ...(overlay ? { maxWidth: 'calc(100vw - 24px)' } : null),
                 }}
-                className={`flex h-full border-r border-hairline bg-zinc-900/50 ${
+                className={`flex h-full border-r border-hairline bg-surface-panel/50 ${
                     overlay
-                        ? 'motion-drawer-left fixed inset-y-0 left-0 z-40 bg-zinc-950 shadow-elevated'
+                        ? 'motion-drawer-left fixed inset-y-0 left-0 z-40 bg-surface-page shadow-elevated'
                         : 'relative shrink-0'
                 } ${isResizing ? '' : 'transition-[width] duration-150 ease-[var(--ease-out-expo)]'}`}
             >

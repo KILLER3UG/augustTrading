@@ -1,5 +1,9 @@
 import React, { useEffect, useState } from 'react';
-import { loadWeeklyReview, weekPnlCaptured, weekPnlText, weeklyReviewProgress, WeeklyReviewDigest } from '../../services/learning/weeklyReview';
+import {
+    loadWeeklyReview, loadWeeklyReviewAttempt, weekPnlCaptured, weekPnlText, weeklyReviewCardState, weeklyReviewProgress,
+    type WeeklyReviewAttempt, type WeeklyReviewDigest,
+} from '../../services/learning/weeklyReview';
+import { phtDayYear } from '../../utils/timezone';
 import type { LoggedTrade } from '../../types/trade';
 import { fmtRMultiple } from '../../utils/riskReward';
 
@@ -10,29 +14,42 @@ import { fmtRMultiple } from '../../utils/riskReward';
  */
 export const WeeklyReviewCard: React.FC<{ username: string; trades?: LoggedTrade[] }> = ({ username, trades }) => {
     const [digest, setDigest] = useState<WeeklyReviewDigest | null>(null);
+    const [attempt, setAttempt] = useState<WeeklyReviewAttempt | null>(null);
     const [loaded, setLoaded] = useState(false);
     useEffect(() => {
         let alive = true;
         setLoaded(false);
-        void loadWeeklyReview(username).then(d => { if (alive) { setDigest(d); setLoaded(true); } });
+        void Promise.all([loadWeeklyReview(username), loadWeeklyReviewAttempt(username)]).then(([d, a]) => {
+            if (alive) { setDigest(d); setAttempt(a); setLoaded(true); }
+        });
         return () => { alive = false; };
     }, [username]);
-    if (!digest) {
-        // No digest yet: say WHY instead of rendering nothing (O-79). Without
-        // the trades a mount cannot count, so it keeps the old silence.
-        if (!loaded || !trades) return null;
+    if (!loaded) return null;
+    // Four honest states (O-79): a digest, a recorded failure or missing
+    // model, enough trades but never run, or still counting toward the gate.
+    const state = weeklyReviewCardState(digest, attempt, weeklyReviewProgress(trades ?? [], Date.now()));
+    if (state.kind === 'failed' || state.kind === 'no_model') return <WeeklyReviewAttemptRow attempt={state.attempt} />;
+    if (state.kind !== 'digest') {
+        // Without the trades a mount cannot count, so it keeps the old silence.
+        if (!trades) return null;
         return <WeeklyReviewProgressRow trades={trades} />;
     }
-    const s = digest.stats;
+    const s = state.digest.stats;
+    const newerFailure = state.newerFailure;
     return (
-        <div data-testid="weekly-review-card" className="rounded-bubble border border-hairline bg-zinc-900/60 p-4">
+        <div data-testid="weekly-review-card" className="rounded-bubble border border-hairline bg-surface-panel/60 p-4">
             <div className="flex items-baseline justify-between">
                 <p className="text-ui-xs font-bold uppercase tracking-widest text-zinc-500">
-                    Weekly review · {digest.generatedAt.slice(0, 10)}
+                    Weekly review · {state.digest.generatedAt.slice(0, 10)}
                 </p>
-                <span className="text-ui-2xs text-zinc-600">via {digest.providerName}</span>
+                <span className="text-ui-2xs text-zinc-600">via {state.digest.providerName}</span>
             </div>
-            <p className="mt-2 text-ui-base leading-relaxed text-zinc-200">{digest.impulse}</p>
+            <p className="mt-2 text-ui-base leading-relaxed text-zinc-200">{state.digest.impulse}</p>
+            {newerFailure && (
+                <p data-testid="weekly-review-newer-failure" className="mt-2 text-ui-dense text-zinc-400">
+                    {attemptSentence(newerFailure)} This is the previous week&apos;s review.
+                </p>
+            )}
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1 text-ui-dense text-zinc-500 tabular-nums">
                 <span>{s.closed} closed ({s.wins}W/{s.losses}L)</span>
                 {/* The same derivation the coach prompt was grounded in: a week of
@@ -47,11 +64,28 @@ export const WeeklyReviewCard: React.FC<{ username: string; trades?: LoggedTrade
     );
 };
 
+/** One sentence per recorded outcome: what happened, when, and what runs next. */
+const attemptSentence = (attempt: WeeklyReviewAttempt): string => {
+    const day = phtDayYear(attempt.at);
+    return attempt.outcome === 'no_model'
+        ? `The review was due on ${day} but no model is connected; it runs at the next launch after you add one in Settings → AI setup.`
+        : `The review failed on ${day}${attempt.reason ? ` (${attempt.reason})` : ''}; it retries at the next launch.`;
+};
+
+const WeeklyReviewAttemptRow: React.FC<{ attempt: WeeklyReviewAttempt }> = ({ attempt }) => (
+    <div data-testid="weekly-review-attempt" data-outcome={attempt.outcome} className="rounded-lg border border-hairline bg-surface-panel/50 p-4">
+        <p className="text-ui-xs font-medium uppercase tracking-widest text-zinc-500">
+            Weekly review · {attempt.outcome === 'no_model' ? 'no model' : 'failed'}
+        </p>
+        <p className="mt-2 text-ui-sm text-zinc-400">{attemptSentence(attempt)}</p>
+    </div>
+);
+
 const WeeklyReviewProgressRow: React.FC<{ trades: LoggedTrade[] }> = ({ trades }) => {
     const p = weeklyReviewProgress(trades, Date.now());
     const pct = Math.round((p.closed / p.needed) * 100);
     return (
-        <div data-testid="weekly-review-progress" className="rounded-lg border border-hairline bg-zinc-900/50 p-4">
+        <div data-testid="weekly-review-progress" className="rounded-lg border border-hairline bg-surface-panel/50 p-4">
             <div className="flex items-baseline justify-between gap-3">
                 <p className="text-ui-xs font-medium uppercase tracking-widest text-zinc-500">Weekly review</p>
                 <span className="font-mono text-ui-xs tabular-nums text-zinc-400">{p.closed} of {p.needed}</span>

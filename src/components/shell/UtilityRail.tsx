@@ -27,10 +27,7 @@ import {
     subscribeLastDreamUndo,
     type DreamUndoPayload,
 } from '../../services/learning/memoryDream';
-import {
-    skillStatusRows,
-    type SkillStatusRow,
-} from '../../services/learning/skillManage';
+import { openSkillsHome } from '../chat/skillDeepLink';
 import { getActiveUsername } from '../../utils/activeUser';
 import { toneClass } from '../../utils/runStatus';
 import { display } from '../../utils/symbol';
@@ -65,13 +62,12 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
         setOpenState(next);
         onOpenChange?.(next);
     };
-    const [section, setSection] = useState<'none' | 'memory' | 'skills' | 'paper'>('none');
+    const [section, setSection] = useState<'none' | 'memory' | 'paper'>('none');
     const [mem, setMem] = useState<CuratedMemorySnapshot>(emptyCounters);
     const user = username ?? getActiveUsername() ?? 'default';
     const [dreamUndo, setDreamUndo] = useState<DreamUndoPayload | null>(() => getLastDreamUndo(user));
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState<string | null>(null);
-    const [skillRows, setSkillRows] = useState<Record<string, SkillStatusRow>>({});
     const [paperAccount, setPaperAccount] = useState<PaperAccount | null>(null);
     const [, setPaperTick] = useState(0);
     const [closingPaperId, setClosingPaperId] = useState<string | null>(null);
@@ -88,10 +84,6 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
         try { setMem(await captureCuratedMemorySnapshot(user)); }
         catch (e) { setNote(e instanceof Error ? e.message : String(e)); }
     }, [user]);
-    const refreshSkills = useCallback(async (): Promise<void> => {
-        try { setSkillRows(await skillStatusRows(user)); }
-        catch { /* best-effort */ }
-    }, [user]);
 
     useEffect(() => {
         setDreamUndo(getLastDreamUndo(user));
@@ -102,20 +94,14 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
         if (section !== 'memory') return;
         void refreshCounters();
     }, [section, refreshCounters]);
-    useEffect(() => {
-        if (section !== 'skills') return;
-        let alive = true;
-        void skillStatusRows(user).then(rows => { if (alive) setSkillRows(rows); });
-        return () => { alive = false; };
-    }, [section, user]);
 
     useEffect(() => {
         const onRefresh = (): void => {
-            void Promise.all([refreshCounters(), refreshSkills()]);
+            void refreshCounters();
         };
         window.addEventListener('august-memory-refresh', onRefresh);
         return () => window.removeEventListener('august-memory-refresh', onRefresh);
-    }, [refreshCounters, refreshSkills]);
+    }, [refreshCounters]);
 
     // The paper barometer is a view of the one authoritative account. Subscribe
     // for fills/config writes, and take one async snapshot on mount.
@@ -180,7 +166,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                 else setNote(formatDreamResultSummary(result));
                 const undoPayload = buildDreamUndoPayload(result);
                 if (undoPayload) setDreamUndo(undoPayload);
-                await Promise.all([refreshCounters(), refreshSkills()]);
+                await refreshCounters();
             } catch (e) {
                 setNote(e instanceof Error ? e.message : String(e));
             } finally {
@@ -199,7 +185,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                     setDreamUndo(null);
                     window.dispatchEvent(new Event('august-memory-refresh'));
                 }
-                await Promise.all([refreshCounters(), refreshSkills()]);
+                await refreshCounters();
             } catch (e) {
                 setNote(e instanceof Error ? e.message : String(e));
             }
@@ -211,7 +197,8 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
         { id: 'log', label: 'Trade Log', onClick: () => onOpenTradeLog?.(), testid: 'utility-trade-log' },
         { id: 'paper', label: 'Paper', onClick: () => setSection(s => s === 'paper' ? 'none' : 'paper'), testid: 'utility-paper' },
         { id: 'memory', label: 'Memory', onClick: () => setSection(s => s === 'memory' ? 'none' : 'memory'), testid: 'utility-memory' },
-        { id: 'skills', label: 'Skills', onClick: () => setSection(s => s === 'skills' ? 'none' : 'skills'), testid: 'utility-skills' },
+        // A link, not an inspector: the library is the one home called Skills.
+        { id: 'skills', label: 'Skills', onClick: () => openSkillsHome(), testid: 'utility-skills' },
     ];
 
     if (!open) {
@@ -226,7 +213,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
             data-testid="utility-rail"
             data-open="true"
             aria-label="Utility rail"
-            className="flex w-60 shrink-0 flex-col overflow-y-auto custom-scrollbar border-l border-white/[0.04] bg-zinc-900/40"
+            className="flex w-60 shrink-0 flex-col overflow-y-auto custom-scrollbar border-l border-white/[0.04] bg-surface-panel/40"
         >
             <div className="flex items-center justify-between px-3 py-2.5">
                 <span className="text-ui-2xs font-semibold uppercase tracking-[0.14em] text-zinc-600">Utilities</span>
@@ -254,7 +241,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                         key={row.id}
                         type="button"
                         aria-label={`Open ${row.label}`}
-                        aria-expanded={row.id === section}
+                        aria-expanded={row.id === 'memory' || row.id === 'paper' ? row.id === section : undefined}
                         data-testid={row.testid}
                         onClick={row.onClick}
                         className={`flex items-center gap-2 rounded-lg px-2.5 py-1.5 text-left text-ui-caption transition-colors hover:bg-white/[0.05] hover:text-zinc-100 ${
@@ -262,7 +249,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                         }`}
                     >
                         <span className="flex-1 truncate">{row.label}</span>
-                        {(row.id === 'memory' || row.id === 'skills' || row.id === 'paper') && (
+                        {(row.id === 'memory' || row.id === 'paper') && (
                             <span aria-hidden="true" className="text-ui-2xs text-zinc-600">{section === row.id ? '−' : '+'}</span>
                         )}
                     </button>
@@ -305,28 +292,6 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                 </div>
             )}
 
-            {section === 'skills' && (
-                <div className="mt-2 border-t border-white/[0.04] px-3 py-2" data-testid="utility-skills-inspector">
-                    <p className="mb-1.5 text-ui-2xs font-semibold uppercase tracking-wider text-zinc-600">Skill lifecycle</p>
-                    {Object.keys(skillRows).length === 0 ? (
-                        <p className="text-ui-2xs text-zinc-600">No skills in this library.</p>
-                    ) : Object.values(skillRows).map(row => (
-                        <div key={row.slug} className="flex items-center gap-2 py-0.5">
-                            <span className="min-w-0 flex-1 truncate font-mono text-ui-2xs text-zinc-400">{row.slug}</span>
-                            <span
-                                data-testid={`utility-skill-status-${row.slug}`}
-                                className="rounded-full border border-white/[0.08] px-1.5 py-px text-ui-2xs uppercase tracking-wider text-zinc-500"
-                            >
-                                {row.status}
-                            </span>
-                        </div>
-                    ))}
-                    {/* Pin/archive are intentionally not offered here: those
-                        writes belong to Skills settings, which already runs the
-                        one-pen review path. This rail only reads status. */}
-                </div>
-            )}
-
             {section === 'paper' && (
                 <div className="mt-2 border-t border-white/[0.04] px-3 py-2" data-testid="utility-paper-inspector">
                     <p className="mb-1.5 text-ui-2xs font-semibold uppercase tracking-wider text-zinc-600">Paper book</p>
@@ -347,7 +312,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                                     <div
                                         key={position.id}
                                         data-testid={`utility-paper-position-${position.id}`}
-                                        className="rounded-control border border-white/[0.05] bg-zinc-950/50 px-2 py-1.5"
+                                        className="rounded-control border border-white/[0.05] bg-surface-page/50 px-2 py-1.5"
                                         title={`${position.side.toUpperCase()} ${position.symbol} · ${position.qty} @ ${position.entryPrice} · SL ${position.stopLoss} · TP ${position.takeProfits.join('/') || '—'}`}
                                     >
                                         <div className="flex items-center justify-between gap-1.5">

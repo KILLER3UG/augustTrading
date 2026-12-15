@@ -12,6 +12,7 @@
 import React from 'react';
 import type { TradeActionProposal } from '../../../services/trade/tradeActionProposal';
 
+import { Button } from '../../ui/Button';
 export interface TradeActionCardProps {
     proposal: TradeActionProposal;
     /** The plan's CURRENT levels, so the card can show what actually changes. */
@@ -39,7 +40,7 @@ const LevelCell: React.FC<{ label: string; before?: number; after?: number }> = 
 export const TradeActionCard: React.FC<TradeActionCardProps> = ({ proposal, current, onConfirm, onDismiss }) => {
     const isClose = proposal.kind === 'close';
     return (
-        <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+        <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
             data-testid="trade-action-card">
             <div className="flex items-center gap-2">
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -68,14 +69,14 @@ export const TradeActionCard: React.FC<TradeActionCardProps> = ({ proposal, curr
             )}
 
             <div className="mt-2 flex items-center gap-2">
-                <button type="button" onClick={onConfirm} data-testid="trade-action-confirm"
-                    className="rounded-control bg-zinc-100 px-2 py-1 text-ui-xs font-semibold text-zinc-950 transition-colors hover:bg-white">
+                <Button variant="primary" type="button" onClick={onConfirm} data-testid="trade-action-confirm"
+                   >
                     {isClose ? 'Confirm close' : 'Confirm new levels'}
-                </button>
-                <button type="button" onClick={onDismiss} data-testid="trade-action-dismiss"
-                    className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700">
+                </Button>
+                <Button variant="secondary" type="button" onClick={onDismiss} data-testid="trade-action-dismiss"
+                   >
                     Dismiss
-                </button>
+                </Button>
                 <span className="ml-auto font-mono text-ui-xs text-zinc-600">
                     nothing changes until you confirm
                 </span>

@@ -32,7 +32,7 @@ import {
 import { memorySectionOf, memorySectionSlug, orderMemorySections } from '../../services/learning/memorySections';
 import { activeModelPair } from '../../services/infrastructure/ActiveModelConfig';
 import { formatModelDisplayName } from '../../utils/providerUtils';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 interface ProfileMemoryCardProps {
     /** Deprecated legacy prop kept optional for call-site compatibility; the
@@ -214,7 +214,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
                             type="button"
                             onClick={() => forgetOne(selectedEntry.slug)}
                             data-testid="memory-delete"
-                            className="shrink-0 rounded-control border border-zinc-800 px-3 py-1.5 text-ui-sm font-medium text-zinc-400 transition-colors hover:border-rose-500/40 hover:text-rose-300"
+                            className={`shrink-0 rounded-control border border-zinc-800 px-3 py-1.5 text-ui-sm font-medium text-zinc-400 transition-colors ${TONE.negative.hoverBorder} ${TONE.negative.hoverSoftText}`}
                         >
                             Delete
                         </button>
@@ -259,20 +259,20 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
                                 Edit memory
                             </button>
                         ) : (
-                            <div className="space-y-2 rounded-bubble border border-hairline bg-zinc-950/60 p-3" data-testid={`profile-memory-editor-${selectedEntry.slug}`}>
+                            <div className="space-y-2 rounded-bubble border border-hairline bg-surface-page/60 p-3" data-testid={`profile-memory-editor-${selectedEntry.slug}`}>
                                 <input
                                     value={editing.description}
                                     onChange={ev => setEditing({ ...editing, description: ev.target.value })}
                                     aria-label="Memory summary"
                                     placeholder="One line: what this memory says"
-                                    className="w-full rounded-control border border-hairline bg-zinc-900 px-2 py-1 text-ui-dense text-zinc-100 placeholder:text-zinc-600 focus:border-accent/40 focus:outline-none"
+                                    className="w-full rounded-control border border-hairline bg-surface-panel px-2 py-1 text-ui-dense text-zinc-100 placeholder:text-zinc-600 focus:border-accent/40 focus:outline-none"
                                 />
                                 <textarea
                                     value={editing.body}
                                     onChange={ev => setEditing({ ...editing, body: ev.target.value })}
                                     aria-label="Memory details"
                                     rows={5}
-                                    className="w-full resize-y rounded-control border border-hairline bg-zinc-900 px-2 py-1 text-ui-dense text-zinc-100 focus:border-accent/40 focus:outline-none"
+                                    className="w-full resize-y rounded-control border border-hairline bg-surface-panel px-2 py-1 text-ui-dense text-zinc-100 focus:border-accent/40 focus:outline-none"
                                 />
                                 {editError && <p role="alert" className={`text-ui-xs leading-snug ${toneClass('negative', 'softText')}`}>{editError}</p>}
                                 <div className="flex items-center gap-1.5">
@@ -398,7 +398,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
                                                 </button>
                                                 <button type="button" onClick={() => forgetOne(e.slug)}
                                                     aria-label={`Forget memory ${e.slug}`} title="Forget"
-                                                    className="rounded-control p-1.5 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-rose-300">
+                                                    className={`rounded-control p-1.5 text-zinc-500 transition-colors hover:bg-white/[0.06] ${TONE.negative.hoverSoftText}`}>
                                                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                                                 </button>
                                             </div>
@@ -412,7 +412,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
             )}
 
             {deleted.length > 0 && (
-                <details className="mt-10 rounded-control border border-zinc-800/80 bg-zinc-950/30 px-2.5 py-2" data-testid="profile-memory-deleted">
+                <details className="mt-10 rounded-control border border-zinc-800/80 bg-surface-page/30 px-2.5 py-2" data-testid="profile-memory-deleted">
                     <summary className="cursor-pointer text-ui-dense text-zinc-500">
                         Recently deleted ({deleted.length}) · 30-day undo
                     </summary>
@@ -434,7 +434,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
 
             {note && (
                 <p role="status" data-testid="profile-memory-forget-note"
-                    className="mt-2 rounded-control border border-zinc-800 bg-zinc-950/40 px-2.5 py-1.5 text-ui-dense leading-4 text-zinc-400">
+                    className="mt-2 rounded-control border border-zinc-800 bg-surface-page/40 px-2.5 py-1.5 text-ui-dense leading-4 text-zinc-400">
                     {note}
                 </p>
             )}

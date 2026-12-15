@@ -8,8 +8,9 @@
 // `data-settings-row` is the search contract: SettingsMenu's search box jumps
 // to a page, then finds the row by its title and scrolls it into view.
 import React from 'react';
-import { toneClass } from '../../../utils/runStatus';
+import { toneClass, TONE } from '../../../utils/runStatus';
 
+import { rovingKeyDown } from '../../shared/rovingKeys';
 const SettingsGroup: React.FC<{
     title?: string;
     description?: string;
@@ -24,7 +25,7 @@ const SettingsGroup: React.FC<{
                 {description && <p className="mt-1 text-ui-sm leading-relaxed text-zinc-500">{description}</p>}
             </div>
         )}
-        <div className="motion-list divide-y divide-dashed divide-hairline overflow-hidden rounded-card border border-hairline bg-zinc-900/40 px-4">
+        <div className="motion-list divide-y divide-dashed divide-hairline overflow-hidden rounded-card border border-hairline bg-surface-panel/40 px-4">
             {children}
         </div>
     </section>
@@ -86,7 +87,7 @@ const SettingsButton: React.FC<{
         data-testid={testId}
         className={`motion-press inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-ui-dense font-semibold transition-colors disabled:opacity-40 ${
             tone === 'danger'
-                ? `${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')} hover:bg-rose-500/20 hover:text-rose-200`
+                ? `${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')} ${TONE.negative.hoverStrongSurface} ${TONE.negative.hoverSoftText}`
                 : 'border-hairline bg-zinc-800 text-zinc-300 hover:border-line hover:bg-zinc-700 hover:text-zinc-100'
         }`}
     >
@@ -102,14 +103,14 @@ const SegmentedControl: React.FC<{
     onChange: (id: string) => void;
     ariaLabel: string;
 }> = ({ value, options, onChange, ariaLabel }) => (
-    <div role="radiogroup" aria-label={ariaLabel}
+    <div role="radiogroup" onKeyDown={rovingKeyDown({ role: 'radio', activate: true })} aria-label={ariaLabel}
         className="flex items-center gap-0.5 rounded-full border border-hairline bg-zinc-800/70 p-0.5">
         {options.map(o => (
             <button
                 key={o.id}
                 type="button"
                 role="radio"
-                aria-checked={value === o.id}
+                aria-checked={value === o.id} tabIndex={(value === o.id) ? 0 : -1}
                 title={o.title}
                 onClick={() => onChange(o.id)}
                 className={`motion-press rounded-full px-2.5 py-1 text-ui-dense font-semibold transition-colors ${

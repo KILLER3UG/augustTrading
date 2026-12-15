@@ -37,7 +37,7 @@ import {
     type PaperCorruptionWarning,
 } from '../../../services/paper/PaperBrokerService';
 import type { SettingsTabProps } from './types';
-import { toneClass } from '../../../utils/runStatus';
+import { toneClass, TONE } from '../../../utils/runStatus';
 
 export type PaperTabProps = SettingsTabProps;
 
@@ -70,7 +70,7 @@ const NumberRow: React.FC<{
                     const n = Number(e.target.value);
                     if (Number.isFinite(n)) onChange(n);
                 }}
-                className="w-24 rounded-control border border-hairline bg-zinc-950 px-2 py-1 text-right font-mono text-ui-sm text-zinc-100 outline-none focus:border-line"
+                className="w-24 rounded-control border border-hairline bg-surface-page px-2 py-1 text-right font-mono text-ui-sm text-zinc-100 outline-none focus:border-line"
             />
         }
     />
@@ -90,7 +90,7 @@ const PaperCorruptionNotice: React.FC = () => {
     }, []);
     if (!warning) return null;
     return (
-        <div className="rounded-bubble border border-rose-500/20 bg-rose-950/30 p-3" data-testid="paper-corruption-warning">
+        <div className={`rounded-bubble border ${TONE.negative.softBorder} ${TONE.negative.faintSurface} p-3`} data-testid="paper-corruption-warning">
             <p className={`text-ui-sm font-semibold ${toneClass('negative', 'softText')}`}>
                 A corrupt paper account was found and quarantined.
             </p>

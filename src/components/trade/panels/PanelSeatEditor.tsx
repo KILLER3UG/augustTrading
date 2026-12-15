@@ -15,6 +15,7 @@ import type { AgentBot } from '../../../services/agents/agentRoster';
 import { formatModelDisplayName } from '../../../utils/providerUtils';
 import { X } from '../../shared/Icons';
 
+import { TONE } from '../../../utils/runStatus';
 export interface PanelSeatEditorProps {
     /** The panel session whose seats are being edited. */
     sessionId: string;
@@ -68,7 +69,7 @@ const PanelSeatEditor: React.FC<PanelSeatEditorProps> = ({
     }, [bots, sessionId, sessions, setPanelModels]);
 
     return (
-        <div className="shrink-0 space-y-1.5 border-b border-hairline bg-zinc-900/70 px-3 py-2" data-testid="panel-picker">
+        <div className="shrink-0 space-y-1.5 border-b border-hairline bg-surface-panel/70 px-3 py-2" data-testid="panel-picker">
             <p className="text-ui-xs text-zinc-500">Panel seats ({panelModels.length}/{PANEL_MAX_MODELS}) — pick up to {PANEL_MAX_MODELS} models or agents; they answer together and talk to each other</p>
             <div className="flex flex-wrap items-center gap-1.5">
                 {panelModels.map((m: PanelSeatRef) => (
@@ -77,7 +78,7 @@ const PanelSeatEditor: React.FC<PanelSeatEditorProps> = ({
                         {m.botId && <span className="text-ui-2xs text-zinc-500">agent</span>}
                         <button type="button" aria-label={`Remove ${panelSeatKey(m)}`}
                             onClick={() => setPanelModels(sessionId, panelModels.filter((x: PanelSeatRef) => panelSeatKey(x) !== panelSeatKey(m)))}
-                            className="text-zinc-500 hover:text-rose-400"><X className="h-3 w-3" aria-hidden="true" /></button>
+                            className={`text-zinc-500 ${TONE.negative.hoverText}`}><X className="h-3 w-3" aria-hidden="true" /></button>
                     </span>
                 ))}
                 {panelModels.length < PANEL_MAX_MODELS && renderSeatPicker({

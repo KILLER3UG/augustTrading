@@ -18,7 +18,7 @@ const FORMAT_LABEL: Record<string, string> = {
 };
 
 const BUTTON = 'min-h-[28px] rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
-const QUIET = `${BUTTON} bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`;
+const QUIET = `${BUTTON} bg-surface-panel text-zinc-200 hover:border-line hover:bg-zinc-800`;
 const PRIMARY = `${BUTTON} border-zinc-100 bg-zinc-100 text-zinc-950 hover:bg-white`;
 
 export interface CsvFillImportCardProps {
@@ -70,7 +70,7 @@ export const CsvFillImportCard: React.FC<CsvFillImportCardProps> = ({ loggedTrad
     }, [preview, onImportTrades]);
 
     return (
-        <section className="rounded-lg border border-hairline bg-zinc-900/50 p-4" data-testid="csv-fill-import-card" data-settings-row>
+        <section className="rounded-lg border border-hairline bg-surface-panel/50 p-4" data-testid="csv-fill-import-card" data-settings-row>
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <h3 className="text-ui-dense font-semibold text-zinc-200">Import exchange fills</h3>
@@ -79,7 +79,7 @@ export const CsvFillImportCard: React.FC<CsvFillImportCardProps> = ({ loggedTrad
                         deduplicated by fingerprint, and added to the real journal — no keys, no orders, no paper balance changes.
                     </p>
                 </div>
-                <span className="rounded-control border border-hairline bg-zinc-950 px-2 py-1 font-mono text-ui-2xs tabular-nums text-zinc-500">
+                <span className="rounded-control border border-hairline bg-surface-page px-2 py-1 font-mono text-ui-2xs tabular-nums text-zinc-500">
                     CSV
                 </span>
             </div>
@@ -107,7 +107,7 @@ export const CsvFillImportCard: React.FC<CsvFillImportCardProps> = ({ loggedTrad
             {note && <p className={`mt-2 text-ui-xs leading-4 ${toneClass('positive')}`} role="status">{note}</p>}
 
             {preview && preview.detectedFormat !== 'unknown' && (
-                <div className="mt-3 rounded-control border border-hairline bg-zinc-950/50 p-3">
+                <div className="mt-3 rounded-control border border-hairline bg-surface-page/50 p-3">
                     <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-ui-2xs tabular-nums text-zinc-400">
                         <span className="uppercase tracking-wider text-zinc-500">{FORMAT_LABEL[preview.detectedFormat] || preview.detectedFormat}</span>
                         <span>{preview.rows.length} new real fill{preview.rows.length === 1 ? '' : 's'}</span>
@@ -118,7 +118,7 @@ export const CsvFillImportCard: React.FC<CsvFillImportCardProps> = ({ loggedTrad
                     {preview.rows.length > 0 && (
                         <div className="mt-2 overflow-x-auto rounded-control border border-hairline">
                             <table className="w-full min-w-[420px] text-left text-ui-2xs">
-                                <thead className="bg-zinc-900/80 text-zinc-500">
+                                <thead className="bg-surface-panel/80 text-zinc-500">
                                     <tr>
                                         <th className="px-2 py-1 font-medium">Symbol</th>
                                         <th className="px-2 py-1 font-medium">Side</th>

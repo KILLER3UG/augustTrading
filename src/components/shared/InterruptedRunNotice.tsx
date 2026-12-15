@@ -1,6 +1,7 @@
 import React from 'react';
 import { Info, Pencil, RotateCcw } from './Icons';
 
+import { TONE } from '../../utils/runStatus';
 /**
  * InterruptedRunNotice — the "Run stopped" card, shared by the Agents surface
  * row (ChatTranscriptRow) and the Chart AI dock list (ChatTranscriptList),
@@ -53,7 +54,7 @@ export const InterruptedRunNotice: React.FC<{
                 </div>
             </div>
             {cause && (
-                <p className="mt-1.5 pl-5 text-ui-dense leading-relaxed text-rose-300/90" data-testid="interrupted-run-cause">
+                <p className={`mt-1.5 pl-5 text-ui-dense leading-relaxed ${TONE.negative.mutedText}`} data-testid="interrupted-run-cause">
                     {cause}
                 </p>
             )}

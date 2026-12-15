@@ -85,7 +85,7 @@ export const ChartFavoritesBar: React.FC<ChartFavoritesBarProps> = ({
             role="toolbar"
             aria-label="Favorite drawing tools"
             style={{ transform: `translate3d(${pos.x}px, ${pos.y}px, 0)` }}
-            className="pointer-events-auto absolute left-0 top-0 z-20 flex items-center gap-0.5 rounded-control border border-hairline bg-zinc-950/95 px-1 py-0.5 shadow-elevated will-change-transform"
+            className="pointer-events-auto absolute left-0 top-0 z-20 flex items-center gap-0.5 rounded-control border border-hairline bg-surface-page/95 px-1 py-0.5 shadow-elevated will-change-transform"
         >
             <span
                 data-testid="favorites-bar-grip"

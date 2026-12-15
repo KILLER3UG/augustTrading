@@ -3,7 +3,7 @@ import { BotIcon, UserIcon, UploadIcon, TrashIcon, CloseIcon } from '../shared/I
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { DISCLAIMER_FIRST_RUN } from '../../constants/disclaimer';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 interface UserProfileManagerProps {
   isVisible: boolean;
@@ -90,7 +90,7 @@ const UserProfileManager: React.FC<UserProfileManagerProps> = ({ isVisible, isLo
 
   return (
     <div ref={trapRef} className="fixed inset-0 bg-black z-modal flex items-center justify-center p-4 animate-fade-in" role="dialog" aria-modal="true" aria-label="User profile selection" aria-busy={isBusy} onClick={(e) => { if (e.target === e.currentTarget && canClose && !pendingRef.current) onClose?.(); }}>
-      <div className="relative w-full max-w-md bg-zinc-900 rounded-bubble border border-hairline shadow-elevated overflow-hidden">
+      <div className="relative w-full max-w-md bg-surface-panel rounded-bubble border border-hairline shadow-elevated overflow-hidden">
           {/* Header */}
           <div className="relative px-8 py-10 text-center border-b border-hairline">
               {onClose && !isFreshBlank && (
@@ -144,7 +144,7 @@ const UserProfileManager: React.FC<UserProfileManagerProps> = ({ isVisible, isLo
                                     disabled={isBusy}
                                     onClick={() => { void runAction(() => onDeleteUser(user)); }}
                                     aria-label={`Delete user ${user}`}
-                                    className="p-2 text-zinc-600 hover:text-rose-400 focus-visible:text-rose-400 hover:bg-rose-500/10 rounded-control transition-colors opacity-60 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-rose-400 disabled:cursor-wait disabled:opacity-30"
+                                    className={`p-2 text-zinc-600 ${TONE.negative.hoverText} ${TONE.negative.focusText} ${TONE.negative.hoverSurface} rounded-control transition-colors opacity-60 hover:opacity-100 focus-visible:opacity-100 focus-visible:outline-none focus-visible:ring-2 ${TONE.negative.focusRing} disabled:cursor-wait disabled:opacity-30`}
                                     title="Delete User"
                                  >
                                      <TrashIcon />
@@ -164,7 +164,7 @@ const UserProfileManager: React.FC<UserProfileManagerProps> = ({ isVisible, isLo
                         value={newUsername} 
                         onChange={(e) => { setNewUsername(e.target.value); setFormError(''); }} 
                         placeholder="Create New Workspace" 
-                        className={`w-full bg-zinc-950 border rounded-control px-5 py-4 text-white placeholder-zinc-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus:border-transparent transition-colors duration-[150ms] ease-[var(--ease-snappy)] font-medium ${formError ? 'border-rose-500/50' : 'border-hairline'}`}
+                        className={`w-full bg-surface-page border rounded-control px-5 py-4 text-white placeholder-zinc-600 focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus:border-transparent transition-colors duration-[150ms] ease-[var(--ease-snappy)] font-medium ${formError ? `${TONE.negative.strongBorder}` : 'border-hairline'}`}
                         autoFocus
                         aria-invalid={!!formError}
                         aria-describedby={formError ? 'username-error' : undefined}

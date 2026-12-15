@@ -17,6 +17,13 @@ export const openSkillCard = (slug: string): void => {
     window.dispatchEvent(new CustomEvent('august:open-skill', { detail: { slug } }));
 };
 
+/** Open the ONE Skills home (Learning → Skills) without picking a skill.
+ *  Every "Skills" entry point routes here, so there is one place called
+ *  Skills, not a second inspector beside it. */
+export const openSkillsHome = (): void => {
+    window.dispatchEvent(new CustomEvent('august:open-skill', { detail: {} }));
+};
+
 /** Take (and clear) the slug a tap set before the Studio existed. */
 export const consumePendingSkillOpen = (): string | null => {
     const v = pendingSkillOpen;

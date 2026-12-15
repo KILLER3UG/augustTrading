@@ -20,7 +20,8 @@ import { Message } from '../../types/message';
 import MarkdownContent from '../shared/MarkdownContent';
 import { formatModelDisplayName } from '../../utils/providerUtils';
 import { baseOf } from '../../utils/symbol';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
+import { ageMinutes, floorAgoLabel } from '../../utils/relativeTime';
 import * as chatStore from '../../services/trade/chatStore';
 import { faceForName, type BotFaceSpec } from './BotFace';
 
@@ -61,13 +62,8 @@ export interface GroupChatViewProps {
     onToggleHybrid?: () => void;
 }
 
-const relTime = (iso: string | number): string => {
-    const ms = Date.now() - (typeof iso === 'number' ? iso : Date.parse(iso));
-    if (ms < 60_000) return 'now';
-    if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m ago`;
-    if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h ago`;
-    return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
-};
+const relTime = (iso: string | number): string =>
+    floorAgoLabel(ageMinutes(typeof iso === 'number' ? iso : Date.parse(iso))) || 'now';
 
 const ACTIVITY_ICON: Record<GroupActivityEntry['kind'], React.ReactNode> = {
     sent: <MessageSquare className="h-3 w-3" aria-hidden="true" />,
@@ -146,9 +142,9 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
     };
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col bg-zinc-950" data-testid="group-chat-view">
+        <div className="flex min-h-0 flex-1 flex-col bg-surface-page" data-testid="group-chat-view">
             {/* Header — Back, stacked faces, title, hybrid toggle, actions */}
-            <div className="flex items-center gap-3 border-b border-hairline bg-zinc-950 px-4 py-2.5">
+            <div className="flex items-center gap-3 border-b border-hairline bg-surface-page px-4 py-2.5">
                 <span className="relative flex shrink-0">
                     {members.slice(0, 2).map((m, i) => (
                         <span key={m.id} className={i === 0 ? 'z-10' : '-ml-2.5'}>
@@ -200,7 +196,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                         onClick={onDeleteGroup}
                         aria-label="Delete group"
                         data-testid="group-delete"
-                        className="shrink-0 rounded-control p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-rose-300"
+                        className={`shrink-0 rounded-control p-1.5 text-zinc-500 hover:bg-zinc-800 ${TONE.negative.hoverSoftText}`}
                     >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -313,7 +309,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                                         setInput(starter);
                                         document.getElementById('group-room-composer')?.focus();
                                     }}
-                                    className="rounded-full border border-hairline bg-zinc-900 px-3 py-1.5 text-ui-dense text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100"
+                                    className="rounded-full border border-hairline bg-surface-panel px-3 py-1.5 text-ui-dense text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100"
                                 >
                                     {starter}
                                 </button>
@@ -328,7 +324,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                                 <div key={thread.prompt.id} className="space-y-3">
                                     {/* You — reference pattern: full-width card
                                         with a "You · time" header, left-aligned. */}
-                                    <div className="relative rounded-bubble border border-hairline bg-zinc-900/60 px-4 py-3">
+                                    <div className="relative rounded-bubble border border-hairline bg-surface-panel/60 px-4 py-3">
                                         <p className="mb-1 text-ui-sm">
                                             <span className="font-bold text-zinc-100">You</span>
                                             <span className="ml-2 text-zinc-500">{relTime(thread.prompt.createdAt)}</span>
@@ -405,7 +401,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                                     )}
                                     {/* Inline reply composer (reference: Reply in thread) */}
                                     {onReplyInThread && openReplyId === thread.prompt.id && (
-                                        <div className="flex items-center gap-2 rounded-bubble border border-hairline bg-zinc-900 px-3 py-2" data-testid={`reply-composer-${thread.prompt.id}`}>
+                                        <div className="flex items-center gap-2 rounded-bubble border border-hairline bg-surface-panel px-3 py-2" data-testid={`reply-composer-${thread.prompt.id}`}>
                                             <input
                                                 type="text"
                                                 value={replyDrafts[thread.prompt.id] ?? ''}
@@ -438,7 +434,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                 the column like the main composer, with a focus ring so the
                 room's one interactive surface reads as one. */}
             <div className="border-t border-hairline px-4 py-3">
-                <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-bubble border border-hairline bg-zinc-900 px-4 py-3 transition-colors focus-within:border-zinc-500">
+                <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-bubble border border-hairline bg-surface-panel px-4 py-3 transition-colors focus-within:border-zinc-500">
                     <input
                         type="text"
                         id="group-room-composer"

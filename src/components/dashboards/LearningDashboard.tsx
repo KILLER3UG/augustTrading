@@ -3,6 +3,8 @@ import { LoggedTrade, TradeOutcome } from '../../types';
 import { decidedAtOf } from '../../utils/journalAnalytics';
 import { getActiveUsername } from '../../utils/activeUser';
 import { humanizeSkillTitle } from '../../utils/uiFormatting';
+import { fmtPercent } from '../../utils/formatters';
+import { fmtSignedR } from '../../utils/riskReward';
 import { computeLearningProfile } from '../../services/learning/SelfLearningService';
 import { computeTopLessons } from '../../services/learning/MemoryFilesService';
 import { readSignals } from '../../services/signals/signalLedger';
@@ -15,6 +17,7 @@ import { LessonsSection } from './learning/LessonsSection';
 import { ProfileHeader } from './learning/ProfileHeader';
 import { TraderProfileCards } from './learning/TraderProfileCards';
 
+import { SectionLabel } from '../ui/SectionLabel';
 interface LearningDashboardProps {
     trades: LoggedTrade[];
     /** Active user - retained for the host's wiring. */
@@ -27,8 +30,8 @@ interface LearningDashboardProps {
 
 const isClosed = (t: LoggedTrade): boolean => t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS;
 
-const fmtPct = (rate: number | null): string => (rate === null ? '—' : `${Math.round(rate * 100)}%`);
-const fmtR = (val: number | null): string => (val === null ? '—' : `${val >= 0 ? '+' : ''}${val.toFixed(2)}R`);
+const fmtPct = (rate: number | null): string => (rate === null ? '—' : fmtPercent(rate * 100, 0));
+const fmtR = (val: number | null): string => (val === null ? '—' : fmtSignedR(val));
 
 /**
  * The learning profile - every number here is a read of a store the loop
@@ -110,7 +113,7 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
     const autopsySection = autopsy.sufficientSample ? (
         <section
             data-testid="learning-execution-autopsy"
-            className="rounded-bubble border border-hairline bg-zinc-900/50 p-4 space-y-3"
+            className="rounded-bubble border border-hairline bg-surface-panel/50 p-4 space-y-3"
         >
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
@@ -127,8 +130,8 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
             </div>
 
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
-                <div className="rounded-control border border-hairline bg-zinc-950/50 p-2.5">
-                    <p className="text-ui-2xs uppercase tracking-wider text-zinc-500">MFE Giveback</p>
+                <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
+                    <SectionLabel>MFE Giveback</SectionLabel>
                     <p className="mt-1 font-mono text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-mfe-giveback">
                         {fmtPct(autopsy.mfeGiveback.rate)}
                     </p>
@@ -137,8 +140,8 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
                     </p>
                 </div>
 
-                <div className="rounded-control border border-hairline bg-zinc-950/50 p-2.5">
-                    <p className="text-ui-2xs uppercase tracking-wider text-zinc-500">Immediate Stop-Outs</p>
+                <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
+                    <SectionLabel>Immediate Stop-Outs</SectionLabel>
                     <p className="mt-1 font-mono text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-immediate-stops">
                         {fmtPct(autopsy.immediateStopOut.rate)}
                     </p>
@@ -147,8 +150,8 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
                     </p>
                 </div>
 
-                <div className="rounded-control border border-hairline bg-zinc-950/50 p-2.5">
-                    <p className="text-ui-2xs uppercase tracking-wider text-zinc-500">Revenge Clusters</p>
+                <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
+                    <SectionLabel>Revenge Clusters</SectionLabel>
                     <p className="mt-1 font-mono text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-revenge-clusters">
                         {autopsy.behavioral.revengeClusters.length}
                     </p>
@@ -157,8 +160,8 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
                     </p>
                 </div>
 
-                <div className="rounded-control border border-hairline bg-zinc-950/50 p-2.5">
-                    <p className="text-ui-2xs uppercase tracking-wider text-zinc-500">Weakest Session / Playbook</p>
+                <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
+                    <SectionLabel>Weakest Session / Playbook</SectionLabel>
                     <p
                         className="mt-1 truncate font-mono text-ui-xs font-semibold text-zinc-100"
                         data-testid="autopsy-weakest-leak"
@@ -209,7 +212,7 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
                 </div>
                 <div
                     data-testid="learning-empty-state"
-                    className="rounded-bubble border border-hairline bg-zinc-900/50 p-6 text-center"
+                    className="rounded-bubble border border-hairline bg-surface-panel/50 p-6 text-center"
                 >
                     <p className="text-ui-base font-medium text-zinc-100">No closed trades yet</p>
                     <p className="mx-auto mt-1.5 max-w-md text-ui-sm leading-relaxed text-zinc-500">
@@ -227,7 +230,7 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
                 {lessonsSection}
                 <div
                     data-testid="learning-progress-note"
-                    className="rounded-bubble border border-hairline bg-zinc-900/50 px-4 py-3 text-ui-sm text-zinc-400"
+                    className="rounded-bubble border border-hairline bg-surface-panel/50 px-4 py-3 text-ui-sm text-zinc-400"
                 >
                     Log or settle {AUTOPSY_MIN_SAMPLE - effectiveClosed} more trade{AUTOPSY_MIN_SAMPLE - effectiveClosed === 1 ? '' : 's'} to unlock full profile breakdowns and execution autopsy ({effectiveClosed} / {AUTOPSY_MIN_SAMPLE}).
                 </div>

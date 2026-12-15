@@ -65,7 +65,7 @@ export const TellAugustBar: React.FC<{ onSent?: () => void; busy?: boolean }> = 
     };
     return (
         <div
-            className="flex shrink-0 items-center gap-2 border-t border-hairline bg-zinc-950/80 px-4 py-3"
+            className="flex shrink-0 items-center gap-2 border-t border-hairline bg-surface-page/80 px-4 py-3"
             data-testid="tell-august-bar"
         >
             <input

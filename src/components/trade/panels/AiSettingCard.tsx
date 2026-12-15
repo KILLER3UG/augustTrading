@@ -17,6 +17,7 @@
 import React, { useState } from 'react';
 import type { AiSettingProposal } from '../../../services/trade/aiSettingProposal';
 
+import { Button } from '../../ui/Button';
 export interface AiSettingCardProps {
     proposal: AiSettingProposal;
     /** The change was confirmed and is inside its revert window. */
@@ -48,7 +49,7 @@ export const AiSettingCard: React.FC<AiSettingCardProps> = ({
 
     if (applied) {
         return (
-            <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+            <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
                 data-testid="ai-setting-applied">
                 <div className="flex items-center gap-2">
                     <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -76,7 +77,7 @@ export const AiSettingCard: React.FC<AiSettingCardProps> = ({
     }
 
     return (
-        <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+        <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
             data-testid="ai-setting-card">
             <div className="flex items-center gap-2">
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -105,11 +106,10 @@ export const AiSettingCard: React.FC<AiSettingCardProps> = ({
 
             <div className="mt-2 flex items-center gap-2">
                 {tighten || loosenArmed ? (
-                    <button type="button" onClick={onConfirm}
-                        className="rounded-control bg-zinc-100 px-2 py-1 text-ui-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
+                    <Button variant="primary" type="button" onClick={onConfirm}
                         data-testid="ai-setting-confirm">
                         {tighten ? 'Confirm change' : 'Confirm: turn ON'}
-                    </button>
+                    </Button>
                 ) : (
                     <button type="button" onClick={() => setLoosenArmed(true)}
                         className="rounded-control border border-line bg-zinc-800 px-2 py-1 text-ui-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-700"
@@ -117,11 +117,10 @@ export const AiSettingCard: React.FC<AiSettingCardProps> = ({
                         Enabling capability — confirm?
                     </button>
                 )}
-                <button type="button" onClick={onDismiss}
-                    className="rounded-control border border-line bg-zinc-800 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
+                <Button variant="secondary" type="button" onClick={onDismiss}
                     data-testid="ai-setting-dismiss">
                     Dismiss
-                </button>
+                </Button>
                 <span className="ml-auto font-mono text-ui-xs text-zinc-600">
                     {tighten ? 'one tap turns it OFF' : 'turning ON needs the second tap'}
                 </span>

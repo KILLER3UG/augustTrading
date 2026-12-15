@@ -14,6 +14,7 @@
 import React from 'react';
 import type { SessionPlanProposal } from '../../../services/trade/sessionPlan';
 
+import { Button } from '../../ui/Button';
 export interface SessionPlanCardProps {
     proposal: SessionPlanProposal;
     /** The plan was confirmed and is inside its revert window. */
@@ -52,7 +53,7 @@ export const SessionPlanCard: React.FC<SessionPlanCardProps> = ({
     if (applied) {
         const secondsLeft = revert ? Math.max(1, Math.ceil(revert.msLeft / 1000)) : 0;
         return (
-            <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+            <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
                 data-testid="session-plan-applied">
                 <div className="flex items-center gap-2">
                     <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -82,7 +83,7 @@ export const SessionPlanCard: React.FC<SessionPlanCardProps> = ({
     }
 
     return (
-        <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+        <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
             data-testid="session-plan-card">
             <div className="flex items-center gap-2">
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -107,16 +108,14 @@ export const SessionPlanCard: React.FC<SessionPlanCardProps> = ({
             <p className="mt-2 text-ui-sm text-zinc-300">{proposal.reason}</p>
 
             <div className="mt-2 flex items-center gap-2">
-                <button type="button" onClick={onConfirm}
-                    className="rounded-control bg-zinc-100 px-2 py-1 text-ui-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
+                <Button variant="primary" type="button" onClick={onConfirm}
                     data-testid="session-plan-confirm">
                     Confirm session plan
-                </button>
-                <button type="button" onClick={onDismiss}
-                    className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
+                </Button>
+                <Button variant="secondary" type="button" onClick={onDismiss}
                     data-testid="session-plan-dismiss">
                     Dismiss
-                </button>
+                </Button>
             </div>
         </div>
     );

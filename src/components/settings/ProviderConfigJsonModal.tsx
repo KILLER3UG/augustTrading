@@ -72,7 +72,7 @@ export const ProviderConfigJsonModal: React.FC<ProviderConfigJsonModalProps> = (
                 aria-labelledby="provider-config-json-title"
                 data-testid="provider-config-json-modal"
                 onClick={e => e.stopPropagation()}
-                className="flex max-h-[min(80vh,640px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-hairline bg-zinc-950 shadow-elevated"
+                className="flex max-h-[min(80vh,640px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-hairline bg-surface-page shadow-elevated"
             >
                 <div className="flex items-center justify-between gap-3 border-b border-hairline px-5 py-3.5">
                     <div>
@@ -94,16 +94,16 @@ export const ProviderConfigJsonModal: React.FC<ProviderConfigJsonModalProps> = (
                 </div>
                 <pre
                     data-testid="provider-config-json-body"
-                    className="custom-scrollbar min-h-0 flex-1 overflow-auto bg-zinc-950 p-4 font-mono text-ui-2xs leading-relaxed text-zinc-300"
+                    className="custom-scrollbar min-h-0 flex-1 overflow-auto bg-surface-page p-4 font-mono text-ui-2xs leading-relaxed text-zinc-300"
                 >
                     {redactedJson}
                 </pre>
-                <div className="flex items-center justify-end gap-2 border-t border-hairline bg-zinc-900/40 px-5 py-3">
+                <div className="flex items-center justify-end gap-2 border-t border-hairline bg-surface-panel/40 px-5 py-3">
                     <button
                         type="button"
                         onClick={handleCopy}
                         data-testid="provider-config-copy-btn"
-                        className="flex h-8 items-center gap-1.5 rounded-control border border-hairline bg-zinc-900 px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
+                        className="flex h-8 items-center gap-1.5 rounded-control border border-hairline bg-surface-panel px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
                     >
                         {copied ? <Check className={`h-3.5 w-3.5 ${toneClass('positive')}`} aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
                         {copied ? 'Copied' : 'Copy JSON'}
@@ -111,7 +111,7 @@ export const ProviderConfigJsonModal: React.FC<ProviderConfigJsonModalProps> = (
                     <button
                         type="button"
                         onClick={handleDownload}
-                        className="flex h-8 items-center gap-1.5 rounded-control border border-hairline bg-zinc-900 px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
+                        className="flex h-8 items-center gap-1.5 rounded-control border border-hairline bg-surface-panel px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
                     >
                         <Download className="h-3.5 w-3.5" aria-hidden="true" />
                         Export JSON

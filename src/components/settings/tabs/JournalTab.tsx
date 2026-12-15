@@ -130,7 +130,7 @@ const JournalTab: React.FC<{ tab: JournalTabProps }> = ({ tab: props }) => {
                                 value={props.summaryCharLimit ?? 1000}
                                 onChange={e => props.onUpdateSummaryCharLimit?.(Number(e.target.value))}
                                 aria-label="Summary character limit"
-                                className="w-24 rounded-control border border-hairline bg-zinc-900 px-3 py-1.5 text-right font-mono text-ui-sm text-zinc-200 focus:border-accent focus:outline-none"
+                                className="w-24 rounded-control border border-hairline bg-surface-panel px-3 py-1.5 text-right font-mono text-ui-sm text-zinc-200 focus:border-accent focus:outline-none"
                                 min={200}
                                 max={5000}
                                 step={100}

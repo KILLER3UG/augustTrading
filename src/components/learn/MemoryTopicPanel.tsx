@@ -6,11 +6,12 @@ import { useConfirmDialog } from '../shared/ConfirmDialog';
 import { deleteMemoryFile, getMemoryFiles, subscribeMemoryFilesChanged } from '../../services/learning/MemoryFilesService';
 import { relativeElapsed, topicParts } from '../../services/learning/memoryTopics';
 import { proposeTopicEdit } from '../../services/learning/memoryTopicEdits';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 import { phtDayYear } from '../../utils/timezone';
 import type { MemoryFile } from '../../types';
 import type { ProviderConfig } from '../../types/provider';
 
+import { SurfaceTitle } from '../ui/SurfaceTitle';
 /**
  * MemoryTopicPanel — one notebook entry read as a document (gap 2 + gap 3 of
  * docs/plan/open-items.md).
@@ -138,9 +139,9 @@ const MemoryTopicPanel: React.FC<MemoryTopicPanelProps> = ({ fileId, username, m
 
             <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-4 py-4">
                 <div className="flex items-start justify-between gap-3">
-                    <h2 className="min-w-0 flex-1 text-ui-xl font-semibold tracking-tight text-zinc-100" title={file.name}>
+                    <SurfaceTitle className="min-w-0 flex-1" title={file.name}>
                         {entryName}
-                    </h2>
+                    </SurfaceTitle>
                     {/* The reference's Delete is a RAISED chip on the right of
                         the title. It stays a destructive action here, so the
                         word carries the app's own rose rather than pretending
@@ -149,7 +150,7 @@ const MemoryTopicPanel: React.FC<MemoryTopicPanelProps> = ({ fileId, username, m
                         onClick={() => { void onDelete(); }}
                         aria-label={`Delete ${entryName}`}
                         title="Delete this entry"
-                        className={`shrink-0 rounded-control bg-zinc-800 px-3 py-1.5 text-ui-dense font-medium ${toneClass('negative', 'softText')} transition-colors hover:bg-zinc-700 hover:text-rose-200 focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500`}>
+                        className={`shrink-0 rounded-control bg-zinc-800 px-3 py-1.5 text-ui-dense font-medium ${toneClass('negative', 'softText')} transition-colors hover:bg-zinc-700 ${TONE.negative.hoverSoftText} focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500`}>
                         Delete
                     </button>
                 </div>

@@ -45,7 +45,7 @@ export const AutoJournalRulesCard: React.FC<AutoJournalRulesCardProps> = ({ user
                     &ldquo;Never&rdquo; dismisses it — remove a rule to go back to asking.
                 </p>
             </div>
-            <div className="divide-y divide-hairline overflow-hidden rounded-bubble border border-hairline bg-zinc-900/50">
+            <div className="divide-y divide-hairline overflow-hidden rounded-bubble border border-hairline bg-surface-panel/50">
                 {rules.length === 0 ? (
                     <EmptyState
                         compact

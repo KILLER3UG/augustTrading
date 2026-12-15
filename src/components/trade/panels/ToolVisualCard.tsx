@@ -17,6 +17,7 @@ import type {
 } from '../../../services/trade/toolVisualCore';
 import { toneClass } from '../../../utils/runStatus';
 
+import { rovingKeyDown, focusFirstMenuItem } from '../../shared/rovingKeys';
 export interface ToolVisualCardProps {
     visual: ToolVisualModel;
     onJumpToSymbol?: (symbol: string) => void;
@@ -54,8 +55,8 @@ const CardHeaderMenu: React.FC<{
                 <>
                     <div className="fixed inset-0 z-20" aria-hidden onClick={() => setOpen(false)} />
                     <div
-                        role="menu"
-                        className="absolute right-0 top-7 z-30 min-w-[140px] rounded-control border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                        role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
+                        className="absolute right-0 top-7 z-30 min-w-[140px] rounded-control border border-hairline bg-surface-page p-1 shadow-elevated"
                     >
                         <button
                             type="button"
@@ -101,7 +102,7 @@ const ScoutVisualBody: React.FC<{
     return (
         <div className="space-y-3">
             {/* Clickable symbol pill tabs */}
-            <div className="flex flex-wrap items-center gap-1" role="tablist" aria-label="Scouted symbols">
+            <div className="flex flex-wrap items-center gap-1" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })} aria-label="Scouted symbols">
                 {visual.items.map(item => {
                     const active = item.symbol === selected.symbol;
                     const shortSym = item.symbol.replace(/USDT$/i, '');
@@ -110,13 +111,13 @@ const ScoutVisualBody: React.FC<{
                             key={item.symbol}
                             type="button"
                             role="tab"
-                            aria-selected={active}
+                            aria-selected={active} tabIndex={(active) ? 0 : -1}
                             data-testid={`visual-tab-${item.symbol}`}
                             onClick={() => setActiveSymbol(item.symbol)}
                             className={`h-6 rounded-control border px-2 font-mono text-ui-2xs font-medium tabular-nums transition-colors ${
                                 active
                                     ? 'border-zinc-500 bg-zinc-800 text-zinc-100'
-                                    : 'border-hairline bg-zinc-950 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                                    : 'border-hairline bg-surface-page text-zinc-400 hover:bg-surface-panel hover:text-zinc-200'
                             }`}
                         >
                             {shortSym} <span className="text-zinc-500">{item.score}</span>
@@ -165,7 +166,7 @@ const ScoutVisualBody: React.FC<{
             {/* Active symbol telemetry footer + 1-click Jump to chart */}
             <div
                 data-testid="visual-active-detail"
-                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-zinc-950/70 px-2.5 py-2"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-control border border-hairline bg-surface-page/70 px-2.5 py-2"
             >
                 <div className="min-w-0 space-y-0.5 font-mono text-ui-2xs">
                     <div className="text-zinc-200">
@@ -192,7 +193,7 @@ const ScoutVisualBody: React.FC<{
                         type="button"
                         data-testid="visual-jump-chart"
                         onClick={() => onJumpToSymbol(selected.symbol)}
-                        className="flex h-7 shrink-0 items-center gap-1 rounded-control border border-hairline bg-zinc-900 px-2.5 text-ui-2xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
+                        className="flex h-7 shrink-0 items-center gap-1 rounded-control border border-hairline bg-surface-panel px-2.5 text-ui-2xs font-medium text-zinc-200 transition-colors hover:bg-zinc-800 hover:text-white"
                     >
                         Jump to chart
                         <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
@@ -216,7 +217,7 @@ const SpotVsPerpVisualBody: React.FC<{
     return (
         <div className="space-y-2.5">
             <div className="flex flex-wrap items-center gap-2 font-mono text-ui-2xs">
-                <span className="rounded-control border border-hairline bg-zinc-950 px-2 py-0.5 font-semibold text-zinc-100">
+                <span className="rounded-control border border-hairline bg-surface-page px-2 py-0.5 font-semibold text-zinc-100">
                     {visual.regime.replace(/_/g, ' ')}
                 </span>
                 {visual.basisBps !== null && (
@@ -234,7 +235,7 @@ const SpotVsPerpVisualBody: React.FC<{
                         type="button"
                         data-testid="visual-jump-chart"
                         onClick={() => onJumpToSymbol(visual.symbol)}
-                        className="ml-auto flex h-6 items-center gap-1 rounded-control border border-hairline bg-zinc-950 px-2 text-ui-2xs text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white"
+                        className="ml-auto flex h-6 items-center gap-1 rounded-control border border-hairline bg-surface-page px-2 text-ui-2xs text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-white"
                     >
                         Chart <ArrowUpRight className="h-3 w-3" aria-hidden="true" />
                     </button>
@@ -273,17 +274,17 @@ const SetupReplayVisualBody: React.FC<{ visual: SetupReplayVisualModel }> = ({ v
 
     return (
         <div className="space-y-2.5">
-            <div className="flex items-center gap-1" role="tablist">
+            <div className="flex items-center gap-1" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })}>
                 <button
                     type="button"
                     role="tab"
-                    aria-selected={tab === 'summary'}
+                    aria-selected={tab === 'summary'} tabIndex={(tab === 'summary') ? 0 : -1}
                     data-testid="visual-tab-summary"
                     onClick={() => setTab('summary')}
                     className={`h-6 rounded-control border px-2.5 text-ui-2xs font-medium transition-colors ${
                         tab === 'summary'
                             ? 'border-zinc-500 bg-zinc-800 text-zinc-100'
-                            : 'border-hairline bg-zinc-950 text-zinc-400 hover:bg-zinc-900'
+                            : 'border-hairline bg-surface-page text-zinc-400 hover:bg-surface-panel'
                     }`}
                 >
                     Summary
@@ -291,13 +292,13 @@ const SetupReplayVisualBody: React.FC<{ visual: SetupReplayVisualModel }> = ({ v
                 <button
                     type="button"
                     role="tab"
-                    aria-selected={tab === 'outcomes'}
+                    aria-selected={tab === 'outcomes'} tabIndex={(tab === 'outcomes') ? 0 : -1}
                     data-testid="visual-tab-outcomes"
                     onClick={() => setTab('outcomes')}
                     className={`h-6 rounded-control border px-2.5 text-ui-2xs font-medium transition-colors ${
                         tab === 'outcomes'
                             ? 'border-zinc-500 bg-zinc-800 text-zinc-100'
-                            : 'border-hairline bg-zinc-950 text-zinc-400 hover:bg-zinc-900'
+                            : 'border-hairline bg-surface-page text-zinc-400 hover:bg-surface-panel'
                     }`}
                 >
                     Outcomes ({visual.outcomes.length})
@@ -305,7 +306,7 @@ const SetupReplayVisualBody: React.FC<{ visual: SetupReplayVisualModel }> = ({ v
             </div>
 
             {tab === 'summary' ? (
-                <div className="grid grid-cols-4 gap-2 rounded-control border border-hairline bg-zinc-950/70 p-2 font-mono text-ui-2xs tabular-nums">
+                <div className="grid grid-cols-4 gap-2 rounded-control border border-hairline bg-surface-page/70 p-2 font-mono text-ui-2xs tabular-nums">
                     <div>
                         <div className="text-zinc-500">Trades</div>
                         <div className="font-semibold text-zinc-100">{visual.totalTrades}</div>
@@ -363,7 +364,7 @@ export const ToolVisualCard: React.FC<ToolVisualCardProps> = ({ visual, onJumpTo
         <div
             data-testid="tool-visual-card"
             data-visual-kind={visual.kind}
-            className="motion-card-enter mt-1.5 rounded-lg border border-hairline bg-zinc-900/70 p-3"
+            className="motion-card-enter mt-1.5 rounded-lg border border-hairline bg-surface-panel/70 p-3"
         >
             <div className="mb-2 flex items-center justify-between gap-2">
                 <span className="truncate font-mono text-ui-2xs font-semibold uppercase tracking-wider text-zinc-300">
@@ -379,7 +380,7 @@ export const ToolVisualCard: React.FC<ToolVisualCardProps> = ({ visual, onJumpTo
             {showRaw ? (
                 <pre
                     data-testid="tool-visual-raw"
-                    className="max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-control border border-hairline bg-zinc-950 p-2 font-mono text-ui-2xs text-zinc-400"
+                    className="max-h-44 overflow-auto whitespace-pre-wrap break-words rounded-control border border-hairline bg-surface-page p-2 font-mono text-ui-2xs text-zinc-400"
                 >
                     {visual.rawText}
                 </pre>

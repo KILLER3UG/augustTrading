@@ -12,6 +12,7 @@ import { SettingsButton, SettingsGroup, SettingsPageHeader, SettingsRow } from '
 import type { SettingsTab } from '../SettingsMenu';
 import type { SettingsTabProps } from './types';
 import { isProviderReady } from '../../../utils/providerUtils';
+import { ageMinutes, healthLabel } from '../../../utils/relativeTime';
 
 export interface ProfileTabProps extends SettingsTabProps {
     onSwitchUser?: () => void;
@@ -42,15 +43,7 @@ export const updateCheckStatusLabel = (status: string | undefined): string => {
 
 const formatLastChecked = (lastCheckedAt: number | null | undefined): string => {
     if (!lastCheckedAt || !Number.isFinite(lastCheckedAt)) return 'Not checked yet';
-    const elapsedMs = Math.max(0, Date.now() - lastCheckedAt);
-    if (elapsedMs < 60_000) return 'Checked just now';
-    const mins = Math.floor(elapsedMs / 60_000);
-    if (mins < 60) return `Checked ${mins}m ago`;
-    try {
-        return `Checked ${new Date(lastCheckedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-    } catch {
-        return 'Checked recently';
-    }
+    return `Checked ${healthLabel(ageMinutes(lastCheckedAt))}`;
 };
 
 const describeUpdatePhase = (
@@ -111,7 +104,7 @@ const UpdatesGroup: React.FC = () => {
                                     <summary className="cursor-pointer select-none text-zinc-400 hover:text-zinc-200">
                                         Release notes {updateStatus.version ? `(v${updateStatus.version})` : ''}
                                     </summary>
-                                    <div className="mt-1.5 space-y-1 rounded-control border border-hairline bg-zinc-950/60 p-2.5 text-zinc-400">
+                                    <div className="mt-1.5 space-y-1 rounded-control border border-hairline bg-surface-page/60 p-2.5 text-zinc-400">
                                         {notes.map((line, i) => <p key={i}>{line}</p>)}
                                     </div>
                                 </details>
@@ -134,7 +127,7 @@ const UpdatesGroup: React.FC = () => {
                                 data-testid="profile-check-updates"
                                 disabled={busy || phase === 'checking' || phase === 'downloading' || phase === 'installing'}
                                 onClick={() => { setBusy(true); void checkForUpdates().finally(() => setBusy(false)); }}
-                                className="motion-press rounded-control border border-hairline bg-zinc-900 px-2.5 py-1 text-ui-dense text-zinc-300 transition-colors hover:border-line hover:text-zinc-100 disabled:opacity-50"
+                                className="motion-press rounded-control border border-hairline bg-surface-panel px-2.5 py-1 text-ui-dense text-zinc-300 transition-colors hover:border-line hover:text-zinc-100 disabled:opacity-50"
                             >
                                 {buttonLabel}
                             </button>
@@ -171,7 +164,7 @@ const ProfileTab: React.FC<{ tab: ProfileTabProps }> = ({ tab: props }) => {
                     { label: 'Providers connected', value: providerConfigsLoaded ? String(readyProviders) : '…' },
                     { label: 'Installed version', value: `v${APP_VERSION}` },
                 ].map(stat => (
-                    <div key={stat.label} className="rounded-card border border-hairline bg-zinc-900/40 px-4 py-3">
+                    <div key={stat.label} className="rounded-card border border-hairline bg-surface-panel/40 px-4 py-3">
                         <div className="font-mono text-ui-xs uppercase tracking-[0.08em] text-zinc-500">{stat.label}</div>
                         <div className="mt-1.5 font-mono text-ui-xl font-medium tabular-nums text-zinc-100">{stat.value}</div>
                     </div>

@@ -23,16 +23,7 @@ import {
     type NotebookWriteFailure,
 } from '../../services/learning/MemoryFilesService';
 import { TONE } from '../../utils/runStatus';
-
-/** The record's unit is UTF-16 bytes (`utils/memoryBudget.ts`), and the Health
- *  tab already speaks MB with two decimals (`describePressure`), so the tiers
- *  below stay in the same voice. */
-const formatBytes = (bytes: number): string => {
-    if (!Number.isFinite(bytes) || bytes <= 0) return '0 bytes';
-    if (bytes < 1024) return `${bytes} bytes`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
-};
+import { fmtBytes } from '../../utils/formatters';
 
 /** The store announces a SUCCESS — which is what clears a scope's failure —
  *  but not a failure, so a failure recorded while this tab is already open has
@@ -55,7 +46,7 @@ const NotebookWriteFailurePanel: React.FC = () => {
 
     return (
         <div
-            className="rounded-bubble border border-rose-500/20 bg-rose-950/30 p-3"
+            className={`rounded-bubble border ${TONE.negative.softBorder} ${TONE.negative.faintSurface} p-3`}
             data-testid="notebook-write-failure"
         >
             <div className="flex items-start gap-2">
@@ -74,7 +65,7 @@ const NotebookWriteFailurePanel: React.FC = () => {
                                 : 'error — the write threw'}
                         </dd>
                         <dt className="text-zinc-500">Bytes</dt>
-                        <dd className="tabular-nums text-zinc-200">{formatBytes(failure.bytes)}</dd>
+                        <dd className="tabular-nums text-zinc-200">{fmtBytes(failure.bytes)}</dd>
                         <dt className="text-zinc-500">Streak</dt>
                         <dd className="tabular-nums text-zinc-200">
                             {failure.streak} {failure.streak === 1 ? 'write' : 'writes'} in a row

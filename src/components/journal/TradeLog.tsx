@@ -12,12 +12,15 @@ import { askDesk, askDeskDraft, openSettingsSection } from '../../utils/askDesk'
 import { tradeTaughtLesson } from '../../utils/journalProvenance';
 import { addChatSystemEntry } from '../../services/trade/chatStore';
 import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 import SetupLifecycleCard from '../analysis/SetupLifecycleCard';
 import TrackedPostMortem from './TrackedPostMortem';
 import { phtDayYear } from '../../utils/timezone';
 import { isSimulatedTrade, formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../../services/tracking/paperExecution';
 
+import { SurfaceTitle } from '../ui/SurfaceTitle';
+import { Button } from '../ui/Button';
+import { TradeLessons } from './TradeLessons';
 interface TradeLogContentProps {
     trades: LoggedTrade[];
     onDeleteTrades: (ids: string[]) => void;
@@ -89,7 +92,7 @@ const TradeDetailView: React.FC<{
     const capture = captureEfficiencyPct(trade);
 
     // --- Dynamic Mode Styling ---
-    const containerClass = "bg-zinc-900/50 border border-zinc-800";
+    const containerClass = "bg-surface-panel/50 border border-zinc-800";
 
     return (
         <div className="flex flex-col h-full bg-surface-page">
@@ -103,7 +106,7 @@ const TradeDetailView: React.FC<{
                         <ChevronLeftIcon className="w-4 h-4" aria-hidden="true" /> Back
                     </button>
 
-                    <h2 className="text-2xl font-semibold text-zinc-100 tracking-tight">{coinName}</h2>
+                    <SurfaceTitle>{coinName}</SurfaceTitle>
                     <p className="text-ui-base text-zinc-500 mt-2 mb-8">
                         {safeDirection}
                         {' · '}
@@ -147,7 +150,7 @@ const TradeDetailView: React.FC<{
                                     probe P-6; the VOID arm deletes). One tap
                                     asks the desk to propose the correction
                                     through its card. */}
-                                <div className="col-span-2 flex items-center justify-between bg-zinc-950 p-3.5 rounded-control border border-zinc-800 mb-1 flex-wrap gap-3">
+                                <div className="col-span-2 flex items-center justify-between bg-surface-page p-3.5 rounded-control border border-zinc-800 mb-1 flex-wrap gap-3">
                                     <span className="text-ui-dense uppercase font-semibold text-zinc-500 tracking-widest">Trade Parameters</span>
                                     <div className="flex items-center gap-2.5 flex-wrap">
                                         <span className="text-ui-sm text-zinc-400">Leverage:</span>
@@ -166,24 +169,24 @@ const TradeDetailView: React.FC<{
                                     </button>
                                 </div>
 
-                                <div className="p-4 bg-zinc-950 rounded-bubble border border-zinc-800">
+                                <div className="p-4 bg-surface-page rounded-bubble border border-zinc-800">
                                     <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-1.5">Entry Zone</span>
                                     <span className="text-zinc-300 font-bold text-ui-base">{(entryPoints || [])[0]?.price || 'N/A'}</span>
                                 </div>
-                                <div className="p-4 bg-zinc-950 rounded-bubble border border-zinc-800">
+                                <div className="p-4 bg-surface-page rounded-bubble border border-zinc-800">
                                     <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-1.5">Stop Loss</span>
                                     <div className="flex items-baseline gap-2">
                                         <span className={`${toneClass('negative', 'softText')} font-bold text-ui-base`}>{stopLoss}</span>
-                                        {stopLossPercentage && <span className="text-rose-500/60 text-ui-2xs">{stopLossPercentage}</span>}
+                                        {stopLossPercentage && <span className={`${TONE.negative.mutedText} text-ui-2xs`}>{stopLossPercentage}</span>}
                                     </div>
                                 </div>
-                                <div className="col-span-2 p-4 bg-zinc-950 rounded-bubble border border-zinc-800">
+                                <div className="col-span-2 p-4 bg-surface-page rounded-bubble border border-zinc-800">
                                     <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-2">Take Profit Targets</span>
                                     <div className="flex flex-wrap gap-2">
                                         {(takeProfit || []).map((tp, i) => (
-                                            <div key={i} className="flex items-center gap-1 bg-emerald-900/20 px-2 py-1 rounded-control border border-emerald-500/10">
+                                            <div key={i} className={`flex items-center gap-1 ${TONE.positive.faintSurface} px-2 py-1 rounded-control border ${TONE.positive.softBorder}`}>
                                                 <span className={`${toneClass('positive', 'softText')} font-bold`}>{tp.price}</span>
-                                                {tp.percentage && <span className="text-emerald-600 text-ui-2xs">{tp.percentage}</span>}
+                                                {tp.percentage && <span className={`${TONE.positive.mutedText} text-ui-2xs`}>{tp.percentage}</span>}
                                             </div>
                                         ))}
                                     </div>
@@ -195,7 +198,7 @@ const TradeDetailView: React.FC<{
                                     of pre-feature trades stays clean rather than
                                     showing dashes everywhere. */}
                                 {(trade.maxAdverseExcursion !== undefined || trade.maxFavorableExcursion !== undefined) && (
-                                    <div className="col-span-2 p-4 bg-zinc-950 rounded-bubble border border-zinc-800" data-testid="trade-excursions">
+                                    <div className="col-span-2 p-4 bg-surface-page rounded-bubble border border-zinc-800" data-testid="trade-excursions">
                                         <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-1.5">Held Through</span>
                                         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-ui-base tabular-nums">
                                             <span className="text-zinc-300 tabular-nums">
@@ -220,13 +223,13 @@ const TradeDetailView: React.FC<{
                                 )}
 
                                 {invalidationCriteria && invalidationCriteria.length > 0 && (
-                                    <div className="col-span-2 p-2.5 bg-rose-950/20 rounded-control border border-rose-500/15 hover:border-rose-500/30 transition-colors">
-                                        <span className="text-ui-2xs uppercase font-bold text-rose-400/80 block mb-1">Invalidation Contract</span>
+                                    <div className={`col-span-2 p-2.5 ${TONE.negative.faintSurface} rounded-control border ${TONE.negative.softBorder} ${TONE.negative.hoverBorder} transition-colors`}>
+                                        <span className={`text-ui-2xs uppercase font-bold ${TONE.negative.mutedText} block mb-1`}>Invalidation Contract</span>
                                         <div className="space-y-1">
                                             {invalidationCriteria.map((c, i) => (
-                                                <div key={i} className="text-ui-xs text-rose-100/80 leading-snug">
+                                                <div key={i} className={`text-ui-xs ${TONE.negative.ink} leading-snug`}>
                                                     <span className={`font-mono font-bold ${toneClass('negative', 'softText')}`}>{c.level}</span>
-                                                    <span className="text-rose-200/70"> — {c.condition}</span>
+                                                    <span className={`${TONE.negative.ink}`}> — {c.condition}</span>
                                                 </div>
                                             ))}
                                         </div>
@@ -259,7 +262,7 @@ const TradeDetailView: React.FC<{
                                     memory halted / downsized / warned this trade. */}
                                 {trade.patternMemoryGate && trade.patternMemoryGate.gateResult !== 'PASS' && (
                                     <div className={`col-span-2 rounded-control border px-3 py-2 ${trade.patternMemoryGate.gateResult === 'HALT'
-                                        ? ` border-rose-500/40 ${toneClass('negative', 'surface')}`
+                                        ? ` ${TONE.negative.strongBorder} ${toneClass('negative', 'surface')}`
                                         : ' border-zinc-500/40 bg-zinc-500/10'}`}>
                                         <span className={`text-ui-2xs font-bold uppercase tracking-widest flex items-center gap-1.5 ${trade.patternMemoryGate.gateResult === 'HALT' ? toneClass('negative') : 'text-zinc-400'}`}>
                                             {trade.patternMemoryGate.gateResult === 'HALT' ? (
@@ -327,6 +330,8 @@ const TradeDetailView: React.FC<{
                         modelIdToName={modelIdToName}
                         title={postMortem?.trim() ? 'Tracked post-mortem' : 'Post-mortem'}
                     />
+
+                    <TradeLessons tradeId={trade.id} username={username} />
                 </div>
             </div>
 
@@ -386,7 +391,7 @@ const TradeLogRowImpl: React.FC<{
                     type="checkbox"
                     checked={isSelected}
                     onChange={() => onSelect(trade.id)}
-                    className="form-checkbox hit-target bg-zinc-950 border-zinc-600 text-zinc-300 rounded-control focus-visible:ring-zinc-500 cursor-pointer"
+                    className="form-checkbox hit-target bg-surface-page border-zinc-600 text-zinc-300 rounded-control focus-visible:ring-zinc-500 cursor-pointer"
                 />
             </div>
             <button type="button" onClick={() => onOpenDetail(trade.id)} className="flex-1 min-w-0 flex items-center gap-3 text-left">
@@ -646,7 +651,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                             className={`px-2.5 py-1 text-ui-dense font-medium rounded-full transition-colors ${
                                 tradeTypeFilter === type
                                     ? 'bg-zinc-800 text-zinc-100'
-                                    : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900'}`}
+                                    : 'text-zinc-500 hover:text-zinc-200 hover:bg-surface-panel'}`}
                         >
                             {type === 'scalp' ? '◆ Scalp' : type === 'swing' ? '◇ Swing' : 'All'}
                         </button>
@@ -660,7 +665,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                             className={`px-2.5 py-1 text-ui-dense font-medium rounded-full transition-colors ${
                                 outcomeFilter === o
                                     ? 'bg-zinc-800 text-zinc-100'
-                                    : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900'
+                                    : 'text-zinc-500 hover:text-zinc-200 hover:bg-surface-panel'
                             }`}
                         >
                             {o === TradeOutcome.WIN ? 'Win' : o === TradeOutcome.LOSS ? 'Loss' : o === TradeOutcome.PENDING ? 'Open' : o === TradeOutcome.ENTRY_NOT_HIT ? 'No Entry' : 'Skipped'}
@@ -686,7 +691,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                             className={`px-2.5 py-1 text-ui-dense font-medium rounded-full transition-colors ${
                                 simFilter === mode
                                     ? 'bg-zinc-800 text-zinc-100'
-                                    : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900'
+                                    : 'text-zinc-500 hover:text-zinc-200 hover:bg-surface-panel'
                             }`}
                         >
                             {mode === 'real' ? 'Live' : mode === 'simulated' ? 'Paper' : 'All Sources'}
@@ -713,7 +718,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                         type="button"
                         data-testid="bulk-delete-undo-btn"
                         onClick={handleUndoBulkDelete}
-                        className="rounded-control border border-hairline bg-zinc-900 px-3 py-1.5 text-ui-dense font-medium text-zinc-100 transition-colors hover:bg-zinc-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
+                        className="rounded-control border border-hairline bg-surface-panel px-3 py-1.5 text-ui-dense font-medium text-zinc-100 transition-colors hover:bg-zinc-700 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
                     >
                         Undo ({secondsLeft}s)
                     </button>
@@ -721,7 +726,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
             )}
 
             {undoNote && (
-                <div data-testid="bulk-delete-undo-note" className="mx-8 mb-3 shrink-0 rounded-control border border-hairline bg-zinc-900 px-4 py-2.5 flex items-start justify-between gap-3">
+                <div data-testid="bulk-delete-undo-note" className="mx-8 mb-3 shrink-0 rounded-control border border-hairline bg-surface-panel px-4 py-2.5 flex items-start justify-between gap-3">
                     <p className="text-ui-dense text-zinc-400">{undoNote}</p>
                     <button
                         type="button"
@@ -744,7 +749,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
 
             {/* Selected Actions */}
             {selectedIds.length > 0 && (
-                <div className="p-4 border-b border-zinc-800 bg-zinc-900/50 shrink-0 animate-fade-in">
+                <div className="p-4 border-b border-zinc-800 bg-surface-panel/50 shrink-0 animate-fade-in">
                     <div className="flex flex-col gap-2">
                         <button
                             onClick={handleUpdateInsights}
@@ -787,7 +792,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                 sees exactly which rows are about to go and why before the
                 confirm arm enables. */}
             {selectedIds.length > 0 && gateOpen && (
-                <div data-testid="bulk-delete-gate-card" className="p-4 border-b border-hairline bg-zinc-900 shrink-0 animate-fade-in">
+                <div data-testid="bulk-delete-gate-card" className="p-4 border-b border-hairline bg-surface-panel shrink-0 animate-fade-in">
                     <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
                             <h3 className="text-ui-sm font-semibold uppercase tracking-wider text-zinc-300">Bulk void — review before deleting</h3>
@@ -823,7 +828,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                         onChange={e => setDeleteReason(e.target.value)}
                         placeholder="Reason for bulk void (recorded in audit trail)"
                         aria-label="Reason for bulk void"
-                        className="mt-3 w-full rounded-control border border-hairline bg-zinc-950 px-3 py-2 text-ui-sm text-zinc-100 placeholder:text-zinc-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
+                        className="mt-3 w-full rounded-control border border-hairline bg-surface-page px-3 py-2 text-ui-sm text-zinc-100 placeholder:text-zinc-600 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
                     />
                     <div className="mt-3 flex items-center gap-2 flex-wrap">
                         {!gateArmed ? (
@@ -870,7 +875,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
             {/* Trade List - Virtualized */}
             <div className="flex-1 overflow-hidden px-8 pb-8">
                 {totalTrades === 0 && trades.length === 0 ? (
-                    <div className="h-full rounded-bubble border border-zinc-800 bg-zinc-900 overflow-hidden flex flex-col">
+                    <div className="h-full rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden flex flex-col">
                         <EmptyState
                             icon={<Bookmark className="w-8 h-8" aria-hidden="true" />}
                             title="No trades logged yet"
@@ -920,10 +925,19 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                         icon={<Bookmark className="w-8 h-8" aria-hidden="true" />}
                         title="No matching trades"
                         description="Nothing matches the current filters."
+                        action={
+                            <Button
+                                size="md"
+                                data-testid="journal-clear-filters"
+                                onClick={() => { setTradeTypeFilter('all'); setOutcomeFilter('all'); setSimFilter('all'); }}
+                            >
+                                Clear filters
+                            </Button>
+                        }
                         className="h-full"
                     />
                 ) : (
-                    <div className="h-full rounded-bubble border border-zinc-800 bg-zinc-900 overflow-hidden flex flex-col">
+                    <div className="h-full rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden flex flex-col">
                         <Virtuoso
                             style={{ height: '100%' }}
                             data={filteredTrades}

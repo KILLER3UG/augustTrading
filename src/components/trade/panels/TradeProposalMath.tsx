@@ -112,7 +112,7 @@ export const ProposalLevelTiles: React.FC<{
                     onFocus={() => onHighlightLevel?.(t.level)}
                     onMouseLeave={clear}
                     onBlur={clear}
-                    className="min-w-0 rounded-control border border-hairline bg-zinc-950 px-2.5 py-1.5 transition-colors duration-150 hover:border-line focus-visible:border-line"
+                    className="min-w-0 rounded-control border border-hairline bg-surface-page px-2.5 py-1.5 transition-colors duration-150 hover:border-line focus-visible:border-line"
                 >
                     <div className="text-ui-2xs text-zinc-500">{t.label}</div>
                     <div className={`truncate font-mono text-ui-sm font-semibold tabular-nums ${t.tone}`} title={t.value}>{t.value}</div>
@@ -137,7 +137,7 @@ export const ProposalMetricsGrid: React.FC<ProposalMetricsGridProps> = ({
 }) => {
     const { riskUsd } = proposalRiskReward(proposal, rr, size);
     return (
-        <div className="grid grid-cols-4 gap-2 rounded-control border border-hairline bg-zinc-950 px-2.5 py-1.5 font-mono text-ui-2xs tabular-nums">
+        <div className="grid grid-cols-4 gap-2 rounded-control border border-hairline bg-surface-page px-2.5 py-1.5 font-mono text-ui-2xs tabular-nums">
             <div>
                 <div className="text-zinc-500">Net R:R</div>
                 <div className="font-medium text-zinc-200">
@@ -184,7 +184,7 @@ export const ProposalMetricsGrid: React.FC<ProposalMetricsGridProps> = ({
 export const HarnessMathDrawer: React.FC<{ math: PresentTradeMath; liquidated: LiquidationBuffer | null }> = ({ math, liquidated }) => {
     const [mathExpanded, setMathExpanded] = useState(false);
     return (
-        <div className="rounded-control border border-hairline bg-zinc-950" data-testid="proposal-harness-math">
+        <div className="rounded-control border border-hairline bg-surface-page" data-testid="proposal-harness-math">
             <button
                 type="button"
                 data-testid="proposal-harness-math-toggle"

@@ -308,8 +308,11 @@
   /* QUIET DESK (v4): precision radii. A trading instrument is built from
      cut planes, not chat bubbles — 20/24px corners made every control read as
      a consumer pill. 6/8/12 keeps a control recognisably clickable while the
-     frame stays square-ish. These four tokens are the ONLY radii in the app;
-     the utilities generated from them recolor every call site at once. */
+     frame stays square-ish. These tokens, plus Tailwind's `lg`/`xl` steps that
+     DESIGN.md's radius table names, are the ONLY radii in the app — and
+     `check:palette` fails any other step or arbitrary `rounded-[Npx]`. `badge`
+     is the micro step: keycaps, status chips, inline code. */
+  --radius-badge: 4px;
   --radius-bubble: 18px;
   --radius-card: 12px;
   --radius-control: 10px;

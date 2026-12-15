@@ -43,7 +43,7 @@ export const AdversaryVerdict: React.FC<{ adversary: Adversary }> = ({ adversary
 export const AdversaryReview: React.FC<{ adversary: Adversary }> = ({ adversary }) => (
     <>
         {adversary.verdict === 'VETO' && !adversary.overridden && (
-            <div data-testid="adversary-detail" className="rounded-control border border-hairline bg-zinc-950 p-2">
+            <div data-testid="adversary-detail" className="rounded-control border border-hairline bg-surface-page p-2">
                 <p className={`text-ui-2xs font-medium ${toneClass('negative')}`}>Adversary review — watch withdrawn pending your override</p>
                 <ul className="mt-1 space-y-0.5">
                     {adversary.objections.map((o, i) => (

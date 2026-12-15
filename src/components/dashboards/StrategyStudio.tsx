@@ -12,6 +12,7 @@ import type { ProviderConfig } from '../../types/provider';
 import SkillLibrary from '../skills/SkillLibrary';
 import { consumePendingSkillOpen } from '../chat/skillDeepLink';
 
+import { SurfaceTitle } from '../ui/SurfaceTitle';
 interface StrategyStudioProps {
     trades?: LoggedTrade[];
     username?: string;
@@ -46,7 +47,7 @@ const StrategyStudio: React.FC<StrategyStudioProps> = ({
     return (
         <div className="flex h-full min-h-0 flex-col bg-surface-page px-5 py-4 text-zinc-100" data-testid="studio-view">
             <header className="mb-3 shrink-0">
-                <h2 className="font-serif text-ui-xl tracking-tight text-zinc-100">Skills</h2>
+                <SurfaceTitle>Skills</SurfaceTitle>
                 <p className="text-ui-dense text-zinc-500">
                     Reusable trading playbooks and procedures August can open on demand.
                 </p>

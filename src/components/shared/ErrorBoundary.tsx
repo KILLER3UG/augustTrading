@@ -1,5 +1,5 @@
 import React, { Component, ErrorInfo, ReactNode } from 'react';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 interface Props {
     children: ReactNode;
@@ -96,11 +96,11 @@ class ErrorBoundary extends Component<Props, State> {
                 // a full-screen overlay from a study that threw would take the
                 // trader's whole workspace down for one broken line.
                 return (
-                    <div role="alert" data-testid="pane-error-boundary" className="flex h-full min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-control border border-rose-500/25 bg-rose-500/5 p-6 text-center">
+                    <div role="alert" data-testid="pane-error-boundary" className={`flex h-full min-h-[240px] w-full flex-col items-center justify-center gap-3 rounded-control border ${TONE.negative.softBorder} ${TONE.negative.faintSurface} p-6 text-center`}>
                         <div className={`text-ui-sm font-bold uppercase tracking-widest ${toneClass('negative', 'softText')}`}>
                             {this.props.label ?? 'This panel'} failed to render
                         </div>
-                        <div className="max-w-md truncate text-ui-sm text-rose-300/70" title={this.state.error?.message || 'Unknown error'}>
+                        <div className={`max-w-md truncate text-ui-sm ${TONE.negative.mutedText}`} title={this.state.error?.message || 'Unknown error'}>
                             {this.state.error?.message || 'Unknown error'}
                         </div>
                         <button
@@ -117,7 +117,7 @@ class ErrorBoundary extends Component<Props, State> {
                 return (
                     <div className={` rounded-bubble border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} p-3 text-ui-sm ${toneClass('negative', 'softText')}`}>
                         <div className="font-bold uppercase tracking-widest text-ui-2xs mb-1">This message failed to render</div>
-                        <div className="text-rose-300/70 truncate" title={this.state.error?.message || 'Unknown error'}>{this.state.error?.message || 'Unknown error'}</div>
+                        <div className={`${TONE.negative.mutedText} truncate`} title={this.state.error?.message || 'Unknown error'}>{this.state.error?.message || 'Unknown error'}</div>
                         <button
                             onClick={this.handleReset}
                             className="mt-2 px-2.5 py-1 rounded-control bg-zinc-800 hover:bg-zinc-700 text-zinc-300 text-ui-xs font-bold uppercase tracking-widest transition-colors"

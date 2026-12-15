@@ -24,6 +24,7 @@
 import React from 'react';
 import { AlertCircle, BarChart3, RefreshCw } from './Icons';
 import { EmptyState } from '../ui/EmptyState';
+import { Button } from '../ui/Button';
 
 export type ChartFrameState = 'loading' | 'empty' | 'error' | 'ready';
 
@@ -65,6 +66,12 @@ const StateOverlay: React.FC<Pick<ChartFrameProps, 'state' | 'message' | 'onRetr
                     align="center"
                     icon={<BarChart3 className="h-5 w-5" aria-hidden="true" />}
                     title={message ?? 'No chart data yet'}
+                    action={onRetry ? (
+                        <Button onClick={onRetry}>
+                            <RefreshCw className="h-3 w-3" aria-hidden="true" />
+                            Reload
+                        </Button>
+                    ) : undefined}
                 />
             </div>
         );

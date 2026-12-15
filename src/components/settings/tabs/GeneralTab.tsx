@@ -25,6 +25,7 @@ import {
 import { askDesk } from '../../../utils/askDesk';
 import type { SettingsTabProps } from './types';
 
+import { Button } from '../../ui/Button';
 export interface GeneralTabProps extends SettingsTabProps {
     // Hybrid & Capturing
     isHybridIntelligenceEnabled: boolean;
@@ -72,19 +73,18 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                     control={
                         <div className="flex shrink-0 items-center gap-2">
                             <span
-                                className="rounded-control border border-hairline bg-zinc-900/60 px-2 py-1 font-mono text-ui-xs uppercase tracking-wider text-zinc-300"
+                                className="rounded-control border border-hairline bg-surface-panel/60 px-2 py-1 font-mono text-ui-xs uppercase tracking-wider text-zinc-300"
                                 data-testid="setting-status-hybridIntelligence"
                             >
                                 {isHybridIntelligenceEnabled ? 'ON' : 'OFF'}
                             </span>
-                            <button
+                            <Button variant="secondary"
                                 type="button"
                                 onClick={() => askDesk('setting', { target: 'hybridIntelligence', label: 'Hybrid Intelligence', next: !isHybridIntelligenceEnabled })}
-                                className="rounded-control border border-line bg-zinc-800 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
                                 data-testid="setting-ask-hybridIntelligence"
                             >
                                 Change in chat
-                            </button>
+                            </Button>
                         </div>
                     }
                 />
@@ -98,19 +98,18 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                     control={
                         <div className="flex shrink-0 items-center gap-2">
                             <span
-                                className="rounded-control border border-hairline bg-zinc-900/60 px-2 py-1 font-mono text-ui-xs uppercase tracking-wider text-zinc-300"
+                                className="rounded-control border border-hairline bg-surface-panel/60 px-2 py-1 font-mono text-ui-xs uppercase tracking-wider text-zinc-300"
                                 data-testid="setting-status-deskToolsEnabled"
                             >
                                 {deskToolsEnabled ? 'ON' : 'OFF'}
                             </span>
-                            <button
+                            <Button variant="secondary"
                                 type="button"
                                 onClick={() => askDesk('setting', { target: 'deskToolsEnabled', label: 'Desk Tools', next: !deskToolsEnabled })}
-                                className="rounded-control border border-line bg-zinc-800 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
                                 data-testid="setting-ask-deskToolsEnabled"
                             >
                                 Change in chat
-                            </button>
+                            </Button>
                         </div>
                     }
                 />
@@ -141,7 +140,7 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                                 setVenue(next);
                                 setSelectedMarketVenue(next);
                             }}
-                            className="h-8 shrink-0 rounded-control border border-hairline bg-zinc-900/60 px-2 font-mono text-ui-xs tabular-nums text-zinc-200 transition-colors hover:bg-zinc-800"
+                            className="h-8 shrink-0 rounded-control border border-hairline bg-surface-panel/60 px-2 font-mono text-ui-xs tabular-nums text-zinc-200 transition-colors hover:bg-zinc-800"
                         >
                             {MARKET_VENUE_OPTIONS.map(option => (
                                 <option key={option.value} value={option.value}>{option.label}</option>
@@ -173,7 +172,7 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                             data-testid="settings-send-while-running"
                             role="group"
                             aria-label="Send while running"
-                            className="inline-flex shrink-0 rounded-control border border-hairline bg-zinc-900/80 p-0.5"
+                            className="inline-flex shrink-0 rounded-control border border-hairline bg-surface-panel/80 p-0.5"
                         >
                             {(['steer', 'queue'] as const).map(mode => {
                                 const active = harness.sendWhileRunning === mode;
@@ -236,7 +235,7 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                         <ChevronDown className={`h-4 w-4 shrink-0 text-zinc-500 transition-transform duration-150 ease-[var(--ease-snappy)] ${isAdvancedOpen ? 'rotate-180' : ''}`} aria-hidden="true" />
                     </span>
                 )}
-                summaryClassName="flex w-full items-center justify-between gap-4 rounded-bubble border border-hairline bg-zinc-900/50 px-4 py-3 text-left transition-colors hover:bg-zinc-800/40"
+                summaryClassName="flex w-full items-center justify-between gap-4 rounded-bubble border border-hairline bg-surface-panel/50 px-4 py-3 text-left transition-colors hover:bg-zinc-800/40"
                 bodyClassName="mt-3 space-y-3 animate-fade-in"
             >
 

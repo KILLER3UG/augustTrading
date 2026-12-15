@@ -192,7 +192,7 @@ const MemoryTab: React.FC<{ tab: MemoryTabProps }> = ({ tab: props }) => {
                     const { active: activeFolders, empty: emptyFolders } = partitionMemoryFolders(folders);
                     const renderFolder = (f: FolderCard): React.ReactNode => (
                         <div key={f.id}
-                            className="flex items-center justify-between gap-4 rounded-control border border-hairline bg-zinc-950/40 px-3 py-3">
+                            className="flex items-center justify-between gap-4 rounded-control border border-hairline bg-surface-page/40 px-3 py-3">
                             <div className="flex items-center gap-3 min-w-0">
                                 <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-control bg-zinc-800 text-zinc-300">
                                     <FolderIcon className="h-4 w-4" aria-hidden="true" />

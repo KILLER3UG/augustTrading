@@ -56,8 +56,9 @@ import {
     type MagnetMode,
 } from '../../services/trade/chartDeckCore';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
+import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
 /** Rail width in px — dedicated flex column to the left of the chart canvas. */
 export const CHART_RAIL_WIDTH = 38;
 
@@ -301,7 +302,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                 data-testid="chart-tool-rail"
                 role="toolbar"
                 aria-label="Chart drawing tools"
-                className="relative z-20 flex h-full w-[38px] shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden border-r border-hairline bg-zinc-950 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="relative z-20 flex h-full w-[38px] shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden border-r border-hairline bg-surface-page py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
                 {/* Block 1: 6 Grouped Drawing Categories */}
                 {renderGroupSlot('cursor')}
@@ -453,9 +454,9 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                         return (
                             <div
                                 data-testid={`drawing-flyout-${grp.category}`}
-                                role="menu"
+                                role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                                 style={{ top: openFlyout.top, left: openFlyout.left }}
-                                className="fixed z-flyout w-52 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                                className="fixed z-flyout w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                             >
                                 <div className="px-2 py-1 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                                     {grp.label}
@@ -514,9 +515,9 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                     {openFlyout.kind === 'magnet' && (
                         <div
                             data-testid="drawing-flyout-magnet"
-                            role="menu"
+                            role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                             style={{ top: openFlyout.top, left: openFlyout.left }}
-                            className="fixed z-flyout w-48 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                            className="fixed z-flyout w-48 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                         >
                             <div className="px-2 py-1 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                                 Magnet (Ctrl flips)
@@ -551,9 +552,9 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                     {openFlyout.kind === 'visibility' && (
                         <div
                             data-testid="drawing-flyout-visibility"
-                            role="menu"
+                            role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                             style={{ top: openFlyout.top, left: openFlyout.left }}
-                            className="fixed z-flyout w-52 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                            className="fixed z-flyout w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                         >
                             <div className="px-2 py-1 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                                 Drawing Visibility
@@ -589,9 +590,9 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                     {openFlyout.kind === 'trash' && (
                         <div
                             data-testid="drawing-flyout-trash"
-                            role="menu"
+                            role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                             style={{ top: openFlyout.top, left: openFlyout.left }}
-                            className="fixed z-flyout w-52 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                            className="fixed z-flyout w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                         >
                             <div className="px-2 py-1 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                                 Clear Drawings
@@ -630,7 +631,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                                     onClearAllDrawings?.();
                                     setOpenFlyout(null);
                                 }}
-                                className={`flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense ${toneClass('negative')} transition-colors hover:bg-rose-500/10 disabled:opacity-30`}
+                                className={`flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense ${toneClass('negative')} transition-colors ${TONE.negative.hoverSurface} disabled:opacity-30`}
                             >
                                 <span>Clear All</span>
                                 <span className="font-mono text-ui-2xs">{totalDrawings}</span>

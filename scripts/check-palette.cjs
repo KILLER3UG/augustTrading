@@ -24,6 +24,18 @@
  * control, and must flag exactly the forbidden set — and the file count must
  * clear a floor — or the gate fails as broken rather than green.
  *
+ * RAW SURFACES. Since the 2026-12-15 token sweep (open-items O-84) the ground
+ * and the panel are `bg-surface-page` / `bg-surface-panel`; a raw
+ * `bg-zinc-950` / `bg-zinc-900` (any opacity) fails like a hue does.
+ *
+ * RAW RADII. The radius ramp (`--radius-*` in `src/index.css`, plus `lg`/`xl`)
+ * is the only scale (open-items O-86): `rounded-sm`/`-md`/`-2xl` or an
+ * arbitrary `rounded-[Npx]` fails.
+ *
+ * RAW TONES. Emerald/rose reach the chrome only through `src/utils/runStatus.ts`
+ * › `TONE` (open-items O-89): a raw `text-rose-400` / `hover:bg-emerald-500/20`
+ * in a component fails.
+ *
  * Usage: node scripts/check-palette.cjs
  */
 'use strict';
@@ -62,18 +74,55 @@ const walk = (dir) => {
     return out;
 };
 
-/** Every forbidden hue token in a source text, with its 1-based line. */
+/** Raw surface steps (DESIGN.md › Surface ladder). The ground and the panel
+ *  are spoken as `bg-surface-page` / `bg-surface-panel` — the token names the
+ *  dormant light mapping in `src/index.css` re-points — never as the zinc step
+ *  they happen to equal today. Opacity variants (`bg-zinc-900/50`) count. */
+const RAW_SURFACE_TOKEN = /\bbg-zinc-9[05]0\b/g;
+
+/** Raw radii (DESIGN.md › Hairlines and radii). The ramp is the `--radius-*`
+ *  tokens in `src/index.css` (`badge`, `control`, `card`, `bubble`,
+ *  `composer`) plus Tailwind's `lg`/`xl`, `full` and `none`. Any other step
+ *  (`rounded-sm`, `-md`, `-2xl`, `-3xl`) or an arbitrary `rounded-[6px]`, on
+ *  any side or corner, is a radius outside the concentric scale. A bare
+ *  `rounded` is not matched: it collides with the English word in comments. */
+const RAW_RADIUS_TOKEN = /\brounded(?:-(?:tl|tr|bl|br|ss|se|es|ee|t|r|b|l|s|e))?-(?:xs|sm|md|2xl|3xl|4xl|\[[^\]\s]*\])(?![\w-])/g;
+
+/** Raw semantic hues (conventions › `utils/runStatus.ts`). Emerald and rose
+ *  are allowed in the chrome only as `TONE` roles: a component names an intent
+ *  (`TONE.negative.hoverText`) and never spells the step. The chart canvas's
+ *  `--color-*` variable names are not utilities and do not match. */
+const RAW_TONE_TOKEN = /(?<![\w-])(?:[a-z-]+:)*(?:text|bg|border|ring|shadow|fill|stroke|from|via|to|outline|decoration|divide|placeholder|caret|accent)-(?:rose|emerald|red|green)-\d{2,3}\b/g;
+
+/** The rules, in report order. `kind` is the word a violation prints. */
+const RULES = [
+    { kind: 'hue utility', re: HUE_TOKEN },
+    { kind: 'glassmorphism', re: BLUR_TOKEN },
+    { kind: 'raw surface', re: RAW_SURFACE_TOKEN },
+    { kind: 'raw radius', re: RAW_RADIUS_TOKEN },
+    { kind: 'raw tone', re: RAW_TONE_TOKEN },
+];
+
+/** Every forbidden token in a source text, with its 1-based line and kind. */
 const findHues = (text) => {
     const hits = [];
     const lines = text.split('\n');
     lines.forEach((line, i) => {
-        HUE_TOKEN.lastIndex = 0;
-        let m;
-        while ((m = HUE_TOKEN.exec(line)) !== null) hits.push({ line: i + 1, token: m[0] });
-        BLUR_TOKEN.lastIndex = 0;
-        while ((m = BLUR_TOKEN.exec(line)) !== null) hits.push({ line: i + 1, token: m[0] });
+        for (const rule of RULES) {
+            rule.re.lastIndex = 0;
+            let m;
+            while ((m = rule.re.exec(line)) !== null) hits.push({ line: i + 1, token: m[0], kind: rule.kind });
+        }
     });
     return hits;
+};
+
+/** Debt another track owns, as a ceiling per file and kind. It ratchets: a
+ *  file over its ceiling fails, a file under it prints the lower number to
+ *  write here. `src/App.tsx` is being split by Track 1 (open-items O-105);
+ *  its surfaces move with the code. */
+const KNOWN_DEBT = {
+    'src/App.tsx': { 'raw surface': 10 },
 };
 
 /** Prove the matcher still sees a forbidden hue and still ignores the controls. */
@@ -82,11 +131,17 @@ const reachControl = () => {
         'text-amber-300 bg-cyan-500/10 border-pink-400',
         'accent-fuchsia-400 from-violet-500 to-purple-400',
         'text-sky-300 fill-teal-300 stroke-yellow-400 ring-orange-400',
-        'text-emerald-400 text-rose-400 bg-zinc-800 text-zinc-100', // controls: must NOT flag
+        'text-zinc-400 bg-zinc-800 text-zinc-100', // controls: must NOT flag
         'the amber warning and the cyan info hue', // prose, no step: must NOT flag
         'backdrop-blur backdrop-blur-md backdrop-blur-[2px]', // glassmorphism: must flag all three
         "style={{ backdropFilter: 'blur(4px)' }}", // inline style: must flag
         'a backdrop-filtered ancestor', // prose: must NOT flag
+        'bg-zinc-950 hover:bg-zinc-900/50', // raw surface: must flag both
+        'bg-surface-page bg-surface-panel/50 bg-zinc-800 bg-zinc-9000', // tokens, a raised step, a non-step: must NOT flag
+        'rounded-sm rounded-t-md rounded-2xl rounded-[6px] rounded-tl-[3px]', // raw radii: must flag all five
+        'rounded-badge rounded-control rounded-t-card rounded-lg rounded-xl rounded-full rounded-none a rounded card', // the ramp and prose: must NOT flag
+        'hover:bg-rose-500/10 border-emerald-400', // raw tones: must flag both
+        "chartColor('--color-rose-500') TONE.negative.text", // a canvas variable and a role: must NOT flag
     ].join('\n');
     const hits = findHues(fixture);
     const flagged = hits.map(h => h.token).sort();
@@ -94,9 +149,12 @@ const reachControl = () => {
         'amber-300', 'cyan-500', 'pink-400', 'fuchsia-400', 'violet-500',
         'purple-400', 'sky-300', 'teal-300', 'yellow-400', 'orange-400',
         'backdrop-blur', 'backdrop-blur-md', 'backdrop-blur-[2px]', 'backdropFilter:',
+        'bg-zinc-950', 'bg-zinc-900',
+        'rounded-sm', 'rounded-t-md', 'rounded-2xl', 'rounded-[6px]', 'rounded-tl-[3px]',
+        'hover:bg-rose-500', 'border-emerald-400',
     ].sort();
     const ok = flagged.length === expected.length && flagged.every((t, i) => t === expected[i]);
-    return { ok, detail: `${flagged.length}/${expected.length} hue/blur tokens`, flagged };
+    return { ok, detail: `${flagged.length}/${expected.length} hue/blur/surface/radius/tone tokens`, flagged };
 };
 
 const main = () => {
@@ -122,18 +180,31 @@ const main = () => {
     }
 
     const violations = [];
+    const notes = [];
     for (const file of files) {
         const text = fs.readFileSync(file, 'utf8');
-        for (const hit of findHues(text)) violations.push({ file: rel(file), ...hit });
+        const relFile = rel(file);
+        const hits = findHues(text);
+        const debt = KNOWN_DEBT[relFile] || {};
+        for (const kind of Object.keys(debt)) {
+            const count = hits.filter(h => h.kind === kind).length;
+            if (count <= debt[kind]) {
+                if (count < debt[kind]) notes.push(`  ${relFile}: ${kind} ${count} (ceiling ${debt[kind]}) — lower KNOWN_DEBT to ${count}`);
+            } else {
+                for (const hit of hits.filter(h => h.kind === kind)) violations.push({ file: relFile, ...hit, over: `${count} > ceiling ${debt[kind]}` });
+            }
+        }
+        for (const hit of hits) if (!(hit.kind in debt)) violations.push({ file: relFile, ...hit });
     }
 
     console.log(`check-palette: reach control ${reach.detail}; ${files.length} component files scanned.`);
+    for (const n of notes) console.log(n);
     if (violations.length > 0) {
-        for (const v of violations) console.error(`  ${v.file}:${v.line} forbidden ${/backdrop/i.test(v.token) ? 'glassmorphism' : 'hue utility'} ${v.token}`);
-        console.error(`\ncheck-palette: ${violations.length} violation(s) — the chrome must read in ink (semantic emerald/rose excepted) with no backdrop blur.`);
+        for (const v of violations) console.error(`  ${v.file}:${v.line} forbidden ${v.kind} ${v.token}${v.over ? ` (${v.over})` : ''}`);
+        console.error(`\ncheck-palette: ${violations.length} violation(s) — the chrome reads in ink (semantic emerald/rose excepted), with no backdrop blur, on the surface, radius and TONE tokens.`);
         process.exit(1);
     }
-    console.log('check-palette: OK — zero forbidden hues and zero backdrop blur in the chrome (baseline locked at 0).');
+    console.log('check-palette: OK — zero forbidden hues, zero backdrop blur and zero raw surface steps, radii or semantic tones in the chrome (baseline locked at 0).');
 };
 
 main();

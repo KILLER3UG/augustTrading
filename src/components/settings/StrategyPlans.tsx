@@ -41,7 +41,7 @@ const Plan: React.FC<{ meta: StrategyMeta }> = ({ meta }) => {
 
     return (
         <div
-            className="rounded-control border border-zinc-800 bg-zinc-900 p-3"
+            className="rounded-control border border-zinc-800 bg-surface-panel p-3"
             data-testid={`strategy-plan-${meta.status}`}
         >
             <div className="flex items-start justify-between gap-3">

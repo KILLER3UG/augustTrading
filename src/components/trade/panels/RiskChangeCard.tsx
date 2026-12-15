@@ -21,6 +21,7 @@ import React, { useState } from 'react';
 import type { RiskChangeProposal } from '../../../services/trade/riskChangeProposal';
 import { RISK_TARGET_LIMITS } from '../../../services/trade/riskChangeProposal';
 
+import { Button } from '../../ui/Button';
 /** Which LOOSENING proposals the trader has armed, by proposal id.
  *
  *  Module scope on purpose: the transcript is virtualized, so scrolling
@@ -71,7 +72,7 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
 
     if (applied) {
         return (
-            <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+            <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
                 data-testid="risk-change-applied">
                 <div className="flex items-center gap-2">
                     <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -99,7 +100,7 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
     }
 
     return (
-        <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+        <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
             data-testid="risk-change-card">
             <div className="flex items-center gap-2">
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -128,23 +129,21 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
 
             <div className="mt-2 flex items-center gap-2">
                 {tighten || loosenArmed ? (
-                    <button type="button" onClick={onConfirm}
-                        className="rounded-control bg-zinc-100 px-2 py-1 text-ui-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
+                    <Button variant="primary" type="button" onClick={onConfirm}
                         data-testid="risk-change-confirm">
                         {tighten ? 'Confirm change' : 'Confirm: apply the looser limit'}
-                    </button>
+                    </Button>
                 ) : (
-                    <button type="button" onClick={() => { armLoosen(proposal.id); setLoosenArmed(true); }}
-                        className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-700"
+                    <Button variant="secondary" type="button" onClick={() => { armLoosen(proposal.id); setLoosenArmed(true); }}
+                        className="font-semibold"
                         data-testid="risk-change-arm">
                         Loosens risk — confirm?
-                    </button>
+                    </Button>
                 )}
-                <button type="button" onClick={onDismiss}
-                    className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
+                <Button variant="secondary" type="button" onClick={onDismiss}
                     data-testid="risk-change-dismiss">
                     Dismiss
-                </button>
+                </Button>
                 <span className="ml-auto font-mono text-ui-xs text-zinc-600">
                     {tighten ? 'one tap tightens' : 'loosening needs the second tap'}
                 </span>

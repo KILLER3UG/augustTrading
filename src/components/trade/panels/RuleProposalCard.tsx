@@ -17,6 +17,7 @@ import React, { useState } from 'react';
 import type { RuleProposal } from '../../../services/learning/candidateRuleLoop';
 import { QUADRANT_LABELS } from '../../../services/learning/candidateRuleLoop';
 
+import { Button } from '../../ui/Button';
 export interface RuleProposalCardProps {
     proposal: RuleProposal;
     applied?: boolean;
@@ -35,7 +36,7 @@ export const RuleProposalCard: React.FC<RuleProposalCardProps> = ({
     if (applied) {
         const secondsLeft = revert ? Math.max(1, Math.ceil(revert.msLeft / 1000)) : 0;
         return (
-            <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+            <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
                 data-testid="rule-proposal-applied">
                 <div className="flex items-center gap-2">
                     <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -60,7 +61,7 @@ export const RuleProposalCard: React.FC<RuleProposalCardProps> = ({
     }
 
     return (
-        <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+        <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
             data-testid="rule-proposal-card">
             <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -101,23 +102,21 @@ export const RuleProposalCard: React.FC<RuleProposalCardProps> = ({
 
             <div className="mt-2 flex items-center gap-2">
                 {tightens || loosenArmed ? (
-                    <button type="button" onClick={onConfirm}
-                        className="rounded-control bg-zinc-100 px-2 py-1 text-ui-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
+                    <Button variant="primary" type="button" onClick={onConfirm}
                         data-testid="rule-proposal-confirm">
                         {tightens ? 'Confirm rule' : 'Confirm: apply looser rule'}
-                    </button>
+                    </Button>
                 ) : (
-                    <button type="button" onClick={() => setLoosenArmed(true)}
-                        className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-700"
+                    <Button variant="secondary" type="button" onClick={() => setLoosenArmed(true)}
+                        className="font-semibold"
                         data-testid="rule-proposal-arm">
                         Loosens discipline — confirm?
-                    </button>
+                    </Button>
                 )}
-                <button type="button" onClick={onDismiss}
-                    className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
+                <Button variant="secondary" type="button" onClick={onDismiss}
                     data-testid="rule-proposal-dismiss">
                     Dismiss
-                </button>
+                </Button>
             </div>
         </div>
     );

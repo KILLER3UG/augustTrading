@@ -15,6 +15,7 @@ import type { AgentScope } from '../../services/infrastructure/agentBridgeCore';
 import { TONE } from '../../utils/runStatus';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
 
+import { rovingKeyDown } from '../shared/rovingKeys';
 const SCOPES: Array<{ id: AgentScope; label: string; detail: string }> = [
     { id: 'read', label: 'Read only', detail: 'Market reads, analysis, journal and memory reads. Nothing is written, armed or emitted.' },
     { id: 'full', label: 'Full', detail: 'Also signals, memory and skill edits, standing triggers, background tasks, paper orders, trade log edits, and asking August directly.' },
@@ -32,10 +33,10 @@ interface CopyRowProps {
 
 const CopyRow: React.FC<CopyRowProps> = ({ value, copyKey, testId, copied, onCopy }) => (
     <div className="flex items-start gap-2">
-        <code className="min-w-0 flex-1 whitespace-pre-wrap break-all rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-xs text-zinc-300" title={value}>
+        <code className="min-w-0 flex-1 whitespace-pre-wrap break-all rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-mono text-ui-xs text-zinc-300" title={value}>
             {value}
         </code>
-        <button type="button" className={`${BUTTON} shrink-0 bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`} onClick={() => onCopy(copyKey, value)} data-testid={testId}>
+        <button type="button" className={`${BUTTON} shrink-0 bg-surface-panel text-zinc-200 hover:border-line hover:bg-zinc-800`} onClick={() => onCopy(copyKey, value)} data-testid={testId}>
             {copied === copyKey ? 'Copied' : 'Copy'}
         </button>
     </div>
@@ -95,7 +96,7 @@ export const AgentAccessCard: React.FC = () => {
     const listening = agentListeningLabel(status?.url ?? null);
 
     return (
-        <section className="rounded-lg border border-hairline bg-zinc-900/50 p-4" data-testid="agent-access-card" data-settings-row>
+        <section className="rounded-lg border border-hairline bg-surface-panel/50 p-4" data-testid="agent-access-card" data-settings-row>
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <h3 className="text-ui-dense font-semibold text-zinc-200">Agent access</h3>
@@ -130,7 +131,7 @@ export const AgentAccessCard: React.FC = () => {
                                 data-testid={`agent-access-scope-${s.id}`}
                                 disabled={busy || !status}
                                 onClick={() => { if (scope !== s.id) void apply({ scope: s.id }); }}
-                                className={`${BUTTON} ${scope === s.id ? 'bg-zinc-100 text-zinc-950 border-zinc-100' : 'bg-zinc-900 text-zinc-300 hover:border-line hover:bg-zinc-800'}`}
+                                className={`${BUTTON} ${scope === s.id ? 'bg-zinc-100 text-zinc-950 border-zinc-100' : 'bg-surface-panel text-zinc-300 hover:border-line hover:bg-zinc-800'}`}
                             >
                                 {s.label}
                             </button>
@@ -175,16 +176,16 @@ export const AgentAccessCard: React.FC = () => {
 
                     {enabled && activeSetup && (
                         <div className="mt-3 space-y-2" data-testid="agent-access-connect">
-                            <div className="flex flex-wrap gap-1" role="tablist" aria-label="Connect a client">
+                            <div className="flex flex-wrap gap-1" role="tablist" onKeyDown={rovingKeyDown({ role: 'tab', activate: true })} aria-label="Connect a client">
                                 {setups.map(c => (
                                     <button
                                         key={c.id}
                                         type="button"
                                         role="tab"
-                                        aria-selected={activeSetup.id === c.id}
+                                        aria-selected={activeSetup.id === c.id} tabIndex={(activeSetup.id === c.id) ? 0 : -1}
                                         data-testid={`agent-access-client-${c.id}`}
                                         onClick={() => setClient(c.id)}
-                                        className={`inline-flex h-6 min-w-6 items-center rounded-[4px] px-2 text-ui-xs transition-colors ${activeSetup.id === c.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'}`}
+                                        className={`inline-flex h-6 min-w-6 items-center rounded-badge px-2 text-ui-xs transition-colors ${activeSetup.id === c.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'}`}
                                     >
                                         {c.label}
                                     </button>
@@ -205,7 +206,7 @@ export const AgentAccessCard: React.FC = () => {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => { void apply({ rotate: true }); }}
-                                className={`${BUTTON} bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`}
+                                className={`${BUTTON} bg-surface-panel text-zinc-200 hover:border-line hover:bg-zinc-800`}
                                 data-testid="agent-access-rotate"
                             >
                                 New token

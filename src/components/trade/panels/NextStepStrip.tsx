@@ -72,7 +72,7 @@ const NextStepStrip: React.FC<{
     return (
         <div
             data-testid="next-step-strip"
-            className="motion-settle rounded-control border border-hairline bg-zinc-950/60 px-2.5 py-2"
+            className="motion-settle rounded-control border border-hairline bg-surface-page/60 px-2.5 py-2"
         >
             <p className="text-ui-dense text-zinc-300">{steps.question}</p>
             {settled ? (

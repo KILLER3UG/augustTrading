@@ -29,9 +29,9 @@ export const EntryNotHitCaptureModal: React.FC<EntryNotHitCaptureModalProps> = (
 
     return (
         <div ref={dialogRef} className="fixed inset-0 bg-black/70 z-modal flex items-center justify-center p-4" role="dialog" aria-modal="true" aria-label="Entry not hit capture">
-            <div className="bg-zinc-900 rounded-bubble shadow-elevated w-full max-w-lg border border-zinc-500/30 animate-fade-in max-h-[90vh] overflow-y-auto">
+            <div className="bg-surface-panel rounded-bubble shadow-elevated w-full max-w-lg border border-zinc-500/30 animate-fade-in max-h-[90vh] overflow-y-auto">
                 {/* Header */}
-                <div className="p-5 border-b border-hairline bg-zinc-950/30">
+                <div className="p-5 border-b border-hairline bg-surface-page/30">
                     <div className="flex items-center gap-3">
                         <div>
                             <h3 className="text-lg font-bold text-zinc-400">
@@ -73,7 +73,7 @@ export const EntryNotHitCaptureModal: React.FC<EntryNotHitCaptureModalProps> = (
                     <button
                         onClick={onAutoCapture}
                         disabled={isCapturing}
-                        className="w-full p-4 rounded-bubble border border-zinc-500/20 bg-zinc-950/30 hover:bg-zinc-950/50 hover:border-zinc-500/40 transition-colors duration-[150ms] ease-[var(--ease-snappy)] text-left group disabled:opacity-50 disabled:cursor-not-allowed relative overflow-hidden"
+                        className="w-full p-4 rounded-bubble border border-zinc-500/20 bg-surface-page/30 hover:bg-surface-page/50 hover:border-zinc-500/40 transition-colors duration-[150ms] ease-[var(--ease-snappy)] text-left group disabled:opacity-50 disabled:cursor-not-allowed relative overflow-hidden"
                     >
                         {isCapturing && (
                             <div className="absolute inset-0 bg-zinc-500/10 animate-pulse" />
@@ -112,7 +112,7 @@ export const EntryNotHitCaptureModal: React.FC<EntryNotHitCaptureModalProps> = (
                 </div>
 
                 {/* Footer */}
-                <div className="px-5 py-4 border-t border-hairline bg-zinc-950">
+                <div className="px-5 py-4 border-t border-hairline bg-surface-page">
                     <div className="flex items-center justify-between">
                         <p className="text-ui-xs text-zinc-600 max-w-[200px]">
                             AI will analyze why the setup didn't trigger

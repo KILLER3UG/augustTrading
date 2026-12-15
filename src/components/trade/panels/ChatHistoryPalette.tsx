@@ -22,6 +22,7 @@ import { MANUAL_TITLE_MAX_CHARS } from '../../../utils/conversationTitle';
 import { ageMinutes, agoLabel } from '../../../utils/relativeTime';
 import { formatThreadBadge } from '../../../utils/uiFormatting';
 
+import { TONE } from '../../../utils/runStatus';
 /** "2 days ago" style relative time — the palette's right column, copied from
  *  the reference's recency labels. Shared with the dock header's "answered"
  *  meta, which is why it is exported here. The ladder and the one subtraction
@@ -76,7 +77,7 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
     // Portaled to body: a full-viewport overlay must not be clipped by <main>.
     const palette = (
         <div className="motion-backdrop-in fixed inset-0 z-40 flex items-start justify-center bg-black/70 px-6 pt-20" data-testid="chat-history-backdrop" onClick={onClose}>
-        <div className="motion-dialog-in w-full max-w-md overflow-hidden rounded-xl border border-hairline bg-zinc-950 shadow-elevated" data-testid="chat-history" onClick={e => e.stopPropagation()}>
+        <div className="motion-dialog-in w-full max-w-md overflow-hidden rounded-xl border border-hairline bg-surface-page shadow-elevated" data-testid="chat-history" onClick={e => e.stopPropagation()}>
             <input
                 autoFocus
                 value={query}
@@ -112,7 +113,7 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
                                 }}
                                 aria-label={`Rename session ${s.title}`}
                                 data-testid="session-rename-input"
-                                className="min-w-0 flex-1 rounded-control border border-hairline bg-zinc-900 px-2 py-1 text-ui-sm text-zinc-100 focus:border-zinc-600 focus:outline-none"
+                                className="min-w-0 flex-1 rounded-control border border-hairline bg-surface-panel px-2 py-1 text-ui-sm text-zinc-100 focus:border-zinc-600 focus:outline-none"
                             />
                         ) : (
                             <button type="button"
@@ -143,7 +144,7 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
                         )}
                         {canDelete && renamingId !== s.id && (
                             <button type="button" onClick={() => onDelete(s.id)} aria-label={`Delete session ${s.title}`}
-                                className="shrink-0 text-zinc-600 opacity-0 transition-opacity group-hover:opacity-100 hover:text-rose-400">
+                                className={`shrink-0 text-zinc-600 opacity-0 transition-opacity group-hover:opacity-100 ${TONE.negative.hoverText}`}>
                                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                         )}

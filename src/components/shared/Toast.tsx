@@ -6,7 +6,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle, Info, X } from './Icons';
 import { useFlipList } from '../../hooks/useFlipList';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 export type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -159,8 +159,8 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
     // A whole emerald panel for "outcome detected" read as a trading result
     // instead of a notice, and four of them drowned the screen it floated over.
     const typeStyles = {
-        success: { bar: 'bg-emerald-400/70', icon: toneClass('positive') },
-        error: { bar: 'bg-rose-400/70', icon: toneClass('negative') },
+        success: { bar: `${TONE.positive.dot}`, icon: toneClass('positive') },
+        error: { bar: `${TONE.negative.dot}`, icon: toneClass('negative') },
         warning: { bar: 'bg-zinc-400/70', icon: 'text-zinc-400' },
         info: { bar: 'bg-zinc-400/70', icon: 'text-zinc-400' },
     };

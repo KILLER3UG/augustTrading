@@ -71,3 +71,29 @@ export const fmtUsd = (n: number): string =>
         : n >= 1e6 ? `$${(n / 1e6).toFixed(2)}M`
             : n >= 1e3 ? `$${(n / 1e3).toFixed(1)}K`
                 : `$${n.toFixed(2)}`;
+
+/**
+ * A count in compact units — a context window, a token budget: `128K`,
+ * `1M`, `1.5M`. Null for a missing or non-positive count, so a badge can
+ * decline to render rather than print `0`. One home: Settings printed the
+ * same window from two byte-identical copies.
+ */
+export const fmtCompactCount = (n?: number): string | null => {
+    if (!n || !Number.isFinite(n) || n <= 0) return null;
+    if (n >= 1_000_000) {
+        const m = Math.round(n / 100_000) / 10;
+        return `${m % 1 === 0 ? m.toFixed(0) : m.toFixed(1)}M`;
+    }
+    if (n >= 1_000) return `${Math.round(n / 1_000)}K`;
+    return String(n);
+};
+
+/** A size on disk: `512 B`, `3.4 KB`, `1.25 MB`. MB carries two decimals —
+ *  the notebook's memory pressure line speaks that voice, and a backup row
+ *  reads the same file sizes. */
+export const fmtBytes = (bytes: number): string => {
+    if (!Number.isFinite(bytes) || bytes <= 0) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
+};

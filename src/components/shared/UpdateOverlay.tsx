@@ -1,6 +1,7 @@
 import React from 'react';
 import { useAutoUpdate } from '../../hooks/useAutoUpdate';
 
+import { SurfaceTitle } from '../ui/SurfaceTitle';
 /**
  * Full-screen restart curtain shown ONLY during `installing`, after the
  * user explicitly clicks "Restart to update".
@@ -62,9 +63,9 @@ const UpdateOverlay: React.FC = () => {
                 <div className="update-phase animate-fade-in">
                     <span className="splash-wordmark mb-1 block">August Trading</span>
                     <CandleRow />
-                    <h2 className="mt-6 text-lg font-semibold text-zinc-100">
+                    <SurfaceTitle size="dialog" className="mt-6">
                         Restarting with v{version}
-                    </h2>
+                    </SurfaceTitle>
                     <div className="update-status mt-4">
                         <span>Installing the update…</span>
                         <span>Preparing your session…</span>

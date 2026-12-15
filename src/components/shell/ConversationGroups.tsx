@@ -23,6 +23,7 @@ import { renameConversationRow } from '../../hooks/useConversations';
 import { signalIdFromActions, signalRowById } from '../trade/SignalCard';
 import * as chatStore from '../../services/trade/chatStore';
 import { formatThreadBadge } from '../../utils/uiFormatting';
+import { ageMinutes, floorShortAgeLabel } from '../../utils/relativeTime';
 
 /** The side of the thread's latest signal — the mock's `Long` tag. Read from
  *  the ledger's own id on the turn's actions, never guessed from prose; a
@@ -39,15 +40,8 @@ const conversationSide = (conversation: Conversation): 'Long' | 'Short' | null =
 };
 
 /** The ONE age formatter for conversation rows. `now`, `5m`, `3h`, `48d`. */
-export const workspaceAgeLabel = (timestamp: number): string => {
-    const ms = Date.now() - (Number.isFinite(timestamp) ? timestamp : Date.now());
-    if (ms < 60_000) return 'now';
-    const minutes = Math.floor(ms / 60_000);
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h`;
-    return `${Math.floor(hours / 24)}d`;
-};
+export const workspaceAgeLabel = (timestamp: number): string =>
+    floorShortAgeLabel(ageMinutes(timestamp)) || 'now';
 
 /** The quiet date buckets the sidebar groups unpinned rows into. */
 export type ConversationDayGroup = 'today' | 'yesterday' | 'earlier';
@@ -203,7 +197,7 @@ const ConversationRow: React.FC<{
                     {threadBadge && (
                         <span
                             data-testid="conversation-symbol-badge"
-                            className={`shrink-0 rounded-[4px] border border-hairline px-1 py-0.5 font-mono text-ui-2xs leading-none text-zinc-500 transition-opacity duration-150 ${
+                            className={`shrink-0 rounded-badge border border-hairline px-1 py-0.5 font-mono text-ui-2xs leading-none text-zinc-500 transition-opacity duration-150 ${
                                 selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
                             }`}
                         >
@@ -245,7 +239,7 @@ const ConversationRow: React.FC<{
             {menuOpen && (
                 <div
                     ref={menuRef}
-                    className="motion-popover-down absolute right-1 top-full z-20 mt-0.5 flex flex-col rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                    className="motion-popover-down absolute right-1 top-full z-20 mt-0.5 flex flex-col rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                 >
                     <button
                         type="button"
@@ -365,7 +359,7 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
                     onClick={onNewChat}
                     className="flex min-h-8 w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-ui-caption font-medium text-zinc-200 transition-colors duration-150 hover:bg-zinc-800 hover:text-zinc-100"
                 >
-                    <span className="flex h-5 w-5 items-center justify-center rounded-[4px] border border-hairline text-ui-sm leading-none text-zinc-300" aria-hidden="true">+</span>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-badge border border-hairline text-ui-sm leading-none text-zinc-300" aria-hidden="true">+</span>
                     <span className="flex-1 truncate">New chat</span>
                 </button>
                 <button

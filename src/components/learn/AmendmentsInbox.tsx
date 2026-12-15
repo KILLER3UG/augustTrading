@@ -16,15 +16,15 @@ import {
     undoAmendment,
 } from '../../services/learning/memoryAmendments';
 import { getActiveUsername } from '../../utils/activeUser';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 import { phtStamp } from '../../utils/timezone';
 
 const StatusBadge: React.FC<{ a: MemoryAmendment }> = ({ a }) => {
     const map: Record<MemoryAmendment['status'], string> = {
-        pending: 'bg-zinc-950/60 text-zinc-400',
-        approved: `bg-emerald-950/60 ${toneClass('positive')}`,
-        rejected: 'bg-zinc-900 text-zinc-600 line-through',
-        undone: 'bg-zinc-900 text-zinc-500',
+        pending: 'bg-surface-page/60 text-zinc-400',
+        approved: `${TONE.positive.faintSurface} ${toneClass('positive')}`,
+        rejected: 'bg-surface-panel text-zinc-600 line-through',
+        undone: 'bg-surface-panel text-zinc-500',
     };
     return (
         <span className={`rounded-control px-1.5 py-0.5 text-ui-xs font-bold uppercase tracking-wider ${map[a.status]}`}>
@@ -98,17 +98,17 @@ export const AmendmentsInbox: React.FC = () => {
         <div className="space-y-2" data-testid="amendments-inbox">
             {saveError && (
                 <p role="alert" data-testid="amendment-save-error"
-                    className={`rounded-control border border-rose-900/50 bg-rose-950/20 px-3 py-2 text-ui-dense leading-snug ${toneClass('negative', 'softText')}`}>
+                    className={`rounded-control border ${TONE.negative.softBorder} ${TONE.negative.faintSurface} px-3 py-2 text-ui-dense leading-snug ${toneClass('negative', 'softText')}`}>
                     {saveError}
                 </p>
             )}
             {amendments.length === 0 && (
-                <p className="rounded-control border border-hairline bg-zinc-900/50 px-3 py-4 text-center text-ui-sm text-zinc-600">
+                <p className="rounded-control border border-hairline bg-surface-panel/50 px-3 py-4 text-center text-ui-sm text-zinc-600">
                     No memory corrections yet. August logs automatic updates to your notes here so any edit can be undone.
                 </p>
             )}
             {pending.map(a => (
-                <div key={a.id} className="rounded-bubble border border-zinc-900/40 bg-zinc-900/40 p-3" data-testid={`amendment-${a.id}`}>
+                <div key={a.id} className="rounded-bubble border border-zinc-900/40 bg-surface-panel/40 p-3" data-testid={`amendment-${a.id}`}>
                     <div className="flex items-center gap-2">
                         <code className="text-ui-sm font-semibold text-zinc-200">{a.fileName}</code>
                         <span className="rounded-control bg-zinc-800 px-1.5 py-0.5 text-ui-2xs font-bold uppercase tracking-wider text-zinc-400">{a.kind}</span>
@@ -116,7 +116,7 @@ export const AmendmentsInbox: React.FC = () => {
                         <span className="ml-auto shrink-0 text-ui-xs text-zinc-600">{a.proposedBy} · {phtStamp(a.createdAt)}</span>
                     </div>
                     <p className="mt-1.5 text-ui-dense leading-snug text-zinc-400"><span className="text-zinc-600">Reason:</span> {a.reason}</p>
-                    <pre className="mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-control bg-zinc-950/60 p-2 text-ui-xs leading-4 text-zinc-300 custom-scrollbar">{a.proposedContent}</pre>
+                    <pre className="mt-1.5 max-h-28 overflow-y-auto whitespace-pre-wrap rounded-control bg-surface-page/60 p-2 text-ui-xs leading-4 text-zinc-300 custom-scrollbar">{a.proposedContent}</pre>
                     <div className="mt-2 flex items-center gap-2">
                         <button
                             type="button"
@@ -139,7 +139,7 @@ export const AmendmentsInbox: React.FC = () => {
                 </div>
             ))}
             {resolved.length > 0 && (
-                <details className="rounded-control border border-hairline bg-zinc-900/30 px-3 py-2">
+                <details className="rounded-control border border-hairline bg-surface-panel/30 px-3 py-2">
                     <summary className="cursor-pointer text-ui-dense text-zinc-500">{resolved.length} resolved</summary>
                     <div className="mt-2 space-y-1.5">
                         {resolved.map(a => (

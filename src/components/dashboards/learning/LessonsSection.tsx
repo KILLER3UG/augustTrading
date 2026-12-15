@@ -5,7 +5,7 @@ import { LoggedTrade, TradeOutcome } from '../../../types';
 import type { TopLesson } from '../../../services/learning/MemoryFilesService';
 import { decidedAtOf } from '../../../utils/journalAnalytics';
 import { REGIMES } from './shared';
-import { readingToneClass, toneClass } from '../../../utils/runStatus';
+import { readingToneClass, toneClass, TONE } from '../../../utils/runStatus';
 
 interface LessonsSectionProps {
     topLessons: TopLesson[];
@@ -54,7 +54,7 @@ export const LessonsSection: React.FC<LessonsSectionProps> = ({ topLessons, clos
                         const matches = lessonMatches[i] ?? [];
                         const isOpen = expandedLesson === i;
                         return (
-                            <div key={i} className="rounded-control border border-hairline bg-zinc-950/40 px-2.5 py-2">
+                            <div key={i} className="rounded-control border border-hairline bg-surface-page/40 px-2.5 py-2">
                                 <div className="flex items-center justify-between text-ui-base">
                                     <span className="text-zinc-300 truncate pr-2 flex items-center gap-1.5" title={`${l.label} ×${l.count}`}>
                                         {l.kind === 'loss' ? (
@@ -86,7 +86,7 @@ export const LessonsSection: React.FC<LessonsSectionProps> = ({ topLessons, clos
                                             <button
                                                 onClick={() => setLessonRegimeFilter('all')}
                                                 className={`min-h-[24px] px-2 py-1 rounded-control text-ui-2xs font-bold uppercase tracking-wider border transition-colors ${
-                                                    lessonRegimeFilter === 'all' ? 'bg-zinc-800 border-transparent text-zinc-100' : 'bg-zinc-900 border-hairline text-zinc-500 hover:text-zinc-300'
+                                                    lessonRegimeFilter === 'all' ? 'bg-zinc-800 border-transparent text-zinc-100' : 'bg-surface-panel border-hairline text-zinc-500 hover:text-zinc-300'
                                                 }`}
                                             >
                                                 all regimes
@@ -96,7 +96,7 @@ export const LessonsSection: React.FC<LessonsSectionProps> = ({ topLessons, clos
                                                     key={r}
                                                     onClick={() => setLessonRegimeFilter(prev => prev === r ? 'all' : r)}
                                                     className={`min-h-[24px] px-2 py-1 rounded-control text-ui-2xs font-bold uppercase tracking-wider border transition-colors ${
-                                                        lessonRegimeFilter === r ? 'bg-zinc-800 border-transparent text-zinc-100' : 'bg-zinc-900 border-hairline text-zinc-500 hover:text-zinc-300'
+                                                        lessonRegimeFilter === r ? 'bg-zinc-800 border-transparent text-zinc-100' : 'bg-surface-panel border-hairline text-zinc-500 hover:text-zinc-300'
                                                     }`}
                                                 >
                                                     {r}
@@ -105,7 +105,7 @@ export const LessonsSection: React.FC<LessonsSectionProps> = ({ topLessons, clos
                                             <button
                                                 onClick={() => setLessonPnlThreshold(v => !v)}
                                                 className={`min-h-[24px] px-2 py-1 rounded-control text-ui-2xs font-bold uppercase tracking-wider border transition-colors ${
-                                                    lessonPnlThreshold ? `bg-rose-500/20 ${toneClass('negative', 'border')} ${toneClass('negative')}` : 'bg-zinc-900 border-hairline text-zinc-500 hover:text-zinc-300'
+                                                    lessonPnlThreshold ? `${TONE.negative.strongSurface} ${toneClass('negative', 'border')} ${toneClass('negative')}` : 'bg-surface-panel border-hairline text-zinc-500 hover:text-zinc-300'
                                                 }`}
                                             >
                                                 ≤ −2% only
@@ -115,7 +115,7 @@ export const LessonsSection: React.FC<LessonsSectionProps> = ({ topLessons, clos
                                             <p className="text-ui-xs text-zinc-600 italic">No trades match these filters in the current time window.</p>
                                         ) : (
                                             matches.slice(-8).map(t => (
-                                                <div key={t.id} className="flex items-center justify-between rounded-control bg-zinc-900/60 border border-hairline px-2 py-1 text-ui-xs font-mono tabular-nums">
+                                                <div key={t.id} className="flex items-center justify-between rounded-control bg-surface-panel/60 border border-hairline px-2 py-1 text-ui-xs font-mono tabular-nums">
                                                     <span className="text-zinc-400 truncate pr-2" title={`${new Date(decidedAtOf(t)).toLocaleDateString()} · ${t.analysis?.direction} · ${t.marketRegime ?? '?'}`}>
                                                         {new Date(decidedAtOf(t)).toLocaleDateString()} · {t.analysis?.direction}
                                                         <span className="text-zinc-600"> · {t.marketRegime ?? '?'}</span>

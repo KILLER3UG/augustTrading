@@ -11,11 +11,13 @@ the component, or change the ruling here first.
 
 | Step | Token | Where |
 |---|---|---|
-| Deepest | `bg-zinc-950` | The app background, modals, command bars |
-| Raised | `bg-zinc-900/50` | Cards, panels, drawers resting on the background |
-| Highest | `bg-zinc-800` | Controls, pills, inputs, hover fills inside a raised surface |
+| Deepest | `bg-surface-page` (= zinc-950) | The app background, modals, command bars |
+| Raised | `bg-surface-panel/50` (= zinc-900) | Cards, panels, drawers resting on the background |
+| Highest | `bg-zinc-800` (= `surface-raised`) | Controls, pills, inputs, hover fills inside a raised surface |
 
-A surface never invents a fourth step. Depth comes from the ladder plus a
+The ground and the panel are spoken by token, never by the zinc step they
+equal today: `check:palette` fails a raw `bg-zinc-950` / `bg-zinc-900` (any
+opacity) in the chrome. A surface never invents a fourth step. Depth comes from the ladder plus a
 `border-hairline` edge, never from a shadow stack or a blur.
 
 ## Hairlines and radii — concentric, one scale
@@ -30,7 +32,12 @@ A surface never invents a fourth step. Depth comes from the ladder plus a
 | Modals, command palettes | `rounded-xl` |
 | Cards, popovers, panels | `rounded-lg` |
 | Buttons, inputs, grids, rows | `rounded-control` |
-| Micro-badges, keycaps, status chips | `rounded-[4px]` |
+| Micro-badges, keycaps, status chips, inline code | `rounded-badge` (4px) |
+
+Message bubbles and the composer carry their own tokens (`rounded-bubble`,
+`rounded-composer`); `rounded-card` and `rounded-full` complete the ramp. These
+are the only radii: `check:palette` fails `rounded-sm`/`-md`/`-2xl` and any
+arbitrary `rounded-[Npx]`.
 
 An overlay that floats above the chrome is still rounded — an unrounded float
 is an anti-pattern (below).
@@ -90,7 +97,8 @@ is a defect even when it renders correctly — the render-probe cannot see it.
    modal/card radius.
 3. **No 3-deep stacked modals.** Two layers maximum; a third needs a ruling.
 4. **No forbidden hues.** Amber, cyan, pink, violet, teal, yellow, sky, orange
-   never appear in the chrome; semantic emerald/rose are the only exceptions.
+   never appear in the chrome; semantic emerald/rose are the only exceptions,
+   and they arrive only as `src/utils/runStatus.ts` › `TONE` roles.
 5. **No painted-on-chart exceptions.** The palette gate scans components; the
    chart canvas follows the same monochrome law by convention.
 6. **No new motion property.** If an effect seems to need `height`, it needs

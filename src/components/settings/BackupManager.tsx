@@ -5,7 +5,8 @@ import { loadSessions } from '../../services/trade/chatSessions';
 import { exportMessagesCSV, exportMessagesMarkdown } from '../../utils/reportExport';
 import { ExportIcon, TrashIcon, RefreshIcon, LoadingIcon, PlusIcon } from '../shared/Icons';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
+import { fmtBytes } from '../../utils/formatters';
 
 interface BackupManagerProps {
   /** Active user whose backups are listed. */
@@ -223,12 +224,6 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
     }
   }, [username]);
 
-  const formatSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  };
-
   return (
     <>
     <div className="space-y-4">
@@ -307,7 +302,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
           ? 'bg-zinc-500/10 border-zinc-500/20 text-zinc-300'
           : status.kind === 'warn'
             ? 'bg-zinc-500/10 border-zinc-500/20 text-zinc-400'
-            : `${toneClass('negative', 'surface')} border-rose-500/20 ${toneClass('negative')}`}`}>
+            : `${toneClass('negative', 'surface')} ${TONE.negative.softBorder} ${toneClass('negative')}`}`}>
           {status.text}
         </div>
       )}
@@ -325,13 +320,13 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
       ) : (
         <div className="divide-y divide-hairline border border-hairline rounded-bubble overflow-hidden">
           {backups.map(backup => (
-            <div key={backup.id} className="flex items-center gap-3 px-4 py-3 bg-zinc-900/60 hover:bg-zinc-900 transition-colors">
+            <div key={backup.id} className="flex items-center gap-3 px-4 py-3 bg-surface-panel/60 hover:bg-surface-panel transition-colors">
               <div className="min-w-0 flex-1">
                 <p className="text-ui-sm font-medium text-zinc-200">
                   {new Date(backup.timestamp).toLocaleString()}
                 </p>
                 <p className="text-ui-xs text-zinc-500 mt-0.5">
-                  {backup.tradeCount} trades · {backup.conversationCount} chats · {formatSize(backup.sizeBytes)}
+                  {backup.tradeCount} trades · {backup.conversationCount} chats · {fmtBytes(backup.sizeBytes)}
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">
@@ -356,7 +351,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
                 <button
                   onClick={() => handleDelete(backup.id)}
                   disabled={busyId === backup.id}
-                  className="p-2 rounded-control hover:bg-zinc-800 text-zinc-400 hover:text-rose-400 transition-colors"
+                  className={`p-2 rounded-control hover:bg-zinc-800 text-zinc-400 ${TONE.negative.hoverText} transition-colors`}
                   aria-label="Delete this backup"
                   title="Delete"
                 >

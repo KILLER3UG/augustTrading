@@ -18,6 +18,7 @@ import { pickActiveModelConfig } from '../infrastructure/ActiveModelConfig';
 import { loadProviderConfigs } from '../infrastructure/ProviderConfigService';
 import { ProviderConfig } from '../../types/provider';
 import { readSignals } from '../signals/signalLedger';
+import { sanitizeErrorText } from '../../utils/runStatus';
 import {
     buildExecutionAutopsy,
     formatAutopsyForPrompt,
@@ -169,6 +170,54 @@ export const buildWeeklyImpulsePrompt = (
         `If the numbers are too thin to learn from, say so in one line.`;
 };
 
+/**
+ * The last attempt that produced NO digest, and why. Without it a review that
+ * failed and one that never ran both rendered as the progress bar (O-79). A
+ * successful run clears it; "not enough trades" is not recorded here — the
+ * progress bar already measures that from the journal.
+ */
+export interface WeeklyReviewAttempt {
+    at: string;
+    outcome: 'no_model' | 'failed';
+    reason?: string;
+}
+
+const attemptKeyFor = (username: string): string => `weekly_review_attempt_v1_${username || 'default'}`;
+
+const recordAttempt = async (username: string, attempt: WeeklyReviewAttempt | null): Promise<void> => {
+    try { await setPreferenceObject(attemptKeyFor(username), attempt); } catch { /* best-effort record */ }
+};
+
+/** The stored failed/no-model attempt, or null. */
+export const loadWeeklyReviewAttempt = async (username: string): Promise<WeeklyReviewAttempt | null> => {
+    try {
+        const a = await getPreferenceObject<WeeklyReviewAttempt>(attemptKeyFor(username));
+        return a && typeof a.at === 'string' && (a.outcome === 'no_model' || a.outcome === 'failed') ? a : null;
+    } catch {
+        return null;
+    }
+};
+
+/** What the Journal card should say. Pure, so every state is testable. */
+export type WeeklyReviewCardState =
+    | { kind: 'digest'; digest: WeeklyReviewDigest; newerFailure: WeeklyReviewAttempt | null }
+    | { kind: 'failed' | 'no_model'; attempt: WeeklyReviewAttempt }
+    | { kind: 'pending'; progress: WeeklyReviewProgress }
+    | { kind: 'never_ran'; progress: WeeklyReviewProgress };
+
+export const weeklyReviewCardState = (
+    digest: WeeklyReviewDigest | null,
+    attempt: WeeklyReviewAttempt | null,
+    progress: WeeklyReviewProgress,
+): WeeklyReviewCardState => {
+    if (digest) {
+        const newer = attempt && Date.parse(attempt.at) > Date.parse(digest.generatedAt) ? attempt : null;
+        return { kind: 'digest', digest, newerFailure: newer };
+    }
+    if (attempt) return { kind: attempt.outcome, attempt };
+    return progress.ready ? { kind: 'never_ran', progress } : { kind: 'pending', progress };
+};
+
 /** True when a digest has never been generated or is >=7 days old. */
 export const isWeeklyReviewDue = async (username: string, now = Date.now()): Promise<boolean> => {
     try {
@@ -194,7 +243,10 @@ export const runWeeklyReview = async (
     const stats = buildWeekStats(trades, now);
     if (stats.closed < MIN_CLOSED_TRADES_FOR_REVIEW) return null;
     const provider = (await pickActiveModelConfig()) ?? getFirstReadyProvider(providerConfigs);
-    if (!provider) return null;
+    if (!provider) {
+        await recordAttempt(username, { at: new Date(now).toISOString(), outcome: 'no_model' });
+        return null;
+    }
     let autopsy: ExecutionAutopsyReport | null;
     try {
         autopsy = buildExecutionAutopsy({ signals: readSignals(username) });
@@ -207,7 +259,10 @@ export const runWeeklyReview = async (
             [{ role: 'user', content: buildWeeklyImpulsePrompt(stats, autopsy) }],
             { maxTokens: 400, temperature: 0.4 },
         ) || '').trim().slice(0, 600);
-        if (!impulse) return null;
+        if (!impulse) {
+            await recordAttempt(username, { at: new Date(now).toISOString(), outcome: 'failed', reason: 'the model returned an empty review' });
+            return null;
+        }
         const digest: WeeklyReviewDigest = {
             generatedAt: new Date(now).toISOString(),
             stats,
@@ -215,9 +270,11 @@ export const runWeeklyReview = async (
             providerName: provider.name,
         };
         await setPreferenceObject(keyFor(username), digest);
+        await recordAttempt(username, null);
         return digest;
     } catch (e) {
         console.warn('[WeeklyReview] impulse call failed:', e instanceof Error ? e.message : e);
+        await recordAttempt(username, { at: new Date(now).toISOString(), outcome: 'failed', reason: sanitizeErrorText(e, 160) });
         return null;
     }
 };

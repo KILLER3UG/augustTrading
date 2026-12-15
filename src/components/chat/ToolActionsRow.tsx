@@ -19,7 +19,8 @@ import React, { useState } from 'react';
 import { AlertTriangle, Brain, Wrench, FilePlus2, NotebookPen } from '../shared/Icons';
 import type { ToolAction } from '../../types/message';
 import { ACTIONABLE_TOOL_META } from '../../utils/toolKinds';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
+import { openSkillsHome } from './skillDeepLink';
 
 export interface ToolActionsRowProps {
     actions: ToolAction[];
@@ -33,6 +34,11 @@ const ICON_OK: Record<string, React.ReactNode> = {
     notebook_note: <NotebookPen className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />,
     custom: <FilePlus2 className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />,
 };
+
+/** The action classes whose review lives in the Skills home (forged desk
+ *  tools, saved skills, proposed strategy plans): their row carries an Open
+ *  chip, so the count it shows has a destination. */
+const SKILLS_HOME_TOOLS = new Set(['forge_tool', 'skill_write', 'propose_strategy']);
 
 /** Human label per tool class — where it lands and who reviews it. */
 const actionLabel = (tool: string, items: ToolAction[]): string => {
@@ -162,6 +168,22 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
                                     {n}
                                 </span>
                             )}
+                            {SKILLS_HOME_TOOLS.has(g.tool) && (
+                                // The count and the label name a place: this
+                                // chip goes there (O-80). Same shape as Undo.
+                                <button
+                                    type="button"
+                                    data-testid={`tool-actions-open-${g.tool}`}
+                                    onClick={(e) => {
+                                        e.preventDefault();
+                                        e.stopPropagation();
+                                        openSkillsHome();
+                                    }}
+                                    className="inline-flex min-h-6 shrink-0 items-center rounded-control border border-hairline px-1.5 text-ui-2xs font-bold uppercase tracking-wider text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100"
+                                >
+                                    Open
+                                </button>
+                            )}
                             {g.tool === 'remember' && n === 1 && (() => {
                                 const slug = (g.items[0].label || '').split('/')[1] ?? '';
                                 if (!slug) return null;
@@ -235,17 +257,17 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
                             <span className="min-w-0 flex-1 truncate" title={`Blocked — ${who.length === 1 ? `${who[0]}: ` : ''}${counts.join(', ')} rejected · nothing stored. The harness refused these side-effects.`}>
                                 <span className="font-semibold">Blocked</span>
                                 {' — '}
-                                {who.length === 1 ? <span className="text-rose-400/80">{who[0]}: </span> : null}
+                                {who.length === 1 ? <span className={`${TONE.negative.mutedText}`}>{who[0]}: </span> : null}
                                 {counts.join(', ')} rejected · nothing stored
                             </span>
-                            <span className={`shrink-0 rounded-full border border-rose-500/40 px-1.5 py-px text-ui-2xs font-bold tabular-nums leading-tight ${toneClass('negative', 'softText')}`}>
+                            <span className={`shrink-0 rounded-full border ${TONE.negative.strongBorder} px-1.5 py-px text-ui-2xs font-bold tabular-nums leading-tight ${toneClass('negative', 'softText')}`}>
                                 {failItems.length}
                             </span>
                         </summary>
-                        <div className="mb-1 mt-1 space-y-0.5 border-l border-rose-500/20 pl-4">
+                        <div className={`mb-1 mt-1 space-y-0.5 border-l ${TONE.negative.softBorder} pl-4`}>
                             {failItems.map((a, i) => (
                                 <p key={`${a.at}-${i}`} className="truncate text-ui-xs leading-4 text-zinc-500" title={`${a.verb} ${a.label}${a.review ? ` — review: ${a.review}` : ''}`}>
-                                    <span className="text-rose-400/80">{a.verb}</span> {a.label}
+                                    <span className={`${TONE.negative.mutedText}`}>{a.verb}</span> {a.label}
                                     {a.review ? <span className="text-zinc-600"> — review: {a.review}</span> : null}
                                 </p>
                             ))}

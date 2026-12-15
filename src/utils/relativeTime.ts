@@ -87,6 +87,12 @@ export const agoLabel = (mins: number): string =>
 export const shortAgeLabel = (mins: number): string =>
     label(mins, { rounding: 'round', terse: true, future: '' });
 
+/** `now` · `45m` · `6h` · `8d` — FLOOR minutes, terse. The sidebar's
+ *  conversation rows and the autonomy drawer print this: a row that says
+ *  `1m` is at least a minute old. A future stamp reads `now`. */
+export const floorShortAgeLabel = (mins: number): string =>
+    label(mins, { rounding: 'floor', terse: true, future: 'now' });
+
 /** `just now` · `45m ago` · `6h ago` · `48h ago` — the provider-health
  *  widget's vocabulary. `just now` rather than `now`, hours rather than days,
  *  and `—` for a missing stamp is the caller's decision, not this module's. */

@@ -182,7 +182,7 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
                     <div className="fixed inset-0 z-shield" aria-hidden="true" onClick={() => setSymbolOpen(false)} />
                     <div
                         data-testid="composer-symbol-menu"
-                        className={`fixed z-flyout w-64 overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900 shadow-elevated ${symbolAnchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
+                        className={`fixed z-flyout w-64 overflow-hidden rounded-xl border border-white/[0.08] bg-surface-panel shadow-elevated ${symbolAnchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
                         style={symbolAnchor}
                     >
                         <div className="flex items-center gap-2 border-b border-white/[0.06] px-2.5 py-1.5">
@@ -242,7 +242,7 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
                             else if (e.key === 'Enter') { e.preventDefault(); const chosen = COMPOSER_TIMEFRAMES[tfCursor]; if (chosen) commitInterval(chosen); }
                             else if (e.key === 'Escape') { e.preventDefault(); setTfOpen(false); tfBtnRef.current?.focus(); }
                         }}
-                        className={`fixed z-flyout w-28 overflow-hidden rounded-xl border border-white/[0.08] bg-zinc-900 p-1 shadow-elevated focus:outline-none ${tfAnchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
+                        className={`fixed z-flyout w-28 overflow-hidden rounded-xl border border-white/[0.08] bg-surface-panel p-1 shadow-elevated focus:outline-none ${tfAnchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
                         style={tfAnchor}
                     >
                         {COMPOSER_TIMEFRAMES.map((tf, i) => (

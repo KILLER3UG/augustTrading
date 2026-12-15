@@ -69,7 +69,7 @@ export const WorkspaceStarters: React.FC<{
                 type="button"
                 data-testid="workspace-starter"
                 onClick={() => onPick(text)}
-                className="inline-flex h-8 items-center rounded-control border border-hairline bg-zinc-900/50 px-3 text-ui-sm text-zinc-300 transition-colors duration-150 hover:border-line hover:bg-zinc-800 hover:text-zinc-100"
+                className="inline-flex h-8 items-center rounded-control border border-hairline bg-surface-panel/50 px-3 text-ui-sm text-zinc-300 transition-colors duration-150 hover:border-line hover:bg-zinc-800 hover:text-zinc-100"
             >
                 {text}
             </button>

@@ -2,7 +2,7 @@
  * CommandBarModal — the unified Ctrl+K command palette (v1.8.1).
  *
  * Strictly matte per DESIGN.md: `rounded-xl` on the deepest surface
- * (`bg-zinc-950`), 1px hairlines, zero glassmorphism (no backdrop blur), rows
+ * (`bg-surface-page`), 1px hairlines, zero glassmorphism (no backdrop blur), rows
  * at the >= 28px hit-target floor, right-aligned monospace hotkey hints, and
  * GPU-only motion (`motion-popover-in`: opacity + translate3d).
  *
@@ -99,7 +99,7 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
                 aria-modal="true"
                 aria-label="Command bar"
                 data-testid="command-bar-modal"
-                className="motion-popover-in w-full max-w-xl rounded-xl border border-hairline bg-zinc-950 shadow-elevated"
+                className="motion-popover-in w-full max-w-xl rounded-xl border border-hairline bg-surface-page shadow-elevated"
             >
                 <div className="flex items-center gap-2 border-b border-hairline px-3">
                     <Search className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden="true" />
@@ -117,7 +117,7 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
                     />
                     {/* The keycap hint is a promise: Escape closes, and the
                         handler above makes it true. */}
-                    <kbd className="shrink-0 rounded-[4px] border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
+                    <kbd className="shrink-0 rounded-badge border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                         Esc
                     </kbd>
                 </div>
@@ -156,7 +156,7 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
                                             </span>
                                         )}
                                         {item.hint && (
-                                            <kbd className="shrink-0 rounded-[4px] border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-500">
+                                            <kbd className="shrink-0 rounded-badge border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-500">
                                                 {item.hint}
                                             </kbd>
                                         )}
