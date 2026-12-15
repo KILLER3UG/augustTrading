@@ -166,6 +166,10 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
         deskGrant: true,
     },
     {
+        name: 'signal_track_record', label: 'signal track record', kind: 'read', activity: 'Reading the signal track record',
+        deskGrant: true,
+    },
+    {
         name: 'playbook_attribution', label: 'playbook attribution', kind: 'read', activity: 'Measuring playbook attribution',
         deskGrant: true,
     },

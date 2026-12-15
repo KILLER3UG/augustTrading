@@ -20,10 +20,12 @@
  *   full  every tool the desk executor runs — signals, memory and skill
  *         edits, standing triggers, background tasks, paper orders, trade
  *         journal edits — plus `desk.ask`.
- * The catalogue is the executor's own (DESK_TOOL_DEFINITIONS). The chart and
- * plan-card tools (present_trade, watch_price, draw_on_chart…) run inside the
- * desk panel's turn, not the executor, so an agent reaches them through
- * `desk.ask`: August draws, presents and arms in its own thread.
+ * The catalogue is the executor's own (DESK_TOOL_DEFINITIONS), plus, under
+ * full, the chart, watch and plan-card tools (`AGENT_CHART_TOOLS`): they run in
+ * the desk panel through its registered sink (`agentChartSink`), so an agent
+ * draws, arms and presents on the live chart with the panel's own executor.
+ * An agent's `emit_signal` / `present_trade` is HELD until its session ran the
+ * evidence (`agentEvidenceHold`), then gets the desk's own holds.
  * Never exposed: `ask_user_input` (it waits on the trader's screen),
  * `suggest_next` (the end-of-turn strip of a desk turn), `load_tools` (the
  * catalogue is the tool list itself) and the `repo_*` dev tools (an agent
@@ -91,3 +93,48 @@ export const formatAgentAsk = (agent: string, message: string): string =>
 
 /** Desk tool kinds that change something — those calls go on the autonomy ledger. */
 export const isLoggedAgentCall = (kind: string): boolean => kind === 'write' || kind === 'present' || kind === 'draw';
+
+/**
+ * The chart, watch and plan-card tools an agent may run on the LIVE canvas.
+ * They execute in the desk panel (`services/trade/panelToolExecutor`), not the
+ * market executor, so the bridge reaches them through the panel's registered
+ * sink (`agentChartSink`) — the same code path August's own turn uses.
+ * FULL scope only: every one of them draws, arms or presents. Left out:
+ * `inspect_chart_image` (returns a picture, not text) and the panel-only
+ * trade-journal and proposal tools (the trader's own records and settings).
+ */
+export const AGENT_CHART_TOOLS: readonly string[] = [
+    'draw_on_chart', 'draw_detected', 'draw_tool_levels', 'mark_trade_levels', 'clear_chart_drawings',
+    'present_trade', 'watch_price', 'wake_me', 'cancel_watch',
+];
+
+export const agentChartToolNames = (scope: AgentScope): string[] => (scope === 'full' ? [...AGENT_CHART_TOOLS] : []);
+
+/** An agent may clear only the shapes models drew, never the trader's own. */
+export const agentChartRefusal = (name: string, args: Record<string, unknown>): string | null =>
+    name === 'clear_chart_drawings' && args.scope === 'all'
+        ? 'clear_chart_drawings scope "all" would erase the trader\'s own drawings — an agent may clear only model shapes (scope "model")'
+        : null;
+
+/** The evidence an agent must have run in its session before a commit:
+ *  the trade's geometry and costs, and a base rate for the setup. */
+export const AGENT_EVIDENCE: readonly { label: string; anyOf: readonly string[] }[] = [
+    { label: 'the trade math (entry, stop, target, costs, R:R)', anyOf: ['trade_math'] },
+    { label: 'a base rate for this setup on past data', anyOf: ['setup_replay', 'setup_base_rate'] },
+];
+
+/**
+ * The bridge's evidence hold: an agent's `emit_signal` / `present_trade` is
+ * HELD until its session ran the evidence above. Deterministic, in the one
+ * executor path every harness shares — a model that skips the work cannot
+ * commit, however capable. The in-app seat is governed by its own turn rules;
+ * this applies to agents only.
+ */
+export const agentEvidenceHold = (name: string, ran: ReadonlySet<string>): string | null => {
+    if (name !== 'emit_signal' && name !== 'present_trade') return null;
+    const missing = AGENT_EVIDENCE.filter(e => !e.anyOf.some(t => ran.has(t)));
+    if (missing.length === 0) return null;
+    return `HELD — ${name} was NOT executed. An agent's commit needs evidence from this session first: `
+        + missing.map(e => `${e.label} (${e.anyOf.join(' or ')})`).join('; ')
+        + `. Run ${missing.map(e => e.anyOf[0]).join(' and ')} for this symbol now, then call ${name} again — or decline the setup if the evidence does not hold.`;
+};

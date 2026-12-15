@@ -79,6 +79,7 @@ import { generateSessionTitle, modelTitleMayReplace } from './sessionTitle';
 import { saveToolPayload } from './toolPayloadStore';
 import * as chatStore from './chatStore';
 import type { LiveEntry, LiveSession } from './chatStore';
+import type { DeskToolCall, DeskToolResult } from '../analysis/deskTools/types';
 import { startEntryMirror, type SoloTurnRow } from './chatTurnMirror';
 import {
     panelSeats, planPanelTurn, formatRoomTranscript, parsePanelMentions, panelCouldStillBePass,
@@ -311,6 +312,10 @@ export interface ChatTurnRunner {
     send: (raw: string, retryOf?: string) => Promise<void>;
     runFullAnalysis: () => Promise<void>;
     runHarnessTurn: (signalText: string) => Promise<void>;
+    /** One chart, watch or plan-card tool for an external agent (the agent
+     *  bridge, through `agentChartSink`): a row in the thread on screen names
+     *  the agent, then the call runs through the panel's own executor. */
+    runAgentChartTool: (call: DeskToolCall, agent: string) => Promise<DeskToolResult>;
 }
 
 /**
@@ -1671,5 +1676,19 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         }
     };
 
-    return { send, runFullAnalysis, runHarnessTurn };
+    const runAgentChartTool = async (call: DeskToolCall, agent: string): Promise<DeskToolResult> => {
+        const sid = chatStore.getActiveId();
+        if (!chatStore.getSnapshot().sessions.some(s => s.id === sid)) {
+            return { toolCallId: call.id, name: call.name, ok: false, content: `${call.name} rejected: no desk thread is open in August.` };
+        }
+        // The agent's row: the trader sees who drew, armed or presented, and
+        // a plan card has a row to attach to. Never a notice (a card would
+        // not render on one), never streaming.
+        const entry: LiveEntry = { id: newId('g'), role: 'ai', text: `${agent} (agent) ran ${call.name}.`, tools: [call.name], at: Date.now(), speaker: agent };
+        mutate(sid, s => ({ ...s, updatedAt: Date.now(), entries: [...s.entries, entry] }));
+        const res = await executePanelTool(call, { sid, entryId: entry.id, symbol, interval }, panelToolDeps);
+        return res ?? { toolCallId: call.id, name: call.name, ok: false, content: `${call.name} is not a chart action the desk panel runs.` };
+    };
+
+    return { send, runFullAnalysis, runHarnessTurn, runAgentChartTool };
 };

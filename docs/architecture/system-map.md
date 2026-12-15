@@ -1128,7 +1128,9 @@ uses the desk through one path, and it is the desk's own:
 agent ──MCP stdio──▶ agentClient/august-mcp.cjs (or august-mcp.exe) ──POST /rpc, Bearer──▶ crates/august-runtime/src/agent_bridge.rs
       ◀────────────────────────────────────────────────────────────────────────── Tauri event agent-bridge:request
 renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentRequest
-          tools.call → beforeCommitHoldFor → recallHoldFor → executeDeskTools   (the seat's executor)
+          tools.call → agentEvidenceHold → beforeCommitHoldFor → recallHoldFor
+                     → executeDeskTools                (market, analysis, memory: the seat's executor)
+                     → agentChartSink → executePanelTool (chart, watch, plan card: the desk panel)
           desk.ask   → chatStore.queueHarnessSignal → a harness turn in the thread on screen
 ```
 
@@ -1137,13 +1139,20 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 - **What it may do** is the trader's: main stamps `read` or `full` from its config on every
   request (`src/services/infrastructure/agentBridgeCore.ts` › `bridgeToolNames`). Read is the
   read / compute / search tools; full is every tool the executor runs, plus `desk.ask`.
-- **The desk's rules hold.** An `emit_signal` gets the trader's before_commit triggers and the
-  recall hold, as in the loop. A `skill_manage` needs a `skill_index` from an earlier call and
+- **The desk's rules hold, plus one for agents.** An agent's `emit_signal` / `present_trade` is
+  HELD until its session ran `trade_math` and a base rate (`setup_replay` or `setup_base_rate`;
+  `src/services/infrastructure/agentBridgeCore.ts` › `agentEvidenceHold`), then gets the trader's before_commit triggers and
+  the recall hold, as in the loop. The signal records `harness: agent:<name>`, and the receipt
+  carries that harness's own graded record (`src/services/signals/signalService.ts` › `signalTrackRecord`). A `skill_manage` needs a `skill_index` from an earlier call and
   the `skill_view` version, carried per agent session as the loop carries it per round. Memory
   tools obey the global memory switch. Writes land on the autonomy ledger as `agent`.
-- **Not reachable directly:** the chart and plan-card tools (`present_trade`, `watch_price`,
-  drawings) run inside the desk panel's turn, and `ask_user_input`, `suggest_next`, `load_tools`
-  and `repo_*` are never exposed. An agent asks August (`desk.ask`) to draw, present or arm.
+- **The live chart, under full.** Drawings, watches and plan cards (`AGENT_CHART_TOOLS`) run in
+  the desk panel: `TradeChatPanel` registers its runner's `runAgentChartTool` with
+  `agentChartSink`, which adds a row naming the agent and calls `executePanelTool`. With no desk
+  open, the call says so. An agent may clear only model shapes, never the trader's. Market reads
+  get the panel's chart snapshot, so `get_chart_view` returns the canvas on screen.
+- **Never exposed:** `ask_user_input`, `suggest_next`, `load_tools`, `inspect_chart_image` and
+  `repo_*`.
 
 ### G.11 The self-hosted checkout (`repo_setup`, installed app)
 

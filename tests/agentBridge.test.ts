@@ -22,6 +22,8 @@ const core = await import('../src/services/infrastructure/agentBridgeCore');
 const svc = await import('../src/services/infrastructure/agentBridgeService');
 const desk = await import('../src/services/analysis/DeskToolsService');
 const ledger = await import('../src/services/trade/autonomyLedger');
+const chartSink = await import('../src/services/infrastructure/agentChartSink');
+const signals = await import('../src/services/signals/signalService');
 const require = createRequire(import.meta.url);
 
 const ALL = desk.DESK_TOOL_DEFINITIONS.map(d => d.function.name);
@@ -69,8 +71,10 @@ test('handler: refusals name the reason; the skill review carries across calls; 
 
     const sig = await svc.handleAgentRequest(req('tools.call', { name: 'emit_signal', arguments: {} }, 'read'));
     assert.ok(!sig.ok && /"full"/.test(sig.error));
-    const chart = await svc.handleAgentRequest(req('tools.call', { name: 'present_trade', arguments: {} }));
-    assert.ok(!chart.ok && /desk\.ask/.test(chart.error));
+    const chartRead = await svc.handleAgentRequest(req('tools.call', { name: 'draw_on_chart', arguments: {} }, 'read'));
+    assert.ok(!chartRead.ok && /"read"/.test(chartRead.error), 'drawing needs full');
+    const chart = await svc.handleAgentRequest(req('tools.call', { name: 'present_trade', arguments: {}, session: 'no-evidence' }));
+    assert.ok(chart.ok && (chart as { result: { held?: boolean } }).result.held, 'a plan card without evidence is HELD');
 
     await ledger.__resetAutonomyLedgerForTests();
     const session = `s-${Date.now()}`;
@@ -85,6 +89,54 @@ test('handler: refusals name the reason; the skill review carries across calls; 
     await new Promise(r => setTimeout(r, 50));
     const recs = await ledger.listAutonomyRecords();
     assert.ok(recs.some(r => r.subsystem === 'agent' && /test-agent (ran|tried) skill_manage/.test(r.summary)), 'agent writes are on the ledger');
+});
+
+test('evidence hold: an agent commit is HELD until its session ran trade_math and a base rate', () => {
+    assert.equal(core.agentEvidenceHold('get_price_snapshot', new Set()), null, 'only commits are held');
+    const none = core.agentEvidenceHold('emit_signal', new Set());
+    assert.match(none ?? '', /HELD — emit_signal was NOT executed.*trade_math.*setup_replay/);
+    assert.match(core.agentEvidenceHold('emit_signal', new Set(['trade_math'])) ?? '', /base rate/);
+    assert.doesNotMatch(core.agentEvidenceHold('emit_signal', new Set(['trade_math'])) ?? '', /trade math/);
+    assert.equal(core.agentEvidenceHold('emit_signal', new Set(['trade_math', 'setup_replay'])), null);
+    assert.equal(core.agentEvidenceHold('present_trade', new Set(['trade_math', 'setup_base_rate'])), null);
+});
+
+test('chart tools: full scope only, routed to the desk panel sink, never erasing the trader\'s shapes', async () => {
+    assert.deepEqual(core.agentChartToolNames('read'), []);
+    assert.ok(core.agentChartToolNames('full').includes('draw_on_chart'));
+    assert.ok(!core.agentChartToolNames('full').includes('inspect_chart_image'));
+    const listed = await svc.handleAgentRequest(req('tools.list', {}, 'full'));
+    const names = (listed as { result: { tools: Array<{ name: string }> } }).result.tools.map(t => t.name);
+    assert.ok(names.includes('draw_on_chart') && names.includes('watch_price'), 'full lists the chart tools');
+    assert.equal(new Set(names).size, names.length, 'no tool listed twice');
+
+    const noSink = await svc.handleAgentRequest(req('tools.call', { name: 'draw_on_chart', arguments: { kind: 'hline', prices: [100] } }));
+    assert.ok(!noSink.ok && /desk open in August/.test(noSink.error), 'no panel mounted says so');
+
+    const calls: Array<{ name: string; agent: string }> = [];
+    const unregister = chartSink.setAgentChartSink({
+        run: async (call, agent) => { calls.push({ name: call.name, agent }); return { toolCallId: call.id, name: call.name, ok: true, content: 'drawn' }; },
+        symbol: 'BTCUSDT', interval: '1h',
+    });
+    try {
+        const drawn = await svc.handleAgentRequest(req('tools.call', { name: 'draw_on_chart', arguments: { kind: 'trend', prices: [100, 110] } }));
+        assert.ok(drawn.ok && (drawn as { result: { content: string } }).result.content === 'drawn');
+        assert.deepEqual(calls, [{ name: 'draw_on_chart', agent: 'test-agent' }]);
+        const wipe = await svc.handleAgentRequest(req('tools.call', { name: 'clear_chart_drawings', arguments: { scope: 'all' } }));
+        assert.ok(!wipe.ok && /trader's own drawings/.test(wipe.error));
+        assert.equal(calls.length, 1, 'the refused wipe never reached the chart');
+    } finally {
+        unregister();
+    }
+    assert.equal(chartSink.getAgentChartSink(), null);
+});
+
+test('track record: rows group by harness, older rows count as the desk, an empty ledger is unproven', async () => {
+    const empty = await desk.executeDeskTool({ id: 't1', name: 'signal_track_record', arguments: {} }, { allowedTools: 'all' });
+    assert.ok(empty.ok);
+    assert.match(empty.content, /unproven/);
+    assert.equal(signals.harnessOf({ signal: {} }), 'desk');
+    assert.equal(signals.harnessOf({ signal: { harness: 'agent:codex' } }), 'agent:codex');
 });
 
 /** Main's module with fake IPC, wired to the real renderer handler. */

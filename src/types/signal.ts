@@ -78,6 +78,11 @@ export interface SignalRecord extends SignalLevels {
     marketRegime?: string;
     htfAligned?: boolean;
     hadUserDrawings?: boolean;
+    /** Which harness emitted the call: `desk` (August's own seat) or
+     *  `agent:<name>` (an external agent through Agent access; the name is
+     *  self-reported — attribution, never trust). Absent on older rows,
+     *  which were all the desk's. */
+    harness?: string;
 }
 
 /** The programmatic gate, run in SHADOW: it never refuses an emission, it

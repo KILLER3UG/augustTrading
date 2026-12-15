@@ -183,5 +183,9 @@ desk: main listens on 127.0.0.1 behind a token written to `<userData>/agent-brid
 MCP server / CLI (`agentClient/`, copied to `<userData>/agent/`) read it. Register with
 `claude mcp add august -- node "<userData>/agent/august-mcp.cjs"` (Settings shows the exact line;
 when the installer shipped the native `august-mcp.exe`, the line runs it directly, without node).
-The trader picks the scope (read or full); no scope places an exchange order. Optional
+The trader picks the scope (read or full); no scope places an exchange order. Under full, an agent
+also draws, arms watches and presents plans on the live chart (`AGENT_CHART_TOOLS`, run by the
+desk panel's sink), and its `emit_signal` / `present_trade` is HELD until its session ran
+`trade_math` and a base rate (`agentEvidenceHold`). Every signal records its `harness` (`desk` or
+`agent:<name>`), and `signal_track_record` shows each harness's graded record. Optional
 `AUGUST_BRIDGE_URL` + `AUGUST_BRIDGE_TOKEN` or `AUGUST_BRIDGE_CONFIG` point a client elsewhere.

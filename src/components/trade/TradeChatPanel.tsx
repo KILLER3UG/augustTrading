@@ -72,6 +72,7 @@ import { liveMarkForSymbol } from '../../services/trade/symbolMark';
 import * as chatStore from '../../services/trade/chatStore';
 import type { LiveEntry } from '../../services/trade/chatStore';
 import { createChatTurnRunner } from '../../services/trade/chatTurnRunner';
+import { setAgentChartSink } from '../../services/infrastructure/agentChartSink';
 import type { ChatTurnRunnerDeps, PanelTurnContext } from '../../services/trade/chatTurnRunner';
 import type { ChartSnapshot } from './TradingChart';
 import type { ChartInterval } from '../../utils/chartIntervals';
@@ -846,6 +847,10 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         sendQueued,
     }), [symbol, interval, memoryEnabled, effort, selectedChatModel, chartLevels, allDrawings, trades, getChartSnapshot, onCaptureChart, provider, configForSeat, systemPromptFor, getIndexDeltaNote, bots, activeId, draft, sessions, botThreadRows, conversationRows, activeConversationId, attachments, attachedImages, clearAttachments, setDraft, setContextAt, addModelDrawings, clearModelDrawings, clearAllDrawings, onPlanPresented, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onRunAnalysis, onAnalysisError, sendQueued]);
     const { send: runnerSend, runFullAnalysis, runHarnessTurn } = runner;
+    // The agent bridge reaches the live chart through this panel: an external
+    // agent's draw / watch / plan-card call runs in the thread on screen with
+    // the panel's own executor (services/infrastructure/agentChartSink).
+    useEffect(() => setAgentChartSink({ run: runner.runAgentChartTool, getChartSnapshot, symbol, interval }), [runner, getChartSnapshot, symbol, interval]);
     // Slash templates ride HERE, in front of the runner: `/brief /audit /scan`
     // expand to their desk instructions; `/handoff` does NOT send — it mints a
     // fresh session whose first entry is the deterministic checkpoint.

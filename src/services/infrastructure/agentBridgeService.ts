@@ -23,9 +23,11 @@
  */
 import { getActiveUsername } from '../../utils/activeUser';
 import {
-    bridgeToolKind, bridgeToolNames, formatAgentAsk, isLoggedAgentCall, parseBridgeRequest,
+    agentChartRefusal, agentChartToolNames, agentEvidenceHold, bridgeToolKind, bridgeToolNames, formatAgentAsk,
+    isLoggedAgentCall, parseBridgeRequest,
     type AgentScope, type BridgeRequest, type BridgeResponse,
 } from './agentBridgeCore';
+import { getAgentChartSink } from './agentChartSink';
 
 interface AgentSession {
     /** Tools that returned ok in this agent session — a before_commit rule
@@ -92,7 +94,8 @@ const countAgent = async (kind: 'call' | 'ask', outcome: { ok: boolean; write?: 
 const callTool = async (req: BridgeRequest): Promise<unknown> => {
     const name = String(req.params.name ?? '').trim();
     const allowed = await allowedFor(req.scope);
-    if (!allowed.includes(name)) {
+    const chartTools = agentChartToolNames(req.scope);
+    if (!allowed.includes(name) && !chartTools.includes(name)) {
         const chartTool = /^(present_trade|decline_trade|watch_price|wake_me|cancel_watch|draw_|mark_trade_levels|clear_chart_drawings|set_chart_timeframe|toggle_chart_study|inspect_chart_image)/.test(name);
         throw new Error(`${name || '(no name)'} is not available to agents under "${req.scope}" access`
             + (chartTool ? ' — chart, plan-card and watch tools run inside August’s own turn: use desk.ask (august_ask) and August will do it in the thread'
@@ -105,13 +108,29 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
     const symbol = typeof req.params.symbol === 'string' && req.params.symbol.trim() ? req.params.symbol.trim().toUpperCase() : await activeSymbol();
     const call = { id: `agent-${now.toString(36)}`, name, arguments: args };
     const desk = await import('../analysis/DeskToolsService');
+    const sink = getAgentChartSink();
 
-    // The desk's own commit holds, in the desk's order.
+    // An agent's commit needs its own evidence first (agentBridgeCore), then
+    // the desk's commit holds, in the desk's order.
+    const evidenceHold = agentEvidenceHold(name, session.ran);
+    if (evidenceHold) return { ok: false, held: true, tool: name, content: evidenceHold };
     if (name === 'emit_signal' || name === 'present_trade') {
         const ruleHold = await desk.beforeCommitHoldFor(call, session.ran);
         if (ruleHold) return { ok: false, held: true, tool: name, content: ruleHold.content };
         const recall = await desk.recallHoldFor(call, symbol, session.recallShown, undefined, []);
         if (recall) return { ok: false, held: true, tool: name, content: recall.content };
+    }
+
+    // Chart, watch and plan-card tools run on the live canvas, through the
+    // desk panel's own executor.
+    if (chartTools.includes(name)) {
+        const refusal = agentChartRefusal(name, args);
+        if (refusal) throw new Error(refusal);
+        if (!sink) throw new Error(`${name} needs the desk open in August: the chart lives in the desk panel`);
+        const res = await sink.run(call, req.agent);
+        if (res.ok) session.ran.add(name);
+        void logAgentCall(req.agent, name, res.ok, typeof args.kind === 'string' ? args.kind : '');
+        return { ok: res.ok, tool: name, content: res.content };
     }
 
     const { isMemoryWriteAllowed } = await import('../trade/autonomyEngine');
@@ -122,6 +141,9 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
         memoryEnabled,
         sessionId: `agent:${req.agent}`,
         skillReview: { indexVersion: session.skillIndexVersion, opened: session.skillOpened },
+        // The canvas the trader is looking at: `get_chart_view` reads it and
+        // an emit_signal stamps its live mark, exactly as in the desk's turn.
+        ...(sink?.getChartSnapshot ? { getChartSnapshot: sink.getChartSnapshot, chartInterval: sink.interval } : {}),
     });
     if (res.ok) session.ran.add(name);
     if (res.skillIndexVersion) session.skillIndexVersion = res.skillIndexVersion;
@@ -189,9 +211,11 @@ export const handleAgentRequest = async (raw: unknown): Promise<BridgeResponse> 
             }
             case 'tools.list': {
                 const { DESK_TOOL_DEFINITIONS } = await import('../analysis/DeskToolsService');
-                const allowed = new Set(await allowedFor(req.scope));
-                const tools = DESK_TOOL_DEFINITIONS
-                    .filter(d => allowed.has(d.function.name))
+                const { CHART_ACTION_TOOL_DEFS } = await import('../analysis/deskToolShared');
+                const allowed = new Set([...await allowedFor(req.scope), ...agentChartToolNames(req.scope)]);
+                const seen = new Set<string>();
+                const tools = [...DESK_TOOL_DEFINITIONS, ...CHART_ACTION_TOOL_DEFS]
+                    .filter(d => allowed.has(d.function.name) && !seen.has(d.function.name) && seen.add(d.function.name))
                     .map(d => ({ name: d.function.name, description: d.function.description, parameters: d.function.parameters, kind: bridgeToolKind(d.function.name) }));
                 return { id: req.id, ok: true, result: { scope: req.scope, tools } };
             }

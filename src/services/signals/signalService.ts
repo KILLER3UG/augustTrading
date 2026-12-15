@@ -104,6 +104,8 @@ export interface EmitSignalContext {
     marketRegime?: string;
     htfAligned?: boolean;
     hadUserDrawings?: boolean;
+    /** `desk` or `agent:<name>` — see `SignalRecord.harness`. */
+    harness?: string;
 }
 
 export type EmitSignalOutcome =
@@ -224,6 +226,7 @@ export const emitSignal = (input: EmitSignalInput, context: EmitSignalContext = 
         ...(context.marketRegime ? { marketRegime: context.marketRegime } : {}),
         ...(typeof context.htfAligned === 'boolean' ? { htfAligned: context.htfAligned } : {}),
         ...(typeof context.hadUserDrawings === 'boolean' ? { hadUserDrawings: context.hadUserDrawings } : {}),
+        ...(context.harness ? { harness: context.harness } : {}),
         source: 'signal',
         thesis: thesis.length > 280 ? `${thesis.slice(0, 277)}…` : thesis,
         ...(trigger ? { trigger } : {}),
@@ -333,6 +336,39 @@ export const signalCalibrationFor = (coin?: string, user: string = getActiveUser
  */
 export const signalDimensionsFor = (user: string = getActiveUsername(), maxBuckets = 6): SignalCalibrationBucket[] =>
     calibrateByDimensions(readSignals(user)).slice(0, maxBuckets);
+
+/** The harness a ledger row belongs to: rows from before the stamp were the desk's. */
+export const harnessOf = (row: { signal: { harness?: string } }): string => row.signal.harness || 'desk';
+
+export interface HarnessTrackRecord {
+    harness: string;
+    /** Every row on the ledger for this harness, filled or not. */
+    emitted: number;
+    scorecard: SignalScorecard;
+    calibration: CalibrationVerdict;
+}
+
+/**
+ * Each harness's graded record — the desk's own seat and every external agent
+ * — so a harness can see how its OWN calls resolved, and the trader can see
+ * which one earns trust. Built from the same ledger, resolver and scorecard as
+ * the emit receipt; `scorecard.thin` is the honest "unproven".
+ */
+export const signalTrackRecord = (
+    filter: { harness?: string; coin?: string } = {},
+    user: string = getActiveUsername(),
+): HarnessTrackRecord[] => {
+    const rows = readSignals(user).filter(r => (!filter.coin || r.signal.coin === filter.coin)
+        && (!filter.harness || harnessOf(r) === filter.harness));
+    const byHarness = new Map<string, typeof rows>();
+    for (const row of rows) {
+        const key = harnessOf(row);
+        byHarness.set(key, [...(byHarness.get(key) ?? []), row]);
+    }
+    return [...byHarness.entries()]
+        .map(([harness, own]) => ({ harness, emitted: own.length, scorecard: scoreSignals(own), calibration: calibrationVerdict(own) }))
+        .sort((a, b) => b.scorecard.fills - a.scorecard.fills || a.harness.localeCompare(b.harness));
+};
 
 let lastSettleAttempt = 0;
 

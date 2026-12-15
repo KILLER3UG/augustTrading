@@ -503,6 +503,9 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         formingCandle: chartIsSignalCoin ? liveFormingCandleOf(context) : null,
                         model: context.modelName,
                         provider: context.providerId,
+                        // Which harness made the call: an agent-bridge session
+                        // is `agent:<name>`; everything else is the desk's seat.
+                        harness: typeof context.sessionId === 'string' && context.sessionId.startsWith('agent:') ? context.sessionId : 'desk',
                         // Enhancement 5: WHICH memory slice recipe the emitting
                         // turn read — the attribution join key on the ledger.
                         ...(context.memoryRecipe ? { memoryRecipe: context.memoryRecipe } : {}),
@@ -570,6 +573,13 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                             // The feedback leg: this coin's resolved calls vs
                             // the same-levels base rate. `thin` is not an edge.
                             scorecard: signalScorecard(s.coin),
+                            // An external agent sees ITS OWN graded record on
+                            // every commit: "thin" is unproven, not an edge.
+                            ...(s.harness && s.harness !== 'desk' ? await (async () => {
+                                const { signalTrackRecord } = await import('../../signals/signalService');
+                                const own = signalTrackRecord({ harness: s.harness })[0];
+                                return { yourRecord: own ? { harness: own.harness, emitted: own.emitted, fills: own.scorecard.fills, verdict: own.scorecard.thin ? 'unproven (thin sample)' : 'graded', hitRate: own.scorecard.hitRate, expectancyR: own.scorecard.expectancyR } : { harness: s.harness, verdict: 'unproven (no graded calls yet)' } };
+                            })() : {}),
                             // Whether the model's own 1-4 conviction has ever
                             // tracked outcomes — `insufficient` until it can
                             // honestly say otherwise.
@@ -1864,6 +1874,28 @@ ${body}`);
                     ...(focusArg ? { focus: focusArg } : {}),
                 });
                 content = formatScoutToolPayload(res);
+                break;
+            }
+            case 'signal_track_record': {
+                const { signalTrackRecord } = await import('../../signals/signalService');
+                const harness = asString(call.arguments.harness).trim() || undefined;
+                const coin = asString(call.arguments.coin).trim().toUpperCase() || undefined;
+                const records = signalTrackRecord({ harness, coin });
+                content = JSON.stringify(records.length === 0
+                    ? { records: [], note: `No signals on the ledger${harness ? ` for ${harness}` : ''}${coin ? ` on ${coin}` : ''} yet — every harness is unproven until its calls resolve.` }
+                    : {
+                        records: records.map(r => ({
+                            harness: r.harness,
+                            emitted: r.emitted,
+                            fills: r.scorecard.fills,
+                            verdict: r.scorecard.thin ? 'unproven (thin sample)' : 'graded',
+                            hitRate: r.scorecard.hitRate,
+                            baseRate: r.scorecard.baseRate,
+                            lift: r.scorecard.lift,
+                            expectancyR: r.scorecard.expectancyR,
+                            conviction: r.calibration,
+                        })),
+                    });
                 break;
             }
             case 'setup_base_rate':

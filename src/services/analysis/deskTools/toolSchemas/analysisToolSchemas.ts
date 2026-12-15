@@ -132,6 +132,22 @@ export const ANALYSIS_TOOL_DEFINITIONS: DeskToolDefinition[] = [
     {
         type: 'function',
         function: {
+            name: 'signal_track_record',
+            description:
+                'How each harness\'s emitted signals actually resolved: August\'s own desk seat ("desk") and every external agent ("agent:<name>"). Per harness: signals emitted, graded fills, hit rate against the same-levels base rate, expectancy in R and whether the self-reported conviction has tracked outcomes. "thin" means unproven — say so instead of claiming an edge. Call before relying on a harness\'s calls, and an agent should read its own record before emitting.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    harness: { type: 'string', description: 'Only this harness, e.g. desk or agent:claude-code (default: all).' },
+                    coin: { type: 'string', description: 'Only this coin, e.g. BTCUSDT (default: any).' },
+                },
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
             name: 'playbook_attribution',
             description:
                 'Per-detector outcomes from the journal: for every scan_playbooks detector, how many LOGGED plans carried its tag, wins/losses, win rate with a Wilson 95% interval and average R. Under 5 closed plans a detector is marked thin (its raw sample still shows); the coverage block reports tagged vs untagged rows. This is NOT a detector fire count — scans are not persisted, so a match never presented has no row. Call it to answer "which of my setups actually win?" before promoting or dropping one.',
