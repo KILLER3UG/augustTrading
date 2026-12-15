@@ -224,18 +224,59 @@ const cachedFetchFromTime = async (md, kind, symbol, interval, startMs, endMs) =
     return rows;
 };
 
-const asOfTape = async (md, symbol, decisionTime, bars = 100) => {
-    const start = decisionTime - bars * HOUR - HOUR;
-    const raw = await cachedFetchFromTime(md, 'asof', symbol, '1h', start, decisionTime);
-    const closed = raw.filter(c => c.time + HOUR <= decisionTime);
+/** Bar length of every interval an as-of read may ask for. */
+const INTERVAL_MS = Object.freeze({ '5m': 5 * 60_000, '15m': 15 * 60_000, '1h': HOUR, '4h': 4 * HOUR, '1d': 24 * HOUR });
+
+/** The as-of tape on any interval: `bars` CLOSED bars ending at or before
+ *  `decisionTime`. The fetch window ends AT the decision and the closed-tape
+ *  filter drops every bar that closes after it, whatever the fetcher returned.
+ *  On 1h this is byte-for-byte the window (and cache key) `asOfTape` always
+ *  used. Shared with scripts/eval-mcp.cjs, the agent eval's past-only server. */
+const asOfCandles = async (md, symbol, interval, decisionTime, bars) => {
+    const step = INTERVAL_MS[interval];
+    if (!step) throw new Error(`unsupported interval "${interval}" (one of ${Object.keys(INTERVAL_MS).join(', ')})`);
+    const start = decisionTime - bars * step - step;
+    const raw = await cachedFetchFromTime(md, 'asof', symbol, interval, start, decisionTime);
+    const closed = raw.filter(c => c.time + step <= decisionTime);
     return { tape: closed, rawCount: raw.length, dropped: raw.length - closed.length };
 };
+
+const asOfTape = (md, symbol, decisionTime, bars = 100) => asOfCandles(md, symbol, '1h', decisionTime, bars);
 
 /** The post-decision 5m tape the resolver labels against. */
 const postTape = async (md, symbol, decisionTime, horizonHours) => {
     const end = decisionTime + horizonHours * HOUR;
     const raw = await cachedFetchFromTime(md, 'post', symbol, '5m', decisionTime, end);
     return raw.filter(c => c.time + 5 * 60_000 <= end);
+};
+
+/** The provider-free stand-in every dry run decides with: long when the last
+ *  close is above the close 12 bars earlier, else short; 1 ATR stop, 2 ATR
+ *  target, conviction 3. It exercises the scoring path and says nothing about
+ *  a model. */
+const standInDecision = (tape, atr) => {
+    const closes = tape.map(c => c.close);
+    const last = closes[closes.length - 1];
+    const up = last > closes[closes.length - 13];
+    return { direction: up ? 'long' : 'short', entry: last, stop: up ? last - atr : last + atr, target: up ? last + 2 * atr : last - 2 * atr, confidence: 3 };
+};
+
+/** One sample's grading inputs: the as-of 1h tape, its ATR and regime tag,
+ *  and the post-decision tape the resolver labels against — or the reason it
+ *  was skipped (`integrity: true` marks a look-ahead, which must stay at 0). */
+const prepareSample = async (m, s) => {
+    let asOf;
+    try { asOf = await asOfTape(m.md, s.symbol, s.decisionTime); } catch (e) { return { skip: `tape fetch failed: ${e.message}` }; }
+    const tape = asOf.tape;
+    if (tape.length < 30) return { skip: `thin tape (${tape.length})` };
+    if (tape.some(c => c.time + HOUR > s.decisionTime)) return { skip: 'look-ahead in as-of tape', integrity: true };
+    const atrSeries = m.regime.atrSeries(tape, 14);
+    const atr = atrSeries.length ? atrSeries[atrSeries.length - 1] : 0;
+    if (!(atr > 0)) return { skip: 'ATR not measurable' };
+    let post;
+    try { post = await postTape(m.md, s.symbol, s.decisionTime, HORIZON_HOURS); } catch (e) { return { skip: `post tape failed: ${e.message}` }; }
+    const reg = m.regime.regimeRead(tape);
+    return { tape, atr, post, dropped: asOf.dropped, regimeId: reg ? `${reg.direction}:${reg.volatility}` : 'unknown' };
 };
 
 /** The volume/auction pack, from the as-of tape only. */
@@ -594,7 +635,6 @@ const main = async () => {
             skip(si, s.symbol, 'look-ahead in as-of tape');
             return;
         }
-        const closes = tape.map(c => c.close);
         const atrSeries = m.regime.atrSeries(tape, 14);
         const atr = atrSeries.length ? atrSeries[atrSeries.length - 1] : 0;
         if (!(atr > 0)) { console.log(`  ⚠ sample ${si}: ATR not measurable — skipped`); skip(si, s.symbol, 'ATR not measurable'); return; }
@@ -626,9 +666,7 @@ const main = async () => {
             if (dryRun) {
                 // Dry run: a deterministic stand-in decision so the scoring
                 // path is exercised end to end without a provider.
-                const last = tape[tape.length - 1].close;
-                const up = closes[closes.length - 1] > closes[closes.length - 13];
-                decision = { direction: up ? 'long' : 'short', entry: last, stop: up ? last - atr : last + atr, target: up ? last + 2 * atr : last - 2 * atr, confidence: 3 };
+                decision = standInDecision(tape, atr);
                 tokens = 0;
             } else {
                 try {
@@ -776,6 +814,8 @@ module.exports = {
     setTapeCache, tapeCacheStatsSnapshot, providerStatsSnapshot,
     SYSTEM_PROMPT, userPrompt, scoreDecision, armStats, pairedBootstrap, installStorage,
     SYMBOLS, DECISION_GRID_HOURS, HORIZON_HOURS, HOUR,
+    // Shared with scripts/eval-mcp.cjs + scripts/agent-eval.cjs (bench:agents).
+    asOfCandles, prepareSample, standInDecision, INTERVAL_MS, LOOKBACK_DAYS, CONFIDENCE_TO_P, fmtPx,
 };
 
 if (require.main === module) {

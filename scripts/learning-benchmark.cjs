@@ -85,33 +85,18 @@ const grid = (fromMs, toMs) => {
     return pairs;
 };
 
-/** The provider-free stand-in for a first call (same rule as ablation's). */
-const dryFirst = (tape, atr) => {
-    const closes = tape.map(c => c.close);
-    const last = closes[closes.length - 1];
-    const up = last > closes[closes.length - 13];
-    return { direction: up ? 'long' : 'short', entry: last, stop: up ? last - atr : last + atr, target: up ? last + 2 * atr : last - 2 * atr, confidence: 3 };
-};
+/** The provider-free stand-in for a first call (ablation's, one copy). */
+const dryFirst = ab.standInDecision;
 
 /** As-of tape, ATR, regime tag, pack and post tape for one sample — or the
  *  reason it was skipped. */
 const prepare = async (m, s) => {
-    let asOf;
-    try { asOf = await ab.asOfTape(m.md, s.symbol, s.decisionTime); } catch (e) { return { skip: `tape fetch failed: ${e.message}` }; }
-    const tape = asOf.tape;
-    if (tape.length < 30) return { skip: `thin tape (${tape.length})` };
-    if (tape.some(c => c.time + HOUR > s.decisionTime)) return { skip: 'look-ahead in as-of tape', integrity: true };
-    const atrSeries = m.regime.atrSeries(tape, 14);
-    const atr = atrSeries.length ? atrSeries[atrSeries.length - 1] : 0;
-    if (!(atr > 0)) return { skip: 'ATR not measurable' };
-    let post;
-    try { post = await ab.postTape(m.md, s.symbol, s.decisionTime, HORIZON_HOURS); } catch (e) { return { skip: `post tape failed: ${e.message}` }; }
-    const reg = m.regime.regimeRead(tape);
+    const base = await ab.prepareSample(m, s);
+    if (base.skip) return base;
     return {
-        tape, atr, post, dropped: asOf.dropped,
-        regimeId: reg ? `${reg.direction}:${reg.volatility}` : 'unknown',
-        pack: ab.buildRegimePack(m, tape, atr, s.symbol),
-        situation: m.rb.benchSituation(tape.map(c => c.close), s.decisionTime),
+        ...base,
+        pack: ab.buildRegimePack(m, base.tape, base.atr, s.symbol),
+        situation: m.rb.benchSituation(base.tape.map(c => c.close), s.decisionTime),
     };
 };
 

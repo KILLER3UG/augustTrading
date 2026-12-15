@@ -33,11 +33,12 @@ const resolveAnchor = (value, name) => {
 
 /** Write a benchmark artifact under `.probe-artifacts`; returns its
  *  repo-relative path, or null when the write failed (the artifact is best
- *  effort and never fails the run). */
+ *  effort and never fails the run). A prefix may name a subfolder
+ *  (`agent-eval/agent-eval`); it is created. */
 const writeArtifact = (prefix, artifact) => {
     const file = path.join(ARTIFACT_DIR, `${prefix}-${Date.now()}.json`);
     try {
-        fs.mkdirSync(ARTIFACT_DIR, { recursive: true });
+        fs.mkdirSync(path.dirname(file), { recursive: true });
         fs.writeFileSync(file, JSON.stringify(artifact, null, 1));
         return path.relative(ROOT, file);
     } catch {
