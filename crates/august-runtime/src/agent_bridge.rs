@@ -229,6 +229,13 @@ impl AgentBridge {
         &self.config_path
     }
 
+    /// The stored settings, read synchronously from `agent-bridge.json` (a
+    /// missing or broken file reads as the default: disabled). For a caller
+    /// that cannot await, such as the shell's window-close handler.
+    pub fn config(&self) -> BridgeConfig {
+        read_config(&self.config_path)
+    }
+
     /// Answer one forwarded request. Returns false when the id is unknown
     /// (already answered or timed out).
     pub fn respond(&self, id: &str, payload: Value) -> bool {
@@ -767,6 +774,18 @@ mod tests {
             url: status.url.unwrap_or_default(),
             configured_port,
         }
+    }
+
+    #[test]
+    fn config_reads_the_stored_switch_without_a_runtime() {
+        let dir = TempDir::new().expect("temp dir");
+        let (host, _requests) = ChannelHost::new();
+        let bridge = AgentBridge::new(dir.path(), Arc::new(host));
+        assert!(!bridge.config().enabled, "a missing file reads as disabled");
+        std::fs::write(dir.path().join("agent-bridge.json"), "{ not json").expect("write");
+        assert!(!bridge.config().enabled, "a broken file reads as disabled");
+        std::fs::write(dir.path().join("agent-bridge.json"), r#"{"enabled":true}"#).expect("write");
+        assert!(bridge.config().enabled);
     }
 
     #[tokio::test]

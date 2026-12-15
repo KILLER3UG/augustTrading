@@ -65,6 +65,7 @@ npm run august -- status    # the desk from a shell, through Agent access (statu
 npm run august:mcp          # the desk as an MCP stdio server for agent CLIs (Claude Code, Codex, …)
 npm run verify:fast         # all read-only gates concurrently (tests, contracts, docs, boundaries, palette, typechecks, lint)
 npm run tauri:dev           # Vite + the Tauri desktop window
+npm run tauri:dev -- -- -- --background  # the same, started hidden in the tray
 npm run tauri:build         # build:native + tauri build: the Windows NSIS installer (local check only)
 npm run build:native        # cargo release build of august-cli + august-mcp (bundled as resources)
 npm run check:native-clients # the native clients exist and answer (CI runs it on the packaged app)
@@ -195,5 +196,8 @@ evidence is thin — as the `signal_procedure` MCP prompt (which `analyze_symbol
 form in the server `instructions`, and the skill `agentClient/skills/august-signal/SKILL.md`
 (installed beside the client; Settings shows where Claude Code and Codex take it, and Antigravity's
 `mcp_config.json` entry).
-Both servers' prompt text is pinned to `tests/fixtures/mcpPrompts.golden.json`. Optional
+Both servers' prompt text is pinned to `tests/fixtures/mcpPrompts.golden.json`.
+While Agent access is on, closing the window **hides it to the tray** (Open August / Quit) so
+agents keep the desk; with it off, closing quits. `"August Trading.exe" --background` starts it
+hidden in the tray (never under `AUGUST_SMOKE_TEST`). Map: system-map › G.10. Optional
 `AUGUST_BRIDGE_URL` + `AUGUST_BRIDGE_TOKEN` or `AUGUST_BRIDGE_CONFIG` point a client elsewhere.

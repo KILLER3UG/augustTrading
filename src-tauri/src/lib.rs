@@ -7,6 +7,7 @@
 //! [`AgentBridge`] whose desk side is a [`ChannelHost`] forwarding requests to
 //! the webview as `agent-bridge:request` events.
 
+mod background;
 mod commands;
 mod repo_sandbox;
 mod selfhost;
@@ -21,9 +22,19 @@ use august_runtime::store::Store;
 use state::AppState;
 use tauri::{Emitter, Manager};
 
-/// wry's own WebView2 defaults, kept whenever this shell sets browser args.
+/// The WebView2 browser arguments. Setting any replaces wry's defaults, so its
+/// `--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection` is kept.
+///
+/// A window hidden to the tray must keep answering the agent bridge, whose
+/// handler awaits timers and market fetches. Chromium throttles a hidden or
+/// occluded page's timers (to 1 Hz, then once a minute) and backgrounds its
+/// renderer; these switch that off. wry's `background_throttling` policy only
+/// reaches WKWebView, so on WebView2 it has to be browser arguments. Chromium
+/// keeps only the last `--disable-features`, so the occlusion and intensive
+/// wake-up features join wry's own list instead of a second switch.
 #[cfg(windows)]
-const WEBVIEW2_DEFAULT_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection";
+const WEBVIEW2_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling \
+--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
 
 /// The DevTools port the packaged-app smoke attaches to, or `None`.
 ///
@@ -41,7 +52,9 @@ fn smoke_devtools_port() -> Option<u16> {
 
 /// Build the main window from its config (`create: false` in tauri.conf.json),
 /// after the app state is managed, so the first command it invokes finds it.
-fn build_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>> {
+/// A `--background` launch builds it hidden; the renderer still loads and
+/// answers the bridge, and the tray brings the window back.
+fn build_main_window(app: &tauri::App, launch: background::Launch) -> Result<(), Box<dyn std::error::Error>> {
     let config = app
         .config()
         .app
@@ -50,13 +63,16 @@ fn build_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
         .find(|window| window.label == "main")
         .cloned()
         .ok_or("tauri.conf.json defines no main window")?;
-    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?;
+    let builder = tauri::WebviewWindowBuilder::from_config(app.handle(), &config)?.visible(!launch.background);
     #[cfg(windows)]
     let builder = match smoke_devtools_port() {
-        Some(port) => builder.additional_browser_args(&format!("{WEBVIEW2_DEFAULT_ARGS} --remote-debugging-port={port}")),
-        None => builder,
+        Some(port) => builder.additional_browser_args(&format!("{WEBVIEW2_BROWSER_ARGS} --remote-debugging-port={port}")),
+        None => builder.additional_browser_args(WEBVIEW2_BROWSER_ARGS),
     };
     builder.build()?;
+    if launch.background {
+        background::ensure_tray(app.handle())?;
+    }
     Ok(())
 }
 
@@ -70,12 +86,38 @@ pub fn run() {
     let bundled = context.set_assets(Box::new(selfhost::NoAssets));
     context.set_assets(Box::new(selfhost::SelfHostedAssets::new(bundled, serving.clone())));
 
+    let launch = background::Launch::current();
+
     let app = tauri::Builder::default()
         // Verified auto-update (commands::update): the plugin checks the
         // release feed and verifies every download against `plugins.updater.pubkey`.
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::update::UpdaterState::default())
-        .setup(|app| {
+        .manage(launch)
+        // While Agent access is on (or after a `--background` launch), closing
+        // the main window hides it to the tray so the bridge keeps answering.
+        // The switch is read from `agent-bridge.json` at the moment of close.
+        .on_window_event(|window, event| {
+            let tauri::WindowEvent::CloseRequested { api, .. } = event else { return };
+            if window.label() != "main" {
+                return;
+            }
+            let app = window.app_handle();
+            let agent_access = app.state::<AppState>().agent_bridge.config().enabled;
+            let launch = *app.state::<background::Launch>();
+            if background::close_action(agent_access, launch) == background::CloseAction::Hide {
+                match background::ensure_tray(app) {
+                    Ok(()) => {
+                        api.prevent_close();
+                        let _ = window.hide();
+                    }
+                    // No tray to come back from: quit rather than strand a
+                    // window the trader cannot reach.
+                    Err(error) => eprintln!("[tray] could not show the tray icon, quitting: {error}"),
+                }
+            }
+        })
+        .setup(move |app| {
             // `<appData>/store` is the Tauri counterpart of Electron's
             // `<userData>/store`; every big store lands under it.
             let data_dir = app.path().app_data_dir()?;
@@ -152,7 +194,7 @@ pub fn run() {
                 agent_bridge,
                 channel_host,
             });
-            build_main_window(app)?;
+            build_main_window(app, launch)?;
             commands::repo::auto_start(app.handle());
             Ok(())
         })

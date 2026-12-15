@@ -1153,6 +1153,14 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   get the panel's chart snapshot, so `get_chart_view` returns the canvas on screen.
 - **Never exposed:** `ask_user_input`, `suggest_next`, `load_tools`, `inspect_chart_image` and
   `repo_*`.
+- **It outlives the window.** While Agent access is on, closing the main window hides it to a
+  tray icon instead of quitting (`src-tauri/src/background.rs` › `close_action`, read from
+  `agent-bridge.json` in Rust through `crates/august-runtime/src/agent_bridge.rs` › `config`);
+  the tray's "Open August" brings it back and "Quit" exits through `RunEvent::Exit`, which stops
+  the bridge. `--background` starts the app hidden with the tray shown. The hidden renderer keeps
+  answering because WebView2 starts with timer throttling, renderer backgrounding and occlusion
+  detection off (`src-tauri/src/lib.rs` › `build_main_window`). The release smoke
+  (`AUGUST_SMOKE_TEST=1`) never starts hidden and always quits.
 
 ### G.11 The self-hosted checkout (`repo_setup`, installed app)
 
