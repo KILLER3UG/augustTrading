@@ -24,7 +24,7 @@
  */
 import type { Kline } from './MarketDataService';
 import { classifyBar } from '../../utils/htfPhase';
-import { emaFromSeries, nanSeries, smaSeries, stdevSeries, trueRangeSeries } from '../trade/chartIndicators';
+import { atrSeries, emaFromSeries, nanSeries, smaSeries, stdevSeries, trueRangeSeries } from '../trade/chartIndicators';
 
 export type TaSource = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4' | 'hlcc4';
 
@@ -69,18 +69,10 @@ export const lastFinite = (arr: readonly number[], fallback: number): number => 
     return fallback;
 };
 
-/** Wilder's smoothing (RMA) — ATR/ADX/RSI all use it, not a plain EMA. */
-export const rmaOf = (values: number[], period: number): number[] => {
-    const out: number[] = [];
-    let prev: number | null = null;
-    for (let i = 0; i < values.length; i++) {
-        if (i < period - 1) { out.push(NaN); continue; }
-        prev = prev === null ? values.slice(0, i + 1).reduce((a, b) => a + b, 0) / period
-            : (prev * (period - 1) + values[i]) / period;
-        out.push(prev);
-    }
-    return out;
-};
+/** Wilder ATR, NaN until bar `period` — the chart's `atrSeries` (true range,
+ *  seeded with the mean of TR[1..period]). */
+const atrOfBars = (bars: readonly Kline[], period: number): number[] =>
+    nanSeries(atrSeries(bars.map(b => b.high), bars.map(b => b.low), bars.map(b => b.close), period));
 
 /** Rolling population SD, NaN until the window fills — the chart's
  *  `stdevSeries` (the deviation its Bollinger bands use). */
@@ -283,7 +275,7 @@ export const donchian = (bars: readonly Kline[], period = 20): ChannelResult => 
 /** SuperTrend — ATR-banded trend flipper. */
 export const superTrend = (bars: readonly Kline[], period = 10, multiplier = 3): { line: number; direction: 'up' | 'down' } => {
     if (bars.length < period + 1) return { line: 0, direction: 'up' };
-    const atr = rmaOf(trueRange(bars), period);
+    const atr = atrOfBars(bars, period);
     const hl2 = bars.map(b => (b.high + b.low) / 2);
     let upper = Infinity;
     let lower = -Infinity;
@@ -316,8 +308,8 @@ export const chandeKrollStop = (bars: readonly Kline[], period = 10, multiplier 
     const long = donchian(bars, periodK);
     const short = donchian(bars, period);
     if (long.upper === 0 || short.upper === 0) return { upper: 0, lower: 0 };
-    const atrLong = last(rmaOf(trueRange(bars), periodK), 0);
-    const atrShort = last(rmaOf(trueRange(bars), period), 0);
+    const atrLong = lastFinite(atrOfBars(bars, periodK), 0);
+    const atrShort = lastFinite(atrOfBars(bars, period), 0);
     return {
         upper: rounded(Math.max(long.upper, short.upper) + Math.max(atrLong, atrShort) * multiplier),
         lower: rounded(Math.min(long.lower, short.lower) - Math.max(atrLong, atrShort) * multiplier),
@@ -578,7 +570,7 @@ export const ttmSqueeze = (bars: readonly Kline[], bbPeriod = 20, bbMult = 2, kc
     const basis = last(smaOf(v, bbPeriod), 0);
     const bbUpper = basis + bbMult * sd;
     const bbLower = basis - bbMult * sd;
-    const atr = last(rmaOf(trueRange(bars), kcPeriod), 0);
+    const atr = lastFinite(atrOfBars(bars, kcPeriod), 0);
     const kcBasis = last(emaOf(v, kcPeriod), 0);
     const kcUpper = kcBasis + kcMult * atr;
     const kcLower = kcBasis - kcMult * atr;

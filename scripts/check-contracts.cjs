@@ -6043,6 +6043,40 @@ const runCaptureChecks = async () => {
         && ttm.bbUpper === r4(ci.lastOf(ci.smaSeries(taCloses, 20)) + 2 * ci.lastOf(ci.stdevSeries(taCloses, 20))));
     ok('O-164: taLibrary keeps no private rolling deviation',
         !/const win = values\.slice\(i - period \+ 1, i \+ 1\);/.test(readSource('src/services/analysis/taLibrary.ts')));
+
+    // ── taLibrary ATR (SuperTrend, Chande Kroll Stop, TTM squeeze's Keltner) ──
+    // RECORDED VALUE CHANGE. The copy it replaced was Wilder smoothing (rmaOf)
+    // over the true range INCLUDING bar 0's bare H−L, seeded one bar early.
+    // It now reads the chart's atrSeries (seed = mean TR[1..p], first value at
+    // bar p). The seed difference decays by (1 − 1/p) per bar: on the 48-bar
+    // tape the TTM's ATR(20) moves by under 2%, and on a tape where every TR
+    // is equal (the Rust supertrend-falling fixture) nothing moves at all.
+    // The Rust port's super_trend reads indicators::atr_series the same way.
+    const oldRmaAtr = (bars, p) => {
+        const tr = oldTr(bars); let prev = null; const out = [];
+        for (let i = 0; i < tr.length; i += 1) {
+            if (i < p - 1) { out.push(NaN); continue; }
+            prev = prev === null ? tr.slice(0, i + 1).reduce((a, b) => a + b, 0) / p : (prev * (p - 1) + tr[i]) / p;
+            out.push(prev);
+        }
+        return out;
+    };
+    const chartAtr20 = ci.atrOf(tape.map(k => k.high), tape.map(k => k.low), taCloses, 20);
+    const oldAtr20 = oldRmaAtr(tape, 20).pop();
+    const ttmNow = tl.ttmSqueeze(tape);
+    ok('O-164: the TTM squeeze\'s Keltner reads the chart\'s Wilder ATR (recorded change from an rmaOf seeded with bar 0, < 2% here)',
+        ttmNow.kcUpper === r4(ci.lastOf(ci.emaSeries(taCloses, 20)) + 1.5 * chartAtr20)
+        && chartAtr20 !== oldAtr20 && Math.abs(chartAtr20 - oldAtr20) < 0.02 * oldAtr20,
+        JSON.stringify({ chartAtr20, oldAtr20, ttmNow }));
+    const flatTr = Array.from({ length: 40 }, (_, i) => ({ time: i * 3_600_000, open: 200 - i, high: 201 - i, low: 199 - i, close: 200 - i, volume: 5 }));
+    const stFixture = JSON.parse(readSource('crates/august-core/tests/fixtures/indicators.json')).cases
+        .find(c => c.name === 'supertrend-falling').expected;
+    ok('O-164: on equal true ranges SuperTrend is unchanged — it still equals the Rust supertrend-falling fixture',
+        JSON.stringify(tl.superTrend(flatTr, 10, 3)) === JSON.stringify(stFixture),
+        JSON.stringify({ now: tl.superTrend(flatTr, 10, 3), fixture: stFixture }));
+    ok('O-164: taLibrary keeps no private Wilder smoothing (rmaOf is gone)',
+        !/rmaOf/.test(readSource('src/services/analysis/taLibrary.ts'))
+        && !/fn rma_of|fn true_range/.test(readSource('crates/august-core/src/ta.rs')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
