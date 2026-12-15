@@ -19,6 +19,10 @@ export const CONVERSATION: Conversation = {
     id: 'conv-chart',
     timestamp: 1_765_000_000_000,
     title: 'BTC 4h read',
+    ocrModel: '',
+    moderatorProviderId: '',
+    moderatorModel: '',
+    leverage: 1,
     messages: [
         {
             id: 'msg-user',
