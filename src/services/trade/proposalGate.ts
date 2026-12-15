@@ -128,10 +128,8 @@ interface PlanShapeVerdict {
  * bands (E-57 §5).
  *
  * The arithmetic is NOT re-derived here. `validateRiskReward` in
- * `services/validation/AccuracyValidationService.ts` has owned those bands for a
- * while, and its only production caller was `TradeValidationGate.ts` — a module
- * with no importer — which is why a plan could be graded against a floor nothing
- * enforced and the trader never saw it. This is the live call site.
+ * `services/validation/AccuracyValidationService.ts` owns those bands, and this
+ * is its one live call site.
  *
  * It WARNS. Per the owner's ruling a stop distance is the trader's judgement, and
  * *the app proposes; the trader decides*. The one case that refuses is an

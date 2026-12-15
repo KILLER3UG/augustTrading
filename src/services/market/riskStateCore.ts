@@ -11,10 +11,8 @@
  *    traffic-light thresholds are declared constants, not vibes.
  *  - KELLY CEILING: half-Kelly from the CLOSED rows' net R pool (W − (1−W)/R
  *    with R = avgWin/avgLoss), REFUSED under `MIN_TRADES_FOR_KELLY` — a
- *    Kelly number off ten trades is a lie with a formula attached. The
- *    standard formula is implemented here because the existing Kelly
- *    (`StopLossOptimizerService.calculateKellyScore`) sizes STOPS from its
- *    own optimizer pool, a different question.
+ *    Kelly number off ten trades is a lie with a formula attached. This is
+ *    the one Kelly implementation in the app.
  *
  * P&L is accounting, not the product line: this module exists for the
  * position-sizing and refusal decisions (docs/product/focus.md), and says so

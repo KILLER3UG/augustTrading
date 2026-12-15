@@ -1508,7 +1508,7 @@ export const calculateIchimoku = (klines: Kline[]): IchimokuData => {
 
     // Cloud boundaries AT the current price (historical spans, not the
     // forward-projected ones) — this is what charts overlay on today's bars
-    // and what EntryTiming/AccuracyValidation read as support/resistance.
+    // and what the model reads as support/resistance.
     const cloudTop = Math.max(senkouSpanAThen, senkouSpanBThen);
     const cloudBottom = Math.min(senkouSpanAThen, senkouSpanBThen);
 

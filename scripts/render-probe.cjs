@@ -2756,10 +2756,10 @@ async function main() {
             hasAnalytics === true && hasDiagnostics === true,
             `analytics=${hasAnalytics} diagnostics=${hasDiagnostics}`);
 
-        // ── The validation gate and the analytics panel are DAILY paths with no
-        //    render guard. runValidationGate runs inside analysisResultProcessor
-        //    on every settled result — it is NOT behind the accuracy-mode toggle
-        //    — and the Advanced Analytics panel is the only place Monte Carlo
+        // ── The proposal gate's verdict and the analytics panel are DAILY paths
+        //    with no render guard. The verdict (`services/trade/proposalGate.ts`)
+        //    renders on every settled result — it is NOT behind the accuracy-mode
+        //    toggle — and the Advanced Analytics panel is the only place Monte Carlo
         //    renders at all. A crash in either took a surface down silently:
         //    the row-count sweep covers the four nav surfaces only, so nothing
         //    else would have noticed.

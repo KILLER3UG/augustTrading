@@ -12,7 +12,10 @@ import React from 'react';
  *
  * `fallback={null}` is still correct for a boundary whose content is INVISIBLE
  * when idle (a closed modal, an overlay that renders null): a placeholder there
- * would paint chrome for something that is not on screen.
+ * would paint chrome for something that is not on screen. A boundary that knows
+ * its own visibility passes `open ? <LoadingFallback variant="dialog" /> : null`
+ * (`components/shell/AppOverlays.tsx`), so an open before the chunk lands is
+ * still answered.
  */
 export interface LoadingFallbackProps {
     /**
@@ -20,8 +23,10 @@ export interface LoadingFallbackProps {
      * panel:   a lazy tab / settings body
      * inline:  one text line
      * control: a toolbar control's footprint (no layout shift)
+     * dialog:  a lazy modal/drawer that was opened before its chunk landed —
+     *          the panel shape on the modal backdrop, so the open is answered
      */
-    variant?: 'surface' | 'panel' | 'inline' | 'control';
+    variant?: 'surface' | 'panel' | 'inline' | 'control' | 'dialog';
     label?: string;
 }
 
@@ -36,6 +41,17 @@ export const LoadingFallback: React.FC<LoadingFallbackProps> = ({ variant = 'pan
                 role="status"
                 aria-label={label}
             />
+        );
+    }
+    if (variant === 'dialog') {
+        return (
+            <div className="motion-skeleton-delay fixed inset-0 z-modal flex items-center justify-center bg-black/70 p-4" role="status" aria-label={label}>
+                <div className="flex w-full max-w-md flex-col gap-2 rounded-bubble border border-hairline bg-surface-panel p-6">
+                    <div className="h-4 w-32 animate-pulse rounded-control bg-surface-raised" />
+                    <div className="h-3 w-2/3 animate-pulse rounded-control bg-surface-raised" />
+                    <div className="h-3 w-1/2 animate-pulse rounded-control bg-surface-raised" />
+                </div>
+            </div>
         );
     }
     if (variant === 'surface') {

@@ -1,14 +1,11 @@
 
-import React, { useState, useEffect, useRef, useCallback, useMemo } from 'react';
+import React, { useState, useRef, useCallback, useMemo } from 'react';
 import { reapplyIdleMotionClass } from './services/desk/idleMotion';
 
 // Apply the user's persisted stillness preference to <body> on app startup,
 // before the first running row can paint.
 reapplyIdleMotionClass();
-import { Message, MessageRole, TradeOutcome, Conversation, ImageMetadata, LoggedTrade } from './types';
-import { subscribeMemoryFilesChanged } from './services/learning/MemoryFilesService';
-import { runNotebookReview } from './services/learning/MemoryReviewService';
-import { stripRemovedAppSettings } from './services/infrastructure/legacySettings';
+import { Message, TradeOutcome, Conversation, LoggedTrade } from './types';
 import { useUserProfileLoader } from './hooks/useUserProfileLoader';
 import { useTradeJournalActions } from './hooks/useTradeJournalActions';
 import { useProfilePersistence } from './hooks/useProfilePersistence';
@@ -18,63 +15,23 @@ import { useWatchAndAutopilot } from './hooks/useWatchAndAutopilot';
 import { useDecisionCardHandlers } from './hooks/useDecisionCardHandlers';
 import { useDockConversationSync } from './hooks/useDockConversationSync';
 import { setHybridIntelligenceMirror } from './services/trade/aiSettingProposal';
-import { registerPaperJournalSink, getPaperSettlements, startPaperTickMonitor } from './services/paper/PaperBrokerService';
-import { mergePaperSettlements } from './services/paper/paperJournal';
-import type { PaperSettledTrade } from './services/paper/paperCore';
-import { getWorkspaceLayout, setWorkspaceLayout, toggleWorkspaceLayoutPersisted } from './utils/workspaceLayout';
-import { cycleTranscriptViewMode, getHarnessSettings, saveHarnessSettings } from './utils/harnessSettings';
-import { buildCommandBarItems, DEFAULT_COMMAND_BAR_TIMEFRAMES, type CommandBarItem } from './utils/commandBarCore';
-import { FALLBACK_SYMBOLS } from './hooks/useSymbolUniverse';
-const CommandBarModal = React.lazy(() => import('./components/shell/CommandBarModal'));
+import { setWorkspaceLayout } from './utils/workspaceLayout';
 import * as chatStore from './services/trade/chatStore';
-import * as watchService from './services/trade/watchService';
-import * as levelWatch from './services/trade/levelWatchService';
-import { notify } from './services/infrastructure/notify';
 import { latestChartVerdict } from './services/trade/chartData';
-
-
-// Modular Imports
 import { useToastActions } from './components/shared/Toast';
-import { FORGED_PROPOSAL_EVENT } from './services/tools/toolForge';
-import { AMENDMENT_EVENT } from './services/learning/memoryAmendments';
 import { useConfirmDialog } from './components/shared/ConfirmDialog';
 import { useProviderConfigs } from './hooks/useProviderConfigs';
 import { useAppSettings } from './hooks/useAppSettings';
-import type { JournalUIState } from './hooks/useJournalUI';
-
-// Lazy-load heavy, conditionally-rendered components so the initial
-// bundle stays small. Previously the entire app was one ~1.73 MB chunk.
-// Each lazy() call below produces a separate chunk loaded on demand when
-// the user opens the corresponding panel/modal. ChatArea and Header stay
-// eager (always-rendered, critical path).
-const UserProfileManager = React.lazy(() => import('./components/settings/UserProfileManager'));
-const WatchListPanel = React.lazy(() => import('./components/analysis/WatchListPanel'));
-const JobsDrawer = React.lazy(() => import('./components/settings/JobsDrawer'));
 import { AskUserInputCard } from './components/shared/AskUserInputCard';
-const SettingsMenu = React.lazy(() => import('./components/settings/SettingsMenu'));
-
-// (LogTradeModal was removed — the capture flow uses DataCaptureModal.)
-const DataCaptureModal = React.lazy(() => import('./components/modals/DataCaptureModal').then(m => ({ default: m.DataCaptureModal })));
-const EntryNotHitCaptureModal = React.lazy(() => import('./components/modals/EntryNotHitCaptureModal').then(m => ({ default: m.EntryNotHitCaptureModal })));
-const UpdateOverlay = React.lazy(() => import('./components/shared/UpdateOverlay'));
-const NewBotDialog = React.lazy(() => import('./components/chat/NewBotDialog'));
-const NewGroupDialog = React.lazy(() => import('./components/chat/NewGroupDialog'));
-const GroupChatView = React.lazy(() => import('./components/chat/GroupChatView'));
-import SurfaceOutlet from './components/shell/SurfaceOutlet';
+import SurfaceOutlet, { SurfaceSkeleton } from './components/shell/SurfaceOutlet';
+import { LoadingFallback } from './components/shared/LoadingFallback';
+import { AppOverlays, RosterDialogs } from './components/shell/AppOverlays';
+import SearchDrawer from './components/shell/SearchDrawer';
+import { useGroupRooms } from './components/shell/useGroupRooms';
 import { renderSettingsSection as renderSettingsSectionFor } from './components/settings/settingsSectionRenderer';
-import { effortDialUp } from './components/shared/effortDial';
-import { nextEffortTier } from './components/shared/effortScale';
-import { chatModelIdOf, isProviderReady } from './utils/providerUtils';
+import { useSettingsModalRoute } from './components/settings/useSettingsModalRoute';
 import { isEmptyConversation } from './utils/conversationUtils';
-import { type ThreadSelection } from './utils/agentThreads';
-import {
-    groupDisplayName,
-    type AgentBot,
-} from './services/agents/agentRoster';
-import { useAgentGroups } from './hooks/useAgentGroups';
-import { useBotMailbox, type UseBotMailboxResult } from './hooks/useBotMailbox';
-import { buildBotSystemPrompt } from './services/agents/botMailbox';
-import { readBotSystemMarkdown, readBotMemoryMarkdown } from './services/bots/BotMemoryService';
+import { groupDisplayName } from './services/agents/agentRoster';
 import useNetworkStatus from './hooks/useNetworkStatus';
 import { useLearningHeartbeat } from './hooks/useLearningHeartbeat';
 import { useUIState } from './hooks/useUIState';
@@ -82,90 +39,53 @@ import { useConversations } from './hooks/useConversations';
 import { useMarketData } from './hooks/useMarketData';
 import { useTradeLogging } from './hooks/useTradeLogging';
 import { useAnalysisPipeline } from './hooks/useAnalysisPipeline';
-import { useBackgroundCompaction } from './hooks/useBackgroundCompaction';
-import { resolveCompactionComplete } from './services/trade/contextCompactionJob';
-import { resolveContextWindow } from './utils/contextWindow';
-import { activeModelPair } from './services/infrastructure/ActiveModelConfig';
-import type { ChatMessage } from './services/providers/GenericProviderService';
 import { useUserProfiles } from './hooks/useUserProfiles';
-import { offlineQueue } from './services/infrastructure/OfflineQueueService';
-import { getPreference, setPreference, removePreference, PREF_KEYS } from './services/infrastructure/PreferencesService';
-// AI Learning Services - Adaptive Learning, Mistake Patterns, Insight Extraction
-import { ProviderConfig } from './types/provider';
-import { isProviderOnCooldown } from './services/infrastructure/ProviderHealthService';
 import { useWatchSideEffects } from './hooks/useWatchSideEffects';
 import { useBackupSafety } from './hooks/useBackupSafety';
 import { useSurfaceRouter } from './hooks/useSurfaceRouter';
-import { useColumnResize } from './hooks/useColumnResize';
 import type { AppSurface } from './hooks/useSurface';
-import type { SettingsTab } from './components/settings/SettingsMenu';
-import { isSettingsSection } from './components/settings/settingsSections';
 import type { TradeMode } from './components/trade/TradeView';
 import UtilityRail from './components/shell/UtilityRail';
-import {
-    searchAllSessionsForTool, sessionById, type UnifiedSessionSearchHit,
-} from './services/trade/sessionSearchTool';
-import { OPEN_TURN_EVENT, type TurnCitation } from './utils/turnCitation';
-// The shell's layout constants. The account row and the collapse thresholds
-// are the live pieces of that shell module, consumed by ShellRail and the
-// title bar.
-import { NAV_RAIL_AUTO_COLLAPSE_PX, NAV_RAIL_EXPANDED_PX } from './components/shell/shellChrome';
 import ShellRail from './components/shell/ShellRail';
 import TitleBar from './components/shell/TitleBar';
+import { useNavRail } from './components/shell/useNavRail';
+import { useAppShortcuts } from './components/shell/useAppShortcuts';
 import { useModelCatalogRefresh } from './hooks/useModelCatalogRefresh';
+import { useActiveModelConfigs } from './hooks/useActiveModelConfigs';
+import { useNotebookReviewTrigger } from './hooks/useNotebookReviewTrigger';
+import { useAgentBridge } from './hooks/useAgentBridge';
+import { useChatModelPreference } from './hooks/useChatModelPreference';
+import { useBotPipelineBridge } from './hooks/useBotPipelineBridge';
+import { useConversationCompaction } from './hooks/useConversationCompaction';
+import { useOfflineQueueReplay } from './hooks/useOfflineQueueReplay';
+import { useProfileSwitchCleanup } from './hooks/useProfileSwitchCleanup';
+import { useJournalAutoRefresh } from './hooks/useJournalAutoRefresh';
+import { useScrollToMessageBridge } from './hooks/useScrollToMessageBridge';
+import { useWatchNotifications } from './hooks/useWatchNotifications';
+import { usePaperJournalBridge } from './hooks/usePaperJournalBridge';
+import { useTradeImport } from './hooks/useTradeImport';
+import { useRunAnalysisFromChat } from './hooks/useRunAnalysisFromChat';
+import { useDeskNavigation } from './hooks/useDeskNavigation';
+import { useCommandBar } from './hooks/useCommandBar';
+import { useAppEventRoutes } from './hooks/useAppEventRoutes';
+
+const SettingsMenu = React.lazy(() => import('./components/settings/SettingsMenu'));
 
 /**
- * Rebuilds a File from a data URL so persisted chart images can be
- * re-dispatched through the vision pipeline (F4 re-run).
+ * The app shell: it owns the cross-surface state and wires the hooks that hold
+ * each concern (O-105 split it out of one ~2,300-line component). What stays
+ * here is the wiring itself — the order the hooks run in, and the refs written
+ * during render that bridge a hook to a function declared after it (see
+ * docs/engineering/conventions.md, "two idioms that look like mistakes").
  */
-const dataUrlToFile = (dataUrl: string, filename: string): File => {
-    const commaIdx = dataUrl.indexOf(',');
-    const meta = commaIdx >= 0 ? dataUrl.slice(0, commaIdx) : '';
-    const mime = meta.match(/data:(.*?);/)?.[1] || 'image/png';
-    const b64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : dataUrl;
-    const byteString = atob(b64);
-    const bytes = new Uint8Array(byteString.length);
-    for (let i = 0; i < byteString.length; i++) bytes[i] = byteString.charCodeAt(i);
-    return new File([bytes], filename, { type: mime });
-};
-
-/** The IN-CONTENT skeleton: the room view lazy-chunks inside the conversation
- *  area, where a blank beat reads as a crash (a surface skeleton would paint
- *  a second page frame inside the page). A few muted message rows, centred
- *  like the thread it becomes, so the chunk swap shifts nothing. */
-const RoomSkeleton: React.FC = () => (
-    <div className="flex h-full min-h-0 w-full flex-col gap-3 p-4" role="status" aria-label="Loading">
-        <div className="h-6 w-48 animate-pulse self-start rounded-control bg-zinc-900" />
-        <div className="mx-auto flex w-full max-w-[840px] flex-1 flex-col justify-end gap-3 pb-4">
-            <div className="h-4 w-3/5 animate-pulse rounded-control bg-zinc-900" />
-            <div className="h-4 w-2/5 animate-pulse self-end rounded-control bg-zinc-900" />
-            <div className="h-4 w-4/5 animate-pulse rounded-control bg-zinc-900" />
-        </div>
-    </div>
-);
-
-/** Persisted nav-rail collapse state. Deliberately NOT per-profile: the rail
- *  is a property of the window, not of who is signed into it, and two profiles
- *  on one machine should see the same rail they left behind. The key predates
- *  the separate width key and is kept so an existing collapsed rail survives. */
-const NAV_RAIL_KEY = 'nav_rail_width_v1';
-/** The dragged width — numeric and separate from the collapse token, so
- *  dragging the rail never expands a collapsed one and collapsing never
- *  forgets the width. */
-const NAV_RAIL_WIDTH_KEY = 'nav_rail_expanded_px_v1';
-const NAV_RAIL_MIN_PX = 200;
-const NAV_RAIL_MAX_PX = 360;
-
 const App: React.FC = () => {
     const toast = useToastActions();
     const { confirm: confirmDialog, ConfirmDialogComponent } = useConfirmDialog();
 
-    // UI visibility and progress state (extracted to hooks/useUIState.ts)
+    // UI visibility and progress state (hooks/useUIState.ts)
     const {
         isUserModalOpen, setIsUserModalOpen,
         isSettingsMenuVisible, setIsSettingsMenuVisible,
-
-
         isLoading, setIsLoading,
         isHybridLoading, setIsHybridLoading,
         isAnalysisInProgress, setIsAnalysisInProgress,
@@ -179,22 +99,10 @@ const App: React.FC = () => {
     } = useUIState();
     const [isWatchListVisible, setIsWatchListVisible] = useState(false);
     /** The collapsed-by-default Utility Rail, opened from the header bar's
-     *  panel-toggle icon (the rotated `Available to open` edge strip's
-     *  replacement, 2026-11-23). One state, two homes: the header button and
-     *  the rail itself. */
+     *  panel-toggle icon. One state, two homes: the header button and the rail. */
     const [utilityRailOpen, setUtilityRailOpen] = useState(false);
     /** Background-jobs drawer (status-stack pattern). */
     const [isJobsDrawerVisible, setIsJobsDrawerVisible] = useState(false);
-    /** The rail's Search row publishes `august:open-search`; this drawer is
-     *  App's one listener and calls the existing unified session search. */
-    const [isSearchOpen, setIsSearchOpen] = useState(false);
-    const [searchQuery, setSearchQuery] = useState('');
-    const [searchHits, setSearchHits] = useState<UnifiedSessionSearchHit[]>([]);
-    const [searchMessage, setSearchMessage] = useState('');
-    /** The unified Ctrl+K command bar (v1.8.1). One chord, one palette —
-     *  New Chat is a command INSIDE it, not a competing listener. */
-    const [isCommandBarOpen, setIsCommandBarOpen] = useState(false);
-
 
     // Provider configuration (API keys, base URLs, custom providers), plus the
     // display/lookup maps derived from that catalog — see useProviderConfigs.
@@ -203,7 +111,6 @@ const App: React.FC = () => {
         isLoaded: providerConfigsLoaded,
         readyProviders,
         modelIdToName,
-
         handleUpdateProvider,
         handleAddCustomProvider,
         handleRemoveProvider,
@@ -214,16 +121,10 @@ const App: React.FC = () => {
     } = useProviderConfigs();
 
     // Background model-catalog refresh: every dropdown (composer, bots,
-    // team seats) stays on the provider's CURRENT model list —
-    // a quiet boot + 6h sweep merges freshly discovered ids per provider.
+    // team seats) stays on the provider's CURRENT model list.
     const { refreshNow: refreshModelCatalog } = useModelCatalogRefresh(providerConfigs, handleUpdateProvider);
 
-    // Dynamic model display map + speaker-name→provider-id map come from
-    // `useProviderConfigs` above, because they are derived from the catalog it
-    // owns. Co-locating them there is what makes a stale map impossible rather
-    // than merely unlikely.
-
-    // Conversation state, derived values, and handlers (extracted to hooks/useConversations.ts)
+    // Conversation state, derived values, and handlers (hooks/useConversations.ts)
     const {
         conversationHistory, setConversationHistory,
         activeConversationId, setActiveConversationId,
@@ -231,14 +132,7 @@ const App: React.FC = () => {
         updateMessages, setThreadSummary,
         selectedOcrModel,
         moderatorProviderId, moderatorModel,
-
-        // Revert and versions (2026-10-27): the RULE lives in the conversation
-        // store. The Agents surface's revert/version affordances died with the
-        // workspace merge; the store keeps the capability for the dock.
     } = useConversations();
-
-
-    // UI and other state
 
     // AI analysis settings (memory, instructions, summarization, lens).
     // The setters stay wired to the profile loader (they restore stored
@@ -263,107 +157,15 @@ const App: React.FC = () => {
         useAlgorithmicSummary, setUseAlgorithmicSummary,
         useAlgorithmicInsights, setUseAlgorithmicInsights,
     } = useAppSettings();
-    // SINGLE ACTIVE MODEL: the composer's persisted pick drives the memory and
-    // learning passes too; the stored memoryModel preference is a legacy
-    // fallback for installs that had one. Read from the persisted pair so the
-    // value is correct regardless of declaration order in this component.
-    const activeModelPairValue = activeModelPair();
-    const memoryModel = activeModelPairValue
-        ? (activeModelPairValue.split('::').slice(1).join('::') || storedMemoryModel)
-        : storedMemoryModel;
 
-    // The fallback provider. The global moderator picker is gone, and so is
-    // the scheduled run that used to name a model of its own; this is now only
-    // the last-resort provider for the memory/vision/strategy fallbacks
-    // below. Prefer a provider that is not benched (P4 cooldown:
-    // ≥3 persisted errors in 15 min).
-    const moderatorConfig: ProviderConfig = useMemo(() => {
-        const healthy = readyProviders.find(p => !isProviderOnCooldown(p.id));
-        if (healthy) return healthy;
-        if (readyProviders.length > 0) console.warn('[Fallback model] all providers are on error cooldown — using the first ready one anyway.');
-        return readyProviders[0] || {
-            id: 'none', name: 'None', apiKey: '', baseUrl: '', apiFormat: 'chat_completions' as const,
-            isEnabled: false, isBuiltIn: true, models: [], selectedModel: '',
-        };
-    }, [readyProviders]);
+    // SINGLE ACTIVE MODEL: memory, review, insights and vision all follow the
+    // composer's pick (hooks/useActiveModelConfigs.ts).
+    const { activeModelPairValue, memoryModel, moderatorConfig, effectiveMemoryConfig, visionConfig } = useActiveModelConfigs({
+        readyProviders, memoryConfig, storedMemoryModel, visionModel, selectedOcrModel,
+    });
+    useNotebookReviewTrigger(effectiveMemoryConfig, readyProviders, toast);
 
-    // Single active brain for memory/review/insights: follow the active composer
-    // model dynamically and fall back to legacy stored `memoryConfig` only when
-    // no composer model resolves.
-    const effectiveMemoryConfig: ProviderConfig | null = useMemo(() => {
-        const pair = activeModelPairValue;
-        if (pair) {
-            const [pid, ...rest] = pair.split('::');
-            const mid = rest.join('::');
-            const byComposer = readyProviders.find(p => p.id === pid && (!mid || p.selectedModel === mid || p.models.includes(mid)))
-                ?? (mid ? readyProviders.find(p => p.selectedModel === pair || p.models.includes(pair)) : undefined);
-            if (byComposer) {
-                const resolvedModel = mid || pair;
-                return resolvedModel && byComposer.selectedModel !== resolvedModel
-                    ? { ...byComposer, selectedModel: resolvedModel }
-                    : byComposer;
-            }
-        }
-        return memoryConfig;
-    }, [activeModelPairValue, readyProviders, memoryConfig]);
-
-    // ONE vision model for EVERY vision feature (chart OCR, post-trade
-    // uploads, PDF book OCR). Resolution: the composer's SINGLE ACTIVE MODEL
-    // → the stored global vision pick (legacy) → the per-conversation OCR
-    // model (legacy, saved conversations) → first ready provider → moderator.
-    const visionConfig: ProviderConfig = useMemo(() => {
-        // The resolved pair is a useMemo dep below, so switching the composer
-        // model re-runs this and the vision features follow the new pick.
-        const pair = activeModelPairValue;
-        if (pair) {
-            const [pid, ...rest] = pair.split('::');
-            const mid = rest.join('::');
-            const byComposer = readyProviders.find(p => p.id === pid && (!mid || p.selectedModel === mid || p.models.includes(mid)));
-            if (byComposer) return mid ? { ...byComposer, selectedModel: mid } : byComposer;
-        }
-        if (visionModel) {
-            const byGlobal = readyProviders.find(p => p.selectedModel === visionModel || p.models.includes(visionModel));
-            if (byGlobal) return byGlobal.selectedModel === visionModel ? byGlobal : { ...byGlobal, selectedModel: visionModel };
-        }
-        if (selectedOcrModel) {
-            const byConversation = readyProviders.find(p => p.selectedModel === selectedOcrModel || p.models.includes(selectedOcrModel));
-            if (byConversation) return byConversation.selectedModel === selectedOcrModel ? byConversation : { ...byConversation, selectedModel: selectedOcrModel };
-        }
-        return readyProviders[0] || moderatorConfig;
-    }, [readyProviders, visionModel, selectedOcrModel, moderatorConfig, activeModelPairValue]);
-
-    const memoryConfigRef = useRef(effectiveMemoryConfig);
-    memoryConfigRef.current = effectiveMemoryConfig;
-    const readyProvidersRef = useRef(readyProviders);
-    readyProvidersRef.current = readyProviders;
-
-    useEffect(() => {
-        let timer: ReturnType<typeof setTimeout> | null = null;
-        const unsubscribe = subscribeMemoryFilesChanged((username) => {
-            if (timer) clearTimeout(timer);
-            timer = setTimeout(() => {
-                const config = memoryConfigRef.current || readyProvidersRef.current[0] || null;
-                void runNotebookReview(username, config).then((wrote) => {
-                    if (wrote) {
-                        // NOT a misroute, verified: Settings → Memory carries an
-                        // "Open the notebook" button (Alt+6) that routes to the
-                        // Memory surface, which is where Suggestions renders. The
-                        // signpost is the switches tab, the file is one hop on —
-                        // the convention `tests/toolActions.test.tsx` pins.
-                        toast.success('Memory reviewed', 'Open Suggestions in Settings → Memory.');
-                    }
-                }).catch((err) => {
-                    console.warn('[MemoryReview] Notebook review failed:', err);
-                });
-            }, 4000);
-        });
-        return () => {
-            unsubscribe();
-            if (timer) clearTimeout(timer);
-        };
-    }, [toast]);
-    // Surface + URL routing and the journal deep-link — one self-contained
-    // cluster, lifted out of this component (handoff 2.1). It owns `useSurface`.
+    // Surface + URL routing and the journal deep-link (hooks/useSurfaceRouter.ts).
     const {
         surface, setSurface,
         journalTab,
@@ -374,137 +176,69 @@ const App: React.FC = () => {
         isWatchListVisible, setIsWatchListVisible,
     });
     /** The rail's and the Alt+N chords' one entry point. Every surface is a
-     *  destination of its own now (Skills and Memory split off Learning,
-     *  2026-11-08), so there is no landing-tab to steer here — LearnView is
-     *  pinned per surface. Declared here because the Alt+N chords below read it
-     *  during the same render. */
+     *  destination of its own now, so there is no landing-tab to steer here. */
     const selectSurface = useCallback((next: AppSurface) => {
-        // The two rail icons now name what they do (the UI audit's
-        // contradiction): Analyze opens the DESK layout, Agents the CHAT
-        // focus view — the same workspace, one state tree, the layout mode
-        // is the difference.
+        // Analyze opens the DESK layout, Agents the CHAT focus view — the same
+        // workspace, one state tree, the layout mode is the difference.
         setWorkspaceLayout(next === 'agents' ? 'chat' : 'desk');
         handleSurfaceSelect(next);
     }, [handleSurfaceSelect]);
-    /** The Agents surface's switch: go and talk to the desk WITH the chart.
-     *
-     *  A route, not a mode. The Agents surface is the thread; the Chart AI
-     *  experience lives where the chart is, so the hop lands on the session that
-     *  stands in for the conversation being read — otherwise the dock opens on
-     *  whichever chat was last used and the two surfaces become two transcripts
-     *  wearing one conversation's name. Defined up here because the Alt+6 chord
-     *  below reads it during the same render. */
 
-    // The Chat ⇄ Agents two-home machinery (the hop sync and the partner-chunk
-    // warm-up) died with the workspace merge: both routes render the SAME
-    // page, so there is no partner to warm and no second home to sync with.
-    // `openChartAi` above stays as the dock's bind-on-route.
+    // Where the Settings modal opens to (components/settings/useSettingsModalRoute.ts).
+    const {
+        settingsSection, setSettingsSection, learnViewTab,
+        openSettingsAt, openLearn, handleOpenJournal,
+    } = useSettingsModalRoute(setIsSettingsMenuVisible, openJournal);
 
-    /** The Settings modal's active section — the four former surfaces
-     *  (Journal, Learning, Skills, Memory) are sections of the modal now. */
-    const [settingsSection, setSettingsSection] = useState<SettingsTab>('general');
-    /** Which view the Learning section shows: the accuracy dashboard or the
-     *  notebook browser (the folder cards' Open lands here). */
-    const [learnViewTab, setLearnViewTab] = useState<'health' | 'memory'>('health');
-
-    /** The skill library, which is its own surface (2026-11-08). Alt+3 and the
-     *  Settings → Skills launcher still route through here, so the chord keeps
-     *  its meaning: "my skill library". */
-    const openSkills = useCallback((): void => {
-        setSettingsSection('skills');
-        setIsSettingsMenuVisible(true);
-    }, [setSettingsSection, setIsSettingsMenuVisible]);
-    // The trade surface's collapsible left panel: the order book, opened and
-    // closed from the toggle in the Chart's own market row. Persisted so the
-    // layout survives reloads like the dock width.
-    // Below lg there is no sidebar to toggle — the book is one of the mobile
-    // Chart|AI|Book modes owned by TradeView. The icon therefore requests a
-    // mode flip (nonce-keyed so a repeat 'book' request still applies)
-    // instead of silently mutating a flag nothing reads (audit R6 #4: the
-    // old toggle did exactly that on phones).
+    // Below lg the order book is one of the mobile Chart|AI|Book modes owned by
+    // TradeView; App only remembers the last requested mode.
     const [tradeModeRequest] = useState<{ mode: TradeMode; n: number } | null>(null);
     const lastRequestedTradeModeRef = useRef<TradeMode>('chart');
     const handleTradeModeChange = useCallback((m: TradeMode): void => {
         lastRequestedTradeModeRef.current = m;
     }, []);
 
-    // Market data state and effects (extracted to hooks/useMarketData.ts)
+    // Market data state and effects (hooks/useMarketData.ts)
     const marketData = useMarketData(isHybridIntelligenceEnabled);
     const {
         currentHybridData, setCurrentHybridData,
- setHybridConnectionStatus,
+        setHybridConnectionStatus,
         setLatestMonteCarloResult,
         setLatestBacktestResult,
         setPerAIMonteCarloResults,
         setCurrentSlOptimization,
- setCurrentSuggestedEntryPrice,
+        setCurrentSuggestedEntryPrice,
         setCurrentEntryTimingScore,
     } = marketData;
 
-    // Network status and offline queue
     const { isOnline, wasOffline } = useNetworkStatus();
-    // The queue's count lost its last reader with the content bar (1.3.1);
-    // the setter stays — the offline queue still reports its drain.
-    const [, setPendingQueueCount] = useState<number>(0);
 
-    // Journal and message expansion state
-    // (journalState/setJournalState intentionally NOT consumed — the legacy
-    // journal overlay is gone; the journal lives on its own surface, and the
-    // deep-link tab/trade-id state is declared with the surface block below.)
-
-    // Refs for functions defined later but needed by useTradeLogging (breaks circular dependency)
+    // The send path is declared below the hooks that call it, so they get a
+    // stable wrapper over a ref.
     //
     // Typed from the hook that DEFINES the function rather than as
-    // `(...args: any[]) => any`. The indirection is still needed — the send
-    // path is declared hundreds of lines below the hooks that call it — but the
-    // bridge no longer erases the signature: if `handleSendMessage` gains or
-    // reorders a parameter, this wrapper stops compiling instead of forwarding
-    // the wrong argument at runtime. Deriving from `ReturnType<typeof hook>`
-    // also means the two cannot drift apart by hand.
+    // `(...args: any[]) => any`: if `handleSendMessage` gains or reorders a
+    // parameter, this wrapper stops compiling instead of forwarding the wrong
+    // argument at runtime.
     type SendMessage = ReturnType<typeof useAnalysisPipeline>['handleSendMessage'];
     const handleSendMessageRef = useRef<SendMessage | null>(null);
     const stableHandleSendMessage = useCallback<SendMessage>((...args) => {
         const send = handleSendMessageRef.current;
-        // The ref is written during render, further down, on purpose: both
-        // functions are declared hundreds of lines after the hooks that need
-        // them. So the only way to arrive here with nothing wired is a caller
-        // that fires DURING the same render pass — a bug in that caller.
-        //
-        // Say so, rather than `current?.(...)` behind an `as`. Optional chaining
-        // here returns `undefined` typed as the pipeline's real result, so the
-        // failure surfaces much later as a confusing property-of-undefined
-        // crash in a caller that looks blameless. Throwing costs one branch and
-        // removes the cast entirely — the return type is now genuinely the
-        // hook's, with nothing asserting otherwise.
+        // The ref is written during render, further down, on purpose. So the
+        // only way to arrive here with nothing wired is a caller that fires
+        // DURING the same render pass — a bug in that caller. Say so, rather
+        // than `current?.(...)` behind an `as`, which would surface much later
+        // as a confusing property-of-undefined crash in a blameless caller.
         if (!send) {
             throw new Error('handleSendMessage was called before the analysis pipeline was wired');
         }
         return send(...args);
     }, []);
 
-    // ─── Journal auto-refresh ────────────────────────────────────────────
-    // Every logged trade (WIN/LOSS/ENTRY_NOT_HIT) re-runs the AI Review
-    // (Pattern Memory) automatically instead of waiting for the manual
-    // "Regenerate" button. The handler is STABLE (useCallback + latest-ref)
-    // so useTradeLogging's memoized callbacks don't re-arm on every App
-    // render; the 1.2s debounce collapses rapid multi-trade logging into a
-    // single regeneration.
-    const journalAutoRefreshTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
-    const regenerateFinalSummaryRef = useRef<() => void>(() => {});
-    const handleJournalAutoRefresh = useCallback(() => {
-        if (journalAutoRefreshTimerRef.current) clearTimeout(journalAutoRefreshTimerRef.current);
-        journalAutoRefreshTimerRef.current = setTimeout(() => {
-            journalAutoRefreshTimerRef.current = null;
-            regenerateFinalSummaryRef.current();
-        }, 1200);
-    }, []);
-    useEffect(() => () => {
-        if (journalAutoRefreshTimerRef.current) clearTimeout(journalAutoRefreshTimerRef.current);
-    }, []);
+    const { handleJournalAutoRefresh, regenerateFinalSummaryRef } = useJournalAutoRefresh();
 
-    // Trade logging state and handlers (extracted to hooks/useTradeLogging.ts)
-    // Bound names here are a contract: every one is used, and a test enforces
-    // it. Thirteen dead bindings were removed when this surface shrank.
+    // Trade logging state and handlers (hooks/useTradeLogging.ts). Bound names
+    // here are a contract: every one is used, and a test enforces it.
     const {
         loggedTrades, setLoggedTrades, loggedTradesRef: liveLoggedTradesRef,
         tradeSummaries, setTradeSummaries,
@@ -541,224 +275,20 @@ const App: React.FC = () => {
         onJournalAutoRefresh: handleJournalAutoRefresh,
     });
 
-    // The three leverage handlers useConversationLeverage used to return are
-    // gone: nothing called them. The state stays — the composer and the desk
-    // both bind to it — but the hook is pure derivation with no effects, so
-    // calling it bought nothing. @typescript-eslint/no-unused-vars had been
-    // reporting all three at this line for the life of the file.
     // (i/n) progress for the manual insight-generation loops (App only shows
     // a boolean spinner otherwise; a 50-trade rewrite runs for minutes).
     const [, setInsightProgress] = useState<{ done: number; total: number } | null>(null);
-    const appRef = useRef<HTMLDivElement>(null);
-    // ── Scroll-to-message bridge (audit UI-shell fix, 2026-09-15) ──────────
-    // The main transcript lives in the trade surface's Chart AI dock
-    // (TradeChatPanel owns the scroll box and renders the rows through
-    // react-virtuoso), so the old virtuosoRef App held could never be attached
-    // and both scroll affordances were silent no-ops. The dock registers a
-    // scrollToMessage(id) function here on mount (and null on unmount); "Jump
-    // to latest analysis" and the gallery's Locate call it. Ids are the
-    // chatStore entry ids, which the dock resolves to a row INDEX — the row
-    // being located is usually outside the mounted window.
-    const scrollToMessageRef = useRef<((messageId: string) => boolean) | null>(null);
-    // A "Show the trade" pressed from another surface can only land the user
-    // on Trade — the dock that owns the scroller is not mounted yet. The id
-    // parks here and replays once the dock registers.
-    const pendingLocateRef = useRef<string | null>(null);
-    const registerScrollToMessage = useCallback((fn: ((messageId: string) => boolean) | null): void => {
-        scrollToMessageRef.current = fn;
-        if (fn && pendingLocateRef.current) {
-            const id = pendingLocateRef.current;
-            pendingLocateRef.current = null;
-            fn(id);
-        }
-    }, []);
-    // ── Nav rail (D2) ───────────────────────────────────────────────────────
-    // The rail is the navigation now: a 56px column that expands to 280px,
-    // instead of a drawer the whole surface list was hidden behind.
-    //
-    // The preference is persisted like every other layout choice, but the
-    // window gets the last word: below 1024px there is no room for a 280px
-    // panel beside a chart, so the rail is a rail regardless of what the user
-    // last chose. That override is applied at RENDER time rather than stored
-    // back, so widening the window restores the choice the user actually made
-    // instead of leaving it silently overwritten.
-    const [isNavRailExpanded, setIsNavRailExpanded] = useState(() => {
-        try {
-            return localStorage.getItem(NAV_RAIL_KEY) !== 'collapsed';
-        } catch { return true; }
-    });
-    const [isNavViewportNarrow, setIsNavViewportNarrow] = useState(
-        () => typeof window !== 'undefined' && window.innerWidth < NAV_RAIL_AUTO_COLLAPSE_PX,
-    );
-    // Agent access (desktop): answer external agents' requests with the desk's
-    // own executor. A no-op in the browser build and while access is off
-    // (main has no endpoint then, so nothing is ever forwarded).
-    // The cleanup stops only what THIS effect started. A cleanup with its own
-    // import() raced StrictMode's mount → cleanup → mount: its stop could land
-    // after the remount's start and drop the only listener, so main never
-    // heard `agent-bridge:ready` and every agent call answered "not ready".
-    useEffect(() => {
-        let cancelled = false;
-        let started: { stopAgentBridge: () => void } | null = null;
-        void import('./services/infrastructure/agentBridgeService').then((m) => {
-            if (cancelled) return;
-            started = m;
-            m.startAgentBridge();
-        });
-        return () => {
-            cancelled = true;
-            started?.stopAgentBridge();
-        };
-    }, []);
-    useEffect(() => {
-        const onResize = () => setIsNavViewportNarrow(window.innerWidth < NAV_RAIL_AUTO_COLLAPSE_PX);
-        window.addEventListener('resize', onResize);
-        return () => window.removeEventListener('resize', onResize);
-    }, []);
-    useEffect(() => {
-        try { localStorage.setItem(NAV_RAIL_KEY, isNavRailExpanded ? 'expanded' : 'collapsed'); }
-        catch { /* private mode */ }
-    }, [isNavRailExpanded]);
-    // Below NAV_RAIL_AUTO_COLLAPSE_PX the rail is not a column, it is a wall —
-    // so a user-OPENED rail at those widths is an overlay instead. Without the
-    // second flag the narrow override won whatever the header button did, and
-    // "Expand navigation" was rendered, advertised with aria-controls, and did
-    // nothing: at 390px the five surfaces were reachable only by Alt+1..5.
-    const [isNavOverlayOpen, setIsNavOverlayOpen] = useState(false);
-    const isNavRailOpen = isNavRailExpanded && (!isNavViewportNarrow || isNavOverlayOpen);
-    const isNavOverlay = isNavViewportNarrow && isNavRailOpen;
-    const toggleNavRail = useCallback(() => {
-        // Toggle the EFFECTIVE state, not the stored preference: at narrow
-        // widths the preference can read `expanded` while the rail is closed.
-        const willOpen = !isNavRailOpen;
-        if (isNavViewportNarrow) {
-            setIsNavOverlayOpen(willOpen);
-            if (willOpen) setIsNavRailExpanded(true);
-        } else {
-            setIsNavRailExpanded(willOpen);
-            setIsNavOverlayOpen(false);
-        }
-    }, [isNavRailOpen, isNavViewportNarrow]);
-    // Closing the drawer leaves the stored choice alone, so widening the window
-    // puts the rail back where the user left it.
-    const closeNavOverlay = useCallback(() => setIsNavOverlayOpen(false), []);
-    // The rail's dragged width is shared by both modes — the shell rail and
-    // AgentsView's richer column are the same column at the same x — so the
-    // mode hop does not restack the content behind a different-width sidebar.
-    const railResize = useColumnResize({
-        storageKey: NAV_RAIL_WIDTH_KEY,
-        defaultWidth: NAV_RAIL_EXPANDED_PX,
-        minWidth: NAV_RAIL_MIN_PX,
-        maxWidth: NAV_RAIL_MAX_PX,
-        edge: 'right',
-    });
+    const { scrollToMessageRef, pendingLocateRef, registerScrollToMessage } = useScrollToMessageBridge();
+    const { isNavRailOpen, isNavOverlay, toggleNavRail, closeNavOverlay, railResize } = useNavRail();
+    useAgentBridge();
 
-    // Chart AI dock routing (the Agents surface is gone — roster clicks open
-    // sessions inside the trade surface through chatStore directly).
+    const { selectedChatModel, setSelectedChatModel, skillFormatPair } = useChatModelPreference(providerConfigs, readyProviders);
 
-    // Casual-chat model (used when ensemble is off): app-wide preference,
-    // persisted in Preferences. Empty until loaded or chosen — the pipeline
-    // falls back to the first ready provider's model.
-    const [selectedChatModel, setSelectedChatModel] = useState(() => {
-        try { return localStorage.getItem(PREF_KEYS.CASUAL_CHAT_MODEL) || ''; } catch { return ''; }
-    });
-    // The one model-change writer for every chat home is the dock composer's
-    // own handler (app-wide default AND the active session row); the Agents
-    // surface's separate chip died with the workspace merge.
-    const chatModelReadyRef = useRef(false);
-    useEffect(() => {
-        let cancelled = false;
-        getPreference(PREF_KEYS.CASUAL_CHAT_MODEL).then(v => {
-            if (cancelled) return;
-            if (v) {
-                try { localStorage.setItem(PREF_KEYS.CASUAL_CHAT_MODEL, v); } catch { /* ignore */ }
-                setSelectedChatModel(v);
-            }
-            chatModelReadyRef.current = true;
-        });
-        return () => { cancelled = true; };
-    }, []);
-    useEffect(() => {
-        if (!chatModelReadyRef.current && !selectedChatModel) return;
-        if (selectedChatModel) {
-            setPreference(PREF_KEYS.CASUAL_CHAT_MODEL, selectedChatModel);
-            try { localStorage.setItem(PREF_KEYS.CASUAL_CHAT_MODEL, selectedChatModel); } catch { /* ignore */ }
-        } else if (chatModelReadyRef.current) {
-            removePreference(PREF_KEYS.CASUAL_CHAT_MODEL);
-            try { localStorage.removeItem(PREF_KEYS.CASUAL_CHAT_MODEL); } catch { /* ignore */ }
-        }
-    }, [selectedChatModel]);
+    // Bot Mode: the pipeline reads the active bot and dispatches replies
+    // through refs assigned during render below (hooks/useBotPipelineBridge.ts).
+    const { botThreadStateRef, mailboxRef, getActiveBotForPipeline, handleBotReplyForPipeline } = useBotPipelineBridge();
 
-    // SINGLE ACTIVE MODEL: skill reformatting runs on the composer's pick —
-    // the one model decision in the app. A legacy stored format pick
-    // (skill_format_model_v1) survives only as an invisible fallback for
-    // installs that had one; there is no second picker in the UI.
-    const skillFormatPair = useMemo(() => {
-        if (selectedChatModel) return selectedChatModel;
-        try {
-            const legacy = localStorage.getItem('skill_format_model_v1');
-            if (legacy) return legacy;
-        } catch { /* private mode */ }
-        const first = readyProviders[0];
-        if (!first) return '';
-        const model = first.selectedModel || first.models[0];
-        return model ? `${first.id}::${model}` : '';
-    }, [selectedChatModel, readyProviders]);
-
-    // The composer's model selection is provider-qualified
-    // (`providerId::modelId`) so a model name offered by TWO providers
-    // answers from the one the user actually picked, not whichever provider
-    // happened to be scanned first. Migrate the legacy bare-model preference
-    // to the qualified form once the provider list exists.
-    const chatModelMigratedRef = useRef('');
-    useEffect(() => {
-        if (!selectedChatModel || selectedChatModel.includes('::')) return;
-        if (chatModelMigratedRef.current === selectedChatModel) return;
-        if (providerConfigs.length === 0) return;
-        chatModelMigratedRef.current = selectedChatModel;
-        const owner = providerConfigs.find(c => isProviderReady(c) && c.selectedModel === selectedChatModel)
-            ?? providerConfigs.find(c => isProviderReady(c) && c.models.includes(selectedChatModel))
-            ?? providerConfigs.find(c => c.selectedModel === selectedChatModel)
-            ?? providerConfigs.find(c => c.models.includes(selectedChatModel));
-        if (owner) setSelectedChatModel(`${owner.id}::${selectedChatModel}`);
-    }, [providerConfigs, selectedChatModel]);
-
-    // ─── Bot Mode — pipeline bridge ────────────────
-    // The pipeline is instantiated above the roster state, so it reads the
-    // active bot + dispatches replies through refs assigned during render
-    // (same pattern as handleSendMessageRef / loggedTradesRef).
-    const botThreadStateRef = useRef<{ thread: ThreadSelection; bots: AgentBot[] }>({
-        thread: { kind: 'team' },
-        bots: [],
-    });
-    const mailboxRef = useRef<UseBotMailboxResult | null>(null);
-    const getActiveBotForPipeline = useCallback(() => {
-        const { thread, bots: roster } = botThreadStateRef.current;
-        if (thread.kind !== 'bot') return null;
-        const bot = roster.find(b => b.id === thread.botId);
-        if (!bot) return null;
-        return {
-            id: bot.id,
-            name: bot.name,
-            providerId: bot.providerId,
-            modelId: bot.modelId,
-            systemPrompt: buildBotSystemPrompt(bot, {
-                persona: readBotSystemMarkdown(bot.id),
-                notes: readBotMemoryMarkdown(bot.id),
-                teammates: roster,
-            }),
-        };
-    }, []);
-    const handleBotReplyForPipeline = useCallback((messageId: string, rawText: string): void => {
-        const { thread, bots: roster } = botThreadStateRef.current;
-        if (thread.kind !== 'bot') return;
-        const bot = roster.find(b => b.id === thread.botId);
-        if (!bot) return;
-        // User-initiated turn: its DMs start a fresh chain at hop 0.
-        mailboxRef.current?.dispatchFromBotReply(bot, messageId, rawText, 0);
-    }, []);
-
-    // Analysis pipeline state, refs, and handlers (extracted to hooks/useAnalysisPipeline.ts)
+    // Analysis pipeline state, refs, and handlers (hooks/useAnalysisPipeline.ts)
     const {
         setInput,
         setImages,
@@ -791,63 +321,14 @@ const App: React.FC = () => {
         confirmDialog,
     });
 
-    // Background compaction lives HERE, not on one surface: the conversation
-    // store is global, and the dock (Analyze) and the Chat surface both read
-    // `threadSummary` on their next send. A hook mounted only in AgentsView
-    // never wrote a digest for a trader who only used the dock. The window is
-    // the selected model's resolved window, so a 128k model compacts at 80% of
-    // 128k — not 80% of the 1M default.
-    const compactionComplete = useCallback(async (prompt: string): Promise<string> => {
-        const fn = await resolveCompactionComplete();
-        if (!fn) throw new Error('No ready provider for background compaction.');
-        return fn(prompt);
-    }, []);
-    const compactionMessages = useMemo<ChatMessage[]>(
-        () => messages.map(m => ({
-            role: m.role === MessageRole.AI ? 'assistant' : m.role === MessageRole.SYSTEM ? 'system' : 'user',
-            content: typeof m.text === 'string' ? m.text : '',
-        })),
-        [messages],
-    );
-    const compactionOwner = useMemo(() => {
-        const pair = activeModelPairValue || selectedChatModel;
-        if (pair && pair.includes('::')) {
-            const [pid, ...rest] = pair.split('::');
-            const mid = rest.join('::');
-            const match = readyProviders.find(p => p.id === pid && (!mid || p.selectedModel === mid || p.models.includes(mid)));
-            if (match) return mid ? { ...match, selectedModel: mid } : match;
-        }
-        return readyProviders.find(p => p.selectedModel === selectedChatModel)
-            ?? readyProviders.find(p => p.models.includes(selectedChatModel))
-            ?? readyProviders[0];
-    }, [readyProviders, selectedChatModel, activeModelPairValue]);
-    const compactionWindowTokens = useMemo(
-        () => resolveContextWindow({
-            id: compactionOwner?.id,
-            name: compactionOwner?.name,
-            selectedModel: compactionOwner?.selectedModel || chatModelIdOf(selectedChatModel),
-            contextWindowTokens: compactionOwner?.contextWindowTokens,
-            modelContextWindows: compactionOwner?.modelContextWindows,
-        }).tokens,
-        [compactionOwner, selectedChatModel],
-    );
-    useBackgroundCompaction({
-        conversationId: activeConversationId ?? null,
-        messages: compactionMessages,
-        windowTokens: compactionWindowTokens,
-        busy: isAnalysisInProgress,
+    useConversationCompaction({
+        activeConversationId,
+        messages,
         existingSummary: activeConversation?.threadSummary,
-        complete: compactionComplete,
-        onSummary: setThreadSummary,
+        setThreadSummary,
+        busy: isAnalysisInProgress,
+        readyProviders, selectedChatModel, activeModelPairValue,
     });
-
-    // Regime-matched provider win rates for the CURRENT market regime — feeds
-    // the lens auto-assign (Team modal) so routing prefers who actually wins
-    // in this kind of market, not a blended all-time number.
-
-    // Session-guard verdict (Batch 2): deterministic day-P&L/trade-cap/streak
-    // state over the journal — drives the composer banner and is injected
-    // into the debate context so the moderator weighs it when grading.
 
     // The active username, mirrored into a ref so callbacks that outlive the
     // render they were created in still read the CURRENT account. Written from
@@ -863,89 +344,15 @@ const App: React.FC = () => {
     loggedTradesRef.current = loggedTrades;
 
     const currentInsightIds = useMemo(() => tradeSummaries.map(s => s.id), [tradeSummaries]);
-    // The Send button must never look active when no provider can actually
-    // run — a mode toggle can't conjure providers out of thin air (the
-    // pipeline toasts "No AI Providers Enabled" on send).
 
-
-    // ... (useEffects) ...
-
-    // Offline Queue: Sync when coming back online
-    useEffect(() => {
-        const updateQueueCount = async () => {
-            try {
-                const count = await offlineQueue.getCount();
-                setPendingQueueCount(count);
-            } catch (e) {
-                console.error('[OfflineQueue] Failed to get queue count:', e);
-            }
-        };
-
-        // Load initial queue count
-        updateQueueCount();
-
-        // When coming back online, process the queue
-        if (wasOffline && isOnline) {
-            console.log('[OfflineQueue] Back online, processing queued requests...');
-            offlineQueue.process({
-                onAnalysis: async (payload) => {
-                    // Re-dispatch queued analyses with their original charts
-                    // (dataURLs persisted at enqueue time). AWAIT the run's
-                    // promise: processQueue awaits this callback before it
-                    // removes the item, so the queued analysis is only
-                    // dropped once the pipeline run actually ENDS — previously
-                    // the fire-and-forget call resolved at the first internal
-                    // await and the item vanished the moment a run merely
-                    // STARTED (audit §2.3).
-                    //
-                    // Resolving is NOT the same as succeeding. handleSendMessage
-                    // catches a failing analysis internally (error bubble / rate
-                    // / quota) and resolves with { ok:false }; a bare await
-                    // would still dequeue that dead run. Throw on ok:false so
-                    // the existing retryCount / exponential-backoff / MAX_RETRIES
-                    // path applies instead of silently losing the work.
-                    const images = (payload?.images || []).map((url: string, i: number) => ({
-                        file: dataUrlToFile(url, `chart-${i + 1}.png`),
-                        dataURL: url,
-                        isLoading: false,
-                    }));
-                    const outcome = await handleSendMessage(payload?.prompt || '', images);
-                    if (outcome && outcome.ok === false) {
-                        throw new Error('Queued analysis replay failed — deferring to the retry/backoff path.');
-                    }
-                },
-                onItemProcessed: () => updateQueueCount(),
-                onQueueEmpty: () => setPendingQueueCount(0)
-            });
-        }
-    }, [isOnline, wasOffline, handleSendMessage]);
-
-    // --- AUTOMATIC MEMORY COMPRESSION --- DISABLED to save tokens
-    // Thread Memory (Layer 2) is no longer used, so no need to compress chat history
-    // useEffect(() => {
-    //     const compressMemory = async () => {
-    //         if (!activeConversationId || !activeConversation || messages.length === 0) return;
-    //         if (messages.length > 5 && messages.length % 8 === 0) {
-    //             try {
-    //                 const newSummary = await MemoryService.compressChatHistory(messages, activeConversation.threadSummary || '', memoryProvider);
-    //                 updateActiveConversation(c => ({
-    //                     ...c,
-    //                     threadSummary: newSummary
-    //                 }));
-    //             } catch (e) {
-    //                 console.error("Memory compression failed:", e);
-    //             }
-    //         }
-    //     };
-    //     compressMemory();
-    // }, [messages.length, activeConversationId]);
+    useOfflineQueueReplay(isOnline, wasOffline, handleSendMessage);
 
     const resetAppStateRef = useRef<((usernameToSave?: string | null) => Promise<void>) | null>(null);
     const resetAppState = useCallback((usernameToSave?: string | null) => {
         return resetAppStateRef.current ? resetAppStateRef.current(usernameToSave) : Promise.resolve();
     }, []);
 
-    // User Profile state and handlers (extracted to hooks/useUserProfiles.ts)
+    // User Profile state and handlers (hooks/useUserProfiles.ts)
     const {
         activeUsername, setActiveUsername,
         existingUsernames, setExistingUsernames,
@@ -962,60 +369,15 @@ const App: React.FC = () => {
         confirmDialog,
     });
 
-
-
     // Second of the two activeUsernameRef writers (see the declaration for why
     // both exist and what each one serves). This one is the canonical value:
     // every hook called from here down reads it.
     activeUsernameRef.current = activeUsername ?? null;
 
+    useProfileSwitchCleanup(activeUsername, activeUsernameRef.current);
 
-    // Track the previous active user in a ref mutated by this
-    // effect itself. (A render-phase read of activeUsernameRef made
-    // `previous` equal the NEW username right after a switch — the
-    // cache-clear and backup-stop below never fired, so one user's cached
-    // AI responses and 30-min backup scheduler leaked into the next user's
-    // session. The ref initializes from the session user so a same-user boot
-    // is a no-op.)
-    const previousUsernameRef = useRef<string | null>(activeUsernameRef.current);
-    useEffect(() => {
-        // Legacy migration: delete the AI response-cache IndexedDB left by
-        // older builds. Analysis never reads or writes an AI response cache —
-        // only tool/data caches (market data, kline, desk tools) remain.
-        try { indexedDB.deleteDatabase('august-cache'); } catch { /* no-op */ }
-    }, []);
-    useEffect(() => {
-        const previous = previousUsernameRef.current;
-        const current = activeUsername ?? null;
-        if (previous !== current) {
-            // Stop the old user's backup scheduler; loadUserData starts
-            // a fresh one for the new user.
-            if (previous !== null) void import('./services/infrastructure/BackupService').then(m => m.stopAutoBackup());
-            // No AI response cache exists to clear (removed). Only tool/data
-            // caches remain, which are in-memory and never persist across
-            // users or reloads.
-        }
-        previousUsernameRef.current = current;
-    }, [activeUsername]);
-
-    // Final cleanup — stop the auto-backup scheduler when the app unmounts.
-    useEffect(() => {
-        return () => {
-            void import('./services/infrastructure/BackupService').then(m => m.stopAutoBackup());
-        };
-    }, []);
-
-    // ─── Command palette (Ctrl/Cmd+K) ─────────────────────────────────────
-    // Declared here (before the Esc handler) because the handler gates on
-    // these overlay flags.
-
-    // ─── Saved analyses gallery ────────────────────────────────────────────
-    // Strategy Studio — the browse/annotate surface for the playbook library.
-    // Strategy Studio moved to a surface (useSurface) — no overlay flag.
-
-    // Chat-mode agent roster (extracted to hooks/useAgentThreads.ts):
-    // bots/groups state + subscription, thread selection, unread badges,
-    // and roster CRUD with confirm dialogs.
+    // Chat-mode agent roster (hooks/useAgentThreads.ts): bots/groups state +
+    // subscription, thread selection, unread badges, and roster CRUD.
     const {
         activeThread, setActiveThread,
         bots, groups,
@@ -1028,220 +390,33 @@ const App: React.FC = () => {
         activeUsername, setSelectedChatModel, confirmDialog,
     });
 
-
-    // ─── Groups ARE the debate room (Team/group merge) ─────────────────
-    // Opening a group re-arms the ensemble with the room's members
-    // (selectGroupThread). Personas ride the MEMBER bots; no separate
-    // team store, no seat activation — one room concept.
-
-    // Group runner: one prompt fans out to the members serially.
-    const appendGroupMessage = useCallback((msg: Message) => {
-        updateMessages(prev => [...prev, msg]);
-    }, [updateMessages]);
-    const patchGroupMessage = useCallback((id: string, patch: Partial<Message>) => {
-        updateMessages(prev => prev.map(m => (m.id === id ? { ...m, ...patch } : m)));
-    }, [updateMessages]);
-    const { workingBotId, isRunning: groupRunning, activity, runGroupThread, cancelRun: cancelGroupRun } = useAgentGroups({
-        providerConfigs,
-        appendMessage: appendGroupMessage,
-        patchMessage: patchGroupMessage,
-        username: activeUsername,
-        // Hybrid Intelligence room toggle: shares the main hybrid
-        // switch — the same live-data gate the debate pipeline uses.
-        hybridEnabled: isHybridIntelligenceEnabled,
-        // WS-3: room turns teach their speakers too — same write-back the
-        // 1:1 mailbox gets (lesson → memory.md, closed trades → evidence).
-        loggedTradesRef,
-    });
-    const toggleGroupHybrid = useCallback(() => {
-        setIsHybridIntelligenceEnabled(v => !v);
-    }, [setIsHybridIntelligenceEnabled]);
-    // ─── Bot Mode — teammate DMs ────────────────────
-    // Per-target serial queues; a DM runs the target bot's turn (persona +
-    // notes + teammate protocol) and its reply's [[dm:@…]] markers deliver
-    // the next hop or wake the sender with a notice. The pipeline bridge
-    // (getActiveBotForPipeline / handleBotReplyForPipeline) reads through
-    // these refs, which are assigned during render below.
-    const mailbox = useBotMailbox({
-        bots,
-        providerConfigs,
-        username: activeUsername,
-        messagesRef,
-        appendMessage: appendGroupMessage,
-        patchMessage: patchGroupMessage,
-        // Same live-data gate the rooms use: with Hybrid Intelligence ON,
-        // a bot in its own thread reasons over live prices too.
-        hybridEnabled: isHybridIntelligenceEnabled,
-        // WS-3: bot turns fold closed bot-authored trades back into the
-        // shared learning loop (skills + evidence), same as chart AI closes.
-        loggedTradesRef,
+    // The room runner, the 1:1 bot mailbox and the room view
+    // (components/shell/useGroupRooms.tsx).
+    const { mailbox, renderGroupSurface } = useGroupRooms({
+        activeThread, bots, groups, messages, messagesRef, updateMessages, providerConfigs, activeUsername,
+        isHybridIntelligenceEnabled, setIsHybridIntelligenceEnabled, loggedTradesRef,
+        setGroupEditTarget, setIsNewGroupOpen, deleteGroup,
     });
     mailboxRef.current = mailbox;
     botThreadStateRef.current = { thread: activeThread, bots };
-    const sendGroupThread = useCallback((prompt: string) => {
-        if (activeThread.kind !== 'group') return;
-        const group = groups.find(g => g.id === activeThread.groupId);
-        if (group) void runGroupThread(group, prompt, bots);
-    }, [activeThread, groups, bots, runGroupThread]);
-    // Reply in thread: a direct @everyone round into the SAME room —
-    // members' incremental context (lastSeenIndex) already carries the
-    // prior thread, so the round continues it in place. Same shape as a
-    // new-thread send; GroupChatView gates the affordance on this prop.
-    const sendGroupReply = useCallback((prompt: string) => {
-        if (activeThread.kind !== 'group') return;
-        const group = groups.find(g => g.id === activeThread.groupId);
-        if (group) void runGroupThread(group, prompt, bots);
-    }, [activeThread, groups, bots, runGroupThread]);
-    /** The room view, hoisted so both the Chart AI dock and the Agents surface
-     *  render the SAME room from the SAME runners instead of two copies that
-     *  can drift. */
-    const renderGroupSurface = useCallback((groupId: string): React.ReactNode => {
-        const group = groups.find(g => g.id === groupId);
-        if (!group) return <p className="p-4 text-ui-dense leading-5 text-zinc-500">This room was deleted.</p>;
-        return (
-            <React.Suspense fallback={<RoomSkeleton />}>
-                <GroupChatView
-                    group={group}
-                    bots={bots}
-                    messages={messages}
-                    activity={activity}
-                    workingBotId={workingBotId}
-                    isRunning={groupRunning}
-                    onSendThread={sendGroupThread}
-                    onReplyInThread={sendGroupReply}
-                    onCancelRun={cancelGroupRun}
-                    hybridEnabled={isHybridIntelligenceEnabled}
-                    onToggleHybrid={toggleGroupHybrid}
-                    onEditGroup={() => {
-                        setGroupEditTarget(group);
-                        setIsNewGroupOpen(true);
-                    }}
-                    onDeleteGroup={() => deleteGroup(group.id)}
-                />
-            </React.Suspense>
-        );
-    }, [groups, bots, messages, activity, workingBotId, groupRunning, sendGroupThread,
-        sendGroupReply, cancelGroupRun, isHybridIntelligenceEnabled, toggleGroupHybrid,
-        setIsNewGroupOpen, deleteGroup]);
-    // The verdict whose Entry/SL/TP the chart draws: the newest row that settled
-    // a plan. Keyed on the proposal a tool turn stamps on its own row, with the
-    // legacy analysis field as the fallback for pre-debate history.
+    // The verdict whose Entry/SL/TP the chart draws: the newest row that settled a plan.
     const chartVerdict = useMemo(() => latestChartVerdict(messages), [messages]);
 
-    // Esc cancels an in-progress analysis (including the debate phase). Never
-    // fires while the user is typing in an input/textarea/contenteditable, and
-    // never while an overlay is open — overlays close themselves on Esc (their
-    // own keydown handlers), and one Esc must not both close an overlay AND
-    // cancel a running analysis.
-    useEffect(() => {
-        const onKeyDown = (e: KeyboardEvent) => {
-            if (e.key !== 'Escape') return;
-            const target = e.target as HTMLElement | null;
-            const isTyping = !!target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable);
-            if (isTyping) return;
-            const anyOverlayOpen = isSettingsMenuVisible || isUserModalOpen || isWatchListVisible;
-            if (anyOverlayOpen) {
-                // Overlays with their own document-level Esc handlers
-                // (SettingsMenu, command palette, Journal, LiveMarket, dialogs)
-                // close themselves. Close the gate-owned overlays here so one
-                // Esc never both closes an overlay AND cancels a running
-                // analysis — but never cancels while anything is open.
-                if (isWatchListVisible) setIsWatchListVisible(false);
-                return;
-            }
-            if (isAnalysisInProgress) {
-                handleCancelAnalysis();
-                toast.info('Analysis cancelled', 'Anything it had already produced stays in the chat.');
-            }
-        };
-        document.addEventListener('keydown', onKeyDown);
-        return () => document.removeEventListener('keydown', onKeyDown);
-    }, [isAnalysisInProgress, handleCancelAnalysis, toast, isSettingsMenuVisible, isUserModalOpen, isWatchListVisible]);
-
-    // ─── View model reasoning (Think tab deep link) ────────────────────────
-    // Opens the Trading Journal's Think tab focused on the reasoning records
-    // of the clicked analysis card. The reasoning set is keyed by the
-    // analysis createdAt, so resolve it via the card (message) id.
-
-    // The model's watches and the trade-plan level hits subscribe HERE, on
-    // the surface that never unmounts — but only for the OS ping: the
-    // harness RECORD is queued by the services themselves at the moment the
-    // state is deleted or latched, so no trigger's record can depend on any
-    // component being mounted (the review's zero-listener class).
-    useEffect(() => {
-        const unwatch = watchService.subscribe((fired) => {
-            if (fired.expired) return; // a lapse is recorded in the thread; an OS banner for it is noise
-            const w = fired.watch;
-            const cond = w.kind === 'price'
-                ? `${w.symbol} ${w.condition} ${w.price}${fired.price !== null ? ` (now ${fired.price})` : ''}`
-                : `${w.symbol} scheduled re-check is due`;
-            void notify('Chart AI watch fired', `${cond} — ${w.note}`, { tag: w.id });
-        });
-        const unlevel = levelWatch.subscribe((hit, plan) => {
-            void notify(`${plan.symbol} ${hit.label} hit`, `${hit.label} @ ${hit.price} reached (mark ${hit.hitPrice}). Chart AI is reviewing the plan.`, { tag: hit.levelId });
-        });
-        return () => { unwatch(); unlevel(); };
-    }, []);
-
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent) => {
-            // Ctrl/Cmd+, opens Settings — the platform convention the activity
-            // rail advertises in its tooltip. It was advertised but never
-            // bound, so the kbd hint was a dead affordance.
-            if ((e.ctrlKey || e.metaKey) && e.key === ',') {
-                e.preventDefault();
-                setIsSettingsMenuVisible(true);
-            }
-            // Ctrl/Cmd+B collapses and expands the nav rail. Matches the reference
-            // clients, and is checked BEFORE the Ctrl+B that the rich-text
-            // surfaces would otherwise claim — nothing else in this app binds
-            // it, but the composer does contain a focusable text field.
-            if ((e.ctrlKey || e.metaKey) && !e.altKey && e.key.toLowerCase() === 'b') {
-                e.preventDefault();
-                toggleNavRail();
-            }
-            // Ctrl/Cmd+Shift+E steps the composer's thinking tier (E-51 ruling
-            // D-B). It fires ONLY while a panel with an Effort section is on
-            // screen, and the key hint beside that label is printed in the same
-            // commit for the same reason: a chord bound where nothing shows the
-            // result is a key that lies about what it changes. A panel session
-            // and a bot turn render no dial, so neither answers to this — see
-            // components/shared/effortDial.ts.
-            if ((e.ctrlKey || e.metaKey) && e.shiftKey && !e.altKey && effortDialUp() && e.key.toLowerCase() === 'e') {
-                e.preventDefault();
-                chatStore.setActiveEffort(nextEffortTier(chatStore.getActiveEffort()));
-            }
-            // Alt+1..6 jumps the nav-rail surfaces (Minara nav; Alt keeps
-            // the browser/Electron Ctrl+number tab-switching intact).
-            const SURFACE_KEYS: Record<string, AppSurface> = {
-                '1': 'trade', '4': 'agents',
-            };
-            if (e.altKey && !e.ctrlKey && !e.metaKey && SURFACE_KEYS[e.key]) {
-                e.preventDefault();
-                selectSurface(SURFACE_KEYS[e.key]);
-            }
-            // Alt+D — the [Desk | Chat] layout toggle (owner ruling 1).
-            if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'd' || e.key === 'D')) {
-                e.preventDefault();
-                setWorkspaceLayout(toggleWorkspaceLayoutPersisted());
-            }
-        };
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
-    }, [selectSurface, setIsSettingsMenuVisible, toggleNavRail, surface]);
-
-
-
+    useAppShortcuts({
+        isAnalysisInProgress, handleCancelAnalysis, toast,
+        isSettingsMenuVisible, isUserModalOpen, isWatchListVisible, setIsWatchListVisible,
+        setIsSettingsMenuVisible, selectSurface, toggleNavRail, surface,
+    });
+    useWatchNotifications();
 
     // True once the ACTIVE profile's data has actually loaded. Owned here
     // because the autosave below is constructed before the loader further
     // down, and both must agree: data may only be written for a profile that
-    // loaded. A load that throws used to adopt the username anyway, and the
-    // debounced autosave then wrote stale (or empty) state over that profile.
+    // loaded.
     const profileReadyRef = useRef(false);
 
-    // Profile persistence (extracted to hooks/useProfilePersistence.ts):
-    // heavy DATA save, light SETTINGS save, mid-run heartbeat, unload flush.
+    // Profile persistence (hooks/useProfilePersistence.ts): heavy DATA save,
+    // light SETTINGS save, mid-run heartbeat, unload flush.
     useProfilePersistence({
         activeUsername, activeConversationId, setSaveStatus, toast, profileReadyRef,
         conversationHistory, loggedTrades, tradeSummaries,
@@ -1255,67 +430,12 @@ const App: React.FC = () => {
         isEntryNotHitCapturing, useAlgorithmicSummary, useAlgorithmicInsights,
     });
 
-
-    // --- ACCURACY MODE THEME HANDLER ---
-    // Maintain consistent dark theme regardless of mode
-    useEffect(() => {
-        if (appRef.current) {
-            // Remove all legacy theme classes and use consistent dark theme
-            appRef.current.classList.remove('bg-zinc-950', 'bg-[#000000]', 'bg-[#000000]');
-            appRef.current.classList.add('bg-zinc-950');
-        }
-    }, []);
-
-
-
-    // The lens/ensemble settings are gone; delete the keys an older build left
-    // behind so no setting the app cannot explain survives the upgrade.
-    useEffect(() => { void stripRemovedAppSettings(); }, []);
-
-    // The Agents desk is NOT seeded. Nothing here creates bots any more, so a
-    // fresh profile opens on the empty rail AgentsView already renders and an
-    // agent exists only because the trader made one. The built-in Macro,
-    // Technical and Risk analysts were removed by owner ruling: a roster the
-    // app invents is not a chat the trader chose, and an effect that rewrites a
-    // named bot model from a Settings picker they never pressed is worse.
-
-    // ToolForge + memory amendments: models can PROPOSE mid-debate; the
-    // user only sees them in Settings, so surface each arrival as a toast
-    // (the tool result already tells the model it landed as a candidate).
-    useEffect(() => {
-        const onForged = (e: Event): void => {
-            const d = (e as CustomEvent<{ id?: string; name?: string }>).detail;
-            toast.warning('New tool proposal', `${d?.name ?? 'A model'} proposed a desk tool — approve or retire it in Skills → Forged tools.`);
-        };
-        const onAmendment = (e: Event): void => {
-            const d = (e as CustomEvent<{ id?: string; fileName?: string }>).detail;
-            toast.warning('Memory correction', `${d?.fileName ?? 'A file'} has a model-written correction — the before/after log and Undo are in Settings → Memory.`);
-        };
-        // GAP-b: the refresh_journal_review desk tool reaches this through the
-        // event — the SAME debounced regeneration a logged trade triggers.
-        const onJournalRefreshRequest = (): void => handleJournalAutoRefresh();
-        window.addEventListener('august:journal-refresh', onJournalRefreshRequest);
-        window.addEventListener(FORGED_PROPOSAL_EVENT, onForged);
-        window.addEventListener(AMENDMENT_EVENT, onAmendment);
-        return () => {
-            window.removeEventListener('august:journal-refresh', onJournalRefreshRequest);
-            window.removeEventListener(FORGED_PROPOSAL_EVENT, onForged);
-            window.removeEventListener(AMENDMENT_EVENT, onAmendment);
-        };
-    }, [toast]);
-
+    useAppEventRoutes({ toast, handleJournalAutoRefresh, setIsSettingsMenuVisible, setSurface });
 
     // Update ref for useTradeLogging (breaks circular dependency)
     handleSendMessageRef.current = handleSendMessage;
 
-
-    // ... (handleAssistantChat remains unchanged) ...
-
-
-    const handleUpdateSummaryCharLimit = (limit: number) => setSummaryCharLimit(limit);
-
-
-    // Journal CRUD handlers (extracted to hooks/useTradeJournalActions.ts)
+    // Journal CRUD handlers (hooks/useTradeJournalActions.ts)
     const {
         handleDeleteTrades,
         handleRestoreTrades,
@@ -1341,7 +461,7 @@ const App: React.FC = () => {
     // Hybrid Intelligence lives in App state, not in harnessSettings. Mirror
     // it into the tool store so a desk executor stamps the real ON/OFF onto a
     // proposal card — React state itself is unreachable from the executor.
-    useEffect(() => {
+    React.useEffect(() => {
         setHybridIntelligenceMirror(isHybridIntelligenceEnabled);
     }, [isHybridIntelligenceEnabled]);
 
@@ -1354,15 +474,12 @@ const App: React.FC = () => {
         startDeskChatRef.current();
     }, []);
 
-    // Conversation housekeeping (extracted to hooks/useConversationHousekeeping.ts):
+    // Conversation housekeeping (hooks/useConversationHousekeeping.ts):
     // create/load/delete sessions, edit user messages, Ctrl+N shortcut.
     const {
-
         handleNewConversation,
         handleLoadConversation,
-
         handleDeleteConversationFromSidebar,
-
     } = useConversationHousekeeping({
         conversationHistory, setConversationHistory,
         activeConversation, activeConversationId, setActiveConversationId,
@@ -1372,23 +489,14 @@ const App: React.FC = () => {
         confirmDialog, toast,
     });
 
-    // F3: New conversation (Ctrl/Cmd+N shortcut + palette action).
-    // Reuse an existing blank session instead of minting another empty one —
-    // "New" from a filled session should return to the unused blank tab.
-
-
-
     const confirmAutopilotRef = useRef<(messageId: string) => void>(() => {});
 
-    // Watch list + outcome autopilot (extracted to hooks/useWatchAndAutopilot.ts):
-    // pinned-signal derivations and handlers, autopilot registration and
-    // resolutions, and the deferred watch-list actions.
+    // Watch list + outcome autopilot (hooks/useWatchAndAutopilot.ts).
     const {
         autopilotResolutions, setAutopilotResolutions,
         handleToggleWatch,
         watchedSignals,
         watchOpenR,
-
         handleOpenWatchedSignal,
         runWatchListAction,
     } = useWatchAndAutopilot({
@@ -1400,66 +508,16 @@ const App: React.FC = () => {
         confirmAutopilotRef, toast,
     });
 
-    /** Drives the dock's Pin chip. The flag lives on the Message, so a chat
-     *  entry is pinable only through the analysis message id the bridge
-     *  stamped on it (TradeChatPanel's data-message-id). */
+    /** Drives the dock's Pin chip: the flag lives on the Message. */
     const pinnedMessageIds = useMemo(
         () => new Set(messages.filter(m => m.watched).map(m => m.id)),
         [messages],
     );
 
-    const handleStartNewConversation = handleNewConversation;
-
-    // (handleApplyStrategy / handleRemoveStrategy left with the StrategySearch
-    // overlay — P-4; the activation card is the writer now.)
-
-    // The record surfaces' desk doors (P-5/P-6): a tap anywhere switches the
-    // shell to the workspace first — the dock only mounts there — and the
-    // delayed second event (utils/askDesk) reaches the mounted panel.
-    useEffect(() => {
-        const onGotoWorkspace = (): void => {
-            setIsSettingsMenuVisible(false);
-            setSurface('trade');
-        };
-        window.addEventListener('august:goto-workspace', onGotoWorkspace);
-        return () => window.removeEventListener('august:goto-workspace', onGotoWorkspace);
-    }, [setSurface]);
-
-    // F4: "Re-run debate" — re-dispatches the original prompt + chart images
-    // through the normal pipeline so the user gets a fresh debate for the
-    // same setup (also the missing retry path for failed analyst slots).
-    // Shared by the manual Re-run button and price-triggered setup watches.
-    // Failed-run retry: rebuild the exact prompt + charts from the user
-    // message the failed run was sent with (the error bubble carries its id).
-    // ── Chart AI dock bridges ─────────────────────────────────────────────
-    // "Full analysis" from the trade chat: run the SAME pipeline the Chat
-    // surface runs, resolve with the verdict summary so the dock shows the
-    // answer in its own transcript.
-
-    // Exchange CSV fills arrive as real journal rows: append by fingerprint,
-    // then rebuild the model-performance ledger from the same canonical list.
-    const handleImportTrades = useCallback(async (rows: LoggedTrade[]): Promise<void> => {
-        const seen = new Set(loggedTradesRef.current.map(t => t.id));
-        // The set grows as rows are accepted: two identical rows inside one
-        // imported file are one trade, not a duplicate key in the journal.
-        const fresh = rows.filter(row => {
-            if (seen.has(row.id)) return false;
-            seen.add(row.id);
-            return true;
-        });
-        if (fresh.length === 0) return;
-        const next = [...fresh, ...loggedTradesRef.current];
-        loggedTradesRef.current = next;
-        setLoggedTrades(next);
-        try {
-            const { syncFromTradeLog } = await import('./services/backtesting/ModelPerformanceService');
-            syncFromTradeLog(next);
-        } catch { /* the journal write already landed; ledger rebuild is best-effort */ }
-    }, [setLoggedTrades]);
+    const handleImportTrades = useTradeImport(loggedTradesRef, setLoggedTrades);
 
     // Every decision card's confirm / dismiss / revert, and the gated "Log
-    // this trade" path (extracted to hooks/useDecisionCardHandlers.ts). One
-    // memoised object, handed to the workspace whole.
+    // this trade" path (hooks/useDecisionCardHandlers.ts).
     const decisionCards = useDecisionCardHandlers({
         messages, updateMessages, loggedTrades, liveLoggedTradesRef, loggedTradesRef, activeUsernameRef,
         trackProposedTrade, handleDeleteTrades, handleUpdateTradeOutcome, handleUpdateTradePnL, handleUpdateTradeEntry,
@@ -1467,79 +525,19 @@ const App: React.FC = () => {
     });
 
     /** The dock holds a settled verdict's message id, not a copy of the
-     *  analysis — a persisted chat session would otherwise store a whole
-     *  `TradeAnalysis` per answer. This lets it resolve the backing on demand.
-     *  Memoised because `TradeChatPanel` is `React.memo`: an inline arrow would
-     *  hand it a new prop on every App pass. */
+     *  analysis. Memoised because `TradeChatPanel` is `React.memo`. */
     const getAnalysisMessage = useCallback(
         (messageId: string): Message | undefined => messages.find(m => m.id === messageId),
         [messages],
     );
 
-    /** The instrument the active chat session is bound to. Both surfaces pass
-     *  this into the analysis so a coin picker means something: the pipeline
-     *  otherwise reads the coin out of the prompt TEXT, so selecting ETH and
-     *  typing a question that names no coin would fetch nothing. Text still
-     *  wins when it names one — the picker says where you are looking, not
-     *  what to analyse. */
-    const activeInstrument = useCallback((): { symbol?: string; interval?: string } => {
-        const snap = chatStore.getSnapshot();
-        const s = snap.sessions.find(x => x.id === snap.activeId);
-        return s?.symbol || s?.interval ? { symbol: s.symbol, interval: s.interval } : {};
-    }, []);
+    // ONE analysis entry, for both chat homes (hooks/useRunAnalysisFromChat.ts).
+    const handleRunAnalysisFromChat = useRunAnalysisFromChat({
+        isAnalysisInProgress, readyProviders, handleSendMessage, activeConversationId,
+    });
 
-    /**
-     * ONE analysis entry, for both chat homes.
-     *
-     * The Chart AI dock used to run with the scheduler's private-run option,
-     * which sent the run into a message list built here, so a Full analysis
-     * started on the chart never appeared in the Agents surface's thread or the
-     * rail's list. The Agents surface ran on the active conversation instead.
-     * Two entries for one feature is how the two homes ended up showing
-     * different answers to the same question, so there is now one: the run
-     * writes the active conversation, which is the thread `entriesForSession`
-     * already feeds the dock.
-     *
-     * Resolves when the run ENDS and throws with the reason when it never
-     * started or ended without a verdict — neither has a transcript row to
-     * carry it, which is why both surfaces route this to a toast.
-     */
-    const handleRunAnalysisFromChat = useCallback(async (prompt: string, chatImages: Array<{ name: string; dataURL: string }>, fullAnalysis = false): Promise<void> => {
-        if (isAnalysisInProgress) throw new Error('an analysis is already running — wait for it or stop it first');
-        if (readyProviders.length === 0) throw new Error('no AI providers are configured');
-        // Bind before the run: the session that stands for this conversation is
-        // what the dock renders, and it only merges the conversation's rows
-        // once that link exists. A chart-side session with a transcript of its
-        // own is not blank, so this mints the conversation's session and makes
-        // it active — the analysis lands where the Agents surface can see it, and
-        // the earlier chart-only chat stays in the rail as itself.
-        if (activeConversationId) chatStore.bindConversation(activeConversationId);
-        const images: ImageMetadata[] = chatImages.map(img => ({
-            file: new File([], img.name, { type: 'image/png' }),
-            dataURL: img.dataURL,
-            isLoading: false,
-        }));
-        const outcome = await handleSendMessage(prompt, images, undefined, {
-            ...activeInstrument(),
-            reasoningEffort: chatStore.getActiveEffort(),
-            // Stamped by the CALLER that means it (the dock's Full-analysis
-            // button), never guessed from the prompt text — 20c deleted the
-            // wording gate, so intent has to travel as data.
-            fullAnalysis,
-        });
-        // `ok:false` is the pipeline's own "this attempt produced no completed
-        // analysis" verdict (rate limit, quota, a pre-run block). `ok:true`
-        // covers a finished run AND a deliberate stop, and a stop is not a
-        // failure worth reporting.
-        if (!outcome?.ok) throw new Error('the analysis ended without a verdict (rate limit, quota, or a pre-run block)');
-    }, [isAnalysisInProgress, readyProviders, handleSendMessage, activeConversationId]);
-
-
-
-    // The dock and App's conversation store name ONE thread: the follow
-    // effect, the bound bot's rows, the dock's turn commits and the
-    // conversation a dock turn speaks into (extracted to
-    // hooks/useDockConversationSync.ts).
+    // The dock and App's conversation store name ONE thread
+    // (hooks/useDockConversationSync.ts).
     const {
         tradeBotThread, commitDockBotTurn, commitSoloChatTurn, ensureDockTurnConversation, bindDockConversation,
     } = useDockConversationSync({
@@ -1548,7 +546,8 @@ const App: React.FC = () => {
     });
 
     // The four former surfaces render as sections of the Settings modal
-    // (extracted to components/settings/settingsSectionRenderer.tsx).
+    // (components/settings/settingsSectionRenderer.tsx).
+    const currentRegime = (currentHybridData as { regime?: { regime?: string } } | null)?.regime?.regime ?? undefined;
     const renderSettingsSection = (): React.ReactNode => renderSettingsSectionFor(settingsSection, {
         onClose: () => setIsSettingsMenuVisible(false),
         username: activeUsername,
@@ -1571,20 +570,8 @@ const App: React.FC = () => {
         onRegenerateReview: handleRegenerateFinalSummary,
         providers: providerConfigs,
         skillFormatModel: skillFormatPair,
-        currentRegime: (currentHybridData as { regime?: { regime?: string } } | null)?.regime?.regime ?? undefined,
+        currentRegime,
     });
-
-    const handleOpenJournal = useCallback((tab: JournalUIState['tab'] = 'log') => {
-        openJournal(tab);
-        // openJournal routes to the modal's journal section (the router
-        // calls back into openSettingsSection); the flag keeps the modal
-        // open, which is the whole destination now.
-        setIsSettingsMenuVisible(true);
-    }, [openJournal, setIsSettingsMenuVisible]);
-
-    // ─── Outcome Autopilot ────────────────────────────────────────────────
-    // Register PENDING analyses for automatic SL/TP detection; resolutions
-    // surface in the chat via chatContext for inline one-click confirmation.
 
     const {
         loadUserData,
@@ -1625,235 +612,18 @@ const App: React.FC = () => {
     });
     resetAppStateRef.current = userProfileResetAppState;
 
-    const selectTeamThread = useCallback(() => setActiveThread({ kind: 'team' }), []);
-    // The Chat surface is a CENTRED thread in the mock: its conversation column
-    // starts closed and the rail's Chats icon opens it. Session state, not a
-    // stored preference — the column is a peek, not a layout.
-    const openDeskConversation = useCallback((id: string) => {
-        // Bind BEFORE loading: the dock renders `conversationRows` (App's
-        // `messages`, i.e. the active conversation) into the session bound to
-        // THAT conversation. Without the bind, a rail open used to change
-        // App's active conversation while the dock kept showing the PREVIOUS
-        // session — the newly-opened rows stitched into the wrong transcript,
-        // or invisible when the active dock session was chart-side — and the
-        // next dock send silently flipped App back to the session's own
-        // binding. bindConversation finds or mints the conversation's session
-        // and makes it active, so App's active conversation and the dock's
-        // active session name the same conversation by construction.
-        bindDockConversation(id);
-        handleLoadConversation(id);
-        selectTeamThread();
-        if (surface !== 'trade' && surface !== 'agents') setSurface('agents');
-    }, [bindDockConversation, handleLoadConversation, selectTeamThread, surface, setSurface]);
-    const startDeskChat = useCallback((opts?: chatStore.BindConversationOpts) => {
-        const newId = handleStartNewConversation();
-        bindDockConversation(newId, opts);
-        selectTeamThread();
-        if (surface !== 'trade' && surface !== 'agents') setSurface('agents');
-    }, [bindDockConversation, handleStartNewConversation, selectTeamThread, surface, setSurface]);
+    // The desk's openers (hooks/useDeskNavigation.ts).
+    const { openDeskConversation, startDeskChat, openSessionTurn, startDockNewChat } = useDeskNavigation({
+        conversationHistory, surface, setSurface, setActiveThread, bindDockConversation,
+        handleLoadConversation, handleStartNewConversation: handleNewConversation,
+        scrollToMessageRef, pendingLocateRef, toast,
+    });
     startDeskChatRef.current = () => startDeskChat();
-    /** Open a recalled turn where it was said: the search drawer's rows and the
-     *  seat's `session_search` citations (utils/turnCitation) both land here.
-     *  A desk session bound to a conversation opens through that conversation
-     *  (one thread, two homes); a desk-only session opens in the dock. The
-     *  scroll retries briefly because the switch renders on the next frame and
-     *  the dock only knows the new rows after it. */
-    const openSessionTurn = useCallback((c: TurnCitation): void => {
-        const desk = c.surface === 'desk' ? sessionById(c.sessionId) : null;
-        const conversationId = c.surface === 'chat' ? c.sessionId : desk?.conversationId;
-        if (conversationId && conversationHistory.some(conv => conv.id === conversationId)) {
-            openDeskConversation(conversationId);
-        } else if (desk) {
-            chatStore.setActiveId(desk.id);
-            if (surface !== 'trade' && surface !== 'agents') setSurface('agents');
-        } else {
-            toast.warning('Chat not found', 'That chat was deleted or trimmed, so the cited turn cannot be opened.');
-            return;
-        }
-        const turnId = c.turnId;
-        if (!turnId) return;
-        let tries = 0;
-        const attempt = (): void => {
-            const scroll = scrollToMessageRef.current;
-            if (scroll?.(turnId)) return;
-            tries += 1;
-            if (tries < 12) { window.setTimeout(attempt, 80); return; }
-            // No dock mounted yet: park it, the dock replays it on register.
-            if (!scroll) pendingLocateRef.current = turnId;
-        };
-        window.setTimeout(attempt, 0);
-    }, [conversationHistory, openDeskConversation, surface, setSurface, toast]);
-    useEffect(() => {
-        const onOpenTurn = (e: Event): void => {
-            const detail = (e as CustomEvent<TurnCitation>).detail;
-            if (detail && typeof detail.sessionId === 'string') openSessionTurn(detail);
-        };
-        window.addEventListener(OPEN_TURN_EVENT, onOpenTurn);
-        return () => window.removeEventListener(OPEN_TURN_EVENT, onOpenTurn);
-    }, [openSessionTurn]);
-    const startDockNewChat = useCallback((opts?: chatStore.BindConversationOpts) => {
-        startDeskChat(opts);
-    }, [startDeskChat]);
-    // Ctrl+K is THE command bar chord (v1.8.1): one chord opens one unified
-    // palette — the old "Ctrl K = New chat" behavior lives on as the New Chat
-    // command INSIDE the bar. It lives in its own listener because
-    // `startDeskChat` is declared after the surface handler above (a const
-    // used earlier is a TDZ crash), and the executor below consumes it.
-    useEffect(() => {
-        const onKey = (e: KeyboardEvent): void => {
-            if (!(e.ctrlKey || e.metaKey) || e.altKey) return;
-            if (e.key !== 'k' && e.key !== 'K') return;
-            e.preventDefault();
-            setIsCommandBarOpen(true);
-        };
-        document.addEventListener('keydown', onKey);
-        return () => document.removeEventListener('keydown', onKey);
-    }, []);
-    // Skill-citation chip tap: open the skill library so it mounts and
-    // consumes the pending slug (the library listens for the same event when
-    // it is already open).
-    useEffect(() => {
-        const onOpenSkill = (): void => {
-            // The library is the Learning surface's Skills tab, so this lands
-            // there — the same destination as the rail's Skills row and Alt+3,
-            // not a third one.
-            openSkills();
-        };
-        window.addEventListener('august:open-skill', onOpenSkill);
-        return () => window.removeEventListener('august:open-skill', onOpenSkill);
-    }, [openSkills]);
 
-
-
-    // The rail's Search row → a small drawer over the app's one unified
-    // session search (Chat conversations + Desk transcripts). No second index.
-    useEffect(() => {
-        const onOpenSearch = (): void => {
-            setIsSearchOpen(true);
-            setSearchQuery('');
-            setSearchHits([]);
-            setSearchMessage('');
-        };
-        window.addEventListener('august:open-search', onOpenSearch);
-        return () => window.removeEventListener('august:open-search', onOpenSearch);
-    }, []);
-    // `openSettingsSection` (utils/askDesk): an empty state's "Import exchange
-    // fills CSV" lands on Settings → Data, where the CSV importer lives. Only a
-    // known section is honoured; anything else opens Settings where it was.
-    useEffect(() => {
-        const onOpenSettings = (ev: Event): void => {
-            const section = (ev as CustomEvent<{ section?: string }>).detail?.section;
-            if (isSettingsSection(section)) setSettingsSection(section);
-            setIsSettingsMenuVisible(true);
-        };
-        window.addEventListener('august:open-settings', onOpenSettings);
-        return () => window.removeEventListener('august:open-settings', onOpenSettings);
-    }, [setSettingsSection, setIsSettingsMenuVisible]);
-    useEffect(() => {
-        if (!isSearchOpen || !searchQuery.trim()) {
-            setSearchHits([]);
-            setSearchMessage('');
-            return;
-        }
-        let alive = true;
-        const timer = window.setTimeout(() => {
-            void searchAllSessionsForTool({ query: searchQuery, limit: 8 }, Date.now(), activeUsername || undefined)
-                .then(result => {
-                    if (!alive) return;
-                    setSearchHits(result.hits);
-                    setSearchMessage(result.hits.length === 0
-                        ? `No matches for “${searchQuery}”.`
-                        : `${result.hits.length} match(es) · Chat ${result.matchedBySurface.chat} · Desk ${result.matchedBySurface.desk}`);
-                });
-        }, 120);
-        return () => { alive = false; window.clearTimeout(timer); };
-    }, [isSearchOpen, searchQuery, activeUsername]);
-
-    // ─── The unified Ctrl+K command bar (v1.8.1) ─────────────────────────────
-    // Data lives in `utils/commandBarCore` (list + ranking); execution stays
-    // HERE, where every command's target already lives. Session-scoped state
-    // (symbol, interval, plan mode) routes through chatStore — the ONE writer
-    // TradeView follows — and TradeView-local chart focus rides its own
-    // `august:toggle-chart-focus` event, the same pattern as the rail's
-    // `august:open-search`.
-    const commandBarItems = useMemo(() => buildCommandBarItems({
-        transcriptMode: getHarnessSettings().transcriptViewMode,
-        chatLayout: getWorkspaceLayout() === 'chat',
-        symbols: FALLBACK_SYMBOLS.map(s => s.symbol),
-        timeframes: DEFAULT_COMMAND_BAR_TIMEFRAMES,
-        // Two kinds of rows sit behind a desk session: sessions bound to a
-        // persisted conversation (switch those through the conversation id)
-        // and desk-only sessions (switch through the session id). Dedupe AFTER
-        // the id resolution — one conversation can back several sessions — and
-        // keep the most recent row per id (the list is already recency-sorted).
-        conversations: chatStore.getSnapshot().sessions
-            .slice()
-            .sort((a, b) => b.updatedAt - a.updatedAt)
-            .map(s => ({ id: s.conversationId ?? s.id, title: s.title }))
-            .filter((c, i, all) => all.findIndex(x => x.id === c.id) === i)
-            .slice(0, 6),
-        // Rebuilt when the bar opens (and while it stays open on store ticks),
-        // so the ON/OFF and Desk/Chat details read the live snapshot.
-    }), [isCommandBarOpen]);
-
-    const executeCommandBarItem = useCallback((item: CommandBarItem): void => {
-        if (item.id.startsWith('symbol:')) {
-            chatStore.setActiveSymbol(item.id.slice('symbol:'.length));
-            return;
-        }
-        if (item.id.startsWith('timeframe:')) {
-            const tf = item.id.slice('timeframe:'.length);
-            const sid = chatStore.getActiveId();
-            if (sid) chatStore.mutate(sid, s => ({ ...s, interval: tf }));
-            return;
-        }
-        if (item.id.startsWith('conversation:')) {
-            const id = item.id.slice('conversation:'.length);
-            // Two homes, one command: a persisted conversation loads through
-            // App's loader; a desk-only session has no conversation row, so it
-            // switches through the store the dock follows.
-            if (conversationHistory.some(c => c.id === id)) {
-                void handleLoadConversation(id);
-            } else {
-                chatStore.setActiveId(id);
-            }
-            return;
-        }
-        switch (item.id) {
-            case 'new-chat':
-                startDeskChatRef.current();
-                return;
-            case 'cycle-transcript-mode':
-                saveHarnessSettings({
-                    transcriptViewMode: cycleTranscriptViewMode(getHarnessSettings().transcriptViewMode),
-                });
-                return;
-            case 'toggle-chart-focus':
-                window.dispatchEvent(new CustomEvent('august:toggle-chart-focus'));
-                return;
-            case 'switch-layout':
-                toggleWorkspaceLayoutPersisted();
-                return;
-            case 'run-compact':
-            case 'run-dream':
-            case 'run-context':
-            case 'run-doctor':
-                window.dispatchEvent(new CustomEvent('august:run-slash', {
-                    detail: { command: `/${item.id.slice('run-'.length)}` },
-                }));
-                return;
-            case 'settings-models':
-                setSettingsSection('models');
-                setIsSettingsMenuVisible(true);
-                return;
-            case 'settings-data':
-                setSettingsSection('actions');
-                setIsSettingsMenuVisible(true);
-                return;
-            default:
-                return;
-        }
-    }, [handleLoadConversation, conversationHistory, setSettingsSection, setIsSettingsMenuVisible]);
+    // The unified Ctrl+K command bar (hooks/useCommandBar.ts).
+    const { isCommandBarOpen, closeCommandBar, commandBarItems, executeCommandBarItem } = useCommandBar({
+        conversationHistory, handleLoadConversation, startDeskChatRef, setSettingsSection, setIsSettingsMenuVisible,
+    });
 
     useWatchSideEffects({
         messagesRef,
@@ -1864,259 +634,126 @@ const App: React.FC = () => {
         activeUsername,
     });
 
-    // The periodic reviews used to fire once, from the profile load, so they
-    // only ran when the app was opened. App level because the loop belongs to
-    // the session, not to whichever surface happens to be mounted.
+    // The periodic reviews belong to the session, not to whichever surface
+    // happens to be mounted.
     useLearningHeartbeat(activeUsername, loggedTrades);
-
-    // Pass 3: the paper broker's closed ledger is the AUTHORITATIVE copy; the
-    // Trade Log receives each settlement through this one bridge. Replay the
-    // ledger on mount/username change (a close that happened while no surface
-    // was mounted still lands), then merge live settlements as they settle.
-    // `mergePaperSettlements` is idempotent, so a replay can never duplicate.
-    useEffect(() => {
-        if (!activeUsername) return undefined;
-        let alive = true;
-        const merge = (settlements: PaperSettledTrade[]) => {
-            if (!alive || settlements.length === 0) return;
-            setLoggedTrades(prev => mergePaperSettlements(prev, settlements));
-        };
-        registerPaperJournalSink(merge);
-        // The monitor settles SL/TP/liquidation and accrues funding against
-        // live public marks — the mechanics the deterministic core pins are
-        // the ones the running app actually exercises.
-        const stopMonitor = startPaperTickMonitor();
-        getPaperSettlements(activeUsername)
-            .then(settlements => merge(settlements))
-            .catch(() => { /* an unreadable paper ledger must not break the journal */ });
-        return () => { alive = false; stopMonitor(); };
-    }, [activeUsername]);
-
-
+    usePaperJournalBridge(activeUsername, setLoggedTrades);
     // F6 + the freshness watchdog: the backup guards live in one hook.
     useBackupSafety({ activeUsername, activeUsernameRef, toast });
 
-
-
-
-    // The title bar's status cluster moved INTO the surface switch
-    // (components/shell/SurfaceOutlet.tsx): every surface has exactly one bar,
-    // and the Agents surface keeps its own header row — so the bar travels as
-    // part of the switch, not as a node App assembles.
-
-    // Unified single-row titlebar on Electron (`titleBarStyle: 'hidden'` + `titleBarOverlay`).
+    // Unified single-row titlebar on desktop.
     const isElectronApp = typeof window !== 'undefined' && window.electronAPI?.isElectron === true;
 
     return (
-        // Outer Suspense boundary. fallback={null} so a suspending lazy
-        // subtree (e.g. a modal opening) does NOT blank the always-visible
-        // chat/header. Per-component Suspense wrappers below isolate suspends.
-        <React.Suspense fallback={null}>
-        <div ref={appRef} className="flex flex-col bg-zinc-950 text-zinc-100 font-sans h-full overflow-hidden">
+        // Outer Suspense boundary: the app shell's own skeleton (O-71). Every
+        // lazy overlay has its own boundary (components/shell/AppOverlays.tsx),
+        // so only a suspend in the shell itself reaches this one.
+        <React.Suspense fallback={<SurfaceSkeleton />}>
+        <div className="flex flex-col bg-zinc-950 text-zinc-100 font-sans h-full overflow-hidden">
             {/* Custom confirm dialog + undo toast (replaces window.confirm) */}
             {ConfirmDialogComponent}
 
-            {/* Desktop auto-update overlay (Electron only).
-                Renders null in the browser and whenever no update is in
-                progress, so it's a safe no-op outside Electron. */}
-            <React.Suspense fallback={null}>
-                <UpdateOverlay />
-            </React.Suspense>
-            <UserProfileManager isVisible={isUserModalOpen} isLoading={isLoading} onUserSelect={loadUserData} existingUsers={existingUsernames} onImportProfile={handleImportData} onDeleteUser={handleDeleteUser} onClose={() => setIsUserModalOpen(false)} />
-            {dataCaptureCandidate && (
-                <DataCaptureModal
-                    message={dataCaptureCandidate.message}
-                    outcome={dataCaptureCandidate.outcome}
-                    onClose={() => setDataCaptureCandidate(null)}
-                    onAutoCapture={handleDataCaptureAuto}
-                    onSkip={handleDataCaptureSkip}
-                    isCapturing={isAutoCaptureBusy}
-                />
-            )}
-            {entryNotHitCandidate && (
-                <EntryNotHitCaptureModal
-                    message={entryNotHitCandidate.message}
-                    correctedEntry={entryNotHitCandidate.correctedEntry}
-                    onClose={() => setEntryNotHitCandidate(null)}
-                    onAutoCapture={handleEntryNotHitAutoCapture}
-                    onSkip={handleEntryNotHitSkip}
-                    isCapturing={isEntryNotHitCaptureBusy}
-                />
-            )}
-            {/* Per-component Suspense: isolates a suspending lazy overlay from
-                the rest of the app. fallback={null} — these overlays mount at
-                boot, so their chunks preload during startup; a visible
-                full-screen fallback here caused a triple overlay flash on
-                every launch. */}
-            <React.Suspense fallback={null}>
-            <SettingsMenu
-                isVisible={isSettingsMenuVisible}
-                onClose={() => setIsSettingsMenuVisible(false)}
-                onAskAugust={() => setIsSettingsMenuVisible(false)}
-                onOpenLearn={(tab) => {
-                    // The notebook and the library are SECTIONS of the
-                    // Settings modal now: the launcher opens the modal at the
-                    // section (the notebook for folder cards).
-                    setLearnViewTab(tab === 'memory' ? 'memory' : 'health');
-                    setSettingsSection(tab === 'skills' ? 'skills' : 'learn');
-                    setIsSettingsMenuVisible(true);
+            <AppOverlays
+                userProfile={{
+                    isVisible: isUserModalOpen, isLoading, onUserSelect: loadUserData, existingUsers: existingUsernames,
+                    onImportProfile: handleImportData, onDeleteUser: handleDeleteUser, onClose: () => setIsUserModalOpen(false),
                 }}
-                summaryCharLimit={summaryCharLimit}
-                onUpdateSummaryCharLimit={handleUpdateSummaryCharLimit}
-                useAlgorithmicSummary={useAlgorithmicSummary}
-                onToggleAlgorithmicSummary={setUseAlgorithmicSummary}
-                useAlgorithmicInsights={useAlgorithmicInsights}
-                onToggleAlgorithmicInsights={setUseAlgorithmicInsights}
-                onSwitchUser={handleSwitchUser}
-                onExportData={handleExportData}
-                username={activeUsername || undefined}
-                onProfileRestored={(restoredUsername) => { loadUserData(restoredUsername); }}
-                isHybridIntelligenceEnabled={isHybridIntelligenceEnabled}
-                setIsHybridIntelligenceEnabled={setIsHybridIntelligenceEnabled}
-                isAutoCapturing={isAutoCapturing}
-                onToggleAutoCapturing={() => setIsAutoCapturing(!isAutoCapturing)}
-                isEntryNotHitCapturing={isEntryNotHitCapturing}
-                onToggleEntryNotHitCapturing={() => setIsEntryNotHitCapturing(!isEntryNotHitCapturing)}
-                isStrategiesEnabled={isStrategiesEnabled}
-                setIsStrategiesEnabled={setIsStrategiesEnabled}
-                isGlobalMemoryEnabled={isGlobalMemoryEnabled}
-                onToggleGlobalMemory={() => setIsGlobalMemoryEnabled(!isGlobalMemoryEnabled)}
-                section={settingsSection}
-                onSectionChange={setSettingsSection}
-                renderSection={renderSettingsSection}
-                setIsGlobalMemoryEnabled={setIsGlobalMemoryEnabled}
-                reviewSummary={finalTradeSummary ?? undefined}
-                reviewLoading={isLoading}
-                onRegenerateReview={handleRegenerateFinalSummary}
-                skillFormatPair={skillFormatPair}
-                currentRegime={(currentHybridData as { regime?: { regime?: string } } | null)?.regime?.regime ?? undefined}
-                onDeleteTrades={handleDeleteTrades}
-                onRestoreTrades={handleRestoreTrades}
-                onClearAllTrades={handleClearAllTrades}
-                modelIdToName={modelIdToName}
-                onUpdateInsights={handleManualInsightsUpdate}
-                isSummarizing={isSummaryInProgress}
-                currentInsightIds={currentInsightIds}
-                memoryConfig={memoryConfig}
-                customInstructions={customInstructions}
-                setCustomInstructions={setCustomInstructions}
-                providerConfigs={providerConfigs}
-                providerConfigsLoaded={providerConfigsLoaded}
-                visionConfig={visionConfig}
-                onUpdateProvider={handleUpdateProvider}
-                onAddCustomProvider={handleAddCustomProvider}
-                onRemoveProvider={handleRemoveProvider}
-                onToggleProviderConfig={handleToggleProviderConfig}
-                onAddModel={handleAddModel}
-                onRemoveModel={handleRemoveModel}
-                onUpdateModel={handleUpdateModel}
-                loggedTrades={loggedTrades}
-                onImportTrades={handleImportTrades}
-                onOpenJournal={handleOpenJournal}
-            />
-            </React.Suspense>
-
-            {/* The band is no longer here. It renders as the first child of
-                <main>, so the sidebar runs the full height of the window the way
-                the reference's does and the title bar belongs to the content
-                column instead of cutting across both. */}
-
-
-            {/* The old Journal OVERLAY was removed (navigation rewired to the
-                journal surface): the live render is the embedded branch in
-                <main> below — do not re-add an overlay or journalState-style
-                plumbing. */}
-
-            <React.Suspense fallback={null}>
-                <WatchListPanel
-                    isVisible={isWatchListVisible}
-                    onClose={() => setIsWatchListVisible(false)}
-                    signals={watchedSignals}
-                    activeConversationId={activeConversationId}
-                    autopilotResolutions={autopilotResolutions}
-                    onToggleWatch={handleToggleWatch}
-                    onOpenSignal={handleOpenWatchedSignal}
-                    onConfirmAutopilot={(messageId, conversationId) => runWatchListAction(conversationId, { type: 'autopilot', messageId })}
+                dataCapture={dataCaptureCandidate && {
+                    message: dataCaptureCandidate.message,
+                    outcome: dataCaptureCandidate.outcome,
+                    onClose: () => setDataCaptureCandidate(null),
+                    onAutoCapture: handleDataCaptureAuto,
+                    onSkip: handleDataCaptureSkip,
+                    isCapturing: isAutoCaptureBusy,
+                }}
+                entryNotHitCapture={entryNotHitCandidate && {
+                    message: entryNotHitCandidate.message,
+                    correctedEntry: entryNotHitCandidate.correctedEntry,
+                    onClose: () => setEntryNotHitCandidate(null),
+                    onAutoCapture: handleEntryNotHitAutoCapture,
+                    onSkip: handleEntryNotHitSkip,
+                    isCapturing: isEntryNotHitCaptureBusy,
+                }}
+                watchList={{
+                    isVisible: isWatchListVisible,
+                    onClose: () => setIsWatchListVisible(false),
+                    signals: watchedSignals,
+                    activeConversationId,
+                    autopilotResolutions,
+                    onToggleWatch: handleToggleWatch,
+                    onOpenSignal: handleOpenWatchedSignal,
+                    onConfirmAutopilot: (messageId, conversationId) => runWatchListAction(conversationId, { type: 'autopilot', messageId }),
+                }}
+                jobs={{ open: isJobsDrawerVisible, onClose: () => setIsJobsDrawerVisible(false) }}
+                commandBar={{ open: isCommandBarOpen, onClose: closeCommandBar, items: commandBarItems, onExecute: executeCommandBarItem }}
+            >
+                {/* Mounted at boot while hidden, so its chunk preloads during
+                    startup; the skeleton shows only if it is opened first. */}
+                <React.Suspense fallback={isSettingsMenuVisible ? <LoadingFallback variant="dialog" /> : null}>
+                <SettingsMenu
+                    isVisible={isSettingsMenuVisible}
+                    onClose={() => setIsSettingsMenuVisible(false)}
+                    onAskAugust={() => setIsSettingsMenuVisible(false)}
+                    onOpenLearn={openLearn}
+                    summaryCharLimit={summaryCharLimit}
+                    onUpdateSummaryCharLimit={setSummaryCharLimit}
+                    useAlgorithmicSummary={useAlgorithmicSummary}
+                    onToggleAlgorithmicSummary={setUseAlgorithmicSummary}
+                    useAlgorithmicInsights={useAlgorithmicInsights}
+                    onToggleAlgorithmicInsights={setUseAlgorithmicInsights}
+                    onSwitchUser={handleSwitchUser}
+                    onExportData={handleExportData}
+                    username={activeUsername || undefined}
+                    onProfileRestored={(restoredUsername) => { loadUserData(restoredUsername); }}
+                    isHybridIntelligenceEnabled={isHybridIntelligenceEnabled}
+                    setIsHybridIntelligenceEnabled={setIsHybridIntelligenceEnabled}
+                    isAutoCapturing={isAutoCapturing}
+                    onToggleAutoCapturing={() => setIsAutoCapturing(!isAutoCapturing)}
+                    isEntryNotHitCapturing={isEntryNotHitCapturing}
+                    onToggleEntryNotHitCapturing={() => setIsEntryNotHitCapturing(!isEntryNotHitCapturing)}
+                    isStrategiesEnabled={isStrategiesEnabled}
+                    setIsStrategiesEnabled={setIsStrategiesEnabled}
+                    isGlobalMemoryEnabled={isGlobalMemoryEnabled}
+                    onToggleGlobalMemory={() => setIsGlobalMemoryEnabled(!isGlobalMemoryEnabled)}
+                    section={settingsSection}
+                    onSectionChange={setSettingsSection}
+                    renderSection={renderSettingsSection}
+                    setIsGlobalMemoryEnabled={setIsGlobalMemoryEnabled}
+                    reviewSummary={finalTradeSummary ?? undefined}
+                    reviewLoading={isLoading}
+                    onRegenerateReview={handleRegenerateFinalSummary}
+                    skillFormatPair={skillFormatPair}
+                    currentRegime={currentRegime}
+                    onDeleteTrades={handleDeleteTrades}
+                    onRestoreTrades={handleRestoreTrades}
+                    onClearAllTrades={handleClearAllTrades}
+                    modelIdToName={modelIdToName}
+                    onUpdateInsights={handleManualInsightsUpdate}
+                    isSummarizing={isSummaryInProgress}
+                    currentInsightIds={currentInsightIds}
+                    memoryConfig={memoryConfig}
+                    customInstructions={customInstructions}
+                    setCustomInstructions={setCustomInstructions}
+                    providerConfigs={providerConfigs}
+                    providerConfigsLoaded={providerConfigsLoaded}
+                    visionConfig={visionConfig}
+                    onUpdateProvider={handleUpdateProvider}
+                    onAddCustomProvider={handleAddCustomProvider}
+                    onRemoveProvider={handleRemoveProvider}
+                    onToggleProviderConfig={handleToggleProviderConfig}
+                    onAddModel={handleAddModel}
+                    onRemoveModel={handleRemoveModel}
+                    onUpdateModel={handleUpdateModel}
+                    loggedTrades={loggedTrades}
+                    onImportTrades={handleImportTrades}
+                    onOpenJournal={handleOpenJournal}
                 />
-            </React.Suspense>
-            {/* Activity drawer — the app's autonomous work that still exists:
-                each skill's latest detached-eval verdict. Scheduled automations
-                were removed on 2026-10-24. */}
-            <React.Suspense fallback={null}>
-                <JobsDrawer
-                    open={isJobsDrawerVisible}
-                    onClose={() => setIsJobsDrawerVisible(false)}
-                />
-            </React.Suspense>
-            {/* The rail's Search row opens THIS drawer, not a second search
-                surface. The query goes straight to the app's unified session
-                search; a hit opens the conversation through the same route the
-                rail's Recent rows use. */}
-            {/* The unified Ctrl+K command bar — overlays mount OUTSIDE <main>. */}
-            <CommandBarModal
-                open={isCommandBarOpen}
-                onClose={() => setIsCommandBarOpen(false)}
-                items={commandBarItems}
-                onExecute={executeCommandBarItem}
-            />
-            {isSearchOpen && (
-                <div
-                    data-testid="search-drawer"
-                    role="dialog"
-                    aria-label="Search conversations and sessions"
-                    className="motion-popover-down fixed right-4 top-16 z-shield flex max-h-[70vh] w-[380px] max-w-[calc(100vw-32px)] flex-col rounded-xl border border-white/[0.08] bg-zinc-900 p-3 shadow-elevated"
-                >
-                    <div className="flex items-center justify-between gap-2">
-                        <h2 className="text-ui-sm font-semibold text-zinc-100">Search</h2>
-                        <button
-                            type="button"
-                            aria-label="Close search"
-                            title="Close"
-                            data-testid="search-close"
-                            onClick={() => setIsSearchOpen(false)}
-                            className="flex h-7 w-7 items-center justify-center rounded-control text-ui-caption text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
-                        >
-                            ×
-                        </button>
-                    </div>
-                    <input
-                        autoFocus
-                        value={searchQuery}
-                        onChange={e => setSearchQuery(e.target.value)}
-                        onKeyDown={e => { if (e.key === 'Escape') setIsSearchOpen(false); }}
-                        aria-label="Search conversations and sessions"
-                        placeholder="Search conversations and sessions"
-                        data-testid="search-input"
-                        className="mt-2 w-full rounded-control border border-white/[0.08] bg-zinc-950 px-2.5 py-2 text-ui-caption text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-600 focus:outline-none"
-                    />
-                    <div className="mt-2 min-h-0 max-h-80 space-y-1 overflow-y-auto custom-scrollbar" data-testid="search-results">
-                        {searchMessage && <p className="px-1 text-ui-2xs text-zinc-600" role="status">{searchMessage}</p>}
-                        {searchHits.map(hit => (
-                            <button
-                                key={`${hit.surface}-${hit.sessionId}-${hit.at}`}
-                                type="button"
-                                aria-label={`Open ${hit.title}`}
-                                data-testid="search-hit"
-                                onClick={() => {
-                                    // Lands on the matched TURN, not just the chat;
-                                    // a desk-only session opens in the dock.
-                                    openSessionTurn({ surface: hit.surface, sessionId: hit.sessionId, ...(hit.turnId ? { turnId: hit.turnId } : {}) });
-                                    setIsSearchOpen(false);
-                                }}
-                                className="block w-full rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.05]"
-                            >
-                                <span className="block truncate font-mono text-ui-2xs uppercase tracking-wider text-zinc-600">
-                                    {hit.surface}{hit.symbol ? ` · ${hit.symbol}` : ''} · {hit.title}
-                                </span>
-                                <span className="mt-0.5 block text-ui-caption leading-5 text-zinc-400">{hit.excerpt}</span>
-                            </button>
-                        ))}
-                    </div>
-                </div>
-            )}
+                </React.Suspense>
+            </AppOverlays>
+            {/* The rail's Search row opens THIS drawer, not a second search surface. */}
+            <SearchDrawer activeUsername={activeUsername} onOpenTurn={openSessionTurn} />
             {/* The trader's half of ask_user_input: a seat that parked its turn on
-                a question renders here, above the composer, in BOTH homes. It owns
-                no state of its own — the channel does. */}
+                a question renders here, above the composer, in BOTH homes. */}
             <AskUserInputCard />
 
             <TitleBar
@@ -2126,27 +763,15 @@ const App: React.FC = () => {
                 onToggleNavRail={toggleNavRail}
             />
 
-            {/* The shell: one navigation column beside the content, the way the
-                reference draws it. The rail is the full height of the window and
-                owns every route; the content bar names the thing being worked
-                on. On the Agents surface the column is AgentsView's own richer
-                sidebar, which carries the same mode switch and utility rows, so
-                a mode hop moves the content and not the chrome. */}
+            {/* The shell: one navigation column beside the content. The rail is
+                on EVERY surface, Agents included: the control that changes the
+                surface must not move across the hop. */}
             <div className="flex-1 flex flex-row min-h-0">
-                {/* The rail is on EVERY surface, Agents included: the control
-                    that changes the surface must not move across the hop, and
-                    the Agents column is the same conversation column the mock
-                    draws beside the rail. */}
                 {isNavRailOpen && (
                     <ShellRail
                         surface={surface}
                         onSelectSurface={selectSurface}
                         onNewChat={() => startDeskChat()}
-                        // Every profile is a workspace. The active one is first
-                        // and expanded; the rest are a click to switch. The
-                        // merged set guarantees the CURRENT profile always has
-                        // a row, even on a profile whose name has not landed
-                        // in the store list yet.
                         conversations={conversationHistory}
                         activeConversationId={activeConversationId}
                         onOpenConversation={openDeskConversation}
@@ -2154,10 +779,7 @@ const App: React.FC = () => {
                         onClearConversation={(id) => { void handleClearChat(id); }}
                         activeUsername={activeUsername}
                         onOpenSettings={() => setIsSettingsMenuVisible(true)}
-                        onOpenCustomize={() => {
-                            setSettingsSection('memory');
-                            setIsSettingsMenuVisible(true);
-                        }}
+                        onOpenCustomize={() => openSettingsAt('memory')}
                         onOpenWatches={() => setIsWatchListVisible(true)}
                         onOpenActivity={() => setIsJobsDrawerVisible(true)}
                         onRunDoctor={() => {
@@ -2165,10 +787,7 @@ const App: React.FC = () => {
                             if (surface !== 'trade' && surface !== 'agents') selectSurface('trade');
                             window.dispatchEvent(new CustomEvent('august:run-slash', { detail: { command: '/doctor' } }));
                         }}
-                        onSwitchProfile={() => {
-                            setSettingsSection('profile');
-                            setIsSettingsMenuVisible(true);
-                        }}
+                        onSwitchProfile={() => openSettingsAt('profile')}
                         width={railResize.width}
                         isResizing={railResize.isResizing}
                         onResizeStart={railResize.startResize}
@@ -2182,11 +801,8 @@ const App: React.FC = () => {
                 )}
                 {/* Surfaces: pages, not modals. */}
                 <main className="flex-1 flex flex-col min-h-0 min-w-0 relative bg-zinc-950">
-                    {/* The surface switch (extracted from App — plan O-105):
-                        the one surface the route names. Every handler is
-                        App's own; the switch only mounts. The content bar
-                        died with ruling 1.3.1 — the dock header names the
-                        thread, the bias row carries the session read. */}
+                    {/* The surface switch: the one surface the route names.
+                        Every handler is App's own; the switch only mounts. */}
                     <SurfaceOutlet
                         surface={surface}
                         onToggleNavRail={toggleNavRail}
@@ -2235,61 +851,27 @@ const App: React.FC = () => {
                     />
                 </main>
                 {/* The right utility rail sits BESIDE the chat/desk stage, not
-                    inside it, so no surface's width geometry changes. It is
-                    collapsed to a single quiet trigger by default. */}
+                    inside it, so no surface's width geometry changes. */}
                 <UtilityRail
                     open={utilityRailOpen}
                     onOpenChange={setUtilityRailOpen}
                     onOpenChart={() => setSurface('trade')}
-                    onOpenTradeLog={() => {
-                        setSettingsSection('journal');
-                        setIsSettingsMenuVisible(true);
-                    }}
+                    onOpenTradeLog={() => openSettingsAt('journal')}
                     username={activeUsername}
                 />
+            </div>
 
-
-                </div>
-
-            {/* New Bot / New Group Chat dialogs */}
-            {isNewBotOpen && (
-                <React.Suspense fallback={null}>
-                    <NewBotDialog
-                        open
-                        onClose={() => setIsNewBotOpen(false)}
-                        onCreate={createBot}
-                        providers={providerConfigs}
-                    />
-                </React.Suspense>
-            )}
-            {isNewGroupOpen && (
-                <React.Suspense fallback={null}>
-                    <NewGroupDialog
-                        open
-                        onClose={() => { setIsNewGroupOpen(false); setGroupEditTarget(null); }}
-                        onCreate={createGroup}
-                        onUpdate={updateGroupMembers}
-                        initialGroup={groupEditTarget}
-                        bots={bots}
-                    />
-                </React.Suspense>
-            )}
-            {/* TeamDialog removed — teams merged into groups (one room
-                concept; roles/instructions live on the member bots). */}
-
-            {/* The command palette was deleted (stage 3): a fixed action list
-                that duplicated chrome and could not search anything. Its
-                sole-path actions were rehomed — StrategySearch onto the
-                Studio, Saved Analyses into the Journal's Saved tab, the
-                ensemble toggle into Settings → Analysis, clear-chat into the
-                conversation row menu, jump-to-latest into the transcript's
-                scroll-to-bottom pill. Every other entry was a duplicate. */}
-
-            {/* The Strategy Studio is a SURFACE again (2026-11-08, v4 plan D2),
-                mounted by the Skills surface (see `renderSkills` on LearnView
-                above), reached from the rail's Skills row or Alt+3. No overlay
-                state to manage either way. */}
-
+            <RosterDialogs
+                newBot={isNewBotOpen ? { open: true, onClose: () => setIsNewBotOpen(false), onCreate: createBot, providers: providerConfigs } : null}
+                newGroup={isNewGroupOpen ? {
+                    open: true,
+                    onClose: () => { setIsNewGroupOpen(false); setGroupEditTarget(null); },
+                    onCreate: createGroup,
+                    onUpdate: updateGroupMembers,
+                    initialGroup: groupEditTarget,
+                    bots,
+                } : null}
+            />
         </div>
         </React.Suspense>
     );
