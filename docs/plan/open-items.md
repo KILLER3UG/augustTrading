@@ -12,9 +12,9 @@ re-measure before building from a row.
 
 **Tracks (ruled 2026-12-15).** Every open row belongs to one of four tracks; a row is deleted when its
 track lands it. Track 1 — agent-friendly code: split `src/App.tsx` (O-105), mount skeletons for the lazy
-surfaces (O-71), delete the unwired `runValidationGate` (O-10). Track 2 — UI contract and design tokens:
-keyboard contracts, empty states, dead controls, the analysis step ladder, review states and the token
-sweep (O-67…O-89). Track 3 — one indicator module (O-164). Track 4 — backup and migration tests (O-101,
+surfaces (O-71), delete the unwired `runValidationGate` (O-10). Track 2 — UI contract and design tokens (O-67…O-89) —
+landed 2026-12-15; its rows are deleted and `check:palette` now holds the surface, radius and tone
+tokens. Track 3 — one indicator module (O-164). Track 4 — backup and migration tests (O-101,
 O-112). Rows closed by that ruling are in `git log -- docs/plan/open-items.md`.
 
 **Ids are provenance, not links.** `E-57 §3`, `QW5`, `06-independent-review`, `M-4`, `L-7`, `F-9`,
