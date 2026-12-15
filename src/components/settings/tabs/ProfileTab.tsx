@@ -12,6 +12,7 @@ import { SettingsButton, SettingsGroup, SettingsPageHeader, SettingsRow } from '
 import type { SettingsTab } from '../SettingsMenu';
 import type { SettingsTabProps } from './types';
 import { isProviderReady } from '../../../utils/providerUtils';
+import { ageMinutes, healthLabel } from '../../../utils/relativeTime';
 
 export interface ProfileTabProps extends SettingsTabProps {
     onSwitchUser?: () => void;
@@ -42,15 +43,7 @@ export const updateCheckStatusLabel = (status: string | undefined): string => {
 
 const formatLastChecked = (lastCheckedAt: number | null | undefined): string => {
     if (!lastCheckedAt || !Number.isFinite(lastCheckedAt)) return 'Not checked yet';
-    const elapsedMs = Math.max(0, Date.now() - lastCheckedAt);
-    if (elapsedMs < 60_000) return 'Checked just now';
-    const mins = Math.floor(elapsedMs / 60_000);
-    if (mins < 60) return `Checked ${mins}m ago`;
-    try {
-        return `Checked ${new Date(lastCheckedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-    } catch {
-        return 'Checked recently';
-    }
+    return `Checked ${healthLabel(ageMinutes(lastCheckedAt))}`;
 };
 
 const describeUpdatePhase = (

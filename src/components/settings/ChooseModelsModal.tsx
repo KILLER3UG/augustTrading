@@ -15,6 +15,7 @@ import {
     type CatalogModalFilter,
 } from '../../services/providers/modelCatalogCore';
 import { toneClass } from '../../utils/runStatus';
+import { fmtCompactCount } from '../../utils/formatters';
 
 export interface ChooseModelsModalProps {
     providerName: string;
@@ -32,15 +33,6 @@ const FILTER_TABS: ReadonlyArray<{ id: CatalogModalFilter; label: string }> = [
     { id: 'tools', label: 'Tools' },
 ];
 
-const formatCompactCtx = (tokens?: number): string | null => {
-    if (!tokens || !Number.isFinite(tokens) || tokens <= 0) return null;
-    if (tokens >= 1_000_000) {
-        const m = Math.round(tokens / 100_000) / 10;
-        return `${m % 1 === 0 ? m.toFixed(0) : m.toFixed(1)}M`;
-    }
-    if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`;
-    return String(tokens);
-};
 
 export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
     providerName,
@@ -219,7 +211,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                         <div className="space-y-0.5">
                             {visibleItems.map(item => {
                                 const checked = checkedSet.has(item.id);
-                                const ctxLabel = formatCompactCtx(item.contextWindow);
+                                const ctxLabel = fmtCompactCount(item.contextWindow);
                                 return (
                                     <button
                                         key={item.id}

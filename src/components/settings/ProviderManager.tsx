@@ -53,6 +53,7 @@ import {
 } from '../../utils/providerUtils';
 import { resolveContextWindow } from '../../utils/contextWindow';
 import { toneClass } from '../../utils/runStatus';
+import { fmtCompactCount } from '../../utils/formatters';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
 import { useToastActions } from '../shared/Toast';
 import SelectMenu from '../shared/SelectMenu';
@@ -119,15 +120,6 @@ const API_FORMAT_OPTIONS: ReadonlyArray<{ value: ApiFormat; label: string }> = (
     ['chat_completions', 'messages', 'responses', 'google'] as const
 ).map(v => ({ value: v, label: API_FORMAT_LABELS[v] }));
 
-const formatCompactCtx = (tokens?: number): string | null => {
-    if (!tokens || !Number.isFinite(tokens) || tokens <= 0) return null;
-    if (tokens >= 1_000_000) {
-        const m = Math.round(tokens / 100_000) / 10;
-        return `${m % 1 === 0 ? m.toFixed(0) : m.toFixed(1)}M`;
-    }
-    if (tokens >= 1_000) return `${Math.round(tokens / 1_000)}K`;
-    return String(tokens);
-};
 
 interface EditorDraft {
     mode: 'add' | 'edit';
@@ -992,7 +984,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                             draft.entries.map((entry, idx) => {
                                 const expanded = expandedModelIdx === idx;
                                 const isDefault = draft.selectedModel === entry.id;
-                                const ctxBadge = formatCompactCtx(entry.contextWindow ?? draft.modelContextWindows?.[entry.id]);
+                                const ctxBadge = fmtCompactCount(entry.contextWindow ?? draft.modelContextWindows?.[entry.id]);
                                 const inputTypes = entry.inputTypes ?? { text: true, image: false };
                                 const reasoningLevels: ModelReasoningLevel[] = entry.reasoningLevels ?? [];
                                 return (

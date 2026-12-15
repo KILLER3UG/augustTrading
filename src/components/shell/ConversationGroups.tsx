@@ -23,6 +23,7 @@ import { renameConversationRow } from '../../hooks/useConversations';
 import { signalIdFromActions, signalRowById } from '../trade/SignalCard';
 import * as chatStore from '../../services/trade/chatStore';
 import { formatThreadBadge } from '../../utils/uiFormatting';
+import { ageMinutes, floorShortAgeLabel } from '../../utils/relativeTime';
 
 /** The side of the thread's latest signal — the mock's `Long` tag. Read from
  *  the ledger's own id on the turn's actions, never guessed from prose; a
@@ -39,15 +40,8 @@ const conversationSide = (conversation: Conversation): 'Long' | 'Short' | null =
 };
 
 /** The ONE age formatter for conversation rows. `now`, `5m`, `3h`, `48d`. */
-export const workspaceAgeLabel = (timestamp: number): string => {
-    const ms = Date.now() - (Number.isFinite(timestamp) ? timestamp : Date.now());
-    if (ms < 60_000) return 'now';
-    const minutes = Math.floor(ms / 60_000);
-    if (minutes < 60) return `${minutes}m`;
-    const hours = Math.floor(minutes / 60);
-    if (hours < 24) return `${hours}h`;
-    return `${Math.floor(hours / 24)}d`;
-};
+export const workspaceAgeLabel = (timestamp: number): string =>
+    floorShortAgeLabel(ageMinutes(timestamp)) || 'now';
 
 /** The quiet date buckets the sidebar groups unpinned rows into. */
 export type ConversationDayGroup = 'today' | 'yesterday' | 'earlier';

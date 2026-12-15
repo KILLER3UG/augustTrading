@@ -21,6 +21,7 @@ import MarkdownContent from '../shared/MarkdownContent';
 import { formatModelDisplayName } from '../../utils/providerUtils';
 import { baseOf } from '../../utils/symbol';
 import { toneClass } from '../../utils/runStatus';
+import { ageMinutes, floorAgoLabel } from '../../utils/relativeTime';
 import * as chatStore from '../../services/trade/chatStore';
 import { faceForName, type BotFaceSpec } from './BotFace';
 
@@ -61,13 +62,8 @@ export interface GroupChatViewProps {
     onToggleHybrid?: () => void;
 }
 
-const relTime = (iso: string | number): string => {
-    const ms = Date.now() - (typeof iso === 'number' ? iso : Date.parse(iso));
-    if (ms < 60_000) return 'now';
-    if (ms < 3_600_000) return `${Math.floor(ms / 60_000)}m ago`;
-    if (ms < 86_400_000) return `${Math.floor(ms / 3_600_000)}h ago`;
-    return new Date(iso).toLocaleDateString([], { month: 'short', day: 'numeric' });
-};
+const relTime = (iso: string | number): string =>
+    floorAgoLabel(ageMinutes(typeof iso === 'number' ? iso : Date.parse(iso))) || 'now';
 
 const ACTIVITY_ICON: Record<GroupActivityEntry['kind'], React.ReactNode> = {
     sent: <MessageSquare className="h-3 w-3" aria-hidden="true" />,

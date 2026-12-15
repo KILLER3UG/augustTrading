@@ -3,6 +3,8 @@ import { LoggedTrade, TradeOutcome } from '../../types';
 import { decidedAtOf } from '../../utils/journalAnalytics';
 import { getActiveUsername } from '../../utils/activeUser';
 import { humanizeSkillTitle } from '../../utils/uiFormatting';
+import { fmtPercent } from '../../utils/formatters';
+import { fmtSignedR } from '../../utils/riskReward';
 import { computeLearningProfile } from '../../services/learning/SelfLearningService';
 import { computeTopLessons } from '../../services/learning/MemoryFilesService';
 import { readSignals } from '../../services/signals/signalLedger';
@@ -27,8 +29,8 @@ interface LearningDashboardProps {
 
 const isClosed = (t: LoggedTrade): boolean => t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS;
 
-const fmtPct = (rate: number | null): string => (rate === null ? '—' : `${Math.round(rate * 100)}%`);
-const fmtR = (val: number | null): string => (val === null ? '—' : `${val >= 0 ? '+' : ''}${val.toFixed(2)}R`);
+const fmtPct = (rate: number | null): string => (rate === null ? '—' : fmtPercent(rate * 100, 0));
+const fmtR = (val: number | null): string => (val === null ? '—' : fmtSignedR(val));
 
 /**
  * The learning profile - every number here is a read of a store the loop

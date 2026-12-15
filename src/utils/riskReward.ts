@@ -260,3 +260,8 @@ export const fmtRiskReward = (ratio: number, digits: number): string =>
  */
 export const fmtRMultiple = (r: number): string =>
     Number.isFinite(r) ? r.toFixed(2) : '—';
+
+/** The same realized multiple, signed and suffixed for a scan line:
+ *  `+1.80R`, `-0.45R`. The drag pill and the learning profile print it. */
+export const fmtSignedR = (r: number): string =>
+    Number.isFinite(r) ? `${r >= 0 ? '+' : ''}${r.toFixed(2)}R` : '—';

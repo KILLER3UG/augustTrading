@@ -14,6 +14,7 @@ import type { DrawPoint } from './chartDrawings';
 import { computePositionBoxMetrics, type PositionBoxKind } from './positionBoxMath';
 import type { TradeProposal } from './proposedTrade';
 import { roundTripCostR, stopDistancePercent } from '../../utils/netRiskReward';
+import { fmtSignedR } from '../../utils/riskReward';
 import { isolatedLiquidationPrice, type PaperPosition } from '../paper/paperCore';
 
 export interface PositionBoxSizing {
@@ -190,8 +191,6 @@ const fmtSignedDollar = (v: number): string => {
     const sign = v >= 0 ? '+' : '-';
     return `${sign}$${Math.abs(v).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
-
-const fmtSignedR = (r: number): string => `${r >= 0 ? '+' : ''}${r.toFixed(2)}R`;
 
 /**
  * Pure rAF preview calculator while dragging an open paper position's SL or TP line.

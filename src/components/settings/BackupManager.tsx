@@ -6,6 +6,7 @@ import { exportMessagesCSV, exportMessagesMarkdown } from '../../utils/reportExp
 import { ExportIcon, TrashIcon, RefreshIcon, LoadingIcon, PlusIcon } from '../shared/Icons';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
 import { toneClass } from '../../utils/runStatus';
+import { fmtBytes } from '../../utils/formatters';
 
 interface BackupManagerProps {
   /** Active user whose backups are listed. */
@@ -223,12 +224,6 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
     }
   }, [username]);
 
-  const formatSize = (bytes: number) => {
-    if (bytes < 1024) return `${bytes} B`;
-    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
-    return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-  };
-
   return (
     <>
     <div className="space-y-4">
@@ -331,7 +326,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
                   {new Date(backup.timestamp).toLocaleString()}
                 </p>
                 <p className="text-ui-xs text-zinc-500 mt-0.5">
-                  {backup.tradeCount} trades · {backup.conversationCount} chats · {formatSize(backup.sizeBytes)}
+                  {backup.tradeCount} trades · {backup.conversationCount} chats · {fmtBytes(backup.sizeBytes)}
                 </p>
               </div>
               <div className="flex items-center gap-1.5 shrink-0">

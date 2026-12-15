@@ -31,6 +31,7 @@
 
 import type { MemoryFile } from '../../types';
 import { phtDay, phtDayKey } from '../../utils/timezone';
+import { ageMinutes, roundAgoDaysLabel } from '../../utils/relativeTime';
 
 export interface MemoryTopic {
     /** The notebook file — identity, not a copy: every action targets it. */
@@ -189,15 +190,8 @@ export const memoryTimestamp = (at: number | string | undefined | null): number 
  *  ago`. The ONE duration formatter for this surface — the card's stamp and
  *  the detail's parenthetical must never disagree about how stale an entry
  *  is. */
-export const relativeElapsed = (at: number | undefined | null, now = Date.now()): string => {
-    if (!at) return '';
-    const mins = Math.round((now - at) / 60000);
-    if (mins < 1) return 'now';
-    if (mins < 60) return `${mins}m ago`;
-    const h = Math.round(mins / 60);
-    if (h < 24) return `${h}h ago`;
-    return `${Math.round(h / 24)}d ago`;
-};
+export const relativeElapsed = (at: number | undefined | null, now = Date.now()): string =>
+    at ? (roundAgoDaysLabel(ageMinutes(at, now)) || 'now') : '';
 
 /** The "Last updated" line the detail view leads with. Absolute date plus the
  *  elapsed word, because "Updated 3d" answers "how stale" and the date
