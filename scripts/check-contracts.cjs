@@ -5914,6 +5914,30 @@ const runCaptureChecks = async () => {
         JSON.stringify({ n: bbwNew.length, o: bbwOld.length }));
     ok('O-164: regimeCore keeps no private Bollinger window',
         !/Math\.sqrt\(win\.reduce/.test(readSource('src/services/market/regimeCore.ts')));
+
+    // ── baselineLane's SMA20 (the momentum baseline every signal is graded against) ──
+    // The copy it replaced was the same running-sum SMA, NaN until bar 19. The
+    // lane now reads chartIndicators.smaSeries; its entries and graded outcomes
+    // are bit-identical (the Rust lane fixture is unchanged).
+    const lane = loadModule('src/services/signals/baselineLane');
+    const laneTape = [];
+    let lpx = 100;
+    for (let i = 0; i < 400; i += 1) {
+        lpx = +(lpx * (1 + Math.sin(i / 9) * 0.004 + ((i * 13) % 7 - 3) * 0.0007)).toFixed(4);
+        laneTape.push({ time: t0 + i * 300_000, open: lpx, high: lpx * 1.002, low: lpx * 0.998, close: lpx, volume: 10 });
+    }
+    const oldSmaEntries = (() => {
+        const cl = laneTape.map(k => k.close); const out = []; let sum = 0;
+        for (let i = 0; i < cl.length; i += 1) { sum += cl[i]; if (i >= 20) sum -= cl[i - 20]; out.push(i >= 19 ? sum / 20 : NaN); }
+        return out;
+    })();
+    const laneSma = ci.nanSeries(ci.smaSeries(laneTape.map(k => k.close), 20));
+    ok('O-164: baselineLane reads chartIndicators.smaSeries — bit-identical SMA20 to the copy it replaced',
+        laneSma.every((v, i) => (Number.isNaN(v) ? Number.isNaN(oldSmaEntries[i]) : v === oldSmaEntries[i]))
+        && Array.isArray(lane.momentumEntryIndices(laneTape)));
+    ok('O-164: baselineLane keeps no private SMA loop',
+        !/sum -= closes\[i - SMA_PERIOD\]/.test(readSource('src/services/signals/baselineLane.ts'))
+        && /chartIndicators/.test(readSource('src/services/signals/baselineLane.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────

@@ -16,6 +16,7 @@
  */
 
 import { resolveSignal, SIGNAL_BAR_MS, type SignalBracket, type SignalCandle } from './signalResolver';
+import { nanSeries, smaSeries } from '../trade/chartIndicators';
 
 export const BASELINE_RULE = '5m close crosses above SMA20 → long at that close · stop −1% · target +2% · 4h';
 export const BASELINE_STOP_PCT = 0.01;
@@ -36,16 +37,9 @@ export interface BaselineLane {
     expectancyR: number | null;
 }
 
-const sma20 = (closes: readonly number[]): number[] => {
-    const out: number[] = [];
-    let sum = 0;
-    for (let i = 0; i < closes.length; i += 1) {
-        sum += closes[i];
-        if (i >= SMA_PERIOD) sum -= closes[i - SMA_PERIOD];
-        out.push(i >= SMA_PERIOD - 1 ? sum / SMA_PERIOD : NaN);
-    }
-    return out;
-};
+/** SMA(20), NaN until the window fills — the chart's SMA (`chartIndicators`
+ *  › `smaSeries`, O-164) in the NaN-aligned shape the lane indexes. */
+const sma20 = (closes: readonly number[]): number[] => nanSeries(smaSeries([...closes], SMA_PERIOD));
 
 /** One lane's entries, each a long at bar `i`'s close under the baseline's
  *  bracket, resolved by the ledger's own resolver. The ONE place a fixed lane
