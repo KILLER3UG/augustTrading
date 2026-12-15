@@ -17,6 +17,7 @@ import React, { useState } from 'react';
 import type { RuleProposal } from '../../../services/learning/candidateRuleLoop';
 import { QUADRANT_LABELS } from '../../../services/learning/candidateRuleLoop';
 
+import { Button } from '../../ui/Button';
 export interface RuleProposalCardProps {
     proposal: RuleProposal;
     applied?: boolean;
@@ -101,23 +102,21 @@ export const RuleProposalCard: React.FC<RuleProposalCardProps> = ({
 
             <div className="mt-2 flex items-center gap-2">
                 {tightens || loosenArmed ? (
-                    <button type="button" onClick={onConfirm}
-                        className="rounded-control bg-zinc-100 px-2 py-1 text-ui-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
+                    <Button variant="primary" type="button" onClick={onConfirm}
                         data-testid="rule-proposal-confirm">
                         {tightens ? 'Confirm rule' : 'Confirm: apply looser rule'}
-                    </button>
+                    </Button>
                 ) : (
-                    <button type="button" onClick={() => setLoosenArmed(true)}
-                        className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs font-semibold text-zinc-200 transition-colors hover:bg-zinc-700"
+                    <Button variant="secondary" type="button" onClick={() => setLoosenArmed(true)}
+                        className="font-semibold"
                         data-testid="rule-proposal-arm">
                         Loosens discipline — confirm?
-                    </button>
+                    </Button>
                 )}
-                <button type="button" onClick={onDismiss}
-                    className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
+                <Button variant="secondary" type="button" onClick={onDismiss}
                     data-testid="rule-proposal-dismiss">
                     Dismiss
-                </button>
+                </Button>
             </div>
         </div>
     );

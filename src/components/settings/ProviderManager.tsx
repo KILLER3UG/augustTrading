@@ -78,6 +78,7 @@ import ChooseModelsModal from './ChooseModelsModal';
 import ProviderConfigJsonModal from './ProviderConfigJsonModal';
 import { LocalModelsCard } from './LocalModelsCard';
 
+import { SectionLabel } from '../ui/SectionLabel';
 export interface ProviderManagerProps {
     configs: ProviderConfig[];
     isLoaded?: boolean;
@@ -796,9 +797,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                 {/* Core Provider Identity & Connection Form */}
                 <div className="grid grid-cols-1 gap-3.5 rounded-bubble border border-hairline bg-surface-panel/40 p-4 sm:grid-cols-2">
                     <div>
-                        <label htmlFor="provider-id-field" className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" htmlFor="provider-id-field" className="mb-1 block font-medium">
                             Provider ID
-                        </label>
+                        </SectionLabel>
                         {draft.mode === 'add' ? (
                             <input
                                 id="provider-id-field"
@@ -819,9 +820,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     <div>
-                        <label htmlFor="provider-name-field" className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" htmlFor="provider-name-field" className="mb-1 block font-medium">
                             Display name <span className="normal-case tracking-normal text-zinc-600">· optional</span>
-                        </label>
+                        </SectionLabel>
                         <input
                             id="provider-name-field"
                             data-testid="provider-name-input"
@@ -833,9 +834,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     <div className="sm:col-span-2">
-                        <label htmlFor="provider-url-field" className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" htmlFor="provider-url-field" className="mb-1 block font-medium">
                             Base URL
-                        </label>
+                        </SectionLabel>
                         <input
                             id="provider-url-field"
                             data-testid="provider-url-input"
@@ -850,9 +851,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     <div>
-                        <label className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" className="mb-1 block font-medium">
                             API protocol
-                        </label>
+                        </SectionLabel>
                         <SelectMenu
                             value={draft.apiFormat}
                             onChange={val => setDraft(prev => prev ? { ...prev, apiFormat: val as ApiFormat } : prev)}
@@ -863,9 +864,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     <div>
-                        <label className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" className="mb-1 block font-medium">
                             Retry policy
-                        </label>
+                        </SectionLabel>
                         <SelectMenu
                             value={draft.retryPolicy}
                             onChange={val => setDraft(prev => prev ? { ...prev, retryPolicy: val as ProviderRetryPolicy } : prev)}
@@ -876,9 +877,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                     </div>
 
                     <div className="sm:col-span-2">
-                        <label htmlFor="provider-key-field" className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                        <SectionLabel as="label" htmlFor="provider-key-field" className="mb-1 block font-medium">
                             API key
-                        </label>
+                        </SectionLabel>
                         <div className="flex items-center gap-1.5">
                             <input
                                 id="provider-key-field"
@@ -1111,9 +1112,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                             >
                                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                                     <div>
-                                                        <label className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                                                        <SectionLabel as="label" className="mb-1 block font-medium">
                                                             Context window (tokens)
-                                                        </label>
+                                                        </SectionLabel>
                                                         <input
                                                             type="number"
                                                             min={512}
@@ -1132,9 +1133,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                         />
                                                     </div>
                                                     <div>
-                                                        <label className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                                                        <SectionLabel as="label" className="mb-1 block font-medium">
                                                             Max output tokens
-                                                        </label>
+                                                        </SectionLabel>
                                                         <input
                                                             type="number"
                                                             min={64}
@@ -1186,9 +1187,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                         </label>
                                                     </div>
                                                     <div>
-                                                        <label className="mb-1 block text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                                                        <SectionLabel as="label" className="mb-1 block font-medium">
                                                             Prompt profile
-                                                        </label>
+                                                        </SectionLabel>
                                                         <SelectMenu
                                                             value={entry.promptProfile ?? 'auto'}
                                                             onChange={val => {

@@ -17,6 +17,7 @@ import { LessonsSection } from './learning/LessonsSection';
 import { ProfileHeader } from './learning/ProfileHeader';
 import { TraderProfileCards } from './learning/TraderProfileCards';
 
+import { SectionLabel } from '../ui/SectionLabel';
 interface LearningDashboardProps {
     trades: LoggedTrade[];
     /** Active user - retained for the host's wiring. */
@@ -130,7 +131,7 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
 
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
-                    <p className="text-ui-2xs uppercase tracking-wider text-zinc-500">MFE Giveback</p>
+                    <SectionLabel>MFE Giveback</SectionLabel>
                     <p className="mt-1 font-mono text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-mfe-giveback">
                         {fmtPct(autopsy.mfeGiveback.rate)}
                     </p>
@@ -140,7 +141,7 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
                 </div>
 
                 <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
-                    <p className="text-ui-2xs uppercase tracking-wider text-zinc-500">Immediate Stop-Outs</p>
+                    <SectionLabel>Immediate Stop-Outs</SectionLabel>
                     <p className="mt-1 font-mono text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-immediate-stops">
                         {fmtPct(autopsy.immediateStopOut.rate)}
                     </p>
@@ -150,7 +151,7 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
                 </div>
 
                 <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
-                    <p className="text-ui-2xs uppercase tracking-wider text-zinc-500">Revenge Clusters</p>
+                    <SectionLabel>Revenge Clusters</SectionLabel>
                     <p className="mt-1 font-mono text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-revenge-clusters">
                         {autopsy.behavioral.revengeClusters.length}
                     </p>
@@ -160,7 +161,7 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
                 </div>
 
                 <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
-                    <p className="text-ui-2xs uppercase tracking-wider text-zinc-500">Weakest Session / Playbook</p>
+                    <SectionLabel>Weakest Session / Playbook</SectionLabel>
                     <p
                         className="mt-1 truncate font-mono text-ui-xs font-semibold text-zinc-100"
                         data-testid="autopsy-weakest-leak"

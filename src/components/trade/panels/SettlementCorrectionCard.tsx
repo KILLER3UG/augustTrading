@@ -17,6 +17,7 @@ import React from 'react';
 import type { SettlementCorrectionProposal } from '../../../services/trade/settlementCorrection';
 import { TradeOutcome } from '../../../types/enums';
 
+import { Button } from '../../ui/Button';
 export interface SettlementCorrectionCardProps {
     proposal: SettlementCorrectionProposal;
     /** The row's CURRENT outcome and PnL, so the card can show what changes. */
@@ -96,22 +97,19 @@ export const SettlementCorrectionCard: React.FC<SettlementCorrectionCardProps> =
             </div>
 
             <div className="mt-2 flex items-center gap-2">
-                <button type="button" onClick={onConfirm}
-                    className="rounded-control bg-zinc-100 px-2 py-1 text-ui-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
+                <Button variant="primary" type="button" onClick={onConfirm}
                     data-testid="settlement-correction-confirm">
                     Confirm correction
-                </button>
-                <button type="button" onClick={onDismiss}
-                    className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
+                </Button>
+                <Button variant="secondary" type="button" onClick={onDismiss}
                     data-testid="settlement-correction-dismiss">
                     Dismiss
-                </button>
+                </Button>
                 {onVoid && (
-                    <button type="button" onClick={onVoid}
-                        className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
+                    <Button variant="secondary" type="button" onClick={onVoid}
                         data-testid="settlement-correction-void">
                         Void row
-                    </button>
+                    </Button>
                 )}
                 <span className="ml-auto font-mono text-ui-xs text-zinc-600">
                     nothing changes until you tap

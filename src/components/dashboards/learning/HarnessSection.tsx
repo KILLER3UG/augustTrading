@@ -7,6 +7,7 @@ import { decidedAtOf } from '../../../utils/journalAnalytics';
 import { REGIMES } from './shared';
 import { readingToneClass, toneClass } from '../../../utils/runStatus';
 
+import { SectionLabel } from '../../ui/SectionLabel';
 interface HarnessSectionProps {
     /** Closed trades inside the active time window. */
     closedWindowed: LoggedTrade[];
@@ -143,24 +144,24 @@ export const HarnessSection: React.FC<HarnessSectionProps> = ({ closedWindowed, 
             {/* Pool stats */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                 <div className="bg-zinc-800 rounded-bubble border border-hairline p-3">
-                    <p className="text-ui-2xs text-zinc-500 uppercase tracking-wider mb-1">Setups indexed</p>
+                    <SectionLabel className="mb-1">Setups indexed</SectionLabel>
                     <p className="text-xl font-bold text-white">{poolStats.indexed}</p>
                     <p className="text-ui-2xs text-zinc-600">closed trades in pool</p>
                 </div>
                 <div className="bg-zinc-800 rounded-bubble border border-hairline p-3">
-                    <p className="text-ui-2xs text-zinc-500 uppercase tracking-wider mb-1">Avg matches / query</p>
+                    <SectionLabel className="mb-1">Avg matches / query</SectionLabel>
                     <p className="text-xl font-bold text-white">{poolStats.avgMatches.toFixed(1)}</p>
                     <p className="text-ui-2xs text-zinc-600">sampled {poolStats.sampled} queries</p>
                 </div>
                 <div className="bg-zinc-800 rounded-bubble border border-hairline p-3">
-                    <p className="text-ui-2xs text-zinc-500 uppercase tracking-wider mb-1">Cold-start queries</p>
+                    <SectionLabel className="mb-1">Cold-start queries</SectionLabel>
                     <p className={`text-xl font-bold ${poolStats.coldStartQueries > 0 ? 'text-zinc-200' : 'text-zinc-500'}`}>
                         {poolStats.sampled > 0 ? `${Math.round((poolStats.coldStartQueries / poolStats.sampled) * 100)}%` : '—'}
                     </p>
                     <p className="text-ui-2xs text-zinc-600">below {COLD_START_MIN} matches → confidence scaled down</p>
                 </div>
                 <div className="bg-zinc-800 rounded-bubble border border-hairline p-3">
-                    <p className="text-ui-2xs text-zinc-500 uppercase tracking-wider mb-1">Drawdown</p>
+                    <SectionLabel className="mb-1">Drawdown</SectionLabel>
                     <p
                         data-testid="learning-drawdown-value"
                         className={`text-xl font-bold ${Math.abs(drawdown.open) >= 0.05 ? toneClass('negative') : 'text-zinc-100'}`}

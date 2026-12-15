@@ -3,6 +3,7 @@ import React from 'react';
 import type { PersonalizedLearningProfile } from '../../../services/learning/SelfLearningService';
 import { getWinRateColor } from './shared';
 
+import { SurfaceTitle } from '../../ui/SurfaceTitle';
 /**
  * Header + the two headline numbers.
  *
@@ -19,7 +20,7 @@ export const ProfileHeader: React.FC<{
         <>
             {/* Header */}
             <div className="text-center pb-3 sm:pb-4 border-b border-hairline">
-                <h2 className="text-ui-lg sm:text-lg font-bold text-zinc-100 mb-1">AI Learning Profile</h2>
+                <SurfaceTitle className="mb-1">AI Learning Profile</SurfaceTitle>
                 <p className="text-ui-xs sm:text-ui-sm text-zinc-500">
                     Based on {profile.totalAnalyzedTrades} analyzed trades
                 </p>

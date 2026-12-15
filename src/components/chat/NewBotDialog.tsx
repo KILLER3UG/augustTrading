@@ -16,6 +16,7 @@ import { findProviderById, formatModelDisplayName, isProviderReady } from '../..
 import { ROLE_ACCENTS } from './pixelAvatars';
 import { SelectMenu } from '../shared/SelectMenu';
 
+import { SurfaceTitle } from '../ui/SurfaceTitle';
 export interface NewBotDialogProps {
     open: boolean;
     onClose: () => void;
@@ -98,7 +99,7 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
             panelTestId="new-bot-dialog"
             header={(
                 <>
-                    <h2 className="text-lg font-semibold text-zinc-100">New Bot</h2>
+                    <SurfaceTitle size="dialog">New Bot</SurfaceTitle>
                     <p className="mt-1 text-ui-sm leading-snug text-zinc-500">
                         A named teammate with its own memory, skills, and chat. It can message your other agents.
                     </p>

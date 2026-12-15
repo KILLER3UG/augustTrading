@@ -70,7 +70,6 @@ to still be true; it is the thing to read first.
 | O-79 | **The weekly/monthly review cards return `null`** — "pending", "failed" and "never ran" are indistinguishable. | `flow-ui-audit` L-d | **Track 2 — UI contract and design tokens (ruled 2026-12-15).** **OPEN** | `src/services/learning/weeklyReview.ts:135` (`MIN_CLOSED_TRADES_FOR_REVIEW = 3`) | N-15 |
 | O-80 | **The forged-tool queue count has no destination.** | `flow-ui-audit` L-e | **Track 2 — UI contract and design tokens (ruled 2026-12-15).** **OPEN** | — | a11y doc |
 | O-81 | **Agents shows `N lessons · N skills · N evidence` that cannot be opened.** | `flow-ui-audit` L-f | **Track 2 — UI contract and design tokens (ruled 2026-12-15).** **OPEN** | `src/components/agents/AgentsView.tsx:1065` | a11y doc |
-| O-85 | **`SurfaceTitle`, `SectionLabel`, `Button` primitives do not exist.** | `flow-ui-audit` T3-2/T3-3 | **Track 2 — UI contract and design tokens (ruled 2026-12-15).** **OPEN** | 0 hits for `SurfaceTitle` and `SectionLabel` | a11y doc |
 ### 1.7 Data, stores and infrastructure
 
 | # | item | source | status | evidence at HEAD | covered by |

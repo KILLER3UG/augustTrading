@@ -11,6 +11,7 @@ import { phtDayYear } from '../../utils/timezone';
 import type { MemoryFile } from '../../types';
 import type { ProviderConfig } from '../../types/provider';
 
+import { SurfaceTitle } from '../ui/SurfaceTitle';
 /**
  * MemoryTopicPanel — one notebook entry read as a document (gap 2 + gap 3 of
  * docs/plan/open-items.md).
@@ -138,9 +139,9 @@ const MemoryTopicPanel: React.FC<MemoryTopicPanelProps> = ({ fileId, username, m
 
             <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar px-4 py-4">
                 <div className="flex items-start justify-between gap-3">
-                    <h2 className="min-w-0 flex-1 text-ui-xl font-semibold tracking-tight text-zinc-100" title={file.name}>
+                    <SurfaceTitle className="min-w-0 flex-1" title={file.name}>
                         {entryName}
-                    </h2>
+                    </SurfaceTitle>
                     {/* The reference's Delete is a RAISED chip on the right of
                         the title. It stays a destructive action here, so the
                         word carries the app's own rose rather than pretending

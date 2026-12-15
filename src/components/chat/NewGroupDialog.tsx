@@ -12,6 +12,7 @@ import { BotAvatar } from './BotAvatar';
 import { ModalShell } from '../shared/ModalShell';
 import { type AgentBot, type AgentGroup } from '../../services/agents/agentRoster';
 
+import { SurfaceTitle } from '../ui/SurfaceTitle';
 export interface NewGroupDialogProps {
     open: boolean;
     onClose: () => void;
@@ -57,7 +58,7 @@ export const NewGroupDialog: React.FC<NewGroupDialogProps> = ({ open, onClose, o
             panelTestId="new-group-dialog"
             header={(
                 <>
-                    <h2 className="text-lg font-semibold text-zinc-100">{editing ? 'Group Settings' : 'New Group Chat'}</h2>
+                    <SurfaceTitle size="dialog">{editing ? 'Group Settings' : 'New Group Chat'}</SurfaceTitle>
                     <p className="mt-1 text-ui-sm leading-snug text-zinc-500">
                         {editing
                             ? 'Change who is in this room. The transcript stays.'

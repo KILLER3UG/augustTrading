@@ -25,6 +25,7 @@ import {
 import { askDesk } from '../../../utils/askDesk';
 import type { SettingsTabProps } from './types';
 
+import { Button } from '../../ui/Button';
 export interface GeneralTabProps extends SettingsTabProps {
     // Hybrid & Capturing
     isHybridIntelligenceEnabled: boolean;
@@ -77,14 +78,13 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                             >
                                 {isHybridIntelligenceEnabled ? 'ON' : 'OFF'}
                             </span>
-                            <button
+                            <Button variant="secondary"
                                 type="button"
                                 onClick={() => askDesk('setting', { target: 'hybridIntelligence', label: 'Hybrid Intelligence', next: !isHybridIntelligenceEnabled })}
-                                className="rounded-control border border-line bg-zinc-800 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
                                 data-testid="setting-ask-hybridIntelligence"
                             >
                                 Change in chat
-                            </button>
+                            </Button>
                         </div>
                     }
                 />
@@ -103,14 +103,13 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                             >
                                 {deskToolsEnabled ? 'ON' : 'OFF'}
                             </span>
-                            <button
+                            <Button variant="secondary"
                                 type="button"
                                 onClick={() => askDesk('setting', { target: 'deskToolsEnabled', label: 'Desk Tools', next: !deskToolsEnabled })}
-                                className="rounded-control border border-line bg-zinc-800 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
                                 data-testid="setting-ask-deskToolsEnabled"
                             >
                                 Change in chat
-                            </button>
+                            </Button>
                         </div>
                     }
                 />

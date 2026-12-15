@@ -18,6 +18,7 @@ import TrackedPostMortem from './TrackedPostMortem';
 import { phtDayYear } from '../../utils/timezone';
 import { isSimulatedTrade, formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../../services/tracking/paperExecution';
 
+import { SurfaceTitle } from '../ui/SurfaceTitle';
 interface TradeLogContentProps {
     trades: LoggedTrade[];
     onDeleteTrades: (ids: string[]) => void;
@@ -103,7 +104,7 @@ const TradeDetailView: React.FC<{
                         <ChevronLeftIcon className="w-4 h-4" aria-hidden="true" /> Back
                     </button>
 
-                    <h2 className="text-2xl font-semibold text-zinc-100 tracking-tight">{coinName}</h2>
+                    <SurfaceTitle>{coinName}</SurfaceTitle>
                     <p className="text-ui-base text-zinc-500 mt-2 mb-8">
                         {safeDirection}
                         {' · '}

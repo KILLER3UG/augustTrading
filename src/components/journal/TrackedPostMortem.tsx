@@ -37,6 +37,7 @@ import {
     trackedPrice,
 } from '../../utils/trackingLabels';
 
+import { SectionLabel } from '../ui/SectionLabel';
 interface LinkedSkill {
     id: string;
     title: string;
@@ -506,7 +507,7 @@ const TrackedPostMortem: React.FC<TrackedPostMortemProps> = ({ trade, username, 
                             <li key={skill.id} className="py-2.5">
                                 <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
                                     <span className="text-ui-dense font-medium text-zinc-200">{skill.title}</span>
-                                    <span className="text-ui-2xs uppercase tracking-wider text-zinc-500">{skill.status}</span>
+                                    <SectionLabel as="span">{skill.status}</SectionLabel>
                                     {skill.tentative && (
                                         <span className="rounded-full border border-zinc-400/30 px-1.5 py-0.5 text-ui-2xs text-zinc-300">
                                             tentative · context only

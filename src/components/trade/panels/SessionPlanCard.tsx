@@ -14,6 +14,7 @@
 import React from 'react';
 import type { SessionPlanProposal } from '../../../services/trade/sessionPlan';
 
+import { Button } from '../../ui/Button';
 export interface SessionPlanCardProps {
     proposal: SessionPlanProposal;
     /** The plan was confirmed and is inside its revert window. */
@@ -107,16 +108,14 @@ export const SessionPlanCard: React.FC<SessionPlanCardProps> = ({
             <p className="mt-2 text-ui-sm text-zinc-300">{proposal.reason}</p>
 
             <div className="mt-2 flex items-center gap-2">
-                <button type="button" onClick={onConfirm}
-                    className="rounded-control bg-zinc-100 px-2 py-1 text-ui-xs font-semibold text-zinc-950 transition-colors hover:bg-white"
+                <Button variant="primary" type="button" onClick={onConfirm}
                     data-testid="session-plan-confirm">
                     Confirm session plan
-                </button>
-                <button type="button" onClick={onDismiss}
-                    className="rounded-control border border-line bg-zinc-800/80 px-2 py-1 text-ui-xs text-zinc-200 transition-colors hover:bg-zinc-700"
+                </Button>
+                <Button variant="secondary" type="button" onClick={onDismiss}
                     data-testid="session-plan-dismiss">
                     Dismiss
-                </button>
+                </Button>
             </div>
         </div>
     );
