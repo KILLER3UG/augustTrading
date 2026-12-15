@@ -6,7 +6,7 @@
  * dropdown.
  */
 
-import React, { useEffect, useMemo, useRef, useState } from 'react';
+import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { ChevronDown, Search } from '../shared/Icons';
 import type { SymbolMeta } from '../../services/analysis/MarketDataService';
@@ -37,6 +37,10 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [cursor, setCursor] = useState(0);
+    // The search field keeps focus and drives the list, so it is the combobox
+    // and names the cursor row through aria-activedescendant (O-68).
+    const listId = useId();
+    const rowId = (i: number): string => `${listId}-row-${i}`;
     const [anchor, setAnchor] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
     const triggerRef = useRef<HTMLButtonElement>(null);
     const inputRef = useRef<HTMLInputElement>(null);
@@ -125,6 +129,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                 ref={triggerRef}
                 type="button"
                 aria-label="Trade symbol"
+                aria-haspopup="listbox"
                 aria-expanded={open}
                 data-testid="symbol-picker-trigger"
                 onClick={toggle}
@@ -167,17 +172,25 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                                     }
                                 }}
                                 placeholder="Search symbol…"
+                                role="combobox"
+                                aria-expanded
+                                aria-autocomplete="list"
+                                aria-controls={listId}
+                                aria-activedescendant={filtered.length > 0 ? rowId(cursor) : undefined}
                                 aria-label="Search symbols"
                                 className="min-w-0 flex-1 bg-transparent text-ui-caption text-zinc-100 placeholder-zinc-500 focus:outline-none"
                             />
                         </div>
                         <div
                             ref={el => { listRef.current = el; flipRef.current = el; }}
+                            id={listId}
+                            role="listbox"
+                            aria-label="Symbols"
                             className="relative max-h-80 overflow-y-auto custom-scrollbar"
                             data-testid="symbol-picker-list"
                         >
                             {filtered.length === 0 ? (
-                                <p className="px-3 py-6 text-center text-ui-dense text-zinc-500" data-testid="symbol-picker-empty">
+                                <p role="presentation" className="px-3 py-6 text-center text-ui-dense text-zinc-500" data-testid="symbol-picker-empty">
                                     No symbol matches &quot;{query}&quot;.
                                 </p>
                             ) : filtered.map((s, i) => (
@@ -185,6 +198,10 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                                     key={s.symbol}
                                     data-flip-key={s.symbol}
                                     type="button"
+                                    id={rowId(i)}
+                                    role="option"
+                                    aria-selected={i === cursor}
+                                    tabIndex={-1}
                                     data-idx={i}
                                     data-testid={`symbol-row-${s.symbol}`}
                                     onMouseEnter={() => setCursor(i)}

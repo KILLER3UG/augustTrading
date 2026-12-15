@@ -10,7 +10,7 @@
  * lists, ─── separator hacks) breaks the dark theme.
  */
 
-import React, { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { CheckIcon, ChevronDownIcon } from './Icons';
 import { FLYOUT_VIEWPORT_MARGIN } from './flyoutLayout';
@@ -79,6 +79,11 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
     const [open, setOpen] = useState(false);
     const [activeIndex, setActiveIndex] = useState(0);
     const [anchor, setAnchor] = useState<DOMRect | null>(null);
+    // Focus stays on the trigger while the list is open, so the trigger is a
+    // combobox and names the active row through aria-activedescendant — the
+    // highlight a sighted user follows is what a screen reader announces.
+    const listId = useId();
+    const optionId = (idx: number): string => `${listId}-opt-${idx}`;
     const triggerRef = useRef<HTMLButtonElement>(null);
     const listRef = useRef<HTMLDivElement>(null);
 
@@ -219,9 +224,12 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
             <button
                 ref={triggerRef}
                 type="button"
+                role="combobox"
                 aria-label={ariaLabel}
                 aria-haspopup="listbox"
                 aria-expanded={open}
+                aria-controls={open ? listId : undefined}
+                aria-activedescendant={open && activeIndex >= 0 ? optionId(activeIndex) : undefined}
                 data-testid={testId}
                 disabled={disabled}
                 onClick={toggle}
@@ -247,7 +255,9 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
                 // rung paints it UNDER the modal. See index.css --z-flyout.
                 <div
                     ref={listRef}
+                    id={listId}
                     role="listbox"
+                    aria-label={ariaLabel}
                     onMouseDownCapture={e => e.stopPropagation()}
                     onPointerDownCapture={e => e.stopPropagation()}
                     className="motion-popover-down fixed z-flyout min-w-[220px] max-w-[340px] overflow-y-auto overscroll-contain rounded-lg border border-hairline bg-surface-page py-1 shadow-elevated custom-scrollbar"
@@ -256,7 +266,7 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
                     {sections.map((section, si) => (
                         <React.Fragment key={si}>
                             {section.label && (
-                                <p className="px-3 pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-widest text-zinc-600">
+                                <p role="presentation" className="px-3 pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-widest text-zinc-600">
                                     {section.label}
                                 </p>
                             )}
@@ -269,8 +279,11 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
                                     <button
                                         key={`${si}-${opt.value}-${idx}`}
                                         type="button"
+                                        id={optionId(idx)}
                                         role="option"
                                         aria-selected={isCurrent}
+                                        aria-disabled={opt.disabled || undefined}
+                                        tabIndex={-1}
                                         data-active={isActive ? '1' : '0'}
                                         data-option={opt.value}
                                         disabled={opt.disabled}
