@@ -20,7 +20,7 @@ import { Message } from '../../types/message';
 import MarkdownContent from '../shared/MarkdownContent';
 import { formatModelDisplayName } from '../../utils/providerUtils';
 import { baseOf } from '../../utils/symbol';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 import { ageMinutes, floorAgoLabel } from '../../utils/relativeTime';
 import * as chatStore from '../../services/trade/chatStore';
 import { faceForName, type BotFaceSpec } from './BotFace';
@@ -196,7 +196,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                         onClick={onDeleteGroup}
                         aria-label="Delete group"
                         data-testid="group-delete"
-                        className="shrink-0 rounded-control p-1.5 text-zinc-500 hover:bg-zinc-800 hover:text-rose-300"
+                        className={`shrink-0 rounded-control p-1.5 text-zinc-500 hover:bg-zinc-800 ${TONE.negative.hoverSoftText}`}
                     >
                         <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>

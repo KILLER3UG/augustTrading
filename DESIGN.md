@@ -97,7 +97,8 @@ is a defect even when it renders correctly — the render-probe cannot see it.
    modal/card radius.
 3. **No 3-deep stacked modals.** Two layers maximum; a third needs a ruling.
 4. **No forbidden hues.** Amber, cyan, pink, violet, teal, yellow, sky, orange
-   never appear in the chrome; semantic emerald/rose are the only exceptions.
+   never appear in the chrome; semantic emerald/rose are the only exceptions,
+   and they arrive only as `src/utils/runStatus.ts` › `TONE` roles.
 5. **No painted-on-chart exceptions.** The palette gate scans components; the
    chart canvas follows the same monochrome law by convention.
 6. **No new motion property.** If an effect seems to need `height`, it needs

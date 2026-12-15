@@ -16,7 +16,7 @@ import { ToggleSwitch } from '../shared/ToggleSwitch';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
 import StatusPill from '../ui/StatusPill';
 import { SettingsPageHeader } from './tabs/shared';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 // The one instruction list the harness reads (Settings -> Instructions).
 export type InstructionTab = 'general';
@@ -74,7 +74,7 @@ const InstructionCard: React.FC<{
                             const ok = await confirmDelete({ title: 'Delete this instruction?', message: 'This cannot be undone.', confirmLabel: 'Delete' });
                             if (ok) onDelete(instruction.id);
                         }}
-                        className="p-1.5 text-zinc-600 hover:text-rose-400 hover:bg-rose-500/10 rounded-control transition-colors"
+                        className={`p-1.5 text-zinc-600 ${TONE.negative.hoverText} ${TONE.negative.hoverSurface} rounded-control transition-colors`}
                         title="Delete"
                     >
                         <TrashIcon className="w-4 h-4" aria-hidden="true" />
@@ -173,7 +173,7 @@ const CustomInstructionsEditor: React.FC<CustomInstructionsEditorProps> = ({
                     <div
                         // Data-value motion: this animates the token-usage bar's width,
                         // so the 500ms stays (ui-doctrine "Motion and density" exception).
-                        className={`h-full rounded-full transition-[width,background-color] duration-500 ease-[var(--ease-snappy)] ${totalWordCount > MAX_WORD_COUNT ? 'bg-rose-500' : 'bg-accent'}`}
+                        className={`h-full rounded-full transition-[width,background-color] duration-500 ease-[var(--ease-snappy)] ${totalWordCount > MAX_WORD_COUNT ? `${TONE.negative.solid}` : 'bg-accent'}`}
                         style={{ width: `${Math.min(100, (totalWordCount / MAX_WORD_COUNT) * 100)}%` }}
                     ></div>
                 </div>

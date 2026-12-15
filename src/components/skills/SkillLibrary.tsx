@@ -484,7 +484,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                                     if (isArmed) void removeSlug(skill.slug);
                                     else setArmed(skill.slug);
                                 }}
-                                className={`absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-control border transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${isArmed ? 'border-rose-400/60 bg-rose-500/15 text-rose-200' : 'border-transparent text-zinc-600 hover:border-rose-500/30 hover:text-rose-300'}`}
+                                className={`absolute right-1.5 top-1.5 grid h-7 w-7 place-items-center rounded-control border transition-colors focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500 ${isArmed ? `${TONE.negative.strongBorder} ${TONE.negative.strongSurface} ${TONE.negative.ink}` : `border-transparent text-zinc-600 ${TONE.negative.hoverBorder} ${TONE.negative.hoverSoftText}`}`}
                             >
                                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
@@ -529,7 +529,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                 <button
                     type="button"
                     onClick={() => void remove()}
-                    className={`inline-flex items-center gap-1.5 rounded-control border ${TONE.negative.border} px-3 py-1.5 text-ui-dense font-medium ${TONE.negative.softText} hover:bg-rose-500/10`}
+                    className={`inline-flex items-center gap-1.5 rounded-control border ${TONE.negative.border} px-3 py-1.5 text-ui-dense font-medium ${TONE.negative.softText} ${TONE.negative.hoverSurface}`}
                 >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                     Delete
@@ -732,7 +732,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                 </h3>
                 <div className="flex shrink-0 gap-2">
                     <button type="button" onClick={() => { setDraft(null); setConflict(null); setNote(null); }} className="rounded-control border border-hairline px-2 py-1 text-ui-dense text-zinc-300 hover:bg-white/5">Cancel</button>
-                    <button type="button" disabled={conflict !== null} onClick={() => void save()} className={`rounded-control border ${TONE.positive.border} ${TONE.positive.surface} px-2 py-1 text-ui-dense font-bold uppercase tracking-wider text-emerald-200 hover:bg-emerald-500/20 disabled:opacity-40`}>Save</button>
+                    <button type="button" disabled={conflict !== null} onClick={() => void save()} className={`rounded-control border ${TONE.positive.border} ${TONE.positive.surface} px-2 py-1 text-ui-dense font-bold uppercase tracking-wider ${TONE.positive.ink} ${TONE.positive.hoverStrongSurface} disabled:opacity-40`}>Save</button>
                 </div>
             </div>
 
@@ -839,7 +839,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
             {note && (
                 <p
                     role={note.kind === 'error' ? 'alert' : 'status'}
-                    className={`shrink-0 rounded-control border px-3 py-2 text-ui-dense ${note.kind === 'error' ? `${TONE.negative.border} ${TONE.negative.surface} text-rose-200` : `${TONE.positive.border} ${TONE.positive.surface} text-emerald-200`}`}
+                    className={`shrink-0 rounded-control border px-3 py-2 text-ui-dense ${note.kind === 'error' ? `${TONE.negative.border} ${TONE.negative.surface} ${TONE.negative.ink}` : `${TONE.positive.border} ${TONE.positive.surface} ${TONE.positive.ink}`}`}
                 >
                     {note.text}
                 </p>

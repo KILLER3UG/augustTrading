@@ -15,6 +15,7 @@ import { CHART_INDICATOR_LABELS, type ChartIndicatorId } from '../../services/tr
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { fmtPrice } from '../../utils/formatters';
 
+import { TONE } from '../../utils/runStatus';
 export interface ChartObjectTreePopoverProps {
     open: boolean;
     onClose: () => void;
@@ -171,7 +172,7 @@ export const ChartObjectTreePopover: React.FC<ChartObjectTreePopoverProps> = ({
                             aria-label={`Delete ${d.shortId ?? d.kind}`}
                             title={isLocked ? 'Unlock to delete' : 'Delete'}
                             onClick={() => onDeleteDrawing(d.id)}
-                            className="flex h-6 w-6 items-center justify-center rounded-control text-zinc-500 transition-colors hover:bg-rose-500/10 hover:text-rose-400 disabled:opacity-30"
+                            className={`flex h-6 w-6 items-center justify-center rounded-control text-zinc-500 transition-colors ${TONE.negative.hoverSurface} ${TONE.negative.hoverText} disabled:opacity-30`}
                         >
                             <Trash2 className="h-3 w-3" aria-hidden="true" />
                         </button>

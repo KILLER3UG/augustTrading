@@ -74,8 +74,8 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
     );
 
     const outcomeColors = {
-        [TradeOutcome.WIN]: { bg: TONE.positive.surface, border: TONE.positive.border, text: TONE.positive.text, glow: 'shadow-emerald-500/20' },
-        [TradeOutcome.LOSS]: { bg: TONE.negative.surface, border: TONE.negative.border, text: TONE.negative.text, glow: 'shadow-rose-500/20' },
+        [TradeOutcome.WIN]: { bg: TONE.positive.surface, border: TONE.positive.border, text: TONE.positive.text, glow: `${TONE.positive.glow}` },
+        [TradeOutcome.LOSS]: { bg: TONE.negative.surface, border: TONE.negative.border, text: TONE.negative.text, glow: `${TONE.negative.glow}` },
         [TradeOutcome.BREAKEVEN]: { bg: 'bg-zinc-500/10', border: 'border-zinc-500/30', text: 'text-zinc-300', glow: 'shadow-zinc-500/20' },
         [TradeOutcome.ENTRY_NOT_HIT]: { bg: 'bg-zinc-500/10', border: 'border-zinc-500/30', text: 'text-zinc-400', glow: 'shadow-zinc-500/20' },
         [TradeOutcome.SKIPPED]: { bg: 'bg-zinc-500/10', border: 'border-zinc-500/30', text: 'text-zinc-400', glow: 'shadow-zinc-500/20' },

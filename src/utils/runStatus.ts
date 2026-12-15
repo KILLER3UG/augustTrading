@@ -66,8 +66,9 @@ export const runStatusPresentation = (status: AnalysisStepStatus): RunStatusPres
  * The one semantic-tone scale for positive/negative UI: signed numbers,
  * pills, badges, deltas. Components name an intent here instead of spelling
  * the emerald/rose families, so a green readout means the same thing
- * everywhere. Only these exact utilities are canonical: a variant outside
- * the scale (a one-off hue, an opacity step) is deliberate and stays as is.
+ * everywhere. These are the ONLY emerald/rose utilities in the chrome:
+ * `check:palette` fails a raw `rose-NNN` / `emerald-NNN` in a component, so a
+ * new shade is a new role here (one place, both tones), never an inline step.
  */
 export const TONE = {
     positive: {
@@ -76,6 +77,29 @@ export const TONE = {
         surface: 'bg-emerald-500/10',
         border: 'border-emerald-500/30',
         dot: 'bg-emerald-400',
+        /** Text sitting ON a tinted surface (a failure row, a danger banner). */
+        ink: 'text-emerald-200',
+        /** A quiet secondary line in the tone (a caption, a percentage). */
+        mutedText: 'text-emerald-400/80',
+        /** The selected / pressed fill, one step above `surface`. */
+        strongSurface: 'bg-emerald-500/20',
+        /** The deep wash behind a whole panel or row. */
+        faintSurface: 'bg-emerald-950/30',
+        softBorder: 'border-emerald-500/20',
+        strongBorder: 'border-emerald-500/40',
+        /** The one solid fill: a destructive confirm, the chart's last-price tag. */
+        solid: 'bg-emerald-600',
+        solidHover: 'enabled:hover:bg-emerald-700',
+        /** The one tinted glow, for an outcome badge that floats. */
+        glow: 'shadow-emerald-500/20',
+        hoverText: 'hover:text-emerald-400',
+        hoverSoftText: 'hover:text-emerald-300',
+        hoverSurface: 'hover:bg-emerald-500/10',
+        hoverStrongSurface: 'hover:bg-emerald-500/20',
+        hoverBorder: 'hover:border-emerald-500/40',
+        focusText: 'focus-visible:text-emerald-400',
+        focusRing: 'focus-visible:ring-emerald-400',
+        focusBorder: 'focus:border-emerald-400/50',
     },
     negative: {
         text: 'text-rose-400',
@@ -83,6 +107,29 @@ export const TONE = {
         surface: 'bg-rose-500/10',
         border: 'border-rose-500/30',
         dot: 'bg-rose-400',
+        /** Text sitting ON a tinted surface (a failure row, a danger banner). */
+        ink: 'text-rose-200',
+        /** A quiet secondary line in the tone (a caption, a percentage). */
+        mutedText: 'text-rose-400/80',
+        /** The selected / pressed fill, one step above `surface`. */
+        strongSurface: 'bg-rose-500/20',
+        /** The deep wash behind a whole panel or row. */
+        faintSurface: 'bg-rose-950/30',
+        softBorder: 'border-rose-500/20',
+        strongBorder: 'border-rose-500/40',
+        /** The one solid fill: a destructive confirm, the chart's last-price tag. */
+        solid: 'bg-rose-600',
+        solidHover: 'enabled:hover:bg-rose-700',
+        /** The one tinted glow, for an outcome badge that floats. */
+        glow: 'shadow-rose-500/20',
+        hoverText: 'hover:text-rose-400',
+        hoverSoftText: 'hover:text-rose-300',
+        hoverSurface: 'hover:bg-rose-500/10',
+        hoverStrongSurface: 'hover:bg-rose-500/20',
+        hoverBorder: 'hover:border-rose-500/40',
+        focusText: 'focus-visible:text-rose-400',
+        focusRing: 'focus-visible:ring-rose-400',
+        focusBorder: 'focus:border-rose-400/50',
     },
 } as const;
 export type Tone = keyof typeof TONE;

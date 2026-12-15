@@ -56,7 +56,7 @@ import {
     type MagnetMode,
 } from '../../services/trade/chartDeckCore';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 /** Rail width in px — dedicated flex column to the left of the chart canvas. */
 export const CHART_RAIL_WIDTH = 38;
@@ -630,7 +630,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                                     onClearAllDrawings?.();
                                     setOpenFlyout(null);
                                 }}
-                                className={`flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense ${toneClass('negative')} transition-colors hover:bg-rose-500/10 disabled:opacity-30`}
+                                className={`flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense ${toneClass('negative')} transition-colors ${TONE.negative.hoverSurface} disabled:opacity-30`}
                             >
                                 <span>Clear All</span>
                                 <span className="font-mono text-ui-2xs">{totalDrawings}</span>

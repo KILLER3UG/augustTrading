@@ -14,7 +14,7 @@ import { TONE } from '../../../utils/runStatus';
 const STATUS_BADGE: Record<DoctorStatus, string> = {
     PASS: `${TONE.positive.border} ${TONE.positive.surface} ${TONE.positive.text}`,
     WARN: 'border-hairline bg-white/[0.06] text-zinc-200',
-    FAIL: `border-rose-500/40 ${TONE.negative.surface} ${TONE.negative.text}`,
+    FAIL: `${TONE.negative.strongBorder} ${TONE.negative.surface} ${TONE.negative.text}`,
 };
 
 export const ContextDiagnosticCard: React.FC<{ snapshot: ContextDiagnosticSnapshot }> = ({ snapshot }) => (

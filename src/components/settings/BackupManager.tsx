@@ -5,7 +5,7 @@ import { loadSessions } from '../../services/trade/chatSessions';
 import { exportMessagesCSV, exportMessagesMarkdown } from '../../utils/reportExport';
 import { ExportIcon, TrashIcon, RefreshIcon, LoadingIcon, PlusIcon } from '../shared/Icons';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 import { fmtBytes } from '../../utils/formatters';
 
 interface BackupManagerProps {
@@ -302,7 +302,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
           ? 'bg-zinc-500/10 border-zinc-500/20 text-zinc-300'
           : status.kind === 'warn'
             ? 'bg-zinc-500/10 border-zinc-500/20 text-zinc-400'
-            : `${toneClass('negative', 'surface')} border-rose-500/20 ${toneClass('negative')}`}`}>
+            : `${toneClass('negative', 'surface')} ${TONE.negative.softBorder} ${toneClass('negative')}`}`}>
           {status.text}
         </div>
       )}
@@ -351,7 +351,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
                 <button
                   onClick={() => handleDelete(backup.id)}
                   disabled={busyId === backup.id}
-                  className="p-2 rounded-control hover:bg-zinc-800 text-zinc-400 hover:text-rose-400 transition-colors"
+                  className={`p-2 rounded-control hover:bg-zinc-800 text-zinc-400 ${TONE.negative.hoverText} transition-colors`}
                   aria-label="Delete this backup"
                   title="Delete"
                 >

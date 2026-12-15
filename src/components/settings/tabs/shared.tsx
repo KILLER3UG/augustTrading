@@ -8,7 +8,7 @@
 // `data-settings-row` is the search contract: SettingsMenu's search box jumps
 // to a page, then finds the row by its title and scrolls it into view.
 import React from 'react';
-import { toneClass } from '../../../utils/runStatus';
+import { toneClass, TONE } from '../../../utils/runStatus';
 
 const SettingsGroup: React.FC<{
     title?: string;
@@ -86,7 +86,7 @@ const SettingsButton: React.FC<{
         data-testid={testId}
         className={`motion-press inline-flex items-center gap-1.5 rounded-control border px-3 py-1.5 text-ui-dense font-semibold transition-colors disabled:opacity-40 ${
             tone === 'danger'
-                ? `${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')} hover:bg-rose-500/20 hover:text-rose-200`
+                ? `${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')} ${TONE.negative.hoverStrongSurface} ${TONE.negative.hoverSoftText}`
                 : 'border-hairline bg-zinc-800 text-zinc-300 hover:border-line hover:bg-zinc-700 hover:text-zinc-100'
         }`}
     >

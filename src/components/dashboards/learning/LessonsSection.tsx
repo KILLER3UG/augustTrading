@@ -5,7 +5,7 @@ import { LoggedTrade, TradeOutcome } from '../../../types';
 import type { TopLesson } from '../../../services/learning/MemoryFilesService';
 import { decidedAtOf } from '../../../utils/journalAnalytics';
 import { REGIMES } from './shared';
-import { readingToneClass, toneClass } from '../../../utils/runStatus';
+import { readingToneClass, toneClass, TONE } from '../../../utils/runStatus';
 
 interface LessonsSectionProps {
     topLessons: TopLesson[];
@@ -105,7 +105,7 @@ export const LessonsSection: React.FC<LessonsSectionProps> = ({ topLessons, clos
                                             <button
                                                 onClick={() => setLessonPnlThreshold(v => !v)}
                                                 className={`min-h-[24px] px-2 py-1 rounded-control text-ui-2xs font-bold uppercase tracking-wider border transition-colors ${
-                                                    lessonPnlThreshold ? `bg-rose-500/20 ${toneClass('negative', 'border')} ${toneClass('negative')}` : 'bg-surface-panel border-hairline text-zinc-500 hover:text-zinc-300'
+                                                    lessonPnlThreshold ? `${TONE.negative.strongSurface} ${toneClass('negative', 'border')} ${toneClass('negative')}` : 'bg-surface-panel border-hairline text-zinc-500 hover:text-zinc-300'
                                                 }`}
                                             >
                                                 ≤ −2% only

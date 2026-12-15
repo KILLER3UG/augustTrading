@@ -32,6 +32,10 @@
  * is the only scale (open-items O-86): `rounded-sm`/`-md`/`-2xl` or an
  * arbitrary `rounded-[Npx]` fails.
  *
+ * RAW TONES. Emerald/rose reach the chrome only through `src/utils/runStatus.ts`
+ * › `TONE` (open-items O-89): a raw `text-rose-400` / `hover:bg-emerald-500/20`
+ * in a component fails.
+ *
  * Usage: node scripts/check-palette.cjs
  */
 'use strict';
@@ -84,12 +88,19 @@ const RAW_SURFACE_TOKEN = /\bbg-zinc-9[05]0\b/g;
  *  `rounded` is not matched: it collides with the English word in comments. */
 const RAW_RADIUS_TOKEN = /\brounded(?:-(?:tl|tr|bl|br|ss|se|es|ee|t|r|b|l|s|e))?-(?:xs|sm|md|2xl|3xl|4xl|\[[^\]\s]*\])(?![\w-])/g;
 
+/** Raw semantic hues (conventions › `utils/runStatus.ts`). Emerald and rose
+ *  are allowed in the chrome only as `TONE` roles: a component names an intent
+ *  (`TONE.negative.hoverText`) and never spells the step. The chart canvas's
+ *  `--color-*` variable names are not utilities and do not match. */
+const RAW_TONE_TOKEN = /(?<![\w-])(?:[a-z-]+:)*(?:text|bg|border|ring|shadow|fill|stroke|from|via|to|outline|decoration|divide|placeholder|caret|accent)-(?:rose|emerald|red|green)-\d{2,3}\b/g;
+
 /** The rules, in report order. `kind` is the word a violation prints. */
 const RULES = [
     { kind: 'hue utility', re: HUE_TOKEN },
     { kind: 'glassmorphism', re: BLUR_TOKEN },
     { kind: 'raw surface', re: RAW_SURFACE_TOKEN },
     { kind: 'raw radius', re: RAW_RADIUS_TOKEN },
+    { kind: 'raw tone', re: RAW_TONE_TOKEN },
 ];
 
 /** Every forbidden token in a source text, with its 1-based line and kind. */
@@ -120,7 +131,7 @@ const reachControl = () => {
         'text-amber-300 bg-cyan-500/10 border-pink-400',
         'accent-fuchsia-400 from-violet-500 to-purple-400',
         'text-sky-300 fill-teal-300 stroke-yellow-400 ring-orange-400',
-        'text-emerald-400 text-rose-400 bg-zinc-800 text-zinc-100', // controls: must NOT flag
+        'text-zinc-400 bg-zinc-800 text-zinc-100', // controls: must NOT flag
         'the amber warning and the cyan info hue', // prose, no step: must NOT flag
         'backdrop-blur backdrop-blur-md backdrop-blur-[2px]', // glassmorphism: must flag all three
         "style={{ backdropFilter: 'blur(4px)' }}", // inline style: must flag
@@ -129,6 +140,8 @@ const reachControl = () => {
         'bg-surface-page bg-surface-panel/50 bg-zinc-800 bg-zinc-9000', // tokens, a raised step, a non-step: must NOT flag
         'rounded-sm rounded-t-md rounded-2xl rounded-[6px] rounded-tl-[3px]', // raw radii: must flag all five
         'rounded-badge rounded-control rounded-t-card rounded-lg rounded-xl rounded-full rounded-none a rounded card', // the ramp and prose: must NOT flag
+        'hover:bg-rose-500/10 border-emerald-400', // raw tones: must flag both
+        "chartColor('--color-rose-500') TONE.negative.text", // a canvas variable and a role: must NOT flag
     ].join('\n');
     const hits = findHues(fixture);
     const flagged = hits.map(h => h.token).sort();
@@ -138,9 +151,10 @@ const reachControl = () => {
         'backdrop-blur', 'backdrop-blur-md', 'backdrop-blur-[2px]', 'backdropFilter:',
         'bg-zinc-950', 'bg-zinc-900',
         'rounded-sm', 'rounded-t-md', 'rounded-2xl', 'rounded-[6px]', 'rounded-tl-[3px]',
+        'hover:bg-rose-500', 'border-emerald-400',
     ].sort();
     const ok = flagged.length === expected.length && flagged.every((t, i) => t === expected[i]);
-    return { ok, detail: `${flagged.length}/${expected.length} hue/blur/surface/radius tokens`, flagged };
+    return { ok, detail: `${flagged.length}/${expected.length} hue/blur/surface/radius/tone tokens`, flagged };
 };
 
 const main = () => {
@@ -187,10 +201,10 @@ const main = () => {
     for (const n of notes) console.log(n);
     if (violations.length > 0) {
         for (const v of violations) console.error(`  ${v.file}:${v.line} forbidden ${v.kind} ${v.token}${v.over ? ` (${v.over})` : ''}`);
-        console.error(`\ncheck-palette: ${violations.length} violation(s) — the chrome reads in ink (semantic emerald/rose excepted), with no backdrop blur, on the surface and radius tokens.`);
+        console.error(`\ncheck-palette: ${violations.length} violation(s) — the chrome reads in ink (semantic emerald/rose excepted), with no backdrop blur, on the surface, radius and TONE tokens.`);
         process.exit(1);
     }
-    console.log('check-palette: OK — zero forbidden hues, zero backdrop blur and zero raw surface steps or radii in the chrome (baseline locked at 0).');
+    console.log('check-palette: OK — zero forbidden hues, zero backdrop blur and zero raw surface steps, radii or semantic tones in the chrome (baseline locked at 0).');
 };
 
 main();

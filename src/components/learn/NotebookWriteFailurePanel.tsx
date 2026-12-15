@@ -46,7 +46,7 @@ const NotebookWriteFailurePanel: React.FC = () => {
 
     return (
         <div
-            className="rounded-bubble border border-rose-500/20 bg-rose-950/30 p-3"
+            className={`rounded-bubble border ${TONE.negative.softBorder} ${TONE.negative.faintSurface} p-3`}
             data-testid="notebook-write-failure"
         >
             <div className="flex items-start gap-2">

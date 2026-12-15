@@ -26,7 +26,7 @@ import {
     type DeclineReadResult,
     type DeclineRecord,
 } from '../../services/trade/declineLog';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 /** The getter reads one small localStorage key, so the cost of re-reading it
  *  on a short interval is nothing — and `decline_trade` has no event to wait
@@ -82,7 +82,7 @@ const DeclinePanel: React.FC = () => {
     if (read.error) {
         return (
             <div
-                className="rounded-bubble border border-rose-500/20 bg-rose-950/30 p-3"
+                className={`rounded-bubble border ${TONE.negative.softBorder} ${TONE.negative.faintSurface} p-3`}
                 data-testid="decline-panel-error"
                 role="alert"
             >

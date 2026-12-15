@@ -12,7 +12,7 @@ import { askDesk, askDeskDraft, openSettingsSection } from '../../utils/askDesk'
 import { tradeTaughtLesson } from '../../utils/journalProvenance';
 import { addChatSystemEntry } from '../../services/trade/chatStore';
 import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 import SetupLifecycleCard from '../analysis/SetupLifecycleCard';
 import TrackedPostMortem from './TrackedPostMortem';
 import { phtDayYear } from '../../utils/timezone';
@@ -174,16 +174,16 @@ const TradeDetailView: React.FC<{
                                     <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-1.5">Stop Loss</span>
                                     <div className="flex items-baseline gap-2">
                                         <span className={`${toneClass('negative', 'softText')} font-bold text-ui-base`}>{stopLoss}</span>
-                                        {stopLossPercentage && <span className="text-rose-500/60 text-ui-2xs">{stopLossPercentage}</span>}
+                                        {stopLossPercentage && <span className={`${TONE.negative.mutedText} text-ui-2xs`}>{stopLossPercentage}</span>}
                                     </div>
                                 </div>
                                 <div className="col-span-2 p-4 bg-surface-page rounded-bubble border border-zinc-800">
                                     <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-2">Take Profit Targets</span>
                                     <div className="flex flex-wrap gap-2">
                                         {(takeProfit || []).map((tp, i) => (
-                                            <div key={i} className="flex items-center gap-1 bg-emerald-900/20 px-2 py-1 rounded-control border border-emerald-500/10">
+                                            <div key={i} className={`flex items-center gap-1 ${TONE.positive.faintSurface} px-2 py-1 rounded-control border ${TONE.positive.softBorder}`}>
                                                 <span className={`${toneClass('positive', 'softText')} font-bold`}>{tp.price}</span>
-                                                {tp.percentage && <span className="text-emerald-600 text-ui-2xs">{tp.percentage}</span>}
+                                                {tp.percentage && <span className={`${TONE.positive.mutedText} text-ui-2xs`}>{tp.percentage}</span>}
                                             </div>
                                         ))}
                                     </div>
@@ -220,13 +220,13 @@ const TradeDetailView: React.FC<{
                                 )}
 
                                 {invalidationCriteria && invalidationCriteria.length > 0 && (
-                                    <div className="col-span-2 p-2.5 bg-rose-950/20 rounded-control border border-rose-500/15 hover:border-rose-500/30 transition-colors">
-                                        <span className="text-ui-2xs uppercase font-bold text-rose-400/80 block mb-1">Invalidation Contract</span>
+                                    <div className={`col-span-2 p-2.5 ${TONE.negative.faintSurface} rounded-control border ${TONE.negative.softBorder} ${TONE.negative.hoverBorder} transition-colors`}>
+                                        <span className={`text-ui-2xs uppercase font-bold ${TONE.negative.mutedText} block mb-1`}>Invalidation Contract</span>
                                         <div className="space-y-1">
                                             {invalidationCriteria.map((c, i) => (
-                                                <div key={i} className="text-ui-xs text-rose-100/80 leading-snug">
+                                                <div key={i} className={`text-ui-xs ${TONE.negative.ink} leading-snug`}>
                                                     <span className={`font-mono font-bold ${toneClass('negative', 'softText')}`}>{c.level}</span>
-                                                    <span className="text-rose-200/70"> — {c.condition}</span>
+                                                    <span className={`${TONE.negative.ink}`}> — {c.condition}</span>
                                                 </div>
                                             ))}
                                         </div>
@@ -259,7 +259,7 @@ const TradeDetailView: React.FC<{
                                     memory halted / downsized / warned this trade. */}
                                 {trade.patternMemoryGate && trade.patternMemoryGate.gateResult !== 'PASS' && (
                                     <div className={`col-span-2 rounded-control border px-3 py-2 ${trade.patternMemoryGate.gateResult === 'HALT'
-                                        ? ` border-rose-500/40 ${toneClass('negative', 'surface')}`
+                                        ? ` ${TONE.negative.strongBorder} ${toneClass('negative', 'surface')}`
                                         : ' border-zinc-500/40 bg-zinc-500/10'}`}>
                                         <span className={`text-ui-2xs font-bold uppercase tracking-widest flex items-center gap-1.5 ${trade.patternMemoryGate.gateResult === 'HALT' ? toneClass('negative') : 'text-zinc-400'}`}>
                                             {trade.patternMemoryGate.gateResult === 'HALT' ? (

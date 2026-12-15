@@ -22,6 +22,7 @@ import { MANUAL_TITLE_MAX_CHARS } from '../../../utils/conversationTitle';
 import { ageMinutes, agoLabel } from '../../../utils/relativeTime';
 import { formatThreadBadge } from '../../../utils/uiFormatting';
 
+import { TONE } from '../../../utils/runStatus';
 /** "2 days ago" style relative time — the palette's right column, copied from
  *  the reference's recency labels. Shared with the dock header's "answered"
  *  meta, which is why it is exported here. The ladder and the one subtraction
@@ -143,7 +144,7 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
                         )}
                         {canDelete && renamingId !== s.id && (
                             <button type="button" onClick={() => onDelete(s.id)} aria-label={`Delete session ${s.title}`}
-                                className="shrink-0 text-zinc-600 opacity-0 transition-opacity group-hover:opacity-100 hover:text-rose-400">
+                                className={`shrink-0 text-zinc-600 opacity-0 transition-opacity group-hover:opacity-100 ${TONE.negative.hoverText}`}>
                                 <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                             </button>
                         )}

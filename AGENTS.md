@@ -83,7 +83,7 @@ npm run tauri:release       # REFUSES locally by design; releases run in CI
 | `build` | a production bundle is produced | a prod-only boot failure |
 | `check:contracts` | the pure-logic contracts hold | anything needing a DOM, a store or a network |
 | `check:boundaries` | no runtime import crosses the layer table; type-only imports stay legal where named | a string-built require, a bundler alias, or an edge the table does not name |
-| `check:palette` | the chrome carries zero forbidden hue utilities (amber/cyan/pink/violet/teal/yellow/sky/orange), zero `backdrop-blur`/`backdrop-filter`, zero raw `bg-zinc-950`/`bg-zinc-900` surfaces and zero radii off the token ramp; semantic emerald/rose excepted | a hue painted on the chart canvas, or a theme CSS variable the component scan does not read |
+| `check:palette` | the chrome carries zero forbidden hue utilities (amber/cyan/pink/violet/teal/yellow/sky/orange), zero `backdrop-blur`/`backdrop-filter`, zero raw `bg-zinc-950`/`bg-zinc-900` surfaces, zero radii off the token ramp, and emerald/rose only as `runStatus` › `TONE` roles | a hue painted on the chart canvas, or a theme CSS variable the component scan does not read |
 | `check:docs` | links resolve, symbol citations exist, AGENTS' gate names exist | whether the prose is true |
 | `boot-probe` | the bundle starts and the first surface mounts | any interaction |
 | `render-probe` | rendered rows, send order, reload persistence, six surfaces, no inert controls, focus rings | a layout that breaks at 800px; a wrong number inside a counted row |

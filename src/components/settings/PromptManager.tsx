@@ -12,7 +12,7 @@ import { useConfirmDialog } from '../shared/ConfirmDialog';
 import MarkdownContent from '../shared/MarkdownContent';
 import { SearchIcon, LoadingIcon, FileTextIcon, ChevronRightIcon, ChevronLeftIcon, FolderIcon } from '../shared/Icons';
 import { computeLineDiff } from '../../utils/lineDiffCore';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 interface PromptManagerProps {
     /** Active user — overrides are stored per-user. */
@@ -211,7 +211,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                     <button
                         type="button"
                         onClick={handleResetAll}
-                        className={` shrink-0 px-3 py-2 rounded-control border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'text')} hover:bg-rose-500/20 text-ui-sm font-medium transition-colors`}
+                        className={` shrink-0 px-3 py-2 rounded-control border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'text')} ${TONE.negative.hoverStrongSurface} text-ui-sm font-medium transition-colors`}
                     >
                         Reset all ({modifiedCount})
                     </button>

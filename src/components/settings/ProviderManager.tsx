@@ -52,7 +52,7 @@ import {
     resolveProviderDisplayName,
 } from '../../utils/providerUtils';
 import { resolveContextWindow } from '../../utils/contextWindow';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 import { fmtCompactCount } from '../../utils/formatters';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
 import { useToastActions } from '../shared/Toast';
@@ -1038,7 +1038,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                 title={isDefault ? 'Default model for this provider' : 'Make default model'}
                                                 className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${
                                                     isDefault
-                                                        ? `border-emerald-400 bg-emerald-500/20 ${toneClass('positive')}`
+                                                        ? `${TONE.positive.strongBorder} ${TONE.positive.strongSurface} ${toneClass('positive')}`
                                                         : 'border-zinc-700 text-transparent hover:border-zinc-500'
                                                 }`}
                                             >
@@ -1097,7 +1097,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                 onClick={() => removeEntryAt(idx)}
                                                 aria-label={`Remove ${entry.id}`}
                                                 data-testid={`catalog-remove-${idx}`}
-                                                className="flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-zinc-500 transition-colors hover:bg-rose-500/10 hover:text-rose-400"
+                                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-control text-zinc-500 transition-colors ${TONE.negative.hoverSurface} ${TONE.negative.hoverText}`}
                                             >
                                                 <CloseIcon className="h-3.5 w-3.5" aria-hidden="true" />
                                             </button>
@@ -1225,9 +1225,9 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                                     data-testid="model-readiness-badge"
                                                                     className={`inline-flex min-h-[24px] items-center rounded-control border px-2 py-0.5 font-mono text-ui-2xs ${
                                                                         entry.readinessBenchmark.grade === 'desk_ready'
-                                                                            ? `border-emerald-500/40 ${toneClass('positive', 'surface')} ${toneClass('positive', 'softText')}`
+                                                                            ? `${TONE.positive.strongBorder} ${toneClass('positive', 'surface')} ${toneClass('positive', 'softText')}`
                                                                             : entry.readinessBenchmark.grade === 'unreliable'
-                                                                                ? `border-rose-500/40 ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
+                                                                                ? `${TONE.negative.strongBorder} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
                                                                                 : 'border-hairline bg-surface-panel text-zinc-300'
                                                                     }`}
                                                                 >
@@ -1332,7 +1332,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                                             reasoningLevels: reasoningLevels.filter((_, ri) => ri !== lIdx),
                                                                         })}
                                                                         aria-label={`Remove reasoning level ${lvl.level || lIdx + 1}`}
-                                                                        className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-zinc-500 transition-colors hover:bg-rose-500/10 hover:text-rose-400"
+                                                                        className={`flex h-7 w-7 shrink-0 items-center justify-center rounded-control text-zinc-500 transition-colors ${TONE.negative.hoverSurface} ${TONE.negative.hoverText}`}
                                                                     >
                                                                         <CloseIcon className="h-3.5 w-3.5" aria-hidden="true" />
                                                                     </button>
@@ -1505,7 +1505,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                         onClick={() => void handleDeleteProvider(config)}
                                         aria-label={`Delete ${config.name}`}
                                         data-testid={`provider-delete-${config.id}`}
-                                        className="flex h-7 w-7 items-center justify-center rounded-control border border-hairline bg-surface-page text-zinc-400 transition-colors hover:border-rose-500/40 hover:bg-rose-500/10 hover:text-rose-400"
+                                        className={`flex h-7 w-7 items-center justify-center rounded-control border border-hairline bg-surface-page text-zinc-400 transition-colors ${TONE.negative.hoverBorder} ${TONE.negative.hoverSurface} ${TONE.negative.hoverText}`}
                                     >
                                         <TrashIcon className="h-3.5 w-3.5" aria-hidden="true" />
                                     </button>

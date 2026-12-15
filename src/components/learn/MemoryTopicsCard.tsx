@@ -17,6 +17,7 @@ import {
     type MemoryTopic,
 } from '../../services/learning/memoryTopics';
 
+import { TONE } from '../../utils/runStatus';
 /**
  * MemoryTopicsCard — the notebook read as CONTENT (gap 2 of
  * docs/plan/open-items.md).
@@ -233,7 +234,7 @@ const MemoryTopicsCard: React.FC<MemoryTopicsCardProps> = ({ onOpenTopic }) => {
                                     onClick={() => { void deleteTopic(t); }}
                                     aria-label={`Delete ${label}`}
                                     title="Delete this entry"
-                                    className="rounded-control p-1 text-zinc-400 transition-colors hover:bg-rose-500/10 hover:text-rose-300 focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
+                                    className={`rounded-control p-1 text-zinc-400 transition-colors ${TONE.negative.hoverSurface} ${TONE.negative.hoverSoftText} focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500`}
                                 >
                                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                                 </button>

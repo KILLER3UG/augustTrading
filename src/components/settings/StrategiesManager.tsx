@@ -13,7 +13,7 @@ import {
     deleteStrategyDoc,
     StrategyDoc,
 } from '../../services/infrastructure/StrategyService';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 import { useToastActions } from '../shared/Toast';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
@@ -376,7 +376,7 @@ const StrategiesManager: React.FC<StrategiesManagerProps> = ({
                                         <button
                                             type="button"
                                             onClick={() => handleDelete(doc)}
-                                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-control border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative')} hover:bg-rose-500/20 text-ui-xs font-bold uppercase tracking-widest transition-colors`}
+                                            className={`inline-flex items-center gap-1 px-3 py-1.5 rounded-control border ${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative')} ${TONE.negative.hoverStrongSurface} text-ui-xs font-bold uppercase tracking-widest transition-colors`}
                                         >
                                             <TrashIcon className="w-3 h-3" aria-hidden="true" />
                                             Delete

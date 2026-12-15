@@ -32,7 +32,7 @@ import {
 import { memorySectionOf, memorySectionSlug, orderMemorySections } from '../../services/learning/memorySections';
 import { activeModelPair } from '../../services/infrastructure/ActiveModelConfig';
 import { formatModelDisplayName } from '../../utils/providerUtils';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 
 interface ProfileMemoryCardProps {
     /** Deprecated legacy prop kept optional for call-site compatibility; the
@@ -214,7 +214,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
                             type="button"
                             onClick={() => forgetOne(selectedEntry.slug)}
                             data-testid="memory-delete"
-                            className="shrink-0 rounded-control border border-zinc-800 px-3 py-1.5 text-ui-sm font-medium text-zinc-400 transition-colors hover:border-rose-500/40 hover:text-rose-300"
+                            className={`shrink-0 rounded-control border border-zinc-800 px-3 py-1.5 text-ui-sm font-medium text-zinc-400 transition-colors ${TONE.negative.hoverBorder} ${TONE.negative.hoverSoftText}`}
                         >
                             Delete
                         </button>
@@ -398,7 +398,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
                                                 </button>
                                                 <button type="button" onClick={() => forgetOne(e.slug)}
                                                     aria-label={`Forget memory ${e.slug}`} title="Forget"
-                                                    className="rounded-control p-1.5 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-rose-300">
+                                                    className={`rounded-control p-1.5 text-zinc-500 transition-colors hover:bg-white/[0.06] ${TONE.negative.hoverSoftText}`}>
                                                     <Trash2 className="h-4 w-4" aria-hidden="true" />
                                                 </button>
                                             </div>

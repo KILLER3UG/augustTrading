@@ -1,7 +1,7 @@
 import React, { useState, useCallback, useRef, useEffect } from 'react';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 import { TrashIcon, CloseIcon } from './Icons';
 
 /**
@@ -180,7 +180,7 @@ export function useConfirmDialog() {
                         <div className="p-6">
                             <div className="flex items-start gap-4">
                                 {state.destructive && (
-                                    <div className={`flex-shrink-0 w-10 h-10 rounded-full bg-rose-500/15 border ${toneClass('negative', 'border')} flex items-center justify-center ${toneClass('negative', 'text')}`}>
+                                    <div className={`flex-shrink-0 w-10 h-10 rounded-full ${TONE.negative.strongSurface} border ${toneClass('negative', 'border')} flex items-center justify-center ${toneClass('negative', 'text')}`}>
                                         <TrashIcon className="h-5 w-5" aria-hidden="true" />
                                     </div>
                                 )}
@@ -211,7 +211,7 @@ export function useConfirmDialog() {
                                                 autoComplete="off"
                                                 spellCheck={false}
                                                 autoFocus
-                                                className="mt-1.5 w-full rounded-control border border-line bg-surface-page px-2.5 py-1.5 font-mono text-ui-base text-zinc-100 placeholder-zinc-600 focus:border-rose-400/50 focus:outline-none"
+                                                className={`mt-1.5 w-full rounded-control border border-line bg-surface-page px-2.5 py-1.5 font-mono text-ui-base text-zinc-100 placeholder-zinc-600 ${TONE.negative.focusBorder} focus:outline-none`}
                                                 placeholder={state.typedConfirm}
                                             />
                                         </div>
@@ -253,7 +253,7 @@ export function useConfirmDialog() {
                                 data-hold={state.holdToConfirm ? 'true' : undefined}
                                 aria-describedby={state.holdToConfirm ? 'confirm-hold-hint' : undefined}
                                 className={`relative overflow-hidden touch-none select-none px-4 py-2 text-ui-base font-semibold rounded-control transition-colors ${state.destructive
-                                    ? 'bg-rose-500 enabled:hover:bg-rose-600 text-white disabled:bg-zinc-700 disabled:text-zinc-500'
+                                    ? `${TONE.negative.solid} ${TONE.negative.solidHover} text-white disabled:bg-zinc-700 disabled:text-zinc-500`
                                     : 'bg-accent enabled:hover:bg-zinc-500 text-accent-ink disabled:bg-zinc-700 disabled:text-zinc-500'
                                     }`}
                             >

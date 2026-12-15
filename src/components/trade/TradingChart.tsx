@@ -122,7 +122,7 @@ import {
 } from '../../utils/chartIntervals';
 import { chartColor } from '../../utils/themeColors';
 import { fmtPrice as fmtPriceForChart, fmtUsd as fmtUsdForChart } from '../../utils/formatters';
-import { toneClass } from '../../utils/runStatus';
+import { toneClass, TONE } from '../../utils/runStatus';
 import { TradeAnalysis } from '../../types';
 import { ChartToolRail } from './ChartToolRail';
 import { ChartFavoritesBar } from './ChartFavoritesBar';
@@ -4217,7 +4217,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         <span
                             data-testid="last-price-pill"
                             style={{ minWidth: Math.max(48, axisW - 4) }}
-                            className={`rounded-badge px-1.5 py-0.5 text-right font-mono text-[11px] font-medium leading-none tabular-nums ${lastTag.up ? 'bg-emerald-700 text-zinc-50' : 'bg-rose-700 text-zinc-50'}`}
+                            className={`rounded-badge px-1.5 py-0.5 text-right font-mono text-[11px] font-medium leading-none tabular-nums ${lastTag.up ? `${TONE.positive.solid} text-zinc-50` : `${TONE.negative.solid} text-zinc-50`}`}
                         >
                             {fmtPriceForChart(lastTag.price)}
                         </span>
@@ -4501,7 +4501,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                 title={locked ? 'Unlock to delete' : 'Delete drawing'}
                                 aria-label="Delete drawing"
                                 onClick={() => deleteDrawingById(sel.id)}
-                                className="flex h-6 w-6 items-center justify-center rounded-control text-zinc-400 transition-colors hover:bg-rose-500/10 hover:text-rose-400 disabled:opacity-40"
+                                className={`flex h-6 w-6 items-center justify-center rounded-control text-zinc-400 transition-colors ${TONE.negative.hoverSurface} ${TONE.negative.hoverText} disabled:opacity-40`}
                             >
                                 <Trash2 className="h-3.5 w-3.5" aria-hidden />
                             </button>
