@@ -23,7 +23,8 @@ import { useConfirmDialog } from './components/shared/ConfirmDialog';
 import { useProviderConfigs } from './hooks/useProviderConfigs';
 import { useAppSettings } from './hooks/useAppSettings';
 import { AskUserInputCard } from './components/shared/AskUserInputCard';
-import SurfaceOutlet from './components/shell/SurfaceOutlet';
+import SurfaceOutlet, { SurfaceSkeleton } from './components/shell/SurfaceOutlet';
+import { LoadingFallback } from './components/shared/LoadingFallback';
 import { AppOverlays, RosterDialogs } from './components/shell/AppOverlays';
 import SearchDrawer from './components/shell/SearchDrawer';
 import { useGroupRooms } from './components/shell/useGroupRooms';
@@ -644,10 +645,10 @@ const App: React.FC = () => {
     const isElectronApp = typeof window !== 'undefined' && window.electronAPI?.isElectron === true;
 
     return (
-        // Outer Suspense boundary. fallback={null} so a suspending lazy
-        // subtree does NOT blank the always-visible chat/header. Per-component
-        // Suspense wrappers isolate suspends.
-        <React.Suspense fallback={null}>
+        // Outer Suspense boundary: the app shell's own skeleton (O-71). Every
+        // lazy overlay has its own boundary (components/shell/AppOverlays.tsx),
+        // so only a suspend in the shell itself reaches this one.
+        <React.Suspense fallback={<SurfaceSkeleton />}>
         <div className="flex flex-col bg-zinc-950 text-zinc-100 font-sans h-full overflow-hidden">
             {/* Custom confirm dialog + undo toast (replaces window.confirm) */}
             {ConfirmDialogComponent}
@@ -686,8 +687,9 @@ const App: React.FC = () => {
                 jobs={{ open: isJobsDrawerVisible, onClose: () => setIsJobsDrawerVisible(false) }}
                 commandBar={{ open: isCommandBarOpen, onClose: closeCommandBar, items: commandBarItems, onExecute: executeCommandBarItem }}
             >
-                {/* Mounted at boot while hidden, so its chunk preloads during startup. */}
-                <React.Suspense fallback={null}>
+                {/* Mounted at boot while hidden, so its chunk preloads during
+                    startup; the skeleton shows only if it is opened first. */}
+                <React.Suspense fallback={isSettingsMenuVisible ? <LoadingFallback variant="dialog" /> : null}>
                 <SettingsMenu
                     isVisible={isSettingsMenuVisible}
                     onClose={() => setIsSettingsMenuVisible(false)}

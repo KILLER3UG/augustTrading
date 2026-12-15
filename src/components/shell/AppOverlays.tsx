@@ -1,4 +1,5 @@
 import React from 'react';
+import { LoadingFallback } from '../shared/LoadingFallback';
 
 // Lazy-load heavy, conditionally-rendered overlays so the initial bundle
 // stays small. Each lazy() call produces a separate chunk loaded on demand.
@@ -13,9 +14,16 @@ const UpdateOverlay = React.lazy(() => import('../shared/UpdateOverlay'));
 const NewBotDialog = React.lazy(() => import('../chat/NewBotDialog'));
 const NewGroupDialog = React.lazy(() => import('../chat/NewGroupDialog'));
 
-/** Every overlay is invisible when idle (a closed modal, or one mounted only
- *  while open), so its boundary paints nothing while the chunk loads. */
-const whenOpen = (_open: boolean): React.ReactNode => null;
+/**
+ * O-71: every lazy overlay has its own boundary, and a boundary whose content
+ * is on screen shows the shared skeleton (`LoadingFallback` variant `dialog`)
+ * while its chunk loads. `null` is kept only where the content is invisible
+ * when idle: a closed modal mounted at boot (its chunk preloads during
+ * startup, and a visible fallback there caused a triple overlay flash on
+ * every launch), and `UpdateOverlay`, which renders nothing unless an update
+ * is in progress and owns that decision itself.
+ */
+const whenOpen = (open: boolean): React.ReactNode => (open ? <LoadingFallback variant="dialog" /> : null);
 
 export interface AppOverlaysProps {
     userProfile: React.ComponentProps<typeof UserProfileManager>;
