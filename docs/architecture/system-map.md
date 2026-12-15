@@ -931,8 +931,9 @@ is the capped live feed. A failed call is a row, a failed turn is a
 ### G.5 The learning loop, end to end
 
 The loop has its own verified map: [learning-loop.md](learning-loop.md). It covers the settlement
-reflection, the draft gates, the human approval, retrieval and the injection ledger, attribution,
-the eval scheduler, hygiene and the supervisor — and it says which legs are still open.
+reflection, how a skill comes to exist, retrieval and the injection ledger, what a decision saw,
+the scheduled passes, the indexed memory, the harness-optimization pass and the graded cases — and
+it says which legs are still open.
 
 ### G.6 Known gaps
 

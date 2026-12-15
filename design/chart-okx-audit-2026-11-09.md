@@ -269,4 +269,4 @@ RSI (recorded fix) and Schaff MACD line, with the Rust port's `super_trend`/`sch
 mirrored. The dead `scanHistorySetups`/`atrAt` and `meanCandleRange` are deleted. What stays
 local by ruling: `taLibrary.emaOf` (a thin delegate to `emaFromSeries`, D2), the single ADX
 (`regimeCore`), the single WMA (`taLibrary`), and the library Stochastic (the only one). The
-structure definitions D7/D8/D9 are decided in O-165.
+structure definitions D7/D8/D9 are decided in O-168.

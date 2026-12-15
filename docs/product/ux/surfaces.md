@@ -12,8 +12,9 @@ a label names the function, never a capability the app lacks.
 | **Agents** | `agents` | Alt+4 | the named bot roster, DMs, rooms, and the same thread as the chart dock | one generic assistant |
 | Settings | `settings` | overlay | configuration and data, including the Journal / Learning / Skills / Memory sections | a trade surface; it mounts over whatever is current |
 
-The Settings sections keep their own ids and shortcuts: Journal (`journal`, Alt+2), Learning
-(`learn`, Alt+5), Skills (`skills`, Alt+3), Memory (`memory`, Alt+6).
+The Settings sections keep their own ids — Journal (`journal`), Learning (`learn`), Skills
+(`skills`), Memory (`memory`) — and are reached from the Settings nav; only Analyze (Alt+1) and
+Agents (Alt+4) have a shortcut (`src/components/shell/useAppShortcuts.ts` › `useAppShortcuts`).
 
 ## Analyze (`trade`)
 
@@ -88,7 +89,7 @@ chart always in view. What the old Agents page owned lives in the dock:
 
 **Learning** is the Health section: learning/profile summaries, harness lessons, versions, usage and
 diagnostics — not a skill evaluation or format-certification screen. Skills and Memory are sibling
-Settings sections (`skills`, `memory`), reached from the settings nav or Alt+3 / Alt+6.
+Settings sections (`skills`, `memory`), reached from the settings nav.
 
 All three panels are ONE component (`src/components/learn/LearnView.tsx` › `LearnView`), pinned per
 section through its required `tab` prop — one implementation, and no tab bar on a section with one
