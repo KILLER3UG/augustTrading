@@ -5,17 +5,22 @@ import type { ChatMessage } from '../services/providers/GenericProviderService';
 import { resolveCompactionComplete } from '../services/trade/contextCompactionJob';
 import { resolveContextWindow } from '../utils/contextWindow';
 import { chatModelIdOf } from '../utils/providerUtils';
-import { useBackgroundCompaction, type BackgroundCompactionOptions } from './useBackgroundCompaction';
+import { useBackgroundCompaction, type CompactionComplete } from './useBackgroundCompaction';
 
 export interface ConversationCompactionInput {
     activeConversationId: string | null | undefined;
     messages: Message[];
     existingSummary: string | undefined;
-    onSummary: BackgroundCompactionOptions['onSummary'];
+    /** The conversation store's writer (`useConversations` › `setThreadSummary`),
+     *  id first. */
+    setThreadSummary: (conversationId: string, threadSummary: string) => void;
     busy: boolean;
     readyProviders: ProviderConfig[];
     selectedChatModel: string;
     activeModelPairValue: string;
+    /** The model call; defaults to the background seat
+     *  (`resolveCompactionComplete`). Injected by tests. */
+    complete?: CompactionComplete;
 }
 
 /**
@@ -27,14 +32,21 @@ export interface ConversationCompactionInput {
  * 80% of 128k — not 80% of the 1M default. Lifted out of `App` (O-105).
  */
 export function useConversationCompaction({
-    activeConversationId, messages, existingSummary, onSummary, busy,
-    readyProviders, selectedChatModel, activeModelPairValue,
+    activeConversationId, messages, existingSummary, setThreadSummary, busy,
+    readyProviders, selectedChatModel, activeModelPairValue, complete,
 }: ConversationCompactionInput): void {
     const compactionComplete = useCallback(async (prompt: string): Promise<string> => {
+        if (complete) return complete(prompt);
         const fn = await resolveCompactionComplete();
         if (!fn) throw new Error('No ready provider for background compaction.');
         return fn(prompt);
-    }, []);
+    }, [complete]);
+    // The hook reports (summary, conversationId); the store writes
+    // (conversationId, summary). Handing the store's writer straight over —
+    // as App once did — keyed every digest by its own text, so none was saved.
+    const onSummary = useCallback((summary: string, conversationId: string): void => {
+        setThreadSummary(conversationId, summary);
+    }, [setThreadSummary]);
     const compactionMessages = useMemo<ChatMessage[]>(
         () => messages.map(m => ({
             role: m.role === MessageRole.AI ? 'assistant' : m.role === MessageRole.SYSTEM ? 'system' : 'user',

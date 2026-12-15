@@ -325,7 +325,7 @@ const App: React.FC = () => {
         activeConversationId,
         messages,
         existingSummary: activeConversation?.threadSummary,
-        onSummary: setThreadSummary,
+        setThreadSummary,
         busy: isAnalysisInProgress,
         readyProviders, selectedChatModel, activeModelPairValue,
     });
