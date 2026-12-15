@@ -164,20 +164,28 @@ export interface BollingerSeries {
     lower: Series;
 }
 
-/** Bollinger Bands: SMA(period) ± mult × population SD, bar-aligned. */
-export const bollingerSeries = (closes: number[], period = 20, mult = 2): BollingerSeries => {
-    const mid = smaSeries(closes, period);
-    const upper: Series = new Array(closes.length).fill(null);
-    const lower: Series = new Array(closes.length).fill(null);
-    for (let i = period - 1; i < closes.length; i += 1) {
+/** Rolling POPULATION standard deviation around the window's SMA,
+ *  bar-aligned: `null` until bar `period-1`. The deviation Bollinger, the TTM
+ *  squeeze and the Relative Volatility Index all read. */
+export const stdevSeries = (values: number[], period: number): Series => {
+    const mid = smaSeries(values, period);
+    const out: Series = new Array(values.length).fill(null);
+    for (let i = period - 1; i < values.length; i += 1) {
         const centre = mid[i];
         if (centre === null) continue;
         let acc = 0;
-        for (let j = i - period + 1; j <= i; j += 1) acc += (closes[j] - centre) ** 2;
-        const sd = Math.sqrt(acc / period);
-        upper[i] = centre + mult * sd;
-        lower[i] = centre - mult * sd;
+        for (let j = i - period + 1; j <= i; j += 1) acc += (values[j] - centre) ** 2;
+        out[i] = Math.sqrt(acc / period);
     }
+    return out;
+};
+
+/** Bollinger Bands: SMA(period) ± mult × population SD, bar-aligned. */
+export const bollingerSeries = (closes: number[], period = 20, mult = 2): BollingerSeries => {
+    const mid = smaSeries(closes, period);
+    const sd = stdevSeries(closes, period);
+    const upper: Series = mid.map((m, i) => (m !== null && sd[i] !== null ? m + mult * (sd[i] as number) : null));
+    const lower: Series = mid.map((m, i) => (m !== null && sd[i] !== null ? m - mult * (sd[i] as number) : null));
     return { mid, upper, lower };
 };
 

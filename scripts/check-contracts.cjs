@@ -6026,6 +6026,23 @@ const runCaptureChecks = async () => {
     ok('O-164: taLibrary keeps no private SMA or true-range loop',
         !/sum -= values\[i - period\]/.test(readSource('src/services/analysis/taLibrary.ts'))
         && !/const pc = bars\[i - 1\]\.close;\s*out\.push/.test(readSource('src/services/analysis/taLibrary.ts')));
+
+    // ── taLibrary.stddevOf (TTM squeeze, Relative Volatility Index) ──
+    // Now chartIndicators.stdevSeries, the deviation bollingerSeries reads (the
+    // bands are bit-identical to before; family 45 still pins them to the
+    // library). The copy it replaced re-summed each window's mean; the chart's
+    // SMA keeps a running sum. Recorded difference: float rounding only,
+    // relative < 1e-9, below the 4dp/2dp the studies print.
+    const oldSd = (vals, p) => { const out = []; for (let i = p - 1; i < vals.length; i += 1) { const w = vals.slice(i - p + 1, i + 1); const m = w.reduce((a, b) => a + b, 0) / p; out.push(Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / p)); } return out; };
+    const newSd = ci.denseSeries(ci.stdevSeries(taCloses, 20));
+    const refSd = oldSd(taCloses, 20);
+    const ttm = tl.ttmSqueeze(tape);
+    const r4 = (x) => Math.round(x * 1e4) / 1e4;
+    ok('O-164: stdevSeries is the deviation taLibrary used, within float rounding; the TTM squeeze BB reads it',
+        newSd.length === refSd.length && refSd.every((v, i) => near(newSd[i], v, 1e-9))
+        && ttm.bbUpper === r4(ci.lastOf(ci.smaSeries(taCloses, 20)) + 2 * ci.lastOf(ci.stdevSeries(taCloses, 20))));
+    ok('O-164: taLibrary keeps no private rolling deviation',
+        !/const win = values\.slice\(i - period \+ 1, i \+ 1\);/.test(readSource('src/services/analysis/taLibrary.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────

@@ -24,7 +24,7 @@
  */
 import type { Kline } from './MarketDataService';
 import { classifyBar } from '../../utils/htfPhase';
-import { emaFromSeries, nanSeries, smaSeries, trueRangeSeries } from '../trade/chartIndicators';
+import { emaFromSeries, nanSeries, smaSeries, stdevSeries, trueRangeSeries } from '../trade/chartIndicators';
 
 export type TaSource = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4' | 'hlcc4';
 
@@ -82,15 +82,10 @@ export const rmaOf = (values: number[], period: number): number[] => {
     return out;
 };
 
-const stddevOf = (values: number[], period: number): number[] => {
-    const out: number[] = [];
-    for (let i = period - 1; i < values.length; i++) {
-        const win = values.slice(i - period + 1, i + 1);
-        const mean = win.reduce((a, b) => a + b, 0) / period;
-        out.push(Math.sqrt(win.reduce((a, b) => a + (b - mean) ** 2, 0) / period));
-    }
-    return out;
-};
+/** Rolling population SD, NaN until the window fills — the chart's
+ *  `stdevSeries` (the deviation its Bollinger bands use). */
+const stddevOf = (values: number[], period: number): number[] =>
+    nanSeries(stdevSeries(values, period));
 
 /** Weighted MA of the last `period` values, newest weighted heaviest. */
 export const wmaOf = (values: number[], period: number): number => {
