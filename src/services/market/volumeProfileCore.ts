@@ -8,9 +8,10 @@
  * resolve to the LOWER price bin: deterministic, and stated in the output
  * rather than hidden.
  *
- * The coarse packet-level profile (`TechnicalAnalysisService.calculateVolumeProfile`)
- * stays where it is — this module is the tool-grade read (anchors, buy/sell
- * split, developing POC, naked POCs, ATR distances).
+ * This module is the ONE profile definition (O-168 D7): the tool-grade read
+ * (anchors, buy/sell split, developing POC, naked POCs, ATR distances) and the
+ * packet's coarse read (`TechnicalAnalysisService` › `calculateVolumeProfile`)
+ * both stand on `profileGrid`.
  */
 
 import type { Kline } from '../../types/message';
@@ -50,34 +51,35 @@ export interface VolumeProfileRead {
  *  instrument and a sub-cent one (a fixed 2-dp floor would not). */
 const sig6 = (v: number): number => Number(v.toPrecision(6));
 
-/**
- * Build the profile for one anchor window. `bins` is the resolution; the
- * default (48) keeps a session profile readable inside a tool budget.
- */
-export const buildVolumeProfile = (
-    candles: Kline[],
-    options: { bins?: number } = {},
-): VolumeProfileRead | null => {
-    if (candles.length < 5) return null;
-    const binCount = Math.max(8, Math.min(options.bins ?? 48, 200));
+/** The one resolution every profile uses unless a caller asks for another. */
+export const DEFAULT_PROFILE_BINS = 48;
 
-    // Loop, not spread: the chart calls this on every pan frame, and a
-    // spread over a multi-thousand-bar window both allocates an args array
-    // per call and hits the engine's argument-count limit far below what a
-    // year of 1m bars weighs.
-    let min = Infinity;
-    let max = -Infinity;
-    for (const c of candles) {
-        if (c.low < min) min = c.low;
-        if (c.high > max) max = c.high;
-    }
-    if (!(max > min)) return null; // degenerate: every trade at one price
+/** The canonical grid every profile in the app reads — the volume_profile
+ *  tool, the chart's profile study and the analysis packet (O-168 D7): volume
+ *  spread over equal-height bins by the share of each candle's range a bin
+ *  covers, the POC as the argmax (ties to the LOWER bin), and the 70% value
+ *  area grown from the POC toward the richer neighbour (ties grow UP). */
+export interface ProfileGrid {
+    min: number;
+    binHeight: number;
+    binCount: number;
+    vols: number[];
+    /** Taker-buy volume per bin; zeros unless `buyKnown`. */
+    buys: number[];
+    buyKnown: boolean;
+    totalVolume: number;
+    pocIdx: number;
+    /** Value-area bounds, as bin indices (inclusive). */
+    lo: number;
+    hi: number;
+}
 
-    const binHeight = (max - min) / binCount;
+/** Overlap-weighted volume (and taker-buy volume) per bin, on a given grid. */
+const binVolumes = (
+    candles: Kline[], min: number, binHeight: number, binCount: number, buyKnown: boolean,
+): { vols: number[]; buys: number[] } => {
     const vols = new Array<number>(binCount).fill(0);
     const buys = new Array<number>(binCount).fill(0);
-    const buyKnown = candles.every(c => typeof c.takerBuyVolume === 'number' && c.takerBuyVolume >= 0);
-
     for (const c of candles) {
         const span = c.high - c.low;
         const buy = buyKnown ? (c.takerBuyVolume as number) : 0;
@@ -99,16 +101,39 @@ export const buildVolumeProfile = (
             buys[i] += buy * share;
         }
     }
+    return { vols, buys };
+};
+
+/** Argmax, ties to the lower price bin. */
+const pocIndexOf = (vols: number[]): number => {
+    let pocIdx = 0;
+    for (let i = 1; i < vols.length; i++) if (vols[i] > vols[pocIdx]) pocIdx = i;
+    return pocIdx;
+};
+
+/** The grid for one window, or null when it has no range or no volume. */
+export const profileGrid = (candles: Kline[], binCount: number): ProfileGrid | null => {
+    // Loop, not spread: the chart calls this on every pan frame, and a
+    // spread over a multi-thousand-bar window both allocates an args array
+    // per call and hits the engine's argument-count limit far below what a
+    // year of 1m bars weighs.
+    let min = Infinity;
+    let max = -Infinity;
+    for (const c of candles) {
+        if (c.low < min) min = c.low;
+        if (c.high > max) max = c.high;
+    }
+    if (!(max > min)) return null; // degenerate: every trade at one price
+
+    const binHeight = (max - min) / binCount;
+    const buyKnown = candles.every(c => typeof c.takerBuyVolume === 'number' && c.takerBuyVolume >= 0);
+    const { vols, buys } = binVolumes(candles, min, binHeight, binCount, buyKnown);
 
     let totalVolume = 0;
     for (const v of vols) totalVolume += v;
     if (totalVolume <= 0) return null;
 
-    // POC: argmax, ties to the lower price bin.
-    let pocIdx = 0;
-    for (let i = 1; i < binCount; i++) {
-        if (vols[i] > vols[pocIdx]) pocIdx = i;
-    }
+    const pocIdx = pocIndexOf(vols);
 
     // Value area: expand from the POC to the richer neighbour until ≥70%.
     const target = totalVolume * 0.7;
@@ -120,6 +145,28 @@ export const buildVolumeProfile = (
         const above = hi < binCount - 1 ? vols[hi + 1] : -1;
         if (above >= below) { hi += 1; area += vols[hi]; } else { lo -= 1; area += vols[lo]; }
     }
+    return { min, binHeight, binCount, vols, buys, buyKnown, totalVolume, pocIdx, lo, hi };
+};
+
+/** POC / VAH / VAL as prices, at the one display rounding. */
+export const gridLevels = (g: ProfileGrid): { poc: number; valueAreaHigh: number; valueAreaLow: number } => ({
+    poc: sig6(g.min + (g.pocIdx + 0.5) * g.binHeight),
+    valueAreaHigh: sig6(g.min + (g.hi + 1) * g.binHeight),
+    valueAreaLow: sig6(g.min + g.lo * g.binHeight),
+});
+
+/**
+ * Build the profile for one anchor window. `bins` is the resolution; the
+ * default (48) keeps a session profile readable inside a tool budget.
+ */
+export const buildVolumeProfile = (
+    candles: Kline[],
+    options: { bins?: number } = {},
+): VolumeProfileRead | null => {
+    if (candles.length < 5) return null;
+    const grid = profileGrid(candles, Math.max(8, Math.min(options.bins ?? DEFAULT_PROFILE_BINS, 200)));
+    if (!grid) return null;
+    const { min, binHeight, binCount, vols, buys, buyKnown, totalVolume, pocIdx } = grid;
 
     const bins: ProfileBin[] = vols
         .map((volume, i) => ({
@@ -151,9 +198,7 @@ export const buildVolumeProfile = (
 
     return {
         bins,
-        poc: sig6(min + (pocIdx + 0.5) * binHeight),
-        valueAreaHigh: sig6(min + (hi + 1) * binHeight),
-        valueAreaLow: sig6(min + lo * binHeight),
+        ...gridLevels(grid),
         hvn,
         lvn,
         developingPoc: earlyProfile === null ? null : { early: sig6(earlyProfile), now: sig6(min + (pocIdx + 0.5) * binHeight), migration },
@@ -189,22 +234,8 @@ const contiguousRuns = (vols: number[], predicate: (v: number) => boolean): Run[
 
 const prefixPoc = (min: number, binHeight: number, binCount: number, candles: Kline[]): number | null => {
     if (candles.length === 0) return null;
-    const vols = new Array<number>(binCount).fill(0);
-    for (const c of candles) {
-        const span = c.high - c.low;
-        if (span <= 0) { vols[binIndexFor(min, binHeight, binCount, c.close)] += c.volume; continue; }
-        const first = binIndexFor(min, binHeight, binCount, c.low);
-        const last = binIndexFor(min, binHeight, binCount, Math.max(c.high - 1e-12, c.low));
-        for (let i = first; i <= last; i++) {
-            const binLow = min + i * binHeight;
-            const binHigh = binLow + binHeight;
-            const overlap = Math.min(c.high, binHigh) - Math.max(c.low, binLow);
-            if (overlap > 0) vols[i] += c.volume * (overlap / span);
-        }
-    }
-    let pocIdx = 0;
-    for (let i = 1; i < binCount; i++) if (vols[i] > vols[pocIdx]) pocIdx = i;
-    return min + (pocIdx + 0.5) * binHeight;
+    const { vols } = binVolumes(candles, min, binHeight, binCount, false);
+    return min + (pocIndexOf(vols) + 0.5) * binHeight;
 };
 
 /** Where price sits relative to a built profile: inside/above/below the value
