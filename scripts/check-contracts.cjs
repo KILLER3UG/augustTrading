@@ -5890,6 +5890,30 @@ const runCaptureChecks = async () => {
         && dv.macdHistogramSeries(dvCloses)[34] !== null);
     ok('O-164: divergenceCore composes no private MACD',
         !/macdIndices|emaFast/.test(readSource('src/services/market/divergenceCore.ts')));
+
+    // ── regimeCore.bbwSeries (get_regime's volatility axis) ──
+    // The copy it replaced re-summed each 20-bar window; the chart's SMA keeps
+    // a running sum. Same values up to float rounding (recorded: relative
+    // difference < 1e-9), same length, same order — the percentile the read
+    // ranks on can only move on an exact tie.
+    const oldBbw = (cl, period = 20) => {
+        const out = [];
+        for (let i = period; i <= cl.length; i += 1) {
+            const w = cl.slice(i - period, i);
+            const m = w.reduce((s, x) => s + x, 0) / period;
+            const sd = Math.sqrt(w.reduce((s, x) => s + (x - m) * (x - m), 0) / period);
+            if (m > 0) out.push((4 * sd) / m);
+        }
+        return out;
+    };
+    const rc = loadModule('src/services/market/regimeCore');
+    const bbwNew = rc.bbwSeries(tape);
+    const bbwOld = oldBbw(tape.map(k => k.close));
+    ok('O-164: regimeCore.bbwSeries reads bollingerSeries — same length, values within float rounding of the copy it replaced',
+        bbwNew.length === bbwOld.length && bbwNew.length === 29 && bbwOld.every((v, i) => near(bbwNew[i], v, 1e-9)),
+        JSON.stringify({ n: bbwNew.length, o: bbwOld.length }));
+    ok('O-164: regimeCore keeps no private Bollinger window',
+        !/Math\.sqrt\(win\.reduce/.test(readSource('src/services/market/regimeCore.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
