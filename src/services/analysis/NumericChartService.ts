@@ -7,6 +7,7 @@
  */
 
 import { Kline } from './MarketDataService';
+import { atrOrMeanTrueRangeOf } from '../trade/chartIndicators';
 
 // ============================================================================
 // TYPE DEFINITIONS
@@ -471,12 +472,17 @@ export const generateNumericChartData = (
     const regime = detectMarketRegime(bars);
 
     // Calculate volatility
-    const atr = sortedKlines.slice(0, 14).reduce((sum, k) => sum + (k.high - k.low), 0) / 14;
+    // ATR(14) is the chart's (`chartIndicators` › `atrOrMeanTrueRangeOf`,
+    // O-164): Wilder over true range, on COMPLETED bars like the rest of this
+    // block. It used to be the mean high−low of the 14 newest bars, forming
+    // bar included. No ATR (too little history) reads as normal volatility.
+    const completed = sortedKlines.slice(1).reverse();
+    const atr = atrOrMeanTrueRangeOf(completed.map(k => k.high), completed.map(k => k.low), completed.map(k => k.close), 14);
     const avgPrice = sortedKlines[0].close;
-    const atrPercent = (atr / avgPrice) * 100;
+    const atrPercent = atr !== null && avgPrice > 0 ? (atr / avgPrice) * 100 : null;
     let volatility: ChartState['volatility'] = 'normal';
-    if (atrPercent > 2) volatility = 'high';
-    else if (atrPercent < 0.5) volatility = 'low';
+    if (atrPercent !== null && atrPercent > 2) volatility = 'high';
+    else if (atrPercent !== null && atrPercent < 0.5) volatility = 'low';
 
     // Range position
     const recentHigh = Math.max(...sortedKlines.slice(0, 20).map(k => k.high));

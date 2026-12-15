@@ -5973,6 +5973,39 @@ const runCaptureChecks = async () => {
     ok('O-164: the dead range-average ATR helpers are gone (scanHistorySetups/atrAt, meanCandleRange)',
         !/scanHistorySetups|atrAt/.test(readSource('src/services/trade/setupScan.ts'))
         && !/meanCandleRange/.test(readSource('src/services/market/regimeCore.ts')));
+
+    // ── NumericChartService (the hybrid packet's per-timeframe "Vol:" label) ──
+    // RECORDED VALUE CHANGE. The ATR behind the high (>2%) / low (<0.5%) label
+    // was the mean high−low of the 14 NEWEST bars, the forming bar included,
+    // divided by 14 even on a shorter tape. It is now the chart's Wilder
+    // ATR(14) over completed bars (atrOrMeanTrueRangeOf). A tape that gaps
+    // between bars reads more volatile (true range > high−low); a half-formed
+    // last bar no longer drags the read down; too little history reads normal.
+    const nc = loadModule('src/services/analysis/NumericChartService');
+    // Gappy tape: every bar is 0.4% tall but sits 2.6% away from the prior
+    // close. The old mean-range read said "low"; true range says high.
+    const gappy = [];
+    let g = 100;
+    for (let i = 0; i < 40; i += 1) {
+        g = g * (i % 2 ? 1.026 : 1 / 1.026);
+        gappy.push({ time: t0 + i * 3_600_000, open: g, high: g * 1.002, low: g * 0.998, close: g, volume: 10 });
+    }
+    const volOf = (bars) => nc.generateNumericChartData(bars, '1h').state.volatility;
+    const chartAtrPct = (bars) => {
+        const done = bars.slice(0, -1);
+        const atr = ci.atrOf(done.map(k => k.high), done.map(k => k.low), done.map(k => k.close), 14);
+        return (atr / bars[bars.length - 1].close) * 100;
+    };
+    const oldAtrPct = (bars) => {
+        const d = [...bars].sort((a, b) => b.time - a.time);
+        return (d.slice(0, 14).reduce((s, k) => s + (k.high - k.low), 0) / 14 / d[0].close) * 100;
+    };
+    ok('O-164: the packet\'s Vol label reads the chart\'s Wilder ATR over completed bars (recorded change: was the mean high−low of the 14 newest bars)',
+        oldAtrPct(gappy) < 0.5 && chartAtrPct(gappy) > 2 && volOf(gappy) === 'high'
+        && volOf(tape) === (chartAtrPct(tape) > 2 ? 'high' : chartAtrPct(tape) < 0.5 ? 'low' : 'normal'),
+        JSON.stringify({ old: oldAtrPct(gappy), now: chartAtrPct(gappy), vol: volOf(gappy) }));
+    ok('O-164: NumericChartService keeps no private range-average ATR',
+        !/slice\(0, 14\)\.reduce/.test(readSource('src/services/analysis/NumericChartService.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
