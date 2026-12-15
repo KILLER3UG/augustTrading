@@ -89,7 +89,7 @@ export const ACTION_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'repo_setup',
             description:
-                'INSTALLED APP ONLY, one time: clone the owner-configured August repository (AUGUSTTRADING_CLONE_URL) into the app data folder, install dependencies, build it, and switch the window onto that build. This is what makes the app self-hosted like a Hermes install. Takes minutes. It takes NO arguments — the URL is configured by the owner, never by the model.',
+                'INSTALLED APP ONLY, one time: clone the owner-configured August repository (AUGUSTTRADING_CLONE_URL) into the app data folder, install dependencies, build it, and switch the window onto that build. This is what makes the app self-hosted like a Hermes install. It STARTS a background job and returns at once (the job takes minutes): call it again to read setup.step and setup.ok, and do not report success until setup.ok is true. After an app update the checkout is not served until it is rebuilt for the new version. It takes NO arguments — the URL is configured by the owner, never by the model.',
             parameters: { type: 'object', properties: {}, additionalProperties: false },
         },
     },

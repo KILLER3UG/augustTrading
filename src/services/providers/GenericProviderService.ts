@@ -126,14 +126,17 @@ interface ElectronProviderBridge {
     encryptSecret?: (plaintext: string) => Promise<string | null>;
     decryptSecret?: (payload: string) => Promise<string | null>;
     /** Repo bridge (preload `repo`) — the model's read/edit/apply access to
-     *  August's own checkout. DEV ONLY; main enforces the sandbox. */
+     *  August's own checkout (AUGUSTTRADING_REPO in dev, the self-hosted
+     *  clone in the installed app); the shell enforces the sandbox. */
     repo?: {
-        info: () => Promise<{ ok: true; available: boolean; root?: string; reason?: string } | { ok: false; error: string }>;
+        info: () => Promise<{ ok: true; available: boolean; root?: string; reason?: string; serving?: string; servingReason?: string | null } | { ok: false; error: string }>;
         list: (rel?: string) => Promise<{ ok: boolean; path?: string; entries?: Array<{ path: string; dir: boolean }>; error?: string }>;
         read: (rel: string) => Promise<{ ok: boolean; path?: string; content?: string; error?: string }>;
         write: (rel: string, content: string) => Promise<{ ok: boolean; path?: string; checkpoint?: string; error?: string }>;
         apply: () => Promise<{ ok: boolean; code?: number; output?: string; error?: string; applied?: string }>;
-        setup: () => Promise<{ ok: boolean; root?: string; step?: string; note?: string; output?: string; error?: string }>;
+        /** Starts the background self-host setup and returns at once; a
+         *  second call (or `info().setup`) reports its progress. */
+        setup: () => Promise<{ ok: boolean; started?: boolean; running?: boolean; root?: string; step?: string | null; note?: string; error?: string; setup?: { running: boolean; step: string | null; ok: boolean | null; error: string | null; output: string | null } }>;
     };
     /** Outbound MCP host in main (crates/august-runtime/src/mcp.rs). Public shapes only —
      *  headers/env never cross this bridge. */

@@ -166,9 +166,13 @@ and encrypted at rest on desktop (DPAPI).
 Optional: `AUGUSTTRADING_REPO=<checkout>` (desktop dev only) enables the model's `repo_read` /
 `repo_edit` / `repo_apply` tools against that checkout; writes are sandboxed, checkpointed under
 `.august-checkpoints/`, and gated by `npm run typecheck`.
-Optional: `AUGUSTTRADING_CLONE_URL=<git-url>` makes the INSTALLED app self-hosted: first boot clones
-it into `<userData>/harness-src`, installs, builds, and serves that build. **Not wired in the Tauri
-shell yet** (`repo_setup` refuses; see open-items); the installed app runs the installer bundle.
+Optional: `AUGUSTTRADING_CLONE_URL=<git-url>` makes the INSTALLED app self-hosted: the first boot
+with no checkout (or the model's argument-free `repo_setup`) clones it into `<appData>/harness-src`,
+runs `npm ci` and `npm run build` in the background, records `<appData>/harness-state.json`, and
+the window then serves that build. An **update** replaces the bundle, never the clone: a checkout
+built for another version is not served (the bundled build is, and the clone is kept) until the
+owner brings it to the new version and runs `repo_setup` again. `repo_read`/`repo_edit`/`repo_apply`
+resolve the clone but still answer "not wired" in Tauri (O-165). Map: system-map › G.11.
 **Updates** are verified against the release public key compiled into the build
 (`plugins.updater.pubkey` in `src-tauri/tauri.conf.json`; CI signs with `TAURI_SIGNING_PRIVATE_KEY`).
 A build with no public key REFUSES to check for, download or install an update. There is no override.

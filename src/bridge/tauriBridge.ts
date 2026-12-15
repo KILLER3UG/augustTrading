@@ -70,6 +70,7 @@ export const TAURI_EVENTS = {
     'agent-bridge:request': 'agent-bridge:request',
     'local-models:progress': 'local-models:progress',
     'provider:chunk': 'provider:chunk',
+    'repo-setup:progress': 'repo-setup:progress',
     'update-status': 'update-status',
 } as const;
 
@@ -92,13 +93,27 @@ export interface TauriStoreBridge {
     list: (prefix: string) => Promise<{ ok: boolean; keys?: string[] }>;
 }
 
+/** The self-host setup job (`src-tauri/src/selfhost.rs` › `SetupProgress`). */
+export interface TauriRepoSetupProgress {
+    running: boolean;
+    /** `clone` | `install` | `build` | `done`, or the step that failed. */
+    step: string | null;
+    startedAt: number | null;
+    finishedAt: number | null;
+    ok: boolean | null;
+    error: string | null;
+    output: string | null;
+}
+
 export interface TauriRepoBridge {
-    info: () => Promise<{ ok: true; available: boolean; root?: string; reason?: string } | { ok: false; error: string }>;
+    info: () => Promise<{ ok: true; available: boolean; root?: string; reason?: string; serving?: string; servingReason?: string | null; setup?: TauriRepoSetupProgress } | { ok: false; error: string }>;
     list: (rel?: string) => Promise<{ ok: boolean; path?: string; entries?: Array<{ path: string; dir: boolean }>; error?: string }>;
     read: (rel: string) => Promise<{ ok: boolean; path?: string; content?: string; error?: string }>;
     write: (rel: string, content: string) => Promise<{ ok: boolean; path?: string; checkpoint?: string; error?: string }>;
     apply: () => Promise<{ ok: boolean; code?: number; output?: string; error?: string; applied?: string }>;
-    setup: () => Promise<{ ok: boolean; root?: string; step?: string; note?: string; output?: string; error?: string }>;
+    /** Starts the background setup and returns at once; call again to read progress. */
+    setup: () => Promise<{ ok: boolean; started?: boolean; running?: boolean; root?: string; step?: string | null; note?: string; error?: string; setup?: TauriRepoSetupProgress }>;
+    onSetupProgress: (callback: (progress: TauriRepoSetupProgress) => void) => TauriUnsubscribe;
 }
 
 export interface TauriAgentBridge {
@@ -274,6 +289,7 @@ const createAdapter = ({ invoke, listen }: TauriApis): TauriBridgeAdapter => {
             write: (rel, content) => command(TAURI_COMMANDS['repo:write'], { rel, content }),
             apply: () => command(TAURI_COMMANDS['repo:apply']),
             setup: () => command(TAURI_COMMANDS['repo:setup']),
+            onSetupProgress: (callback) => subscribe(TAURI_EVENTS['repo-setup:progress'], callback),
         },
 
         agentBridge: {

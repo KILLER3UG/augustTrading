@@ -1145,6 +1145,34 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   drawings) run inside the desk panel's turn, and `ask_user_input`, `suggest_next`, `load_tools`
   and `repo_*` are never exposed. An agent asks August (`desk.ask`) to draw, present or arm.
 
+### G.11 The self-hosted checkout (`repo_setup`, installed app)
+
+The owner sets `AUGUSTTRADING_CLONE_URL`; the model never names a URL (`repo_setup` takes no
+arguments). The Tauri shell does the rest, in `src-tauri/src/commands/repo.rs` › `repo_setup`
+and the pure rules in `src-tauri/src/selfhost.rs` › `plan_setup`:
+
+```
+repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Clone | Build | AlreadyServing
+  background job (tokio, never the main thread; returns at once — a desk tool call is capped at 20 s)
+    git clone --depth 1 -- <owner URL> <appData>/harness-src
+    npm ci (npm install without a lockfile) ──▶ npm run build ──▶ dist/index.html
+    <appData>/harness-state.json  {cloneUrl, phase: cloning|cloned|ready, builtFor, builtAt}
+  each step ──▶ Tauri event repo-setup:progress; repo_info / repo_setup carry the same `setup` object
+  ready ──▶ SelfHostedAssets serves harness-src/dist on the SAME tauri:// origin ──▶ window.reload()
+```
+
+- **Serving** is decided by `serve_decision` (`src-tauri/src/selfhost.rs`): the record must say
+  `ready` AND `builtFor` must equal the running version AND `dist/index.html` must exist.
+  Anything else serves the installer's embedded build. Same origin, so IPC, the CSP and webview
+  storage do not change when the window switches builds.
+- **Updates** replace the bundle, never the clone. After an update `builtFor` no longer matches,
+  so the bundled build is served, the clone (and every edit in it) stays, and `repo_info` says
+  why (`servingReason`). The owner brings `harness-src` to the new version and runs `repo_setup`,
+  which rebuilds and re-stamps. The app never pulls, resets or deletes the clone.
+- **The repo tools** resolve `resolve_checkout`: `AUGUSTTRADING_REPO`, else (installed only) the
+  recorded clone. The record lives outside the checkout, so a repo edit cannot forge it.
+  `repo_list/read/write/apply` are still "not wired" in Rust (the sandbox is not ported).
+
 ## H · Every arrow
 
 | # | from → to | what crosses |

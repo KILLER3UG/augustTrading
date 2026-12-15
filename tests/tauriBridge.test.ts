@@ -132,6 +132,20 @@ test('event subscriptions forward the payload and unlisten synchronously', async
     assert.ok(calls.some((call) => call.cmd === 'plugin:event|unlisten' && call.args.event === 'provider:chunk'));
 });
 
+test('repo setup starts with no arguments and its progress arrives as an event', async () => {
+    const repo = api().repo as { setup: () => Promise<unknown>; onSetupProgress: (cb: (p: unknown) => void) => () => void };
+    await repo.setup();
+    assert.deepEqual(lastCall('repo_setup').args, {}, 'the model never passes a URL');
+
+    const received: unknown[] = [];
+    repo.onSetupProgress((progress) => received.push(progress));
+    await flush();
+    const listenCall = calls.find((call) => call.cmd === 'plugin:event|listen' && call.args.event === 'repo-setup:progress');
+    assert.ok(listenCall, 'listen registered the repo-setup:progress event');
+    callbacks.get(listenCall.args.handler as number)?.({ payload: { running: true, step: 'install' } });
+    assert.deepEqual(received, [{ running: true, step: 'install' }]);
+});
+
 test('agentBridge readiness is announced after its listener registers', async () => {
     const requests: unknown[] = [];
     (api().agentBridge as { onRequest: (cb: (req: unknown) => void) => () => void }).onRequest((req) => requests.push(req));

@@ -8,6 +8,7 @@
 //! the webview as `agent-bridge:request` events.
 
 mod commands;
+mod selfhost;
 mod state;
 
 use std::sync::Arc;
@@ -60,6 +61,14 @@ fn build_main_window(app: &tauri::App) -> Result<(), Box<dyn std::error::Error>>
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    // The window's assets: the embedded build, or the self-hosted checkout's
+    // `dist/` once `repo_setup` has built it for this version (selfhost.rs).
+    // Same origin either way, so IPC, the CSP and webview storage are shared.
+    let serving = selfhost::ServingDist::default();
+    let mut context: tauri::Context = tauri::generate_context!();
+    let bundled = context.set_assets(Box::new(selfhost::NoAssets));
+    context.set_assets(Box::new(selfhost::SelfHostedAssets::new(bundled, serving.clone())));
+
     let app = tauri::Builder::default()
         // Verified auto-update (commands::update): the plugin checks the
         // release feed and verifies every download against `plugins.updater.pubkey`.
@@ -99,6 +108,17 @@ pub fn run() {
             }
             let store = Store::new(data_dir.join("store"));
 
+            // Serve a self-hosted checkout only when its record says it was
+            // built by THIS version; after an update the bundle is served.
+            let self_host = selfhost::SelfHost::new(data_dir.clone(), serving);
+            if !tauri::is_dev() {
+                let version = app.package_info().version.to_string();
+                if let Err(reason @ selfhost::BundledReason::Stale { .. }) = self_host.refresh_serving(&version) {
+                    eprintln!("[selfhost] serving the bundled build: {}", reason.describe());
+                }
+            }
+            app.manage(self_host);
+
             // The bridge forwards each authenticated request to the webview
             // and correlates the answer by request id.
             let (channel_host, mut requests) = ChannelHost::new();
@@ -132,6 +152,7 @@ pub fn run() {
                 channel_host,
             });
             build_main_window(app)?;
+            commands::repo::auto_start(app.handle());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -176,7 +197,7 @@ pub fn run() {
             commands::quant::quant_volume_profile,
             commands::quant::quant_indicators,
         ])
-        .build(tauri::generate_context!())
+        .build(context)
         .expect("error while building the August Trading Tauri app");
 
     app.run(|handle, event| {
