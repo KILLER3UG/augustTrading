@@ -115,6 +115,46 @@ pub fn migrate_electron_store_if_empty(
     Ok(MigrationOutcome::Migrated { files: copied })
 }
 
+/// The `%APPDATA%` folder names an Electron install kept its `userData` under,
+/// newest first. 1.9.0 ran as "August Trading" (it had already carried
+/// "August Trading Harness" across and left only a stamp behind); older
+/// installs may still hold their store under an earlier name.
+pub const ELECTRON_PRODUCT_FOLDERS: [&str; 3] = ["August Trading", "August Trading Harness", "August 3.5"];
+
+/// Which Electron folder decided the boot migration, and what it did.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ElectronMigration {
+    pub folder: &'static str,
+    pub outcome: MigrationOutcome,
+}
+
+/// The boot-time move: find the Electron install's `<userData>/store` among
+/// the sibling folders of the Tauri data directory (`roaming`), and migrate the
+/// first one that holds files into `tauri_store`.
+///
+/// Only `store/` is read: Electron's `Local Storage`, `IndexedDB` and the rest
+/// belong to a Chromium profile the Tauri webview cannot open. A folder whose
+/// store is missing or empty is skipped for the next name; the first folder
+/// that migrates, finds the Tauri store already present, or fails ends the
+/// search. `Ok(None)` means no Electron store held a file.
+pub fn migrate_electron_user_data(
+    roaming: &Path,
+    tauri_store: &Path,
+) -> Result<Option<ElectronMigration>, (&'static str, StoreError)> {
+    for folder in ELECTRON_PRODUCT_FOLDERS {
+        let electron_store = roaming.join(folder).join("store");
+        if !electron_store.is_dir() {
+            continue;
+        }
+        match migrate_electron_store_if_empty(&electron_store, tauri_store) {
+            Ok(MigrationOutcome::SourceEmpty) => continue,
+            Ok(outcome) => return Ok(Some(ElectronMigration { folder, outcome })),
+            Err(error) => return Err((folder, error)),
+        }
+    }
+    Ok(None)
+}
+
 fn copy_error(relative: &Path, err: &io::Error) -> StoreError {
     StoreError::new(format!(
         "migration failed for {}: {}",
@@ -298,6 +338,126 @@ mod tests {
         );
         // No marker was planted in the source tree.
         assert!(!electron.join(MIGRATION_MARKER).exists());
+    }
+
+    /// `%APPDATA%` as an Electron 1.9.0 install left it: the live userData
+    /// under "August Trading" (store files, plus Chromium profile data that is
+    /// not ours to move), and the stamp-only folder its own rename left behind.
+    fn electron_1_9_0_roaming(root: &Path) -> PathBuf {
+        let roaming = root.join("Roaming");
+        let user_data = roaming.join("August Trading");
+        write_file(&user_data, "store/prefs/user_profile_v1_Ace-20Trader.json", "{\"username\":\"Ace Trader\"}");
+        write_file(&user_data, "store/prefs/trade_chat_sessions_v1_Ace-20Trader.json", "[]");
+        write_file(&user_data, "store/images/conv-chart/msg-user.json", "{\"images\":[\"data:image/png;base64,AA\"]}");
+        write_file(&user_data, "Local Storage/leveldb/000003.log", "chromium");
+        write_file(&user_data, "Preferences", "{}");
+        write_file(&roaming.join("August Trading Harness"), ".migrated-to-august-trading", "2026-11-01");
+        roaming
+    }
+
+    fn tauri_store(roaming: &Path) -> PathBuf {
+        roaming.join("com.augusttrading.desktop").join("store")
+    }
+
+    #[test]
+    fn moves_an_electron_1_9_0_store_into_an_empty_tauri_store() {
+        let dir = tempdir().unwrap();
+        let roaming = electron_1_9_0_roaming(dir.path());
+        let tauri = tauri_store(&roaming);
+
+        let result = migrate_electron_user_data(&roaming, &tauri).unwrap();
+        assert_eq!(
+            result,
+            Some(ElectronMigration {
+                folder: "August Trading",
+                outcome: MigrationOutcome::Migrated { files: 3 },
+            })
+        );
+        assert_eq!(
+            fs::read_to_string(tauri.join("prefs/user_profile_v1_Ace-20Trader.json")).unwrap(),
+            "{\"username\":\"Ace Trader\"}"
+        );
+        assert!(tauri.join("prefs/trade_chat_sessions_v1_Ace-20Trader.json").is_file());
+        assert!(tauri.join("images/conv-chart/msg-user.json").is_file());
+        // Only the store moves: the Chromium profile is not the Tauri webview's.
+        assert!(!tauri.join("Local Storage").exists());
+        assert!(!tauri.join("Preferences").exists());
+        // The Electron install is left exactly as it was.
+        assert!(roaming.join("August Trading/store/prefs/user_profile_v1_Ace-20Trader.json").is_file());
+        assert!(roaming.join("August Trading/Local Storage/leveldb/000003.log").is_file());
+    }
+
+    #[test]
+    fn never_overwrites_a_tauri_store_that_already_holds_data() {
+        let dir = tempdir().unwrap();
+        let roaming = electron_1_9_0_roaming(dir.path());
+        let tauri = tauri_store(&roaming);
+        write_file(&tauri, "prefs/user_profile_v1_Ace-20Trader.json", "tauri-owned");
+
+        let result = migrate_electron_user_data(&roaming, &tauri).unwrap();
+        assert_eq!(
+            result,
+            Some(ElectronMigration {
+                folder: "August Trading",
+                outcome: MigrationOutcome::AlreadyPresent,
+            })
+        );
+        assert_eq!(
+            fs::read_to_string(tauri.join("prefs/user_profile_v1_Ace-20Trader.json")).unwrap(),
+            "tauri-owned"
+        );
+        assert!(!tauri.join("images").exists(), "Electron files were merged in");
+        assert!(!tauri.join(MIGRATION_MARKER).exists());
+    }
+
+    #[test]
+    fn a_second_boot_moves_nothing() {
+        let dir = tempdir().unwrap();
+        let roaming = electron_1_9_0_roaming(dir.path());
+        let tauri = tauri_store(&roaming);
+
+        migrate_electron_user_data(&roaming, &tauri).unwrap();
+        // The trader works in Tauri; the old Electron files change underneath.
+        write_file(&tauri, "prefs/user_profile_v1_Ace-20Trader.json", "edited in tauri");
+        write_file(&roaming.join("August Trading"), "store/prefs/late.json", "late");
+
+        let second = migrate_electron_user_data(&roaming, &tauri).unwrap();
+        assert_eq!(second.map(|m| m.outcome), Some(MigrationOutcome::AlreadyPresent));
+        assert_eq!(
+            fs::read_to_string(tauri.join("prefs/user_profile_v1_Ace-20Trader.json")).unwrap(),
+            "edited in tauri"
+        );
+        assert!(!tauri.join("prefs/late.json").exists());
+    }
+
+    #[test]
+    fn falls_back_to_an_older_product_folder_when_the_newest_store_is_empty() {
+        let dir = tempdir().unwrap();
+        let roaming = dir.path().join("Roaming");
+        fs::create_dir_all(roaming.join("August Trading/store")).unwrap();
+        write_file(&roaming.join("August Trading Harness"), "store/prefs/a.json", "harness");
+        let tauri = tauri_store(&roaming);
+
+        let result = migrate_electron_user_data(&roaming, &tauri).unwrap();
+        assert_eq!(
+            result,
+            Some(ElectronMigration {
+                folder: "August Trading Harness",
+                outcome: MigrationOutcome::Migrated { files: 1 },
+            })
+        );
+        assert_eq!(fs::read_to_string(tauri.join("prefs/a.json")).unwrap(), "harness");
+    }
+
+    #[test]
+    fn a_machine_without_electron_is_left_alone() {
+        let dir = tempdir().unwrap();
+        let roaming = dir.path().join("Roaming");
+        fs::create_dir_all(&roaming).unwrap();
+        let tauri = tauri_store(&roaming);
+
+        assert_eq!(migrate_electron_user_data(&roaming, &tauri).unwrap(), None);
+        assert!(!tauri.exists());
     }
 
     /// Hold `path` so that reading it fails until the guard is dropped: an

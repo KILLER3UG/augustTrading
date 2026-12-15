@@ -202,6 +202,7 @@ export const canShare = async (): Promise<boolean> => {
 
 import { getAllKeys, getPreference, getPreferenceObject, setPreference, setPreferenceObject, PREF_KEYS, listedKeyFor } from './PreferencesService';
 import { readStore } from './storeBackend';
+import { PROFILE_KEY_PREFIX } from './dbService';
 import { getActiveUsername } from '../../utils/activeUser';
 import { ProviderConfig } from '../../types/provider';
 import { validateProviderUrl } from '../../utils/providerUrlValidation';
@@ -784,6 +785,13 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
         const byAddress = new Map<string, string>();
         for (const key of swept) {
             if (!key) continue;
+            // The desktop profile store shares the file store's `prefs/` root,
+            // so the listing names EVERY profile on the machine. A profile is
+            // not a preference: it travels as the backup's envelope and is
+            // restored by its own step (BackupService › restoreBackup). A copy
+            // here doubled the backup, made every desktop restore report a
+            // skipped key, and carried other profiles' data into this one's.
+            if (key.startsWith(PROFILE_KEY_PREFIX)) continue;
             const address = listedKeyFor(key);
             if (!byAddress.has(address) || byAddress.get(address) === address) byAddress.set(address, key);
         }
@@ -804,19 +812,28 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
     // backup. Read the sessions store file-aware, export the chat list itself,
     // then export both drawing buckets per session. Keys the generic sweep
     // already found are re-put here with the file's fresher bytes — last write
-    // wins, deliberately.
+    // wins, deliberately. The generic sweep may hold the same file under its
+    // ESCAPED spelling (a username with a space lists as `…_Ace-20Trader`);
+    // that twin is dropped, so the store travels once — the chat store is the
+    // biggest one in a backup — and a restore never mirrors a junk key into
+    // localStorage.
+    const putSessionStore = (key: string, value: unknown): void => {
+        const twin = listedKeyFor(key);
+        if (twin !== key) delete backup[twin];
+        putSweptValue(backup, notices, key, value);
+    };
     try {
         const user = getActiveUsername();
         const chatKey = `trade_chat_sessions_v1_${user}`;
         const sessionsRes = await readStore(chatKey);
         const parsed = sessionsRes.ok && sessionsRes.value ? JSON.parse(sessionsRes.value) : null;
         const sessions = Array.isArray(parsed) ? parsed : [];
-        if (Array.isArray(parsed)) putSweptValue(backup, notices, chatKey, parsed);
+        if (Array.isArray(parsed)) putSessionStore(chatKey, parsed);
         for (const sid of sessions.map(sessionIdOf).filter((v): v is string => !!v)) {
             for (const prefix of STOREBACKED_DRAWING_PREFIXES) {
                 const key = `${prefix}${user}_${sid}`;
                 const value = await readSweptValue(key);
-                if (value !== null) putSweptValue(backup, notices, key, value);
+                if (value !== null) putSessionStore(key, value);
             }
         }
     } catch (e) {

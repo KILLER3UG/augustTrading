@@ -143,27 +143,16 @@ pub fn run() {
             // the Tauri location. It runs only when this app has never
             // written its own store directory, and never touches Electron's.
             if let Some(roaming) = data_dir.parent() {
-                // Electron renamed its product folder over the years; the
-                // store lives under the name the install actually used.
-                for name in ["August Trading", "August Trading Harness", "August 3.5"] {
-                    let electron_store = roaming.join(name).join("store");
-                    if !electron_store.is_dir() {
-                        continue;
+                use august_runtime::migration::{migrate_electron_user_data, MigrationOutcome};
+                match migrate_electron_user_data(roaming, &data_dir.join("store")) {
+                    Ok(Some(done)) => {
+                        if let MigrationOutcome::Migrated { files } = done.outcome {
+                            eprintln!("[store] migrated {files} file(s) from the Electron store ({})", done.folder);
+                        }
                     }
-                    match august_runtime::migration::migrate_electron_store_if_empty(
-                        &electron_store,
-                        &data_dir.join("store"),
-                    ) {
-                        Ok(august_runtime::migration::MigrationOutcome::Migrated { files }) => {
-                            eprintln!("[store] migrated {files} file(s) from the Electron store ({name})");
-                            break;
-                        }
-                        Ok(august_runtime::migration::MigrationOutcome::AlreadyPresent) => break,
-                        Ok(august_runtime::migration::MigrationOutcome::SourceEmpty) => continue,
-                        Err(error) => {
-                            eprintln!("[store] Electron store migration skipped: {error}");
-                            break;
-                        }
+                    Ok(None) => {}
+                    Err((folder, error)) => {
+                        eprintln!("[store] Electron store migration skipped ({folder}): {error}");
                     }
                 }
             }

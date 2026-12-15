@@ -14,8 +14,8 @@ re-measure before building from a row.
 track lands it. Track 1 — agent-friendly code: split `src/App.tsx` (O-105), mount skeletons for the lazy
 surfaces (O-71), delete the unwired `runValidationGate` (O-10). Track 2 — UI contract and design tokens:
 keyboard contracts, empty states, dead controls, the analysis step ladder, review states and the token
-sweep (O-67…O-89). Track 3 — one indicator module (O-164). Track 4 — backup and migration tests (O-101,
-O-112). Rows closed by that ruling are in `git log -- docs/plan/open-items.md`.
+sweep (O-67…O-89). Track 3 — one indicator module (O-164). Track 4 — backup and migration
+tests — has landed (2026-12-15). Rows closed by that ruling are in `git log -- docs/plan/open-items.md`.
 
 **Ids are provenance, not links.** `E-57 §3`, `QW5`, `06-independent-review`, `M-4`, `L-7`, `F-9`,
 `stage3-status` and the rest name findings in the audit and research corpus, deleted on
@@ -79,7 +79,6 @@ to still be true; it is the thing to read first.
 
 | # | item | source | status | evidence at HEAD | covered by |
 |---|---|---|---|---|---|
-| O-101 | **The legacy `userData` rename is untested**; `migrateLocalStorageToPreferences` is mocked, not exercised. | `06-independent-review` | **Track 4 — backup and migration tests (ruled 2026-12-15).** **OPEN** | `src-tauri/src/lib.rs` (`migrate_electron_store_if_empty`); `tests/dbServiceImageGc.test.ts:43` | **E-24** |
 | O-105 | **`src/App.tsx` is ~2,822 lines.** | `docs-audit` | **Track 1 — agent-friendly code (ruled 2026-12-15).** **OPEN (low)** | `src/App.tsx` | **E-25** |
 ### 1.10 Four items the first pass of this register missed
 
@@ -88,7 +87,6 @@ four that were not represented. They are added here rather than left out.
 
 | # | item | source | status | evidence at HEAD | covered by |
 |---|---|---|---|---|---|
-| O-112 | **Nothing exercises the real Settings → Data restore of a chat backup with an image-bearing session.** The web round trip is tested; **the native path — where every §2.1/§2.2 store defect lives — is not.** | `workstream1-stepB-gap-audit` | **Track 4 — backup and migration tests (ruled 2026-12-15).** **OPEN** | `tests/infrastructure/backupImportRoundTrip.test.tsx` covers the web path only; `PreferencesService.ts:68-74` and `:226-241` are the native split | **E-14**, **E-24** |
 ### 1.10b Six more open items the register's first pass left in the reports only
 
 A second coverage pass found six themes that the reports carried but the register's table did not.

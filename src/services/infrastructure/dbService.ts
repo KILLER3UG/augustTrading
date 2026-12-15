@@ -63,7 +63,7 @@ let backend: Backend = detectBackend();
  *  profile by filename. The username itself may carry spaces, which are
  *  escaped on the way to a filename — so enumeration reads the bytes back and
  *  takes `username` from the content rather than decoding filenames. */
-const PROFILE_KEY_PREFIX = 'user_profile_v1_';
+export const PROFILE_KEY_PREFIX = 'user_profile_v1_';
 const profileKey = (username: string): string => `${PROFILE_KEY_PREFIX}${username}`;
 
 /** Profile writes are read-modify-write over the whole blob, and several fire
