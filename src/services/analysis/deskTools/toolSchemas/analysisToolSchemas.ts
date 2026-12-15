@@ -20,7 +20,7 @@ export const ANALYSIS_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                     stop_loss: { type: 'number' },
                     take_profits: { type: 'array', items: { type: 'number' }, description: 'One or more target prices.' },
                     tp_weights: { type: 'array', items: { type: 'number' }, description: 'Optional scaling weights across take_profits (defaults to equal weights when ≥2 TPs).' },
-                    equity_usd: { type: 'number', description: 'Account equity for sizing. Without it sizing returns unavailable — never a default.' },
+                    equity_usd: { type: 'number', description: 'Account equity for sizing. Omitted: the trader\'s Settings equity (and its risk % and leverage), labelled in notes; with neither, sizing returns unavailable — never an invented number.' },
                     risk_percent: { type: 'number', description: 'Risk as % of equity (default 1).' },
                     leverage: { type: 'number', description: 'Leverage for the liquidation estimate (default 10).' },
                     expected_hold_hours: { type: 'number', description: 'Optional expected holding time in hours. With the coin\'s current funding rate this quotes the funding drag in R (assuming the current 8h rate persists) and the minutes to the next 8h settlement.' },

@@ -1768,6 +1768,16 @@ ${body}`);
                 const resolvedTf = explicitTf || context.chartInterval || '15m';
                 const holdRaw = Number(tmArgs.expected_hold_hours);
                 const expectedHoldHours = Number.isFinite(holdRaw) && holdRaw > 0 ? holdRaw : undefined;
+                // Sizing: a call's own numbers win; otherwise the trader's
+                // Settings (equity, risk %, leverage) — their number, never an
+                // invented one. No equity in either place → sizing stays
+                // unavailable, as the core says.
+                const { getHarnessSettings } = await import('../../../utils/harnessSettings');
+                const hs = getHarnessSettings();
+                const argNum = (v: unknown): number | undefined => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : undefined);
+                const equityArg = argNum(tmArgs.equity_usd);
+                const equityUsd = equityArg ?? (hs.equityUsd > 0 ? hs.equityUsd : undefined);
+                const fromSettings = equityArg === undefined && equityUsd !== undefined;
                 content = await (await importMarketTools()).runTradeMathTool(
                     asSymbol(tmArgs.symbol, fallback),
                     dirWord,
@@ -1777,10 +1787,11 @@ ${body}`);
                     {
                         tf: resolvedTf,
                         tpWeights: tpWeights && tpWeights.length > 0 ? tpWeights : undefined,
-                        equityUsd: Number.isFinite(Number(tmArgs.equity_usd)) ? Number(tmArgs.equity_usd) : undefined,
-                        riskPercent: Number.isFinite(Number(tmArgs.risk_percent)) ? Number(tmArgs.risk_percent) : undefined,
-                        leverage: Number.isFinite(Number(tmArgs.leverage)) ? Number(tmArgs.leverage) : undefined,
+                        equityUsd,
+                        riskPercent: argNum(tmArgs.risk_percent) ?? (fromSettings ? hs.riskPercent : undefined),
+                        leverage: argNum(tmArgs.leverage) ?? (fromSettings ? hs.defaultLeverage : undefined),
                         expectedHoldHours,
+                        ...(fromSettings ? { sizingNote: `sizing from the trader's Settings: equity ${hs.equityUsd} USD, risk ${hs.riskPercent}%, leverage ${hs.defaultLeverage}x` } : {}),
                     },
                 );
                 break;

@@ -870,12 +870,13 @@ export const runTradeMathTool = async (
     entry: number,
     stopLoss: number,
     takeProfits: Array<number>,
-    options: { equityUsd?: number; riskPercent?: number; leverage?: number; tf?: string; asofMs?: number; tpWeights?: number[]; expectedHoldHours?: number } = {},
+    options: { equityUsd?: number; riskPercent?: number; leverage?: number; tf?: string; asofMs?: number; tpWeights?: number[]; expectedHoldHours?: number; sizingNote?: string } = {},
 ): Promise<string> => {
     const symbol = normalizeSymbol(symbolInput);
     const tf = options.tf ?? '15m';
     const asofMs = options.asofMs ?? Date.now();
     const notes: string[] = ['venue: binance-usdtm-futures', 'cost model: taker bps, slippage NOT modeled (utils/netRiskReward)'];
+    if (options.sizingNote) notes.push(options.sizingNote);
     try {
         const candles = await fetchRecent(symbol, tf, 100, asofMs);
         const read = computeTradeMath(
