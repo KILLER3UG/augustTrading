@@ -24,7 +24,7 @@ const SettingsGroup: React.FC<{
                 {description && <p className="mt-1 text-ui-sm leading-relaxed text-zinc-500">{description}</p>}
             </div>
         )}
-        <div className="motion-list divide-y divide-dashed divide-hairline overflow-hidden rounded-card border border-hairline bg-zinc-900/40 px-4">
+        <div className="motion-list divide-y divide-dashed divide-hairline overflow-hidden rounded-card border border-hairline bg-surface-panel/40 px-4">
             {children}
         </div>
     </section>

@@ -56,7 +56,7 @@ export const WhyAvoidPanel: React.FC<{
     const showTimeline = steps.length > 1;
 
     return (
-        <div className="rounded-lg border border-hairline bg-zinc-900/50 px-3 py-2.5" data-testid="better-to-wait-card">
+        <div className="rounded-lg border border-hairline bg-surface-panel/50 px-3 py-2.5" data-testid="better-to-wait-card">
             <div className="text-ui-xs font-medium text-zinc-500">Why no trade · better to wait</div>
             <p className="mt-1 text-ui-base leading-6 text-zinc-200" data-testid="better-to-wait-verdict">{verdict}</p>
 
@@ -84,7 +84,7 @@ export const WhyAvoidPanel: React.FC<{
                     type="button"
                     data-testid="better-to-wait-watch"
                     onClick={() => onWatchLevel(trigger)}
-                    className="mt-2 inline-flex h-7 items-center rounded-control border border-hairline bg-zinc-900/50 px-2.5 text-ui-sm text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                    className="mt-2 inline-flex h-7 items-center rounded-control border border-hairline bg-surface-panel/50 px-2.5 text-ui-sm text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                 >
                     Watch for pullback
                 </button>
@@ -125,7 +125,7 @@ export const WaitForConfirmationBanner: React.FC<{ analysis: TradeAnalysis }> = 
     const trigger = confirmationTrigger(analysis, { skipInvalidationSource: true });
     if (!trigger) return null;
     return (
-        <div className="rounded-lg border border-hairline bg-zinc-900/50 px-3 py-2">
+        <div className="rounded-lg border border-hairline bg-surface-panel/50 px-3 py-2">
             <div className="text-ui-xs font-semibold uppercase tracking-widest text-zinc-200">Wait for confirmation</div>
             <p className="mt-1 text-ui-base leading-6 text-zinc-300">
                 This setup is a watch, not a no-trade. Enter when {trigger.text}

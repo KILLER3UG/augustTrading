@@ -25,7 +25,7 @@ export const WeeklyReviewCard: React.FC<{ username: string; trades?: LoggedTrade
     }
     const s = digest.stats;
     return (
-        <div data-testid="weekly-review-card" className="rounded-bubble border border-hairline bg-zinc-900/60 p-4">
+        <div data-testid="weekly-review-card" className="rounded-bubble border border-hairline bg-surface-panel/60 p-4">
             <div className="flex items-baseline justify-between">
                 <p className="text-ui-xs font-bold uppercase tracking-widest text-zinc-500">
                     Weekly review · {digest.generatedAt.slice(0, 10)}
@@ -51,7 +51,7 @@ const WeeklyReviewProgressRow: React.FC<{ trades: LoggedTrade[] }> = ({ trades }
     const p = weeklyReviewProgress(trades, Date.now());
     const pct = Math.round((p.closed / p.needed) * 100);
     return (
-        <div data-testid="weekly-review-progress" className="rounded-lg border border-hairline bg-zinc-900/50 p-4">
+        <div data-testid="weekly-review-progress" className="rounded-lg border border-hairline bg-surface-panel/50 p-4">
             <div className="flex items-baseline justify-between gap-3">
                 <p className="text-ui-xs font-medium uppercase tracking-widest text-zinc-500">Weekly review</p>
                 <span className="font-mono text-ui-xs tabular-nums text-zinc-400">{p.closed} of {p.needed}</span>

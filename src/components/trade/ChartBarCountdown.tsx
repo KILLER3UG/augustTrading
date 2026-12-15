@@ -35,7 +35,7 @@ const ChartBarCountdown = ({ barTime, interval }: { barTime: number; interval: C
     return (
         <span
             data-testid="bar-countdown"
-            className="rounded-[4px] border border-hairline bg-zinc-950 px-1.5 py-0.5 font-mono text-ui-2xs leading-none tabular-nums text-zinc-300"
+            className="rounded-[4px] border border-hairline bg-surface-page px-1.5 py-0.5 font-mono text-ui-2xs leading-none tabular-nums text-zinc-300"
         >
             {formatBarCountdown(left)}
         </span>

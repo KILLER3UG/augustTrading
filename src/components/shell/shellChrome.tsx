@@ -93,7 +93,7 @@ export const AccountRow: React.FC<{
                         data-testid="profile-quick-menu"
                         role="menu"
                         aria-label="Profile quick menu"
-                        className="motion-popover-down absolute bottom-full left-2 right-2 z-shield mb-1.5 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                        className="motion-popover-down absolute bottom-full left-2 right-2 z-shield mb-1.5 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                     >
                         <button
                             type="button"

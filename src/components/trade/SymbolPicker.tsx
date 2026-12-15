@@ -145,7 +145,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                     <div className="fixed inset-0 z-shield" aria-hidden="true" onClick={() => setOpen(false)} />
                     <div
                         data-testid="symbol-picker"
-                        className={`fixed z-flyout w-80 overflow-hidden rounded-lg border border-hairline bg-zinc-950 shadow-elevated ${anchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
+                        className={`fixed z-flyout w-80 overflow-hidden rounded-lg border border-hairline bg-surface-page shadow-elevated ${anchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
                         style={anchor}
                     >
                         <div className="flex items-center gap-2 border-b border-hairline px-3 py-2">

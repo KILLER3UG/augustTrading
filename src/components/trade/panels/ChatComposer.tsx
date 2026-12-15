@@ -174,7 +174,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
     // slider in the same panel, so the Agents surface and this dock cannot end up
     // with a dial the other lacks — or a label that disagrees with the request.
     // Flat by owner ruling (2026-10-27). This block used to sit on a translucent
-    // band (`bg-zinc-900/45`) closed off from the transcript by a hairline
+    // band (`bg-surface-panel/45`) closed off from the transcript by a hairline
     // (`border-t`). Both are gone: the coin row, the card and the note under it
     // now sit on the dock's own panel, and the card's frame is the only boundary
     // in the area — which is the point of the card existing at all.
@@ -249,13 +249,13 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                 onRemove={removeAttachment}
             />
         )}
-        <div className="relative rounded-xl border border-hairline bg-zinc-900/50 px-3.5 pb-2.5 pt-3 transition-colors duration-150 focus-within:border-line">
+        <div className="relative rounded-xl border border-hairline bg-surface-panel/50 px-3.5 pb-2.5 pt-3 transition-colors duration-150 focus-within:border-line">
             {showSlashMenu && (
                 <div
                     data-testid="slash-autocomplete-menu"
                     role="listbox"
                     aria-label="Slash commands and skills"
-                    className="absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-64 overflow-y-auto custom-scrollbar rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                    className="absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-64 overflow-y-auto custom-scrollbar rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                 >
                     {slashMatches.length > 0 && (
                         <div>
@@ -382,7 +382,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                                 rung for every click-outside backdrop — see
                                 index.css --z-shield. */}
                             <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setShowAttachMenu(false)} />
-                            <div className="motion-popover-in absolute bottom-10 left-0 z-shield w-52 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated" data-testid="attach-menu">
+                            <div className="motion-popover-in absolute bottom-10 left-0 z-shield w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated" data-testid="attach-menu">
                                 <button type="button" onClick={() => { setShowAttachMenu(false); fileInputRef.current?.click(); }}
                                     className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100">
                                     <FileText className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" /> Upload files &amp; images
@@ -473,7 +473,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                         aria-label={busy ? 'Stop' : 'Send'}
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-35 ${
                             busy
-                                ? 'border border-line bg-zinc-800 text-zinc-100 hover:bg-zinc-950'
+                                ? 'border border-line bg-zinc-800 text-zinc-100 hover:bg-surface-page'
                                 : ready && hasContent
                                     ? 'bg-zinc-100 text-zinc-950 hover:bg-white'
                                     : 'bg-zinc-800 text-zinc-400 hover:text-zinc-100'

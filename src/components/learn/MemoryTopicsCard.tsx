@@ -164,7 +164,7 @@ const MemoryTopicsCard: React.FC<MemoryTopicsCardProps> = ({ onOpenTopic }) => {
                             value={draft}
                             onChange={e => setDraft(e.target.value)}
                             spellCheck={false}
-                            className="min-h-24 w-full resize-y rounded-control border border-zinc-700 bg-zinc-900 px-3 py-2 font-mono text-ui-dense leading-relaxed text-zinc-100 outline-none focus:border-zinc-500"
+                            className="min-h-24 w-full resize-y rounded-control border border-zinc-700 bg-surface-panel px-3 py-2 font-mono text-ui-dense leading-relaxed text-zinc-100 outline-none focus:border-zinc-500"
                         />
                         <div className="mt-2 flex items-center justify-end gap-2">
                             <button
@@ -246,7 +246,7 @@ const MemoryTopicsCard: React.FC<MemoryTopicsCardProps> = ({ onOpenTopic }) => {
     };
 
     return (
-        <section className="rounded-control border border-zinc-800/80 bg-zinc-900/60" data-testid="memory-topics">
+        <section className="rounded-control border border-zinc-800/80 bg-surface-panel/60" data-testid="memory-topics">
             <div className="flex items-center justify-between gap-2 border-b border-zinc-800/80 px-4 py-3">
                 <div className="min-w-0 flex items-center gap-2">
                     <NotebookPen className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />

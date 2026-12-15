@@ -533,10 +533,10 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                 aria-modal="true"
                 aria-labelledby="settings-title"
                 data-testid="settings-window"
-                className="motion-modal-in fixed left-1/2 top-1/2 z-modal flex h-[min(88vh,900px)] w-[min(1080px,96vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-zinc-950 shadow-elevated"
+                className="motion-modal-in fixed left-1/2 top-1/2 z-modal flex h-[min(88vh,900px)] w-[min(1080px,96vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-surface-page shadow-elevated"
             >
                 {/* Top bar — sidebar toggle, back/forward, breadcrumb, close. */}
-                <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-white/[0.05] bg-zinc-900/40 px-3">
+                <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-white/[0.05] bg-surface-panel/40 px-3">
                     <button
                         type="button"
                         onClick={() => setSidebarCollapsed(v => !v)}
@@ -594,7 +594,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                 role="dialog"
                                 aria-label="Settings help"
                                 data-testid="settings-help-panel"
-                                className="motion-pop absolute right-0 top-full z-20 mt-2 w-72 rounded-bubble border border-hairline bg-zinc-900 p-4 shadow-elevated"
+                                className="motion-pop absolute right-0 top-full z-20 mt-2 w-72 rounded-bubble border border-hairline bg-surface-panel p-4 shadow-elevated"
                             >
                                 <p className="text-ui-sm font-semibold text-zinc-100">Settings help</p>
                                 <p className="mt-1.5 text-ui-dense leading-relaxed text-zinc-500">
@@ -628,7 +628,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                     <aside
                         data-testid="settings-sidebar"
                         aria-label="Settings sections"
-                        className={`shrink-0 overflow-hidden bg-zinc-950/60 transition-[width] duration-200 ease-[var(--ease-out-expo)] ${sidebarCollapsed ? 'w-0' : 'w-64 border-r border-white/[0.05]'}`}
+                        className={`shrink-0 overflow-hidden bg-surface-page/60 transition-[width] duration-200 ease-[var(--ease-out-expo)] ${sidebarCollapsed ? 'w-0' : 'w-64 border-r border-white/[0.05]'}`}
                     >
                         <div className={`flex h-full w-64 flex-col transition-[opacity,transform] duration-[var(--motion-base)] ease-[var(--motion-ease)] ${
                             sidebarCollapsed ? 'pointer-events-none -translate-x-3 opacity-0' : 'translate-x-0 opacity-100'
@@ -735,7 +735,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                         role="region"
                         aria-label="Settings content"
                         data-testid="settings-content-pane"
-                        className={`min-h-0 min-w-0 flex-1 bg-zinc-950 custom-scrollbar ${
+                        className={`min-h-0 min-w-0 flex-1 bg-surface-page custom-scrollbar ${
                             props.renderSection ? 'overflow-hidden' : 'overflow-y-auto p-4 md:p-6'
                         }`}
                     >
@@ -752,7 +752,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                             className="h-full min-h-0 overflow-y-auto custom-scrollbar"
                         >
                         <div
-                            className={`mx-auto w-full max-w-[940px] motion-page rounded-bubble border border-hairline bg-zinc-900/50 ${
+                            className={`mx-auto w-full max-w-[940px] motion-page rounded-bubble border border-hairline bg-surface-panel/50 ${
                                 FULL_BLEED_TABS.includes(activeTab) ? 'overflow-hidden' : 'p-6 md:p-8'
                             }`}
                         >

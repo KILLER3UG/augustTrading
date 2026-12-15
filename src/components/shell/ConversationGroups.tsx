@@ -239,7 +239,7 @@ const ConversationRow: React.FC<{
             {menuOpen && (
                 <div
                     ref={menuRef}
-                    className="motion-popover-down absolute right-1 top-full z-20 mt-0.5 flex flex-col rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                    className="motion-popover-down absolute right-1 top-full z-20 mt-0.5 flex flex-col rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                 >
                     <button
                         type="button"

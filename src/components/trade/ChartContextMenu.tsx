@@ -87,7 +87,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                 role="menu"
                 aria-label={`Chart actions at ${priceLabel}`}
                 style={{ left, top }}
-                className="motion-popover-in absolute z-flyout w-[248px] rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                className="motion-popover-in absolute z-flyout w-[248px] rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
             >
                 <div className="flex items-center justify-between border-b border-hairline px-2 py-1">
                     <span className="font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">

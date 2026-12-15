@@ -344,7 +344,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
         [current],
     );
 
-    const inputClass = 'min-w-0 flex-1 rounded-control border border-hairline bg-zinc-900 px-3 py-1.5 text-ui-dense text-zinc-200 placeholder:text-zinc-600 focus:border-line focus:outline-none';
+    const inputClass = 'min-w-0 flex-1 rounded-control border border-hairline bg-surface-panel px-3 py-1.5 text-ui-dense text-zinc-200 placeholder:text-zinc-600 focus:border-line focus:outline-none';
     const buttonClass = 'inline-flex items-center gap-1.5 rounded-control border border-hairline bg-zinc-800 px-3 py-1.5 text-ui-dense font-medium text-zinc-200 hover:border-line hover:bg-zinc-700';
 
     /* ── Library view ─────────────────────────────────────────────── */
@@ -451,7 +451,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                                 onClick={() => choose(skill.slug)}
                                 data-testid="skills-catalog-card"
                                 aria-label={`Read ${displayTitle}`}
-                                className="flex h-full w-full flex-col gap-1.5 rounded-control border border-hairline bg-zinc-900 p-3 pr-10 text-left transition-colors hover:border-line hover:bg-zinc-800/70 focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
+                                className="flex h-full w-full flex-col gap-1.5 rounded-control border border-hairline bg-surface-panel p-3 pr-10 text-left transition-colors hover:border-line hover:bg-zinc-800/70 focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
                             >
                                 <span className="flex items-center gap-2">
                                     <span className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control bg-zinc-800 text-zinc-400">
@@ -464,7 +464,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                                             className={`shrink-0 rounded-control border px-1.5 py-0.5 text-ui-2xs font-medium ${
                                                 statusLabel === 'Verified'
                                                     ? 'border-zinc-500/40 bg-zinc-800 text-zinc-200'
-                                                    : 'border-hairline bg-zinc-950/60 text-zinc-400'
+                                                    : 'border-hairline bg-surface-page/60 text-zinc-400'
                                             }`}
                                         >
                                             {statusLabel}
@@ -579,7 +579,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                 <p className="text-ui-dense text-zinc-500">Description</p>
                 <p className="mt-1 whitespace-pre-wrap text-ui-base leading-relaxed text-zinc-200">{current.description || 'No description'}</p>
             </div>
-            <aside className="w-full shrink-0 rounded-control border border-hairline bg-zinc-900/60 p-3 md:w-64">
+            <aside className="w-full shrink-0 rounded-control border border-hairline bg-surface-panel/60 p-3 md:w-64">
                 <p className="text-ui-dense text-zinc-500">Source</p>
                 <p className="mt-0.5 flex items-center gap-1.5 text-ui-dense text-zinc-200">
                     <FileText className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
@@ -617,7 +617,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                     );
                 })}
             </nav>
-            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-control border border-hairline bg-zinc-900">
+            <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-control border border-hairline bg-surface-panel">
                 <div className="flex shrink-0 items-center gap-1.5 border-b border-hairline px-2 py-1.5">
                     <span className="min-w-0 flex-1 truncate font-mono text-ui-dense text-zinc-500" title={activeFile.path}>/{activeFile.path}</span>
                     <button
@@ -725,7 +725,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
 
     /* ── Editor view (unchanged governance, same fields) ──────────── */
     const editorView = draft && (
-        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-control border border-hairline bg-zinc-900 p-3">
+        <div className="flex min-h-0 flex-1 flex-col gap-2 overflow-y-auto rounded-control border border-hairline bg-surface-panel p-3">
             <div className="flex items-center justify-between gap-2">
                 <h3 className="truncate font-serif text-ui-lg text-zinc-100">
                     {draft.slug ?? 'New skill'}
@@ -743,7 +743,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                         value={draft.name}
                         onChange={e => setDraft({ ...draft, name: e.target.value })}
                         placeholder="Breakout retest"
-                        className="mt-1 w-full rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 text-ui-base text-zinc-100 focus:border-line focus:outline-none"
+                        className="mt-1 w-full rounded-control border border-hairline bg-surface-page px-2 py-1.5 text-ui-base text-zinc-100 focus:border-line focus:outline-none"
                     />
                 </label>
                 <label className="text-ui-dense text-zinc-500">
@@ -753,7 +753,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                         onChange={e => setDraft({ ...draft, description: e.target.value })}
                         rows={3}
                         placeholder="Use this skill whenever a 1h close clears the prior range high and the retest holds. Do NOT use for range chop."
-                        className="mt-1 w-full resize-y rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 text-ui-base text-zinc-100 focus:border-line focus:outline-none"
+                        className="mt-1 w-full resize-y rounded-control border border-hairline bg-surface-page px-2 py-1.5 text-ui-base text-zinc-100 focus:border-line focus:outline-none"
                     />
                 </label>
                 <div className="flex min-h-0 flex-1 flex-col text-ui-dense text-zinc-500">
@@ -781,7 +781,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                     {preview ? (
                         <div
                             data-testid="skill-body-preview"
-                            className="mt-1 min-h-[24vh] flex-1 overflow-y-auto rounded-control border border-hairline bg-zinc-950 px-2 py-1.5"
+                            className="mt-1 min-h-[24vh] flex-1 overflow-y-auto rounded-control border border-hairline bg-surface-page px-2 py-1.5"
                         >
                             <MarkdownContent content={draft.body} className="text-ui-dense text-zinc-100" />
                         </div>
@@ -790,7 +790,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                             value={draft.body}
                             onChange={e => setDraft({ ...draft, body: e.target.value })}
                             placeholder={'## When to use\n\n## Steps\n\n1. …\n\n## Pitfalls\n\n## Verification'}
-                            className="mt-1 min-h-[24vh] flex-1 resize-y rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-dense text-zinc-100 focus:border-line focus:outline-none"
+                            className="mt-1 min-h-[24vh] flex-1 resize-y rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-mono text-ui-dense text-zinc-100 focus:border-line focus:outline-none"
                         />
                     )}
                 </div>
@@ -812,7 +812,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                         <p className="text-ui-dense text-zinc-400">Your draft above is unchanged. Reconcile it with the saved content below, then use the current version before saving.</p>
                         <p className="text-ui-base text-zinc-200">Title: {conflict.name || '(no title)'}</p>
                         <p className="whitespace-pre-wrap text-ui-dense text-zinc-400">Description: {conflict.description || '(no description)'}</p>
-                        <pre className="overflow-auto whitespace-pre-wrap break-words rounded-control border border-hairline bg-zinc-950 p-3 font-mono text-ui-dense text-zinc-300">{conflict.body || '(empty body)'}</pre>
+                        <pre className="overflow-auto whitespace-pre-wrap break-words rounded-control border border-hairline bg-surface-page p-3 font-mono text-ui-dense text-zinc-300">{conflict.body || '(empty body)'}</pre>
                         <button
                             type="button"
                             onClick={() => {

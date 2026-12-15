@@ -34,7 +34,7 @@ const InstructionCard: React.FC<{
     const { confirm: confirmDelete, ConfirmDialogComponent } = useConfirmDialog();
 
     return (
-        <div className={`rounded-bubble border transition-[background-color,border-color,opacity,box-shadow] duration-[150ms] ease-[var(--ease-snappy)] ${instruction.isActive ? 'bg-zinc-900 border-zinc-600' : 'bg-zinc-800 border-hairline opacity-80 hover:opacity-100'}`}>
+        <div className={`rounded-bubble border transition-[background-color,border-color,opacity,box-shadow] duration-[150ms] ease-[var(--ease-snappy)] ${instruction.isActive ? 'bg-surface-panel border-zinc-600' : 'bg-zinc-800 border-hairline opacity-80 hover:opacity-100'}`}>
             <div className="p-3 flex items-center justify-between gap-3">
                 <div className="flex-1 flex items-center gap-3 min-w-0">
                     <button
@@ -50,7 +50,7 @@ const InstructionCard: React.FC<{
                                 type="text"
                                 value={instruction.title}
                                 onChange={(e) => onUpdate(instruction.id, { title: e.target.value })}
-                                className="w-full bg-zinc-950 border border-hairline rounded-control px-2 py-1 text-ui-sm text-white font-bold focus:border-accent/50 outline-none"
+                                className="w-full bg-surface-page border border-hairline rounded-control px-2 py-1 text-ui-sm text-white font-bold focus:border-accent/50 outline-none"
                                 placeholder="Instruction Title"
                             />
                         ) : (
@@ -89,7 +89,7 @@ const InstructionCard: React.FC<{
                         value={instruction.content}
                         onChange={(e) => onUpdate(instruction.id, { content: e.target.value })}
                         placeholder="Enter instruction content..."
-                        className="w-full h-32 bg-zinc-950 border border-hairline rounded-control p-3 text-ui-sm text-zinc-300 focus:outline-none focus:border-accent/30 resize-none leading-relaxed custom-scrollbar font-mono"
+                        className="w-full h-32 bg-surface-page border border-hairline rounded-control p-3 text-ui-sm text-zinc-300 focus:outline-none focus:border-accent/30 resize-none leading-relaxed custom-scrollbar font-mono"
                     />
                     <div className="flex justify-end mt-2">
                         <span className="text-ui-xs text-zinc-500">

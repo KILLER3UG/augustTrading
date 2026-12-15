@@ -19,7 +19,7 @@ const STATUS_BADGE: Record<DoctorStatus, string> = {
 
 export const ContextDiagnosticCard: React.FC<{ snapshot: ContextDiagnosticSnapshot }> = ({ snapshot }) => (
     <div
-        className="motion-card-enter mt-1 rounded-lg border border-hairline bg-zinc-900/60 p-2.5"
+        className="motion-card-enter mt-1 rounded-lg border border-hairline bg-surface-panel/60 p-2.5"
         data-testid="context-diagnostic-card"
     >
         <div className="flex flex-wrap items-center gap-2">
@@ -49,7 +49,7 @@ export const ContextDiagnosticCard: React.FC<{ snapshot: ContextDiagnosticSnapsh
 
 export const DoctorDiagnosticCard: React.FC<{ snapshot: DoctorDiagnosticSnapshot }> = ({ snapshot }) => (
     <div
-        className="motion-card-enter mt-1 rounded-lg border border-hairline bg-zinc-900/60 p-2.5"
+        className="motion-card-enter mt-1 rounded-lg border border-hairline bg-surface-panel/60 p-2.5"
         data-testid="doctor-diagnostic-card"
     >
         <div className="flex flex-wrap items-center gap-2">
@@ -86,7 +86,7 @@ export const CompactReceiptCard: React.FC<{
     onUndo?: () => void;
 }> = ({ snapshot, canUndo = false, onUndo }) => (
     <div
-        className="motion-card-enter mt-1 rounded-lg border border-hairline bg-zinc-900/60 p-2.5"
+        className="motion-card-enter mt-1 rounded-lg border border-hairline bg-surface-panel/60 p-2.5"
         data-testid="compact-receipt-card"
     >
         <div className="flex flex-wrap items-center gap-2">
@@ -103,7 +103,7 @@ export const CompactReceiptCard: React.FC<{
                     type="button"
                     data-testid="compact-undo-btn"
                     onClick={onUndo}
-                    className="ml-auto rounded-control border border-line bg-zinc-900 px-2 py-0.5 font-mono text-ui-2xs text-zinc-200 transition-colors hover:bg-zinc-800"
+                    className="ml-auto rounded-control border border-line bg-surface-panel px-2 py-0.5 font-mono text-ui-2xs text-zinc-200 transition-colors hover:bg-zinc-800"
                 >
                     Undo
                 </button>

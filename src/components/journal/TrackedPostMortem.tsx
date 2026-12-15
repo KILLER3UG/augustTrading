@@ -176,7 +176,7 @@ const PricePath: React.FC<{ position: TrackedPosition }> = ({ position }) => {
     const area = `${line} L${x(last).toFixed(1)},${H - padY} L${x(first).toFixed(1)},${H - padY} Z`;
 
     return (
-        <div className="mt-3 overflow-hidden rounded-card border border-hairline bg-zinc-950/40">
+        <div className="mt-3 overflow-hidden rounded-card border border-hairline bg-surface-page/40">
             <svg
                 viewBox={`0 0 ${W} ${H}`}
                 className="h-auto w-full"

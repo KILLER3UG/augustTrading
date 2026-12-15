@@ -606,7 +606,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                                 <span className="text-ui-2xs font-bold uppercase tracking-widest text-zinc-600">Effort</span>
                                 <span className="text-ui-dense font-medium text-zinc-100">{effortChoiceOf(effort).label}</span>
                             </span>
-                            <kbd className="shrink-0 rounded-full border border-hairline bg-zinc-900/50 px-2 py-0.5 text-ui-2xs font-normal tracking-wide text-zinc-400">{shortcutHint}</kbd>
+                            <kbd className="shrink-0 rounded-full border border-hairline bg-surface-panel/50 px-2 py-0.5 text-ui-2xs font-normal tracking-wide text-zinc-400">{shortcutHint}</kbd>
                         </div>
                         {/* One thick monochrome pill track: zinc-800 rail, a
                             zinc-600 fill, six clickable stop dots and a single

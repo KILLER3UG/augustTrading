@@ -116,7 +116,7 @@ export const VersionHistoryDashboard: React.FC = () => {
         return (
             <div className={`
         relative overflow-hidden
-        bg-zinc-900/60
+        bg-surface-panel/60
         rounded-bubble border border-hairline
         transition-[border-color,transform] duration-[150ms] ease-[var(--ease-snappy)] hover:border-line hover:-translate-y-1
         ${large ? 'col-span-1 md:col-span-2 row-span-2' : 'col-span-1'}
@@ -173,7 +173,7 @@ export const VersionHistoryDashboard: React.FC = () => {
                                     </ResponsiveContainer>
                                 </ChartFrame>
                             ) : (
-                                <div className="h-48 w-full min-w-0 flex flex-col items-center justify-center gap-2 rounded-bubble border border-dashed border-hairline bg-zinc-900/50 text-center">
+                                <div className="h-48 w-full min-w-0 flex flex-col items-center justify-center gap-2 rounded-bubble border border-dashed border-hairline bg-surface-panel/50 text-center">
                                     <Icons.Chart className="h-6 w-6 text-zinc-500" />
                                     <p className="text-ui-base font-medium text-zinc-200">No feedback yet</p>
                                     <p className="max-w-[240px] text-ui-dense leading-relaxed text-zinc-500">Resolved trades will create the first reinforcement signal.</p>
@@ -219,7 +219,7 @@ export const VersionHistoryDashboard: React.FC = () => {
                                             }))}
                                             aria-label="Select insight"
                                             className="w-full"
-                                            triggerClassName="w-full rounded-control border border-hairline bg-zinc-900 px-2.5 py-1.5 text-ui-sm hover:bg-zinc-800"
+                                            triggerClassName="w-full rounded-control border border-hairline bg-surface-panel px-2.5 py-1.5 text-ui-sm hover:bg-zinc-800"
                                         />
                                     </div>
                                     <div className="border-t border-zinc-800/80 py-2 overflow-y-auto max-h-[100px] custom-scrollbar">
@@ -305,7 +305,7 @@ export const VersionHistoryDashboard: React.FC = () => {
     };
 
     return (
-        <div className="flex flex-col gap-4 bg-zinc-950" data-testid="system-intelligence-embedded">
+        <div className="flex flex-col gap-4 bg-surface-page" data-testid="system-intelligence-embedded">
             {/* Identity + the running version — the one place this screen says
                 which build the trader is on. The Learning tab owns the chrome. */}
             <div className="flex items-center justify-between gap-3 border-b border-hairline pb-2.5">
@@ -318,7 +318,7 @@ export const VersionHistoryDashboard: React.FC = () => {
                         <p className="text-ui-2xs font-mono text-zinc-500">Learning &amp; runtime overview</p>
                     </div>
                 </div>
-                <span aria-label="System version" className="rounded-control border border-zinc-800 bg-zinc-900 px-2.5 py-1 font-mono text-ui-dense text-zinc-300">
+                <span aria-label="System version" className="rounded-control border border-zinc-800 bg-surface-panel px-2.5 py-1 font-mono text-ui-dense text-zinc-300">
                     v{APP_VERSION}
                 </span>
             </div>

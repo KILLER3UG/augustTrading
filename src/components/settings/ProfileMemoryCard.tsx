@@ -259,20 +259,20 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
                                 Edit memory
                             </button>
                         ) : (
-                            <div className="space-y-2 rounded-bubble border border-hairline bg-zinc-950/60 p-3" data-testid={`profile-memory-editor-${selectedEntry.slug}`}>
+                            <div className="space-y-2 rounded-bubble border border-hairline bg-surface-page/60 p-3" data-testid={`profile-memory-editor-${selectedEntry.slug}`}>
                                 <input
                                     value={editing.description}
                                     onChange={ev => setEditing({ ...editing, description: ev.target.value })}
                                     aria-label="Memory summary"
                                     placeholder="One line: what this memory says"
-                                    className="w-full rounded-control border border-hairline bg-zinc-900 px-2 py-1 text-ui-dense text-zinc-100 placeholder:text-zinc-600 focus:border-accent/40 focus:outline-none"
+                                    className="w-full rounded-control border border-hairline bg-surface-panel px-2 py-1 text-ui-dense text-zinc-100 placeholder:text-zinc-600 focus:border-accent/40 focus:outline-none"
                                 />
                                 <textarea
                                     value={editing.body}
                                     onChange={ev => setEditing({ ...editing, body: ev.target.value })}
                                     aria-label="Memory details"
                                     rows={5}
-                                    className="w-full resize-y rounded-control border border-hairline bg-zinc-900 px-2 py-1 text-ui-dense text-zinc-100 focus:border-accent/40 focus:outline-none"
+                                    className="w-full resize-y rounded-control border border-hairline bg-surface-panel px-2 py-1 text-ui-dense text-zinc-100 focus:border-accent/40 focus:outline-none"
                                 />
                                 {editError && <p role="alert" className={`text-ui-xs leading-snug ${toneClass('negative', 'softText')}`}>{editError}</p>}
                                 <div className="flex items-center gap-1.5">
@@ -412,7 +412,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
             )}
 
             {deleted.length > 0 && (
-                <details className="mt-10 rounded-control border border-zinc-800/80 bg-zinc-950/30 px-2.5 py-2" data-testid="profile-memory-deleted">
+                <details className="mt-10 rounded-control border border-zinc-800/80 bg-surface-page/30 px-2.5 py-2" data-testid="profile-memory-deleted">
                     <summary className="cursor-pointer text-ui-dense text-zinc-500">
                         Recently deleted ({deleted.length}) · 30-day undo
                     </summary>
@@ -434,7 +434,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
 
             {note && (
                 <p role="status" data-testid="profile-memory-forget-note"
-                    className="mt-2 rounded-control border border-zinc-800 bg-zinc-950/40 px-2.5 py-1.5 text-ui-dense leading-4 text-zinc-400">
+                    className="mt-2 rounded-control border border-zinc-800 bg-surface-page/40 px-2.5 py-1.5 text-ui-dense leading-4 text-zinc-400">
                     {note}
                 </p>
             )}

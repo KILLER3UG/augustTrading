@@ -179,7 +179,7 @@ export const HoverLegend: React.FC<{
                the bottom 18% volume pane (bottom-[19%]…), never in this top
                row, so a reserved max-width only ever clipped the VOL token
                off the collapsed line at desk widths. */
-            className="motion-readout-in pointer-events-none absolute left-2 top-1.5 z-10 max-w-[calc(100%-16px)] overflow-hidden rounded-control bg-zinc-950/80 px-2 py-1 font-mono text-ui-dense tabular-nums text-zinc-500 [contain:layout]"
+            className="motion-readout-in pointer-events-none absolute left-2 top-1.5 z-10 max-w-[calc(100%-16px)] overflow-hidden rounded-control bg-surface-page/80 px-2 py-1 font-mono text-ui-dense tabular-nums text-zinc-500 [contain:layout]"
         >
             {/* ONE compact OHLCV line: time, the four prices and the volume.
                 whitespace-nowrap keeps the tokens whole: a narrowed legend
@@ -248,7 +248,7 @@ export const HoverCrossTag: React.FC<{ store: HoverReadout; axisW: number }> = (
             >
                 {fmtPriceForChart(cross.price)}
             </span>
-            <span className={`rounded-[3px] border border-hairline bg-zinc-900/95 px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${cross.pct >= 0 ? toneClass('positive') : toneClass('negative')}`}>
+            <span className={`rounded-[3px] border border-hairline bg-surface-panel/95 px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${cross.pct >= 0 ? toneClass('positive') : toneClass('negative')}`}>
                 {`${cross.pct >= 0 ? '+' : ''}${cross.pct.toFixed(2)}%`}
             </span>
         </div>
@@ -281,7 +281,7 @@ export const PriceAxisPlusButton: React.FC<{
                 right: Math.max(54, axisW + 2),
                 transform: `translate3d(0, ${Math.max(6, Math.round(cross.y) - 12)}px, 0)`,
             }}
-            className="pointer-events-auto absolute top-0 z-20 flex h-6 w-6 items-center justify-center rounded-[3px] border border-hairline bg-zinc-900 text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-50 [will-change:transform]"
+            className="pointer-events-auto absolute top-0 z-20 flex h-6 w-6 items-center justify-center rounded-[3px] border border-hairline bg-surface-panel text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-50 [will-change:transform]"
         >
             <Plus className="h-3 w-3" aria-hidden="true" />
         </button>

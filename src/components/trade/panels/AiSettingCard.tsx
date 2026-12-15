@@ -48,7 +48,7 @@ export const AiSettingCard: React.FC<AiSettingCardProps> = ({
 
     if (applied) {
         return (
-            <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+            <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
                 data-testid="ai-setting-applied">
                 <div className="flex items-center gap-2">
                     <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -76,7 +76,7 @@ export const AiSettingCard: React.FC<AiSettingCardProps> = ({
     }
 
     return (
-        <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+        <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
             data-testid="ai-setting-card">
             <div className="flex items-center gap-2">
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">

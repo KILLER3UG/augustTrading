@@ -11,11 +11,13 @@ the component, or change the ruling here first.
 
 | Step | Token | Where |
 |---|---|---|
-| Deepest | `bg-zinc-950` | The app background, modals, command bars |
-| Raised | `bg-zinc-900/50` | Cards, panels, drawers resting on the background |
-| Highest | `bg-zinc-800` | Controls, pills, inputs, hover fills inside a raised surface |
+| Deepest | `bg-surface-page` (= zinc-950) | The app background, modals, command bars |
+| Raised | `bg-surface-panel/50` (= zinc-900) | Cards, panels, drawers resting on the background |
+| Highest | `bg-zinc-800` (= `surface-raised`) | Controls, pills, inputs, hover fills inside a raised surface |
 
-A surface never invents a fourth step. Depth comes from the ladder plus a
+The ground and the panel are spoken by token, never by the zinc step they
+equal today: `check:palette` fails a raw `bg-zinc-950` / `bg-zinc-900` (any
+opacity) in the chrome. A surface never invents a fourth step. Depth comes from the ladder plus a
 `border-hairline` edge, never from a shadow stack or a blur.
 
 ## Hairlines and radii — concentric, one scale

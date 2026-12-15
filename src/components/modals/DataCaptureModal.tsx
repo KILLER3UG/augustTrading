@@ -147,7 +147,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
 
     return (
         <div ref={dialogRef} tabIndex={-1} role="dialog" aria-modal="true" aria-label="Capture trade data" className=" fixed inset-0 bg-black/70 z-modal flex items-center justify-center p-4 outline-none">
-            <div className={`bg-zinc-900 rounded-bubble shadow-elevated w-full max-w-lg border ${colors.border} animate-fade-in`}>
+            <div className={`bg-surface-panel rounded-bubble shadow-elevated w-full max-w-lg border ${colors.border} animate-fade-in`}>
                 {/* Header */}
                 <div className={`p-5 border-b border-hairline ${colors.bg}`}>
                     <div className="flex items-center gap-3">
@@ -281,7 +281,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                     <button
                         onClick={handleAutoCapture}
                         disabled={isCapturing || !isPnlValid}
-                        className="w-full p-4 rounded-bubble border border-zinc-500/20 bg-zinc-950/30 hover:bg-zinc-950/50 hover:border-zinc-500/40 transition-colors duration-[150ms] ease-[var(--ease-snappy)] text-left group disabled:opacity-50 disabled:cursor-not-allowed relative overflow-hidden"
+                        className="w-full p-4 rounded-bubble border border-zinc-500/20 bg-surface-page/30 hover:bg-surface-page/50 hover:border-zinc-500/40 transition-colors duration-[150ms] ease-[var(--ease-snappy)] text-left group disabled:opacity-50 disabled:cursor-not-allowed relative overflow-hidden"
                     >
                         {isCapturing && (
                             <div className="absolute inset-0 bg-zinc-500/10 animate-pulse" />
@@ -320,7 +320,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
 
                     {/* Discipline quick-tags (Batch 5): optional — everything
                         here feeds the adherence/mistake-cost analytics. */}
-                    <div className="rounded-control border border-hairline bg-zinc-900/60 px-3 py-2.5">
+                    <div className="rounded-control border border-hairline bg-surface-panel/60 px-3 py-2.5">
                         <div className="text-ui-2xs font-bold uppercase tracking-widest text-zinc-500 mb-1.5">Tags (optional)</div>
                         <div className="flex flex-wrap gap-1.5">
                             {MISTAKE_TAGS.map(t => (
@@ -404,7 +404,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                 </div>
 
                 {/* Footer */}
-                <div className="px-5 py-4 border-t border-hairline bg-zinc-950">
+                <div className="px-5 py-4 border-t border-hairline bg-surface-page">
                     <div className="flex items-center justify-between">
                         <p className="text-ui-xs text-zinc-600 max-w-[200px]">
                             Trade will only be finalized after you confirm the capture method

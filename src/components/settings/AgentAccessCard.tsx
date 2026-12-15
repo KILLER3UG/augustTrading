@@ -32,10 +32,10 @@ interface CopyRowProps {
 
 const CopyRow: React.FC<CopyRowProps> = ({ value, copyKey, testId, copied, onCopy }) => (
     <div className="flex items-start gap-2">
-        <code className="min-w-0 flex-1 whitespace-pre-wrap break-all rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-xs text-zinc-300" title={value}>
+        <code className="min-w-0 flex-1 whitespace-pre-wrap break-all rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-mono text-ui-xs text-zinc-300" title={value}>
             {value}
         </code>
-        <button type="button" className={`${BUTTON} shrink-0 bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`} onClick={() => onCopy(copyKey, value)} data-testid={testId}>
+        <button type="button" className={`${BUTTON} shrink-0 bg-surface-panel text-zinc-200 hover:border-line hover:bg-zinc-800`} onClick={() => onCopy(copyKey, value)} data-testid={testId}>
             {copied === copyKey ? 'Copied' : 'Copy'}
         </button>
     </div>
@@ -95,7 +95,7 @@ export const AgentAccessCard: React.FC = () => {
     const listening = agentListeningLabel(status?.url ?? null);
 
     return (
-        <section className="rounded-lg border border-hairline bg-zinc-900/50 p-4" data-testid="agent-access-card" data-settings-row>
+        <section className="rounded-lg border border-hairline bg-surface-panel/50 p-4" data-testid="agent-access-card" data-settings-row>
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <h3 className="text-ui-dense font-semibold text-zinc-200">Agent access</h3>
@@ -130,7 +130,7 @@ export const AgentAccessCard: React.FC = () => {
                                 data-testid={`agent-access-scope-${s.id}`}
                                 disabled={busy || !status}
                                 onClick={() => { if (scope !== s.id) void apply({ scope: s.id }); }}
-                                className={`${BUTTON} ${scope === s.id ? 'bg-zinc-100 text-zinc-950 border-zinc-100' : 'bg-zinc-900 text-zinc-300 hover:border-line hover:bg-zinc-800'}`}
+                                className={`${BUTTON} ${scope === s.id ? 'bg-zinc-100 text-zinc-950 border-zinc-100' : 'bg-surface-panel text-zinc-300 hover:border-line hover:bg-zinc-800'}`}
                             >
                                 {s.label}
                             </button>
@@ -205,7 +205,7 @@ export const AgentAccessCard: React.FC = () => {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => { void apply({ rotate: true }); }}
-                                className={`${BUTTON} bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`}
+                                className={`${BUTTON} bg-surface-panel text-zinc-200 hover:border-line hover:bg-zinc-800`}
                                 data-testid="agent-access-rotate"
                             >
                                 New token

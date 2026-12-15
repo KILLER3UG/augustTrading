@@ -49,7 +49,7 @@ const PatternMemoryCard: React.FC<PatternMemoryCardProps> = ({ trades, finalSumm
 
     return (
         <section
-            className="rounded-control border border-zinc-800/80 bg-zinc-900/60"
+            className="rounded-control border border-zinc-800/80 bg-surface-panel/60"
             data-testid="pattern-memory-card"
         >
             <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-3">
@@ -77,7 +77,7 @@ const PatternMemoryCard: React.FC<PatternMemoryCardProps> = ({ trades, finalSumm
                     Rewritten by the Memory model when the journal updates — the lessons
                     and recurring patterns it found across your logged trades.
                 </p>
-                <div className="rounded-control border border-zinc-800 bg-zinc-950 px-4 py-4 lg:px-6 lg:py-5">
+                <div className="rounded-control border border-zinc-800 bg-surface-page px-4 py-4 lg:px-6 lg:py-5">
                     <MarkdownContent content={markdown} className="text-ui-base text-zinc-200 leading-7" />
                 </div>
             </div>

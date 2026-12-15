@@ -94,7 +94,7 @@ const AttachmentImage: React.FC<{ src: string }> = ({ src }) => {
         return (
             <span
                 data-testid="chat-attachment-fallback"
-                className="flex items-center gap-1.5 rounded-control border border-hairline bg-zinc-900/50 px-2.5 py-1.5 text-ui-dense text-zinc-500"
+                className="flex items-center gap-1.5 rounded-control border border-hairline bg-surface-panel/50 px-2.5 py-1.5 text-ui-dense text-zinc-500"
             >
                 <Camera className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Chart snapshot
@@ -435,7 +435,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                     {!e.image && e.imageOmitted && (
                         <div
                             data-testid="chat-image-omitted"
-                            className="rounded-control border border-hairline bg-zinc-900/50 px-2.5 py-1.5 text-ui-dense text-zinc-500"
+                            className="rounded-control border border-hairline bg-surface-panel/50 px-2.5 py-1.5 text-ui-dense text-zinc-500"
                         >
                             image not backed up ({e.imageOmitted.mime}, {Math.max(1, Math.round(e.imageOmitted.bytes / 1024))} KB)
                         </div>

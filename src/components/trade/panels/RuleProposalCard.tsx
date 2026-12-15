@@ -35,7 +35,7 @@ export const RuleProposalCard: React.FC<RuleProposalCardProps> = ({
     if (applied) {
         const secondsLeft = revert ? Math.max(1, Math.ceil(revert.msLeft / 1000)) : 0;
         return (
-            <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+            <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
                 data-testid="rule-proposal-applied">
                 <div className="flex items-center gap-2">
                     <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -60,7 +60,7 @@ export const RuleProposalCard: React.FC<RuleProposalCardProps> = ({
     }
 
     return (
-        <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+        <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
             data-testid="rule-proposal-card">
             <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">

@@ -15,7 +15,7 @@ import {
 } from '../../services/providers/localModelServers';
 
 const BUTTON = 'min-h-[28px] rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
-const QUIET = `${BUTTON} bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`;
+const QUIET = `${BUTTON} bg-surface-panel text-zinc-200 hover:border-line hover:bg-zinc-800`;
 
 const START_HINT: Record<string, string> = {
     lmstudio: 'Not running here. In LM Studio open Developer and start the server; if it uses another port, change the address and look again.',
@@ -148,7 +148,7 @@ export const LocalModelsCard: React.FC<Props> = ({ configs, onAddCustomProvider,
                             onChange={e => setAddresses(a => ({ ...a, [p.id]: e.target.value }))}
                             onKeyDown={e => { if (e.key === 'Enter') void scan(); }}
                             spellCheck={false}
-                            className="mt-1 w-full rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-xs text-zinc-100"
+                            className="mt-1 w-full rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-mono text-ui-xs text-zinc-100"
                             data-testid={`local-server-address-${p.id}`}
                         />
                     </label>
@@ -160,7 +160,7 @@ export const LocalModelsCard: React.FC<Props> = ({ configs, onAddCustomProvider,
                     {servers.map(s => {
                         const existing = providerForServer(configs, s.baseUrl);
                         return (
-                            <div key={s.preset.id} className="rounded-control border border-hairline bg-zinc-900/50 px-3 py-2" data-testid={`local-server-${s.preset.id}`}>
+                            <div key={s.preset.id} className="rounded-control border border-hairline bg-surface-panel/50 px-3 py-2" data-testid={`local-server-${s.preset.id}`}>
                                 <div className="flex flex-wrap items-center justify-between gap-2">
                                     <div className="min-w-0">
                                         <p className="text-ui-xs font-semibold text-zinc-200">
@@ -193,7 +193,7 @@ export const LocalModelsCard: React.FC<Props> = ({ configs, onAddCustomProvider,
                                                 placeholder="Model to pull, e.g. qwen2.5:7b"
                                                 aria-label="Ollama model to pull"
                                                 disabled={Boolean(pulling)}
-                                                className="min-w-0 flex-1 rounded-control border border-hairline bg-zinc-950 px-2 py-1.5 font-mono text-ui-xs text-zinc-100 placeholder:text-zinc-600"
+                                                className="min-w-0 flex-1 rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-mono text-ui-xs text-zinc-100 placeholder:text-zinc-600"
                                                 data-testid="local-models-pull-name"
                                             />
                                             {pulling ? (

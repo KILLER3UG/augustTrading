@@ -204,7 +204,7 @@ const JournalInner: React.FC<JournalProps> = ({
                         get_setup_history_stats / playbook_attribution /
                         get_trade_log VERBATIM from the tool receipt (parity
                         probe P-5). One tap asks the desk for exactly that. */}
-                    <section className="rounded-bubble border border-hairline bg-zinc-900/40 p-4" data-testid="journal-stats-ask">
+                    <section className="rounded-bubble border border-hairline bg-surface-panel/40 p-4" data-testid="journal-stats-ask">
                         <h3 className="text-ui-xs font-semibold uppercase tracking-wider text-zinc-500">Stats — ask the desk</h3>
                         <p className="mt-1 text-ui-dense text-zinc-400">
                             The desk renders win rate with its Wilson 95% CI, per-playbook attribution and the recent log as a card in the chat — the same numbers the tools return, never recomputed here.
@@ -267,7 +267,7 @@ const JournalInner: React.FC<JournalProps> = ({
                             className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-ui-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
                                 isActive
                                     ? 'bg-zinc-800 text-zinc-100 ring-1 ring-white/[0.06]'
-                                    : 'text-zinc-500 hover:text-zinc-200 hover:bg-zinc-900'
+                                    : 'text-zinc-500 hover:text-zinc-200 hover:bg-surface-panel'
                             }`}
                         >
                             <span className={isActive ? 'text-zinc-100' : 'text-zinc-500'}>{tab.icon}</span>

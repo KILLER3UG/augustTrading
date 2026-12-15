@@ -379,7 +379,7 @@ export const ChartAiDockRail: React.FC<{
     live: boolean;
 }> = ({ onExpand, live }) => (
     <div
-        className="flex h-10 w-full shrink-0 flex-row items-center gap-3 border-l border-hairline bg-zinc-900/40 px-3 lg:h-full lg:w-10 lg:flex-col lg:py-3"
+        className="flex h-10 w-full shrink-0 flex-row items-center gap-3 border-l border-hairline bg-surface-panel/40 px-3 lg:h-full lg:w-10 lg:flex-col lg:py-3"
         data-testid="trade-chat-rail"
     >
         <button
@@ -1782,7 +1782,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
 
     return (
         <div
-            className={`relative flex h-full min-h-0 flex-col ${isChatFocus ? 'bg-transparent' : 'bg-zinc-900/25'}`}
+            className={`relative flex h-full min-h-0 flex-col ${isChatFocus ? 'bg-transparent' : 'bg-surface-panel/25'}`}
             data-testid="trade-chat-panel"
         >
             {/* Header — borderless tonal bar. In Chat focus mode it runs flush
@@ -1840,7 +1840,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                         data-view-mode={transcriptViewMode}
                         title="Transcript detail mode (Ctrl+O): Normal · Audit · Calm"
                         aria-label={`Transcript view mode: ${transcriptViewMode}`}
-                        className="mr-0.5 h-6 shrink-0 rounded-control border border-hairline bg-zinc-900/70 px-1.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-100"
+                        className="mr-0.5 h-6 shrink-0 rounded-control border border-hairline bg-surface-panel/70 px-1.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-100"
                     >
                         {transcriptViewMode}
                     </button>
@@ -1878,7 +1878,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                                     the ONE click-outside rung, index.css
                                     --z-shield. */}
                                 <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setShowNewMenu(false)} />
-                                <div className="motion-popover-down absolute right-0 top-9 z-shield max-h-96 w-56 overflow-y-auto rounded-xl border border-white/[0.08] bg-zinc-900 p-1 shadow-elevated" data-testid="chat-new-menu">
+                                <div className="motion-popover-down absolute right-0 top-9 z-shield max-h-96 w-56 overflow-y-auto rounded-xl border border-white/[0.08] bg-surface-panel p-1 shadow-elevated" data-testid="chat-new-menu">
                                     {isPanel && (
                                         <button type="button" onClick={() => { setShowNewMenu(false); setPanelPickerFor(activeId); }}
                                             className="block w-full rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-300 hover:bg-white/[0.06]">

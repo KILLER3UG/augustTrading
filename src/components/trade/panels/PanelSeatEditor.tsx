@@ -68,7 +68,7 @@ const PanelSeatEditor: React.FC<PanelSeatEditorProps> = ({
     }, [bots, sessionId, sessions, setPanelModels]);
 
     return (
-        <div className="shrink-0 space-y-1.5 border-b border-hairline bg-zinc-900/70 px-3 py-2" data-testid="panel-picker">
+        <div className="shrink-0 space-y-1.5 border-b border-hairline bg-surface-panel/70 px-3 py-2" data-testid="panel-picker">
             <p className="text-ui-xs text-zinc-500">Panel seats ({panelModels.length}/{PANEL_MAX_MODELS}) — pick up to {PANEL_MAX_MODELS} models or agents; they answer together and talk to each other</p>
             <div className="flex flex-wrap items-center gap-1.5">
                 {panelModels.map((m: PanelSeatRef) => (

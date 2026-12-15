@@ -301,7 +301,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                 data-testid="chart-tool-rail"
                 role="toolbar"
                 aria-label="Chart drawing tools"
-                className="relative z-20 flex h-full w-[38px] shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden border-r border-hairline bg-zinc-950 py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                className="relative z-20 flex h-full w-[38px] shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden border-r border-hairline bg-surface-page py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
                 {/* Block 1: 6 Grouped Drawing Categories */}
                 {renderGroupSlot('cursor')}
@@ -455,7 +455,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                                 data-testid={`drawing-flyout-${grp.category}`}
                                 role="menu"
                                 style={{ top: openFlyout.top, left: openFlyout.left }}
-                                className="fixed z-flyout w-52 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                                className="fixed z-flyout w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                             >
                                 <div className="px-2 py-1 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                                     {grp.label}
@@ -516,7 +516,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                             data-testid="drawing-flyout-magnet"
                             role="menu"
                             style={{ top: openFlyout.top, left: openFlyout.left }}
-                            className="fixed z-flyout w-48 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                            className="fixed z-flyout w-48 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                         >
                             <div className="px-2 py-1 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                                 Magnet (Ctrl flips)
@@ -553,7 +553,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                             data-testid="drawing-flyout-visibility"
                             role="menu"
                             style={{ top: openFlyout.top, left: openFlyout.left }}
-                            className="fixed z-flyout w-52 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                            className="fixed z-flyout w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                         >
                             <div className="px-2 py-1 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                                 Drawing Visibility
@@ -591,7 +591,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                             data-testid="drawing-flyout-trash"
                             role="menu"
                             style={{ top: openFlyout.top, left: openFlyout.left }}
-                            className="fixed z-flyout w-52 rounded-lg border border-hairline bg-zinc-950 p-1 shadow-elevated"
+                            className="fixed z-flyout w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
                         >
                             <div className="px-2 py-1 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                                 Clear Drawings

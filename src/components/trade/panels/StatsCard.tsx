@@ -70,7 +70,7 @@ export const StatsCard: React.FC<{ snapshot: StatsCardSnapshot }> = ({ snapshot 
                 : 0;
 
     return (
-        <div className="mt-1 rounded-control border border-hairline bg-zinc-900/60 p-2.5"
+        <div className="mt-1 rounded-control border border-hairline bg-surface-panel/60 p-2.5"
             data-testid="stats-card">
             <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
@@ -83,7 +83,7 @@ export const StatsCard: React.FC<{ snapshot: StatsCardSnapshot }> = ({ snapshot 
                 )}
                 <span
                     data-testid="stats-card-simulated-status"
-                    className="rounded-control border border-hairline bg-zinc-950/60 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400"
+                    className="rounded-control border border-hairline bg-surface-page/60 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400"
                 >
                     {viewMode === 'simulated' ? 'Simulated only' : `Simulated excluded (${simExcluded})`}
                 </span>

@@ -62,7 +62,7 @@ export const LayoutPill: React.FC<LayoutPillProps> = ({ surface, onSelectSurface
             role="group"
             aria-label="Workspace layout"
             data-testid="layout-pill"
-            className="flex items-center rounded-control border border-hairline bg-zinc-950 p-0.5"
+            className="flex items-center rounded-control border border-hairline bg-surface-page p-0.5"
         >
             {SEGMENTS.map((s) => (
                 <button
@@ -103,7 +103,7 @@ export const LayoutMiniToggle: React.FC<LayoutMiniToggleProps> = ({ surface, onS
             role="group"
             aria-label="Workspace layout"
             data-testid="layout-pill-mini"
-            className="flex items-center rounded-control border border-hairline bg-zinc-950 p-0.5"
+            className="flex items-center rounded-control border border-hairline bg-surface-page p-0.5"
         >
             {SEGMENTS.map((s) => (
                 <button

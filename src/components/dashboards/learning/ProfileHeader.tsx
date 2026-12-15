@@ -33,7 +33,7 @@ export const ProfileHeader: React.FC<{
                         {profile.overallWinRate}%
                     </p>
                 </div>
-                <div className="bg-zinc-900 rounded-bubble p-3 sm:p-4 border border-zinc-800/80">
+                <div className="bg-surface-panel rounded-bubble p-3 sm:p-4 border border-zinc-800/80">
                     <p className="text-ui-2xs sm:text-ui-sm text-zinc-500 uppercase tracking-wider mb-1">Trades</p>
                     <p className="text-2xl sm:text-3xl font-bold text-white">
                         {profile.totalAnalyzedTrades}

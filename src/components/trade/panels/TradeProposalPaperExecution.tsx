@@ -117,7 +117,7 @@ export const PaperExecuteButton: React.FC<PaperExecuteButtonProps> = ({
                         ? 'The session guard stands down.'
                         : 'Simulate this plan in the local Paper Broker — nothing reaches an exchange'}
         data-testid="proposal-paper-execute"
-        className="h-7 rounded-control border border-hairline bg-zinc-900/50 px-2.5 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
+        className="h-7 rounded-control border border-hairline bg-surface-panel/50 px-2.5 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-40"
     >
         {paperBusy ? 'Simulating…' : paperReceipt?.ok ? 'Simulated' : 'Simulate'}
     </button>
@@ -127,7 +127,7 @@ export const PaperReceiptLine: React.FC<{ receipt: PaperReceipt }> = ({ receipt 
     <p
         data-testid="proposal-paper-receipt"
         role="status"
-        className="mt-1.5 rounded-control border border-hairline bg-zinc-950 px-2 py-1 font-mono text-ui-2xs text-zinc-300"
+        className="mt-1.5 rounded-control border border-hairline bg-surface-page px-2 py-1 font-mono text-ui-2xs text-zinc-300"
     >
         {receipt.ok
             ? `Filled · Paper #${receipt.positionId ?? receipt.orderId ?? 'ok'}${receipt.message ? ` — ${receipt.message}` : ''}`

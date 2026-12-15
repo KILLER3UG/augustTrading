@@ -111,7 +111,7 @@ const DeclinePanel: React.FC = () => {
 
     return (
         <div
-            className="rounded-bubble border border-zinc-800 bg-zinc-900 p-3"
+            className="rounded-bubble border border-zinc-800 bg-surface-panel p-3"
             data-testid="decline-panel"
         >
             <div className="flex items-start gap-2">

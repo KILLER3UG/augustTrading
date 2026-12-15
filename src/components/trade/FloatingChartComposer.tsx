@@ -48,10 +48,10 @@ export const FloatingChartComposer: React.FC<FloatingChartComposerProps> = ({
     return (
         <div
             data-testid="floating-chart-composer"
-            className="pointer-events-auto absolute bottom-3 left-1/2 z-30 w-[min(560px,calc(100%-32px))] -translate-x-1/2 rounded-lg border border-hairline bg-zinc-950 px-2 py-1.5 shadow-elevated"
+            className="pointer-events-auto absolute bottom-3 left-1/2 z-30 w-[min(560px,calc(100%-32px))] -translate-x-1/2 rounded-lg border border-hairline bg-surface-page px-2 py-1.5 shadow-elevated"
         >
             <form onSubmit={handleSubmit} className="flex items-center gap-1.5">
-                <span className="shrink-0 rounded-control border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
+                <span className="shrink-0 rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
                     {symbol.replace(/USDT$/i, '')} · {interval}
                 </span>
                 <input

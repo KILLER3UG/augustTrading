@@ -251,7 +251,7 @@ const StrategiesManager: React.FC<StrategiesManagerProps> = ({
                         </p>
                     </div>
                     {setIsStrategiesEnabled && (
-                        <div className="shrink-0 flex items-center gap-2.5 rounded-control border border-zinc-800 bg-zinc-900/60 px-3 py-2">
+                        <div className="shrink-0 flex items-center gap-2.5 rounded-control border border-zinc-800 bg-surface-panel/60 px-3 py-2">
                             <div className="text-right">
                                 <p className="text-ui-xs font-bold text-zinc-300 uppercase tracking-widest">Inject into analysis</p>
                                 <p className="text-ui-2xs text-zinc-600">{isStrategiesEnabled ? 'On — enabled books are used' : 'Off'}</p>
@@ -304,7 +304,7 @@ const StrategiesManager: React.FC<StrategiesManagerProps> = ({
                 {isLoading ? (
                     <div className="flex justify-center py-10"><LoadingIcon className="w-6 h-6 text-zinc-500" aria-hidden="true" /></div>
                 ) : docs.length === 0 ? (
-                    <div className="rounded-bubble border border-dashed border-zinc-800 bg-zinc-900/40 px-6 py-12 text-center">
+                    <div className="rounded-bubble border border-dashed border-zinc-800 bg-surface-panel/40 px-6 py-12 text-center">
                         <BookmarkIcon className="w-8 h-8 text-zinc-500 mx-auto mb-3" aria-hidden="true" />
                         <p className="text-ui-sm font-bold text-zinc-400">No playbooks yet</p>
                         <p className="text-ui-dense text-zinc-600 mt-1 max-w-sm mx-auto leading-relaxed">
@@ -315,7 +315,7 @@ const StrategiesManager: React.FC<StrategiesManagerProps> = ({
                 ) : docs.map(doc => {
                     const isExpanded = expandedId === doc.id;
                     return (
-                        <div key={doc.id} className={`rounded-bubble border transition-colors ${isExpanded ? 'border-zinc-700 bg-zinc-900' : 'border-hairline bg-zinc-900/60 hover:border-line'}`}>
+                        <div key={doc.id} className={`rounded-bubble border transition-colors ${isExpanded ? 'border-zinc-700 bg-surface-panel' : 'border-hairline bg-surface-panel/60 hover:border-line'}`}>
                             <button
                                 type="button"
                                 onClick={() => openEditor(doc)}
@@ -343,7 +343,7 @@ const StrategiesManager: React.FC<StrategiesManagerProps> = ({
                                         value={drafts[doc.id] ?? doc.summary}
                                         onChange={(e) => setDrafts(prev => ({ ...prev, [doc.id]: e.target.value }))}
                                         spellCheck={false}
-                                        className="w-full h-64 resize-y bg-zinc-950 border border-zinc-800 rounded-control p-3 font-mono text-ui-dense leading-relaxed text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-accent/40 transition-colors whitespace-pre"
+                                        className="w-full h-64 resize-y bg-surface-page border border-zinc-800 rounded-control p-3 font-mono text-ui-dense leading-relaxed text-zinc-200 placeholder-zinc-600 focus:outline-none focus:border-accent/40 transition-colors whitespace-pre"
                                         placeholder="AI summary — edit freely; your text is what the models see."
                                         aria-label={`Edit strategies from ${doc.sourceName}`}
                                     />

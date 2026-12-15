@@ -107,7 +107,7 @@ export const ChartObjectTreePopover: React.FC<ChartObjectTreePopoverProps> = ({
                             onChange={ev => setRenameDraft(ev.target.value)}
                             onBlur={() => commitRename(d.id)}
                             maxLength={64}
-                            className="min-w-0 flex-1 rounded-[4px] border border-hairline bg-zinc-900 px-1.5 py-0.5 text-ui-2xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                            className="min-w-0 flex-1 rounded-[4px] border border-hairline bg-surface-panel px-1.5 py-0.5 text-ui-2xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
                         />
                         <button
                             type="submit"
@@ -190,7 +190,7 @@ export const ChartObjectTreePopover: React.FC<ChartObjectTreePopoverProps> = ({
                 data-testid="chart-object-tree"
                 role="dialog"
                 aria-label="Chart object tree"
-                className="motion-popover-down absolute right-2 top-full z-flyout mt-1 w-72 max-h-[380px] overflow-y-auto rounded-lg border border-hairline bg-zinc-950 p-2 shadow-elevated custom-scrollbar"
+                className="motion-popover-down absolute right-2 top-full z-flyout mt-1 w-72 max-h-[380px] overflow-y-auto rounded-lg border border-hairline bg-surface-page p-2 shadow-elevated custom-scrollbar"
             >
                 <div className="mb-1.5 flex items-center justify-between border-b border-hairline pb-1.5">
                     <span className="font-mono text-ui-2xs font-semibold uppercase tracking-wider text-zinc-400">

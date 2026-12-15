@@ -14,7 +14,7 @@ const StatusBadge: React.FC<{ tool: ForgedTool }> = ({ tool }) => {
     const map: Record<ForgedTool['status'], string> = {
         candidate: 'bg-zinc-800 text-zinc-300',
         confirmed: 'bg-zinc-700 text-zinc-100',
-        retired: 'bg-zinc-900 text-zinc-600 line-through',
+        retired: 'bg-surface-panel text-zinc-600 line-through',
     };
     return (
         <span className={`rounded-control px-1.5 py-0.5 text-ui-xs font-bold uppercase tracking-wider ${map[tool.status]}`}>
@@ -82,7 +82,7 @@ export const ToolForgeManager: React.FC = () => {
                 </p>
             )}
             {tools.length === 0 && (
-                <p className="rounded-control border border-hairline bg-zinc-900/50 px-3 py-4 text-center text-ui-sm text-zinc-600">
+                <p className="rounded-control border border-hairline bg-surface-panel/50 px-3 py-4 text-center text-ui-sm text-zinc-600">
                     No forged tools yet. Models propose one by calling <code className="text-zinc-400">forge_tool</code> when the desk lacks a lookup they need.
                 </p>
             )}
@@ -91,7 +91,7 @@ export const ToolForgeManager: React.FC = () => {
                 return (
                     <div
                         key={tool.id}
-                        className="rounded-control border border-hairline bg-zinc-900/40 p-3"
+                        className="rounded-control border border-hairline bg-surface-panel/40 p-3"
                         data-testid={`forged-tool-${tool.id}`}
                     >
                         <div className="flex items-center gap-2">

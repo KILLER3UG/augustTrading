@@ -226,7 +226,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
             data-testid="utility-rail"
             data-open="true"
             aria-label="Utility rail"
-            className="flex w-60 shrink-0 flex-col overflow-y-auto custom-scrollbar border-l border-white/[0.04] bg-zinc-900/40"
+            className="flex w-60 shrink-0 flex-col overflow-y-auto custom-scrollbar border-l border-white/[0.04] bg-surface-panel/40"
         >
             <div className="flex items-center justify-between px-3 py-2.5">
                 <span className="text-ui-2xs font-semibold uppercase tracking-[0.14em] text-zinc-600">Utilities</span>
@@ -347,7 +347,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                                     <div
                                         key={position.id}
                                         data-testid={`utility-paper-position-${position.id}`}
-                                        className="rounded-control border border-white/[0.05] bg-zinc-950/50 px-2 py-1.5"
+                                        className="rounded-control border border-white/[0.05] bg-surface-page/50 px-2 py-1.5"
                                         title={`${position.side.toUpperCase()} ${position.symbol} · ${position.qty} @ ${position.entryPrice} · SL ${position.stopLoss} · TP ${position.takeProfits.join('/') || '—'}`}
                                     >
                                         <div className="flex items-center justify-between gap-1.5">

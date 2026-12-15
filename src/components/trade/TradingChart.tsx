@@ -3913,7 +3913,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
     return (
         <div
             ref={rootRef}
-            className="flex h-full min-h-0 flex-col bg-zinc-950"
+            className="flex h-full min-h-0 flex-col bg-surface-page"
             data-testid="trading-chart"
             data-symbol={symbol}
             data-hovered-candle=""
@@ -3923,7 +3923,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             {/* Chart tool row (36px): studies + candle style on the left, the
                 drawing utilities on the right. The timeframes moved up into
                 the single-row ticker bar (TradeView) with the instrument. */}
-            <div className="relative z-30 flex h-9 shrink-0 flex-nowrap items-center gap-0.5 border-b border-hairline bg-zinc-950 px-2 py-0">
+            <div className="relative z-30 flex h-9 shrink-0 flex-nowrap items-center gap-0.5 border-b border-hairline bg-surface-page px-2 py-0">
                 <div className="relative ml-0.5 shrink-0">
                     <button type="button" onClick={() => setIndicatorMenuOpen(v => !v)} aria-pressed={indicatorsOn}
                         aria-expanded={indicatorMenuOpen} title="Chart studies"
@@ -3940,7 +3940,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                 onClick={() => setIndicatorMenuOpen(false)}
                                 className="fixed inset-0 z-20 cursor-default" />
                             <div role="menu" data-testid="chart-indicator-menu"
-                                className="motion-popover-down absolute left-0 top-full z-30 mt-1 w-44 rounded-lg border border-hairline bg-zinc-950 py-1 shadow-elevated">
+                                className="motion-popover-down absolute left-0 top-full z-30 mt-1 w-44 rounded-lg border border-hairline bg-surface-page py-1 shadow-elevated">
                                 {offerableIndicatorIds.map(id => {
                                     const on = indicatorSettings.visible[id];
                                     return (
@@ -4071,7 +4071,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                             <div
                                 data-testid="chart-settings-popover"
                                 role="menu"
-                                className="motion-popover-down absolute right-0 top-full z-flyout mt-1 w-48 rounded-lg border border-hairline bg-zinc-950 p-1.5 shadow-elevated"
+                                className="motion-popover-down absolute right-0 top-full z-flyout mt-1 w-48 rounded-lg border border-hairline bg-surface-page p-1.5 shadow-elevated"
                             >
                                 <button
                                     type="button"
@@ -4115,7 +4115,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 state={status === 'loading' ? 'loading' : status === 'unavailable' ? 'error' : 'ready'}
                 message="Candles unavailable — Binance fetch failed; retrying in 4s."
                 onRetry={() => retryLoadRef.current?.()}
-                bodyClassName="flex min-h-0 flex-1 overflow-hidden bg-zinc-950"
+                bodyClassName="flex min-h-0 flex-1 overflow-hidden bg-surface-page"
                 testId="trading-chart-plot"
             >
                 {/* Dedicated 38px flex drawing rail strictly OUTSIDE the canvas wrapper */}
@@ -4172,7 +4172,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     <div
                         data-testid="chart-action-notice"
                         role="status"
-                        className="pointer-events-none absolute bottom-9 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-control border border-hairline bg-zinc-950/95 px-2.5 py-1 font-mono text-ui-dense text-zinc-200 shadow-elevated"
+                        className="pointer-events-none absolute bottom-9 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-control border border-hairline bg-surface-page/95 px-2.5 py-1 font-mono text-ui-dense text-zinc-200 shadow-elevated"
                     >
                         {chartNotice}
                     </div>
@@ -4181,7 +4181,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     <div
                         data-testid="chart-measure-readout"
                         style={{ transform: `translate3d(${measureReadout.x}px, ${measureReadout.y}px, 0)` }}
-                        className="pointer-events-none absolute left-0 top-0 z-20 whitespace-nowrap rounded-control border border-hairline bg-zinc-950/95 px-2 py-1 font-mono text-ui-dense tabular-nums text-zinc-200 shadow-elevated will-change-transform"
+                        className="pointer-events-none absolute left-0 top-0 z-20 whitespace-nowrap rounded-control border border-hairline bg-surface-page/95 px-2 py-1 font-mono text-ui-dense tabular-nums text-zinc-200 shadow-elevated will-change-transform"
                     >
                         {measureReadout.metrics.formattedSummary}
                     </div>
@@ -4190,7 +4190,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     <div
                         data-testid="paper-handle-preview-pill"
                         style={{ transform: `translate3d(${paperDragPreview.x}px, ${paperDragPreview.y}px, 0)` }}
-                        className={`pointer-events-none absolute left-0 top-0 z-30 whitespace-nowrap rounded-control border border-hairline bg-zinc-950/95 px-2 py-1 font-mono text-ui-dense tabular-nums shadow-elevated will-change-transform ${
+                        className={`pointer-events-none absolute left-0 top-0 z-30 whitespace-nowrap rounded-control border border-hairline bg-surface-page/95 px-2 py-1 font-mono text-ui-dense tabular-nums shadow-elevated will-change-transform ${
                             !paperDragPreview.preview.valid
                                 ? toneClass('negative')
                                 : paperDragPreview.preview.pnlUsd >= 0
@@ -4253,7 +4253,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 {ohlcvRow && overPlot && (
                     <div
                         data-testid="ohlcv-row"
-                        className="pointer-events-none absolute left-2 z-10 flex max-w-[calc(100%-84px)] items-center gap-3 overflow-hidden whitespace-nowrap rounded-control bg-zinc-950/80 px-2 py-0.5 text-ui-dense tabular-nums text-zinc-500"
+                        className="pointer-events-none absolute left-2 z-10 flex max-w-[calc(100%-84px)] items-center gap-3 overflow-hidden whitespace-nowrap rounded-control bg-surface-page/80 px-2 py-0.5 text-ui-dense tabular-nums text-zinc-500"
                         style={{ top: status === 'live' ? (legendExpanded ? '5.5rem' : '2.75rem') : '0.375rem' }}
                     >
                         <span className="font-mono tabular-nums">H <span className="text-zinc-300">{ohlcvRow.high24h ? fmtPriceForChart(ohlcvRow.high24h) : '—'}</span></span>
@@ -4269,7 +4269,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                        chip sat ON the bottom-right volume bars. This anchor
                        keeps the pill fully above that pane, and the LEVELS
                        badge (TradeView) stacks above it by the same rule. */
-                    <span className="pointer-events-none absolute bottom-[19%] right-20 z-10 rounded-full border border-hairline bg-zinc-900/90 px-2 py-0.5 text-ui-2xs text-zinc-400" title="Current verdict levels drawn on the chart" data-testid="verdict-overlay-chip">
+                    <span className="pointer-events-none absolute bottom-[19%] right-20 z-10 rounded-full border border-hairline bg-surface-panel/90 px-2 py-0.5 text-ui-2xs text-zinc-400" title="Current verdict levels drawn on the chart" data-testid="verdict-overlay-chip">
                         Verdict overlay · {levels.map(l => l.label).join(' ')}
                     </span>
                 )}
@@ -4281,7 +4281,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         title={showLowerTfDrawings
                             ? 'Hide the lower-timeframe drawings again'
                             : 'Temporarily show the drawings anchored on lower timeframes'}
-                        className="absolute bottom-2 left-3 z-10 rounded-full border border-hairline bg-zinc-900/80 px-2 py-0.5 font-mono text-ui-2xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                        className="absolute bottom-2 left-3 z-10 rounded-full border border-hairline bg-surface-panel/80 px-2 py-0.5 font-mono text-ui-2xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                     >
                         {hiddenLowerTfCount} lower-TF hidden{showLowerTfDrawings ? ' · showing' : ''}
                     </button>
@@ -4293,7 +4293,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         onClick={() => setRailCollapsed(false)}
                         title="Expand drawing rail (Ctrl+Alt+D)"
                         aria-label="Expand drawing rail"
-                        className="absolute bottom-2 left-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-control border border-hairline bg-zinc-950 text-zinc-400 transition-colors hover:bg-zinc-900 hover:text-zinc-100"
+                        className="absolute bottom-2 left-1.5 z-20 flex h-6 w-6 items-center justify-center rounded-control border border-hairline bg-surface-page text-zinc-400 transition-colors hover:bg-surface-panel hover:text-zinc-100"
                     >
                         <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>
@@ -4328,7 +4328,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     return (
                         <div
                             data-testid="draft-readout"
-                            className="pointer-events-none absolute z-20 whitespace-nowrap rounded-control bg-zinc-950/90 px-2 py-0.5 font-mono text-ui-dense text-zinc-300"
+                            className="pointer-events-none absolute z-20 whitespace-nowrap rounded-control bg-surface-page/90 px-2 py-0.5 font-mono text-ui-dense text-zinc-300"
                             style={{
                                 left: Math.min(Math.max(8, b.x + 14), Math.max(8, hostW - 170)),
                                 top: Math.max(4, b.y - 26),
@@ -4365,7 +4365,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     return (
                         <div
                             data-testid="drawing-selection-toolbar"
-                            className="motion-popover-in absolute z-20 flex flex-nowrap items-center gap-0.5 whitespace-nowrap rounded-lg border border-hairline bg-zinc-950 px-1.5 py-1 shadow-elevated"
+                            className="motion-popover-in absolute z-20 flex flex-nowrap items-center gap-0.5 whitespace-nowrap rounded-lg border border-hairline bg-surface-page px-1.5 py-1 shadow-elevated"
                             style={{ left, top }}
                         >
                             {DRAW_COLORS.map(c => (
@@ -4537,7 +4537,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         }}
                         onBlur={() => finishTextEdit(false)}
                         placeholder="Type a note…"
-                        className="absolute z-20 w-40 rounded-control border border-line bg-zinc-900 px-1.5 py-0.5 text-ui-dense text-zinc-100 focus:outline-none"
+                        className="absolute z-20 w-40 rounded-control border border-line bg-surface-panel px-1.5 py-0.5 text-ui-dense text-zinc-100 focus:outline-none"
                         style={{
                             left: Math.min(textEdit.x + 6, Math.max(8, (hostRef.current?.clientWidth ?? 400) - 170)),
                             top: Math.max(4, textEdit.y - 24),

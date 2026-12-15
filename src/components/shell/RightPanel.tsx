@@ -115,7 +115,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
                which reads as a broken handle. Restored the moment it lands. */
             className={[
                 presentation === 'fullscreen'
-                    ? 'absolute inset-0 z-modal flex min-h-0 w-full flex-col bg-zinc-900'
+                    ? 'absolute inset-0 z-modal flex min-h-0 w-full flex-col bg-surface-panel'
                     : 'z-drawer flex min-h-0 shrink-0 flex-col',
                 isResizing ? '' : 'transition-[width] duration-[150ms] ease-[var(--ease-snappy)]',
                 className,

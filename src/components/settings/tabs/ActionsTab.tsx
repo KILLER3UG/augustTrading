@@ -168,7 +168,7 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
                     data-testid="export-training-jsonl"
                     disabled={trades.length === 0}
                     onClick={() => exportTrainingDataJSONL(trades)}
-                    className="mt-2.5 rounded-control border border-hairline bg-zinc-900 px-3 py-1.5 text-ui-xs font-semibold text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                    className="mt-2.5 rounded-control border border-hairline bg-surface-panel px-3 py-1.5 text-ui-xs font-semibold text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                 >
                     {trades.length === 0
                         ? 'No trades logged yet'
@@ -223,7 +223,7 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
                         data-testid="export-training-corpus"
                         disabled={corpusBusy || !capture?.desktop || capture.recordCount === 0}
                         onClick={() => { void exportCorpus(); }}
-                        className="min-h-[28px] rounded-control border border-hairline bg-zinc-900 px-3 py-1.5 text-ui-xs font-semibold text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="min-h-[28px] rounded-control border border-hairline bg-surface-panel px-3 py-1.5 text-ui-xs font-semibold text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {corpusBusy ? 'Preparing…' : 'Export training corpus (JSONL)'}
                     </button>
@@ -232,7 +232,7 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
                         data-testid="export-verified-trajectories"
                         disabled={verifiedBusy || !capture?.desktop || (verifiedCount ?? 0) === 0}
                         onClick={() => { void exportVerified(); }}
-                        className="min-h-[28px] rounded-control border border-hairline bg-zinc-900 px-3 py-1.5 text-ui-xs font-semibold text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="min-h-[28px] rounded-control border border-hairline bg-surface-panel px-3 py-1.5 text-ui-xs font-semibold text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {verifiedBusy
                             ? 'Preparing…'
@@ -258,7 +258,7 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
                         data-testid="export-diagnostic-log"
                         disabled={diagBusy}
                         onClick={() => { void exportDiagnostics(); }}
-                        className="shrink-0 rounded-control border border-hairline bg-zinc-900 px-3 py-1.5 text-ui-xs font-semibold text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
+                        className="shrink-0 rounded-control border border-hairline bg-surface-panel px-3 py-1.5 text-ui-xs font-semibold text-zinc-200 transition-colors hover:border-line hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-50"
                     >
                         {diagBusy ? 'Preparing…' : 'Export log'}
                     </button>

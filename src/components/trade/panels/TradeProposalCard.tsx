@@ -311,7 +311,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         ...(logNote ? [{ key: 'log-note', text: logNote, testId: 'proposal-log-note' }] : []),
     ];
     return (
-    <div className="motion-card-enter mt-1 rounded-lg border border-hairline bg-zinc-900/50 p-3" data-testid="trade-proposal-card">
+    <div className="motion-card-enter mt-1 rounded-lg border border-hairline bg-surface-panel/50 p-3" data-testid="trade-proposal-card">
         {/* ROW 1 — one scannable line: coin, direction, the plain-English
             setup, the live drift, and the R:R pill right-aligned. */}
         <div className="flex flex-wrap items-center gap-2">
@@ -370,7 +370,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         {proposal.conflictFlags !== undefined && proposal.conflictFlags.length > 0 && (
             <div
                 data-testid="proposal-conflict-sensor"
-                className="mt-1.5 rounded-control border border-hairline bg-zinc-950 px-2 py-1"
+                className="mt-1.5 rounded-control border border-hairline bg-surface-page px-2 py-1"
             >
                 <button
                     type="button"
@@ -412,7 +412,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             // thing the trader must read — above the rationale and the sizing.
             // One panel with one line each, not a stack of boxes: four bordered
             // alerts in a row read as four emergencies and drown the plan.
-            <div className="mt-2 space-y-1 rounded-control border border-hairline bg-zinc-950 px-2.5 py-2" data-testid="proposal-blockers">
+            <div className="mt-2 space-y-1 rounded-control border border-hairline bg-surface-page px-2.5 py-2" data-testid="proposal-blockers">
                 {liveDrift?.slBreached && (
                     <p
                         role="alert"
@@ -535,14 +535,14 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             // journal, the receipt is queued) and the trader may still reverse
             // it — one tap, no dialog. When the window lapses this swaps to
             // the settled logged row the host renders beside it.
-            <div className="mt-2.5 flex items-center gap-2 rounded-control border border-hairline bg-zinc-950 p-2" data-testid="proposal-undo-window">
+            <div className="mt-2.5 flex items-center gap-2 rounded-control border border-hairline bg-surface-page p-2" data-testid="proposal-undo-window">
                 <CheckCircle className="h-3.5 w-3.5 shrink-0 text-zinc-300" aria-hidden="true" />
                 <span className="text-ui-dense text-zinc-200">
                     Approved{undo.planId ? ` — plan ${undo.planId} is logged and monitored` : ' — logged and monitored'}.
                 </span>
                 {onUndo && (
                     <button type="button" onClick={onUndo}
-                        className="ml-auto h-7 shrink-0 rounded-control border border-line bg-zinc-800 px-2.5 text-ui-dense text-zinc-200 transition-colors hover:bg-zinc-950"
+                        className="ml-auto h-7 shrink-0 rounded-control border border-line bg-zinc-800 px-2.5 text-ui-dense text-zinc-200 transition-colors hover:bg-surface-page"
                         data-testid="proposal-undo">
                         Undo ({secondsLeft}s)
                     </button>
@@ -575,7 +575,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                                 }}
                                 placeholder="Optional: why skip? (kept in your hold ledger)"
                                 maxLength={300}
-                                className="h-7 min-w-0 flex-1 rounded-control border border-hairline bg-zinc-950 px-2 text-ui-dense text-zinc-200 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
+                                className="h-7 min-w-0 flex-1 rounded-control border border-hairline bg-surface-page px-2 text-ui-dense text-zinc-200 placeholder:text-zinc-600 focus:border-zinc-500 focus:outline-none"
                                 data-testid="proposal-decline-reason"
                             />
                             <button
@@ -594,7 +594,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                                 type="button"
                                 tabIndex={rejecting ? 0 : -1}
                                 onClick={() => setRejecting(false)}
-                                className="h-7 shrink-0 rounded-control border border-hairline bg-zinc-900/50 px-2 text-ui-dense text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                                className="h-7 shrink-0 rounded-control border border-hairline bg-surface-panel/50 px-2 text-ui-dense text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                             >
                                 Cancel
                             </button>
@@ -646,7 +646,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                             type="button"
                             onClick={onUnlockPlanMode}
                             data-testid="plan-mode-unlock-btn"
-                            className="h-7 rounded-control border border-hairline bg-zinc-900/50 px-2.5 text-ui-dense font-medium text-zinc-100 transition-colors hover:bg-zinc-800"
+                            className="h-7 rounded-control border border-hairline bg-surface-panel/50 px-2.5 text-ui-dense font-medium text-zinc-100 transition-colors hover:bg-zinc-800"
                         >
                             Unlock execution
                         </button>
@@ -655,7 +655,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                         onClick={() => setRejecting(v => !v)}
                         disabled={awaitingLog}
                         data-testid="proposal-reject"
-                        className="h-7 rounded-control border border-hairline bg-zinc-900/50 px-2.5 text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40">
+                        className="h-7 rounded-control border border-hairline bg-surface-panel/50 px-2.5 text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40">
                         Skip
                     </button>
                     <button type="button"

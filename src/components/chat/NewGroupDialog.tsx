@@ -86,7 +86,7 @@ export const NewGroupDialog: React.FC<NewGroupDialogProps> = ({ open, onClose, o
                         const checked = selected.has(bot.id);
                         return (
                             <li key={bot.id}>
-                                <div className={`rounded-control px-3 py-2 transition-colors ${checked ? 'bg-zinc-800' : 'hover:bg-zinc-900'}`}>
+                                <div className={`rounded-control px-3 py-2 transition-colors ${checked ? 'bg-zinc-800' : 'hover:bg-surface-panel'}`}>
                                     <button
                                         type="button"
                                         onClick={() => toggle(bot.id)}

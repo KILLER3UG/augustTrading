@@ -24,6 +24,10 @@
  * control, and must flag exactly the forbidden set — and the file count must
  * clear a floor — or the gate fails as broken rather than green.
  *
+ * RAW SURFACES. Since the 2026-12-15 token sweep (open-items O-84) the ground
+ * and the panel are `bg-surface-page` / `bg-surface-panel`; a raw
+ * `bg-zinc-950` / `bg-zinc-900` (any opacity) fails like a hue does.
+ *
  * Usage: node scripts/check-palette.cjs
  */
 'use strict';
@@ -62,18 +66,39 @@ const walk = (dir) => {
     return out;
 };
 
-/** Every forbidden hue token in a source text, with its 1-based line. */
+/** Raw surface steps (DESIGN.md › Surface ladder). The ground and the panel
+ *  are spoken as `bg-surface-page` / `bg-surface-panel` — the token names the
+ *  dormant light mapping in `src/index.css` re-points — never as the zinc step
+ *  they happen to equal today. Opacity variants (`bg-zinc-900/50`) count. */
+const RAW_SURFACE_TOKEN = /\bbg-zinc-9[05]0\b/g;
+
+/** The rules, in report order. `kind` is the word a violation prints. */
+const RULES = [
+    { kind: 'hue utility', re: HUE_TOKEN },
+    { kind: 'glassmorphism', re: BLUR_TOKEN },
+    { kind: 'raw surface', re: RAW_SURFACE_TOKEN },
+];
+
+/** Every forbidden token in a source text, with its 1-based line and kind. */
 const findHues = (text) => {
     const hits = [];
     const lines = text.split('\n');
     lines.forEach((line, i) => {
-        HUE_TOKEN.lastIndex = 0;
-        let m;
-        while ((m = HUE_TOKEN.exec(line)) !== null) hits.push({ line: i + 1, token: m[0] });
-        BLUR_TOKEN.lastIndex = 0;
-        while ((m = BLUR_TOKEN.exec(line)) !== null) hits.push({ line: i + 1, token: m[0] });
+        for (const rule of RULES) {
+            rule.re.lastIndex = 0;
+            let m;
+            while ((m = rule.re.exec(line)) !== null) hits.push({ line: i + 1, token: m[0], kind: rule.kind });
+        }
     });
     return hits;
+};
+
+/** Debt another track owns, as a ceiling per file and kind. It ratchets: a
+ *  file over its ceiling fails, a file under it prints the lower number to
+ *  write here. `src/App.tsx` is being split by Track 1 (open-items O-105);
+ *  its surfaces move with the code. */
+const KNOWN_DEBT = {
+    'src/App.tsx': { 'raw surface': 10 },
 };
 
 /** Prove the matcher still sees a forbidden hue and still ignores the controls. */
@@ -87,6 +112,8 @@ const reachControl = () => {
         'backdrop-blur backdrop-blur-md backdrop-blur-[2px]', // glassmorphism: must flag all three
         "style={{ backdropFilter: 'blur(4px)' }}", // inline style: must flag
         'a backdrop-filtered ancestor', // prose: must NOT flag
+        'bg-zinc-950 hover:bg-zinc-900/50', // raw surface: must flag both
+        'bg-surface-page bg-surface-panel/50 bg-zinc-800 bg-zinc-9000', // tokens, a raised step, a non-step: must NOT flag
     ].join('\n');
     const hits = findHues(fixture);
     const flagged = hits.map(h => h.token).sort();
@@ -94,9 +121,10 @@ const reachControl = () => {
         'amber-300', 'cyan-500', 'pink-400', 'fuchsia-400', 'violet-500',
         'purple-400', 'sky-300', 'teal-300', 'yellow-400', 'orange-400',
         'backdrop-blur', 'backdrop-blur-md', 'backdrop-blur-[2px]', 'backdropFilter:',
+        'bg-zinc-950', 'bg-zinc-900',
     ].sort();
     const ok = flagged.length === expected.length && flagged.every((t, i) => t === expected[i]);
-    return { ok, detail: `${flagged.length}/${expected.length} hue/blur tokens`, flagged };
+    return { ok, detail: `${flagged.length}/${expected.length} hue/blur/surface tokens`, flagged };
 };
 
 const main = () => {
@@ -122,18 +150,31 @@ const main = () => {
     }
 
     const violations = [];
+    const notes = [];
     for (const file of files) {
         const text = fs.readFileSync(file, 'utf8');
-        for (const hit of findHues(text)) violations.push({ file: rel(file), ...hit });
+        const relFile = rel(file);
+        const hits = findHues(text);
+        const debt = KNOWN_DEBT[relFile] || {};
+        for (const kind of Object.keys(debt)) {
+            const count = hits.filter(h => h.kind === kind).length;
+            if (count <= debt[kind]) {
+                if (count < debt[kind]) notes.push(`  ${relFile}: ${kind} ${count} (ceiling ${debt[kind]}) — lower KNOWN_DEBT to ${count}`);
+            } else {
+                for (const hit of hits.filter(h => h.kind === kind)) violations.push({ file: relFile, ...hit, over: `${count} > ceiling ${debt[kind]}` });
+            }
+        }
+        for (const hit of hits) if (!(hit.kind in debt)) violations.push({ file: relFile, ...hit });
     }
 
     console.log(`check-palette: reach control ${reach.detail}; ${files.length} component files scanned.`);
+    for (const n of notes) console.log(n);
     if (violations.length > 0) {
-        for (const v of violations) console.error(`  ${v.file}:${v.line} forbidden ${/backdrop/i.test(v.token) ? 'glassmorphism' : 'hue utility'} ${v.token}`);
-        console.error(`\ncheck-palette: ${violations.length} violation(s) — the chrome must read in ink (semantic emerald/rose excepted) with no backdrop blur.`);
+        for (const v of violations) console.error(`  ${v.file}:${v.line} forbidden ${v.kind} ${v.token}${v.over ? ` (${v.over})` : ''}`);
+        console.error(`\ncheck-palette: ${violations.length} violation(s) — the chrome reads in ink (semantic emerald/rose excepted), with no backdrop blur, on the surface tokens.`);
         process.exit(1);
     }
-    console.log('check-palette: OK — zero forbidden hues and zero backdrop blur in the chrome (baseline locked at 0).');
+    console.log('check-palette: OK — zero forbidden hues, zero backdrop blur and zero raw surface steps in the chrome (baseline locked at 0).');
 };
 
 main();

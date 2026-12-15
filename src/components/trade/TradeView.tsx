@@ -1061,7 +1061,7 @@ const TradeView: React.FC<TradeViewProps> = ({
     };
 
     return (
-        <div className="flex h-full min-h-0 flex-col bg-zinc-950" data-testid="trade-view">
+        <div className="flex h-full min-h-0 flex-col bg-surface-page" data-testid="trade-view">
             {/* INSTRUMENT ROW · the v2 design's single hairline strip: the
                 instrument and its live price at the left, the tape of perp
                 readings filling the middle, the desk tools at the right.
@@ -1077,7 +1077,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                 dropped. The sparkline left with the merge: the live chart
                 sits directly below, and a second small chart of the same data
                 was the duplication the reference removes. */}
-            <div data-testid="ticker-bar" className={`${chatLayout ? 'hidden' : 'flex'} h-11 shrink-0 items-center gap-2 border-b border-hairline bg-zinc-950 px-3 sm:px-4`}>
+            <div data-testid="ticker-bar" className={`${chatLayout ? 'hidden' : 'flex'} h-11 shrink-0 items-center gap-2 border-b border-hairline bg-surface-page px-3 sm:px-4`}>
                 <div className="flex min-w-0 items-center gap-1.5">
                     {!chatLayout && leadingChrome}
                     <SymbolPicker symbols={symbols} value={symbol} onChange={changeSymbol}
@@ -1139,7 +1139,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                             <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setDetailsOpen(false)} />
                             <dl
                                 data-testid="ticker-details"
-                                className="motion-popover-down absolute left-0 top-full z-flyout mt-1 grid w-56 grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border border-hairline bg-zinc-950 p-3 font-mono text-ui-xs tabular-nums shadow-elevated"
+                                className="motion-popover-down absolute left-0 top-full z-flyout mt-1 grid w-56 grid-cols-2 gap-x-3 gap-y-1.5 rounded-lg border border-hairline bg-surface-page p-3 font-mono text-ui-xs tabular-nums shadow-elevated"
                             >
                                 <dt className="text-zinc-500">Mark</dt><dd className="text-right text-zinc-200">{Number.isFinite(markPrice) ? fmtPrice(markPrice!) : '—'}</dd>
                                 <dt className="text-zinc-500">Oracle</dt><dd className="text-right text-zinc-200">{Number.isFinite(indexPrice) ? fmtPrice(indexPrice!) : '—'}</dd>
@@ -1327,7 +1327,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                            bottom-right volume bars clear. The pane's height
                            equals wrapper height + TimeframeBar, and a percentage
                            base only ADDS to the gap — the stack can't invert. */
-                        className="absolute bottom-[calc(19%+2rem)] right-20 z-10 rounded-control border border-hairline bg-zinc-900/90 px-2 py-1" />
+                        className="absolute bottom-[calc(19%+2rem)] right-20 z-10 rounded-control border border-hairline bg-surface-panel/90 px-2 py-1" />
                     {chartFocus && !isBelowLg && !chatLayout && (
                         <FloatingChartComposer
                             symbol={symbol}
@@ -1342,7 +1342,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                     <div
                         data-testid="trade-sidebar"
                         data-book-open={bookOpen ? 'true' : 'false'}
-                        className="shrink-0 border-t border-hairline bg-zinc-950"
+                        className="shrink-0 border-t border-hairline bg-surface-page"
                     >
                         <div className="flex h-[28px] items-center justify-between gap-2 px-2" data-testid="chart-bottom-footer">
                             <button

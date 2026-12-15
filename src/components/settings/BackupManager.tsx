@@ -320,7 +320,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
       ) : (
         <div className="divide-y divide-hairline border border-hairline rounded-bubble overflow-hidden">
           {backups.map(backup => (
-            <div key={backup.id} className="flex items-center gap-3 px-4 py-3 bg-zinc-900/60 hover:bg-zinc-900 transition-colors">
+            <div key={backup.id} className="flex items-center gap-3 px-4 py-3 bg-surface-panel/60 hover:bg-surface-panel transition-colors">
               <div className="min-w-0 flex-1">
                 <p className="text-ui-sm font-medium text-zinc-200">
                   {new Date(backup.timestamp).toLocaleString()}

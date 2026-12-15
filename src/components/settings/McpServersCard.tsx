@@ -21,9 +21,9 @@ import {
 import { toneClass } from '../../utils/runStatus';
 
 const BUTTON = 'min-h-[28px] rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
-const QUIET = `${BUTTON} bg-zinc-900 text-zinc-200 hover:border-line hover:bg-zinc-800`;
+const QUIET = `${BUTTON} bg-surface-panel text-zinc-200 hover:border-line hover:bg-zinc-800`;
 const PRIMARY = `${BUTTON} border-zinc-100 bg-zinc-100 text-zinc-950 hover:bg-white`;
-const FIELD = 'w-full rounded-control border border-hairline bg-zinc-950 px-2.5 py-1.5 text-ui-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400';
+const FIELD = 'w-full rounded-control border border-hairline bg-surface-page px-2.5 py-1.5 text-ui-xs text-zinc-200 placeholder:text-zinc-600 focus:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400';
 
 interface Draft {
     id?: string;
@@ -208,7 +208,7 @@ export const McpServersCard: React.FC = () => {
 
     return (
         <section
-            className="rounded-lg border border-hairline bg-zinc-900/50 p-4"
+            className="rounded-lg border border-hairline bg-surface-panel/50 p-4"
             data-testid="mcp-servers-card"
             data-settings-row
         >
@@ -220,7 +220,7 @@ export const McpServersCard: React.FC = () => {
                         <span className="font-mono"> load_tools</span>, never on Turn 1, and their output is fenced as untrusted data.
                     </p>
                 </div>
-                <span className="rounded-control border border-hairline bg-zinc-950 px-2 py-1 font-mono text-ui-2xs tabular-nums text-zinc-400">
+                <span className="rounded-control border border-hairline bg-surface-page px-2 py-1 font-mono text-ui-2xs tabular-nums text-zinc-400">
                     {servers.length} server{servers.length === 1 ? '' : 's'}
                 </span>
             </div>
@@ -266,7 +266,7 @@ export const McpServersCard: React.FC = () => {
                                     <div className="min-w-0 flex-1">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span className="truncate text-ui-sm font-medium text-zinc-200">{server.name}</span>
-                                            <span className="rounded-control border border-hairline bg-zinc-950 px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
+                                            <span className="rounded-control border border-hairline bg-surface-page px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                                                 {server.transport === 'http' ? 'HTTP' : 'stdio'}
                                             </span>
                                             <span className={`rounded-control border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs ${server.allowWrites ? toneClass('negative', 'text') : 'text-zinc-500'}`}>
@@ -305,7 +305,7 @@ export const McpServersCard: React.FC = () => {
                     </div>
 
                     {draft && (
-                        <div className="mt-3 rounded-control border border-hairline bg-zinc-950/60 p-3" data-testid="mcp-server-form">
+                        <div className="mt-3 rounded-control border border-hairline bg-surface-page/60 p-3" data-testid="mcp-server-form">
                             <div className="grid gap-2 sm:grid-cols-2">
                                 <label className="text-ui-2xs uppercase tracking-wider text-zinc-500">
                                     Name

@@ -81,7 +81,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
     const addedLine = p ? p.after.trimEnd().split('\n').slice(-1)[0] : '';
 
     return (
-        <div className="rounded-bubble border border-hairline bg-zinc-900/60 p-4" data-testid="harness-optimization-card">
+        <div className="rounded-bubble border border-hairline bg-surface-panel/60 p-4" data-testid="harness-optimization-card">
             {p && (
                 <>
                     <div className="flex flex-wrap items-center justify-between gap-2">
@@ -95,7 +95,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
                                     ? 'bg-zinc-100 text-zinc-950'
                                     : p.status === 'revert-recommended'
                                         ? 'border border-line bg-white/[0.06] text-zinc-100'
-                                        : 'border border-hairline bg-zinc-900 text-zinc-300'
+                                        : 'border border-hairline bg-surface-panel text-zinc-300'
                             }`}
                         >
                             {p.status === 'pending' && 'Proposed — awaiting you'}
@@ -123,7 +123,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
 
                     <p className="mt-2.5 text-ui-base leading-relaxed text-zinc-200">{p.reason}</p>
 
-                    <div className="mt-2.5 rounded-control border border-hairline bg-zinc-950/60 p-2.5 font-mono text-ui-dense text-zinc-400">
+                    <div className="mt-2.5 rounded-control border border-hairline bg-surface-page/60 p-2.5 font-mono text-ui-dense text-zinc-400">
                         <span className="text-zinc-500">{p.promptId}</span>
                         <span className="mx-1.5 text-zinc-700">→</span>
                         <span className="text-zinc-300">+ {addedLine}</span>

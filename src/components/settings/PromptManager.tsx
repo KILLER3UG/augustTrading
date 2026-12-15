@@ -225,7 +225,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search prompts…"
-                    className="w-full bg-zinc-900 border border-zinc-800 rounded-control pl-10 pr-3 py-3 text-ui-base text-zinc-200 placeholder-zinc-600 outline-none focus:border-zinc-600"
+                    className="w-full bg-surface-panel border border-zinc-800 rounded-control pl-10 pr-3 py-3 text-ui-base text-zinc-200 placeholder-zinc-600 outline-none focus:border-zinc-600"
                     aria-label="Search prompts"
                 />
             </div>
@@ -245,13 +245,13 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                         <div className="flex items-center gap-2 shrink-0">
                             <button
                                 onClick={() => { setIsDiff(v => !v); setIsPreview(false); }}
-                                className={`px-3 py-1.5 rounded-control text-ui-base transition-colors ${isDiff ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900'}`}
+                                className={`px-3 py-1.5 rounded-control text-ui-base transition-colors ${isDiff ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-400 hover:text-zinc-100 hover:bg-surface-panel'}`}
                             >
                                 Diff
                             </button>
                             <button
                                 onClick={() => { setIsPreview(v => !v); setIsDiff(false); }}
-                                className="px-3 py-1.5 rounded-control text-ui-base text-zinc-400 hover:text-zinc-100 hover:bg-zinc-900 transition-colors"
+                                className="px-3 py-1.5 rounded-control text-ui-base text-zinc-400 hover:text-zinc-100 hover:bg-surface-panel transition-colors"
                             >
                                 {isPreview ? 'Source' : 'Preview'}
                             </button>
@@ -278,7 +278,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                             ))}
                         </ul>
                     )}
-                    <div className="flex-1 min-h-[320px] rounded-bubble border border-zinc-800 bg-zinc-900 overflow-hidden flex flex-col">
+                    <div className="flex-1 min-h-[320px] rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden flex flex-col">
                         {isDiff ? (
                             <PromptDiffView baseText={selectedEntry.fallback} currentText={draft} />
                         ) : isPreview ? (
@@ -317,7 +317,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                             {groupLabel(selectedGroupKey)}
                         </h4>
                     )}
-                    <div className="flex-1 min-h-0 rounded-bubble border border-zinc-800 bg-zinc-900 overflow-hidden">
+                    <div className="flex-1 min-h-0 rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden">
                         {isLoading ? (
                             <div className="flex justify-center py-16"><LoadingIcon className="w-6 h-6 text-zinc-500" aria-hidden="true" /></div>
                         ) : visibleEntries.length === 0 ? (
@@ -355,7 +355,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                     </div>
                 </div>
             ) : (
-                <div className="flex-1 min-h-0 rounded-bubble border border-zinc-800 bg-zinc-900 overflow-hidden">
+                <div className="flex-1 min-h-0 rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden">
                     {isLoading ? (
                         <div className="flex justify-center py-16"><LoadingIcon className="w-6 h-6 text-zinc-500" aria-hidden="true" /></div>
                     ) : (
@@ -403,7 +403,7 @@ const PromptDiffView: React.FC<{ baseText: string; currentText: string }> = ({ b
     const changed = diff.added + diff.removed;
     return (
         <div className="flex-1 overflow-y-auto custom-scrollbar text-ui-sm font-mono leading-5">
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-800 bg-zinc-900 px-4 py-2 text-ui-dense font-sans">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-800 bg-surface-panel px-4 py-2 text-ui-dense font-sans">
                 <span className="text-zinc-500">Built-in default ← → your version</span>
                 <span className={changed > 0 ? 'text-zinc-300' : 'text-zinc-500'}>
                     {changed > 0 ? `${changed} changed line${changed === 1 ? '' : 's'}` : 'identical'}

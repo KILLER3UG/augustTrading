@@ -127,7 +127,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                 aria-labelledby="choose-models-title"
                 data-testid="choose-models-modal"
                 onClick={e => e.stopPropagation()}
-                className="flex max-h-[min(82vh,680px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-hairline bg-zinc-950 shadow-elevated"
+                className="flex max-h-[min(82vh,680px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-hairline bg-surface-page shadow-elevated"
             >
                 {/* Header */}
                 <div className="flex items-start justify-between gap-3 border-b border-hairline px-5 py-4">
@@ -150,9 +150,9 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                 </div>
 
                 {/* Search + Select all + Filter pills */}
-                <div className="space-y-2.5 border-b border-hairline bg-zinc-900/40 px-5 py-3">
+                <div className="space-y-2.5 border-b border-hairline bg-surface-panel/40 px-5 py-3">
                     <div className="flex items-center gap-2">
-                        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-control border border-hairline bg-zinc-950 px-2.5 py-1.5 focus-within:border-zinc-600">
+                        <div className="flex min-w-0 flex-1 items-center gap-2 rounded-control border border-hairline bg-surface-page px-2.5 py-1.5 focus-within:border-zinc-600">
                             <SearchIcon className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
                             <input
                                 ref={searchRef}
@@ -169,7 +169,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                             onClick={toggleSelectAllVisible}
                             disabled={visibleItems.length === 0}
                             data-testid="choose-models-select-all"
-                            className="h-8 shrink-0 rounded-control border border-hairline bg-zinc-900 px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800 disabled:opacity-40"
+                            className="h-8 shrink-0 rounded-control border border-hairline bg-surface-panel px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800 disabled:opacity-40"
                         >
                             {allVisibleChecked ? `Deselect all (${visibleItems.length})` : `Select all (${visibleItems.length})`}
                         </button>
@@ -188,7 +188,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                                     className={`h-6 rounded-control border px-2.5 text-ui-2xs font-medium transition-colors ${
                                         active
                                             ? 'border-zinc-500 bg-zinc-800 text-zinc-100'
-                                            : 'border-hairline bg-zinc-950 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200'
+                                            : 'border-hairline bg-surface-page text-zinc-400 hover:bg-surface-panel hover:text-zinc-200'
                                     }`}
                                 >
                                     {tab.label}
@@ -231,7 +231,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                                             className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border transition-colors ${
                                                 checked
                                                     ? 'border-zinc-200 bg-zinc-100 text-zinc-950'
-                                                    : 'border-zinc-700 bg-zinc-950 text-transparent'
+                                                    : 'border-zinc-700 bg-surface-page text-transparent'
                                             }`}
                                         >
                                             <Check className="h-3 w-3" />
@@ -248,22 +248,22 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                                         </span>
                                         <span className="flex shrink-0 items-center gap-1">
                                             {ctxLabel && (
-                                                <span className="rounded-control border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-400">
+                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-400">
                                                     {ctxLabel}
                                                 </span>
                                             )}
                                             {item.inputTypes?.image && (
-                                                <span className="rounded-control border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
+                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
                                                     Img
                                                 </span>
                                             )}
                                             {item.supportsTools && (
-                                                <span className="rounded-control border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
+                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
                                                     Tools
                                                 </span>
                                             )}
                                             {item.isFree && (
-                                                <span className={`rounded-control border border-hairline bg-zinc-900 px-1.5 py-0.5 font-mono text-ui-2xs ${toneClass('positive')}`}>
+                                                <span className={`rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs ${toneClass('positive')}`}>
                                                     Free
                                                 </span>
                                             )}
@@ -276,7 +276,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                 </div>
 
                 {/* Footer */}
-                <div className="flex items-center justify-between gap-3 border-t border-hairline bg-zinc-900/40 px-5 py-3">
+                <div className="flex items-center justify-between gap-3 border-t border-hairline bg-surface-panel/40 px-5 py-3">
                     <span className="font-mono text-ui-2xs text-zinc-500">
                         Existing overrides are preserved for models that remain checked.
                     </span>
@@ -284,7 +284,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                         <button
                             type="button"
                             onClick={onCancel}
-                            className="h-8 rounded-control border border-hairline bg-zinc-900 px-3 text-ui-dense font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                            className="h-8 rounded-control border border-hairline bg-surface-panel px-3 text-ui-dense font-medium text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                         >
                             Cancel
                         </button>
