@@ -111,6 +111,17 @@ describe('the exported backup file', () => {
         for (const key of Object.keys(RAW_KEYS)) assert.ok(key in prefs, `raw key ${key} is missing`);
     });
 
+    it('carries each store once, under one spelling', async () => {
+        const { listedKeyFor } = await import('../src/services/infrastructure/PreferencesService');
+        const prefs = backupFile._preferencesBackup as Record<string, unknown>;
+        const byAddress = new Map<string, string[]>();
+        for (const key of Object.keys(prefs)) {
+            const address = listedKeyFor(key);
+            byAddress.set(address, [...(byAddress.get(address) ?? []), key]);
+        }
+        assert.deepEqual([...byAddress.values()].filter(keys => keys.length > 1), []);
+    });
+
     it('carries no profile file in the preferences sidecar', () => {
         // The desktop profile shares the file store's `prefs/` root. It travels
         // as the envelope; a sidecar copy is a duplicate the restore then
