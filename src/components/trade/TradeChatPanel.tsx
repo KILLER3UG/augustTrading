@@ -108,7 +108,6 @@ import ChatHistoryPalette from './panels/ChatHistoryPalette';
 import ChatTranscriptList from './panels/ChatTranscriptList';
 import ChatComposer from './panels/ChatComposer';
 import PanelSeatEditor from './panels/PanelSeatEditor';
-import { consumePendingSkillTry } from '../chat/skillDeepLink';
 import { contentVersion } from '../../services/learning/SkillFileService';
 import { listProfileMemories } from '../../services/learning/profileMemory';
 import {
@@ -1104,41 +1103,8 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // effect so it fires on SWITCH, not on every streaming patch.
     const soloModelRef = useRef(selectedChatModel);
     soloModelRef.current = selectedChatModel;
-    // Composer textarea, so a "Try in chat" skill chip can drop its /slug in
-    // and hand focus back to the user (see the august:try-skill listener).
+    // The composer textarea: focus returns here after a send or a slash pick.
     const composerRef = useRef<HTMLTextAreaElement | null>(null);
-    // Strategy Studio / learning-queue "Try in chat" (and the skill-citation
-    // chips): prepend the skill's /slash-invocation to the composer and focus
-    // it, so the user lands on the chat with the skill ready to invoke. Send
-    // stays manual. The listener lives here because the Chart AI dock owns the
-    // composer now (the old ChatInput that handled this was deleted).
-    const applySkillToken = useCallback((slug: string): void => {
-        const token = `/${slug.replace(/\.md$/i, '')}`;
-        setDraft(prev => {
-            const base = prev.trimStart();
-            if (base.startsWith(`${token} `) || base === token) return prev; // already invoked
-            return base ? `${token} ${base}` : `${token} `;
-        });
-        const el = composerRef.current;
-        if (el) { el.focus(); const end = el.value.length; try { el.setSelectionRange(end, end); } catch { /* detached */ } }
-    }, []);
-    useEffect(() => {
-        // Surfaces render exclusively, so a tap on Studio's "Try in chat" lands
-        // while this dock is unmounted and its broadcast reaches nobody. Take
-        // what the hand-off parked — that is what makes the button real there.
-        const parked = consumePendingSkillTry();
-        if (parked) applySkillToken(parked);
-        const onTrySkill = (ev: Event): void => {
-            const slug = (ev as CustomEvent<{ slug?: string }>).detail?.slug;
-            if (!slug) return;
-            // Delivered live: drop the parked copy or the next mount re-applies
-            // a token the user already saw.
-            consumePendingSkillTry();
-            applySkillToken(slug);
-        };
-        window.addEventListener('august:try-skill', onTrySkill);
-        return () => window.removeEventListener('august:try-skill', onTrySkill);
-    }, [applySkillToken]);
     /** Composer model change: keep the app-wide default AND bind it to the
      *  active session so coming back to this chat reselects it. The per-session
      *  half goes through the store's own writer, because the Agents surface's chip

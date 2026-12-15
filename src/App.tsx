@@ -1723,14 +1723,6 @@ const App: React.FC = () => {
         return () => window.removeEventListener('august:open-skill', onOpenSkill);
     }, [openSkills]);
 
-    // "Try in chat" from the Studio or the learning queue: the dock reads the
-    // hand-off itself (see skillDeepLink), but on Learning nothing would show the
-    // result, so App does the travelling.
-    useEffect(() => {
-        const onTrySkill = (): void => setSurface('trade');
-        window.addEventListener('august:try-skill', onTrySkill);
-        return () => window.removeEventListener('august:try-skill', onTrySkill);
-    }, []);
 
 
     // The rail's Search row → a small drawer over the app's one unified
