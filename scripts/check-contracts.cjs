@@ -6231,6 +6231,26 @@ const runCaptureChecks = async () => {
         && !/bars\[bars\.length - 2\]/.test(readSource('src/services/analysis/taLibrary.ts'))
         && /pivotSession\(/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts'))
         && !/completedDays/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts')));
+
+    // ── D9: NumericChartService's swing H/L is swingStructureCore › findSwings ──
+    // The copy it replaced took the most recent ONE-bar fractal among the
+    // newest 20 bars, so any single wiggle was "the swing". It is now the most
+    // recent strict k=2 swing in the same 20 bars, confirmed by two bars after
+    // it. Measured at the switch on 300 random 15m windows: 246 reads moved to
+    // an earlier, confirmed swing; 1 window in 300 now has no swing high.
+    // (smcStructure › detectEqualLevels keeps its half-strict rule for now: on
+    // tick-rounded prices the strict rule drops 27% of equal-level pools, so
+    // that switch is the owner's call — see O-168.)
+    const sw = loadModule('src/services/market/swingStructureCore.ts');
+    const ncs = loadModule('src/services/analysis/NumericChartService.ts');
+    const levels = ncs.generateNumericChartData(tape, '1h').keyLevels;
+    const recent = sw.findSwings(tape, 2).filter(s => s.index >= tape.length - 20);
+    const lastOfKind = (kind) => { const hits = recent.filter(s => s.kind === kind); return hits.length ? hits[hits.length - 1].price : undefined; };
+    ok('O-168 D9: the chart data\'s swing high / low are the latest findSwings(k=2) swings among the newest 20 bars',
+        levels.swingHigh === lastOfKind('high') && levels.swingLow === lastOfKind('low'),
+        JSON.stringify({ levels: { h: levels.swingHigh, l: levels.swingLow }, want: { h: lastOfKind('high'), l: lastOfKind('low') } }));
+    ok('O-168 D9: NumericChartService keeps no private one-bar fractal',
+        !/sortedKlines\[i - 1\]\.high/.test(readSource('src/services/analysis/NumericChartService.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────

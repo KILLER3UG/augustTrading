@@ -6,6 +6,7 @@
  * without visual images.
  */
 
+import { findSwings } from '../market/swingStructureCore';
 import { Kline } from './MarketDataService';
 import { atrOrMeanTrueRangeOf } from '../trade/chartIndicators';
 
@@ -508,17 +509,15 @@ export const generateNumericChartData = (
     if (stateShift !== 'none') confidence -= 0.15;
     confidence = Math.max(0.3, Math.min(1, confidence));
 
-    // Find swing points
+    // The most recent swing high and low among the newest 20 bars, by THE
+    // swing definition (O-168 D9): swingStructureCore › findSwings, a strict
+    // fractal with two candles each side, so a swing is confirmed by two bars.
     let swingHigh: number | undefined;
     let swingLow: number | undefined;
-    for (let i = 1; i < sortedKlines.length - 1 && i < 20; i++) {
-        const k = sortedKlines[i];
-        if (!swingHigh && k.high > sortedKlines[i - 1].high && k.high > sortedKlines[i + 1].high) {
-            swingHigh = k.high;
-        }
-        if (!swingLow && k.low < sortedKlines[i - 1].low && k.low < sortedKlines[i + 1].low) {
-            swingLow = k.low;
-        }
+    const chrono = [...sortedKlines].reverse();
+    for (const s of findSwings(chrono, 2)) {
+        if (s.index < chrono.length - 20) continue;
+        if (s.kind === 'high') swingHigh = s.price; else swingLow = s.price;
     }
 
     // Average close
