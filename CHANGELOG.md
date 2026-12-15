@@ -3,6 +3,58 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.9.3 — 2026-12-16
+
+Range: `v1.9.2..main`. Outside agents get August's signal procedure, the indicator series come
+from one module, and the four build tracks that closed the open-items register have landed.
+
+### Outside agents
+
+- Under full scope an agent draws, arms watches and presents plans on the live chart, and its
+  `emit_signal` / `present_trade` is held until its session ran `trade_math` and a base rate.
+- The signal procedure (market packet → structure → derivatives → base rate → `trade_math` →
+  signal or refusal) ships word for word in both MCP servers, as the `signal_procedure` prompt,
+  and as the `august-signal` skill. Settings shows where Claude Code, Codex and Antigravity take it.
+- `npm run bench:agents` scores any agent harness on frozen past moments with no lookahead.
+
+### Desktop
+
+- With Agent access on, closing the window hides August to the tray so agents keep the desk.
+- One August runs per Windows session; a second launch brings the running one back.
+- Opt-in start at login, hidden in the tray (installed app only).
+
+### Analysis and accuracy
+
+- One indicator module: every EMA, SMA, RSI, ATR, MACD, Bollinger, VWAP, true-range and
+  deviation the tools, packet and chips read comes from `chartIndicators`, so an agent's level
+  matches the chart's. Levels that moved are pinned in `check:contracts`. Volume profile, pivots
+  and swings still have more than one definition; which one is canonical is decided in
+  `docs/plan/open-items.md`, not yet built.
+- `trade_math` sizes from the trader's Settings when a call omits the budget.
+
+### Interface
+
+- Every tablist, radiogroup and menu keeps the keyboard contract its role promises; the symbol
+  picker and `SelectMenu` announce the active row.
+- Empty states offer the next step; lazy overlays show the shared skeleton while they load.
+- A journal trade says what it taught the app; the weekly review card tells pending, failed,
+  no-model and never-ran apart; the forged-tool count opens what it counts; Skills has one home.
+- Surface, radius and status-tone tokens are used throughout and held by `check:palette`.
+  `SurfaceTitle`, `SectionLabel` and `Button` primitives replace repeated markup.
+
+### Fixes
+
+- Backup: desktop profile files no longer leak into the preferences sidecar, and each desktop
+  session store is carried once. Settings → Data round-trips on the desktop store, and the
+  1.9.0 `userData` move is pinned by a test.
+- The bridge stops only the listener its own effect started.
+- Background compaction stores its digest on the conversation it summarised.
+
+### Code health
+
+- `src/App.tsx` is split into hooks and shell components; the unwired `runValidationGate`, the
+  unused Try-in-chat hand-off and two dead "ATR" helpers are deleted.
+
 ## v1.9.2 — 2026-12-15
 
 Range: `v1.9.1..main`. The first update delivered through the Tauri updater: a v1.9.1 install
