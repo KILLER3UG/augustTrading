@@ -176,6 +176,35 @@ export const COMPACT_LOCAL_TURN1_MCP_TOOL_SLUGS: readonly string[] = [
     'macro_news_brief',
 ];
 
+/** MCP tool slugs of the K2-CSMF quant engine (Agentic-Trading MCP server).
+ *  Offered ONLY while the trader's `quantEngineEnabled` setting is on; see
+ *  `withQuantEngineSetting`. The engine is a verifier: a model may check its
+ *  own setup against the signal, but the signal never gates the decision. */
+export const QUANT_ENGINE_MCP_TOOL_SLUGS: readonly string[] = [
+    'alpha_symbol_signal',
+    'alpha_market_scan',
+];
+
+/** The tool slug of a discovered `mcp__<server>__<tool>` name, or null. */
+export const mcpToolSlug = (name: string): string | null => {
+    const match = /^mcp__.+?__(.+)$/.exec(name);
+    return match ? match[1] : null;
+};
+
+export const isQuantEngineMcpTool = (name: string): boolean => {
+    const slug = mcpToolSlug(name);
+    return slug !== null && QUANT_ENGINE_MCP_TOOL_SLUGS.includes(slug);
+};
+
+/** Apply the quant-engine setting to the discovered MCP definitions.
+ *  Discovery runs once per turn and every later consumer (Turn-1 promotion,
+ *  the catalogue, `load_tools`) reads the filtered list, so they cannot
+ *  disagree. The executor re-checks the setting for a name typed anyway. */
+export const withQuantEngineSetting = <T extends { function: { name: string } }>(
+    defs: readonly T[],
+    quantEngineEnabled: boolean,
+): T[] => (quantEngineEnabled ? [...defs] : defs.filter(d => !isQuantEngineMcpTool(d.function.name)));
+
 type TurnOneProfile = 'reasoning' | 'standard' | 'compact_local' | undefined;
 
 /** The desk tools offered on Turn 1 for a prompt profile. */
@@ -187,12 +216,17 @@ export const initialChartActionNamesFor = (profile: TurnOneProfile): ReadonlySet
     profile === 'compact_local' ? COMPACT_LOCAL_INITIAL_CHART_ACTION_NAMES : INITIAL_CHART_ACTION_NAMES;
 
 /** The discovered `mcp__<server>__<tool>` names promoted to Turn 1 for a
- *  profile. Empty unless compact_local AND a server actually offers one. */
+ *  profile. Only names a server actually offers can come back; quant-engine
+ *  names are present only when the trader turned the engine on (they were
+ *  filtered at discovery otherwise, see `withQuantEngineSetting`). */
 export const turnOneMcpToolNamesFor = (profile: TurnOneProfile, mcpToolNames: readonly string[]): string[] => {
-    if (profile !== 'compact_local') return [];
+    // The trap/news pair on compact_local only. The quant engine is never
+    // promoted: it is a verifier, one `load_tools` away when the trader
+    // turned it on, and Turn 1 must not nudge every model toward it.
+    const promoted: readonly string[] = profile === 'compact_local' ? COMPACT_LOCAL_TURN1_MCP_TOOL_SLUGS : [];
     return mcpToolNames.filter(name => {
-        const match = /^mcp__.+?__(.+)$/.exec(name);
-        return Boolean(match && COMPACT_LOCAL_TURN1_MCP_TOOL_SLUGS.includes(match[1]));
+        const slug = mcpToolSlug(name);
+        return slug !== null && promoted.includes(slug);
     });
 };
 

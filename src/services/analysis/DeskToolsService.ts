@@ -1,6 +1,6 @@
 import { DeskStreamTurn, DeskToolCall, DeskToolDefinition, DeskToolLoopResult, DeskToolResult, StreamWithDeskToolsOptions, ToolPayload } from './deskTools/types';
 import { skillReviewFromTranscript } from './deskTools/handlers/memorySkillHandlers';
-import { DESK_TOOL_DEFINITIONS, LOAD_TOOLS_DEFINITION, SILENT_LEGACY_TOOL_ALIASES, buildDeskToolCatalogue, initialChartActionNamesFor, initialDeskToolNamesFor, loadableDeskToolNamesFor, turnOneMcpToolNamesFor } from './deskTools/definitions';
+import { DESK_TOOL_DEFINITIONS, LOAD_TOOLS_DEFINITION, SILENT_LEGACY_TOOL_ALIASES, buildDeskToolCatalogue, initialChartActionNamesFor, initialDeskToolNamesFor, loadableDeskToolNamesFor, turnOneMcpToolNamesFor, withQuantEngineSetting } from './deskTools/definitions';
 import { resolveEffectivePromptProfile } from '../../constants/prompts/tradingKernel';
 import { DESK_ROUND_MAX_TOKENS, DESK_TURN_BUDGET_MS, DESK_TURN_WRAPUP_AT, MAX_DESK_TOOL_ROUNDS, ToolCallOutcome, appendTurnNotice, compactOutbound, detectConsecutiveToolFailures, detectStalledLoop, withinToolDeadline } from './deskTools/turnBudget';
 import { beforeCommitHoldFor, fencedToolResult, formatToolResultsForModel, recallHoldFor, rejectedResult, seatAllows, seatAllowsMcp, seatIsRestricted } from './deskTools/guards';
@@ -44,7 +44,7 @@ export type { DeskToolDefinition, DeskToolCall, DeskToolResult, ToolPayload, Too
 export { MAX_DESK_TOOL_ROUNDS, DESK_TURN_BUDGET_MS, DESK_TURN_WRAPUP_AT, DESK_TOOL_TIMEOUT_MS, DESK_ROUND_MAX_TOKENS, withinToolDeadline, detectStalledLoop, detectConsecutiveToolFailures } from './deskTools/turnBudget';
 export { TOOL_CACHE_TTL_MS, READ_PAGE_CHARS, klineBackedCacheTtlMs, isRepeatGatedTool, clearDeskToolCache } from './deskTools/toolCache';
 export { MAX_TOOL_CONTENT_CHARS, spillReceiptAllowed, seatIsRestricted, seatAllows, seatAllowsMcp, budgetToolContent, beforeCommitHoldFor, RECALL_HOLD_MIN_CASES, recallHoldFor, fencedToolResult, formatToolResultsForModel } from './deskTools/guards';
-export { DESK_TOOL_DEFINITIONS, SILENT_LEGACY_TOOL_ALIASES, INITIAL_CHART_ACTION_NAMES, INITIAL_DESK_TOOL_NAMES, COMPACT_LOCAL_INITIAL_DESK_TOOL_NAMES, COMPACT_LOCAL_INITIAL_CHART_ACTION_NAMES, COMPACT_LOCAL_TURN1_MCP_TOOL_SLUGS, initialDeskToolNamesFor, initialChartActionNamesFor, turnOneMcpToolNamesFor, LOAD_TOOLS_DEFINITION, loadableDeskToolNamesFor, buildDeskToolCatalogue, toAnthropicTools } from './deskTools/definitions';
+export { DESK_TOOL_DEFINITIONS, SILENT_LEGACY_TOOL_ALIASES, INITIAL_CHART_ACTION_NAMES, INITIAL_DESK_TOOL_NAMES, COMPACT_LOCAL_INITIAL_DESK_TOOL_NAMES, COMPACT_LOCAL_INITIAL_CHART_ACTION_NAMES, COMPACT_LOCAL_TURN1_MCP_TOOL_SLUGS, QUANT_ENGINE_MCP_TOOL_SLUGS, isQuantEngineMcpTool, withQuantEngineSetting, initialDeskToolNamesFor, initialChartActionNamesFor, turnOneMcpToolNamesFor, LOAD_TOOLS_DEFINITION, loadableDeskToolNamesFor, buildDeskToolCatalogue, toAnthropicTools } from './deskTools/definitions';
 export { safeResultUrl, PRICE_SNAPSHOT_INTERVALS, type PriceSnapshotInterval, normalizePriceSnapshotInterval, runAllTimeframes } from './deskTools/handlers/marketHandlers';
 export { skillReviewFromTranscript } from './deskTools/handlers/memorySkillHandlers';
 export { executeDeskTool, executeDeskTools, withDeskToolsSystemPrompt } from './deskTools/executor';
@@ -1382,7 +1382,12 @@ export async function* streamChatWithDeskTools(
     if (nativeTools) {
         try {
             const mcpService = await import('../infrastructure/mcpClientService');
-            mcpToolDefs = await mcpService.getEnabledMcpToolDefinitions({ planMode });
+            // The quant-engine setting acts HERE: Turn 1, the catalogue and
+            // load_tools below all read this list (the executor re-checks).
+            mcpToolDefs = withQuantEngineSetting(
+                await mcpService.getEnabledMcpToolDefinitions({ planMode }),
+                getHarnessSettings().quantEngineEnabled,
+            );
         } catch { /* a missing bridge or a dead server costs discovery, not the turn */ }
     }
     const mcpToolNames = mcpToolDefs.map(d => d.function.name);

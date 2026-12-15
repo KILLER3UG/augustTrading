@@ -104,6 +104,14 @@ export interface HarnessSettings {
     sendWhileRunning: 'steer' | 'queue';
     /** Deterministic Pre-Trade Hooks enforced in PaperBrokerService on open orders. */
     preTradeHooks: PreTradeHooksSettings;
+    /** Offer the K2-CSMF quant engine (`alpha_symbol_signal`,
+     *  `alpha_market_scan` from a connected Agentic-Trading MCP server) to the
+     *  desk as a VERIFY tool. Default OFF (opt-in): when off the two tools are
+     *  dropped at MCP discovery, so no profile, catalogue or `load_tools` call
+     *  can reach them. When on, the model may check a setup against the
+     *  signal; the signal never gates or places a trade. Owner-only: no desk
+     *  tool writes this key. */
+    quantEngineEnabled: boolean;
 }
 
 const KEY = 'harness_settings_v1';
@@ -199,6 +207,10 @@ export const getHarnessSettings = (): HarnessSettings => {
             : 'normal',
         sendWhileRunning: stored.sendWhileRunning === 'queue' ? 'queue' : 'steer',
         preTradeHooks: normalizePreTradeHooksSettings(stored.preTradeHooks),
+        // Opt-IN: only an explicit true turns the quant engine on. Its bench
+        // edge is weak (t~0.6 on 30 OOS setups), so an absent key must not
+        // quietly put it in front of every model.
+        quantEngineEnabled: stored.quantEngineEnabled === true,
         // The trader's Risk Constitution rides the frozen session prefix;
         // length-capped here at the STORE so one oversized paste cannot bloat
         // every future prefix regardless of what the editor sends.

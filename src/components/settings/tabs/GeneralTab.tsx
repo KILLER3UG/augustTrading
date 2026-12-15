@@ -115,6 +115,19 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                     }
                 />
                 <SettingsRow
+                    icon={<Target className="h-4 w-4" aria-hidden="true" />}
+                    title="Quant engine (verify tool)"
+                    description="Lets the desk check a setup against the K2-CSMF quant signal (alpha_symbol_signal, alpha_market_scan) from a connected Agentic-Trading MCP server. It verifies; it never gates or places a trade. Off by default: its tested edge is weak."
+                    control={
+                        <ToggleSwitch
+                            checked={harness.quantEngineEnabled}
+                            onChange={() => saveHarnessSettings({ quantEngineEnabled: !harness.quantEngineEnabled })}
+                            label="Toggle quant engine verify tool"
+                            testId="settings-quant-engine"
+                        />
+                    }
+                />
+                <SettingsRow
                     icon={<Server className="h-4 w-4" aria-hidden="true" />}
                     title="Market data venue"
                     description="Which public tape the analysis reads. Public unauthenticated feeds only — no keys, no account. Binance stays the default because the deep orderflow and long/short metrics are Binance-only."

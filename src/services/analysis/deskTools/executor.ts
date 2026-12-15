@@ -2,7 +2,7 @@ import { DeskToolCall, DeskToolContext, DeskToolResult } from './types';
 import { MAX_TOOL_CONTENT_CHARS, TOOL_BUDGETS, budgetToolContent, rejectedResult, seatAllows, seatAllowsMcp, spillReceiptAllowed } from './guards';
 import { DESK_BOOT_SESSION_ID, READ_PAGE_CHARS, TOOL_CACHE_TTL_MS, cacheAgeNote, cacheTool, cacheableResult, klineBackedCacheTtlMs, toolCache, toolCacheKey } from './toolCache';
 import { asString, asSymbol, goalArrayArg, goalToolPolicyArg, liveFormingCandleOf, liveMarkForSymbolOf, packetStamps, resolvedSymbolField } from './internal';
-import { DESK_TOOL_DEFINITIONS } from './definitions';
+import { DESK_TOOL_DEFINITIONS, isQuantEngineMcpTool } from './definitions';
 import { PRICE_SNAPSHOT_INTERVALS, normalizePriceSnapshotInterval, runAllTimeframes, runBtcContext, runDerivatives, runIndicators, runKeyLevels, runLiquidations, runOrderBook, runPriceSnapshot, runSession, runWebSearch } from './handlers/marketHandlers';
 import { runGetChartStudies, runGetChartView } from './handlers/chartHandlers';
 import { DESK_TOOL_TIMEOUT_MS, withinToolDeadline } from './turnBudget';
@@ -75,6 +75,11 @@ export async function executeDeskTool(
     if (call.name.startsWith('mcp__')) {
         if (!seatAllowsMcp(context.allowedTools)) {
             return rejectedResult(call, `${call.name} rejected: MCP tools are not available on this restricted seat.`);
+        }
+        // Discovery already drops the quant engine when it is off; this is the
+        // backstop for a name the model typed anyway (text tool calls).
+        if (isQuantEngineMcpTool(call.name) && !getHarnessSettings().quantEngineEnabled) {
+            return rejectedResult(call, `${call.name} rejected: the quant engine is off in Settings → Analysis. Decide without it.`);
         }
         try {
             const { executeMcpTool, getMcpServerForTool } = await import('../../infrastructure/mcpClientService');
