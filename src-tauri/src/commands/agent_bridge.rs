@@ -61,7 +61,7 @@ fn first_client_dir(candidates: impl IntoIterator<Item = PathBuf>) -> Option<Pat
 }
 
 /// Where the bundled agent client (MCP server + CLI) lives. A packaged build
-/// stages `electron/agentClient` under the resource directory as
+/// stages the repo's `agentClient/` under the resource directory as
 /// `agentClient/`; a dev checkout reads it from the repo beside `src-tauri`.
 pub fn agent_client_source(app: &tauri::AppHandle) -> Option<PathBuf> {
     let mut candidates = Vec::new();
@@ -69,7 +69,7 @@ pub fn agent_client_source(app: &tauri::AppHandle) -> Option<PathBuf> {
         candidates.push(resource_dir.join("agentClient"));
     }
     if cfg!(debug_assertions) {
-        candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../electron/agentClient"));
+        candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../agentClient"));
     }
     first_client_dir(candidates)
 }
