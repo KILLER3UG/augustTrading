@@ -17,6 +17,9 @@
  *     that exists, whatever the surrounding citation style is. Rule 2's format
  *     is `path` › `symbol`; this catches the pages that name a module and put
  *     the function elsewhere in the sentence.
+ *  6. ROUTES — every Alt+N in a live doc is a key in `useAppShortcuts` ›
+ *     `SURFACE_KEYS` (and opens the route it is paired with), the README names
+ *     every route in `useSurface` › `VALID`, and retired names stay retired.
  *
  * "Live docs" are the reading path: AGENTS, README, CONTRIBUTING, docs/README,
  * and docs/{product,architecture,engineering,plan/README}. The register
@@ -178,6 +181,55 @@ function walkRule(docPath, rule) {
 
 for (const p of DOCS) for (const rule of RULES) walkRule(p, rule);
 
+// ---- rule 6: the routes and shortcuts the docs promise ---------------------
+// A label is a promise. The README listed six surfaces and Alt+1..6 for a month
+// after 45bfc0f3 folded four of them into Settings and removed four shortcuts,
+// because nothing compared the prose to the code. The code is read, not copied.
+findings.routes = [];
+const sourceText = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
+const parseShortcuts = (src) => {
+    const block = /SURFACE_KEYS[^=]*=\s*\{([^}]*)\}/.exec(src);
+    const keys = new Map();
+    if (!block) return keys;
+    const re = /'(\d)'\s*:\s*'([a-z]+)'/g;
+    let k;
+    while ((k = re.exec(block[1]))) keys.set(k[1], k[2]);
+    return keys;
+};
+const parseRoutes = (src) => {
+    const m = /const VALID[^=]*=\s*\[([^\]]*)\]/.exec(src);
+    return m ? [...m[1].matchAll(/'([a-z]+)'/g)].map((x) => x[1]) : [];
+};
+const SHORTCUTS = parseShortcuts(sourceText('src/components/shell/useAppShortcuts.ts'));
+const ROUTES = parseRoutes(sourceText('src/hooks/useSurface.ts'));
+// Retired names that must not come back into the reading path.
+const RETIRED = ['the six surfaces', 'candidate → confirmed → retired', 'draft gates'];
+
+const shortcutFindings = (docRel, text) => {
+    const out = [];
+    for (const m of text.matchAll(/Alt\+(\d)\b/g)) {
+        counts.shortcuts = (counts.shortcuts || 0) + 1;
+        if (!SHORTCUTS.has(m[1])) out.push(`${docRel}: Alt+${m[1]} is not a shortcut (useAppShortcuts › SURFACE_KEYS)`);
+    }
+    // `id` … Alt+N in one cell or clause: the key must open that route.
+    for (const m of text.matchAll(/`([a-z]+)`[^`\n|]{0,12}?(?:\|\s*)?Alt\+(\d)\b/g)) {
+        const opens = SHORTCUTS.get(m[2]);
+        if (opens && opens !== m[1]) out.push(`${docRel}: Alt+${m[2]} opens \`${opens}\`, not \`${m[1]}\``);
+    }
+    return out;
+};
+const retiredFindings = (docRel, text) =>
+    RETIRED.filter((phrase) => text.toLowerCase().includes(phrase)).map((phrase) => `${docRel}: retired phrase "${phrase}"`);
+
+for (const p of DOCS) {
+    const rel = scriptDirRel(p);
+    findings.routes.push(...shortcutFindings(rel, textOf(p)), ...retiredFindings(rel, textOf(p)));
+}
+const README_TEXT = textOf(path.join(ROOT, 'README.md'));
+for (const id of ROUTES) {
+    if (!README_TEXT.includes(`\`${id}\``)) findings.routes.push(`README.md: route \`${id}\` (useSurface › VALID) is not named`);
+}
+
 const AGENTS = textOf(path.join(ROOT, 'AGENTS.md'));
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 let gm;
@@ -202,13 +254,19 @@ control('path resolver rejects a deleted module', !resolveSource('services/learn
 control('link population is real', counts.links >= 25);
 control('symbol population is real', counts.symbols >= 150);
 control('path population is real', counts.paths >= 60);
+control('shortcut parser reads SURFACE_KEYS', SHORTCUTS.size >= 2 && SHORTCUTS.get('1') === 'trade');
+control('route parser reads useSurface › VALID', ROUTES.includes('trade') && ROUTES.length >= 3);
+control('shortcut rule rejects a key that does not exist', shortcutFindings('control', 'press Alt+9').length === 1);
+control('shortcut rule rejects a key paired with the wrong route', shortcutFindings('control', '| `agents` | Alt+1 |').length === 1);
+control('shortcut rule accepts a real pairing', shortcutFindings('control', '**Analyze** (`trade`, Alt+1)').length === 0);
+control('retired-phrase rule sees a retired phrase', retiredFindings('control', 'The Six Surfaces').length === 1);
 
 // ---- report ----------------------------------------------------------------
 const failedControls = controls.filter((c) => !c.ok);
 const failed =
     Object.values(findings).reduce((n, list) => n + list.length, 0) + failedControls.length;
 
-console.log(`docs: ${counts.docs} live files, ${counts.links} relative links, ${counts.symbols} symbol citations, ${counts.paths} module paths, ${counts.gates} gate names`);
+console.log(`docs: ${counts.docs} live files, ${counts.links} relative links, ${counts.symbols} symbol citations, ${counts.paths} module paths, ${counts.gates} gate names, ${counts.shortcuts || 0} shortcuts`);
 for (const [key, list] of Object.entries(findings)) {
     for (const f of list) console.log(`  ${key.toUpperCase()} ${f}`);
 }
@@ -219,4 +277,4 @@ if (failed) {
     console.error(`DOC CHECK FAIL — ${failed} finding(s)`);
     process.exit(1);
 }
-console.log('DOC CHECK OK — links resolve, symbol citations exist, every named module is a file, gate names are real, no line-number citations in the live docs.');
+console.log('DOC CHECK OK — links resolve, symbol citations exist, every named module is a file, gate names are real, no line-number citations, and the routes and shortcuts the docs promise exist.');
