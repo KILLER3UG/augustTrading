@@ -6132,6 +6132,80 @@ const runCaptureChecks = async () => {
         && !/ema_of\(prefix/.test(readSource('crates/august-core/src/ta.rs')));
 })();
 
+// ─── 45d. O-168: one definition per structure level ─────────────────────────
+// 45c made the indicator SERIES one module. A level (profile POC/VA, pivot,
+// swing) can still differ by DEFINITION. Each migrated consumer is pinned to
+// the canonical definition, with an inline copy of what it replaced and the
+// movement recorded here, and its private copy is asserted gone.
+(() => {
+    const ta = loadModule('src/services/analysis/TechnicalAnalysisService');
+    const vp = loadModule('src/services/market/volumeProfileCore.ts');
+    // Two UTC days of hourly bars with a volume cluster at the bottom of the
+    // range and a thinner one near the top, so POC and value area are real.
+    const DAY = 86_400_000;
+    const t0 = Math.floor(1_700_000_000_000 / DAY) * DAY;
+    const tape = [];
+    let px = 97_000;
+    for (let i = 0; i < 48; i += 1) {
+        px = +(px + Math.sin(i / 2.7) * 180 + (i % 5) * 11).toFixed(2);
+        tape.push({
+            time: t0 + i * 3_600_000, open: px - 40, high: px + 120 + (i % 4) * 9, low: px - 130 - (i % 3) * 7,
+            close: px, volume: i === 30 ? 0 : 50 + ((i * 37) % 23) + (px < 96_900 ? 40 : 0),
+        });
+    }
+
+    // ── D7: the packet profile stands on volumeProfileCore › profileGrid ──
+    // The copy it replaced: 50 buckets, each candle's volume split EVENLY
+    // over the buckets its range touched, value area grown toward the LOWER
+    // neighbour on a tie, levels rounded to 2 dp.
+    const oldPacketProfile = (klines) => {
+        const minPrice = Math.min(...klines.map(k => k.low));
+        const maxPrice = Math.max(...klines.map(k => k.high));
+        const n = 50; const size = (maxPrice - minPrice) / n; const by = new Map();
+        for (const k of klines) {
+            const lowB = Math.floor((k.low - minPrice) / size);
+            const highB = Math.min(Math.floor((k.high - minPrice) / size), n - 1);
+            const span = Math.max(1, highB - lowB + 1);
+            for (let b = lowB; b <= highB; b++) by.set(b, (by.get(b) || 0) + k.volume / span);
+        }
+        let maxV = 0; let pocB = 0;
+        by.forEach((v, b) => { if (v > maxV) { maxV = v; pocB = b; } });
+        const total = [...by.values()].reduce((a, b) => a + b, 0);
+        let area = by.get(pocB) || 0; let lo = pocB; let hi = pocB;
+        while (area < total * 0.7 && (lo > 0 || hi < n - 1)) {
+            const lv = lo > 0 ? by.get(lo - 1) || 0 : 0; const hv = hi < n - 1 ? by.get(hi + 1) || 0 : 0;
+            if (lv >= hv && lo > 0) { lo--; area += lv; } else if (hi < n - 1) { hi++; area += hv; } else break;
+        }
+        const r2 = (v) => Math.round(v * 100) / 100;
+        return { poc: r2(minPrice + (pocB + 0.5) * size), valueAreaHigh: r2(minPrice + (hi + 1) * size), valueAreaLow: r2(minPrice + lo * size) };
+    };
+    const packet = ta.calculateAdvancedVolume(tape).volumeProfile;
+    const tool = vp.buildVolumeProfile(tape);
+    ok('O-168 D7: the packet\'s POC / VAH / VAL are the volume_profile tool\'s on the same candles',
+        tool !== null && packet.poc === tool.poc && packet.valueAreaHigh === tool.valueAreaHigh && packet.valueAreaLow === tool.valueAreaLow,
+        JSON.stringify({ packet, tool: tool && { poc: tool.poc, vah: tool.valueAreaHigh, val: tool.valueAreaLow } }));
+    // Recorded movement on this tape. It has two volume clusters, and the
+    // definition decides which one is the POC: splitting each candle EVENLY
+    // over the buckets it touched favoured the lower cluster; weighting by
+    // the share of the range a bin covers (the tool's and the chart's rule)
+    // puts it in the upper one. Measured at the switch:
+    //   POC  97,838.86 → 98,058.60 (+219.74, ≈5 old buckets: the other peak)
+    //   VAH  98,635.48 → 98,484.80 (−150.68)
+    //   VAL  97,472.85 → 97,318.50 (−154.35)
+    // Both sides are pinned, so a later change to either definition fails here.
+    const old = oldPacketProfile(tape);
+    ok('O-168 D7: the copy it replaced still reads the recorded levels on this tape (the fixture did not drift)',
+        old.poc === 97838.86 && old.valueAreaHigh === 98635.48 && old.valueAreaLow === 97472.85, JSON.stringify(old));
+    ok('O-168 D7: the packet reads the recorded canonical levels — the POC moved to the other cluster, +219.74',
+        packet.poc === 98058.6 && packet.valueAreaHigh === 98484.8 && packet.valueAreaLow === 97318.5, JSON.stringify(packet));
+    ok('O-168 D7: a window at one price reads that price as POC and value area (was: rounded to 2 dp)',
+        (() => { const one = ta.calculateAdvancedVolume(Array.from({ length: 30 }, (_, i) => ({ time: t0 + i * 3_600_000, open: 0.000123, high: 0.000123, low: 0.000123, close: 0.000123, volume: 5 }))).volumeProfile;
+            return one.poc === 0.000123 && one.valueAreaHigh === 0.000123 && one.shape === 'single_cluster'; })());
+    ok('O-168 D7: TechnicalAnalysisService keeps no private profile bucketing, and the core bins in one place',
+        !/volumeByBucket|kline\.volume \/ span/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts'))
+        && (readSource('src/services/market/volumeProfileCore.ts').match(/overlap \/ span/g) || []).length === 1);
+})();
+
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
 (() => {
     const cs = loadModule('src/services/trade/chartIndicatorSettings.ts');
