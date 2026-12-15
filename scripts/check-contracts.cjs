@@ -5815,6 +5815,16 @@ const runCaptureChecks = async () => {
     ok('O-164: vwapCore keeps no private VWAP accumulator',
         !/pv2|const typical/.test(readSource('src/services/market/vwapCore.ts'))
         && /chartIndicators/.test(readSource('src/services/market/vwapCore.ts')));
+
+    // ── regime.sessionVwap (the chart's Above/Below VWAP bias chip) ──
+    // The copy it replaced: Σ tp·v / Σ v over the day's bars. Value-identical.
+    const rg = loadModule('src/services/trade/regime.ts');
+    const chip = rg.sessionVwap(lastDay);
+    ok('O-164: regime.sessionVwap reads vwapWindowOf — identical to the copy it replaced, and to the chart line',
+        chip === oldVwap(lastDay).vwap && near(chip, ci.lastOf(series)) && rg.sessionVwap([]) === null,
+        JSON.stringify({ chip, ref: oldVwap(lastDay).vwap }));
+    ok('O-164: regime keeps no private VWAP accumulator',
+        !/den \+= k\.volume/.test(readSource('src/services/trade/regime.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────

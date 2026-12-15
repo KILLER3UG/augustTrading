@@ -9,7 +9,7 @@
  */
 
 import type { Kline } from '../analysis/MarketDataService';
-import { emaSeries, rsiSeries } from './chartIndicators';
+import { emaSeries, rsiSeries, vwapWindowOf } from './chartIndicators';
 
 export type BiasTone = 'bull' | 'bear' | 'neutral';
 
@@ -50,19 +50,11 @@ export const trendBias = (closes: number[]): BiasTone => {
 };
 
 /** Session VWAP over one day's candles: Σ(typical×volume)/Σvolume where
- *  typical = (H+L+C)/3. Null on empty/zero-volume history. */
-export const sessionVwap = (dayCandles: Kline[]): number | null => {
-    let num = 0;
-    let den = 0;
-    for (const k of dayCandles) {
-        if (!Number.isFinite(k.close) || !Number.isFinite(k.volume)) continue;
-        const tp = (k.high + k.low + k.close) / 3;
-        num += tp * k.volume;
-        den += k.volume;
-    }
-    if (den <= 0 || !Number.isFinite(num)) return null;
-    return num / den;
-};
+ *  typical = (H+L+C)/3. Null on empty/zero-volume history. The arithmetic is
+ *  the chart's (`chartIndicators` › `vwapWindowOf`, O-164): the chip and the
+ *  chart's VWAP line are one number. */
+export const sessionVwap = (dayCandles: Kline[]): number | null =>
+    vwapWindowOf(dayCandles.filter(k => Number.isFinite(k.close)))?.vwap ?? null;
 
 /**
  * The chip row (prototype order: macro first). `current`/`currentLabel` are
