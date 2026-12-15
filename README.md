@@ -32,7 +32,7 @@ trader sends → surface prompt (mandate + skills index + strategies + profile m
              → present_trade → zod-validated plan → deterministic gate
                 (confidence cap, pattern memory, regime, volume)
              → the proposal card → THE TRADER DECIDES → R:R clamped at log time → journal
-             → settlement reflection → skill evidence → draft gates → human approval
+             → settlement reflection → lessons and skill documents the trader keeps
              → the next plan's context includes what the loop learned
 ```
 
@@ -40,23 +40,27 @@ trader sends → surface prompt (mandate + skills index + strategies + profile m
   truth for output and plan rules; prompts compose through `utils/composePrompt.ts` so the contract
   appears exactly once.
 - **Memory** is a trader notebook (`services/learning/MemoryRetrievalService`): one narrative voice
-  (doctrine), everything else ranked data under hard per-stage char budgets; skills escalate from
-  candidate → confirmed → retired on journal evidence; the injection ledger records what the
-  retrieval layer selected for each prompt.
+  (doctrine), everything else ranked data under hard per-stage char budgets; the injection ledger
+  records what the retrieval layer selected for each prompt.
+- **Skills** are document folders (`skills/<slug>/SKILL.md` plus references, templates, scripts and
+  assets). They are context, never a gate: a skill does not veto or size a trade. One pen writes
+  them (`services/learning/SkillFileService.ts` › `writeSkillFile`), and a write that copies another
+  skill is refused with the name of the skill to update instead.
 - **Desk tools** (`services/analysis/DeskToolsService.ts`) give the seat bounded live tools
   (derivatives, order book, liquidations, BTC context, session, price snapshot, indicators,
   screener, Monte Carlo, web search) plus `recall` — pull-based search over the trader's notebook.
 
 The loop, stage by stage: [docs/architecture/learning-loop.md](docs/architecture/learning-loop.md).
 
-## The six surfaces
+## The routes
 
-**Analyze** (Alt+1) — the chart, the order book and the Chart AI dock. It reads; it never trades.
-**Journal** (Alt+2) — the record plus the review over it: history, stats, weekly/monthly reviews.
-**Agents** (Alt+4) — a roster of named bots, DMs and rooms over the same thread as the chart dock.
-**Learning** (Alt+5) — learning diagnostics: scorecards, harness lessons, versions, usage.
-**Skills** (Alt+3) — the skill library: document folders, search, read, edit, import.
-**Memory** (Alt+6) — the notebook, the pattern synthesis and the raw files.
+August has three top-level routes; the record lives in Settings.
+
+**Analyze** (`trade`, Alt+1) — the chart, the order book and the Chart AI dock. It reads; it never trades.
+**Agents** (`agents`, Alt+4) — a roster of named bots, DMs and rooms over the same thread as the chart dock.
+**Settings** (`settings`) — an overlay over the current route, in four groups: Setup, Analysis,
+Learning and Account. It hosts the record as sections: **Journal** (`journal`), **Learning**
+(`learn`), **Skills** (`skills`) and **Memory** (`memory`).
 
 Anatomy and states: [docs/product/ux/surfaces.md](docs/product/ux/surfaces.md).
 
