@@ -14,9 +14,8 @@
  */
 
 import type { Kline } from '../../types/message';
-import { emaSeries } from './playbooksCore';
 import { deltaSeries } from './orderFlowCore';
-import { rsiSeries as chartRsiSeries } from '../trade/chartIndicators';
+import { macdSeries, rsiSeries as chartRsiSeries } from '../trade/chartIndicators';
 
 export type DivergenceIndicator = 'rsi' | 'macd' | 'cvd';
 export type DivergenceKind =
@@ -80,37 +79,17 @@ export const toUnixSeconds = (t: number): number =>
 export const rsiSeries = (closes: readonly number[], period = 14): Array<number | null> =>
     chartRsiSeries([...closes], period);
 
-/** MACD(fast, slow, signal) histogram aligned with `candles` (null during warmup). */
+/** MACD(fast, slow, signal) histogram aligned with `candles` (null during
+ *  warmup). The arithmetic is the chart's (`chartIndicators` › `macdSeries`,
+ *  O-164); a tape shorter than `slow + signal` reads all-null, as before. */
 export const macdHistogramSeries = (
     closes: readonly number[],
     fast = 12,
     slow = 26,
     signal = 9,
 ): Array<number | null> => {
-    const out: Array<number | null> = new Array(closes.length).fill(null);
-    if (closes.length < slow + signal) return out;
-    const rawCloses = [...closes];
-    const emaFast = emaSeries(rawCloses, fast);
-    const emaSlow = emaSeries(rawCloses, slow);
-    // emaFast[k] corresponds to candle index `fast - 1 + k`
-    // emaSlow[m] corresponds to candle index `slow - 1 + m`
-    const macdLine: number[] = [];
-    const macdIndices: number[] = [];
-    for (let m = 0; m < emaSlow.length; m += 1) {
-        const idx = slow - 1 + m;
-        const fastIdx = idx - (fast - 1);
-        if (fastIdx >= 0 && fastIdx < emaFast.length) {
-            macdLine.push(emaFast[fastIdx] - emaSlow[m]);
-            macdIndices.push(idx);
-        }
-    }
-    const sigLine = emaSeries(macdLine, signal);
-    for (let s = 0; s < sigLine.length; s += 1) {
-        const macdPos = signal - 1 + s;
-        const candleIdx = macdIndices[macdPos];
-        out[candleIdx] = macdLine[macdPos] - sigLine[s];
-    }
-    return out;
+    if (closes.length < slow + signal) return new Array(closes.length).fill(null);
+    return macdSeries([...closes], fast, slow, signal).histogram;
 };
 
 interface PriceSwing {

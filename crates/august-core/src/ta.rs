@@ -13,7 +13,7 @@
 //! Optional TS arguments (periods, multipliers, sources) are explicit Rust
 //! parameters; the defaults are named in each doc comment.
 
-use crate::indicators::ema_from_series;
+use crate::indicators::{atr_series, ema_from_series, macd_series, nan_series, sma_series};
 
 /// One OHLCV bar.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -72,32 +72,14 @@ pub fn last<T: Copy>(arr: &[T], fallback: T) -> T {
 }
 
 // ── primitives ────────────────────────────────────────────────────────────
-// Kept local even though the chart module exports SMA/EMA, because several
-// studies index an average array by bar index; owning the primitives makes
-// the warm-up indexing explicit.
+// The series arithmetic is the chart module's (`indicators`, O-164): the
+// studies keep the NaN-padded, bar-aligned shape they index, and get it by
+// wrapping the chart's series, never by re-deriving it.
 
-/// SMA, NaN-padded to the input length (the TS convention: an offset array
-/// would silently read the wrong bar).
+/// SMA, NaN until the window fills: `indicators` › [`sma_series`] (period 0
+/// reads all-NaN, as the TS wrapper does).
 pub fn sma_of(values: &[f64], period: usize) -> Vec<f64> {
-    if period == 0 {
-        // JS: `i >= period - 1` is always true and the running sum cancels to
-        // zero, so every entry is 0/0 = NaN.
-        return vec![f64::NAN; values.len()];
-    }
-    let mut out = Vec::with_capacity(values.len());
-    let mut sum = 0.0;
-    for (i, value) in values.iter().enumerate() {
-        sum += value;
-        if i >= period {
-            sum -= values[i - period];
-        }
-        out.push(if i + 1 >= period {
-            sum / period as f64
-        } else {
-            f64::NAN
-        });
-    }
-    out
+    nan_series(&sma_series(values, period))
 }
 
 /// EMA seeded like the chart: the SMA of the first `period` finite values,
@@ -124,33 +106,6 @@ pub fn last_finite(arr: &[f64], fallback: f64) -> f64 {
         .unwrap_or(fallback)
 }
 
-/// Wilder's smoothing (RMA) — ATR/ADX/RSI all use it, not a plain EMA.
-pub fn rma_of(values: &[f64], period: usize) -> Vec<f64> {
-    if period == 0 {
-        // Degenerate period: the TS arithmetic produces non-finite entries
-        // from the first bar on. Every consumer treats a non-finite value as
-        // "still warming up", so NaN says the same thing without the
-        // division-by-zero noise.
-        return vec![f64::NAN; values.len()];
-    }
-    let mut out = Vec::with_capacity(values.len());
-    let mut prev: Option<f64> = None;
-    let period_f = period as f64;
-    for (i, value) in values.iter().enumerate() {
-        if i < period - 1 {
-            out.push(f64::NAN);
-            continue;
-        }
-        let next = match prev {
-            Some(p) => (p * (period_f - 1.0) + value) / period_f,
-            None => values[..=i].iter().sum::<f64>() / period_f,
-        };
-        prev = Some(next);
-        out.push(next);
-    }
-    out
-}
-
 /// Weighted MA of the last `period` values, newest weighted heaviest.
 pub fn wma_of(values: &[f64], period: usize) -> f64 {
     if period == 0 || values.len() < period {
@@ -167,20 +122,13 @@ pub fn wma_of(values: &[f64], period: usize) -> f64 {
     sum / ((period as f64 * (period as f64 + 1.0)) / 2.0)
 }
 
-fn true_range(bars: &[Kline]) -> Vec<f64> {
-    let mut out = Vec::with_capacity(bars.len());
-    for (i, bar) in bars.iter().enumerate() {
-        if i == 0 {
-            out.push(bar.high - bar.low);
-            continue;
-        }
-        let previous_close = bars[i - 1].close;
-        out.push(js_max(
-            js_max(bar.high - bar.low, (bar.high - previous_close).abs()),
-            (bar.low - previous_close).abs(),
-        ));
-    }
-    out
+/// Wilder ATR, NaN until bar `period`: `indicators` › [`atr_series`] (true
+/// range, seeded with the mean of TR[1..period]) — the ATR the chart draws.
+fn atr_of_bars(bars: &[Kline], period: usize) -> Vec<f64> {
+    let highs: Vec<f64> = bars.iter().map(|b| b.high).collect();
+    let lows: Vec<f64> = bars.iter().map(|b| b.low).collect();
+    let closes: Vec<f64> = bars.iter().map(|b| b.close).collect();
+    nan_series(&atr_series(&highs, &lows, &closes, period))
 }
 
 /// `Math.max`, keeping NaN contagious as the JS one is.
@@ -283,7 +231,7 @@ pub fn super_trend(bars: &[Kline], period: usize, multiplier: f64) -> SuperTrend
             direction: TrendDirection::Up,
         };
     }
-    let atr = rma_of(&true_range(bars), period);
+    let atr = atr_of_bars(bars, period);
     let hl2: Vec<f64> = bars.iter().map(|b| (b.high + b.low) / 2.0).collect();
     let mut upper = f64::INFINITY;
     let mut lower = f64::NEG_INFINITY;
@@ -332,12 +280,10 @@ pub fn super_trend(bars: &[Kline], period: usize, multiplier: f64) -> SuperTrend
 /// against the TRUE rolling window extremes.
 pub fn schaff_trend_cycle(bars: &[Kline], length: usize, fast: usize, slow: usize) -> f64 {
     let v = resolve_source(bars, TaSource::Close);
-    let macd_line: Vec<f64> = (0..v.len())
-        .map(|i| {
-            let prefix = &v[..=i];
-            last(&ema_of(prefix, fast), 0.0) - last(&ema_of(prefix, slow), 0.0)
-        })
-        .collect();
+    // The chart's MACD line (`indicators` › [`macd_series`], NaN while
+    // warming up) — it was an EMA re-run over every prefix, O(n²), with the
+    // same values on finite closes.
+    let macd_line: Vec<f64> = nan_series(&macd_series(&v, fast, slow, 9).macd);
     let smooth = |arr: &[f64], p: usize| -> Vec<f64> {
         if p == 0 {
             return vec![0.0; arr.len()];
@@ -708,7 +654,6 @@ mod tests {
         assert_numbers(sma_of(&[1.0, 2.0, 3.0], 2), vec![f64::NAN, 1.5, 2.5]);
         assert_numbers(ema_of(&[1.0, 2.0, 3.0], 2), vec![f64::NAN, 1.5, 2.5]);
         assert!(sma_of(&[1.0], 0).iter().all(|v| v.is_nan()));
-        assert!(rma_of(&[1.0, 2.0], 0).iter().all(|v| v.is_nan()));
         assert!(ema_of(&[f64::NAN, f64::NAN], 2)
             .iter()
             .all(|v| v.is_nan()));

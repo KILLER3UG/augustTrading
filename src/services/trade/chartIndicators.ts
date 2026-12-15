@@ -10,14 +10,15 @@
  * true range while everything else is Wilder, and the setup scanner's "EMA20"
  * was an SMA20. Both now read this module.
  *
- * This module is the single source for the CHART and for `get_chart_studies`.
- * It is NOT yet the prompt's only source: `TechnicalAnalysisService` still
- * calls `technicalindicators` directly and `taLibrary` still serves the desk
- * its own primitives. Migrating those consumers is O-150 in
- * `docs/plan/open-items.md`, and until it lands "the model sees the same
- * numbers the chart shows" is true only for the `get_chart_studies` tool.
- * Parity tests pin this module against `technicalindicators` so the library
- * cannot drift away silently.
+ * This module is the single source for every indicator SERIES in the app:
+ * the chart, `get_chart_studies`, the prompt packet (`TechnicalAnalysisService`),
+ * the desk's studies (`taLibrary`), the market cores, the scanner and the
+ * signal baseline all read it (O-164, closed 2026-12-15). A consumer that
+ * needs another shape wraps a series here (`nanSeries`, `denseSeries`,
+ * `lastOf`); it never re-derives one. `scripts/check-contracts.cjs` family 45
+ * pins this module to `technicalindicators`, and family 45c pins every
+ * migrated consumer against the copy it replaced. Structure DEFINITIONS
+ * (profile bins, pivot anchor, swing fractal) are O-165, not this module.
  *
  * CONVENTIONS — pinned, and asserted by `check:contracts`:
  *
@@ -93,11 +94,17 @@ export const rsiSeries = (closes: number[], period = 14): Series => {
     return out;
 };
 
+/** True range per bar: max(H−L, |H−prevC|, |L−prevC|); bar 0 has no prior
+ *  close, so its true range is its own H−L. The one TR every ATR, Vortex and
+ *  Choppiness read. */
+export const trueRangeSeries = (highs: number[], lows: number[], closes: number[]): number[] =>
+    closes.map((_, i) => (i <= 0
+        ? highs[0] - lows[0]
+        : Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]))));
+
 /** ATR (Wilder), bar-aligned: `null` until bar `period`. Uses TRUE range.
- *  This is the value the chart draws and the value `smcStructure.atr14` now
- *  reads (it was a simple average of true range before 6b3f4fe9). The other
- *  desk consumers are still on their own copies; O-150 tracks that
- *  migration. */
+ *  The one ATR: the chart, `smcStructure.atr14`, the packet, the regime and
+ *  squeeze reads and the desk studies all read it. */
 export const atrSeries = (
     highs: number[],
     lows: number[],
@@ -106,20 +113,13 @@ export const atrSeries = (
 ): Series => {
     const out: Series = new Array(closes.length).fill(null);
     if (period <= 0 || closes.length <= period) return out;
-    const trueRange = (i: number): number => {
-        if (i <= 0) return highs[0] - lows[0];
-        return Math.max(
-            highs[i] - lows[i],
-            Math.abs(highs[i] - closes[i - 1]),
-            Math.abs(lows[i] - closes[i - 1]),
-        );
-    };
+    const tr = trueRangeSeries(highs, lows, closes);
     let prev = 0;
-    for (let i = 1; i <= period; i += 1) prev += trueRange(i);
+    for (let i = 1; i <= period; i += 1) prev += tr[i];
     prev /= period;
     out[period] = prev;
     for (let i = period + 1; i < closes.length; i += 1) {
-        prev = (prev * (period - 1) + trueRange(i)) / period;
+        prev = (prev * (period - 1) + tr[i]) / period;
         out[i] = prev;
     }
     return out;
@@ -129,26 +129,62 @@ export const atrSeries = (
 export const atrOf = (highs: number[], lows: number[], closes: number[], period = 14): number | null =>
     lastOf(atrSeries(highs, lows, closes, period));
 
+/** ATR for a consumer that must answer on a SHORT tape too (drawing touch
+ *  tolerance, the projection cone): the Wilder ATR above when there are more
+ *  than `period` bars, else the plain mean of the true ranges available
+ *  (bars 1..n-1) — which on exactly `period + 1` bars IS the Wilder seed, so
+ *  the two branches meet without a step. `null` with fewer than 2 bars, or
+ *  when the result is not a finite positive number (a non-finite bar, a flat
+ *  tape): no ATR is better than a NaN or 0 used as a volatility unit. */
+export const atrOrMeanTrueRangeOf = (
+    highs: number[],
+    lows: number[],
+    closes: number[],
+    period = 14,
+): number | null => {
+    const n = closes.length;
+    if (n < 2) return null;
+    let value: number | null;
+    if (n > period) {
+        value = lastOf(atrSeries(highs, lows, closes, period));
+    } else {
+        let sum = 0;
+        for (let i = 1; i < n; i += 1) {
+            sum += Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]));
+        }
+        value = sum / (n - 1);
+    }
+    return value !== null && Number.isFinite(value) && value > 0 ? value : null;
+};
+
 export interface BollingerSeries {
     mid: Series;
     upper: Series;
     lower: Series;
 }
 
-/** Bollinger Bands: SMA(period) ± mult × population SD, bar-aligned. */
-export const bollingerSeries = (closes: number[], period = 20, mult = 2): BollingerSeries => {
-    const mid = smaSeries(closes, period);
-    const upper: Series = new Array(closes.length).fill(null);
-    const lower: Series = new Array(closes.length).fill(null);
-    for (let i = period - 1; i < closes.length; i += 1) {
+/** Rolling POPULATION standard deviation around the window's SMA,
+ *  bar-aligned: `null` until bar `period-1`. The deviation Bollinger, the TTM
+ *  squeeze and the Relative Volatility Index all read. */
+export const stdevSeries = (values: number[], period: number): Series => {
+    const mid = smaSeries(values, period);
+    const out: Series = new Array(values.length).fill(null);
+    for (let i = period - 1; i < values.length; i += 1) {
         const centre = mid[i];
         if (centre === null) continue;
         let acc = 0;
-        for (let j = i - period + 1; j <= i; j += 1) acc += (closes[j] - centre) ** 2;
-        const sd = Math.sqrt(acc / period);
-        upper[i] = centre + mult * sd;
-        lower[i] = centre - mult * sd;
+        for (let j = i - period + 1; j <= i; j += 1) acc += (values[j] - centre) ** 2;
+        out[i] = Math.sqrt(acc / period);
     }
+    return out;
+};
+
+/** Bollinger Bands: SMA(period) ± mult × population SD, bar-aligned. */
+export const bollingerSeries = (closes: number[], period = 20, mult = 2): BollingerSeries => {
+    const mid = smaSeries(closes, period);
+    const sd = stdevSeries(closes, period);
+    const upper: Series = mid.map((m, i) => (m !== null && sd[i] !== null ? m + mult * (sd[i] as number) : null));
+    const lower: Series = mid.map((m, i) => (m !== null && sd[i] !== null ? m - mult * (sd[i] as number) : null));
     return { mid, upper, lower };
 };
 
@@ -296,4 +332,42 @@ export const vwapSeries = (candles: readonly VwapCandle[], anchorTime: number | 
         out[i] = cumV > 0 ? cumPV / cumV : null;
     }
     return out;
+};
+
+export interface VwapWindowRead {
+    vwap: number;
+    /** Volume-weighted standard deviation of the typical price around `vwap`:
+     *  sqrt(Σ v·(tp − vwap)² / Σ v). The ±1σ/±2σ bands are vwap ± k·sd. */
+    sd: number;
+    volume: number;
+}
+
+/** VWAP over ONE window the caller has already anchored (a session, an
+ *  anchored range, the last N bars), plus its volume-weighted deviation. The
+ *  arithmetic is `vwapSeries`' — same typical price, same rule that a bar with
+ *  no positive volume cannot move it — so `vwapWindowOf(bars).vwap` equals the
+ *  last value of `vwapSeries(bars, bars[0].time)`. The deviation is the
+ *  two-pass form (Σ v·(tp − vwap)²), not E[tp²] − vwap², which cancels
+ *  catastrophically at BTC prices. `null` when no bar carries volume. */
+export const vwapWindowOf = (
+    candles: readonly Pick<VwapCandle, 'high' | 'low' | 'close' | 'volume'>[],
+): VwapWindowRead | null => {
+    let pv = 0;
+    let vol = 0;
+    for (const c of candles) {
+        const v = typeof c.volume === 'number' && Number.isFinite(c.volume) && c.volume > 0 ? c.volume : 0;
+        if (v === 0) continue;
+        pv += ((c.high + c.low + c.close) / 3) * v;
+        vol += v;
+    }
+    if (!(vol > 0) || !Number.isFinite(pv)) return null;
+    const vwap = pv / vol;
+    let acc = 0;
+    for (const c of candles) {
+        const v = typeof c.volume === 'number' && Number.isFinite(c.volume) && c.volume > 0 ? c.volume : 0;
+        if (v === 0) continue;
+        const d = (c.high + c.low + c.close) / 3 - vwap;
+        acc += v * d * d;
+    }
+    return { vwap, sd: Math.sqrt(acc / vol), volume: vol };
 };

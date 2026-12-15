@@ -5725,6 +5725,407 @@ const runCaptureChecks = async () => {
     }
 })();
 
+// ─── 45c. O-164: the desk reads the chart's indicators, one consumer at a time ─
+// Each migrated consumer is pinned against an INLINE copy of the arithmetic it
+// replaced: value-identical, or a difference recorded here with its reason.
+// The second assertion of each pair is that the copy is gone from the source,
+// so a private series cannot quietly grow back.
+(() => {
+    const ci = loadModule('src/services/trade/chartIndicators.ts');
+    const near = (a, b, tol = 1e-9) => Number.isFinite(a) && Number.isFinite(b)
+        && Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+    // Two UTC days of hourly BTC-scale bars (ms times, like Binance), volume
+    // varying, one zero-volume bar, so a session anchor and the volume rule
+    // are both exercised.
+    const DAY = 86_400_000;
+    const t0 = Math.floor(1_700_000_000_000 / DAY) * DAY;
+    const tape = [];
+    let px = 97_000;
+    for (let i = 0; i < 48; i += 1) {
+        px = +(px + Math.sin(i / 2.7) * 180 + (i % 5) * 11).toFixed(2);
+        tape.push({
+            time: t0 + i * 3_600_000, open: px - 40, high: px + 120 + (i % 4) * 9, low: px - 130 - (i % 3) * 7,
+            close: px, volume: i === 30 ? 0 : 50 + ((i * 37) % 23),
+        });
+    }
+
+    // ── calculateVWAP (get_key_levels, the hybrid packet, auto-capture) ──
+    // The copy it replaced: Σ tp·v / Σ v over the last UTC day of the window,
+    // and Σ v·(tp − vwap)² / Σ v for the bands.
+    const oldVwap = (bars) => {
+        let tpv = 0; let vol = 0;
+        for (const k of bars) { const tp = (k.high + k.low + k.close) / 3; tpv += tp * k.volume; vol += k.volume; }
+        const vwap = tpv / vol;
+        let acc = 0;
+        for (const k of bars) { const tp = (k.high + k.low + k.close) / 3; acc += k.volume * Math.pow(tp - vwap, 2); }
+        return { vwap, sd: Math.sqrt(acc / vol) };
+    };
+    const roundPrice = (v) => {
+        if (!Number.isFinite(v) || v === 0) return 0;
+        const decimals = Math.min(12, Math.max(2, 4 - 1 - Math.floor(Math.log10(Math.abs(v)))));
+        return Number(v.toFixed(decimals));
+    };
+    const ta = loadModule('src/services/analysis/TechnicalAnalysisService');
+    const lastDay = tape.slice(24);
+    const ref = oldVwap(lastDay);
+    const got = ta.calculateVWAP(tape);
+    ok('O-164: calculateVWAP reads chartIndicators.vwapWindowOf — vwap and ±1σ/±2σ bands value-identical to the copy it replaced',
+        got.anchor === 'session'
+        && got.vwap === roundPrice(ref.vwap)
+        && got.upperBand1 === roundPrice(ref.vwap + ref.sd) && got.lowerBand2 === roundPrice(ref.vwap - 2 * ref.sd),
+        JSON.stringify({ got, ref }));
+    const win = ci.vwapWindowOf(lastDay);
+    const series = ci.vwapSeries(lastDay.map(k => ({ ...k, time: k.time / 1000 })), null);
+    ok('O-164: vwapWindowOf over one session equals the last value of the chart\'s session vwapSeries',
+        win !== null && near(win.vwap, ci.lastOf(series)), JSON.stringify({ win, last: ci.lastOf(series) }));
+    // Recorded difference (degenerate input only): a window with NO volume used
+    // to print vwap 0 with "bands" from an unweighted deviation of prices
+    // around 0. It now reads flat — vwap 0 and no bands — which get_key_levels
+    // already drops (it skips vwap <= 0).
+    const noVol = tape.slice(0, 5).map(k => ({ ...k, volume: 0 }));
+    const flat = ta.calculateVWAP(noVol);
+    ok('O-164: a window with no volume has no VWAP and no bands (was 0 ± an unweighted price deviation)',
+        flat.vwap === 0 && flat.upperBand1 === 0 && flat.lowerBand2 === 0 && flat.bias === 'neutral',
+        JSON.stringify(flat));
+    ok('O-164: TechnicalAnalysisService keeps no private VWAP accumulator',
+        !/cumulativeTPV|sumWeightedSqDiff/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts')));
+
+    // ── vwapCore.computeVwap (vwap tool, anchored VWAP, decision/replay VWAP) ──
+    // The copy it replaced took the deviation in ONE pass, E[tp²] − vwap².
+    // vwap itself is bit-identical; the deviation now comes from the two-pass
+    // form, which differs only in float rounding (the one-pass form cancels
+    // ~10 significant digits at BTC prices). Recorded: |Δsd| < 1e-6 · sd.
+    const onePass = (bars) => {
+        let pv = 0; let vol = 0; let pv2 = 0;
+        for (const c of bars) {
+            if (!(c.volume > 0)) continue;
+            const t = (c.high + c.low + c.close) / 3;
+            pv += t * c.volume; pv2 += t * t * c.volume; vol += c.volume;
+        }
+        const vwap = pv / vol;
+        return { vwap, sd: Math.sqrt(Math.max(0, pv2 / vol - vwap * vwap)) };
+    };
+    const vw = loadModule('src/services/market/vwapCore');
+    const cv = vw.computeVwap(tape);
+    const cvRef = onePass(tape);
+    ok('O-164: vwapCore.computeVwap reads vwapWindowOf — vwap bit-identical, sd within float rounding of the one-pass copy',
+        cv !== null && cv.vwap === cvRef.vwap && Math.abs(cv.sd - cvRef.sd) < 1e-6 * cvRef.sd
+        && cv.bands.twoUpper === cv.vwap + 2 * cv.sd && cv.totalVolume === tape.reduce((s, k) => s + k.volume, 0),
+        JSON.stringify({ cv, cvRef }));
+    ok('O-164: vwapCore keeps no private VWAP accumulator',
+        !/pv2|const typical/.test(readSource('src/services/market/vwapCore.ts'))
+        && /chartIndicators/.test(readSource('src/services/market/vwapCore.ts')));
+
+    // ── regime.sessionVwap (the chart's Above/Below VWAP bias chip) ──
+    // The copy it replaced: Σ tp·v / Σ v over the day's bars. Value-identical.
+    const rg = loadModule('src/services/trade/regime.ts');
+    const chip = rg.sessionVwap(lastDay);
+    ok('O-164: regime.sessionVwap reads vwapWindowOf — identical to the copy it replaced, and to the chart line',
+        chip === oldVwap(lastDay).vwap && near(chip, ci.lastOf(series)) && rg.sessionVwap([]) === null,
+        JSON.stringify({ chip, ref: oldVwap(lastDay).vwap }));
+    ok('O-164: regime keeps no private VWAP accumulator',
+        !/den \+= k\.volume/.test(readSource('src/services/trade/regime.ts')));
+
+    // ── chartGeometry.computeAtr14 (get_chart_view, drawing touches) and
+    //    priceProjection.averageTrueRange (project_future_price) ──
+    // The copies they replaced: Wilder seeded with the mean of TR[1..14], or
+    // the mean of the available true ranges on a tape of <= 15 bars. Both now
+    // read chartIndicators.atrOrMeanTrueRangeOf. Bit-identical on finite
+    // tapes, long and short. Recorded difference (degenerate input only): a
+    // non-finite bar used to be SKIPPED by computeAtr14 (its true range
+    // dropped, the rest smoothed as if it were absent); it now yields no ATR
+    // (null) rather than a volatility unit built from a gap in the data.
+    const oldWilderOrMean = (bars, period = 14) => {
+        if (bars.length < 2) return 0;
+        const trs = bars.slice(1).map((c, i) => Math.max(c.high - c.low, Math.abs(c.high - bars[i].close), Math.abs(c.low - bars[i].close)));
+        if (trs.length <= period) return trs.reduce((s, v) => s + v, 0) / trs.length;
+        let atr = trs.slice(0, period).reduce((s, v) => s + v, 0) / period;
+        for (let i = period; i < trs.length; i += 1) atr = (atr * (period - 1) + trs[i]) / period;
+        return atr;
+    };
+    const geo = loadModule('src/services/trade/chartGeometry');
+    const proj = loadModule('src/services/trade/priceProjection');
+    const atrCases = [tape, tape.slice(0, 15), tape.slice(0, 9), tape.slice(0, 16)];
+    ok('O-164: computeAtr14 and averageTrueRange read atrOrMeanTrueRangeOf — bit-identical to the copies they replaced (48, 16, 15 and 9 bars)',
+        atrCases.every(bars => geo.computeAtr14(bars) === oldWilderOrMean(bars)
+            && proj.averageTrueRange(bars) === oldWilderOrMean(bars)),
+        JSON.stringify(atrCases.map(bars => [geo.computeAtr14(bars), proj.averageTrueRange(bars), oldWilderOrMean(bars)])));
+    ok('O-164: on a long tape the helper IS the chart ATR (Wilder, chartIndicators.atrOf)',
+        geo.computeAtr14(tape) === ci.atrOf(tape.map(k => k.high), tape.map(k => k.low), tape.map(k => k.close), 14));
+    ok('O-164: no ATR from fewer than two bars, a flat tape, or a non-finite bar',
+        geo.computeAtr14(tape.slice(0, 1)) === null && proj.averageTrueRange(tape.slice(0, 1)) === 0
+        && geo.computeAtr14(Array.from({ length: 20 }, () => ({ high: 5, low: 5, close: 5 }))) === null
+        && geo.computeAtr14(tape.map((k, i) => (i === 20 ? { ...k, high: NaN } : k))) === null);
+    ok('O-164: chartGeometry and priceProjection keep no private true-range loop',
+        ['src/services/trade/chartGeometry.ts', 'src/services/trade/priceProjection.ts']
+            .every(f => !/Math\.abs\([a-z.]*high - prev/.test(readSource(f)) && /atrOrMeanTrueRangeOf/.test(readSource(f))));
+
+    // ── divergenceCore.macdHistogramSeries (detect_divergences' MACD leg) ──
+    // The copy it replaced composed dense SMA-seeded EMAs by index offsets and
+    // an EMA of the MACD line. Now chartIndicators.macdSeries().histogram:
+    // bit-identical, all-null below slow + signal bars as before.
+    const refEmaDense = (vals, n) => {
+        if (vals.length < n) return [];
+        const k = 2 / (n + 1);
+        let e = 0; for (let i = 0; i < n; i += 1) e += vals[i]; e /= n;
+        const out = [e];
+        for (let i = n; i < vals.length; i += 1) { e = vals[i] * k + e * (1 - k); out.push(e); }
+        return out;
+    };
+    const oldMacdHist = (cl, fast = 12, slow = 26, signal = 9) => {
+        const out = new Array(cl.length).fill(null);
+        if (cl.length < slow + signal) return out;
+        const ef = refEmaDense(cl, fast); const es = refEmaDense(cl, slow);
+        const line = []; const idx = [];
+        for (let m = 0; m < es.length; m += 1) { const i = slow - 1 + m; line.push(ef[i - (fast - 1)] - es[m]); idx.push(i); }
+        const sig = refEmaDense(line, signal);
+        for (let s = 0; s < sig.length; s += 1) out[idx[signal - 1 + s]] = line[signal - 1 + s] - sig[s];
+        return out;
+    };
+    const dv = loadModule('src/services/market/divergenceCore');
+    const dvCloses = tape.map(k => k.close);
+    ok('O-164: divergenceCore.macdHistogramSeries reads macdSeries — bit-identical to the copy it replaced, null below slow+signal',
+        JSON.stringify(dv.macdHistogramSeries(dvCloses)) === JSON.stringify(oldMacdHist(dvCloses))
+        && dv.macdHistogramSeries(dvCloses.slice(0, 34)).every(v => v === null)
+        && dv.macdHistogramSeries(dvCloses)[34] !== null);
+    ok('O-164: divergenceCore composes no private MACD',
+        !/macdIndices|emaFast/.test(readSource('src/services/market/divergenceCore.ts')));
+
+    // ── regimeCore.bbwSeries (get_regime's volatility axis) ──
+    // The copy it replaced re-summed each 20-bar window; the chart's SMA keeps
+    // a running sum. Same values up to float rounding (recorded: relative
+    // difference < 1e-9), same length, same order — the percentile the read
+    // ranks on can only move on an exact tie.
+    const oldBbw = (cl, period = 20) => {
+        const out = [];
+        for (let i = period; i <= cl.length; i += 1) {
+            const w = cl.slice(i - period, i);
+            const m = w.reduce((s, x) => s + x, 0) / period;
+            const sd = Math.sqrt(w.reduce((s, x) => s + (x - m) * (x - m), 0) / period);
+            if (m > 0) out.push((4 * sd) / m);
+        }
+        return out;
+    };
+    const rc = loadModule('src/services/market/regimeCore');
+    const bbwNew = rc.bbwSeries(tape);
+    const bbwOld = oldBbw(tape.map(k => k.close));
+    ok('O-164: regimeCore.bbwSeries reads bollingerSeries — same length, values within float rounding of the copy it replaced',
+        bbwNew.length === bbwOld.length && bbwNew.length === 29 && bbwOld.every((v, i) => near(bbwNew[i], v, 1e-9)),
+        JSON.stringify({ n: bbwNew.length, o: bbwOld.length }));
+    ok('O-164: regimeCore keeps no private Bollinger window',
+        !/Math\.sqrt\(win\.reduce/.test(readSource('src/services/market/regimeCore.ts')));
+
+    // ── baselineLane's SMA20 (the momentum baseline every signal is graded against) ──
+    // The copy it replaced was the same running-sum SMA, NaN until bar 19. The
+    // lane now reads chartIndicators.smaSeries; its entries and graded outcomes
+    // are bit-identical (the Rust lane fixture is unchanged).
+    const lane = loadModule('src/services/signals/baselineLane');
+    const laneTape = [];
+    let lpx = 100;
+    for (let i = 0; i < 400; i += 1) {
+        lpx = +(lpx * (1 + Math.sin(i / 9) * 0.004 + ((i * 13) % 7 - 3) * 0.0007)).toFixed(4);
+        laneTape.push({ time: t0 + i * 300_000, open: lpx, high: lpx * 1.002, low: lpx * 0.998, close: lpx, volume: 10 });
+    }
+    const oldSmaEntries = (() => {
+        const cl = laneTape.map(k => k.close); const out = []; let sum = 0;
+        for (let i = 0; i < cl.length; i += 1) { sum += cl[i]; if (i >= 20) sum -= cl[i - 20]; out.push(i >= 19 ? sum / 20 : NaN); }
+        return out;
+    })();
+    const laneSma = ci.nanSeries(ci.smaSeries(laneTape.map(k => k.close), 20));
+    ok('O-164: baselineLane reads chartIndicators.smaSeries — bit-identical SMA20 to the copy it replaced',
+        laneSma.every((v, i) => (Number.isNaN(v) ? Number.isNaN(oldSmaEntries[i]) : v === oldSmaEntries[i]))
+        && Array.isArray(lane.momentumEntryIndices(laneTape)));
+    ok('O-164: baselineLane keeps no private SMA loop',
+        !/sum -= closes\[i - SMA_PERIOD\]/.test(readSource('src/services/signals/baselineLane.ts'))
+        && /chartIndicators/.test(readSource('src/services/signals/baselineLane.ts')));
+
+    // ── volRegimeCore.bbKcSqueeze (get_regime's "BB-in-KC squeeze" flag) ──
+    // RECORDED VALUE CHANGE. The copy it replaced built its Keltner channel
+    // from an EMA(20) re-seeded on a 34-bar tail and an "ATR" that was the
+    // MEAN HIGH−LOW of the last 14 bars (no gaps, no Wilder). It now reads
+    // the chart's EMA(20), Bollinger(20, 2) and Wilder ATR(14) over the whole
+    // window, so the flag agrees with the bands the trader can draw. True
+    // range >= high−low, so the channel can only widen where the tape gaps:
+    // the squeeze flag can newly fire on a gappy tape, never newly vanish
+    // because of the ATR. The canonical tight/dispersed verdicts hold.
+    const vrc = loadModule('src/services/market/volRegimeCore');
+    const expectSqueeze = (bars) => {
+        const cl = bars.map(k => k.close);
+        const mid = ci.lastOf(ci.emaSeries(cl, 20));
+        const bb = ci.bollingerSeries(cl, 20, 2);
+        const atr = ci.atrOf(bars.map(k => k.high), bars.map(k => k.low), cl, 14);
+        return ci.lastOf(bb.upper) < mid + 1.5 * atr && ci.lastOf(bb.lower) > mid - 1.5 * atr;
+    };
+    const windows = [];
+    for (let end = 34; end <= tape.length; end += 1) windows.push(tape.slice(0, end));
+    const mkSq = (i, c, h, l) => ({ time: i * 3_600_000, open: c, high: h, low: l, close: c, volume: 10 });
+    const tight = Array.from({ length: 40 }, (_, i) => { const c = 100 + (i % 2) * 0.1; return mkSq(i, c, c + 0.2, c - 0.2); });
+    const wide = Array.from({ length: 40 }, (_, i) => { const c = 100 + i * 5; return mkSq(i, c, c + 0.2, c - 0.2); });
+    ok('O-164: bbKcSqueeze reads the chart\'s EMA20, Bollinger(20,2) and Wilder ATR14 over the whole window (recorded change from a 34-bar tail and a mean-range ATR)',
+        windows.every(w => vrc.bbKcSqueeze(w) === expectSqueeze(w))
+        && vrc.bbKcSqueeze(tight) === true && vrc.bbKcSqueeze(wide) === false
+        && vrc.bbKcSqueeze(tape.slice(0, 33)) === false);
+    ok('O-164: volRegimeCore keeps no private range-average "ATR"',
+        !/atrOfBars/.test(readSource('src/services/market/volRegimeCore.ts')));
+    // Two range-average "ATRs" had no caller at all (audit: dead code):
+    // setupScan.scanHistorySetups with its atrAt, and regimeCore.meanCandleRange.
+    // Deleted rather than migrated; nothing a trader or agent read changes.
+    ok('O-164: the dead range-average ATR helpers are gone (scanHistorySetups/atrAt, meanCandleRange)',
+        !/scanHistorySetups|atrAt/.test(readSource('src/services/trade/setupScan.ts'))
+        && !/meanCandleRange/.test(readSource('src/services/market/regimeCore.ts')));
+
+    // ── NumericChartService (the hybrid packet's per-timeframe "Vol:" label) ──
+    // RECORDED VALUE CHANGE. The ATR behind the high (>2%) / low (<0.5%) label
+    // was the mean high−low of the 14 NEWEST bars, the forming bar included,
+    // divided by 14 even on a shorter tape. It is now the chart's Wilder
+    // ATR(14) over completed bars (atrOrMeanTrueRangeOf). A tape that gaps
+    // between bars reads more volatile (true range > high−low); a half-formed
+    // last bar no longer drags the read down; too little history reads normal.
+    const nc = loadModule('src/services/analysis/NumericChartService');
+    // Gappy tape: every bar is 0.4% tall but sits 2.6% away from the prior
+    // close. The old mean-range read said "low"; true range says high.
+    const gappy = [];
+    let g = 100;
+    for (let i = 0; i < 40; i += 1) {
+        g = g * (i % 2 ? 1.026 : 1 / 1.026);
+        gappy.push({ time: t0 + i * 3_600_000, open: g, high: g * 1.002, low: g * 0.998, close: g, volume: 10 });
+    }
+    const volOf = (bars) => nc.generateNumericChartData(bars, '1h').state.volatility;
+    const chartAtrPct = (bars) => {
+        const done = bars.slice(0, -1);
+        const atr = ci.atrOf(done.map(k => k.high), done.map(k => k.low), done.map(k => k.close), 14);
+        return (atr / bars[bars.length - 1].close) * 100;
+    };
+    const oldAtrPct = (bars) => {
+        const d = [...bars].sort((a, b) => b.time - a.time);
+        return (d.slice(0, 14).reduce((s, k) => s + (k.high - k.low), 0) / 14 / d[0].close) * 100;
+    };
+    ok('O-164: the packet\'s Vol label reads the chart\'s Wilder ATR over completed bars (recorded change: was the mean high−low of the 14 newest bars)',
+        oldAtrPct(gappy) < 0.5 && chartAtrPct(gappy) > 2 && volOf(gappy) === 'high'
+        && volOf(tape) === (chartAtrPct(tape) > 2 ? 'high' : chartAtrPct(tape) < 0.5 ? 'low' : 'normal'),
+        JSON.stringify({ old: oldAtrPct(gappy), now: chartAtrPct(gappy), vol: volOf(gappy) }));
+    ok('O-164: NumericChartService keeps no private range-average ATR',
+        !/slice\(0, 14\)\.reduce/.test(readSource('src/services/analysis/NumericChartService.ts')));
+
+    // ── taLibrary primitives (get_indicators' 48 studies, the desk's TA) ──
+    // smaOf and the true range now wrap chartIndicators.smaSeries and the new
+    // chartIndicators.trueRangeSeries (which atrSeries reads too). The copies
+    // they replaced were the same running-sum SMA and the same TR (bar 0 =
+    // its own H−L): bit-identical.
+    const tl = loadModule('src/services/analysis/taLibrary');
+    const taCloses = tape.map(k => k.close);
+    const oldSmaOf = (vals, p) => { const out = []; let sum = 0; for (let i = 0; i < vals.length; i += 1) { sum += vals[i]; if (i >= p) sum -= vals[i - p]; out.push(i >= p - 1 ? sum / p : NaN); } return out; };
+    const oldTr = (bars) => bars.map((b, i) => (i === 0 ? b.high - b.low
+        : Math.max(b.high - b.low, Math.abs(b.high - bars[i - 1].close), Math.abs(b.low - bars[i - 1].close))));
+    const sameNum = (a, b) => a.length === b.length && a.every((v, i) => (Number.isNaN(v) ? Number.isNaN(b[i]) : v === b[i]));
+    ok('O-164: taLibrary.smaOf wraps chartIndicators.smaSeries — bit-identical to the copy it replaced',
+        [5, 20, 47].every(p => sameNum(tl.smaOf(taCloses, p), oldSmaOf(taCloses, p))));
+    ok('O-164: chartIndicators.trueRangeSeries is the true range taLibrary used — bit-identical, bar 0 = H−L',
+        sameNum(ci.trueRangeSeries(tape.map(k => k.high), tape.map(k => k.low), taCloses), oldTr(tape))
+        && ci.trueRangeSeries([], [], []).length === 0);
+    ok('O-164: taLibrary keeps no private SMA or true-range loop',
+        !/sum -= values\[i - period\]/.test(readSource('src/services/analysis/taLibrary.ts'))
+        && !/const pc = bars\[i - 1\]\.close;\s*out\.push/.test(readSource('src/services/analysis/taLibrary.ts')));
+
+    // ── taLibrary.stddevOf (TTM squeeze, Relative Volatility Index) ──
+    // Now chartIndicators.stdevSeries, the deviation bollingerSeries reads (the
+    // bands are bit-identical to before; family 45 still pins them to the
+    // library). The copy it replaced re-summed each window's mean; the chart's
+    // SMA keeps a running sum. Recorded difference: float rounding only,
+    // relative < 1e-9, below the 4dp/2dp the studies print.
+    const oldSd = (vals, p) => { const out = []; for (let i = p - 1; i < vals.length; i += 1) { const w = vals.slice(i - p + 1, i + 1); const m = w.reduce((a, b) => a + b, 0) / p; out.push(Math.sqrt(w.reduce((a, b) => a + (b - m) ** 2, 0) / p)); } return out; };
+    const newSd = ci.denseSeries(ci.stdevSeries(taCloses, 20));
+    const refSd = oldSd(taCloses, 20);
+    const ttm = tl.ttmSqueeze(tape);
+    const r4 = (x) => Math.round(x * 1e4) / 1e4;
+    ok('O-164: stdevSeries is the deviation taLibrary used, within float rounding; the TTM squeeze BB reads it',
+        newSd.length === refSd.length && refSd.every((v, i) => near(newSd[i], v, 1e-9))
+        && ttm.bbUpper === r4(ci.lastOf(ci.smaSeries(taCloses, 20)) + 2 * ci.lastOf(ci.stdevSeries(taCloses, 20))));
+    ok('O-164: taLibrary keeps no private rolling deviation',
+        !/const win = values\.slice\(i - period \+ 1, i \+ 1\);/.test(readSource('src/services/analysis/taLibrary.ts')));
+
+    // ── taLibrary ATR (SuperTrend, Chande Kroll Stop, TTM squeeze's Keltner) ──
+    // RECORDED VALUE CHANGE. The copy it replaced was Wilder smoothing (rmaOf)
+    // over the true range INCLUDING bar 0's bare H−L, seeded one bar early.
+    // It now reads the chart's atrSeries (seed = mean TR[1..p], first value at
+    // bar p). The seed difference decays by (1 − 1/p) per bar: on the 48-bar
+    // tape the TTM's ATR(20) moves by under 2%, and on a tape where every TR
+    // is equal (the Rust supertrend-falling fixture) nothing moves at all.
+    // The Rust port's super_trend reads indicators::atr_series the same way.
+    const oldRmaAtr = (bars, p) => {
+        const tr = oldTr(bars); let prev = null; const out = [];
+        for (let i = 0; i < tr.length; i += 1) {
+            if (i < p - 1) { out.push(NaN); continue; }
+            prev = prev === null ? tr.slice(0, i + 1).reduce((a, b) => a + b, 0) / p : (prev * (p - 1) + tr[i]) / p;
+            out.push(prev);
+        }
+        return out;
+    };
+    const chartAtr20 = ci.atrOf(tape.map(k => k.high), tape.map(k => k.low), taCloses, 20);
+    const oldAtr20 = oldRmaAtr(tape, 20).pop();
+    const ttmNow = tl.ttmSqueeze(tape);
+    ok('O-164: the TTM squeeze\'s Keltner reads the chart\'s Wilder ATR (recorded change from an rmaOf seeded with bar 0, < 2% here)',
+        ttmNow.kcUpper === r4(ci.lastOf(ci.emaSeries(taCloses, 20)) + 1.5 * chartAtr20)
+        && chartAtr20 !== oldAtr20 && Math.abs(chartAtr20 - oldAtr20) < 0.02 * oldAtr20,
+        JSON.stringify({ chartAtr20, oldAtr20, ttmNow }));
+    const flatTr = Array.from({ length: 40 }, (_, i) => ({ time: i * 3_600_000, open: 200 - i, high: 201 - i, low: 199 - i, close: 200 - i, volume: 5 }));
+    const stFixture = JSON.parse(readSource('crates/august-core/tests/fixtures/indicators.json')).cases
+        .find(c => c.name === 'supertrend-falling').expected;
+    ok('O-164: on equal true ranges SuperTrend is unchanged — it still equals the Rust supertrend-falling fixture',
+        JSON.stringify(tl.superTrend(flatTr, 10, 3)) === JSON.stringify(stFixture),
+        JSON.stringify({ now: tl.superTrend(flatTr, 10, 3), fixture: stFixture }));
+    ok('O-164: taLibrary keeps no private Wilder smoothing (rmaOf is gone)',
+        !/rmaOf/.test(readSource('src/services/analysis/taLibrary.ts'))
+        && !/fn rma_of|fn true_range/.test(readSource('crates/august-core/src/ta.rs')));
+
+    // ── taLibrary RSI (Connors RSI, Relative Volatility Index) ──
+    // RECORDED FIX. The copy it replaced summed the first `period` gains, then
+    // at bar period+1 set avg = sum/period + gain — the new gain added WHOLE,
+    // not Wilder-weighted ((avg·(p−1) + gain)/p) — and only then smoothed. It
+    // now reads the chart's rsiSeries (Wilder from bar `period`, family 45
+    // pins it to the library). The error is largest on a short period: Connors
+    // RSI's RSI(3) inflated the first step's gain/loss by up to 3×; it decays
+    // by (1 − 1/p) per bar after.
+    const oldRsiOf = (vals, p) => {
+        const out = [NaN]; let gain = 0; let loss = 0;
+        for (let i = 1; i < vals.length; i += 1) {
+            const d = vals[i] - vals[i - 1]; const gg = d > 0 ? d : 0; const ll = d < 0 ? -d : 0;
+            if (i <= p) { gain += gg; loss += ll; out.push(NaN); continue; }
+            if (i === p + 1) { gain = gain / p + gg; loss = loss / p + ll; } else { gain = (gain * (p - 1) + gg) / p; loss = (loss * (p - 1) + ll) / p; }
+            out.push(loss === 0 ? 100 : 100 - 100 / (1 + gain / loss));
+        }
+        return out;
+    };
+    const zig = [100, 103, 101, 104, 99, 102, 98, 103, 100, 101];
+    const rsiNow = ci.rsiSeries(zig, 3);
+    const rsiOld = oldRsiOf(zig, 3);
+    ok('O-164: taLibrary\'s RSI is the chart\'s Wilder RSI (recorded fix: the old first smoothing step added the gain unweighted)',
+        /nanSeries\(rsiSeries\(values, period\)\)/.test(readSource('src/services/analysis/taLibrary.ts'))
+        && rsiNow[3] !== null && Number.isNaN(rsiOld[3])
+        && Math.abs(rsiNow[4] - rsiOld[4]) > 1,
+        JSON.stringify({ now: rsiNow, old: rsiOld }));
+    ok('O-164: taLibrary keeps no private RSI loop',
+        !/if \(i === period \+ 1\)/.test(readSource('src/services/analysis/taLibrary.ts')));
+
+    // ── taLibrary.schaffTrendCycle's MACD line (TS and the Rust port) ──
+    // The copy it replaced re-ran an EMA over every prefix (O(n²)). It is now
+    // chartIndicators.macdSeries().macd: bit-identical on finite closes, and
+    // the Rust stc-is-a-real-oscillator fixture regenerates unchanged.
+    const lastOrNaN = (a) => (a.length ? a[a.length - 1] : 0);
+    const newLine = ci.nanSeries(ci.macdSeries(taCloses, 23, 26, 9).macd);
+    const oldLine26 = taCloses.map((_, i) => lastOrNaN(tl.emaOf(taCloses.slice(0, i + 1), 23)) - lastOrNaN(tl.emaOf(taCloses.slice(0, i + 1), 26)));
+    const stcFixture = JSON.parse(readSource('crates/august-core/tests/fixtures/indicators.json')).cases
+        .find(c => c.name === 'stc-is-a-real-oscillator').expected;
+    const wave = Array.from({ length: 120 }, (_, i) => { const c = 100 + i + Math.sin(i / 3) * 2; return { time: i * 3_600_000, open: c - 0.5, high: c + 1, low: c - 1, close: c, volume: 10 }; });
+    ok('O-164: Schaff\'s MACD line is the chart\'s macdSeries — bit-identical to the prefix-EMA copy; the STC still equals its Rust fixture',
+        sameNum(newLine, oldLine26)
+        && tl.schaffTrendCycle(wave) === stcFixture,
+        JSON.stringify({ stc: tl.schaffTrendCycle(wave), stcFixture }));
+    ok('O-164: no prefix-EMA MACD left in taLibrary or the Rust port',
+        !/emaOf\(v\.slice\(0, i \+ 1\)/.test(readSource('src/services/analysis/taLibrary.ts'))
+        && !/ema_of\(prefix/.test(readSource('crates/august-core/src/ta.rs')));
+})();
+
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
 (() => {
     const cs = loadModule('src/services/trade/chartIndicatorSettings.ts');

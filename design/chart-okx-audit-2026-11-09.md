@@ -255,3 +255,18 @@ migration changes numbers, so each needs its own parity contract):
 
 The scanner's EMA20 (D4) and the desk ATR (D1) are fixed; the rows above are
 the remaining inventory.
+
+## 2026-12-15 migration close (O-164)
+
+Every remaining series copy now reads `services/trade/chartIndicators.ts`, one consumer per
+commit, each pinned in `scripts/check-contracts.cjs` family 45c against the copy it replaced:
+`calculateVWAP`, `vwapCore.computeVwap` and `regime.sessionVwap` (`vwapWindowOf`);
+`chartGeometry.computeAtr14` and `priceProjection.averageTrueRange` (`atrOrMeanTrueRangeOf`);
+`divergenceCore.macdHistogramSeries` (`macdSeries`); `regimeCore.bbwSeries` (`bollingerSeries`);
+`baselineLane`'s SMA20; `volRegimeCore.bbKcSqueeze` and `NumericChartService`'s volatility ATR
+(recorded value changes); and `taLibrary`'s SMA, true range, deviation, ATR (recorded change),
+RSI (recorded fix) and Schaff MACD line, with the Rust port's `super_trend`/`schaff_trend_cycle`
+mirrored. The dead `scanHistorySetups`/`atrAt` and `meanCandleRange` are deleted. What stays
+local by ruling: `taLibrary.emaOf` (a thin delegate to `emaFromSeries`, D2), the single ADX
+(`regimeCore`), the single WMA (`taLibrary`), and the library Stochastic (the only one). The
+structure definitions D7/D8/D9 are decided in O-165.

@@ -24,7 +24,7 @@
  */
 import type { Kline } from './MarketDataService';
 import { classifyBar } from '../../utils/htfPhase';
-import { emaFromSeries } from '../trade/chartIndicators';
+import { atrSeries, emaFromSeries, macdSeries, nanSeries, rsiSeries, smaSeries, stdevSeries, trueRangeSeries } from '../trade/chartIndicators';
 
 export type TaSource = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4' | 'hlcc4';
 
@@ -47,22 +47,13 @@ export const isNum = (n: number): boolean => Number.isFinite(n);
 export const last = <T>(arr: T[], fallback: T): T => (arr.length > 0 ? arr[arr.length - 1] : fallback);
 
 // ── primitives ────────────────────────────────────────────────────────────
-// Kept local even though `technicalindicators` exports SMA/EMA/WMA, because its
-// return arrays are positionally OFFSET by the warm-up period and an EMA seeded
-// differently. Several studies here index an average array by bar index
-// (Schaff's stochastic pass), which silently reads the wrong bar against that
-// library's convention. Owning the primitives makes the indexing explicit.
+// The series arithmetic is `chartIndicators`' (O-164): the studies here keep
+// the NaN-padded, bar-aligned shape they index (Schaff's stochastic pass reads
+// by bar), and get it by wrapping the chart's series, never by re-deriving it.
 
-export const smaOf = (values: number[], period: number): number[] => {
-    const out: number[] = [];
-    let sum = 0;
-    for (let i = 0; i < values.length; i++) {
-        sum += values[i];
-        if (i >= period) sum -= values[i - period];
-        out.push(i >= period - 1 ? sum / period : NaN);
-    }
-    return out;
-};
+/** SMA, NaN until the window fills — the chart's `smaSeries`. */
+export const smaOf = (values: number[], period: number): number[] =>
+    nanSeries(smaSeries(values, period));
 
 /** EMA seeded like the chart (D2): the SMA of the first `period` finite
  *  values, NaN before it. Delegates to the one implementation
@@ -78,28 +69,15 @@ export const lastFinite = (arr: readonly number[], fallback: number): number => 
     return fallback;
 };
 
-/** Wilder's smoothing (RMA) — ATR/ADX/RSI all use it, not a plain EMA. */
-export const rmaOf = (values: number[], period: number): number[] => {
-    const out: number[] = [];
-    let prev: number | null = null;
-    for (let i = 0; i < values.length; i++) {
-        if (i < period - 1) { out.push(NaN); continue; }
-        prev = prev === null ? values.slice(0, i + 1).reduce((a, b) => a + b, 0) / period
-            : (prev * (period - 1) + values[i]) / period;
-        out.push(prev);
-    }
-    return out;
-};
+/** Wilder ATR, NaN until bar `period` — the chart's `atrSeries` (true range,
+ *  seeded with the mean of TR[1..period]). */
+const atrOfBars = (bars: readonly Kline[], period: number): number[] =>
+    nanSeries(atrSeries(bars.map(b => b.high), bars.map(b => b.low), bars.map(b => b.close), period));
 
-const stddevOf = (values: number[], period: number): number[] => {
-    const out: number[] = [];
-    for (let i = period - 1; i < values.length; i++) {
-        const win = values.slice(i - period + 1, i + 1);
-        const mean = win.reduce((a, b) => a + b, 0) / period;
-        out.push(Math.sqrt(win.reduce((a, b) => a + (b - mean) ** 2, 0) / period));
-    }
-    return out;
-};
+/** Rolling population SD, NaN until the window fills — the chart's
+ *  `stdevSeries` (the deviation its Bollinger bands use). */
+const stddevOf = (values: number[], period: number): number[] =>
+    nanSeries(stdevSeries(values, period));
 
 /** Weighted MA of the last `period` values, newest weighted heaviest. */
 export const wmaOf = (values: number[], period: number): number => {
@@ -114,19 +92,8 @@ export const wmaOf = (values: number[], period: number): number => {
 };
 
 const typicalPrice = (bars: readonly Kline[]): number[] => bars.map(b => (b.high + b.low + b.close) / 3);
-const trueRange = (bars: readonly Kline[]): number[] => {
-    const out: number[] = [];
-    for (let i = 0; i < bars.length; i++) {
-        if (i === 0) { out.push(bars[i].high - bars[i].low); continue; }
-        const pc = bars[i - 1].close;
-        out.push(Math.max(
-            bars[i].high - bars[i].low,
-            Math.abs(bars[i].high - pc),
-            Math.abs(bars[i].low - pc),
-        ));
-    }
-    return out;
-};
+const trueRange = (bars: readonly Kline[]): number[] =>
+    trueRangeSeries(bars.map(b => b.high), bars.map(b => b.low), bars.map(b => b.close));
 
 const clamp = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, n));
 const rounded = (n: number, dp = 4): number => (isNum(n) ? Math.round(n * 10 ** dp) / 10 ** dp : 0);
@@ -308,7 +275,7 @@ export const donchian = (bars: readonly Kline[], period = 20): ChannelResult => 
 /** SuperTrend — ATR-banded trend flipper. */
 export const superTrend = (bars: readonly Kline[], period = 10, multiplier = 3): { line: number; direction: 'up' | 'down' } => {
     if (bars.length < period + 1) return { line: 0, direction: 'up' };
-    const atr = rmaOf(trueRange(bars), period);
+    const atr = atrOfBars(bars, period);
     const hl2 = bars.map(b => (b.high + b.low) / 2);
     let upper = Infinity;
     let lower = -Infinity;
@@ -341,8 +308,8 @@ export const chandeKrollStop = (bars: readonly Kline[], period = 10, multiplier 
     const long = donchian(bars, periodK);
     const short = donchian(bars, period);
     if (long.upper === 0 || short.upper === 0) return { upper: 0, lower: 0 };
-    const atrLong = last(rmaOf(trueRange(bars), periodK), 0);
-    const atrShort = last(rmaOf(trueRange(bars), period), 0);
+    const atrLong = lastFinite(atrOfBars(bars, periodK), 0);
+    const atrShort = lastFinite(atrOfBars(bars, period), 0);
     return {
         upper: rounded(Math.max(long.upper, short.upper) + Math.max(atrLong, atrShort) * multiplier),
         lower: rounded(Math.min(long.lower, short.lower) - Math.max(atrLong, atrShort) * multiplier),
@@ -409,21 +376,9 @@ export const connorsRsi = (bars: readonly Kline[], rsiPeriod = 3, streakPeriod =
     return rounded((pctRank + streak + rsi) / 3, 2);
 };
 
-const rsiOf = (values: number[], period: number): number[] => {
-    const out: number[] = [NaN];
-    let gain = 0;
-    let loss = 0;
-    for (let i = 1; i < values.length; i++) {
-        const d = values[i] - values[i - 1];
-        const g = d > 0 ? d : 0;
-        const l = d < 0 ? -d : 0;
-        if (i <= period) { gain += g; loss += l; out.push(NaN); continue; }
-        if (i === period + 1) { gain = gain / period + g; loss = loss / period + l; }
-        else { gain = (gain * (period - 1) + g) / period; loss = (loss * (period - 1) + l) / period; }
-        out.push(loss === 0 ? 100 : 100 - 100 / (1 + gain / loss));
-    }
-    return out;
-};
+/** Wilder RSI, NaN until bar `period` — the chart's `rsiSeries`. */
+const rsiOf = (values: number[], period: number): number[] =>
+    nanSeries(rsiSeries(values, period));
 
 /** Fisher Transform — Gaussian-ish transform of prices into near-Gaussian. */
 export const fisherTransform = (bars: readonly Kline[], period = 9): { value: number; trigger: number } => {
@@ -487,7 +442,10 @@ export const smi = (bars: readonly Kline[], period = 14, signalPeriod = 3): numb
 /** Schaff Trend Cycle. */
 export const schaffTrendCycle = (bars: readonly Kline[], length = 10, fast = 23, slow = 50): number => {
     const v = resolveSource(bars);
-    const macdLine = v.map((_, i) => last(emaOf(v.slice(0, i + 1), fast), 0) - last(emaOf(v.slice(0, i + 1), slow), 0));
+    // The chart's MACD line (`chartIndicators` › `macdSeries`, NaN while
+    // warming up) — it was an EMA re-run over every prefix, O(n²), with the
+    // same values on finite closes.
+    const macdLine = nanSeries(macdSeries(v, fast, slow, 9).macd);
     const smooth = (arr: number[], p: number): number[] => {
         // TRUE rolling window extremes. Both were `smaOf(arr, p)`, so
         // hh === ll on every bar, range was always 0, and the STC was a
@@ -603,7 +561,7 @@ export const ttmSqueeze = (bars: readonly Kline[], bbPeriod = 20, bbMult = 2, kc
     const basis = last(smaOf(v, bbPeriod), 0);
     const bbUpper = basis + bbMult * sd;
     const bbLower = basis - bbMult * sd;
-    const atr = last(rmaOf(trueRange(bars), kcPeriod), 0);
+    const atr = lastFinite(atrOfBars(bars, kcPeriod), 0);
     const kcBasis = last(emaOf(v, kcPeriod), 0);
     const kcUpper = kcBasis + kcMult * atr;
     const kcLower = kcBasis - kcMult * atr;

@@ -17,7 +17,7 @@
  */
 
 import type { Kline } from '../../types/message';
-import { atrSeries as chartAtrSeries, denseSeries } from '../trade/chartIndicators';
+import { atrSeries as chartAtrSeries, bollingerSeries, denseSeries } from '../trade/chartIndicators';
 
 export interface RegimeRead {
     /** Stable, taggable id: `<state>:<vol>:<barsUsed>`. */
@@ -157,16 +157,17 @@ const percentileOf = (value: number, history: number[]): number | null => {
 
 /**
  * Bollinger bandwidth series ((upper−lower)/mid) on SMA20 ± 2σ, one value per
- * bar where a full window exists.
+ * bar where a full window exists and the mid is positive. The bands are the
+ * chart's (`chartIndicators` › `bollingerSeries`, O-164).
  */
 export const bbwSeries = (candles: Kline[], period = 20): number[] => {
-    const closes = candles.map(c => c.close);
+    const bands = bollingerSeries(candles.map(c => c.close), period, 2);
     const out: number[] = [];
-    for (let i = period; i <= closes.length; i++) {
-        const win = closes.slice(i - period, i);
-        const m = win.reduce((s, x) => s + x, 0) / period;
-        const sd = Math.sqrt(win.reduce((s, x) => s + (x - m) * (x - m), 0) / period);
-        if (m > 0) out.push((4 * sd) / m);
+    for (let i = period - 1; i < candles.length; i++) {
+        const mid = bands.mid[i];
+        const upper = bands.upper[i];
+        const lower = bands.lower[i];
+        if (mid !== null && upper !== null && lower !== null && mid > 0) out.push((upper - lower) / mid);
     }
     return out;
 };
@@ -256,10 +257,4 @@ export const regimeRead = (
 export const currentAtr = (candles: Kline[], period = 14): number | null => {
     const s = atrSeries(candles, period);
     return s.length ? s[s.length - 1] : null;
-};
-
-/** The mean candle range — the fallback vol unit when a period ATR is thin. */
-export const meanCandleRange = (candles: Kline[]): number | null => {
-    if (candles.length === 0) return null;
-    return candles.reduce((s, c) => s + (c.high - c.low), 0) / candles.length;
 };

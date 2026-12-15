@@ -18,7 +18,7 @@
  */
 
 import type { Kline } from '../../types/message';
-import { emaSeries as chartEmaSeries, nanSeries } from '../trade/chartIndicators';
+import { atrOf, bollingerSeries, emaSeries as chartEmaSeries, lastOf, nanSeries } from '../trade/chartIndicators';
 
 export interface YangZhangVol {
     /** Per-bar Yang-Zhang σ in price units of RETURN (decimal). */
@@ -106,31 +106,24 @@ export const percentileRank = (value: number, history: number[]): number | null 
 const emaSeries = (closes: number[], period: number): number[] =>
     closes.length < period ? [] : nanSeries(chartEmaSeries(closes, period));
 
-const atrOfBars = (bars: Kline[]): number => {
-    if (bars.length === 0) return 0;
-    return bars.reduce((s, b) => s + (b.high - b.low), 0) / bars.length;
-};
-
 /**
  * Bollinger-inside-Keltner squeeze: BB(20, 2σ) bands sit INSIDE the
  * Keltner channel EMA(20) ± 1.5 × ATR(14) — the classic compression tell.
  */
 export const bbKcSqueeze = (candles: Kline[], period = 20): boolean => {
     if (candles.length < period + 14) return false;
-    const tail = candles.slice(-(period + 14));
-    const closes = tail.map(c => c.close);
-    const ema = emaSeries(closes, period);
-    const lastEma = ema[ema.length - 1];
-    if (!Number.isFinite(lastEma)) return false;
-    const win = closes.slice(-period);
-    const m = win.reduce((s, x) => s + x, 0) / period;
-    const sd = Math.sqrt(win.reduce((s, x) => s + (x - m) * (x - m), 0) / period);
-    const atr = atrOfBars(tail.slice(-14));
-    if (!(atr > 0)) return false;
-    const bbUpper = m + 2 * sd;
-    const bbLower = m - 2 * sd;
-    const kcUpper = lastEma + 1.5 * atr;
-    const kcLower = lastEma - 1.5 * atr;
+    // Every band is the chart's, read at the last bar over the WHOLE window
+    // (`chartIndicators`, O-164): the same EMA(20), Bollinger(20, 2) and
+    // Wilder ATR(14) the trader sees, not a re-seeded tail.
+    const closes = candles.map(c => c.close);
+    const kcMid = lastOf(chartEmaSeries(closes, period));
+    const bands = bollingerSeries(closes, period, 2);
+    const bbUpper = lastOf(bands.upper);
+    const bbLower = lastOf(bands.lower);
+    const atr = atrOf(candles.map(c => c.high), candles.map(c => c.low), closes, 14);
+    if (kcMid === null || bbUpper === null || bbLower === null || atr === null || !(atr > 0)) return false;
+    const kcUpper = kcMid + 1.5 * atr;
+    const kcLower = kcMid - 1.5 * atr;
     return bbUpper < kcUpper && bbLower > kcLower;
 };
 

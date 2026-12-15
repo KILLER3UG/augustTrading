@@ -25,6 +25,7 @@ import { intervalSeconds, type ChartInterval } from '../../utils/chartIntervals'
 import { phtStamp } from '../../utils/timezone';
 import type { ChartDrawing, DrawPoint } from './chartDrawings';
 import { computePositionBoxMetrics, type PositionBoxMetrics } from './positionBoxMath';
+import { atrOrMeanTrueRangeOf } from './chartIndicators';
 
 export type PriceScaleMode = 'normal' | 'logarithmic';
 
@@ -223,34 +224,11 @@ export const countHiddenLowerTf = (
     activeTf: string,
 ): number => drawings.filter(d => !isDrawingVisibleOnTf(d, activeTf)).length;
 
-/** Pure ATR(14) over candles (Wilder smoothing; falls back to SMA over
- *  available true ranges when fewer than 15 bars exist). */
-export const computeAtr14 = (candles: ReadonlyArray<Pick<EvalCandle, 'high' | 'low' | 'close'>>): number | null => {
-    if (candles.length < 2) return null;
-    const trs: number[] = [];
-    for (let i = 1; i < candles.length; i += 1) {
-        const cur = candles[i];
-        const prevClose = candles[i - 1].close;
-        if (!Number.isFinite(cur.high) || !Number.isFinite(cur.low) || !Number.isFinite(prevClose)) continue;
-        const tr = Math.max(
-            cur.high - cur.low,
-            Math.abs(cur.high - prevClose),
-            Math.abs(cur.low - prevClose),
-        );
-        if (Number.isFinite(tr) && tr >= 0) trs.push(tr);
-    }
-    if (trs.length === 0) return null;
-    const period = 14;
-    if (trs.length <= period) {
-        const avg = trs.reduce((s, v) => s + v, 0) / trs.length;
-        return avg > 0 ? avg : null;
-    }
-    let atr = trs.slice(0, period).reduce((s, v) => s + v, 0) / period;
-    for (let i = period; i < trs.length; i += 1) {
-        atr = ((atr * (period - 1)) + trs[i]) / period;
-    }
-    return Number.isFinite(atr) && atr > 0 ? atr : null;
-};
+/** ATR(14) over candles: the chart's Wilder ATR, or the mean true range on a
+ *  tape of 15 bars or fewer (`chartIndicators` › `atrOrMeanTrueRangeOf`,
+ *  O-164). Null when there is no finite positive ATR to scale by. */
+export const computeAtr14 = (candles: ReadonlyArray<Pick<EvalCandle, 'high' | 'low' | 'close'>>): number | null =>
+    atrOrMeanTrueRangeOf(candles.map(c => c.high), candles.map(c => c.low), candles.map(c => c.close), 14);
 
 /** ATR-scaled touch tolerance with a strict tick-size floor. */
 export const touchToleranceFor = (
