@@ -10,14 +10,15 @@
  * true range while everything else is Wilder, and the setup scanner's "EMA20"
  * was an SMA20. Both now read this module.
  *
- * This module is the single source for the CHART and for `get_chart_studies`.
- * It is NOT yet the prompt's only source: `TechnicalAnalysisService` still
- * calls `technicalindicators` directly and `taLibrary` still serves the desk
- * its own primitives. Migrating those consumers is O-150 in
- * `docs/plan/open-items.md`, and until it lands "the model sees the same
- * numbers the chart shows" is true only for the `get_chart_studies` tool.
- * Parity tests pin this module against `technicalindicators` so the library
- * cannot drift away silently.
+ * This module is the single source for every indicator SERIES in the app:
+ * the chart, `get_chart_studies`, the prompt packet (`TechnicalAnalysisService`),
+ * the desk's studies (`taLibrary`), the market cores, the scanner and the
+ * signal baseline all read it (O-164, closed 2026-12-15). A consumer that
+ * needs another shape wraps a series here (`nanSeries`, `denseSeries`,
+ * `lastOf`); it never re-derives one. `scripts/check-contracts.cjs` family 45
+ * pins this module to `technicalindicators`, and family 45c pins every
+ * migrated consumer against the copy it replaced. Structure DEFINITIONS
+ * (profile bins, pivot anchor, swing fractal) are O-165, not this module.
  *
  * CONVENTIONS — pinned, and asserted by `check:contracts`:
  *
@@ -102,10 +103,8 @@ export const trueRangeSeries = (highs: number[], lows: number[], closes: number[
         : Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]))));
 
 /** ATR (Wilder), bar-aligned: `null` until bar `period`. Uses TRUE range.
- *  This is the value the chart draws and the value `smcStructure.atr14` now
- *  reads (it was a simple average of true range before 6b3f4fe9). The other
- *  desk consumers are still on their own copies; O-150 tracks that
- *  migration. */
+ *  The one ATR: the chart, `smcStructure.atr14`, the packet, the regime and
+ *  squeeze reads and the desk studies all read it. */
 export const atrSeries = (
     highs: number[],
     lows: number[],
