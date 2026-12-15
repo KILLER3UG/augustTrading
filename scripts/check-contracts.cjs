@@ -6077,6 +6077,35 @@ const runCaptureChecks = async () => {
     ok('O-164: taLibrary keeps no private Wilder smoothing (rmaOf is gone)',
         !/rmaOf/.test(readSource('src/services/analysis/taLibrary.ts'))
         && !/fn rma_of|fn true_range/.test(readSource('crates/august-core/src/ta.rs')));
+
+    // ── taLibrary RSI (Connors RSI, Relative Volatility Index) ──
+    // RECORDED FIX. The copy it replaced summed the first `period` gains, then
+    // at bar period+1 set avg = sum/period + gain — the new gain added WHOLE,
+    // not Wilder-weighted ((avg·(p−1) + gain)/p) — and only then smoothed. It
+    // now reads the chart's rsiSeries (Wilder from bar `period`, family 45
+    // pins it to the library). The error is largest on a short period: Connors
+    // RSI's RSI(3) inflated the first step's gain/loss by up to 3×; it decays
+    // by (1 − 1/p) per bar after.
+    const oldRsiOf = (vals, p) => {
+        const out = [NaN]; let gain = 0; let loss = 0;
+        for (let i = 1; i < vals.length; i += 1) {
+            const d = vals[i] - vals[i - 1]; const gg = d > 0 ? d : 0; const ll = d < 0 ? -d : 0;
+            if (i <= p) { gain += gg; loss += ll; out.push(NaN); continue; }
+            if (i === p + 1) { gain = gain / p + gg; loss = loss / p + ll; } else { gain = (gain * (p - 1) + gg) / p; loss = (loss * (p - 1) + ll) / p; }
+            out.push(loss === 0 ? 100 : 100 - 100 / (1 + gain / loss));
+        }
+        return out;
+    };
+    const zig = [100, 103, 101, 104, 99, 102, 98, 103, 100, 101];
+    const rsiNow = ci.rsiSeries(zig, 3);
+    const rsiOld = oldRsiOf(zig, 3);
+    ok('O-164: taLibrary\'s RSI is the chart\'s Wilder RSI (recorded fix: the old first smoothing step added the gain unweighted)',
+        /nanSeries\(rsiSeries\(values, period\)\)/.test(readSource('src/services/analysis/taLibrary.ts'))
+        && rsiNow[3] !== null && Number.isNaN(rsiOld[3])
+        && Math.abs(rsiNow[4] - rsiOld[4]) > 1,
+        JSON.stringify({ now: rsiNow, old: rsiOld }));
+    ok('O-164: taLibrary keeps no private RSI loop',
+        !/if \(i === period \+ 1\)/.test(readSource('src/services/analysis/taLibrary.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────

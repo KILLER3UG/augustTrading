@@ -24,7 +24,7 @@
  */
 import type { Kline } from './MarketDataService';
 import { classifyBar } from '../../utils/htfPhase';
-import { atrSeries, emaFromSeries, nanSeries, smaSeries, stdevSeries, trueRangeSeries } from '../trade/chartIndicators';
+import { atrSeries, emaFromSeries, nanSeries, rsiSeries, smaSeries, stdevSeries, trueRangeSeries } from '../trade/chartIndicators';
 
 export type TaSource = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4' | 'hlcc4';
 
@@ -376,21 +376,9 @@ export const connorsRsi = (bars: readonly Kline[], rsiPeriod = 3, streakPeriod =
     return rounded((pctRank + streak + rsi) / 3, 2);
 };
 
-const rsiOf = (values: number[], period: number): number[] => {
-    const out: number[] = [NaN];
-    let gain = 0;
-    let loss = 0;
-    for (let i = 1; i < values.length; i++) {
-        const d = values[i] - values[i - 1];
-        const g = d > 0 ? d : 0;
-        const l = d < 0 ? -d : 0;
-        if (i <= period) { gain += g; loss += l; out.push(NaN); continue; }
-        if (i === period + 1) { gain = gain / period + g; loss = loss / period + l; }
-        else { gain = (gain * (period - 1) + g) / period; loss = (loss * (period - 1) + l) / period; }
-        out.push(loss === 0 ? 100 : 100 - 100 / (1 + gain / loss));
-    }
-    return out;
-};
+/** Wilder RSI, NaN until bar `period` — the chart's `rsiSeries`. */
+const rsiOf = (values: number[], period: number): number[] =>
+    nanSeries(rsiSeries(values, period));
 
 /** Fisher Transform — Gaussian-ish transform of prices into near-Gaussian. */
 export const fisherTransform = (bars: readonly Kline[], period = 9): { value: number; trigger: number } => {
