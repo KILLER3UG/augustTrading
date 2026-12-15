@@ -5859,6 +5859,37 @@ const runCaptureChecks = async () => {
     ok('O-164: chartGeometry and priceProjection keep no private true-range loop',
         ['src/services/trade/chartGeometry.ts', 'src/services/trade/priceProjection.ts']
             .every(f => !/Math\.abs\([a-z.]*high - prev/.test(readSource(f)) && /atrOrMeanTrueRangeOf/.test(readSource(f))));
+
+    // ── divergenceCore.macdHistogramSeries (detect_divergences' MACD leg) ──
+    // The copy it replaced composed dense SMA-seeded EMAs by index offsets and
+    // an EMA of the MACD line. Now chartIndicators.macdSeries().histogram:
+    // bit-identical, all-null below slow + signal bars as before.
+    const refEmaDense = (vals, n) => {
+        if (vals.length < n) return [];
+        const k = 2 / (n + 1);
+        let e = 0; for (let i = 0; i < n; i += 1) e += vals[i]; e /= n;
+        const out = [e];
+        for (let i = n; i < vals.length; i += 1) { e = vals[i] * k + e * (1 - k); out.push(e); }
+        return out;
+    };
+    const oldMacdHist = (cl, fast = 12, slow = 26, signal = 9) => {
+        const out = new Array(cl.length).fill(null);
+        if (cl.length < slow + signal) return out;
+        const ef = refEmaDense(cl, fast); const es = refEmaDense(cl, slow);
+        const line = []; const idx = [];
+        for (let m = 0; m < es.length; m += 1) { const i = slow - 1 + m; line.push(ef[i - (fast - 1)] - es[m]); idx.push(i); }
+        const sig = refEmaDense(line, signal);
+        for (let s = 0; s < sig.length; s += 1) out[idx[signal - 1 + s]] = line[signal - 1 + s] - sig[s];
+        return out;
+    };
+    const dv = loadModule('src/services/market/divergenceCore');
+    const dvCloses = tape.map(k => k.close);
+    ok('O-164: divergenceCore.macdHistogramSeries reads macdSeries — bit-identical to the copy it replaced, null below slow+signal',
+        JSON.stringify(dv.macdHistogramSeries(dvCloses)) === JSON.stringify(oldMacdHist(dvCloses))
+        && dv.macdHistogramSeries(dvCloses.slice(0, 34)).every(v => v === null)
+        && dv.macdHistogramSeries(dvCloses)[34] !== null);
+    ok('O-164: divergenceCore composes no private MACD',
+        !/macdIndices|emaFast/.test(readSource('src/services/market/divergenceCore.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
