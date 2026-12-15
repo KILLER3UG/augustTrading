@@ -16,6 +16,10 @@
  *   august_ask      ask August itself (it answers in the desk thread)
  *   august_read     read the latest entries of the desk thread
  *
+ * Prompts: signal_procedure (August's signal method), analyze_symbol,
+ * review_open_signals, post_mortem_recent_losses — the same text as the
+ * native server (crates/august-cli/src/mcp.rs).
+ *
  * The tool list is fetched from the app on each tools/list, so it follows
  * the app's version and the trader's scope. If the app is closed the server
  * still starts (the helpers explain how to connect).
@@ -32,9 +36,66 @@ const INSTRUCTIONS = [
     'The app places no exchange orders: signals, plans, watches, triggers and paper orders are the outputs. The trader decides.',
     'Chart drawings, plan cards (present_trade) and price watches run inside August’s own turn: ask for them with august_ask.',
     'emit_signal may come back HELD with the trader\'s own rules or the desk\'s recall record. Read the hold, then call again to commit (or change the call).',
+    'Signal procedure (prompt signal_procedure): get_market_packet → swing_structure and sr_zones → get_derivatives or derivatives_state → setup_replay or setup_base_rate → trade_math → emit_signal.',
+    'emit_signal carries direction, trigger, entry, stop (the invalidation), target and evidence naming the tool result behind each number.',
+    'Refuse (emit no signal, say which step failed) when the evidence is thin: structure and derivatives disagree, no base rate of 5 samples or more, or trade_math marks the plan inverted.',
     'skill_manage needs skill_index first (an earlier call) and skill_view of the target; pass the if_version it showed.',
     'Use august_ask to have August itself reason over the desk (it answers in the thread the trader sees).',
 ].join('\n');
+
+// August's signal method, step by step. The native server
+// (crates/august-cli/src/mcp.rs › signal_steps) carries the same text, and
+// tests/fixtures/mcpPrompts.golden.json pins both to it.
+const signalSteps = (symbol, interval) => [
+    `1. Market packet: get_market_packet for ${symbol}. Note price, regime, session and the key levels.`,
+    `2. Structure: swing_structure, then sr_zones on the ${interval}. Name the trend, the last break and the zone price must hold or reclaim.`,
+    '3. Derivatives: get_derivatives (or derivatives_state). Funding, open interest and crowding either back the structure or argue against it.',
+    '4. Base rate: setup_replay for the setup you see, or setup_base_rate for the trader\'s own record of it. Under 5 samples there is no base rate.',
+    '5. Math: trade_math on entry, stop and target. Quote its R:R and net R:R, never your own.',
+    '6. Signal: emit_signal with direction, trigger, entry, stop (the invalidation), target (the nearest; name further targets in the thesis), expiresInMinutes, a one-line thesis and evidence naming the tool result behind each number. If it comes back HELD, read the hold before you call again.',
+    'Refuse when the evidence is thin: emit no signal and say which step failed (structure and derivatives disagree, no base rate, or trade_math marks the plan inverted). A refusal is a valid answer; a forced signal is not.',
+].join('\n');
+
+const PROMPTS = [
+    { name: 'signal_procedure', description: 'August\'s signal method: market packet, structure, derivatives, a base rate, trade_math, then emit_signal — or a refusal when the evidence is thin.',
+        arguments: [{ name: 'symbol', description: 'e.g. BTCUSDT (default: the chart symbol)', required: false }, { name: 'interval', description: 'e.g. 4h (default 1h)', required: false }] },
+    { name: 'analyze_symbol', description: 'A full read of one symbol: structure, liquidity, derivatives, then a signal or a refusal, by the signal procedure.',
+        arguments: [{ name: 'symbol', description: 'e.g. BTCUSDT', required: true }, { name: 'interval', description: 'e.g. 4h (default 1h)', required: false }] },
+    { name: 'review_open_signals', description: 'Walk the open signals: which still hold, which are invalidated, what to watch.', arguments: [] },
+    { name: 'post_mortem_recent_losses', description: 'Post-mortem the most recent losing trades and name one process change.',
+        arguments: [{ name: 'count', description: 'How many recent losses (default 3)', required: false }] },
+];
+
+/** A prompt's text, or throws with the reason (a -32602 for the client). */
+const promptText = (name, args) => {
+    const arg = (key) => {
+        const v = args && typeof args[key] === 'string' ? args[key].trim() : '';
+        return v || null;
+    };
+    switch (name) {
+        case 'signal_procedure': {
+            const symbol = arg('symbol') || 'the chart symbol';
+            const interval = arg('interval') || '1h';
+            return `August's signal procedure for ${symbol} on the ${interval}. Run the steps in order with August's desk tools and cite the tool result behind every number:\n${signalSteps(symbol, interval)}`;
+        }
+        case 'analyze_symbol': {
+            const symbol = arg('symbol');
+            if (!symbol) throw new Error('analyze_symbol needs a symbol');
+            const interval = arg('interval') || '1h';
+            return `Analyze ${symbol} on the ${interval} with August's desk tools: structure, liquidity (key levels, sweeps), derivatives and the session, then one signal or a refusal. Follow August's signal procedure and cite the tool result behind every number:\n${signalSteps(symbol, interval)}`;
+        }
+        case 'review_open_signals':
+            return 'Review my open signals with August\'s desk tools. For each: is the thesis still valid, has price come near the trigger or the invalidation, and what would change the call? List anything that should be closed as invalidated.';
+        case 'post_mortem_recent_losses': {
+            const raw = arg('count');
+            const parsed = raw && /^\+?\d{1,9}$/.test(raw) ? Number(raw) : 3;
+            const count = Math.min(20, Math.max(1, parsed));
+            return `Post-mortem my ${count} most recent losing trades from August's journal. For each: was the plan followed, was the loss inside the planned risk, and what did the tape show at entry? Finish with ONE concrete, falsifiable process change for next week.`;
+        }
+        default:
+            throw new Error(`no prompt "${name}"`);
+    }
+};
 
 const HELPERS = [
     {
@@ -115,7 +176,7 @@ const onMessage = async (msg) => {
             if (params && params.clientInfo && params.clientInfo.name && !process.env.AUGUST_AGENT_NAME) agentName = String(params.clientInfo.name);
             return reply(id, {
                 protocolVersion: SUPPORTED.includes(asked) ? asked : SUPPORTED[0],
-                capabilities: { tools: { listChanged: false } },
+                capabilities: { tools: { listChanged: false }, prompts: { listChanged: false } },
                 serverInfo: SERVER,
                 instructions: INSTRUCTIONS,
             });
@@ -128,7 +189,13 @@ const onMessage = async (msg) => {
             return reply(id, await callTool(String(name || ''), args));
         }
         case 'resources/list': return reply(id, { resources: [] });
-        case 'prompts/list': return reply(id, { prompts: [] });
+        case 'prompts/list': return reply(id, { prompts: PROMPTS });
+        case 'prompts/get': {
+            const name = String((params && params.name) || '');
+            let body;
+            try { body = promptText(name, (params && params.arguments) || {}); } catch (e) { return fail(id, -32602, e.message); }
+            return reply(id, { description: name, messages: [{ role: 'user', content: { type: 'text', text: body } }] });
+        }
         default:
             if (isRequest) return fail(id, -32601, `method not found: ${method}`);
             return undefined; // notifications (initialized, cancelled…) need no answer

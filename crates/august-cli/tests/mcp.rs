@@ -45,7 +45,7 @@ fn the_catalogue_answers_with_the_desk_closed() {
     let uris: Vec<&str> = replies[2]["result"]["resources"].as_array().unwrap().iter().map(|r| r["uri"].as_str().unwrap()).collect();
     assert_eq!(uris, ["august://desk/status", "august://desk/active-thread", "august://desk/tools"]);
     let prompts: Vec<&str> = replies[3]["result"]["prompts"].as_array().unwrap().iter().map(|p| p["name"].as_str().unwrap()).collect();
-    assert_eq!(prompts, ["analyze_symbol", "review_open_signals", "post_mortem_recent_losses"]);
+    assert_eq!(prompts, ["signal_procedure", "analyze_symbol", "review_open_signals", "post_mortem_recent_losses"]);
     let text = replies[4]["result"]["messages"][0]["content"]["text"].as_str().unwrap();
     assert!(text.contains("ETHUSDT") && text.contains("4h"));
     assert_eq!(replies[5]["error"]["code"], -32601);
@@ -74,4 +74,40 @@ fn offline_tools_run_while_live_ones_explain_the_closed_desk() {
     assert_eq!(replies[2]["result"]["isError"], true);
     assert!(replies[2]["result"]["content"][0]["text"].as_str().unwrap().contains("not found"));
     assert_eq!(replies[3]["error"]["code"], -32002);
+}
+
+/// The prompts the Node server (`agentClient/august-mcp.cjs`) answers with,
+/// pinned by `tests/mcpSignalProcedure.test.ts` to the same file.
+const GOLDEN: &str = include_str!("../../../tests/fixtures/mcpPrompts.golden.json");
+
+#[test]
+fn the_prompts_match_the_node_server_word_for_word() {
+    let golden: Value = serde_json::from_str(GOLDEN).unwrap();
+    let gets = golden["gets"].as_array().unwrap();
+    let mut requests = vec![
+        json!({ "jsonrpc": "2.0", "id": 1, "method": "initialize", "params": { "protocolVersion": "2025-06-18" } }),
+        json!({ "jsonrpc": "2.0", "id": 2, "method": "prompts/list" }),
+    ];
+    for (i, g) in gets.iter().enumerate() {
+        requests.push(json!({ "jsonrpc": "2.0", "id": 10 + i, "method": "prompts/get", "params": { "name": g["name"], "arguments": g["arguments"] } }));
+    }
+    let replies = session(&requests);
+    assert_eq!(replies.len(), requests.len());
+
+    let instructions: Vec<&str> = replies[0]["result"]["instructions"].as_str().unwrap().lines().collect();
+    for line in golden["instructions"].as_array().unwrap() {
+        let line = line.as_str().unwrap();
+        assert!(instructions.contains(&line), "instructions lack: {line}");
+    }
+    assert_eq!(replies[1]["result"]["prompts"], golden["prompts"]);
+    for (i, g) in gets.iter().enumerate() {
+        let reply = &replies[2 + i];
+        match g.get("error") {
+            Some(error) => {
+                assert_eq!(reply["error"]["code"], -32602, "{g}");
+                assert_eq!(&reply["error"]["message"], error, "{g}");
+            }
+            None => assert_eq!(reply["result"]["messages"][0]["content"]["text"], g["text"], "{g}"),
+        }
+    }
 }

@@ -17,6 +17,9 @@ const INSTRUCTIONS: &str = "August is the trader's local trading desk. These too
 The app places no exchange orders: signals, plans, watches, triggers and paper orders are the outputs. The trader decides.\n\
 Chart drawings, plan cards (present_trade) and price watches run inside August's own turn: ask for them with august_ask.\n\
 emit_signal may come back HELD with the trader's own rules or the desk's recall record. Read the hold, then call again to commit (or change the call).\n\
+Signal procedure (prompt signal_procedure): get_market_packet → swing_structure and sr_zones → get_derivatives or derivatives_state → setup_replay or setup_base_rate → trade_math → emit_signal.\n\
+emit_signal carries direction, trigger, entry, stop (the invalidation), target and evidence naming the tool result behind each number.\n\
+Refuse (emit no signal, say which step failed) when the evidence is thin: structure and derivatives disagree, no base rate of 5 samples or more, or trade_math marks the plan inverted.\n\
 skill_manage needs skill_index first (an earlier call) and skill_view of the target; pass the if_version it showed.\n\
 The august_offline_* tools run on your own candle data with August closed; they never touch the trader's journal.";
 
@@ -68,9 +71,27 @@ pub const RESOURCES: [(&str, &str, &str); 3] = [
     ("august://desk/tools", "Desk tools", "The desk tools the trader's scope allows."),
 ];
 
+/// August's signal method, step by step. The Node server
+/// (`agentClient/august-mcp.cjs` › `signalSteps`) carries the same text, and
+/// `tests/fixtures/mcpPrompts.golden.json` pins both to it.
+fn signal_steps(symbol: &str, interval: &str) -> String {
+    [
+        format!("1. Market packet: get_market_packet for {symbol}. Note price, regime, session and the key levels."),
+        format!("2. Structure: swing_structure, then sr_zones on the {interval}. Name the trend, the last break and the zone price must hold or reclaim."),
+        "3. Derivatives: get_derivatives (or derivatives_state). Funding, open interest and crowding either back the structure or argue against it.".to_owned(),
+        "4. Base rate: setup_replay for the setup you see, or setup_base_rate for the trader's own record of it. Under 5 samples there is no base rate.".to_owned(),
+        "5. Math: trade_math on entry, stop and target. Quote its R:R and net R:R, never your own.".to_owned(),
+        "6. Signal: emit_signal with direction, trigger, entry, stop (the invalidation), target (the nearest; name further targets in the thesis), expiresInMinutes, a one-line thesis and evidence naming the tool result behind each number. If it comes back HELD, read the hold before you call again.".to_owned(),
+        "Refuse when the evidence is thin: emit no signal and say which step failed (structure and derivatives disagree, no base rate, or trade_math marks the plan inverted). A refusal is a valid answer; a forced signal is not.".to_owned(),
+    ]
+    .join("\n")
+}
+
 fn prompt_catalog() -> Value {
     json!([
-        { "name": "analyze_symbol", "description": "A full read of one symbol: structure, liquidity, derivatives, then a signal or a refusal.",
+        { "name": "signal_procedure", "description": "August's signal method: market packet, structure, derivatives, a base rate, trade_math, then emit_signal — or a refusal when the evidence is thin.",
+          "arguments": [ { "name": "symbol", "description": "e.g. BTCUSDT (default: the chart symbol)", "required": false }, { "name": "interval", "description": "e.g. 4h (default 1h)", "required": false } ] },
+        { "name": "analyze_symbol", "description": "A full read of one symbol: structure, liquidity, derivatives, then a signal or a refusal, by the signal procedure.",
           "arguments": [ { "name": "symbol", "description": "e.g. BTCUSDT", "required": true }, { "name": "interval", "description": "e.g. 4h (default 1h)", "required": false } ] },
         { "name": "review_open_signals", "description": "Walk the open signals: which still hold, which are invalidated, what to watch.", "arguments": [] },
         { "name": "post_mortem_recent_losses", "description": "Post-mortem the most recent losing trades and name one process change.",
@@ -81,10 +102,15 @@ fn prompt_catalog() -> Value {
 fn prompt_text(name: &str, args: &Value) -> Result<String, String> {
     let arg = |key: &str| args.get(key).and_then(Value::as_str).map(str::trim).filter(|v| !v.is_empty());
     match name {
+        "signal_procedure" => {
+            let symbol = arg("symbol").unwrap_or("the chart symbol");
+            let interval = arg("interval").unwrap_or("1h");
+            Ok(format!("August's signal procedure for {symbol} on the {interval}. Run the steps in order with August's desk tools and cite the tool result behind every number:\n{}", signal_steps(symbol, interval)))
+        }
         "analyze_symbol" => {
             let symbol = arg("symbol").ok_or("analyze_symbol needs a symbol")?;
             let interval = arg("interval").unwrap_or("1h");
-            Ok(format!("Analyze {symbol} on the {interval} with August's desk tools. Cover market structure, liquidity (key levels, sweeps), derivatives (funding, open interest) and the session. Then either give one signal — direction, trigger, invalidation, targets and the evidence for each — or refuse plainly if the read is thin. Cite the tool result behind every number."))
+            Ok(format!("Analyze {symbol} on the {interval} with August's desk tools: structure, liquidity (key levels, sweeps), derivatives and the session, then one signal or a refusal. Follow August's signal procedure and cite the tool result behind every number:\n{}", signal_steps(symbol, interval)))
         }
         "review_open_signals" => Ok("Review my open signals with August's desk tools. For each: is the thesis still valid, has price come near the trigger or the invalidation, and what would change the call? List anything that should be closed as invalidated.".into()),
         "post_mortem_recent_losses" => {
