@@ -18,7 +18,7 @@
  * `lastOf`); it never re-derives one. `scripts/check-contracts.cjs` family 45
  * pins this module to `technicalindicators`, and family 45c pins every
  * migrated consumer against the copy it replaced. Structure DEFINITIONS
- * (profile bins, pivot anchor, swing fractal) are O-165, not this module.
+ * (profile bins, pivot anchor, swing fractal) are O-168, not this module.
  *
  * CONVENTIONS — pinned, and asserted by `check:contracts`:
  *
