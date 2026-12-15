@@ -297,3 +297,41 @@ export const vwapSeries = (candles: readonly VwapCandle[], anchorTime: number | 
     }
     return out;
 };
+
+export interface VwapWindowRead {
+    vwap: number;
+    /** Volume-weighted standard deviation of the typical price around `vwap`:
+     *  sqrt(Σ v·(tp − vwap)² / Σ v). The ±1σ/±2σ bands are vwap ± k·sd. */
+    sd: number;
+    volume: number;
+}
+
+/** VWAP over ONE window the caller has already anchored (a session, an
+ *  anchored range, the last N bars), plus its volume-weighted deviation. The
+ *  arithmetic is `vwapSeries`' — same typical price, same rule that a bar with
+ *  no positive volume cannot move it — so `vwapWindowOf(bars).vwap` equals the
+ *  last value of `vwapSeries(bars, bars[0].time)`. The deviation is the
+ *  two-pass form (Σ v·(tp − vwap)²), not E[tp²] − vwap², which cancels
+ *  catastrophically at BTC prices. `null` when no bar carries volume. */
+export const vwapWindowOf = (
+    candles: readonly Pick<VwapCandle, 'high' | 'low' | 'close' | 'volume'>[],
+): VwapWindowRead | null => {
+    let pv = 0;
+    let vol = 0;
+    for (const c of candles) {
+        const v = typeof c.volume === 'number' && Number.isFinite(c.volume) && c.volume > 0 ? c.volume : 0;
+        if (v === 0) continue;
+        pv += ((c.high + c.low + c.close) / 3) * v;
+        vol += v;
+    }
+    if (!(vol > 0) || !Number.isFinite(pv)) return null;
+    const vwap = pv / vol;
+    let acc = 0;
+    for (const c of candles) {
+        const v = typeof c.volume === 'number' && Number.isFinite(c.volume) && c.volume > 0 ? c.volume : 0;
+        if (v === 0) continue;
+        const d = (c.high + c.low + c.close) / 3 - vwap;
+        acc += v * d * d;
+    }
+    return { vwap, sd: Math.sqrt(acc / vol), volume: vol };
+};

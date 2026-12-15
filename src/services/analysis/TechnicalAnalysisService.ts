@@ -4,7 +4,7 @@
  */
 
 import { Stochastic } from 'technicalindicators';
-import { atrSeries, bollingerSeries, emaSeries, lastOf, macdSeries, rsiSeries, smaSeries } from '../trade/chartIndicators';
+import { atrSeries, bollingerSeries, emaSeries, lastOf, macdSeries, rsiSeries, smaSeries, vwapWindowOf } from '../trade/chartIndicators';
 import { deltaSeries } from '../market/orderFlowCore';
 import { adxRead } from '../market/regimeCore';
 import { clamp100 } from '../../utils/math';
@@ -1374,18 +1374,17 @@ export const calculateEnhancedKeyLevels = (klines: Kline[], timeframe: string): 
  * Calculate VWAP (Volume Weighted Average Price)
  */
 export const calculateVWAP = (klines: Kline[]): VWAPData => {
-    if (klines.length === 0) {
-        return {
-            vwap: 0,
-            upperBand1: 0,
-            upperBand2: 0,
-            lowerBand1: 0,
-            lowerBand2: 0,
-            pricePosition: 'at_vwap',
-            bias: 'neutral',
-            anchor: 'window'
-        };
-    }
+    const flat = (anchor: VWAPData['anchor']): VWAPData => ({
+        vwap: 0,
+        upperBand1: 0,
+        upperBand2: 0,
+        lowerBand1: 0,
+        lowerBand2: 0,
+        pricePosition: 'at_vwap',
+        bias: 'neutral',
+        anchor,
+    });
+    if (klines.length === 0) return flat('window');
 
     // Session anchoring: a true VWAP restarts at each session open. When the
     // passed window contains a UTC day boundary, anchor on the day of the
@@ -1402,37 +1401,14 @@ export const calculateVWAP = (klines: Kline[]): VWAPData => {
         }
     }
 
-    // Calculate VWAP
-    let cumulativeTPV = 0;  // Typical Price * Volume
-    let cumulativeVolume = 0;
-    const sessionPoints: { tp: number; volume: number }[] = [];
-
-    for (const kline of windowBars) {
-        const typicalPrice = (kline.high + kline.low + kline.close) / 3;
-        cumulativeTPV += typicalPrice * kline.volume;
-        cumulativeVolume += kline.volume;
-        sessionPoints.push({ tp: typicalPrice, volume: kline.volume });
-    }
-
-    const vwap = cumulativeVolume > 0 ? cumulativeTPV / cumulativeVolume : 0;
-
-    // Volume-weighted standard deviation over the anchored window — the bands
-    // are labeled "+1/+2 std dev" around a volume-weighted mean, so the
-    // deviation must be weighted the same way (an unweighted std over
-    // typical prices mislabels itself when volume is lumpy).
-    let sumWeightedSqDiff = 0;
-    if (cumulativeVolume > 0) {
-        for (const { tp, volume } of sessionPoints) {
-            sumWeightedSqDiff += volume * Math.pow(tp - vwap, 2);
-        }
-    } else {
-        // Zero-volume fallback: unweighted deviation of typical prices.
-        for (const { tp } of sessionPoints) {
-            sumWeightedSqDiff += Math.pow(tp - vwap, 2);
-        }
-    }
-    const stdDivisor = cumulativeVolume > 0 ? cumulativeVolume : sessionPoints.length;
-    const stdDev = stdDivisor > 0 ? Math.sqrt(sumWeightedSqDiff / stdDivisor) : 0;
+    // The arithmetic — typical price, volume weighting and the volume-weighted
+    // deviation the "+1/+2 std dev" bands are labelled with — is the chart's
+    // (`chartIndicators` › `vwapWindowOf`, O-164). A window with no volume has
+    // no VWAP: it reads flat (vwap 0, which `get_key_levels` drops) instead of
+    // the old 0-centred "bands" built from an unweighted deviation of prices.
+    const read = vwapWindowOf(windowBars);
+    if (!read) return flat(anchor);
+    const { vwap, sd: stdDev } = read;
 
     const upperBand1 = vwap + stdDev;
     const upperBand2 = vwap + 2 * stdDev;

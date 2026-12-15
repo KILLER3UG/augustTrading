@@ -5725,6 +5725,72 @@ const runCaptureChecks = async () => {
     }
 })();
 
+// ─── 45c. O-164: the desk reads the chart's indicators, one consumer at a time ─
+// Each migrated consumer is pinned against an INLINE copy of the arithmetic it
+// replaced: value-identical, or a difference recorded here with its reason.
+// The second assertion of each pair is that the copy is gone from the source,
+// so a private series cannot quietly grow back.
+(() => {
+    const ci = loadModule('src/services/trade/chartIndicators.ts');
+    const near = (a, b, tol = 1e-9) => Number.isFinite(a) && Number.isFinite(b)
+        && Math.abs(a - b) <= tol * Math.max(1, Math.abs(b));
+    // Two UTC days of hourly BTC-scale bars (ms times, like Binance), volume
+    // varying, one zero-volume bar, so a session anchor and the volume rule
+    // are both exercised.
+    const DAY = 86_400_000;
+    const t0 = Math.floor(1_700_000_000_000 / DAY) * DAY;
+    const tape = [];
+    let px = 97_000;
+    for (let i = 0; i < 48; i += 1) {
+        px = +(px + Math.sin(i / 2.7) * 180 + (i % 5) * 11).toFixed(2);
+        tape.push({
+            time: t0 + i * 3_600_000, open: px - 40, high: px + 120 + (i % 4) * 9, low: px - 130 - (i % 3) * 7,
+            close: px, volume: i === 30 ? 0 : 50 + ((i * 37) % 23),
+        });
+    }
+
+    // ── calculateVWAP (get_key_levels, the hybrid packet, auto-capture) ──
+    // The copy it replaced: Σ tp·v / Σ v over the last UTC day of the window,
+    // and Σ v·(tp − vwap)² / Σ v for the bands.
+    const oldVwap = (bars) => {
+        let tpv = 0; let vol = 0;
+        for (const k of bars) { const tp = (k.high + k.low + k.close) / 3; tpv += tp * k.volume; vol += k.volume; }
+        const vwap = tpv / vol;
+        let acc = 0;
+        for (const k of bars) { const tp = (k.high + k.low + k.close) / 3; acc += k.volume * Math.pow(tp - vwap, 2); }
+        return { vwap, sd: Math.sqrt(acc / vol) };
+    };
+    const roundPrice = (v) => {
+        if (!Number.isFinite(v) || v === 0) return 0;
+        const decimals = Math.min(12, Math.max(2, 4 - 1 - Math.floor(Math.log10(Math.abs(v)))));
+        return Number(v.toFixed(decimals));
+    };
+    const ta = loadModule('src/services/analysis/TechnicalAnalysisService');
+    const lastDay = tape.slice(24);
+    const ref = oldVwap(lastDay);
+    const got = ta.calculateVWAP(tape);
+    ok('O-164: calculateVWAP reads chartIndicators.vwapWindowOf — vwap and ±1σ/±2σ bands value-identical to the copy it replaced',
+        got.anchor === 'session'
+        && got.vwap === roundPrice(ref.vwap)
+        && got.upperBand1 === roundPrice(ref.vwap + ref.sd) && got.lowerBand2 === roundPrice(ref.vwap - 2 * ref.sd),
+        JSON.stringify({ got, ref }));
+    const win = ci.vwapWindowOf(lastDay);
+    const series = ci.vwapSeries(lastDay.map(k => ({ ...k, time: k.time / 1000 })), null);
+    ok('O-164: vwapWindowOf over one session equals the last value of the chart\'s session vwapSeries',
+        win !== null && near(win.vwap, ci.lastOf(series)), JSON.stringify({ win, last: ci.lastOf(series) }));
+    // Recorded difference (degenerate input only): a window with NO volume used
+    // to print vwap 0 with "bands" from an unweighted deviation of prices
+    // around 0. It now reads flat — vwap 0 and no bands — which get_key_levels
+    // already drops (it skips vwap <= 0).
+    const noVol = tape.slice(0, 5).map(k => ({ ...k, volume: 0 }));
+    const flat = ta.calculateVWAP(noVol);
+    ok('O-164: a window with no volume has no VWAP and no bands (was 0 ± an unweighted price deviation)',
+        flat.vwap === 0 && flat.upperBand1 === 0 && flat.lowerBand2 === 0 && flat.bias === 'neutral',
+        JSON.stringify(flat));
+    ok('O-164: TechnicalAnalysisService keeps no private VWAP accumulator',
+        !/cumulativeTPV|sumWeightedSqDiff/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts')));
+})();
+
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
 (() => {
     const cs = loadModule('src/services/trade/chartIndicatorSettings.ts');
