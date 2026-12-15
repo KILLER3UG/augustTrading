@@ -35,6 +35,9 @@ const MAX_IN_FLIGHT: usize = 8;
 const ASK_TIMEOUT: Duration = Duration::from_secs(200);
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
 const CLIENT_FILES: [&str; 3] = ["augustBridgeClient.cjs", "august-mcp.cjs", "august-cli.cjs"];
+/// The signal skill outside agents load (`agentClient/skills/august-signal`):
+/// installed beside the client so the settings card can point at it.
+pub const SIGNAL_SKILL_FILE: &str = "skills/august-signal/SKILL.md";
 
 /// The native client binaries (`crates/august-cli`), named for this platform.
 pub fn native_client_files() -> [String; 2] {
@@ -400,6 +403,13 @@ impl AgentBridge {
         for file in CLIENT_FILES {
             std::fs::copy(source.join(file), self.client_dir.join(file))?;
         }
+        // After the scripts, so a bundle without the skill still installs a
+        // working client and the error names what is missing.
+        let skill = self.client_dir.join(SIGNAL_SKILL_FILE);
+        if let Some(parent) = skill.parent() {
+            std::fs::create_dir_all(parent)?;
+        }
+        std::fs::copy(source.join(SIGNAL_SKILL_FILE), skill)?;
         // The native binaries are optional: a bundle built without them still
         // installs the Node scripts, and status falls back to those.
         for file in native_client_files() {
@@ -934,6 +944,23 @@ mod client_path_tests {
         let (mcp, _) = first_native_client([empty.path().to_path_buf(), full.path().to_path_buf()]).unwrap();
         assert!(mcp.starts_with(full.path()));
         assert_eq!(first_native_client([empty.path().to_path_buf()]), None);
+    }
+
+    #[test]
+    fn installing_the_client_copies_the_scripts_and_the_signal_skill() {
+        use super::{AgentBridge, ChannelHost, CLIENT_FILES, SIGNAL_SKILL_FILE};
+        use std::sync::Arc;
+        let user_data = tempfile::tempdir().unwrap();
+        let (host, _rx) = ChannelHost::new();
+        let source = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../agentClient");
+        let bridge = AgentBridge::new(user_data.path(), Arc::new(host)).with_client_source(source);
+        bridge.install_client().unwrap();
+        let agent = user_data.path().join("agent");
+        for file in CLIENT_FILES {
+            assert!(agent.join(file).is_file(), "{file}");
+        }
+        let skill = fs::read_to_string(agent.join(SIGNAL_SKILL_FILE)).unwrap();
+        assert!(skill.contains("name: august-signal") && skill.contains("## Steps"));
     }
 }
 
