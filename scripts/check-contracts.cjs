@@ -5825,6 +5825,40 @@ const runCaptureChecks = async () => {
         JSON.stringify({ chip, ref: oldVwap(lastDay).vwap }));
     ok('O-164: regime keeps no private VWAP accumulator',
         !/den \+= k\.volume/.test(readSource('src/services/trade/regime.ts')));
+
+    // ── chartGeometry.computeAtr14 (get_chart_view, drawing touches) and
+    //    priceProjection.averageTrueRange (project_future_price) ──
+    // The copies they replaced: Wilder seeded with the mean of TR[1..14], or
+    // the mean of the available true ranges on a tape of <= 15 bars. Both now
+    // read chartIndicators.atrOrMeanTrueRangeOf. Bit-identical on finite
+    // tapes, long and short. Recorded difference (degenerate input only): a
+    // non-finite bar used to be SKIPPED by computeAtr14 (its true range
+    // dropped, the rest smoothed as if it were absent); it now yields no ATR
+    // (null) rather than a volatility unit built from a gap in the data.
+    const oldWilderOrMean = (bars, period = 14) => {
+        if (bars.length < 2) return 0;
+        const trs = bars.slice(1).map((c, i) => Math.max(c.high - c.low, Math.abs(c.high - bars[i].close), Math.abs(c.low - bars[i].close)));
+        if (trs.length <= period) return trs.reduce((s, v) => s + v, 0) / trs.length;
+        let atr = trs.slice(0, period).reduce((s, v) => s + v, 0) / period;
+        for (let i = period; i < trs.length; i += 1) atr = (atr * (period - 1) + trs[i]) / period;
+        return atr;
+    };
+    const geo = loadModule('src/services/trade/chartGeometry');
+    const proj = loadModule('src/services/trade/priceProjection');
+    const atrCases = [tape, tape.slice(0, 15), tape.slice(0, 9), tape.slice(0, 16)];
+    ok('O-164: computeAtr14 and averageTrueRange read atrOrMeanTrueRangeOf — bit-identical to the copies they replaced (48, 16, 15 and 9 bars)',
+        atrCases.every(bars => geo.computeAtr14(bars) === oldWilderOrMean(bars)
+            && proj.averageTrueRange(bars) === oldWilderOrMean(bars)),
+        JSON.stringify(atrCases.map(bars => [geo.computeAtr14(bars), proj.averageTrueRange(bars), oldWilderOrMean(bars)])));
+    ok('O-164: on a long tape the helper IS the chart ATR (Wilder, chartIndicators.atrOf)',
+        geo.computeAtr14(tape) === ci.atrOf(tape.map(k => k.high), tape.map(k => k.low), tape.map(k => k.close), 14));
+    ok('O-164: no ATR from fewer than two bars, a flat tape, or a non-finite bar',
+        geo.computeAtr14(tape.slice(0, 1)) === null && proj.averageTrueRange(tape.slice(0, 1)) === 0
+        && geo.computeAtr14(Array.from({ length: 20 }, () => ({ high: 5, low: 5, close: 5 }))) === null
+        && geo.computeAtr14(tape.map((k, i) => (i === 20 ? { ...k, high: NaN } : k))) === null);
+    ok('O-164: chartGeometry and priceProjection keep no private true-range loop',
+        ['src/services/trade/chartGeometry.ts', 'src/services/trade/priceProjection.ts']
+            .every(f => !/Math\.abs\([a-z.]*high - prev/.test(readSource(f)) && /atrOrMeanTrueRangeOf/.test(readSource(f))));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────

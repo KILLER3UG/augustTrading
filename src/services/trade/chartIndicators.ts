@@ -129,6 +129,34 @@ export const atrSeries = (
 export const atrOf = (highs: number[], lows: number[], closes: number[], period = 14): number | null =>
     lastOf(atrSeries(highs, lows, closes, period));
 
+/** ATR for a consumer that must answer on a SHORT tape too (drawing touch
+ *  tolerance, the projection cone): the Wilder ATR above when there are more
+ *  than `period` bars, else the plain mean of the true ranges available
+ *  (bars 1..n-1) — which on exactly `period + 1` bars IS the Wilder seed, so
+ *  the two branches meet without a step. `null` with fewer than 2 bars, or
+ *  when the result is not a finite positive number (a non-finite bar, a flat
+ *  tape): no ATR is better than a NaN or 0 used as a volatility unit. */
+export const atrOrMeanTrueRangeOf = (
+    highs: number[],
+    lows: number[],
+    closes: number[],
+    period = 14,
+): number | null => {
+    const n = closes.length;
+    if (n < 2) return null;
+    let value: number | null;
+    if (n > period) {
+        value = lastOf(atrSeries(highs, lows, closes, period));
+    } else {
+        let sum = 0;
+        for (let i = 1; i < n; i += 1) {
+            sum += Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]));
+        }
+        value = sum / (n - 1);
+    }
+    return value !== null && Number.isFinite(value) && value > 0 ? value : null;
+};
+
 export interface BollingerSeries {
     mid: Series;
     upper: Series;

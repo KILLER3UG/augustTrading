@@ -14,7 +14,7 @@
  * The receipt labels itself a projection with an uncertainty note so the
  * model can show possible paths without stating them as forecasts.
  */
-import { emaSeries, lastOf } from './chartIndicators';
+import { atrOrMeanTrueRangeOf, emaSeries, lastOf } from './chartIndicators';
 
 export interface ProjectionCandle {
     time: number;
@@ -45,18 +45,11 @@ export const PROJECTION_MAX_HORIZON = 96;
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 
-/** Wilder ATR(14); falls back to the mean true range on short tapes. */
-export const averageTrueRange = (candles: ProjectionCandle[], period = 14): number => {
-    if (candles.length < 2) return 0;
-    const trs: number[] = candles.slice(1).map((c, i) => {
-        const prev = candles[i].close;
-        return Math.max(c.high - c.low, Math.abs(c.high - prev), Math.abs(c.low - prev));
-    });
-    if (trs.length <= period) return trs.reduce((s, v) => s + v, 0) / trs.length;
-    let atr = trs.slice(0, period).reduce((s, v) => s + v, 0) / period;
-    for (let i = period; i < trs.length; i += 1) atr = (atr * (period - 1) + trs[i]) / period;
-    return atr;
-};
+/** Wilder ATR(14); falls back to the mean true range on short tapes. The
+ *  arithmetic is the chart's (`chartIndicators` › `atrOrMeanTrueRangeOf`,
+ *  O-164); 0 when there is none, which the cone reads as "no volatility unit". */
+export const averageTrueRange = (candles: ProjectionCandle[], period = 14): number =>
+    atrOrMeanTrueRangeOf(candles.map(c => c.high), candles.map(c => c.low), candles.map(c => c.close), period) ?? 0;
 
 
 export const projectPrices = (candles: ProjectionCandle[], horizonBars = 24): ProjectionPath => {
