@@ -26,7 +26,7 @@
     "lint:loose": "eslint .",
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo",
     "typecheck:scripts": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck-scripts.tsbuildinfo -p tsconfig.scripts.json",
-    "typecheck:cjs": "node --check agentClient/augustBridgeClient.cjs && node --check agentClient/august-mcp.cjs && node --check agentClient/august-cli.cjs && node --check shared/providerRequestPolicy.cjs && node --check shared/repoSandbox.cjs",
+    "typecheck:cjs": "node --check agentClient/augustBridgeClient.cjs && node --check agentClient/august-mcp.cjs && node --check agentClient/august-cli.cjs && node --check shared/providerRequestPolicy.cjs",
     "tauri:dev": "tauri dev",
     "tauri:build": "npm run build:native && tauri build --config src-tauri/tauri.native.conf.json",
     "build:native": "cargo build --release --locked -p august-cli",

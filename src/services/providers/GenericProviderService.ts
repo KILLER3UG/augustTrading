@@ -133,7 +133,7 @@ interface ElectronProviderBridge {
         list: (rel?: string) => Promise<{ ok: boolean; path?: string; entries?: Array<{ path: string; dir: boolean }>; error?: string }>;
         read: (rel: string) => Promise<{ ok: boolean; path?: string; content?: string; error?: string }>;
         write: (rel: string, content: string) => Promise<{ ok: boolean; path?: string; checkpoint?: string; error?: string }>;
-        apply: () => Promise<{ ok: boolean; code?: number; output?: string; error?: string; applied?: string }>;
+        apply: () => Promise<{ ok: boolean; started?: boolean; running?: boolean; script?: string | null; output?: string | null; error?: string | null; applied?: string | null; note?: string }>;
         /** Starts the background self-host setup and returns at once; a
          *  second call (or `info().setup`) reports its progress. */
         setup: () => Promise<{ ok: boolean; started?: boolean; running?: boolean; root?: string; step?: string | null; note?: string; error?: string; setup?: { running: boolean; step: string | null; ok: boolean | null; error: string | null; output: string | null } }>;

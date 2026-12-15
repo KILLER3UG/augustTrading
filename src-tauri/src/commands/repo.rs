@@ -1,17 +1,22 @@
 //! `repo:*` → `repo_*`. Ported from the `setupRepoBridge` handlers in
 //! `electron/main.cjs`.
 //!
-//! SCOPE: `repo_info` and `repo_setup` are real ports. `repo_setup` clones the
-//! owner's `AUGUSTTRADING_CLONE_URL` into `<appData>/harness-src`, installs and
-//! builds it in the background, and switches the window onto that build (the
-//! path, record and serving rules live in `crate::selfhost`). The file
-//! operations are NOT ported to Rust yet: they return Electron's own
-//! unavailable object when no checkout resolves, and a clear "not wired" object
-//! when one does. The sandbox that guards those paths
-//! (`shared/repoSandbox.cjs`) is security-critical, and a half-ported
-//! containment check would be worse than none.
+//! `repo_setup` clones the owner's `AUGUSTTRADING_CLONE_URL` into
+//! `<appData>/harness-src`, installs and builds it in the background, and
+//! switches the window onto that build (the path, record and serving rules
+//! live in `crate::selfhost`).
+//!
+//! The file operations work on the active checkout (`AUGUSTTRADING_REPO` in
+//! dev, the self-hosted clone in the installed app). Every path goes through
+//! `crate::repo_sandbox` › `resolve_repo_path`; every write leaves a copy of
+//! the old bytes under `.august-checkpoints/` and names it in the receipt, so
+//! a human can put them back by hand (the app has no restore path, and does
+//! not promise one). `repo_apply` is the gate: `npm run typecheck` in dev,
+//! `npm run build` + reload when self-hosted, run in the background like
+//! setup because a desk tool call is capped at 20 s.
 
 use std::env;
+use std::fs;
 use std::path::{Component, Path, PathBuf};
 use std::process::Stdio;
 use std::time::Duration;
@@ -19,7 +24,8 @@ use std::time::Duration;
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager, State};
 
-use crate::selfhost::{self, CheckoutView, Phase, SelfHost, SelfHostRecord, SetupPlan, SetupProgress};
+use crate::repo_sandbox::{resolve_repo_path, RepoPath};
+use crate::selfhost::{self, ApplyJob, CheckoutView, Phase, SelfHost, SelfHostRecord, SetupPlan, SetupProgress};
 
 /// The event every setup step publishes; `tauriBridge.ts` › `TAURI_EVENTS`.
 pub const SETUP_PROGRESS_EVENT: &str = "repo-setup:progress";
@@ -27,7 +33,13 @@ pub const SETUP_PROGRESS_EVENT: &str = "repo-setup:progress";
 const CLONE_TIMEOUT: Duration = Duration::from_secs(600);
 const INSTALL_TIMEOUT: Duration = Duration::from_secs(900);
 const BUILD_TIMEOUT: Duration = Duration::from_secs(600);
+const APPLY_TIMEOUT: Duration = Duration::from_secs(300);
 const OUTPUT_TAIL: usize = 8000;
+/// Largest file `repo_read` returns and `repo_write` accepts (Electron's cap).
+const FILE_CAP: u64 = 200 * 1024;
+/// Most entries one `repo_list` returns.
+const LIST_CAP: usize = 200;
+const CHECKPOINT_DIR: &str = ".august-checkpoints";
 
 /// `path.resolve` without touching the filesystem.
 fn absolute(path: &Path) -> PathBuf {
@@ -78,19 +90,15 @@ fn no_checkout() -> Value {
     })
 }
 
-/// The checkout exists, but the operation itself is not ported.
-fn not_wired() -> Value {
-    json!({
-        "ok": false,
-        "error": "the repo bridge is not wired in the Tauri shell yet",
-    })
+fn refused(error: impl Into<String>) -> Value {
+    json!({ "ok": false, "error": error.into() })
 }
 
-fn unavailable(host: &SelfHost) -> Value {
-    match repo_root(host) {
-        None => no_checkout(),
-        Some(_) => not_wired(),
-    }
+/// The repo-relative path as the receipt names it.
+fn rel_of(root: &Path, abs: &Path) -> String {
+    abs.strip_prefix(root)
+        .map(|inside| inside.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect::<Vec<_>>().join("/"))
+        .unwrap_or_else(|_| abs.display().to_string())
 }
 
 fn running_version(app: &AppHandle) -> String {
@@ -150,27 +158,276 @@ pub fn repo_info(app: AppHandle, host: State<'_, SelfHost>) -> Value {
     }
 }
 
+/// `{ok, path, entries:[{path, dir}], truncated}` for a folder of the
+/// checkout; the root when `rel` is empty. Environment files are not listed.
 #[tauri::command]
 pub fn repo_list(host: State<'_, SelfHost>, rel: Option<String>) -> Value {
-    let _ = rel;
-    unavailable(&host)
+    let Some(root) = repo_root(&host) else {
+        return no_checkout();
+    };
+    list_dir(&root, rel.as_deref())
 }
 
+fn list_dir(root: &Path, rel: Option<&str>) -> Value {
+    let at_root = matches!(rel.map(str::trim), None | Some("" | "." | "./" | "/"));
+    let target = if at_root {
+        RepoPath { abs: root.to_path_buf(), rel: String::new() }
+    } else {
+        match resolve_repo_path(root, rel.unwrap_or_default()) {
+            Ok(path) => path,
+            Err(error) => return refused(error),
+        }
+    };
+    let read = match fs::read_dir(&target.abs) {
+        Ok(read) => read,
+        Err(error) => return refused(format!("list failed: {error}")),
+    };
+    let mut entries: Vec<(String, bool)> = read
+        .filter_map(Result::ok)
+        .map(|entry| {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            (name, entry.file_type().map(|t| t.is_dir()).unwrap_or(false))
+        })
+        .filter(|(name, _)| !name.to_ascii_lowercase().starts_with(".env"))
+        .collect();
+    entries.sort_by(|a, b| a.0.cmp(&b.0));
+    let truncated = entries.len() > LIST_CAP;
+    let prefix = if target.rel.is_empty() { String::new() } else { format!("{}/", target.rel) };
+    let entries: Vec<Value> = entries
+        .into_iter()
+        .take(LIST_CAP)
+        .map(|(name, dir)| json!({ "path": format!("{prefix}{name}"), "dir": dir }))
+        .collect();
+    json!({ "ok": true, "path": target.rel, "entries": entries, "truncated": truncated })
+}
+
+/// `{ok, path, content}` for one UTF-8 text file of at most 200 KB.
 #[tauri::command]
 pub fn repo_read(host: State<'_, SelfHost>, rel: String) -> Value {
-    let _ = rel;
-    unavailable(&host)
+    let Some(root) = repo_root(&host) else {
+        return no_checkout();
+    };
+    read_file(&root, &rel)
 }
 
+fn read_file(root: &Path, rel: &str) -> Value {
+    let target = match resolve_repo_path(root, rel) {
+        Ok(path) => path,
+        Err(error) => return refused(error),
+    };
+    let meta = match fs::metadata(&target.abs) {
+        Ok(meta) => meta,
+        Err(error) => return refused(format!("read failed: {error}")),
+    };
+    if meta.is_dir() {
+        return refused(format!("{} is a folder — call repo_read with no path, or list it", target.rel));
+    }
+    if meta.len() > FILE_CAP {
+        return refused("file is larger than 200 KB");
+    }
+    match fs::read(&target.abs).map(String::from_utf8) {
+        Ok(Ok(content)) => json!({ "ok": true, "path": target.rel, "content": content }),
+        Ok(Err(_)) => refused(format!("{} is not UTF-8 text", target.rel)),
+        Err(error) => refused(format!("read failed: {error}")),
+    }
+}
+
+/// Replace one text file. The old bytes are copied to
+/// `.august-checkpoints/<stamp>/<path>` first, then the new content lands
+/// through a temp file and a rename, so a reader never sees half a file.
 #[tauri::command]
 pub fn repo_write(host: State<'_, SelfHost>, rel: String, content: String) -> Value {
-    let _ = (rel, content);
-    unavailable(&host)
+    let Some(root) = repo_root(&host) else {
+        return no_checkout();
+    };
+    if host.progress().running {
+        return refused("repo_setup is running in this checkout; write after it finishes");
+    }
+    let stamp = format!("{}-{}", now_ms(), host.write_count() + 1);
+    let receipt = write_file(&root, &rel, &content, &stamp);
+    if receipt.get("ok") == Some(&Value::Bool(true)) {
+        host.note_write();
+    }
+    receipt
 }
 
+fn write_file(root: &Path, rel: &str, content: &str, stamp: &str) -> Value {
+    if content.len() as u64 > FILE_CAP {
+        return refused("content is larger than 200 KB");
+    }
+    let target = match resolve_repo_path(root, rel) {
+        Ok(path) => path,
+        Err(error) => return refused(error),
+    };
+    if target.abs.is_dir() {
+        return refused(format!("{} is a folder, not a file", target.rel));
+    }
+    let checkpoint = target
+        .rel
+        .split('/')
+        .fold(root.join(CHECKPOINT_DIR).join(stamp), |acc, part| acc.join(part));
+    let result = (|| -> std::io::Result<()> {
+        if target.abs.is_file() {
+            if let Some(parent) = checkpoint.parent() {
+                fs::create_dir_all(parent)?;
+            }
+            fs::copy(&target.abs, &checkpoint)?;
+        }
+        if let Some(parent) = target.abs.parent() {
+            fs::create_dir_all(parent)?;
+        }
+        let mut tmp = target.abs.clone().into_os_string();
+        tmp.push(".august-tmp");
+        let tmp = PathBuf::from(tmp);
+        fs::write(&tmp, content)?;
+        fs::rename(&tmp, &target.abs).inspect_err(|_| {
+            let _ = fs::remove_file(&tmp);
+        })
+    })();
+    match result {
+        Err(error) => refused(format!("write failed: {error}")),
+        Ok(()) => json!({
+            "ok": true,
+            "path": target.rel,
+            // A new file has no old bytes, so it has no checkpoint.
+            "checkpoint": checkpoint.is_file().then(|| rel_of(root, &checkpoint)),
+        }),
+    }
+}
+
+/// What a `repo_apply` call does, given the last apply job.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ApplyAction {
+    /// Start a new typecheck/build.
+    Start,
+    /// A job is running: report its progress, start nothing.
+    ReportRunning,
+    /// Return the finished job's result (once).
+    ReportFinished,
+}
+
+/// The `repo_apply` policy. `wrote_since_start` is true when a `repo_write`
+/// landed after the last job began, so its result no longer describes the
+/// files on disk.
+pub fn apply_action(job: &ApplyJob, wrote_since_start: bool) -> ApplyAction {
+    // A running job owns the slot. A finished result is returned exactly
+    // once, and only while it still describes the files on disk: a write after
+    // the job began makes it stale, so the next call checks the new bytes
+    // instead of reporting "passed" for code it never saw. Once reported, the
+    // next call is a fresh run (the caller already has the result).
+    if job.progress.running {
+        ApplyAction::ReportRunning
+    } else if job.progress.ok.is_some() && !job.reported && !wrote_since_start {
+        ApplyAction::ReportFinished
+    } else {
+        ApplyAction::Start
+    }
+}
+
+/// The gate after an edit. Dev: `npm run typecheck` (the Vite server already
+/// applied the save). Self-hosted: `npm run build`, then the window reloads
+/// onto the new `dist/`. It runs in the background: the first call starts it,
+/// later calls report progress, then the result.
 #[tauri::command]
-pub fn repo_apply(host: State<'_, SelfHost>) -> Value {
-    unavailable(&host)
+pub fn repo_apply(app: AppHandle, host: State<'_, SelfHost>) -> Value {
+    let Some(root) = repo_root(&host) else {
+        return no_checkout();
+    };
+    if host.progress().running {
+        return refused("repo_setup is running in this checkout; apply after it finishes");
+    }
+    let job = host.apply_job();
+    let wrote_since_start = host.write_count() > job.writes_at_start;
+    match apply_action(&job, wrote_since_start) {
+        ApplyAction::ReportRunning => json!({
+            "ok": true,
+            "running": true,
+            "script": job.progress.step,
+            "setup": job.progress,
+            "note": "The check is still running. Call repo_apply again to follow it; do not report success until it returns ok with applied.",
+        }),
+        ApplyAction::ReportFinished => {
+            host.mark_apply_reported();
+            finished_apply(&job)
+        }
+        ApplyAction::Start => start_apply(&app, &host, root),
+    }
+}
+
+fn finished_apply(job: &ApplyJob) -> Value {
+    let progress = &job.progress;
+    if progress.ok == Some(true) {
+        json!({
+            "ok": true,
+            "script": progress.step,
+            "applied": job.applied,
+            "output": progress.output,
+        })
+    } else {
+        json!({
+            "ok": false,
+            "script": progress.step,
+            "error": progress.error,
+            "output": progress.output,
+            "note": "Nothing was applied. Fix the error with repo_edit, then call repo_apply again.",
+        })
+    }
+}
+
+fn start_apply(app: &AppHandle, host: &SelfHost, root: PathBuf) -> Value {
+    let self_hosted = !tauri::is_dev();
+    let script = if self_hosted { "build" } else { "typecheck" };
+    let progress = match host.try_begin_apply(now_ms(), script) {
+        Ok(progress) => progress,
+        Err(running) => return json!({ "ok": true, "running": true, "script": running.step, "setup": running }),
+    };
+    let job_app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let host = job_app.state::<SelfHost>();
+        // `--ignore-scripts` runs the named script and SKIPS npm's pre/post
+        // hooks around it: a hook is a shell command, a different privilege
+        // from "the model may edit the source" (and the manifest that holds
+        // hooks is not editable either, see `repo_sandbox`).
+        let outcome = run_step("apply", npm(), &["run", "--ignore-scripts", script], &root, APPLY_TIMEOUT).await;
+        let applied = match &outcome {
+            Err(_) => None,
+            Ok(_) if !self_hosted => Some("typechecked; the dev server already applied the save".to_owned()),
+            Ok(_) => Some(match host.refresh_serving(&running_version(&job_app)) {
+                Ok(_) => {
+                    if let Some(window) = job_app.get_webview_window("main") {
+                        let _ = window.reload();
+                    }
+                    "built and reloaded".to_owned()
+                }
+                Err(reason) => format!("built, but the window serves the bundled build: {}", reason.describe()),
+            }),
+        };
+        host.update_apply(|job| {
+            job.applied = applied;
+            let p = &mut job.progress;
+            p.running = false;
+            p.finished_at = Some(now_ms());
+            match outcome {
+                Ok(output) => {
+                    p.ok = Some(true);
+                    p.output = output;
+                }
+                Err(failure) => {
+                    p.ok = Some(false);
+                    p.error = Some(failure.error);
+                    p.output = failure.output;
+                }
+            }
+        });
+    });
+    json!({
+        "ok": true,
+        "started": true,
+        "running": true,
+        "script": script,
+        "setup": progress,
+        "note": format!("`npm run {script}` runs in the background (often a minute or more). Call repo_apply again to follow it; do not report success until it returns ok with applied."),
+    })
 }
 
 /// Start (or report) the self-host setup. It returns at once: the clone,
@@ -180,6 +437,9 @@ pub fn repo_apply(host: State<'_, SelfHost>) -> Value {
 /// `repo-setup:progress`.
 #[tauri::command]
 pub fn repo_setup(app: AppHandle, host: State<'_, SelfHost>) -> Value {
+    if host.apply_job().progress.running {
+        return refused("repo_apply is running in this checkout; run repo_setup after it finishes");
+    }
     let running = host.progress();
     if running.running {
         return json!({ "ok": true, "running": true, "step": running.step, "setup": running });
@@ -362,7 +622,7 @@ fn npm() -> &'static str {
 
 /// Run one step to completion (or its timeout) on the async runtime, never
 /// the main thread. A step that times out is killed with its future.
-async fn run_step(step: &'static str, program: &str, args: &[&str], cwd: &Path, timeout: Duration) -> Result<(), StepFailure> {
+async fn run_step(step: &'static str, program: &str, args: &[&str], cwd: &Path, timeout: Duration) -> Result<Option<String>, StepFailure> {
     let mut command = tokio::process::Command::new(program);
     command
         .args(args)
@@ -389,13 +649,110 @@ async fn run_step(step: &'static str, program: &str, args: &[&str], cwd: &Path, 
         Ok(Err(error)) => return Err(StepFailure::new(step, format!("{program} failed: {error}"))),
         Ok(Ok(output)) => output,
     };
-    if output.status.success() {
-        return Ok(());
-    }
     let text = format!("{}{}", String::from_utf8_lossy(&output.stdout), String::from_utf8_lossy(&output.stderr));
+    if output.status.success() {
+        return Ok(Some(selfhost::tail(&text, OUTPUT_TAIL)).filter(|tail| !tail.is_empty()));
+    }
     Err(StepFailure {
         step,
         error: format!("the {step} step failed: {program} exited with {}", output.status),
         output: Some(selfhost::tail(&text, OUTPUT_TAIL)).filter(|tail| !tail.is_empty()),
     })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn scratch(name: &str) -> PathBuf {
+        let dir = std::env::temp_dir().join(format!("august-repo-cmd-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(dir.join("src")).unwrap();
+        fs::write(dir.join("src").join("app.ts"), "export const a = 1;\n").unwrap();
+        fs::write(dir.join(".env"), "SECRET=1").unwrap();
+        fs::write(dir.join("README.md"), "hi").unwrap();
+        dir
+    }
+
+    fn job(running: bool, ok: Option<bool>, reported: bool) -> ApplyJob {
+        ApplyJob {
+            progress: SetupProgress { running, ok, ..SetupProgress::default() },
+            reported,
+            ..ApplyJob::default()
+        }
+    }
+
+    #[test]
+    fn apply_policy_reports_a_result_once_and_never_a_stale_one() {
+        use ApplyAction::*;
+        assert_eq!(apply_action(&job(false, None, false), false), Start, "no job yet");
+        assert_eq!(apply_action(&job(true, None, false), false), ReportRunning);
+        assert_eq!(apply_action(&job(true, None, false), true), ReportRunning, "a write cannot start a second job");
+        assert_eq!(apply_action(&job(false, Some(true), false), false), ReportFinished);
+        assert_eq!(apply_action(&job(false, Some(false), false), false), ReportFinished, "failures are reported too");
+        assert_eq!(apply_action(&job(false, Some(true), false), true), Start, "stale after a write");
+        assert_eq!(apply_action(&job(false, Some(false), false), true), Start);
+        assert_eq!(apply_action(&job(false, Some(true), true), false), Start, "reported once, then a fresh run");
+    }
+
+    #[test]
+    fn list_hides_env_files_and_refuses_denied_folders() {
+        let root = scratch("list");
+        let listed = list_dir(&root, None);
+        assert_eq!(listed["ok"], true);
+        let paths: Vec<&str> = listed["entries"].as_array().unwrap().iter().map(|e| e["path"].as_str().unwrap()).collect();
+        assert_eq!(paths, ["README.md", "src"], "sorted, .env hidden");
+        let src = list_dir(&root, Some("src"));
+        assert_eq!(src["entries"][0]["path"], "src/app.ts");
+        assert_eq!(src["entries"][0]["dir"], false);
+        fs::create_dir_all(root.join("node_modules").join("x")).unwrap();
+        assert_eq!(list_dir(&root, Some("node_modules"))["ok"], false);
+        assert_eq!(list_dir(&root, Some("../"))["ok"], false);
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn read_returns_text_and_refuses_folders_big_files_and_binary_bytes() {
+        let root = scratch("read");
+        let read = read_file(&root, "src/app.ts");
+        assert_eq!(read["ok"], true);
+        assert_eq!(read["content"], "export const a = 1;\n");
+        assert!(read_file(&root, "src")["error"].as_str().unwrap().contains("folder"));
+        assert!(read_file(&root, ".env")["error"].as_str().unwrap().contains("environment"));
+        fs::write(root.join("big.ts"), "x".repeat(FILE_CAP as usize + 1)).unwrap();
+        assert!(read_file(&root, "big.ts")["error"].as_str().unwrap().contains("200 KB"));
+        fs::write(root.join("blob.txt"), [0xff, 0xfe, 0x00]).unwrap();
+        assert!(read_file(&root, "blob.txt")["error"].as_str().unwrap().contains("UTF-8"));
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn write_checkpoints_the_old_bytes_and_replaces_the_file() {
+        let root = scratch("write");
+        let receipt = write_file(&root, "src/app.ts", "export const a = 2;\n", "s1");
+        assert_eq!(receipt["ok"], true, "{receipt}");
+        assert_eq!(receipt["checkpoint"], ".august-checkpoints/s1/src/app.ts");
+        assert_eq!(fs::read_to_string(root.join(".august-checkpoints/s1/src/app.ts")).unwrap(), "export const a = 1;\n");
+        assert_eq!(fs::read_to_string(root.join("src/app.ts")).unwrap(), "export const a = 2;\n");
+        assert!(!root.join("src/app.ts.august-tmp").exists(), "no temp file left behind");
+        // A new file has nothing to checkpoint, and its folders are created.
+        let created = write_file(&root, "src/new/thing.ts", "x", "s2");
+        assert_eq!(created["ok"], true);
+        assert_eq!(created["checkpoint"], Value::Null);
+        assert_eq!(fs::read_to_string(root.join("src/new/thing.ts")).unwrap(), "x");
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn write_refuses_what_the_sandbox_refuses_and_oversized_content() {
+        let root = scratch("write-deny");
+        for rel in ["package.json", ".env", "vite.config.ts", "../outside.ts", ".august-checkpoints/s1/src/app.ts", "src"] {
+            assert_eq!(write_file(&root, rel, "x", "s")["ok"], false, "{rel:?}");
+        }
+        assert!(!root.join("package.json").exists());
+        let big = "x".repeat(FILE_CAP as usize + 1);
+        assert!(write_file(&root, "src/app.ts", &big, "s")["error"].as_str().unwrap().contains("200 KB"));
+        assert_eq!(fs::read_to_string(root.join("src/app.ts")).unwrap(), "export const a = 1;\n", "untouched");
+        let _ = fs::remove_dir_all(&root);
+    }
 }

@@ -106,7 +106,6 @@
 
 const fs = require('fs');
 const path = require('path');
-const os = require('os');
 const { installStorage } = require('./ablation.cjs');
 const { walk, resolveSpecifier } = require('./repo-scan.cjs');
 
@@ -2187,64 +2186,27 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 })();
 
 // ─── 28. the repo bridge's path sandbox ────────────────────────────────────
+// The rule is Rust now (src-tauri/src/repo_sandbox.rs › resolve_repo_path),
+// proven by its own tests under `cargo test`. This pins that the proofs exist
+// and that every repo file command goes through the one rule.
 (() => {
-    const { resolveRepoPath } = require(path.join(ROOT, 'shared/repoSandbox.cjs'));
-    // A REAL directory: the sandbox resolves the root through the filesystem,
-    // so a root that does not exist is refused rather than waved through.
-    const probeDir = fs.mkdtempSync(path.join(os.tmpdir(), 'august-sandbox-'));
-    const root = path.join(probeDir, 'repo');
-    fs.mkdirSync(path.join(root, 'src', 'components'), { recursive: true });
-    fs.writeFileSync(path.join(root, 'src', 'components', 'App.tsx'), 'export const App = () => null;\n');
-    const good = resolveRepoPath(root, 'src/components/App.tsx');
-    ok('repo sandbox: a src path resolves inside the root', good.ok && good.rel === 'src/components/App.tsx',
-        good.ok ? good.rel : good.error);
-    ok('repo sandbox: a .. escape is refused', !resolveRepoPath(root, '../outside.ts').ok);
-    ok('repo sandbox: absolute and drive paths are refused',
-        !resolveRepoPath(root, '/etc/passwd').ok && !resolveRepoPath(root, 'C:/Windows/win.ini').ok);
-    ok('repo sandbox: dependency, build and git trees are refused',
-        !resolveRepoPath(root, 'node_modules/x/index.js').ok
-        && !resolveRepoPath(root, 'dist/x.js').ok
-        && !resolveRepoPath(root, '.git/config').ok);
-    ok('repo sandbox: environment and binary files are refused',
-        !resolveRepoPath(root, '.env.local').ok
-        && !resolveRepoPath(root, 'public/favicon.ico').ok);
-    ok('repo sandbox: the build manifest is refused',
-        !resolveRepoPath(root, 'package.json').ok
-        && !resolveRepoPath(root, 'package-lock.json').ok);
-    ok('repo sandbox: the registry and every toolchain config the build runs are refused',
-        !resolveRepoPath(root, '.npmrc').ok
-        && !resolveRepoPath(root, 'vite.config.ts').ok
-        && !resolveRepoPath(root, 'eslint.config.js').ok
-        && !resolveRepoPath(root, 'capacitor.config.ts').ok
-        && !resolveRepoPath(root, 'tsconfig.json').ok
-        && !resolveRepoPath(root, 'tsconfig.scripts.json').ok,
-        'vite build executes vite.config.ts; --ignore-scripts does not reach it');
-    ok('repo sandbox: an unresolvable ROOT fails closed',
-        !resolveRepoPath(path.join(probeDir, 'not-there'), 'src/App.tsx').ok);
-    ok('repo sandbox: no configured root is refused', !resolveRepoPath('', 'src/app.ts').ok);
-    // A symlink (a Windows junction here) INSIDE the repo that points out of
-    // it. `path.resolve`/`path.relative` are lexical and cannot see one, so
-    // the containment check has to resolve the target first.
-    try {
-        const outside = path.join(probeDir, 'outside');
-        fs.mkdirSync(outside, { recursive: true });
-        fs.writeFileSync(path.join(outside, 'secret.txt'), 'not yours');
-        fs.symlinkSync(outside, path.join(root, 'escape'), 'junction');
-        ok('repo sandbox: a symlink out of the repo is refused',
-            !resolveRepoPath(root, 'escape/secret.txt').ok
-            && !resolveRepoPath(root, 'escape/newfile.txt').ok);
-    } catch (e) {
-        // Junctions need no privilege; reaching this means the filesystem
-        // refused even those, so the symlink arm is unproven HERE, not green.
-        ok('repo sandbox: a symlink out of the repo is refused', false, `junction unavailable: ${e.code || e.message}`);
+    const sandbox = readSource('src-tauri/src/repo_sandbox.rs');
+    for (const name of [
+        'paths_that_leave_the_repo_are_refused',
+        'dependency_build_git_and_checkpoint_trees_are_refused_in_any_case',
+        'env_manifest_toolchain_and_binary_files_are_refused',
+        'windows_aliases_of_a_denied_name_are_refused',
+        'a_root_that_does_not_resolve_fails_closed',
+        'a_link_inside_the_repo_that_points_outside_is_refused',
+    ]) {
+        ok(`repo sandbox: the Rust rule keeps its ${name} test`, new RegExp(`fn ${name}\\(\\)`).test(sandbox));
     }
-    // The deny list is also matched on the RESOLVED basename, so a file
-    // symlink named `notes.txt` that lands on `package.json` is refused by its
-    // target. That case needs a FILE symlink, which Windows grants only with
-    // SymlinkPrivilege (EPERM here) — so it is hardened in the module but NOT
-    // independently proven by this run; the junction arm above covers the
-    // resolved-path containment that IS constructible.
-    fs.rmSync(probeDir, { recursive: true, force: true });
+    const repo = readSource('src-tauri/src/commands/repo.rs');
+    ok('repo sandbox: list, read and write all resolve through resolve_repo_path',
+        (repo.match(/resolve_repo_path\(root, /g) || []).length >= 3);
+    ok('repo sandbox: apply runs the npm script without its lifecycle hooks',
+        /"run", "--ignore-scripts", script/.test(repo));
+    ok('repo sandbox: the retired JS copy stays retired', !fs.existsSync(path.join(ROOT, 'shared/repoSandbox.cjs')));
 })();
 
 // ─── 28b. the provider host policy classifies by ADDRESS ───────────────────

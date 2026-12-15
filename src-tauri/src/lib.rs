@@ -8,6 +8,7 @@
 //! the webview as `agent-bridge:request` events.
 
 mod commands;
+mod repo_sandbox;
 mod selfhost;
 mod state;
 

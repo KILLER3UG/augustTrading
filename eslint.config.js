@@ -41,7 +41,7 @@ export default tseslint.config(
   {
     // Node CommonJS shipped beside the app: shared/ (the Vite proxy and tests)
     // and the agent client (agentClient/, run by node for agent CLIs).
-    files: ['shared/repoSandbox.cjs', 'agentClient/*.cjs'],
+    files: ['agentClient/*.cjs'],
     languageOptions: {
       sourceType: 'commonjs',
       globals: {

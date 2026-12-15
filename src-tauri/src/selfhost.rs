@@ -346,16 +346,76 @@ pub struct SetupProgress {
     pub failure_reported: bool,
 }
 
+/// The `repo_apply` background job (typecheck in dev, build when self-hosted).
+/// Same public shape as the setup job; `step` names the npm script.
+#[derive(Debug, Clone, Default)]
+pub struct ApplyJob {
+    pub progress: SetupProgress,
+    /// The finished result was already returned to a `repo_apply` call.
+    pub reported: bool,
+    /// The repo-write count when this job started: a write after it means
+    /// the result no longer describes the files on disk.
+    pub writes_at_start: u64,
+    /// On success, what was applied ("typechecked; …", "built and reloaded").
+    pub applied: Option<String>,
+}
+
 /// The shell's self-hosting state, managed beside `AppState`.
 pub struct SelfHost {
     pub data_dir: PathBuf,
     pub serving: ServingDist,
     progress: std::sync::Mutex<SetupProgress>,
+    apply: std::sync::Mutex<ApplyJob>,
+    writes: std::sync::atomic::AtomicU64,
 }
 
 impl SelfHost {
     pub fn new(data_dir: PathBuf, serving: ServingDist) -> Self {
-        Self { data_dir, serving, progress: std::sync::Mutex::new(SetupProgress::default()) }
+        Self {
+            data_dir,
+            serving,
+            progress: std::sync::Mutex::new(SetupProgress::default()),
+            apply: std::sync::Mutex::new(ApplyJob::default()),
+            writes: std::sync::atomic::AtomicU64::new(0),
+        }
+    }
+
+    /// Count one successful `repo_write`.
+    pub fn note_write(&self) -> u64 {
+        self.writes.fetch_add(1, std::sync::atomic::Ordering::SeqCst) + 1
+    }
+
+    pub fn write_count(&self) -> u64 {
+        self.writes.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    pub fn apply_job(&self) -> ApplyJob {
+        self.apply.lock().unwrap_or_else(|e| e.into_inner()).clone()
+    }
+
+    /// Claim the one apply slot; `Err` carries the job already running.
+    pub fn try_begin_apply(&self, now: u64, script: &str) -> Result<SetupProgress, SetupProgress> {
+        let mut job = self.apply.lock().unwrap_or_else(|e| e.into_inner());
+        if job.progress.running {
+            return Err(job.progress.clone());
+        }
+        *job = ApplyJob {
+            progress: SetupProgress { running: true, step: Some(script.to_owned()), started_at: Some(now), ..SetupProgress::default() },
+            reported: false,
+            writes_at_start: self.write_count(),
+            applied: None,
+        };
+        Ok(job.progress.clone())
+    }
+
+    pub fn mark_apply_reported(&self) {
+        self.apply.lock().unwrap_or_else(|e| e.into_inner()).reported = true;
+    }
+
+    pub fn update_apply(&self, change: impl FnOnce(&mut ApplyJob)) -> ApplyJob {
+        let mut job = self.apply.lock().unwrap_or_else(|e| e.into_inner());
+        change(&mut job);
+        job.clone()
     }
 
     pub fn progress(&self) -> SetupProgress {

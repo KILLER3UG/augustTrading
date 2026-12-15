@@ -1171,7 +1171,13 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
   which rebuilds and re-stamps. The app never pulls, resets or deletes the clone.
 - **The repo tools** resolve `resolve_checkout`: `AUGUSTTRADING_REPO`, else (installed only) the
   recorded clone. The record lives outside the checkout, so a repo edit cannot forge it.
-  `repo_list/read/write/apply` are still "not wired" in Rust (the sandbox is not ported).
+  `repo_list/read/write` pass every path through `resolve_repo_path` (`src-tauri/src/repo_sandbox.rs`:
+  lexical AND resolved containment, so a junction out of the repo is refused; dependency, build,
+  git and checkpoint trees, env files, the npm manifest, toolchain config and binaries are denied;
+  Windows aliases such as `package.json.` or `app.ts:stream` are refused). A write copies the old
+  bytes to `.august-checkpoints/<stamp>/` first. `repo_apply` is a background job like setup
+  (`npm run --ignore-scripts typecheck` in dev, `build` + reload when self-hosted); the model
+  polls it.
 
 ## H · Every arrow
 
