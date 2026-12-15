@@ -197,7 +197,7 @@ const ConversationRow: React.FC<{
                     {threadBadge && (
                         <span
                             data-testid="conversation-symbol-badge"
-                            className={`shrink-0 rounded-[4px] border border-hairline px-1 py-0.5 font-mono text-ui-2xs leading-none text-zinc-500 transition-opacity duration-150 ${
+                            className={`shrink-0 rounded-badge border border-hairline px-1 py-0.5 font-mono text-ui-2xs leading-none text-zinc-500 transition-opacity duration-150 ${
                                 selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
                             }`}
                         >
@@ -359,7 +359,7 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
                     onClick={onNewChat}
                     className="flex min-h-8 w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-ui-caption font-medium text-zinc-200 transition-colors duration-150 hover:bg-zinc-800 hover:text-zinc-100"
                 >
-                    <span className="flex h-5 w-5 items-center justify-center rounded-[4px] border border-hairline text-ui-sm leading-none text-zinc-300" aria-hidden="true">+</span>
+                    <span className="flex h-5 w-5 items-center justify-center rounded-badge border border-hairline text-ui-sm leading-none text-zinc-300" aria-hidden="true">+</span>
                     <span className="flex-1 truncate">New chat</span>
                 </button>
                 <button

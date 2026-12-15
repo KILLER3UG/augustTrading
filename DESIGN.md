@@ -32,7 +32,12 @@ opacity) in the chrome. A surface never invents a fourth step. Depth comes from 
 | Modals, command palettes | `rounded-xl` |
 | Cards, popovers, panels | `rounded-lg` |
 | Buttons, inputs, grids, rows | `rounded-control` |
-| Micro-badges, keycaps, status chips | `rounded-[4px]` |
+| Micro-badges, keycaps, status chips, inline code | `rounded-badge` (4px) |
+
+Message bubbles and the composer carry their own tokens (`rounded-bubble`,
+`rounded-composer`); `rounded-card` and `rounded-full` complete the ramp. These
+are the only radii: `check:palette` fails `rounded-sm`/`-md`/`-2xl` and any
+arbitrary `rounded-[Npx]`.
 
 An overlay that floats above the chrome is still rounded — an unrounded float
 is an anti-pattern (below).

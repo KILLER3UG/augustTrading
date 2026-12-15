@@ -228,7 +228,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                                     >
                                         <span
                                             aria-hidden="true"
-                                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-sm border transition-colors ${
+                                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded-badge border transition-colors ${
                                                 checked
                                                     ? 'border-zinc-200 bg-zinc-100 text-zinc-950'
                                                     : 'border-zinc-700 bg-surface-page text-transparent'

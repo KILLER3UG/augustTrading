@@ -533,7 +533,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                 aria-modal="true"
                 aria-labelledby="settings-title"
                 data-testid="settings-window"
-                className="motion-modal-in fixed left-1/2 top-1/2 z-modal flex h-[min(88vh,900px)] w-[min(1080px,96vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-2xl border border-white/[0.08] bg-surface-page shadow-elevated"
+                className="motion-modal-in fixed left-1/2 top-1/2 z-modal flex h-[min(88vh,900px)] w-[min(1080px,96vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-surface-page shadow-elevated"
             >
                 {/* Top bar — sidebar toggle, back/forward, breadcrumb, close. */}
                 <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-white/[0.05] bg-surface-panel/40 px-3">

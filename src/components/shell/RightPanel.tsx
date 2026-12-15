@@ -137,7 +137,7 @@ const RightPanel: React.FC<RightPanelProps> = ({
                                     role="tab"
                                     aria-selected={selected}
                                     onClick={() => onSelectDock(dock.id)}
-                                    className={`rounded-t-md px-2.5 py-1.5 text-ui-dense transition-colors ${
+                                    className={`rounded-t-lg px-2.5 py-1.5 text-ui-dense transition-colors ${
                                         selected
                                             ? 'bg-white/[0.06] text-zinc-100'
                                             : 'text-zinc-500 hover:bg-white/[0.04] hover:text-zinc-300'

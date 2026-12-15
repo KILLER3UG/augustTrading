@@ -76,7 +76,7 @@ export const LayoutPill: React.FC<LayoutPillProps> = ({ surface, onSelectSurface
                     aria-current={surface === s.surface ? 'page' : undefined}
                     title={s.title}
                     data-testid={s.testId}
-                    className={`flex h-6 min-w-6 items-center justify-center rounded-[4px] px-2 text-ui-2xs font-medium tracking-wide transition-colors ${
+                    className={`flex h-6 min-w-6 items-center justify-center rounded-badge px-2 text-ui-2xs font-medium tracking-wide transition-colors ${
                         layout === s.layout
                             ? 'bg-zinc-800 text-zinc-100'
                             : 'text-zinc-500 hover:text-zinc-300'
@@ -117,7 +117,7 @@ export const LayoutMiniToggle: React.FC<LayoutMiniToggleProps> = ({ surface, onS
                     aria-current={surface && surface === s.surface ? 'page' : undefined}
                     title={s.title}
                     data-testid={s.miniTestId}
-                    className={`flex h-6 min-w-6 items-center justify-center rounded-[4px] px-2 text-ui-2xs font-medium tracking-wide transition-colors ${
+                    className={`flex h-6 min-w-6 items-center justify-center rounded-badge px-2 text-ui-2xs font-medium tracking-wide transition-colors ${
                         layout === s.layout
                             ? 'bg-zinc-800 text-zinc-100'
                             : 'text-zinc-500 hover:text-zinc-300'

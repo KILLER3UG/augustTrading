@@ -206,7 +206,7 @@ export const HoverLegend: React.FC<{
                 onClick={onToggleExpanded}
                 /* 24px: the control floor every clickable target is held to;
                    the chevron stays 12px inside it. */
-                className="pointer-events-auto absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-[4px] text-zinc-500 transition-colors hover:text-zinc-200"
+                className="pointer-events-auto absolute right-1 top-1 flex h-6 w-6 items-center justify-center rounded-badge text-zinc-500 transition-colors hover:text-zinc-200"
             >
                 <ChevronDown className={`h-3 w-3 transition-transform ${expanded ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
@@ -244,11 +244,11 @@ export const HoverCrossTag: React.FC<{ store: HoverReadout; axisW: number }> = (
         >
             <span
                 style={{ minWidth: Math.max(48, axisW - 4) }}
-                className="rounded-[3px] bg-zinc-700 px-1.5 py-0.5 text-right font-mono text-[11px] leading-none tabular-nums text-zinc-100"
+                className="rounded-badge bg-zinc-700 px-1.5 py-0.5 text-right font-mono text-[11px] leading-none tabular-nums text-zinc-100"
             >
                 {fmtPriceForChart(cross.price)}
             </span>
-            <span className={`rounded-[3px] border border-hairline bg-surface-panel/95 px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${cross.pct >= 0 ? toneClass('positive') : toneClass('negative')}`}>
+            <span className={`rounded-badge border border-hairline bg-surface-panel/95 px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${cross.pct >= 0 ? toneClass('positive') : toneClass('negative')}`}>
                 {`${cross.pct >= 0 ? '+' : ''}${cross.pct.toFixed(2)}%`}
             </span>
         </div>
@@ -281,7 +281,7 @@ export const PriceAxisPlusButton: React.FC<{
                 right: Math.max(54, axisW + 2),
                 transform: `translate3d(0, ${Math.max(6, Math.round(cross.y) - 12)}px, 0)`,
             }}
-            className="pointer-events-auto absolute top-0 z-20 flex h-6 w-6 items-center justify-center rounded-[3px] border border-hairline bg-surface-panel text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-50 [will-change:transform]"
+            className="pointer-events-auto absolute top-0 z-20 flex h-6 w-6 items-center justify-center rounded-badge border border-hairline bg-surface-panel text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-50 [will-change:transform]"
         >
             <Plus className="h-3 w-3" aria-hidden="true" />
         </button>

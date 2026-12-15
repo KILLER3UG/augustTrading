@@ -534,7 +534,7 @@ const HeldInterceptBanner: React.FC<{ toolIds: readonly string[] }> = ({ toolIds
         <div data-testid="held-intercept-banner" role="note" className="space-y-1 rounded-control border border-hairline bg-surface-panel/50 px-3 py-2">
             {holds.map(h => (
                 <p key={`${h.action}:${h.reason}`} className="text-ui-dense leading-5 text-zinc-400">
-                    <span className="mr-1.5 rounded-[4px] border border-hairline px-1 font-mono text-ui-2xs uppercase tracking-wide text-zinc-300">Held</span>
+                    <span className="mr-1.5 rounded-badge border border-hairline px-1 font-mono text-ui-2xs uppercase tracking-wide text-zinc-300">Held</span>
                     Paused <span className="font-mono text-zinc-300">{h.action}</span>
                     {h.kind === 'rule' ? ' — your standing rule: ' : ' — '}
                     <span className="text-zinc-300">{h.reason}</span>

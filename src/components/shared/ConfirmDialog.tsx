@@ -176,7 +176,7 @@ export function useConfirmDialog() {
                         className="motion-backdrop-in absolute inset-0 bg-black/60"
                         onClick={handleCancel}
                     />
-                    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="motion-dialog-in relative w-full max-w-md bg-surface-panel border border-white/[0.08] rounded-2xl shadow-elevated overflow-hidden">
+                    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="motion-dialog-in relative w-full max-w-md bg-surface-panel border border-white/[0.08] rounded-xl shadow-elevated overflow-hidden">
                         <div className="p-6">
                             <div className="flex items-start gap-4">
                                 {state.destructive && (

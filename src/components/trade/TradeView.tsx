@@ -1099,7 +1099,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                         {Number.isFinite(changePct) && (
                             <span
                                 title="24h change · MARK"
-                                className={`shrink-0 rounded-[4px] px-1.5 py-1 font-mono text-ui-dense font-medium leading-none tabular-nums ${changeTone}`}
+                                className={`shrink-0 rounded-badge px-1.5 py-1 font-mono text-ui-dense font-medium leading-none tabular-nums ${changeTone}`}
                             >
                                 {changePct! >= 0 ? '+' : ''}{fmtPercent(changePct!, 2)}
                             </span>
@@ -1152,13 +1152,13 @@ const TradeView: React.FC<TradeViewProps> = ({
                 </div>
                 {feed.status === 'polling' && (
                     <span data-testid="stale-feed-chip" title="Websocket down — prices refresh by REST every 5s"
-                        className="shrink-0 rounded-[4px] border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
+                        className="shrink-0 rounded-badge border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
                         Stale feed
                     </span>
                 )}
                 {tfDrawingCount > 0 && (
                     <span data-testid="tf-drawing-pill" title="Your drawings on this timeframe"
-                        className="shrink-0 rounded-[4px] border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-500">
+                        className="shrink-0 rounded-badge border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-500">
                         {tfDrawingCount} on {interval}
                     </span>
                 )}

@@ -353,7 +353,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
             {refChips.length > 0 && (
                 <div data-testid="composer-ref-chips" className="mt-1 flex flex-wrap items-center gap-1 px-1">
                     {refChips.map(chip => (
-                        <span key={chip} className="rounded-[4px] border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
+                        <span key={chip} className="rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
                             @{chip}
                         </span>
                     ))}

@@ -4217,7 +4217,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         <span
                             data-testid="last-price-pill"
                             style={{ minWidth: Math.max(48, axisW - 4) }}
-                            className={`rounded-[3px] px-1.5 py-0.5 text-right font-mono text-[11px] font-medium leading-none tabular-nums ${lastTag.up ? 'bg-emerald-700 text-zinc-50' : 'bg-rose-700 text-zinc-50'}`}
+                            className={`rounded-badge px-1.5 py-0.5 text-right font-mono text-[11px] font-medium leading-none tabular-nums ${lastTag.up ? 'bg-emerald-700 text-zinc-50' : 'bg-rose-700 text-zinc-50'}`}
                         >
                             {fmtPriceForChart(lastTag.price)}
                         </span>

@@ -28,6 +28,10 @@
  * and the panel are `bg-surface-page` / `bg-surface-panel`; a raw
  * `bg-zinc-950` / `bg-zinc-900` (any opacity) fails like a hue does.
  *
+ * RAW RADII. The radius ramp (`--radius-*` in `src/index.css`, plus `lg`/`xl`)
+ * is the only scale (open-items O-86): `rounded-sm`/`-md`/`-2xl` or an
+ * arbitrary `rounded-[Npx]` fails.
+ *
  * Usage: node scripts/check-palette.cjs
  */
 'use strict';
@@ -72,11 +76,20 @@ const walk = (dir) => {
  *  they happen to equal today. Opacity variants (`bg-zinc-900/50`) count. */
 const RAW_SURFACE_TOKEN = /\bbg-zinc-9[05]0\b/g;
 
+/** Raw radii (DESIGN.md › Hairlines and radii). The ramp is the `--radius-*`
+ *  tokens in `src/index.css` (`badge`, `control`, `card`, `bubble`,
+ *  `composer`) plus Tailwind's `lg`/`xl`, `full` and `none`. Any other step
+ *  (`rounded-sm`, `-md`, `-2xl`, `-3xl`) or an arbitrary `rounded-[6px]`, on
+ *  any side or corner, is a radius outside the concentric scale. A bare
+ *  `rounded` is not matched: it collides with the English word in comments. */
+const RAW_RADIUS_TOKEN = /\brounded(?:-(?:tl|tr|bl|br|ss|se|es|ee|t|r|b|l|s|e))?-(?:xs|sm|md|2xl|3xl|4xl|\[[^\]\s]*\])(?![\w-])/g;
+
 /** The rules, in report order. `kind` is the word a violation prints. */
 const RULES = [
     { kind: 'hue utility', re: HUE_TOKEN },
     { kind: 'glassmorphism', re: BLUR_TOKEN },
     { kind: 'raw surface', re: RAW_SURFACE_TOKEN },
+    { kind: 'raw radius', re: RAW_RADIUS_TOKEN },
 ];
 
 /** Every forbidden token in a source text, with its 1-based line and kind. */
@@ -114,6 +127,8 @@ const reachControl = () => {
         'a backdrop-filtered ancestor', // prose: must NOT flag
         'bg-zinc-950 hover:bg-zinc-900/50', // raw surface: must flag both
         'bg-surface-page bg-surface-panel/50 bg-zinc-800 bg-zinc-9000', // tokens, a raised step, a non-step: must NOT flag
+        'rounded-sm rounded-t-md rounded-2xl rounded-[6px] rounded-tl-[3px]', // raw radii: must flag all five
+        'rounded-badge rounded-control rounded-t-card rounded-lg rounded-xl rounded-full rounded-none a rounded card', // the ramp and prose: must NOT flag
     ].join('\n');
     const hits = findHues(fixture);
     const flagged = hits.map(h => h.token).sort();
@@ -122,9 +137,10 @@ const reachControl = () => {
         'purple-400', 'sky-300', 'teal-300', 'yellow-400', 'orange-400',
         'backdrop-blur', 'backdrop-blur-md', 'backdrop-blur-[2px]', 'backdropFilter:',
         'bg-zinc-950', 'bg-zinc-900',
+        'rounded-sm', 'rounded-t-md', 'rounded-2xl', 'rounded-[6px]', 'rounded-tl-[3px]',
     ].sort();
     const ok = flagged.length === expected.length && flagged.every((t, i) => t === expected[i]);
-    return { ok, detail: `${flagged.length}/${expected.length} hue/blur/surface tokens`, flagged };
+    return { ok, detail: `${flagged.length}/${expected.length} hue/blur/surface/radius tokens`, flagged };
 };
 
 const main = () => {
@@ -171,10 +187,10 @@ const main = () => {
     for (const n of notes) console.log(n);
     if (violations.length > 0) {
         for (const v of violations) console.error(`  ${v.file}:${v.line} forbidden ${v.kind} ${v.token}${v.over ? ` (${v.over})` : ''}`);
-        console.error(`\ncheck-palette: ${violations.length} violation(s) — the chrome reads in ink (semantic emerald/rose excepted), with no backdrop blur, on the surface tokens.`);
+        console.error(`\ncheck-palette: ${violations.length} violation(s) — the chrome reads in ink (semantic emerald/rose excepted), with no backdrop blur, on the surface and radius tokens.`);
         process.exit(1);
     }
-    console.log('check-palette: OK — zero forbidden hues, zero backdrop blur and zero raw surface steps in the chrome (baseline locked at 0).');
+    console.log('check-palette: OK — zero forbidden hues, zero backdrop blur and zero raw surface steps or radii in the chrome (baseline locked at 0).');
 };
 
 main();

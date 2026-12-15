@@ -107,7 +107,7 @@ export const ChartObjectTreePopover: React.FC<ChartObjectTreePopoverProps> = ({
                             onChange={ev => setRenameDraft(ev.target.value)}
                             onBlur={() => commitRename(d.id)}
                             maxLength={64}
-                            className="min-w-0 flex-1 rounded-[4px] border border-hairline bg-surface-panel px-1.5 py-0.5 text-ui-2xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
+                            className="min-w-0 flex-1 rounded-badge border border-hairline bg-surface-panel px-1.5 py-0.5 text-ui-2xs text-zinc-100 focus:border-zinc-500 focus:outline-none"
                         />
                         <button
                             type="submit"

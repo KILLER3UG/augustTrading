@@ -318,7 +318,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             <span className="font-mono text-ui-sm font-semibold text-zinc-100">{proposal.symbol}</span>
             <span
                 data-testid="proposal-direction"
-                className={`rounded-[4px] px-1.5 py-0.5 text-ui-xs font-semibold ${proposal.direction === 'Long' ? `${toneClass('positive', 'surface')} ${toneClass('positive')}` : `${toneClass('negative', 'surface')} ${toneClass('negative')}`}`}
+                className={`rounded-badge px-1.5 py-0.5 text-ui-xs font-semibold ${proposal.direction === 'Long' ? `${toneClass('positive', 'surface')} ${toneClass('positive')}` : `${toneClass('negative', 'surface')} ${toneClass('negative')}`}`}
             >
                 {proposal.direction}
             </span>
@@ -326,7 +326,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             {liveDrift && (
                 <span
                     data-testid="proposal-live-drift"
-                    className={`rounded-[4px] border px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums ${
+                    className={`rounded-badge border px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums ${
                         liveDrift.slBreached
                             ? `${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
                             : liveDrift.favorable
@@ -341,7 +341,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                 <span
                     data-testid="proposal-rr-pill"
                     title={isNet ? 'Net of fees and funding (harness math)' : 'Planned reward to the first target'}
-                    className="ml-auto rounded-[4px] border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-xs font-medium tabular-nums text-zinc-200"
+                    className="ml-auto rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-xs font-medium tabular-nums text-zinc-200"
                 >
                     {formatProposalR(rewardR)}
                 </span>
@@ -685,7 +685,7 @@ export const TradeProposalLoggedRow: React.FC = () => (
         <CheckCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span
             data-testid="simulated-badge"
-            className="rounded-[4px] border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
+            className="rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
         >
             Simulated
         </span>

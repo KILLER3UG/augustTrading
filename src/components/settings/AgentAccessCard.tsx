@@ -184,7 +184,7 @@ export const AgentAccessCard: React.FC = () => {
                                         aria-selected={activeSetup.id === c.id}
                                         data-testid={`agent-access-client-${c.id}`}
                                         onClick={() => setClient(c.id)}
-                                        className={`inline-flex h-6 min-w-6 items-center rounded-[4px] px-2 text-ui-xs transition-colors ${activeSetup.id === c.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'}`}
+                                        className={`inline-flex h-6 min-w-6 items-center rounded-badge px-2 text-ui-xs transition-colors ${activeSetup.id === c.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'}`}
                                     >
                                         {c.label}
                                     </button>

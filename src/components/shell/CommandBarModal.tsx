@@ -117,7 +117,7 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
                     />
                     {/* The keycap hint is a promise: Escape closes, and the
                         handler above makes it true. */}
-                    <kbd className="shrink-0 rounded-[4px] border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
+                    <kbd className="shrink-0 rounded-badge border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
                         Esc
                     </kbd>
                 </div>
@@ -156,7 +156,7 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
                                             </span>
                                         )}
                                         {item.hint && (
-                                            <kbd className="shrink-0 rounded-[4px] border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-500">
+                                            <kbd className="shrink-0 rounded-badge border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-500">
                                                 {item.hint}
                                             </kbd>
                                         )}

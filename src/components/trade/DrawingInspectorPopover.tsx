@@ -126,7 +126,7 @@ export const DrawingInspectorPopover: React.FC<DrawingInspectorPopoverProps> = (
                     <span className="font-mono text-zinc-400">{drawing.shortId ?? '#D'}</span>
                     <span className="capitalize">{drawing.kind.replace('_', ' ')}</span>
                     {drawing.origin === 'agent' && (
-                        <span className="rounded-sm bg-zinc-800 px-1 py-0.5 font-mono text-[10px] text-zinc-400">AI</span>
+                        <span className="rounded-badge bg-zinc-800 px-1 py-0.5 font-mono text-[10px] text-zinc-400">AI</span>
                     )}
                 </div>
                 <button
