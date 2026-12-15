@@ -10,6 +10,7 @@
  */
 
 import type { Kline } from '../../types/message';
+import { vwapWindowOf } from '../trade/chartIndicators';
 
 export interface VwapRead {
     vwap: number;
@@ -21,28 +22,16 @@ export interface VwapRead {
     anchoredFrom: number | null;
 }
 
-const typical = (c: Kline): number => (c.high + c.low + c.close) / 3;
-
 /**
  * VWAP over the given candle window (the caller resolves the anchor and
- * slices the candles). Requires volume > 0 somewhere; otherwise null.
+ * slices the candles). Requires volume > 0 somewhere; otherwise null. The
+ * arithmetic is the chart's (`chartIndicators` › `vwapWindowOf`, O-164).
  */
 export const computeVwap = (candles: Kline[], anchoredFrom: number | null = null): VwapRead | null => {
     if (candles.length === 0) return null;
-    let pv = 0;
-    let vol = 0;
-    let pv2 = 0;
-    for (const c of candles) {
-        if (!(c.volume > 0)) continue;
-        const t = typical(c);
-        pv += t * c.volume;
-        pv2 += t * t * c.volume;
-        vol += c.volume;
-    }
-    if (vol <= 0) return null;
-    const vwap = pv / vol;
-    const variance = Math.max(0, pv2 / vol - vwap * vwap);
-    const sd = Math.sqrt(variance);
+    const read = vwapWindowOf(candles);
+    if (!read) return null;
+    const { vwap, sd, volume: vol } = read;
     return {
         vwap,
         sd,

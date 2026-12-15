@@ -5789,6 +5789,32 @@ const runCaptureChecks = async () => {
         JSON.stringify(flat));
     ok('O-164: TechnicalAnalysisService keeps no private VWAP accumulator',
         !/cumulativeTPV|sumWeightedSqDiff/.test(readSource('src/services/analysis/TechnicalAnalysisService.ts')));
+
+    // ── vwapCore.computeVwap (vwap tool, anchored VWAP, decision/replay VWAP) ──
+    // The copy it replaced took the deviation in ONE pass, E[tp²] − vwap².
+    // vwap itself is bit-identical; the deviation now comes from the two-pass
+    // form, which differs only in float rounding (the one-pass form cancels
+    // ~10 significant digits at BTC prices). Recorded: |Δsd| < 1e-6 · sd.
+    const onePass = (bars) => {
+        let pv = 0; let vol = 0; let pv2 = 0;
+        for (const c of bars) {
+            if (!(c.volume > 0)) continue;
+            const t = (c.high + c.low + c.close) / 3;
+            pv += t * c.volume; pv2 += t * t * c.volume; vol += c.volume;
+        }
+        const vwap = pv / vol;
+        return { vwap, sd: Math.sqrt(Math.max(0, pv2 / vol - vwap * vwap)) };
+    };
+    const vw = loadModule('src/services/market/vwapCore');
+    const cv = vw.computeVwap(tape);
+    const cvRef = onePass(tape);
+    ok('O-164: vwapCore.computeVwap reads vwapWindowOf — vwap bit-identical, sd within float rounding of the one-pass copy',
+        cv !== null && cv.vwap === cvRef.vwap && Math.abs(cv.sd - cvRef.sd) < 1e-6 * cvRef.sd
+        && cv.bands.twoUpper === cv.vwap + 2 * cv.sd && cv.totalVolume === tape.reduce((s, k) => s + k.volume, 0),
+        JSON.stringify({ cv, cvRef }));
+    ok('O-164: vwapCore keeps no private VWAP accumulator',
+        !/pv2|const typical/.test(readSource('src/services/market/vwapCore.ts'))
+        && /chartIndicators/.test(readSource('src/services/market/vwapCore.ts')));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
