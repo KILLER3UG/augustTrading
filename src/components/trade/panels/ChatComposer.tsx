@@ -242,6 +242,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
             onTogglePicker={onTogglePicker}
             botName={botName}
             contextAt={contextAt}
+            marketChips={isChatFocus}
         />
         {attachments.length > 0 && (
             <ChatAttachmentStrip
