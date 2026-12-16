@@ -6,6 +6,7 @@
 
 mod excursion;
 
+pub mod context_window;
 pub mod csv_import;
 pub mod indicators;
 pub mod learning;
@@ -20,3 +21,4 @@ pub mod replay;
 pub mod signals;
 pub mod sse;
 pub mod ta;
+pub mod tool_arg_coercion;

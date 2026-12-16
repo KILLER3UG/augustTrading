@@ -35,6 +35,8 @@ import * as cb from '../src/services/learning/caseBook';
 import * as dr from '../src/services/learning/deskRules';
 import * as mem from '../src/services/learning/memoryRecallCore';
 import * as oe from '../src/services/backtesting/outcomeEngine';
+import * as cw from '../src/utils/contextWindow';
+import * as tac from '../src/services/analysis/toolArgCoercionCore';
 
 const OUT = join('crates', 'august-core', 'tests', 'fixtures');
 mkdirSync(OUT, { recursive: true });
@@ -714,3 +716,512 @@ write('memory_recall.json', [
     }),
 ]);
 
+// ─── context window ──────────────────────────────────────────────────────
+// Every exported function of utils/contextWindow: the constants, window
+// resolution (against a primed measured-limit store), the two budget
+// computations, and the provider error-text reader. Literal inputs only;
+// non-finite numbers go through jsonSafe (sentinel strings).
+const cwResolve = (name: string, config: any, measured: [string, string, number][] = []): Case => {
+    cw.resetMeasuredContextWindows();
+    for (const [providerId, modelId, tokens] of measured) cw.recordMeasuredContextWindow(providerId, modelId, tokens);
+    const expected = cw.resolveContextWindow(config);
+    cw.resetMeasuredContextWindows();
+    return { name, input: { config, measured }, expected };
+};
+const cwCeiling = (name: string, windowTokens: any, outputReserveTokens: any): Case =>
+    ({ name, input: jsonSafe([windowTokens, outputReserveTokens]), expected: cw.promptTokenCeiling(windowTokens, outputReserveTokens) });
+const cwOutputBudget = (name: string, windowTokens: any, promptTokens: any, framingTokens: any): Case =>
+    ({ name, input: jsonSafe([windowTokens, promptTokens, framingTokens]), expected: cw.outputTokenBudget(windowTokens, promptTokens, framingTokens) });
+const cwIsContextError = (name: string, message: string | null): Case =>
+    ({ name, input: message, expected: cw.isContextLengthError(message) });
+const cwLimit = (name: string, message: string | null): Case =>
+    ({ name, input: message, expected: cw.contextLengthLimitFromError(message) });
+type CwMeasuredOp =
+    | { op: 'record'; providerId: string; modelId: string; tokens: number }
+    | { op: 'read'; providerId: string; modelId: string }
+    | { op: 'reset' };
+const cwMeasured = (name: string, ops: CwMeasuredOp[]): Case => {
+    cw.resetMeasuredContextWindows();
+    const expected = ops.map(op => {
+        if (op.op === 'record') { cw.recordMeasuredContextWindow(op.providerId, op.modelId, op.tokens); return null; }
+        if (op.op === 'reset') { cw.resetMeasuredContextWindows(); return null; }
+        return cw.measuredContextWindow(op.providerId, op.modelId);
+    });
+    cw.resetMeasuredContextWindows();
+    return { name, input: { ops: jsonSafe(ops) }, expected };
+};
+const cwLongPrefix = 'x'.repeat(200_000);
+
+write('context_window.json', [
+    // ── constants ──
+    {
+        name: 'constants',
+        input: null,
+        expected: {
+            defaultContextWindowTokens: cw.DEFAULT_CONTEXT_WINDOW_TOKENS,
+            wireFramingSafetyTokens: cw.WIRE_FRAMING_SAFETY_TOKENS,
+            defaultOutputReserveTokens: cw.DEFAULT_OUTPUT_RESERVE_TOKENS,
+            minKeepMessages: cw.MIN_KEEP_MESSAGES,
+            compactionTriggerRatio: cw.COMPACTION_TRIGGER_RATIO,
+        },
+    },
+
+    // ── resolveContextWindow: the override → measured → 1M ladder ──
+    cwResolve('resolve-default-unknown-model', { id: 'p', name: 'P', selectedModel: 'any-model' }),
+    cwResolve('resolve-default-empty-model', { id: 'p', name: 'P', selectedModel: '' }),
+    cwResolve('resolve-default-no-model', { id: 'p', name: 'P' }),
+    cwResolve('resolve-default-empty-config', {}),
+    cwResolve('resolve-default-catalog-window-ignored', { id: 'p', name: 'P', selectedModel: 'm', modelContextWindows: { m: 16_384 } }),
+    cwResolve('resolve-default-zero-override', { id: 'p', selectedModel: 'm', contextWindowTokens: 0 }),
+    cwResolve('resolve-default-negative-override', { id: 'p', selectedModel: 'm', contextWindowTokens: -100 }),
+    cwResolve('resolve-default-fraction-override', { id: 'p', selectedModel: 'm', contextWindowTokens: 0.5 }),
+    cwResolve('resolve-user-override', { id: 'p', selectedModel: 'm', contextWindowTokens: 262_144 }),
+    cwResolve('resolve-user-override-fractional', { id: 'p', selectedModel: 'm', contextWindowTokens: 131_072.9 }),
+    cwResolve('resolve-user-override-grouping', { id: 'p', selectedModel: 'm', contextWindowTokens: 12_345_678 }),
+    cwResolve('resolve-per-model-wins', { id: 'p', selectedModel: 'm', contextWindowTokens: 262_144, modelOverrides: { m: { contextWindow: 65_536 } } }),
+    cwResolve('resolve-per-model-zero-falls-through', { id: 'p', selectedModel: 'm', contextWindowTokens: 262_144, modelOverrides: { m: { contextWindow: 0 } } }),
+    cwResolve('resolve-per-model-other-model-ignored', { id: 'p', selectedModel: 'm', modelOverrides: { other: { contextWindow: 65_536 } } }),
+    cwResolve('resolve-per-model-without-selected-model', { id: 'p', selectedModel: '', modelOverrides: { '': { contextWindow: 65_536 } } }),
+    cwResolve('resolve-per-model-fractional', { id: 'p', selectedModel: 'm', modelOverrides: { m: { contextWindow: 65_536.9 } } }),
+    cwResolve('resolve-measured-wins-over-default', { id: 'kilocode', name: 'Kilocode', selectedModel: 'ernie' }, [['kilocode', 'ernie', 131_072]]),
+    cwResolve('resolve-measured-unnamed-provider', { id: 'p', selectedModel: 'm' }, [['p', 'm', 131_072]]),
+    cwResolve('resolve-measured-empty-name', { id: 'p', name: '', selectedModel: 'm' }, [['p', 'm', 131_072]]),
+    cwResolve('resolve-measured-below-band', { id: 'p', selectedModel: 'm' }, [['p', 'm', 511]]),
+    cwResolve('resolve-measured-above-band', { id: 'p', selectedModel: 'm' }, [['p', 'm', 100_000_001]]),
+    cwResolve('resolve-measured-at-band', { id: 'p', selectedModel: 'm' }, [['p', 'm', 512]]),
+    cwResolve('resolve-measured-fractional', { id: 'p', selectedModel: 'm' }, [['p', 'm', 131_072.9]]),
+    cwResolve('resolve-user-beats-measured', { id: 'p', selectedModel: 'm', contextWindowTokens: 262_144 }, [['p', 'm', 131_072]]),
+    cwResolve('resolve-per-model-beats-measured', { id: 'p', selectedModel: 'm', modelOverrides: { m: { contextWindow: 65_536 } } }, [['p', 'm', 131_072]]),
+    cwResolve('resolve-measured-model-mismatch', { id: 'p', selectedModel: 'm' }, [['p', 'other', 131_072]]),
+    cwResolve('resolve-measured-empty-provider-id', { selectedModel: 'm' }, [['', 'm', 131_072]]),
+    cwResolve('resolve-measured-empty-model-id', { id: 'p', selectedModel: '' }, [['p', '', 131_072]]),
+
+    // ── promptTokenCeiling: min(90% of window, window − reserve − framing), floored at 1024 ──
+    cwCeiling('ceiling-1m-8192', 1_000_000, 8_192),
+    cwCeiling('ceiling-1m-4096', 1_000_000, 4_096),
+    cwCeiling('ceiling-1m-zero-reserve-defaults', 1_000_000, 0),
+    cwCeiling('ceiling-1m-null-reserve', 1_000_000, null),
+    cwCeiling('ceiling-1m-100k-reserve', 1_000_000, 100_000),
+    cwCeiling('ceiling-131072', 131_072, 8_192),
+    cwCeiling('ceiling-131072-zero-reserve', 131_072, 0),
+    cwCeiling('ceiling-zero-window-defaults', 0, 4_096),
+    cwCeiling('ceiling-negative-defaults', -1, -1),
+    cwCeiling('ceiling-null-null', null, null),
+    cwCeiling('ceiling-small-window-floor', 1_000, 4_096),
+    cwCeiling('ceiling-small-window-zero-reserve', 1_000, 0),
+    cwCeiling('ceiling-five-k', 5_000, 0),
+    cwCeiling('ceiling-ten-k', 10_000, 4_096),
+    cwCeiling('ceiling-twenty-k', 20_000, 4_096),
+    cwCeiling('ceiling-fractions-floor-to-zero', 0.5, 0.5),
+    cwCeiling('ceiling-fractional-inputs', 1_000.9, 100.9),
+    cwCeiling('ceiling-huge-window', 1e300, 4_096),
+    cwCeiling('ceiling-1e21', 1e21, 4_096),
+    cwCeiling('ceiling-nan-window', NaN, 4_096),
+    cwCeiling('ceiling-infinity-window', Infinity, 4_096),
+    cwCeiling('ceiling-negative-infinity-window', -Infinity, 4_096),
+    cwCeiling('ceiling-nan-reserve', 2_048, NaN),
+    cwCeiling('ceiling-two-k-window', 2_048, 4_096),
+
+    // ── outputTokenBudget: max(0, window − prompt − framing) ──
+    cwOutputBudget('output-budget-1m-500k', 1_000_000, 500_000, null),
+    cwOutputBudget('output-budget-1m-500k-zero-framing', 1_000_000, 500_000, 0),
+    cwOutputBudget('output-budget-1m-500k-8192-framing', 1_000_000, 500_000, 8_192),
+    cwOutputBudget('output-budget-1m-zero-prompt', 1_000_000, 0, 4_096),
+    cwOutputBudget('output-budget-1m-null-null', 1_000_000, null, null),
+    cwOutputBudget('output-budget-zero-window-defaults', 0, 100, null),
+    cwOutputBudget('output-budget-over-window-clamps', 1_000, 2_000, null),
+    cwOutputBudget('output-budget-prompt-fraction-floors', 10_000, 9_999.9, null),
+    cwOutputBudget('output-budget-negative-prompt-clamps', 10_000, -50, null),
+    cwOutputBudget('output-budget-nan-window', NaN, 100, null),
+    cwOutputBudget('output-budget-nan-prompt', 10_000, NaN, null),
+    cwOutputBudget('output-budget-infinity-prompt', 10_000, Infinity, null),
+    cwOutputBudget('output-budget-negative-infinity-prompt', 10_000, -Infinity, null),
+    cwOutputBudget('output-budget-fractional-framing-floors', 10_000, 5, 0.5),
+    cwOutputBudget('output-budget-negative-framing-defaults', 10_000, 5, -1),
+    cwOutputBudget('output-budget-fractional-inputs', 10_000.9, 20.9, 10.9),
+    cwOutputBudget('output-budget-huge-window', 1e300, 1, 4_096),
+    cwOutputBudget('output-budget-tiny-window', 100, 0, 0),
+    cwOutputBudget('output-budget-exact-fit', 8_192, 4_096, 4_096),
+    cwOutputBudget('output-budget-one-over', 8_193, 4_096, 4_096),
+    cwOutputBudget('output-budget-small', 512, 1, 1),
+
+    // ── isContextLengthError: classification only ──
+    cwIsContextError('is-context-error-openai-shape', 'maximum context length is 128000 tokens'),
+    cwIsContextError('is-context-error-possessive', "This model's maximum context length is 128000 tokens."),
+    cwIsContextError('is-context-error-rate-limit', 'Rate limit reached for requests'),
+    cwIsContextError('is-context-error-429', '429 Too Many Requests'),
+    cwIsContextError('is-context-error-anthropic', 'prompt is too long: 210000 tokens > 200000 maximum'),
+    cwIsContextError('is-context-error-payload', 'Request payload too large'),
+    cwIsContextError('is-context-error-input-too-long', 'input is too long for requested model'),
+    cwIsContextError('is-context-error-underscore', 'context_length_exceeded'),
+    cwIsContextError('is-context-error-size', 'context size 1234'),
+    cwIsContextError('is-context-error-window', 'context window exceeded'),
+    cwIsContextError('is-context-error-too-many-tokens', 'too many tokens'),
+    cwIsContextError('is-context-error-token-count', 'token count exceeds 32768'),
+    cwIsContextError('is-context-error-overflow', 'context overflow'),
+    cwIsContextError('is-context-error-invalid-request', 'invalid_request_error: max_tokens'),
+    cwIsContextError('is-context-error-invalid-request-unrelated', 'invalid_request_error: something unrelated'),
+    cwIsContextError('is-context-error-invalid-request-80', 'invalid_request' + 'a'.repeat(80) + 'token'),
+    cwIsContextError('is-context-error-invalid-request-81', 'invalid_request' + 'a'.repeat(81) + 'token'),
+    cwIsContextError('is-context-error-invalid-request-emoji-78', 'invalid_request' + '😀'.repeat(39) + 'token'),
+    cwIsContextError('is-context-error-invalid-request-emoji-100', 'invalid_request' + '😀'.repeat(50) + 'token'),
+    cwIsContextError('is-context-error-invalid-request-newline', 'invalid_request\n' + 'a'.repeat(10) + 'token'),
+    cwIsContextError('is-context-error-invalid-request-line-separator', 'invalid_request\u2028' + 'a'.repeat(10) + 'token'),
+    cwIsContextError('is-context-error-uppercase', 'MAXIMUM CONTEXT LENGTH IS 128000 TOKENS'),
+    cwIsContextError('is-context-error-unicode-space-nel', 'context\u0085length'),
+    cwIsContextError('is-context-error-unicode-space-bom', 'context\uFEFFlength'),
+    cwIsContextError('is-context-error-unicode-space-2028', 'context\u2028length'),
+    cwIsContextError('is-context-error-double-space', 'context  length'),
+    cwIsContextError('is-context-error-double-underscore', 'context__length'),
+    cwIsContextError('is-context-error-hyphen', 'CONTEXT-WINDOW'),
+    cwIsContextError('is-context-error-plural-contexts', 'contexts length'),
+    cwIsContextError('is-context-error-kelvin-case', 'to\u212Aen count'),
+    cwIsContextError('is-context-error-long-s-case', 'too many token\u017F'),
+    cwIsContextError('is-context-error-empty', ''),
+    cwIsContextError('is-context-error-null', null),
+    cwIsContextError('is-context-error-long-message', cwLongPrefix + ' context length 500'),
+
+    // ── contextLengthLimitFromError: the stated limit, or null ──
+    cwLimit('limit-from-error-openai', 'maximum context length is 128000 tokens'),
+    cwLimit('limit-from-error-openai-commas', 'Maximum context length is 200,000 tokens. However, your messages resulted in 250,000 tokens.'),
+    cwLimit('limit-from-error-max-of', 'max context length of 32768 tokens'),
+    cwLimit('limit-from-error-context-length-is', 'context length is 8192 tokens'),
+    cwLimit('limit-from-error-anthropic', 'prompt is too long: 210000 tokens > 200000 maximum'),
+    cwLimit('limit-from-error-prompt-first-number', 'prompt is too long: 210000 tokens, max 200000'),
+    cwLimit('limit-from-error-n-ctx', 'n_ctx: 4096'),
+    cwLimit('limit-from-error-context-size', 'context_size = 2048'),
+    cwLimit('limit-from-error-context-window', 'context window is 131072 tokens'),
+    cwLimit('limit-from-error-context-of', 'the context of 500000 tokens'),
+    cwLimit('limit-from-error-model-context-window', 'model context window: 32768'),
+    cwLimit('limit-from-error-max-model-len', 'max model len 8192'),
+    cwLimit('limit-from-error-input-token-limit', 'input token limit = 1000000'),
+    cwLimit('limit-from-error-exceeds-context', 'exceeds the context of 100000'),
+    cwLimit('limit-from-error-beyond-context', 'beyond the context limit: 90000'),
+    cwLimit('limit-from-error-over-token-budget', 'over token budget 70000'),
+    cwLimit('limit-from-error-exceeds-input', 'exceeds input 64000'),
+    cwLimit('limit-from-error-token-count-fallback', 'token count exceeds 32768'),
+    cwLimit('limit-from-error-maximum-context-fallback', 'supports a maximum of 32768 context tokens'),
+    cwLimit('limit-from-error-two-numbers-fallback', 'your 200000 token request supports a maximum of 32768 context tokens'),
+    cwLimit('limit-from-error-overflow-fallback', 'context overflow with 100000 tokens'),
+    cwLimit('limit-from-error-no-digit', 'context length exceeded'),
+    cwLimit('limit-from-error-below-band', 'context length is 100 tokens'),
+    cwLimit('limit-from-error-zero', 'context length is 0 tokens'),
+    cwLimit('limit-from-error-511', 'context length is 511 tokens'),
+    cwLimit('limit-from-error-512', 'context length is 512 tokens'),
+    cwLimit('limit-from-error-upper-band', 'context length is 100000000 tokens'),
+    cwLimit('limit-from-error-above-band', 'context length is 100000001 tokens'),
+    cwLimit('limit-from-error-overflow-digits', 'context length is 999999999999 tokens'),
+    cwLimit('limit-from-error-huge-digits', 'maximum context length is ' + '9'.repeat(400) + ' tokens'),
+    cwLimit('limit-from-error-comma-only-capture', 'maximum context length is ,,, tokens'),
+    cwLimit('limit-from-error-comma-weird-grouping', 'maximum context length is 1,2,3 tokens'),
+    cwLimit('limit-from-error-decimal-tail', 'context window 131072.5'),
+    cwLimit('limit-from-error-fullwidth-digits', 'maximum context length is １２８０００ tokens'),
+    cwLimit('limit-from-error-arabic-indic-digits', 'maximum context length is ١٢٨٠٠٠ tokens'),
+    cwLimit('limit-from-error-nbsp', 'maximum context length is\u00A0128000 tokens'),
+    cwLimit('limit-from-error-bom', 'maximum context length is\uFEFF128000 tokens'),
+    cwLimit('limit-from-error-newline', 'maximum context length is\n128000 tokens'),
+    cwLimit('limit-from-error-dot-stops-at-newline', 'prompt is too long: 5000 tokens\nmax 4000'),
+    cwLimit('limit-from-error-uppercase', 'MAXIMUM CONTEXT LENGTH IS 64000 TOKENS'),
+    cwLimit('limit-from-error-413', 'HTTP 413 request payload too large (200000 bytes)'),
+    cwLimit('limit-from-error-413-small', 'request payload too large (600 bytes)'),
+    cwLimit('limit-from-error-not-context', 'Rate limit reached: try again in 20000 ms'),
+    cwLimit('limit-from-error-empty', ''),
+    cwLimit('limit-from-error-null', null),
+    cwLimit('limit-from-error-long-message', cwLongPrefix + ' maximum context length is 64000 tokens'),
+    cwLimit('limit-from-error-n-ctx-context', 'n_ctx over context length: 4096'),
+    cwLimit('limit-from-error-context-of-pattern', 'token count issue: context of 500000 tokens'),
+    cwLimit('limit-from-error-exceeds-pattern', 'token count error: exceeds the context of 100000'),
+    cwLimit('limit-from-error-beyond-pattern', 'token count warning: beyond context limit 90000'),
+    cwLimit('limit-from-error-max-model-len-context', 'context length exceeded: max model len 8192'),
+    cwLimit('limit-from-error-input-token-limit-context', 'context length exceeded: input token limit = 1000000'),
+    // Dialect pins: a char-counting port (instead of UTF-16 units) or Rust's
+    // default \s / \b would capture the first number; JS yields the second.
+    cwLimit('limit-from-error-emoji-gap-utf16', 'token count exceeds 9999 context' + '😀'.repeat(11) + '64000'),
+    cwLimit('limit-from-error-bom-gap-distinguishes', 'maximum context length is\uFEFF 64000 tokens 9999'),
+    cwLimit('limit-from-error-nel-gap-distinguishes', 'maximum context length is\u0085 64000 tokens 9999'),
+    cwLimit('limit-from-error-line-separator-gap', 'prompt is too long: 64000 tokens\u2028max 9999'),
+    cwLimit('limit-from-error-ascii-word-boundary', 'request payload too large émaximum 64000 ' + 'x'.repeat(80) + ' 9999'),
+
+    // ── the measured-limit store: record/read/reset, in order ──
+    cwMeasured('measured-record-read', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: 131_072 },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-last-write-wins', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: 1_000 },
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: 2_000 },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-below-band', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: 511 },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-at-lower-band', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: 512 },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-at-upper-band', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: 100_000_000 },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-above-band', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: 100_000_001 },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-floor', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: 131_072.9 },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-nan-ignored', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: NaN },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-infinity-ignored', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: Infinity },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-negative-ignored', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: -1_000 },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-empty-model-ignored', [
+        { op: 'record', providerId: 'p', modelId: '', tokens: 131_072 },
+        { op: 'read', providerId: 'p', modelId: '' },
+    ]),
+    cwMeasured('measured-empty-provider-key', [
+        { op: 'record', providerId: '', modelId: 'm', tokens: 1_000 },
+        { op: 'read', providerId: '', modelId: 'm' },
+    ]),
+    cwMeasured('measured-provider-is-part-of-key', [
+        { op: 'record', providerId: 'a', modelId: 'm', tokens: 1_000 },
+        { op: 'read', providerId: 'b', modelId: 'm' },
+    ]),
+    cwMeasured('measured-model-case-sensitive', [
+        { op: 'record', providerId: 'p', modelId: 'M', tokens: 1_000 },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+    cwMeasured('measured-reset', [
+        { op: 'record', providerId: 'p', modelId: 'm', tokens: 1_000 },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+        { op: 'reset' },
+        { op: 'read', providerId: 'p', modelId: 'm' },
+    ]),
+]);
+
+
+// ─── tool arg coercion ────────────────────────────────────────────────────
+// toolArgCoercionCore is the JS-semantics boundary itself, so the fixture
+// records the JS-only values JSON cannot spell: non-finite numbers, -0 and
+// undefined are tagged ({ $number: 'NaN' }, { $number: '-0' },
+// { $undefined: true }) and decoded before the call on both sides. Every
+// expected value is produced by the real TS function, never written by hand;
+// inputs are literals (or literal repeats for the deep-nesting cases).
+const tacNumber = (n: number): unknown => {
+    if (!Number.isFinite(n)) return { $number: Number.isNaN(n) ? 'NaN' : n > 0 ? 'Infinity' : '-Infinity' };
+    if (Object.is(n, -0)) return { $number: '-0' };
+    return n;
+};
+const tacEnc = (v: unknown): unknown => {
+    if (typeof v === 'number') return tacNumber(v);
+    if (v === undefined) return { $undefined: true };
+    if (Array.isArray(v)) return v.map(tacEnc);
+    if (v && typeof v === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [key, val] of Object.entries(v as Record<string, unknown>)) out[key] = tacEnc(val);
+        return out;
+    }
+    return v;
+};
+const tacCase = (name: string, input: unknown, expected: unknown): Case =>
+    ({ name, input: tacEnc(input), expected: tacEnc(expected) });
+const tacStrip = (name: string, raw: string): Case => tacCase(name, raw, tac.stripJsonMarkdownFences(raw));
+const tacParse = (name: string, raw: string): Case => tacCase(name, raw, tac.parseTolerantJsonObject(raw));
+const tacCanonical = (name: string, value: unknown): Case => tacCase(name, value, tac.canonicalizeArgsForHash(value));
+const tacCoerce = (name: string, tool: string, args: unknown): Case =>
+    tacCase(name, { tool, args }, tac.coerceToolArguments(tool, args as Record<string, unknown> | null | undefined));
+const tacFormat = (name: string, input: any): Case =>
+    tacCase(name, input, tac.formatTypedRepairRejection(input));
+const tacStamp = (name: string, content: string, autoRepairRemaining: number): Case =>
+    tacCase(name, { content, autoRepairRemaining }, tac.stampAutoRepairBudgetOnRejection(content, autoRepairRemaining));
+const tacAudit = (name: string, records: Array<[string, string[], number]>, resetAfter?: number): Case => {
+    tac.resetCoercionAuditForTests();
+    records.forEach(([tool, coercions, at], index) => {
+        if (index === resetAfter) tac.resetCoercionAuditForTests();
+        tac.recordCoercionAudit(tool, coercions, at);
+    });
+    if (resetAfter === records.length) tac.resetCoercionAuditForTests();
+    const expected = [...tac.getCoercionAuditLog()];
+    tac.resetCoercionAuditForTests();
+    return tacCase(name, { records, ...(resetAfter === undefined ? {} : { resetAfter }) }, expected);
+};
+const tacDeepArray = (depth: number): unknown => { let v: unknown = 1; for (let i = 0; i < depth; i += 1) v = [v]; return v; };
+const tacDeepObject = (depth: number): unknown => { let v: unknown = 'leaf'; for (let i = 0; i < depth; i += 1) v = { k: v }; return v; };
+const tacDeepText = (depth: number): string => `${'['.repeat(depth)}1${']'.repeat(depth)}`;
+const tacTyped = (remaining = 1): string => tac.formatTypedRepairRejection({
+    tool: 'present_trade', errorCode: 'invalid_stop', expectedConstraint: 'stopLoss < entry',
+    repairHint: 'Move the stop below entry', autoRepairRemaining: remaining,
+});
+
+write('tool_arg_coercion.json', [
+    // ── stripJsonMarkdownFences: fences, languages and trailing commas ──
+    tacStrip('strip-plain-json', '{"a":1}'),
+    tacStrip('strip-fenced-json', '```json\n{"a":1}\n```'),
+    tacStrip('strip-fenced-bare', '```\n[1,2]\n```'),
+    tacStrip('strip-fenced-jsonc-language-shadowed', '```jsonc\n{"a":1}\n```'),
+    tacStrip('strip-fenced-javascript', '```javascript\n{"a":1}\n```'),
+    tacStrip('strip-fenced-uppercase-language', '```JSON\n{"a":1}\n```'),
+    tacStrip('strip-fenced-crlf', '```json\r\n{"a":1}\r\n```'),
+    tacStrip('strip-fenced-inner-backticks', '```\n```\n```'),
+    tacStrip('strip-trailing-comma-object', '{"a":1,}'),
+    tacStrip('strip-trailing-comma-array', '[1,2,]'),
+    tacStrip('strip-trailing-comma-nested', '{"a":[1,2,],}'),
+    tacStrip('strip-trailing-comma-inside-string', '{"a":",}"}'),
+    tacStrip('strip-trailing-comma-escaped-quote', '{"a":"x\\",}"}'),
+    tacStrip('strip-trailing-comma-keeps-whitespace', '{"a":1 , \n }'),
+    tacStrip('strip-trailing-comma-at-end', ','),
+    tacStrip('strip-empty', ''),
+    tacStrip('strip-whitespace-only', '  \n\t '),
+    tacStrip('strip-js-whitespace-trim', '\u00a0\uFEFF{"a":1}\u2028'),
+    tacStrip('strip-open-fence-only', '```json\n{"a":1}'),
+    tacStrip('strip-trailing-text-after-fence', '```json\nA\n```\ntrailing'),
+    tacStrip('strip-fence-language-stripped-without-close', '```jsonc\nA'),
+
+    // ── parseTolerantJsonObject: what JSON.parse accepts after cleaning ──
+    tacParse('parse-valid-object', '{"a":1,"b":[true,null,"x"],"c":{"d":"e"}}'),
+    tacParse('parse-trailing-comma', '{"a":1,}'),
+    tacParse('parse-single-quotes-refused', "{'a':1}"),
+    tacParse('parse-unquoted-keys-refused', '{a:1}'),
+    tacParse('parse-truncated-refused', '{"a":'),
+    tacParse('parse-array-wrapped', '[1,2]'),
+    tacParse('parse-string-wrapped', '"hi"'),
+    tacParse('parse-null-wrapped', 'null'),
+    tacParse('parse-number-wrapped', '42'),
+    tacParse('parse-boolean-wrapped', 'false'),
+    tacParse('parse-empty-refused', ''),
+    tacParse('parse-garbage-refused', 'nope'),
+    tacParse('parse-duplicate-keys-last-wins', '{"a":1,"b":2,"a":3}'),
+    tacParse('parse-duplicate-nested-last-wins', '{"a":{"x":1,"x":2}}'),
+    tacParse('parse-escaped-unicode', '{"s":"\\u00e9\\ud83d\\ude00\\n\\t\\"\\\\\\/"}'),
+    tacParse('parse-nan-literal-refused', '{"a":NaN}'),
+    tacParse('parse-infinity-literal-refused', '{"a":Infinity}'),
+    tacParse('parse-leading-zero-refused', '{"a":01}'),
+    tacParse('parse-plus-number-refused', '{"a":+1}'),
+    tacParse('parse-overflow-is-infinity', '{"a":1e400,"b":-1e400}'),
+    tacParse('parse-negative-zero', '{"a":-0,"b":-0.0e-0}'),
+    tacParse('parse-unicode-keys', '{"é":1,"日":2,"😀":3}'),
+    tacParse('parse-json-whitespace', ' \t\r\n {"a" : 1} \n'),
+    tacParse('parse-nbsp-inside-refused', '{"a":\u00a01}'),
+    tacParse('parse-bom-trimmed', '\uFEFF{"a":1}'),
+    tacParse('parse-nbsp-trimmed', '\u00a0{"a":1}'),
+    tacParse('parse-nested-fenced-repair', '```json\n{"a":{"b":[1,2,]},}\n```'),
+    tacParse('parse-deep-array', tacDeepText(100)),
+    tacParse('parse-deep-object', JSON.stringify(tacDeepObject(100))),
+
+    // ── canonicalizeArgsForHash: key order is irrelevant, value type is not ──
+    tacCanonical('canonical-key-order', { b: 2, a: 1, nested: { z: 9, m: 4 } }),
+    tacCanonical('canonical-key-order-reversed', { nested: { m: 4, z: 9 }, a: 1, b: 2 }),
+    tacCanonical('canonical-value-type-number', { x: 1 }),
+    tacCanonical('canonical-value-type-string', { x: '1' }),
+    tacCanonical('canonical-value-type-boolean', { x: true }),
+    tacCanonical('canonical-value-type-boolean-string', { x: 'true' }),
+    tacCanonical('canonical-number-formatting', { a: 1, b: 1e21, c: 1e-7, d: 0.000001, e: 1e20, f: 0.1 + 0.2, g: 5e-324, h: 1.7976931348623157e308, i: 9007199254740993, j: -0, k: 1.5e-7 }),
+    tacCanonical('canonical-non-finite', { a: NaN, b: Infinity, c: -Infinity }),
+    tacCanonical('canonical-null-and-undefined', { a: null, b: undefined, c: 0 }),
+    tacCanonical('canonical-undefined-dropped', { a: undefined }),
+    tacCanonical('canonical-array', [1, '1', [2], { b: 1, a: 2 }]),
+    tacCanonical('canonical-array-undefined', [undefined, 1]),
+    tacCanonical('canonical-top-undefined', undefined),
+    tacCanonical('canonical-top-null', null),
+    tacCanonical('canonical-top-string', 'hi'),
+    tacCanonical('canonical-top-boolean', true),
+    tacCanonical('canonical-empty-object', {}),
+    tacCanonical('canonical-empty-array', []),
+    tacCanonical('canonical-integer-keys-reordered', { 10: 'a', 2: 'b' }),
+    tacCanonical('canonical-leading-zero-key-not-index', { '01': 'a', 2: 'b' }),
+    tacCanonical('canonical-index-upper-bound', { '4294967295': 'a', '!x': 1, 2: 2 }),
+    tacCanonical('canonical-index-upper-bound-minus-one', { '4294967294': 'a', '!x': 1, 2: 2 }),
+    tacCanonical('canonical-unicode-keys', { 'é': 1, e: 2, 'α': 3, '日': 4, a: 5 }),
+    tacCanonical('canonical-string-escaping', { s: 'a"b\\c\n\t\u0001\u001f' }),
+    tacCanonical('canonical-non-ascii-kept-literal', { s: 'é😀日' }),
+    tacCanonical('canonical-deep-array', tacDeepArray(100)),
+    tacCanonical('canonical-deep-object', tacDeepObject(100)),
+
+    // ── coerceToolArguments: aliases, numeric strings, scalar → array ──
+    tacCoerce('coerce-present-trade-aliases', 'present_trade', { stop_loss: 95, take_profits: 110, risk_pct: '1.5', skill_slug: 'x', entry_price: '100' }),
+    tacCoerce('coerce-present-trade-target-exists', 'present_trade', { stopLoss: 90, stop_loss: 100 }),
+    tacCoerce('coerce-present-trade-target-null-blocks-alias', 'present_trade', { entry: null, entry_price: 100 }),
+    tacCoerce('coerce-present-trade-target-undefined-allows-alias', 'present_trade', { entry: undefined, entry_price: 100 }),
+    tacCoerce('coerce-present-trade-alias-chain-order', 'present_trade', { entry_price: '100', entryPrice: '200' }),
+    tacCoerce('coerce-present-trade-direction-long-spaced', 'present_trade', { direction: ' long ' }),
+    tacCoerce('coerce-present-trade-direction-long-canonical', 'present_trade', { direction: 'Long' }),
+    tacCoerce('coerce-present-trade-direction-short-upper', 'present_trade', { direction: 'SHORT' }),
+    tacCoerce('coerce-present-trade-direction-unknown', 'present_trade', { direction: 'sideways' }),
+    tacCoerce('coerce-present-trade-direction-non-string', 'present_trade', { direction: 5 }),
+    tacCoerce('coerce-present-trade-numeric-strings', 'present_trade', { entry: '5', stopLoss: '5.0', riskPct: '1e3' }),
+    tacCoerce('coerce-present-trade-bad-numeric-strings', 'present_trade', { entry: '', stopLoss: 'abc', riskPct: '1e400' }),
+    tacCoerce('coerce-present-trade-hex-not-numeric', 'present_trade', { entry: '0x10' }),
+    tacCoerce('coerce-present-trade-comma-numbers', 'present_trade', { entry: '1,234.5', stopLoss: '+1,000' }),
+    tacCoerce('coerce-present-trade-numeric-whitespace', 'present_trade', { entry: ' 5 ' }),
+    tacCoerce('coerce-present-trade-dot-forms', 'present_trade', { entry: '.5', stopLoss: '5.' }),
+    tacCoerce('coerce-present-trade-negative-zero', 'present_trade', { entry: '-0' }),
+    tacCoerce('coerce-present-trade-take-profits-scalar', 'present_trade', { takeProfits: '110' }),
+    tacCoerce('coerce-present-trade-take-profits-array-mixed', 'present_trade', { takeProfits: ['110', 120, 'x', null, '1e2'] }),
+    tacCoerce('coerce-present-trade-take-profits-null', 'present_trade', { takeProfits: null }),
+    tacCoerce('coerce-present-trade-take-profits-nan-number', 'present_trade', { takeProfits: NaN }),
+    tacCoerce('coerce-present-trade-boolean-values', 'present_trade', { entry: true, stopLoss: false }),
+    tacCoerce('coerce-present-trade-boolean-strings', 'present_trade', { entry: 'true', stopLoss: 'null', riskPct: 'false' }),
+    tacCoerce('coerce-paper-order-aliases', 'paper_order', { side: 'LONG', entryPrice: '100', stopLoss: '95', takeProfits: '110', riskPct: '2', notionalUsd: '500', leverage: '5', positionId: 'p', orderId: 'o', skillSlug: 's' }),
+    tacCoerce('coerce-paper-order-side-canonical', 'paper_order', { side: 'short' }),
+    tacCoerce('coerce-paper-order-side-spaced', 'paper_order', { side: ' Short ' }),
+    tacCoerce('coerce-trade-math-aliases', 'trade_math', { stopLoss: '95', takeProfits: '110', entryPrice: '100', tpWeights: '0.5', equityUsd: '10000', riskPercent: '1', expectedHoldHours: '4', leverage: '2' }),
+    tacCoerce('coerce-trade-math-tp-weights-array', 'trade_math', { tp_weights: ['0.5', '0.5'] }),
+    tacCoerce('coerce-trade-math-entry-alias-order', 'trade_math', { entry_price: 100, entryPrice: 200 }),
+    tacCoerce('coerce-unknown-tool', 'nope', { a: '5' }),
+    tacCoerce('coerce-null-args', 'present_trade', null),
+    tacCoerce('coerce-undefined-args', 'present_trade', undefined),
+    tacCoerce('coerce-array-args', 'present_trade', [1, 2]),
+    tacCoerce('coerce-string-args', 'present_trade', 'abc'),
+    tacCoerce('coerce-number-args', 'present_trade', 5),
+    tacCoerce('coerce-empty-object', 'present_trade', {}),
+
+    // ── formatTypedRepairRejection: one compact machine-readable payload ──
+    tacFormat('format-basic', { tool: 'present_trade', errorCode: 'invalid_stop', expectedConstraint: 'stopLoss < entry', repairHint: 'Move the stop below entry', autoRepairRemaining: 1 }),
+    tacFormat('format-with-field-and-message', { tool: 'paper_order', errorCode: 'bad_side', field: 'side', expectedConstraint: 'side is long or short', repairHint: 'Use long or short', autoRepairRemaining: 2, message: 'custom receipt' }),
+    tacFormat('format-zero-remaining-overrides-hint', { tool: 'present_trade', errorCode: 'e', expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: 0 }),
+    tacFormat('format-negative-remaining-clamped', { tool: 'present_trade', errorCode: 'e', expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: -2 }),
+    tacFormat('format-fraction-remaining-floored', { tool: 'present_trade', errorCode: 'e', expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: 2.9 }),
+    tacFormat('format-nan-remaining', { tool: 'present_trade', errorCode: 'e', expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: NaN }),
+    tacFormat('format-infinity-remaining', { tool: 'present_trade', errorCode: 'e', expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: Infinity }),
+    tacFormat('format-empty-field-omitted', { tool: 'present_trade', errorCode: 'e', field: '', expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: 1 }),
+    tacFormat('format-null-field-omitted', { tool: 'present_trade', errorCode: 'e', field: null, expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: 1 }),
+    tacFormat('format-empty-message-kept', { tool: 'present_trade', errorCode: 'e', expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: 1, message: '' }),
+    tacFormat('format-null-message-defaults', { tool: 'present_trade', errorCode: 'e', expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: 1, message: null }),
+    tacFormat('format-remaining-1e21', { tool: 't', errorCode: 'e', expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: 1e21 }),
+    tacFormat('format-remaining-1e20', { tool: 't', errorCode: 'e', expectedConstraint: 'c', repairHint: 'h', autoRepairRemaining: 1e20 }),
+
+    // ── stampAutoRepairBudgetOnRejection: rewrite an existing payload ──
+    tacStamp('stamp-direct', tacTyped(0), 2),
+    tacStamp('stamp-prefixed', `legacy line\n${tacTyped(0)}`, 3),
+    tacStamp('stamp-prefix-not-json', 'legacy line\n{not json', 2),
+    tacStamp('stamp-non-typed-json', '{"a":1}', 2),
+    tacStamp('stamp-kind-missing', '{"tool":"x"}', 2),
+    tacStamp('stamp-tool-not-string', '{"kind":"typed_repair_rejection","tool":5}', 2),
+    tacStamp('stamp-null-json', 'null', 2),
+    tacStamp('stamp-array-json', '[1]', 2),
+    tacStamp('stamp-malformed', 'nope', 2),
+    tacStamp('stamp-newline-brace-at-start', `\n${tacTyped(0)}`, 2),
+    tacStamp('stamp-first-newline-brace-wins', `a{b\n${tacTyped(0)}`, 2),
+    tacStamp('stamp-missing-optional-fields', '{"kind":"typed_repair_rejection","tool":"x"}', 2),
+    tacStamp('stamp-message-preserved', JSON.stringify({ kind: 'typed_repair_rejection', tool: 'x', errorCode: 'e', expectedConstraint: 'c', repairHint: 'h', message: 'keep me', autoRepairRemaining: 1 }), 2),
+    tacStamp('stamp-field-preserved', JSON.stringify({ kind: 'typed_repair_rejection', tool: 'x', field: 'f', autoRepairRemaining: 1 }), 0),
+    tacStamp('stamp-extra-keys-dropped', JSON.stringify({ kind: 'typed_repair_rejection', tool: 'x', extra: 1, autoRepairRemaining: 1 }), 1),
+    tacStamp('stamp-nan-remaining', tacTyped(0), NaN),
+    tacStamp('stamp-crlf-prefix', `head\r\n${tacTyped(0)}`, 1),
+
+    // ── the coercion audit log: record / read / reset, capped at 100 ──
+    tacAudit('audit-record-and-read', [['present_trade', ['a', 'b'], 1000], ['paper_order', ['c'], 2000]]),
+    tacAudit('audit-empty-coercions-skipped', [['x', [], 1], ['y', ['k'], 2]]),
+    tacAudit('audit-cap-keeps-last-100', Array.from({ length: 102 }, (_, i) => ['t', [`c${i}`], i] as [string, string[], number])),
+    tacAudit('audit-reset-after-two', [['a', ['1'], 1], ['b', ['2'], 2], ['c', ['3'], 3]], 2),
+    tacAudit('audit-reset-at-end', [['a', ['1'], 1]], 1),
+]);

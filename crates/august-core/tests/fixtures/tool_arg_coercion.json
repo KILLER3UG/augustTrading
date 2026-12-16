@@ -1,0 +1,3941 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "name": "strip-plain-json",
+   "input": "{\"a\":1}",
+   "expected": "{\"a\":1}"
+  },
+  {
+   "name": "strip-fenced-json",
+   "input": "```json\n{\"a\":1}\n```",
+   "expected": "{\"a\":1}"
+  },
+  {
+   "name": "strip-fenced-bare",
+   "input": "```\n[1,2]\n```",
+   "expected": "[1,2]"
+  },
+  {
+   "name": "strip-fenced-jsonc-language-shadowed",
+   "input": "```jsonc\n{\"a\":1}\n```",
+   "expected": "c\n{\"a\":1}"
+  },
+  {
+   "name": "strip-fenced-javascript",
+   "input": "```javascript\n{\"a\":1}\n```",
+   "expected": "{\"a\":1}"
+  },
+  {
+   "name": "strip-fenced-uppercase-language",
+   "input": "```JSON\n{\"a\":1}\n```",
+   "expected": "{\"a\":1}"
+  },
+  {
+   "name": "strip-fenced-crlf",
+   "input": "```json\r\n{\"a\":1}\r\n```",
+   "expected": "{\"a\":1}"
+  },
+  {
+   "name": "strip-fenced-inner-backticks",
+   "input": "```\n```\n```",
+   "expected": "```"
+  },
+  {
+   "name": "strip-trailing-comma-object",
+   "input": "{\"a\":1,}",
+   "expected": "{\"a\":1}"
+  },
+  {
+   "name": "strip-trailing-comma-array",
+   "input": "[1,2,]",
+   "expected": "[1,2]"
+  },
+  {
+   "name": "strip-trailing-comma-nested",
+   "input": "{\"a\":[1,2,],}",
+   "expected": "{\"a\":[1,2]}"
+  },
+  {
+   "name": "strip-trailing-comma-inside-string",
+   "input": "{\"a\":\",}\"}",
+   "expected": "{\"a\":\",}\"}"
+  },
+  {
+   "name": "strip-trailing-comma-escaped-quote",
+   "input": "{\"a\":\"x\\\",}\"}",
+   "expected": "{\"a\":\"x\\\",}\"}"
+  },
+  {
+   "name": "strip-trailing-comma-keeps-whitespace",
+   "input": "{\"a\":1 , \n }",
+   "expected": "{\"a\":1  \n }"
+  },
+  {
+   "name": "strip-trailing-comma-at-end",
+   "input": ",",
+   "expected": ","
+  },
+  {
+   "name": "strip-empty",
+   "input": "",
+   "expected": ""
+  },
+  {
+   "name": "strip-whitespace-only",
+   "input": "  \n\t ",
+   "expected": ""
+  },
+  {
+   "name": "strip-js-whitespace-trim",
+   "input": " ﻿{\"a\":1} ",
+   "expected": "{\"a\":1}"
+  },
+  {
+   "name": "strip-open-fence-only",
+   "input": "```json\n{\"a\":1}",
+   "expected": "{\"a\":1}"
+  },
+  {
+   "name": "strip-trailing-text-after-fence",
+   "input": "```json\nA\n```\ntrailing",
+   "expected": "A\n```\ntrailing"
+  },
+  {
+   "name": "strip-fence-language-stripped-without-close",
+   "input": "```jsonc\nA",
+   "expected": "A"
+  },
+  {
+   "name": "parse-valid-object",
+   "input": "{\"a\":1,\"b\":[true,null,\"x\"],\"c\":{\"d\":\"e\"}}",
+   "expected": {
+    "a": 1,
+    "b": [
+     true,
+     null,
+     "x"
+    ],
+    "c": {
+     "d": "e"
+    }
+   }
+  },
+  {
+   "name": "parse-trailing-comma",
+   "input": "{\"a\":1,}",
+   "expected": {
+    "a": 1
+   }
+  },
+  {
+   "name": "parse-single-quotes-refused",
+   "input": "{'a':1}",
+   "expected": null
+  },
+  {
+   "name": "parse-unquoted-keys-refused",
+   "input": "{a:1}",
+   "expected": null
+  },
+  {
+   "name": "parse-truncated-refused",
+   "input": "{\"a\":",
+   "expected": null
+  },
+  {
+   "name": "parse-array-wrapped",
+   "input": "[1,2]",
+   "expected": {
+    "value": [
+     1,
+     2
+    ]
+   }
+  },
+  {
+   "name": "parse-string-wrapped",
+   "input": "\"hi\"",
+   "expected": {
+    "value": "hi"
+   }
+  },
+  {
+   "name": "parse-null-wrapped",
+   "input": "null",
+   "expected": {
+    "value": null
+   }
+  },
+  {
+   "name": "parse-number-wrapped",
+   "input": "42",
+   "expected": {
+    "value": 42
+   }
+  },
+  {
+   "name": "parse-boolean-wrapped",
+   "input": "false",
+   "expected": {
+    "value": false
+   }
+  },
+  {
+   "name": "parse-empty-refused",
+   "input": "",
+   "expected": null
+  },
+  {
+   "name": "parse-garbage-refused",
+   "input": "nope",
+   "expected": null
+  },
+  {
+   "name": "parse-duplicate-keys-last-wins",
+   "input": "{\"a\":1,\"b\":2,\"a\":3}",
+   "expected": {
+    "a": 3,
+    "b": 2
+   }
+  },
+  {
+   "name": "parse-duplicate-nested-last-wins",
+   "input": "{\"a\":{\"x\":1,\"x\":2}}",
+   "expected": {
+    "a": {
+     "x": 2
+    }
+   }
+  },
+  {
+   "name": "parse-escaped-unicode",
+   "input": "{\"s\":\"\\u00e9\\ud83d\\ude00\\n\\t\\\"\\\\\\/\"}",
+   "expected": {
+    "s": "é😀\n\t\"\\/"
+   }
+  },
+  {
+   "name": "parse-nan-literal-refused",
+   "input": "{\"a\":NaN}",
+   "expected": null
+  },
+  {
+   "name": "parse-infinity-literal-refused",
+   "input": "{\"a\":Infinity}",
+   "expected": null
+  },
+  {
+   "name": "parse-leading-zero-refused",
+   "input": "{\"a\":01}",
+   "expected": null
+  },
+  {
+   "name": "parse-plus-number-refused",
+   "input": "{\"a\":+1}",
+   "expected": null
+  },
+  {
+   "name": "parse-overflow-is-infinity",
+   "input": "{\"a\":1e400,\"b\":-1e400}",
+   "expected": {
+    "a": {
+     "$number": "Infinity"
+    },
+    "b": {
+     "$number": "-Infinity"
+    }
+   }
+  },
+  {
+   "name": "parse-negative-zero",
+   "input": "{\"a\":-0,\"b\":-0.0e-0}",
+   "expected": {
+    "a": {
+     "$number": "-0"
+    },
+    "b": {
+     "$number": "-0"
+    }
+   }
+  },
+  {
+   "name": "parse-unicode-keys",
+   "input": "{\"é\":1,\"日\":2,\"😀\":3}",
+   "expected": {
+    "é": 1,
+    "日": 2,
+    "😀": 3
+   }
+  },
+  {
+   "name": "parse-json-whitespace",
+   "input": " \t\r\n {\"a\" : 1} \n",
+   "expected": {
+    "a": 1
+   }
+  },
+  {
+   "name": "parse-nbsp-inside-refused",
+   "input": "{\"a\": 1}",
+   "expected": null
+  },
+  {
+   "name": "parse-bom-trimmed",
+   "input": "﻿{\"a\":1}",
+   "expected": {
+    "a": 1
+   }
+  },
+  {
+   "name": "parse-nbsp-trimmed",
+   "input": " {\"a\":1}",
+   "expected": {
+    "a": 1
+   }
+  },
+  {
+   "name": "parse-nested-fenced-repair",
+   "input": "```json\n{\"a\":{\"b\":[1,2,]},}\n```",
+   "expected": {
+    "a": {
+     "b": [
+      1,
+      2
+     ]
+    }
+   }
+  },
+  {
+   "name": "parse-deep-array",
+   "input": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]",
+   "expected": {
+    "value": [
+     [
+      [
+       [
+        [
+         [
+          [
+           [
+            [
+             [
+              [
+               [
+                [
+                 [
+                  [
+                   [
+                    [
+                     [
+                      [
+                       [
+                        [
+                         [
+                          [
+                           [
+                            [
+                             [
+                              [
+                               [
+                                [
+                                 [
+                                  [
+                                   [
+                                    [
+                                     [
+                                      [
+                                       [
+                                        [
+                                         [
+                                          [
+                                           [
+                                            [
+                                             [
+                                              [
+                                               [
+                                                [
+                                                 [
+                                                  [
+                                                   [
+                                                    [
+                                                     [
+                                                      [
+                                                       [
+                                                        [
+                                                         [
+                                                          [
+                                                           [
+                                                            [
+                                                             [
+                                                              [
+                                                               [
+                                                                [
+                                                                 [
+                                                                  [
+                                                                   [
+                                                                    [
+                                                                     [
+                                                                      [
+                                                                       [
+                                                                        [
+                                                                         [
+                                                                          [
+                                                                           [
+                                                                            [
+                                                                             [
+                                                                              [
+                                                                               [
+                                                                                [
+                                                                                 [
+                                                                                  [
+                                                                                   [
+                                                                                    [
+                                                                                     [
+                                                                                      [
+                                                                                       [
+                                                                                        [
+                                                                                         [
+                                                                                          [
+                                                                                           [
+                                                                                            [
+                                                                                             [
+                                                                                              [
+                                                                                               [
+                                                                                                [
+                                                                                                 [
+                                                                                                  [
+                                                                                                   [
+                                                                                                    [
+                                                                                                     [
+                                                                                                      [
+                                                                                                       [
+                                                                                                        1
+                                                                                                       ]
+                                                                                                      ]
+                                                                                                     ]
+                                                                                                    ]
+                                                                                                   ]
+                                                                                                  ]
+                                                                                                 ]
+                                                                                                ]
+                                                                                               ]
+                                                                                              ]
+                                                                                             ]
+                                                                                            ]
+                                                                                           ]
+                                                                                          ]
+                                                                                         ]
+                                                                                        ]
+                                                                                       ]
+                                                                                      ]
+                                                                                     ]
+                                                                                    ]
+                                                                                   ]
+                                                                                  ]
+                                                                                 ]
+                                                                                ]
+                                                                               ]
+                                                                              ]
+                                                                             ]
+                                                                            ]
+                                                                           ]
+                                                                          ]
+                                                                         ]
+                                                                        ]
+                                                                       ]
+                                                                      ]
+                                                                     ]
+                                                                    ]
+                                                                   ]
+                                                                  ]
+                                                                 ]
+                                                                ]
+                                                               ]
+                                                              ]
+                                                             ]
+                                                            ]
+                                                           ]
+                                                          ]
+                                                         ]
+                                                        ]
+                                                       ]
+                                                      ]
+                                                     ]
+                                                    ]
+                                                   ]
+                                                  ]
+                                                 ]
+                                                ]
+                                               ]
+                                              ]
+                                             ]
+                                            ]
+                                           ]
+                                          ]
+                                         ]
+                                        ]
+                                       ]
+                                      ]
+                                     ]
+                                    ]
+                                   ]
+                                  ]
+                                 ]
+                                ]
+                               ]
+                              ]
+                             ]
+                            ]
+                           ]
+                          ]
+                         ]
+                        ]
+                       ]
+                      ]
+                     ]
+                    ]
+                   ]
+                  ]
+                 ]
+                ]
+               ]
+              ]
+             ]
+            ]
+           ]
+          ]
+         ]
+        ]
+       ]
+      ]
+     ]
+    ]
+   }
+  },
+  {
+   "name": "parse-deep-object",
+   "input": "{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":\"leaf\"}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}",
+   "expected": {
+    "k": {
+     "k": {
+      "k": {
+       "k": {
+        "k": {
+         "k": {
+          "k": {
+           "k": {
+            "k": {
+             "k": {
+              "k": {
+               "k": {
+                "k": {
+                 "k": {
+                  "k": {
+                   "k": {
+                    "k": {
+                     "k": {
+                      "k": {
+                       "k": {
+                        "k": {
+                         "k": {
+                          "k": {
+                           "k": {
+                            "k": {
+                             "k": {
+                              "k": {
+                               "k": {
+                                "k": {
+                                 "k": {
+                                  "k": {
+                                   "k": {
+                                    "k": {
+                                     "k": {
+                                      "k": {
+                                       "k": {
+                                        "k": {
+                                         "k": {
+                                          "k": {
+                                           "k": {
+                                            "k": {
+                                             "k": {
+                                              "k": {
+                                               "k": {
+                                                "k": {
+                                                 "k": {
+                                                  "k": {
+                                                   "k": {
+                                                    "k": {
+                                                     "k": {
+                                                      "k": {
+                                                       "k": {
+                                                        "k": {
+                                                         "k": {
+                                                          "k": {
+                                                           "k": {
+                                                            "k": {
+                                                             "k": {
+                                                              "k": {
+                                                               "k": {
+                                                                "k": {
+                                                                 "k": {
+                                                                  "k": {
+                                                                   "k": {
+                                                                    "k": {
+                                                                     "k": {
+                                                                      "k": {
+                                                                       "k": {
+                                                                        "k": {
+                                                                         "k": {
+                                                                          "k": {
+                                                                           "k": {
+                                                                            "k": {
+                                                                             "k": {
+                                                                              "k": {
+                                                                               "k": {
+                                                                                "k": {
+                                                                                 "k": {
+                                                                                  "k": {
+                                                                                   "k": {
+                                                                                    "k": {
+                                                                                     "k": {
+                                                                                      "k": {
+                                                                                       "k": {
+                                                                                        "k": {
+                                                                                         "k": {
+                                                                                          "k": {
+                                                                                           "k": {
+                                                                                            "k": {
+                                                                                             "k": {
+                                                                                              "k": {
+                                                                                               "k": {
+                                                                                                "k": {
+                                                                                                 "k": {
+                                                                                                  "k": {
+                                                                                                   "k": {
+                                                                                                    "k": {
+                                                                                                     "k": {
+                                                                                                      "k": {
+                                                                                                       "k": "leaf"
+                                                                                                      }
+                                                                                                     }
+                                                                                                    }
+                                                                                                   }
+                                                                                                  }
+                                                                                                 }
+                                                                                                }
+                                                                                               }
+                                                                                              }
+                                                                                             }
+                                                                                            }
+                                                                                           }
+                                                                                          }
+                                                                                         }
+                                                                                        }
+                                                                                       }
+                                                                                      }
+                                                                                     }
+                                                                                    }
+                                                                                   }
+                                                                                  }
+                                                                                 }
+                                                                                }
+                                                                               }
+                                                                              }
+                                                                             }
+                                                                            }
+                                                                           }
+                                                                          }
+                                                                         }
+                                                                        }
+                                                                       }
+                                                                      }
+                                                                     }
+                                                                    }
+                                                                   }
+                                                                  }
+                                                                 }
+                                                                }
+                                                               }
+                                                              }
+                                                             }
+                                                            }
+                                                           }
+                                                          }
+                                                         }
+                                                        }
+                                                       }
+                                                      }
+                                                     }
+                                                    }
+                                                   }
+                                                  }
+                                                 }
+                                                }
+                                               }
+                                              }
+                                             }
+                                            }
+                                           }
+                                          }
+                                         }
+                                        }
+                                       }
+                                      }
+                                     }
+                                    }
+                                   }
+                                  }
+                                 }
+                                }
+                               }
+                              }
+                             }
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   }
+  },
+  {
+   "name": "canonical-key-order",
+   "input": {
+    "b": 2,
+    "a": 1,
+    "nested": {
+     "z": 9,
+     "m": 4
+    }
+   },
+   "expected": "{\"a\":1,\"b\":2,\"nested\":{\"m\":4,\"z\":9}}"
+  },
+  {
+   "name": "canonical-key-order-reversed",
+   "input": {
+    "nested": {
+     "m": 4,
+     "z": 9
+    },
+    "a": 1,
+    "b": 2
+   },
+   "expected": "{\"a\":1,\"b\":2,\"nested\":{\"m\":4,\"z\":9}}"
+  },
+  {
+   "name": "canonical-value-type-number",
+   "input": {
+    "x": 1
+   },
+   "expected": "{\"x\":1}"
+  },
+  {
+   "name": "canonical-value-type-string",
+   "input": {
+    "x": "1"
+   },
+   "expected": "{\"x\":\"1\"}"
+  },
+  {
+   "name": "canonical-value-type-boolean",
+   "input": {
+    "x": true
+   },
+   "expected": "{\"x\":true}"
+  },
+  {
+   "name": "canonical-value-type-boolean-string",
+   "input": {
+    "x": "true"
+   },
+   "expected": "{\"x\":\"true\"}"
+  },
+  {
+   "name": "canonical-number-formatting",
+   "input": {
+    "a": 1,
+    "b": 1e+21,
+    "c": 1e-7,
+    "d": 0.000001,
+    "e": 100000000000000000000,
+    "f": 0.30000000000000004,
+    "g": 5e-324,
+    "h": 1.7976931348623157e+308,
+    "i": 9007199254740992,
+    "j": {
+     "$number": "-0"
+    },
+    "k": 1.5e-7
+   },
+   "expected": "{\"a\":1,\"b\":1e+21,\"c\":1e-7,\"d\":0.000001,\"e\":100000000000000000000,\"f\":0.30000000000000004,\"g\":5e-324,\"h\":1.7976931348623157e+308,\"i\":9007199254740992,\"j\":0,\"k\":1.5e-7}"
+  },
+  {
+   "name": "canonical-non-finite",
+   "input": {
+    "a": {
+     "$number": "NaN"
+    },
+    "b": {
+     "$number": "Infinity"
+    },
+    "c": {
+     "$number": "-Infinity"
+    }
+   },
+   "expected": "{\"a\":\"NaN\",\"b\":\"Infinity\",\"c\":\"-Infinity\"}"
+  },
+  {
+   "name": "canonical-null-and-undefined",
+   "input": {
+    "a": null,
+    "b": {
+     "$undefined": true
+    },
+    "c": 0
+   },
+   "expected": "{\"a\":null,\"c\":0}"
+  },
+  {
+   "name": "canonical-undefined-dropped",
+   "input": {
+    "a": {
+     "$undefined": true
+    }
+   },
+   "expected": "{}"
+  },
+  {
+   "name": "canonical-array",
+   "input": [
+    1,
+    "1",
+    [
+     2
+    ],
+    {
+     "b": 1,
+     "a": 2
+    }
+   ],
+   "expected": "[1,\"1\",[2],{\"a\":2,\"b\":1}]"
+  },
+  {
+   "name": "canonical-array-undefined",
+   "input": [
+    {
+     "$undefined": true
+    },
+    1
+   ],
+   "expected": "[null,1]"
+  },
+  {
+   "name": "canonical-top-undefined",
+   "input": {
+    "$undefined": true
+   },
+   "expected": "null"
+  },
+  {
+   "name": "canonical-top-null",
+   "input": null,
+   "expected": "null"
+  },
+  {
+   "name": "canonical-top-string",
+   "input": "hi",
+   "expected": "\"hi\""
+  },
+  {
+   "name": "canonical-top-boolean",
+   "input": true,
+   "expected": "true"
+  },
+  {
+   "name": "canonical-empty-object",
+   "input": {},
+   "expected": "{}"
+  },
+  {
+   "name": "canonical-empty-array",
+   "input": [],
+   "expected": "[]"
+  },
+  {
+   "name": "canonical-integer-keys-reordered",
+   "input": {
+    "2": "b",
+    "10": "a"
+   },
+   "expected": "{\"2\":\"b\",\"10\":\"a\"}"
+  },
+  {
+   "name": "canonical-leading-zero-key-not-index",
+   "input": {
+    "2": "b",
+    "01": "a"
+   },
+   "expected": "{\"2\":\"b\",\"01\":\"a\"}"
+  },
+  {
+   "name": "canonical-index-upper-bound",
+   "input": {
+    "2": 2,
+    "4294967295": "a",
+    "!x": 1
+   },
+   "expected": "{\"2\":2,\"!x\":1,\"4294967295\":\"a\"}"
+  },
+  {
+   "name": "canonical-index-upper-bound-minus-one",
+   "input": {
+    "2": 2,
+    "4294967294": "a",
+    "!x": 1
+   },
+   "expected": "{\"2\":2,\"4294967294\":\"a\",\"!x\":1}"
+  },
+  {
+   "name": "canonical-unicode-keys",
+   "input": {
+    "é": 1,
+    "e": 2,
+    "α": 3,
+    "日": 4,
+    "a": 5
+   },
+   "expected": "{\"a\":5,\"e\":2,\"é\":1,\"α\":3,\"日\":4}"
+  },
+  {
+   "name": "canonical-string-escaping",
+   "input": {
+    "s": "a\"b\\c\n\t\u0001\u001f"
+   },
+   "expected": "{\"s\":\"a\\\"b\\\\c\\n\\t\\u0001\\u001f\"}"
+  },
+  {
+   "name": "canonical-non-ascii-kept-literal",
+   "input": {
+    "s": "é😀日"
+   },
+   "expected": "{\"s\":\"é😀日\"}"
+  },
+  {
+   "name": "canonical-deep-array",
+   "input": [
+    [
+     [
+      [
+       [
+        [
+         [
+          [
+           [
+            [
+             [
+              [
+               [
+                [
+                 [
+                  [
+                   [
+                    [
+                     [
+                      [
+                       [
+                        [
+                         [
+                          [
+                           [
+                            [
+                             [
+                              [
+                               [
+                                [
+                                 [
+                                  [
+                                   [
+                                    [
+                                     [
+                                      [
+                                       [
+                                        [
+                                         [
+                                          [
+                                           [
+                                            [
+                                             [
+                                              [
+                                               [
+                                                [
+                                                 [
+                                                  [
+                                                   [
+                                                    [
+                                                     [
+                                                      [
+                                                       [
+                                                        [
+                                                         [
+                                                          [
+                                                           [
+                                                            [
+                                                             [
+                                                              [
+                                                               [
+                                                                [
+                                                                 [
+                                                                  [
+                                                                   [
+                                                                    [
+                                                                     [
+                                                                      [
+                                                                       [
+                                                                        [
+                                                                         [
+                                                                          [
+                                                                           [
+                                                                            [
+                                                                             [
+                                                                              [
+                                                                               [
+                                                                                [
+                                                                                 [
+                                                                                  [
+                                                                                   [
+                                                                                    [
+                                                                                     [
+                                                                                      [
+                                                                                       [
+                                                                                        [
+                                                                                         [
+                                                                                          [
+                                                                                           [
+                                                                                            [
+                                                                                             [
+                                                                                              [
+                                                                                               [
+                                                                                                [
+                                                                                                 [
+                                                                                                  [
+                                                                                                   [
+                                                                                                    [
+                                                                                                     [
+                                                                                                      [
+                                                                                                       1
+                                                                                                      ]
+                                                                                                     ]
+                                                                                                    ]
+                                                                                                   ]
+                                                                                                  ]
+                                                                                                 ]
+                                                                                                ]
+                                                                                               ]
+                                                                                              ]
+                                                                                             ]
+                                                                                            ]
+                                                                                           ]
+                                                                                          ]
+                                                                                         ]
+                                                                                        ]
+                                                                                       ]
+                                                                                      ]
+                                                                                     ]
+                                                                                    ]
+                                                                                   ]
+                                                                                  ]
+                                                                                 ]
+                                                                                ]
+                                                                               ]
+                                                                              ]
+                                                                             ]
+                                                                            ]
+                                                                           ]
+                                                                          ]
+                                                                         ]
+                                                                        ]
+                                                                       ]
+                                                                      ]
+                                                                     ]
+                                                                    ]
+                                                                   ]
+                                                                  ]
+                                                                 ]
+                                                                ]
+                                                               ]
+                                                              ]
+                                                             ]
+                                                            ]
+                                                           ]
+                                                          ]
+                                                         ]
+                                                        ]
+                                                       ]
+                                                      ]
+                                                     ]
+                                                    ]
+                                                   ]
+                                                  ]
+                                                 ]
+                                                ]
+                                               ]
+                                              ]
+                                             ]
+                                            ]
+                                           ]
+                                          ]
+                                         ]
+                                        ]
+                                       ]
+                                      ]
+                                     ]
+                                    ]
+                                   ]
+                                  ]
+                                 ]
+                                ]
+                               ]
+                              ]
+                             ]
+                            ]
+                           ]
+                          ]
+                         ]
+                        ]
+                       ]
+                      ]
+                     ]
+                    ]
+                   ]
+                  ]
+                 ]
+                ]
+               ]
+              ]
+             ]
+            ]
+           ]
+          ]
+         ]
+        ]
+       ]
+      ]
+     ]
+    ]
+   ],
+   "expected": "[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[[1]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]]"
+  },
+  {
+   "name": "canonical-deep-object",
+   "input": {
+    "k": {
+     "k": {
+      "k": {
+       "k": {
+        "k": {
+         "k": {
+          "k": {
+           "k": {
+            "k": {
+             "k": {
+              "k": {
+               "k": {
+                "k": {
+                 "k": {
+                  "k": {
+                   "k": {
+                    "k": {
+                     "k": {
+                      "k": {
+                       "k": {
+                        "k": {
+                         "k": {
+                          "k": {
+                           "k": {
+                            "k": {
+                             "k": {
+                              "k": {
+                               "k": {
+                                "k": {
+                                 "k": {
+                                  "k": {
+                                   "k": {
+                                    "k": {
+                                     "k": {
+                                      "k": {
+                                       "k": {
+                                        "k": {
+                                         "k": {
+                                          "k": {
+                                           "k": {
+                                            "k": {
+                                             "k": {
+                                              "k": {
+                                               "k": {
+                                                "k": {
+                                                 "k": {
+                                                  "k": {
+                                                   "k": {
+                                                    "k": {
+                                                     "k": {
+                                                      "k": {
+                                                       "k": {
+                                                        "k": {
+                                                         "k": {
+                                                          "k": {
+                                                           "k": {
+                                                            "k": {
+                                                             "k": {
+                                                              "k": {
+                                                               "k": {
+                                                                "k": {
+                                                                 "k": {
+                                                                  "k": {
+                                                                   "k": {
+                                                                    "k": {
+                                                                     "k": {
+                                                                      "k": {
+                                                                       "k": {
+                                                                        "k": {
+                                                                         "k": {
+                                                                          "k": {
+                                                                           "k": {
+                                                                            "k": {
+                                                                             "k": {
+                                                                              "k": {
+                                                                               "k": {
+                                                                                "k": {
+                                                                                 "k": {
+                                                                                  "k": {
+                                                                                   "k": {
+                                                                                    "k": {
+                                                                                     "k": {
+                                                                                      "k": {
+                                                                                       "k": {
+                                                                                        "k": {
+                                                                                         "k": {
+                                                                                          "k": {
+                                                                                           "k": {
+                                                                                            "k": {
+                                                                                             "k": {
+                                                                                              "k": {
+                                                                                               "k": {
+                                                                                                "k": {
+                                                                                                 "k": {
+                                                                                                  "k": {
+                                                                                                   "k": {
+                                                                                                    "k": {
+                                                                                                     "k": {
+                                                                                                      "k": {
+                                                                                                       "k": "leaf"
+                                                                                                      }
+                                                                                                     }
+                                                                                                    }
+                                                                                                   }
+                                                                                                  }
+                                                                                                 }
+                                                                                                }
+                                                                                               }
+                                                                                              }
+                                                                                             }
+                                                                                            }
+                                                                                           }
+                                                                                          }
+                                                                                         }
+                                                                                        }
+                                                                                       }
+                                                                                      }
+                                                                                     }
+                                                                                    }
+                                                                                   }
+                                                                                  }
+                                                                                 }
+                                                                                }
+                                                                               }
+                                                                              }
+                                                                             }
+                                                                            }
+                                                                           }
+                                                                          }
+                                                                         }
+                                                                        }
+                                                                       }
+                                                                      }
+                                                                     }
+                                                                    }
+                                                                   }
+                                                                  }
+                                                                 }
+                                                                }
+                                                               }
+                                                              }
+                                                             }
+                                                            }
+                                                           }
+                                                          }
+                                                         }
+                                                        }
+                                                       }
+                                                      }
+                                                     }
+                                                    }
+                                                   }
+                                                  }
+                                                 }
+                                                }
+                                               }
+                                              }
+                                             }
+                                            }
+                                           }
+                                          }
+                                         }
+                                        }
+                                       }
+                                      }
+                                     }
+                                    }
+                                   }
+                                  }
+                                 }
+                                }
+                               }
+                              }
+                             }
+                            }
+                           }
+                          }
+                         }
+                        }
+                       }
+                      }
+                     }
+                    }
+                   }
+                  }
+                 }
+                }
+               }
+              }
+             }
+            }
+           }
+          }
+         }
+        }
+       }
+      }
+     }
+    }
+   },
+   "expected": "{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":{\"k\":\"leaf\"}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}}"
+  },
+  {
+   "name": "coerce-present-trade-aliases",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "stop_loss": 95,
+     "take_profits": 110,
+     "risk_pct": "1.5",
+     "skill_slug": "x",
+     "entry_price": "100"
+    }
+   },
+   "expected": {
+    "args": {
+     "stopLoss": 95,
+     "takeProfits": [
+      110
+     ],
+     "riskPct": 1.5,
+     "skillSlug": "x",
+     "entry": 100
+    },
+    "coercions": [
+     "alias:stop_loss->stopLoss",
+     "alias:take_profits->takeProfits",
+     "alias:risk_pct->riskPct",
+     "alias:skill_slug->skillSlug",
+     "alias:entry_price->entry",
+     "string->number:entry",
+     "string->number:riskPct",
+     "scalar->array:takeProfits"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-target-exists",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "stopLoss": 90,
+     "stop_loss": 100
+    }
+   },
+   "expected": {
+    "args": {
+     "stopLoss": 90,
+     "stop_loss": 100
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-present-trade-target-null-blocks-alias",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": null,
+     "entry_price": 100
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": null,
+     "entry_price": 100
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-present-trade-target-undefined-allows-alias",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": {
+      "$undefined": true
+     },
+     "entry_price": 100
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": 100
+    },
+    "coercions": [
+     "alias:entry_price->entry"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-alias-chain-order",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry_price": "100",
+     "entryPrice": "200"
+    }
+   },
+   "expected": {
+    "args": {
+     "entryPrice": "200",
+     "entry": 100
+    },
+    "coercions": [
+     "alias:entry_price->entry",
+     "string->number:entry"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-direction-long-spaced",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "direction": " long "
+    }
+   },
+   "expected": {
+    "args": {
+     "direction": "Long"
+    },
+    "coercions": [
+     "case:direction->Long"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-direction-long-canonical",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "direction": "Long"
+    }
+   },
+   "expected": {
+    "args": {
+     "direction": "Long"
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-present-trade-direction-short-upper",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "direction": "SHORT"
+    }
+   },
+   "expected": {
+    "args": {
+     "direction": "Short"
+    },
+    "coercions": [
+     "case:direction->Short"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-direction-unknown",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "direction": "sideways"
+    }
+   },
+   "expected": {
+    "args": {
+     "direction": "sideways"
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-present-trade-direction-non-string",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "direction": 5
+    }
+   },
+   "expected": {
+    "args": {
+     "direction": 5
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-present-trade-numeric-strings",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": "5",
+     "stopLoss": "5.0",
+     "riskPct": "1e3"
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": 5,
+     "stopLoss": 5,
+     "riskPct": 1000
+    },
+    "coercions": [
+     "string->number:entry",
+     "string->number:stopLoss",
+     "string->number:riskPct"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-bad-numeric-strings",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": "",
+     "stopLoss": "abc",
+     "riskPct": "1e400"
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": "",
+     "stopLoss": "abc",
+     "riskPct": "1e400"
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-present-trade-hex-not-numeric",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": "0x10"
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": "0x10"
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-present-trade-comma-numbers",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": "1,234.5",
+     "stopLoss": "+1,000"
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": 1234.5,
+     "stopLoss": 1000
+    },
+    "coercions": [
+     "string->number:entry",
+     "string->number:stopLoss"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-numeric-whitespace",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": " 5 "
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": 5
+    },
+    "coercions": [
+     "string->number:entry"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-dot-forms",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": ".5",
+     "stopLoss": "5."
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": 0.5,
+     "stopLoss": 5
+    },
+    "coercions": [
+     "string->number:entry",
+     "string->number:stopLoss"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-negative-zero",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": "-0"
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": {
+      "$number": "-0"
+     }
+    },
+    "coercions": [
+     "string->number:entry"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-take-profits-scalar",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "takeProfits": "110"
+    }
+   },
+   "expected": {
+    "args": {
+     "takeProfits": [
+      110
+     ]
+    },
+    "coercions": [
+     "scalar_string->array:takeProfits"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-take-profits-array-mixed",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "takeProfits": [
+      "110",
+      120,
+      "x",
+      null,
+      "1e2"
+     ]
+    }
+   },
+   "expected": {
+    "args": {
+     "takeProfits": [
+      110,
+      120,
+      "x",
+      null,
+      100
+     ]
+    },
+    "coercions": [
+     "string_items->numbers:takeProfits"
+    ]
+   }
+  },
+  {
+   "name": "coerce-present-trade-take-profits-null",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "takeProfits": null
+    }
+   },
+   "expected": {
+    "args": {
+     "takeProfits": null
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-present-trade-take-profits-nan-number",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "takeProfits": {
+      "$number": "NaN"
+     }
+    }
+   },
+   "expected": {
+    "args": {
+     "takeProfits": {
+      "$number": "NaN"
+     }
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-present-trade-boolean-values",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": true,
+     "stopLoss": false
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": true,
+     "stopLoss": false
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-present-trade-boolean-strings",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "entry": "true",
+     "stopLoss": "null",
+     "riskPct": "false"
+    }
+   },
+   "expected": {
+    "args": {
+     "entry": "true",
+     "stopLoss": "null",
+     "riskPct": "false"
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-paper-order-aliases",
+   "input": {
+    "tool": "paper_order",
+    "args": {
+     "side": "LONG",
+     "entryPrice": "100",
+     "stopLoss": "95",
+     "takeProfits": "110",
+     "riskPct": "2",
+     "notionalUsd": "500",
+     "leverage": "5",
+     "positionId": "p",
+     "orderId": "o",
+     "skillSlug": "s"
+    }
+   },
+   "expected": {
+    "args": {
+     "side": "long",
+     "leverage": 5,
+     "entry_price": 100,
+     "stop_loss": 95,
+     "take_profits": [
+      110
+     ],
+     "risk_pct": 2,
+     "notional_usd": 500,
+     "position_id": "p",
+     "order_id": "o",
+     "skill_slug": "s"
+    },
+    "coercions": [
+     "alias:entryPrice->entry_price",
+     "alias:stopLoss->stop_loss",
+     "alias:takeProfits->take_profits",
+     "alias:riskPct->risk_pct",
+     "alias:notionalUsd->notional_usd",
+     "alias:positionId->position_id",
+     "alias:orderId->order_id",
+     "alias:skillSlug->skill_slug",
+     "string->number:entry_price",
+     "string->number:stop_loss",
+     "string->number:risk_pct",
+     "string->number:notional_usd",
+     "string->number:leverage",
+     "scalar_string->array:take_profits",
+     "case:side->long"
+    ]
+   }
+  },
+  {
+   "name": "coerce-paper-order-side-canonical",
+   "input": {
+    "tool": "paper_order",
+    "args": {
+     "side": "short"
+    }
+   },
+   "expected": {
+    "args": {
+     "side": "short"
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-paper-order-side-spaced",
+   "input": {
+    "tool": "paper_order",
+    "args": {
+     "side": " Short "
+    }
+   },
+   "expected": {
+    "args": {
+     "side": "short"
+    },
+    "coercions": [
+     "case:side->short"
+    ]
+   }
+  },
+  {
+   "name": "coerce-trade-math-aliases",
+   "input": {
+    "tool": "trade_math",
+    "args": {
+     "stopLoss": "95",
+     "takeProfits": "110",
+     "entryPrice": "100",
+     "tpWeights": "0.5",
+     "equityUsd": "10000",
+     "riskPercent": "1",
+     "expectedHoldHours": "4",
+     "leverage": "2"
+    }
+   },
+   "expected": {
+    "args": {
+     "leverage": 2,
+     "stop_loss": 95,
+     "take_profits": [
+      110
+     ],
+     "entry": 100,
+     "tp_weights": [
+      0.5
+     ],
+     "equity_usd": 10000,
+     "risk_percent": 1,
+     "expected_hold_hours": 4
+    },
+    "coercions": [
+     "alias:stopLoss->stop_loss",
+     "alias:takeProfits->take_profits",
+     "alias:entryPrice->entry",
+     "alias:tpWeights->tp_weights",
+     "alias:equityUsd->equity_usd",
+     "alias:riskPercent->risk_percent",
+     "alias:expectedHoldHours->expected_hold_hours",
+     "string->number:entry",
+     "string->number:stop_loss",
+     "string->number:equity_usd",
+     "string->number:risk_percent",
+     "string->number:leverage",
+     "string->number:expected_hold_hours",
+     "scalar_string->array:take_profits",
+     "scalar_string->array:tp_weights"
+    ]
+   }
+  },
+  {
+   "name": "coerce-trade-math-tp-weights-array",
+   "input": {
+    "tool": "trade_math",
+    "args": {
+     "tp_weights": [
+      "0.5",
+      "0.5"
+     ]
+    }
+   },
+   "expected": {
+    "args": {
+     "tp_weights": [
+      0.5,
+      0.5
+     ]
+    },
+    "coercions": [
+     "string_items->numbers:tp_weights"
+    ]
+   }
+  },
+  {
+   "name": "coerce-trade-math-entry-alias-order",
+   "input": {
+    "tool": "trade_math",
+    "args": {
+     "entry_price": 100,
+     "entryPrice": 200
+    }
+   },
+   "expected": {
+    "args": {
+     "entry_price": 100,
+     "entry": 200
+    },
+    "coercions": [
+     "alias:entryPrice->entry"
+    ]
+   }
+  },
+  {
+   "name": "coerce-unknown-tool",
+   "input": {
+    "tool": "nope",
+    "args": {
+     "a": "5"
+    }
+   },
+   "expected": {
+    "args": {
+     "a": "5"
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-null-args",
+   "input": {
+    "tool": "present_trade",
+    "args": null
+   },
+   "expected": {
+    "args": {},
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-undefined-args",
+   "input": {
+    "tool": "present_trade",
+    "args": {
+     "$undefined": true
+    }
+   },
+   "expected": {
+    "args": {},
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-array-args",
+   "input": {
+    "tool": "present_trade",
+    "args": [
+     1,
+     2
+    ]
+   },
+   "expected": {
+    "args": {
+     "0": 1,
+     "1": 2
+    },
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-string-args",
+   "input": {
+    "tool": "present_trade",
+    "args": "abc"
+   },
+   "expected": {
+    "args": {},
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-number-args",
+   "input": {
+    "tool": "present_trade",
+    "args": 5
+   },
+   "expected": {
+    "args": {},
+    "coercions": []
+   }
+  },
+  {
+   "name": "coerce-empty-object",
+   "input": {
+    "tool": "present_trade",
+    "args": {}
+   },
+   "expected": {
+    "args": {},
+    "coercions": []
+   }
+  },
+  {
+   "name": "format-basic",
+   "input": {
+    "tool": "present_trade",
+    "errorCode": "invalid_stop",
+    "expectedConstraint": "stopLoss < entry",
+    "repairHint": "Move the stop below entry",
+    "autoRepairRemaining": 1
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Move the stop below entry\",\"autoRepairRemaining\":1,\"message\":\"present_trade rejected: stopLoss < entry\"}"
+  },
+  {
+   "name": "format-with-field-and-message",
+   "input": {
+    "tool": "paper_order",
+    "errorCode": "bad_side",
+    "field": "side",
+    "expectedConstraint": "side is long or short",
+    "repairHint": "Use long or short",
+    "autoRepairRemaining": 2,
+    "message": "custom receipt"
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"paper_order\",\"errorCode\":\"bad_side\",\"field\":\"side\",\"expectedConstraint\":\"side is long or short\",\"repairHint\":\"Use long or short\",\"autoRepairRemaining\":2,\"message\":\"custom receipt\"}"
+  },
+  {
+   "name": "format-zero-remaining-overrides-hint",
+   "input": {
+    "tool": "present_trade",
+    "errorCode": "e",
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": 0
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":0,\"message\":\"present_trade rejected: c\"}"
+  },
+  {
+   "name": "format-negative-remaining-clamped",
+   "input": {
+    "tool": "present_trade",
+    "errorCode": "e",
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": -2
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":0,\"message\":\"present_trade rejected: c\"}"
+  },
+  {
+   "name": "format-fraction-remaining-floored",
+   "input": {
+    "tool": "present_trade",
+    "errorCode": "e",
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": 2.9
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"h\",\"autoRepairRemaining\":2,\"message\":\"present_trade rejected: c\"}"
+  },
+  {
+   "name": "format-nan-remaining",
+   "input": {
+    "tool": "present_trade",
+    "errorCode": "e",
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": {
+     "$number": "NaN"
+    }
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":null,\"message\":\"present_trade rejected: c\"}"
+  },
+  {
+   "name": "format-infinity-remaining",
+   "input": {
+    "tool": "present_trade",
+    "errorCode": "e",
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": {
+     "$number": "Infinity"
+    }
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"h\",\"autoRepairRemaining\":null,\"message\":\"present_trade rejected: c\"}"
+  },
+  {
+   "name": "format-empty-field-omitted",
+   "input": {
+    "tool": "present_trade",
+    "errorCode": "e",
+    "field": "",
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": 1
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"h\",\"autoRepairRemaining\":1,\"message\":\"present_trade rejected: c\"}"
+  },
+  {
+   "name": "format-null-field-omitted",
+   "input": {
+    "tool": "present_trade",
+    "errorCode": "e",
+    "field": null,
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": 1
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"h\",\"autoRepairRemaining\":1,\"message\":\"present_trade rejected: c\"}"
+  },
+  {
+   "name": "format-empty-message-kept",
+   "input": {
+    "tool": "present_trade",
+    "errorCode": "e",
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": 1,
+    "message": ""
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"h\",\"autoRepairRemaining\":1,\"message\":\"\"}"
+  },
+  {
+   "name": "format-null-message-defaults",
+   "input": {
+    "tool": "present_trade",
+    "errorCode": "e",
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": 1,
+    "message": null
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"h\",\"autoRepairRemaining\":1,\"message\":\"present_trade rejected: c\"}"
+  },
+  {
+   "name": "format-remaining-1e21",
+   "input": {
+    "tool": "t",
+    "errorCode": "e",
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": 1e+21
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"t\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"h\",\"autoRepairRemaining\":1e+21,\"message\":\"t rejected: c\"}"
+  },
+  {
+   "name": "format-remaining-1e20",
+   "input": {
+    "tool": "t",
+    "errorCode": "e",
+    "expectedConstraint": "c",
+    "repairHint": "h",
+    "autoRepairRemaining": 100000000000000000000
+   },
+   "expected": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"t\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"h\",\"autoRepairRemaining\":100000000000000000000,\"message\":\"t rejected: c\"}"
+  },
+  {
+   "name": "stamp-direct",
+   "input": {
+    "content": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":0,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":2,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "isTypedRepair": true
+   }
+  },
+  {
+   "name": "stamp-prefixed",
+   "input": {
+    "content": "legacy line\n{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":0,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "autoRepairRemaining": 3
+   },
+   "expected": {
+    "content": "legacy line\n{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":3,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "isTypedRepair": true
+   }
+  },
+  {
+   "name": "stamp-prefix-not-json",
+   "input": {
+    "content": "legacy line\n{not json",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "legacy line\n{not json",
+    "isTypedRepair": false
+   }
+  },
+  {
+   "name": "stamp-non-typed-json",
+   "input": {
+    "content": "{\"a\":1}",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "{\"a\":1}",
+    "isTypedRepair": false
+   }
+  },
+  {
+   "name": "stamp-kind-missing",
+   "input": {
+    "content": "{\"tool\":\"x\"}",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "{\"tool\":\"x\"}",
+    "isTypedRepair": false
+   }
+  },
+  {
+   "name": "stamp-tool-not-string",
+   "input": {
+    "content": "{\"kind\":\"typed_repair_rejection\",\"tool\":5}",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "{\"kind\":\"typed_repair_rejection\",\"tool\":5}",
+    "isTypedRepair": false
+   }
+  },
+  {
+   "name": "stamp-null-json",
+   "input": {
+    "content": "null",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "null",
+    "isTypedRepair": false
+   }
+  },
+  {
+   "name": "stamp-array-json",
+   "input": {
+    "content": "[1]",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "[1]",
+    "isTypedRepair": false
+   }
+  },
+  {
+   "name": "stamp-malformed",
+   "input": {
+    "content": "nope",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "nope",
+    "isTypedRepair": false
+   }
+  },
+  {
+   "name": "stamp-newline-brace-at-start",
+   "input": {
+    "content": "\n{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":0,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":2,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "isTypedRepair": true
+   }
+  },
+  {
+   "name": "stamp-first-newline-brace-wins",
+   "input": {
+    "content": "a{b\n{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":0,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "a{b\n{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":2,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "isTypedRepair": true
+   }
+  },
+  {
+   "name": "stamp-missing-optional-fields",
+   "input": {
+    "content": "{\"kind\":\"typed_repair_rejection\",\"tool\":\"x\"}",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"x\",\"errorCode\":\"validation_failed\",\"expectedConstraint\":\"valid arguments\",\"repairHint\":\"Fix the invalid field and retry once.\",\"autoRepairRemaining\":2,\"message\":\"x rejected: valid arguments\"}",
+    "isTypedRepair": true
+   }
+  },
+  {
+   "name": "stamp-message-preserved",
+   "input": {
+    "content": "{\"kind\":\"typed_repair_rejection\",\"tool\":\"x\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"h\",\"message\":\"keep me\",\"autoRepairRemaining\":1}",
+    "autoRepairRemaining": 2
+   },
+   "expected": {
+    "content": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"x\",\"errorCode\":\"e\",\"expectedConstraint\":\"c\",\"repairHint\":\"h\",\"autoRepairRemaining\":2,\"message\":\"keep me\"}",
+    "isTypedRepair": true
+   }
+  },
+  {
+   "name": "stamp-field-preserved",
+   "input": {
+    "content": "{\"kind\":\"typed_repair_rejection\",\"tool\":\"x\",\"field\":\"f\",\"autoRepairRemaining\":1}",
+    "autoRepairRemaining": 0
+   },
+   "expected": {
+    "content": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"x\",\"errorCode\":\"validation_failed\",\"field\":\"f\",\"expectedConstraint\":\"valid arguments\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":0,\"message\":\"x rejected: valid arguments\"}",
+    "isTypedRepair": true
+   }
+  },
+  {
+   "name": "stamp-extra-keys-dropped",
+   "input": {
+    "content": "{\"kind\":\"typed_repair_rejection\",\"tool\":\"x\",\"extra\":1,\"autoRepairRemaining\":1}",
+    "autoRepairRemaining": 1
+   },
+   "expected": {
+    "content": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"x\",\"errorCode\":\"validation_failed\",\"expectedConstraint\":\"valid arguments\",\"repairHint\":\"Fix the invalid field and retry once.\",\"autoRepairRemaining\":1,\"message\":\"x rejected: valid arguments\"}",
+    "isTypedRepair": true
+   }
+  },
+  {
+   "name": "stamp-nan-remaining",
+   "input": {
+    "content": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":0,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "autoRepairRemaining": {
+     "$number": "NaN"
+    }
+   },
+   "expected": {
+    "content": "{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":null,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "isTypedRepair": true
+   }
+  },
+  {
+   "name": "stamp-crlf-prefix",
+   "input": {
+    "content": "head\r\n{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":0,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "autoRepairRemaining": 1
+   },
+   "expected": {
+    "content": "head\r\n{\"ok\":false,\"kind\":\"typed_repair_rejection\",\"tool\":\"present_trade\",\"errorCode\":\"invalid_stop\",\"expectedConstraint\":\"stopLoss < entry\",\"repairHint\":\"Auto-repair budget exhausted for this turn (autoRepairRemaining=0). Do NOT retry this tool — synthesize your verdict or Wait/decline_trade from verified data.\",\"autoRepairRemaining\":1,\"message\":\"present_trade rejected: stopLoss < entry\"}",
+    "isTypedRepair": true
+   }
+  },
+  {
+   "name": "audit-record-and-read",
+   "input": {
+    "records": [
+     [
+      "present_trade",
+      [
+       "a",
+       "b"
+      ],
+      1000
+     ],
+     [
+      "paper_order",
+      [
+       "c"
+      ],
+      2000
+     ]
+    ]
+   },
+   "expected": [
+    {
+     "tool": "present_trade",
+     "coercions": [
+      "a",
+      "b"
+     ],
+     "at": 1000
+    },
+    {
+     "tool": "paper_order",
+     "coercions": [
+      "c"
+     ],
+     "at": 2000
+    }
+   ]
+  },
+  {
+   "name": "audit-empty-coercions-skipped",
+   "input": {
+    "records": [
+     [
+      "x",
+      [],
+      1
+     ],
+     [
+      "y",
+      [
+       "k"
+      ],
+      2
+     ]
+    ]
+   },
+   "expected": [
+    {
+     "tool": "y",
+     "coercions": [
+      "k"
+     ],
+     "at": 2
+    }
+   ]
+  },
+  {
+   "name": "audit-cap-keeps-last-100",
+   "input": {
+    "records": [
+     [
+      "t",
+      [
+       "c0"
+      ],
+      0
+     ],
+     [
+      "t",
+      [
+       "c1"
+      ],
+      1
+     ],
+     [
+      "t",
+      [
+       "c2"
+      ],
+      2
+     ],
+     [
+      "t",
+      [
+       "c3"
+      ],
+      3
+     ],
+     [
+      "t",
+      [
+       "c4"
+      ],
+      4
+     ],
+     [
+      "t",
+      [
+       "c5"
+      ],
+      5
+     ],
+     [
+      "t",
+      [
+       "c6"
+      ],
+      6
+     ],
+     [
+      "t",
+      [
+       "c7"
+      ],
+      7
+     ],
+     [
+      "t",
+      [
+       "c8"
+      ],
+      8
+     ],
+     [
+      "t",
+      [
+       "c9"
+      ],
+      9
+     ],
+     [
+      "t",
+      [
+       "c10"
+      ],
+      10
+     ],
+     [
+      "t",
+      [
+       "c11"
+      ],
+      11
+     ],
+     [
+      "t",
+      [
+       "c12"
+      ],
+      12
+     ],
+     [
+      "t",
+      [
+       "c13"
+      ],
+      13
+     ],
+     [
+      "t",
+      [
+       "c14"
+      ],
+      14
+     ],
+     [
+      "t",
+      [
+       "c15"
+      ],
+      15
+     ],
+     [
+      "t",
+      [
+       "c16"
+      ],
+      16
+     ],
+     [
+      "t",
+      [
+       "c17"
+      ],
+      17
+     ],
+     [
+      "t",
+      [
+       "c18"
+      ],
+      18
+     ],
+     [
+      "t",
+      [
+       "c19"
+      ],
+      19
+     ],
+     [
+      "t",
+      [
+       "c20"
+      ],
+      20
+     ],
+     [
+      "t",
+      [
+       "c21"
+      ],
+      21
+     ],
+     [
+      "t",
+      [
+       "c22"
+      ],
+      22
+     ],
+     [
+      "t",
+      [
+       "c23"
+      ],
+      23
+     ],
+     [
+      "t",
+      [
+       "c24"
+      ],
+      24
+     ],
+     [
+      "t",
+      [
+       "c25"
+      ],
+      25
+     ],
+     [
+      "t",
+      [
+       "c26"
+      ],
+      26
+     ],
+     [
+      "t",
+      [
+       "c27"
+      ],
+      27
+     ],
+     [
+      "t",
+      [
+       "c28"
+      ],
+      28
+     ],
+     [
+      "t",
+      [
+       "c29"
+      ],
+      29
+     ],
+     [
+      "t",
+      [
+       "c30"
+      ],
+      30
+     ],
+     [
+      "t",
+      [
+       "c31"
+      ],
+      31
+     ],
+     [
+      "t",
+      [
+       "c32"
+      ],
+      32
+     ],
+     [
+      "t",
+      [
+       "c33"
+      ],
+      33
+     ],
+     [
+      "t",
+      [
+       "c34"
+      ],
+      34
+     ],
+     [
+      "t",
+      [
+       "c35"
+      ],
+      35
+     ],
+     [
+      "t",
+      [
+       "c36"
+      ],
+      36
+     ],
+     [
+      "t",
+      [
+       "c37"
+      ],
+      37
+     ],
+     [
+      "t",
+      [
+       "c38"
+      ],
+      38
+     ],
+     [
+      "t",
+      [
+       "c39"
+      ],
+      39
+     ],
+     [
+      "t",
+      [
+       "c40"
+      ],
+      40
+     ],
+     [
+      "t",
+      [
+       "c41"
+      ],
+      41
+     ],
+     [
+      "t",
+      [
+       "c42"
+      ],
+      42
+     ],
+     [
+      "t",
+      [
+       "c43"
+      ],
+      43
+     ],
+     [
+      "t",
+      [
+       "c44"
+      ],
+      44
+     ],
+     [
+      "t",
+      [
+       "c45"
+      ],
+      45
+     ],
+     [
+      "t",
+      [
+       "c46"
+      ],
+      46
+     ],
+     [
+      "t",
+      [
+       "c47"
+      ],
+      47
+     ],
+     [
+      "t",
+      [
+       "c48"
+      ],
+      48
+     ],
+     [
+      "t",
+      [
+       "c49"
+      ],
+      49
+     ],
+     [
+      "t",
+      [
+       "c50"
+      ],
+      50
+     ],
+     [
+      "t",
+      [
+       "c51"
+      ],
+      51
+     ],
+     [
+      "t",
+      [
+       "c52"
+      ],
+      52
+     ],
+     [
+      "t",
+      [
+       "c53"
+      ],
+      53
+     ],
+     [
+      "t",
+      [
+       "c54"
+      ],
+      54
+     ],
+     [
+      "t",
+      [
+       "c55"
+      ],
+      55
+     ],
+     [
+      "t",
+      [
+       "c56"
+      ],
+      56
+     ],
+     [
+      "t",
+      [
+       "c57"
+      ],
+      57
+     ],
+     [
+      "t",
+      [
+       "c58"
+      ],
+      58
+     ],
+     [
+      "t",
+      [
+       "c59"
+      ],
+      59
+     ],
+     [
+      "t",
+      [
+       "c60"
+      ],
+      60
+     ],
+     [
+      "t",
+      [
+       "c61"
+      ],
+      61
+     ],
+     [
+      "t",
+      [
+       "c62"
+      ],
+      62
+     ],
+     [
+      "t",
+      [
+       "c63"
+      ],
+      63
+     ],
+     [
+      "t",
+      [
+       "c64"
+      ],
+      64
+     ],
+     [
+      "t",
+      [
+       "c65"
+      ],
+      65
+     ],
+     [
+      "t",
+      [
+       "c66"
+      ],
+      66
+     ],
+     [
+      "t",
+      [
+       "c67"
+      ],
+      67
+     ],
+     [
+      "t",
+      [
+       "c68"
+      ],
+      68
+     ],
+     [
+      "t",
+      [
+       "c69"
+      ],
+      69
+     ],
+     [
+      "t",
+      [
+       "c70"
+      ],
+      70
+     ],
+     [
+      "t",
+      [
+       "c71"
+      ],
+      71
+     ],
+     [
+      "t",
+      [
+       "c72"
+      ],
+      72
+     ],
+     [
+      "t",
+      [
+       "c73"
+      ],
+      73
+     ],
+     [
+      "t",
+      [
+       "c74"
+      ],
+      74
+     ],
+     [
+      "t",
+      [
+       "c75"
+      ],
+      75
+     ],
+     [
+      "t",
+      [
+       "c76"
+      ],
+      76
+     ],
+     [
+      "t",
+      [
+       "c77"
+      ],
+      77
+     ],
+     [
+      "t",
+      [
+       "c78"
+      ],
+      78
+     ],
+     [
+      "t",
+      [
+       "c79"
+      ],
+      79
+     ],
+     [
+      "t",
+      [
+       "c80"
+      ],
+      80
+     ],
+     [
+      "t",
+      [
+       "c81"
+      ],
+      81
+     ],
+     [
+      "t",
+      [
+       "c82"
+      ],
+      82
+     ],
+     [
+      "t",
+      [
+       "c83"
+      ],
+      83
+     ],
+     [
+      "t",
+      [
+       "c84"
+      ],
+      84
+     ],
+     [
+      "t",
+      [
+       "c85"
+      ],
+      85
+     ],
+     [
+      "t",
+      [
+       "c86"
+      ],
+      86
+     ],
+     [
+      "t",
+      [
+       "c87"
+      ],
+      87
+     ],
+     [
+      "t",
+      [
+       "c88"
+      ],
+      88
+     ],
+     [
+      "t",
+      [
+       "c89"
+      ],
+      89
+     ],
+     [
+      "t",
+      [
+       "c90"
+      ],
+      90
+     ],
+     [
+      "t",
+      [
+       "c91"
+      ],
+      91
+     ],
+     [
+      "t",
+      [
+       "c92"
+      ],
+      92
+     ],
+     [
+      "t",
+      [
+       "c93"
+      ],
+      93
+     ],
+     [
+      "t",
+      [
+       "c94"
+      ],
+      94
+     ],
+     [
+      "t",
+      [
+       "c95"
+      ],
+      95
+     ],
+     [
+      "t",
+      [
+       "c96"
+      ],
+      96
+     ],
+     [
+      "t",
+      [
+       "c97"
+      ],
+      97
+     ],
+     [
+      "t",
+      [
+       "c98"
+      ],
+      98
+     ],
+     [
+      "t",
+      [
+       "c99"
+      ],
+      99
+     ],
+     [
+      "t",
+      [
+       "c100"
+      ],
+      100
+     ],
+     [
+      "t",
+      [
+       "c101"
+      ],
+      101
+     ]
+    ]
+   },
+   "expected": [
+    {
+     "tool": "t",
+     "coercions": [
+      "c2"
+     ],
+     "at": 2
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c3"
+     ],
+     "at": 3
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c4"
+     ],
+     "at": 4
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c5"
+     ],
+     "at": 5
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c6"
+     ],
+     "at": 6
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c7"
+     ],
+     "at": 7
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c8"
+     ],
+     "at": 8
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c9"
+     ],
+     "at": 9
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c10"
+     ],
+     "at": 10
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c11"
+     ],
+     "at": 11
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c12"
+     ],
+     "at": 12
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c13"
+     ],
+     "at": 13
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c14"
+     ],
+     "at": 14
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c15"
+     ],
+     "at": 15
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c16"
+     ],
+     "at": 16
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c17"
+     ],
+     "at": 17
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c18"
+     ],
+     "at": 18
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c19"
+     ],
+     "at": 19
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c20"
+     ],
+     "at": 20
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c21"
+     ],
+     "at": 21
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c22"
+     ],
+     "at": 22
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c23"
+     ],
+     "at": 23
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c24"
+     ],
+     "at": 24
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c25"
+     ],
+     "at": 25
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c26"
+     ],
+     "at": 26
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c27"
+     ],
+     "at": 27
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c28"
+     ],
+     "at": 28
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c29"
+     ],
+     "at": 29
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c30"
+     ],
+     "at": 30
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c31"
+     ],
+     "at": 31
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c32"
+     ],
+     "at": 32
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c33"
+     ],
+     "at": 33
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c34"
+     ],
+     "at": 34
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c35"
+     ],
+     "at": 35
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c36"
+     ],
+     "at": 36
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c37"
+     ],
+     "at": 37
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c38"
+     ],
+     "at": 38
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c39"
+     ],
+     "at": 39
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c40"
+     ],
+     "at": 40
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c41"
+     ],
+     "at": 41
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c42"
+     ],
+     "at": 42
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c43"
+     ],
+     "at": 43
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c44"
+     ],
+     "at": 44
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c45"
+     ],
+     "at": 45
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c46"
+     ],
+     "at": 46
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c47"
+     ],
+     "at": 47
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c48"
+     ],
+     "at": 48
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c49"
+     ],
+     "at": 49
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c50"
+     ],
+     "at": 50
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c51"
+     ],
+     "at": 51
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c52"
+     ],
+     "at": 52
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c53"
+     ],
+     "at": 53
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c54"
+     ],
+     "at": 54
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c55"
+     ],
+     "at": 55
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c56"
+     ],
+     "at": 56
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c57"
+     ],
+     "at": 57
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c58"
+     ],
+     "at": 58
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c59"
+     ],
+     "at": 59
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c60"
+     ],
+     "at": 60
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c61"
+     ],
+     "at": 61
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c62"
+     ],
+     "at": 62
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c63"
+     ],
+     "at": 63
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c64"
+     ],
+     "at": 64
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c65"
+     ],
+     "at": 65
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c66"
+     ],
+     "at": 66
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c67"
+     ],
+     "at": 67
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c68"
+     ],
+     "at": 68
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c69"
+     ],
+     "at": 69
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c70"
+     ],
+     "at": 70
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c71"
+     ],
+     "at": 71
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c72"
+     ],
+     "at": 72
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c73"
+     ],
+     "at": 73
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c74"
+     ],
+     "at": 74
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c75"
+     ],
+     "at": 75
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c76"
+     ],
+     "at": 76
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c77"
+     ],
+     "at": 77
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c78"
+     ],
+     "at": 78
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c79"
+     ],
+     "at": 79
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c80"
+     ],
+     "at": 80
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c81"
+     ],
+     "at": 81
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c82"
+     ],
+     "at": 82
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c83"
+     ],
+     "at": 83
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c84"
+     ],
+     "at": 84
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c85"
+     ],
+     "at": 85
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c86"
+     ],
+     "at": 86
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c87"
+     ],
+     "at": 87
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c88"
+     ],
+     "at": 88
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c89"
+     ],
+     "at": 89
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c90"
+     ],
+     "at": 90
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c91"
+     ],
+     "at": 91
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c92"
+     ],
+     "at": 92
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c93"
+     ],
+     "at": 93
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c94"
+     ],
+     "at": 94
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c95"
+     ],
+     "at": 95
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c96"
+     ],
+     "at": 96
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c97"
+     ],
+     "at": 97
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c98"
+     ],
+     "at": 98
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c99"
+     ],
+     "at": 99
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c100"
+     ],
+     "at": 100
+    },
+    {
+     "tool": "t",
+     "coercions": [
+      "c101"
+     ],
+     "at": 101
+    }
+   ]
+  },
+  {
+   "name": "audit-reset-after-two",
+   "input": {
+    "records": [
+     [
+      "a",
+      [
+       "1"
+      ],
+      1
+     ],
+     [
+      "b",
+      [
+       "2"
+      ],
+      2
+     ],
+     [
+      "c",
+      [
+       "3"
+      ],
+      3
+     ]
+    ],
+    "resetAfter": 2
+   },
+   "expected": [
+    {
+     "tool": "c",
+     "coercions": [
+      "3"
+     ],
+     "at": 3
+    }
+   ]
+  },
+  {
+   "name": "audit-reset-at-end",
+   "input": {
+    "records": [
+     [
+      "a",
+      [
+       "1"
+      ],
+      1
+     ]
+    ],
+    "resetAfter": 1
+   },
+   "expected": []
+  }
+ ]
+}
