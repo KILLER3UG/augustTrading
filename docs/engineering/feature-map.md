@@ -15,14 +15,14 @@ prefix.
 |---|---|---|
 | Left rail (conversations) | always; Ctrl+B toggles | `shell-rail`, `shell-rail-collapse`, `nav-rail-toggle-header`, `rail-new-chat`, `rail-search`, `rail-watches`, `shell-conversations` |
 | Desk / Chat layout | title bar, Alt+D | `layout-pill`, `layout-pill-desk`, `layout-pill-chat` |
-| Desktop title bar | Tauri only | `desktop-titlebar`, `window-controls` |
+| Desktop title bar | Tauri only | `desktop-titlebar`, `titlebar-slot`, `window-controls` |
 | Account, activity, settings | rail foot | `nav-account`, `profile-menu-trigger`, `nav-activity`, `surface-switch-settings` |
 
 ## Analyze (`trade`, Alt+1)
 
 | Feature | Reach | Testids |
 |---|---|---|
-| Ticker and price | top of the surface | `ticker-bar`, `symbol-picker-trigger`, `hero-price`, `funding-bar`, `feed-status` |
+| Ticker and price | top of the surface; inside the title bar on desktop (`data-in-titlebar`) | `ticker-bar`, `symbol-picker-trigger`, `hero-price`, `funding-bar`, `feed-status` |
 | Chart | centre | `trading-chart`, `trading-chart-plot`, `chart-canvas-wrapper`, `chart-legend`, `last-price-tag`, `bar-countdown` |
 | Chart toolbar | above the plot | `chart-candle-style`, `rail-undo`, `rail-redo`, `chart-object-tree-btn`, `chart-snapshot-btn`, `chart-focus-toggle`, `chart-settings-btn` |
 | Drawing tools | left of the plot | `chart-tool-rail`, `rail-tool-cursor`, `rail-tool-trend`, `rail-tool-fib`, `rail-tool-rect`, `rail-tool-long-position`, `rail-tool-measure`, `rail-magnet`, `rail-lock-all`, `rail-trash-menu` |
