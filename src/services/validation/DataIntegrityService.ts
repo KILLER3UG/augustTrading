@@ -6,6 +6,7 @@
 import { getPreference, setPreference, removePreference, getPreferenceObject, setPreferenceObject, PREF_KEYS } from '../infrastructure/PreferencesService';
 import type { BackupMetadata } from '../infrastructure/BackupService';
 import { selectRecoveryBackup } from '../../utils/backupSelection';
+import { devLog } from '../../utils/devLog';
 
 /**
  * Data integrity check result
@@ -161,12 +162,12 @@ export const recordIntentionalTradeCount = async (username: string, count: numbe
  * Should be called immediately after user login to preserve current state
  */
 export const createStartupBackup = async (username: string): Promise<BackupMetadata | null> => {
-    console.log(`[DataIntegrity] Creating startup backup for ${username}`);
+    devLog(`[DataIntegrity] Creating startup backup for ${username}`);
 
     try {
         const metadata = await (await import('../infrastructure/BackupService')).createBackup(username);
         if (metadata) {
-            console.log(`[DataIntegrity] Startup backup created: ${metadata.id} (${metadata.tradeCount} trades)`);
+            devLog(`[DataIntegrity] Startup backup created: ${metadata.id} (${metadata.tradeCount} trades)`);
         }
         return metadata;
     } catch (error) {
@@ -198,7 +199,7 @@ export const runMigrations = async (username: string): Promise<void> => {
 
     if (currentVersion < 1) {
         // Version 1 migration: Add data version tracking
-        console.log('[DataIntegrity] Running migration to version 1');
+        devLog('[DataIntegrity] Running migration to version 1');
         await setDataVersion(username, 1);
     }
 

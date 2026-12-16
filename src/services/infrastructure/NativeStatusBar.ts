@@ -14,6 +14,8 @@
  * on notched Android devices.
  */
 
+import { devLog } from '../../utils/devLog';
+
 const APP_BG_COLOR = '#0a0a0b'; // zinc-950, matches index.css / manifest.json
 
 export const initNativeStatusBar = async (): Promise<void> => {
@@ -31,7 +33,7 @@ export const initNativeStatusBar = async (): Promise<void> => {
         // env(safe-area-inset-top) padding on #root/Header positions content
         // below the cutout. On iOS this is the default; on Android we set it.
         await StatusBar.setOverlaysWebView({ overlay: true });
-        console.log('[NativeStatusBar] Configured for native platform');
+        devLog('[NativeStatusBar] Configured for native platform');
     } catch (err) {
         // Non-fatal: web builds and platforms without the plugin continue.
         console.warn('[NativeStatusBar] Not configured:', err);

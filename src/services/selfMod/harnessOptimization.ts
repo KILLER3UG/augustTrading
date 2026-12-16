@@ -77,6 +77,7 @@ import { getPrompt, savePromptOverride } from '../infrastructure/PromptOverrideS
 import { writeSelfChange, liveSelfChanges } from './SelfChangeLedger';
 import { SelfChangeSchema } from '../../schemas/selfChange';
 import type { ProvenanceInput } from '../learning/rejectedFingerprints';
+import { devLog } from '../../utils/devLog';
 
 const KEY_PREFIX = 'harness_optimization_v1_';
 
@@ -701,7 +702,7 @@ export const runHarnessOptimizationPass = async (
                 if (p.status !== 'revert-recommended') {
                     p.status = 'revert-recommended';
                     p.revertReason = `holdout hit rate ${(p.holdout.hitRate * 100).toFixed(0)}% vs baseline ${(p.baseline.hitRate * 100).toFixed(0)}% over ${holdoutFills} fills (nEffective ${holdoutUniqueness.nEffective} of rawN ${holdoutUniqueness.rawN}) — below the ${(HOLDOUT_REGRESSION_PP * 100).toFixed(0)}pp regression bar`;
-                    console.log('[HarnessOpt] revert recommended:', p.revertReason);
+                    devLog('[HarnessOpt] revert recommended:', p.revertReason);
                 }
             }
             await saveState(username, state);
@@ -814,7 +815,7 @@ export const runHarnessOptimizationPass = async (
         },
     };
     await saveState(username, state);
-    console.log('[HarnessOpt] proposal staged:', spec.kind, cand.evidence.length, 'failures — awaiting the trader');
+    devLog('[HarnessOpt] proposal staged:', spec.kind, cand.evidence.length, 'failures — awaiting the trader');
     return state;
 };
 
@@ -855,7 +856,7 @@ export const approveHarnessRevision = async (
         },
     ].slice(-PARENT_POOL_MAX);
     await saveState(username, state);
-    console.log('[HarnessOpt] approved:', p.ledgerId, '— holdout measuring');
+    devLog('[HarnessOpt] approved:', p.ledgerId, '— holdout measuring');
     return { ok: true };
 };
 
@@ -1004,7 +1005,7 @@ export const rollbackToParent = async (
         await writeSelfChange(row, username);
     }
     await saveState(username, state);
-    console.log('[HarnessOpt] rolled back to parent:', target.id);
+    devLog('[HarnessOpt] rolled back to parent:', target.id);
     return { ok: true, restoredId: target.id };
 };
 

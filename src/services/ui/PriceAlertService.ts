@@ -18,6 +18,7 @@
 
 import { Capacitor } from '@capacitor/core';
 import { BINANCE_SPOT_REST_BASES, BINANCE_SPOT_WS } from '../../config/exchangeEndpoints';
+import { devLog } from '../../utils/devLog';
 
 class PriceAlertServiceClass {
     private ws: WebSocket | null = null;
@@ -88,7 +89,7 @@ class PriceAlertServiceClass {
     pause(): void {
         if (this.isPaused) return;
         this.isPaused = true;
-        console.log('[PriceAlertService] Paused (backgrounded)');
+        devLog('[PriceAlertService] Paused (backgrounded)');
         // Close the WebSocket — it would be throttled by the WebView anyway.
         if (this.ws) {
             this.ws.close();
@@ -110,7 +111,7 @@ class PriceAlertServiceClass {
     resume(): void {
         if (!this.isPaused) return;
         this.isPaused = false;
-        console.log('[PriceAlertService] Resumed (foregrounded)');
+        devLog('[PriceAlertService] Resumed (foregrounded)');
         if (this.externalMonitorHolders > 0 || this.trackedSymbols.size > 0) {
             this.ensureMonitoring();
         }
@@ -265,7 +266,7 @@ class PriceAlertServiceClass {
         const needed = this.neededStreamSymbols();
         for (const symbol of needed) {
             if (!this.streamSymbols.has(symbol)) {
-                console.log('[PriceAlertService] Tracked set changed while OPEN — rebuilding combined stream');
+                devLog('[PriceAlertService] Tracked set changed while OPEN — rebuilding combined stream');
                 this.closeSocketQuietly();
                 this.connectWebSocket();
                 break;
@@ -330,7 +331,7 @@ class PriceAlertServiceClass {
             this.streamSymbols = new Set(symbols);
 
             this.ws.onopen = () => {
-                console.log('[PriceAlertService] WebSocket connected');
+                devLog('[PriceAlertService] WebSocket connected');
                 this.wsReconnectAttempts = 0;
             };
 
@@ -352,7 +353,7 @@ class PriceAlertServiceClass {
             };
 
             this.ws.onclose = () => {
-                console.log('[PriceAlertService] WebSocket closed');
+                devLog('[PriceAlertService] WebSocket closed');
                 // Attempt reconnect — but NEVER while backgrounded: pause()
                 // closes the socket, and close() fires onclose asynchronously,
                 // so without this guard a backgrounded app re-spawns the

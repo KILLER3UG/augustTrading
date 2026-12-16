@@ -45,6 +45,7 @@ import { MAX_TRADE_SUMMARIES } from './useTradeLogging';
 import type { Conversation, LoggedTrade, CustomInstruction, CustomInstructionsMap, TradeSummary, UserProfile, GlobalMemory, ImageMetadata } from '../types';
 import type { AutopilotResolution } from '../services/ui/OutcomeAutopilotService';
 import type { ProviderConfig } from '../types/provider';
+import { devLog } from '../utils/devLog';
 
 export interface UseUserProfileLoaderArgs {
     handleCancelAnalysis: () => void;
@@ -470,13 +471,13 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                 syncConfluenceFromTradeLog(loadedTrades);
 
                 void runWeeklyReviewIfDue(username, loadedTrades).then(res => {
-                    if (res) console.log('[WeeklyReview] digest generated:', res.impulse.slice(0, 80));
+                    if (res) devLog('[WeeklyReview] digest generated:', res.impulse.slice(0, 80));
                 }).catch(e => {
                     console.warn('[WeeklyReview] boot pass failed:', e instanceof Error ? e.message : e);
                 });
 
                 void runMonthlyReportIfDue(username, loadedTrades).then(res => {
-                    if (res) console.log('[MonthlyReport] card generated for period ending', res.generatedAt.slice(0, 10));
+                    if (res) devLog('[MonthlyReport] card generated for period ending', res.generatedAt.slice(0, 10));
                 }).catch(e => {
                     console.warn('[MonthlyReport] boot pass failed:', e instanceof Error ? e.message : e);
                 });

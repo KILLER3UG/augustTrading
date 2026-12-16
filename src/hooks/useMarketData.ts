@@ -4,6 +4,7 @@ import { MonteCarloResult, LabeledMonteCarloResult } from '../services/analysis/
 import { LiveBacktestResult } from '../services/backtesting/LiveBacktestService';
 import { SLOptimization } from '../services/backtesting/StopLossOptimizerService';
 import { pingBinanceAPI } from '../services/analysis/MarketDataService';
+import { devLog } from '../utils/devLog';
 
 export function useMarketData(isHybridIntelligenceEnabled: boolean) {
     const [currentHybridData, setCurrentHybridData] = useState<HybridDataPacket | null>(null);
@@ -45,7 +46,7 @@ export function useMarketData(isHybridIntelligenceEnabled: boolean) {
                         // Soft failure handling: Don't show error immediately, retry once
                         if (retryCount < 1) {
                             retryCount++;
-                            console.log('[Hybrid Intelligence] Connection check failed, retrying silently...');
+                            devLog('[Hybrid Intelligence] Connection check failed, retrying silently...');
                             retryTimeoutId = setTimeout(checkConnection, 1000); // Quick retry
                         } else {
                             setHybridConnectionStatus('error');

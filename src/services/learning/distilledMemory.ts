@@ -32,6 +32,7 @@ import {
 } from './MemoryFilesService';
 import { getPreferenceObject, removePreference, PREF_KEYS } from '../infrastructure/PreferencesService';
 import { getUserProfile, saveUserProfile } from '../infrastructure/dbService';
+import { devLog } from '../../utils/devLog';
 
 export const DISTILLED_FOLDER_NAME = 'distilled';
 /** Same cap the old pref store enforced (most recent 200). Over cap we prune
@@ -364,7 +365,7 @@ export const migrateLegacyAttributedInsights = async (): Promise<number> => {
             await removePreference(`${PREF_KEYS.ATTRIBUTED_INSIGHTS}_${username}`);
         }
         if (migrated > 0) {
-            console.log(`[distilledMemory] Migrated ${migrated} attributed insights into the notebook`);
+            devLog(`[distilledMemory] Migrated ${migrated} attributed insights into the notebook`);
         }
     } catch (e) {
         console.warn('[distilledMemory] Legacy insight migration failed (will retry next boot):', e);
@@ -475,7 +476,7 @@ export const migrateFrozenTradeInsights = async (username: string): Promise<numb
         if (migrated > 0 || patch.globalMemory) {
             await saveUserProfile(username, patch as unknown as Partial<UserProfile>);
             if (migrated > 0) {
-                console.log(`[distilledMemory] Migrated ${migrated} frozen trade insights into the notebook and cleared the frozen fields`);
+                devLog(`[distilledMemory] Migrated ${migrated} frozen trade insights into the notebook and cleared the frozen fields`);
             }
         }
     } catch (e) {

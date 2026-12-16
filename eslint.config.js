@@ -107,7 +107,16 @@ export default tseslint.config(
       // `npm run lint:loose` lists them without the cap for a cleanup pass.
       '@typescript-eslint/no-explicit-any': 'warn',
       '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
-      'no-console': 'off', // App uses console extensively; migrate to logger incrementally
+      'no-console': 'off', // scripts and probes print; src/ is narrowed below
+    },
+  },
+  {
+    // In the app a trace line goes through utils/devLog (dev server only);
+    // warn/error/info/debug stay legal because a fault must surface in every
+    // build. Scripts, probes and the agent client keep printing freely.
+    files: ['src/**/*.{ts,tsx}'],
+    rules: {
+      'no-console': ['error', { allow: ['warn', 'error', 'info', 'debug', 'group', 'groupCollapsed', 'groupEnd', 'table', 'time', 'timeEnd'] }],
     },
   },
 );

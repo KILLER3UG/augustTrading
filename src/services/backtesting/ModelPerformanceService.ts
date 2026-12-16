@@ -15,6 +15,7 @@ import {
 } from '../infrastructure/PreferencesService';
 import { ReinforcementSignalService } from '../learning/ReinforcementSignalService';
 import { isSimulatedTrade } from '../tracking/paperExecution';
+import { devLog } from '../../utils/devLog';
 
 /**
  * Performance statistics for a specific condition
@@ -203,7 +204,7 @@ export const initModelPerformanceService = async (): Promise<void> => {
         _confidenceCalibrationCache = conf;
 
         _isInitialized = true;
-        console.log('[ModelPerformance] Service initialized with cached data');
+        devLog('[ModelPerformance] Service initialized with cached data');
     } catch (e) {
         console.error('[ModelPerformance] Cached init failed:', e);
     }
@@ -506,7 +507,7 @@ export const trackTradeOutcome = (
     data[provider] = modelData;
     savePerformanceData(data);
 
-    console.log(`[ModelPerformance] Updated ${provider}: Win=${isWin}, WinRate=${modelData.overallStats.winRate.toFixed(1)}%`);
+    devLog(`[ModelPerformance] Updated ${provider}: Win=${isWin}, WinRate=${modelData.overallStats.winRate.toFixed(1)}%`);
 
     // NEW: Record Reinforcement Learning Signal (Item 1.1)
     ReinforcementSignalService.recordSignal(
@@ -836,7 +837,7 @@ export const syncFromTradeLog = (trades: LoggedTrade[]): void => {
     }
 
     savePerformanceData(data);
-    console.log('[ModelPerformance] Synced from trade log:', trades.length, 'trades processed');
+    devLog('[ModelPerformance] Synced from trade log:', trades.length, 'trades processed');
 };
 
 // =============================================================================
@@ -941,7 +942,7 @@ export const updateRollingWindow = (
     data.lastUpdated = new Date().toISOString();
     saveRollingWindowData(data);
 
-    console.log(`[RollingWindow] Updated ${provider}: Win=${isWin}, Total entries=${data.entries.filter(e => e.provider === provider).length}`);
+    devLog(`[RollingWindow] Updated ${provider}: Win=${isWin}, Total entries=${data.entries.filter(e => e.provider === provider).length}`);
 };
 
 /**
@@ -1087,7 +1088,7 @@ export const calculateDynamicWeightsEnhanced = (
         // COLD STREAK PENALTY - significant reduction
         if (rollingStats.isDemoted) {
             score *= COLD_STREAK_SCORE_MULTIPLIER; // 50% reduction
-            console.log(`[DynamicWeights] ${provider} demoted: ${rollingStats.demotedReason}`);
+            devLog(`[DynamicWeights] ${provider} demoted: ${rollingStats.demotedReason}`);
         }
 
         // Clamp score to 0-100
@@ -1189,7 +1190,7 @@ export const syncRollingWindowFromTradeLog = (trades: LoggedTrade[]): void => {
     }
 
     saveRollingWindowData(data);
-    console.log('[RollingWindow] Synced from trade log:', data.entries.length, 'entries');
+    devLog('[RollingWindow] Synced from trade log:', data.entries.length, 'entries');
 };
 
 // =============================================================================

@@ -24,6 +24,7 @@ import { parsePrice, leveragedMovePercent } from '../../utils/analysisUtils';
 import { LEGACY_LEVERAGE } from '../../utils/conversationUtils';
 import { PriceAlertService } from './PriceAlertService';
 import { entryWindowEndsAt } from '../trade/tradePlanLevels';
+import { devLog } from '../../utils/devLog';
 
 export interface AutopilotResolution {
     /** Resolved outcome (EXPIRED_OPEN uses expiredOpen flag with WIN/LOSS-neutral handling). */
@@ -214,7 +215,7 @@ class OutcomeAutopilotServiceClass {
             if (gen !== this.initGeneration || this.loadedUser !== user) return;
         }
         this.registerLifecycle();
-        console.log(`[OutcomeAutopilot] Initialized for ${user} (${this.processed.size} processed, ${this.dismissed.size} dismissed)`);
+        devLog(`[OutcomeAutopilot] Initialized for ${user} (${this.processed.size} processed, ${this.dismissed.size} dismissed)`);
     }
 
     /**
@@ -717,7 +718,7 @@ class OutcomeAutopilotServiceClass {
         this.resolutions.set(messageId, resolution);
         this.dropRegistration(messageId);
         this.stopLoopIfEmpty();
-        console.log(`[OutcomeAutopilot] ${messageId} → ${resolution.outcome}${resolution.expiredOpen ? ' (expired open)' : ''}: ${resolution.detail}`);
+        devLog(`[OutcomeAutopilot] ${messageId} → ${resolution.outcome}${resolution.expiredOpen ? ' (expired open)' : ''}: ${resolution.detail}`);
         this.listeners.forEach(cb => {
             try {
                 cb(messageId, resolution);

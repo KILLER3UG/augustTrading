@@ -10,6 +10,7 @@ import {
     BINANCE_SPOT_REST_BASES,
 } from '../../config/exchangeEndpoints';
 import { clearMarketDataCache } from './marketDataCache';
+import { devLog } from '../../utils/devLog';
 
 const BINANCE_ENDPOINTS = BINANCE_SPOT_REST_BASES;
 
@@ -254,7 +255,7 @@ export const robustFuturesFetch = async (apiPath: string, timeoutMs: number = 15
             const timeoutId = setTimeout(() => controller.abort(), timeoutMs);
             const fullUrl = `${baseUrl}${apiPath}`;
 
-            if (FUTURES_FETCH_DEBUG) console.log(`[MarketDataService] Trying Futures endpoint: ${fullUrl}`);
+            if (FUTURES_FETCH_DEBUG) devLog(`[MarketDataService] Trying Futures endpoint: ${fullUrl}`);
 
             const response = await fetchImpl(fullUrl, {
                 method: 'GET',
@@ -269,7 +270,7 @@ export const robustFuturesFetch = async (apiPath: string, timeoutMs: number = 15
             futuresHostLastStatus.set(baseUrl, { status: response.status, at: nowImpl() });
 
             if (response.ok) {
-                if (FUTURES_FETCH_DEBUG) console.log(`[MarketDataService] Success with ${baseUrl}`);
+                if (FUTURES_FETCH_DEBUG) devLog(`[MarketDataService] Success with ${baseUrl}`);
                 return response;
             }
             lastStatus = response.status;

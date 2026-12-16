@@ -10,6 +10,7 @@
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
+import { devLog } from '../../utils/devLog';
 
 const DB_NAME = 'august_offline_queue';
 const DB_VERSION = 2; // Bumped for lastAttempt field
@@ -124,7 +125,7 @@ export const addToQueue = async (
     };
 
     await runStoreRequest('readwrite', store => store.add(queuedRequest));
-    console.log(`[OfflineQueue] Added request ${id} to queue`);
+    devLog(`[OfflineQueue] Added request ${id} to queue`);
     return id;
 };
 
@@ -149,7 +150,7 @@ export const getQueueCount = async (username?: string): Promise<number> => {
  */
 export const removeFromQueue = async (id: string): Promise<void> => {
     await runStoreRequest('readwrite', store => store.delete(id));
-    console.log(`[OfflineQueue] Removed request ${id} from queue`);
+    devLog(`[OfflineQueue] Removed request ${id} from queue`);
 };
 
 /**
@@ -171,7 +172,7 @@ export const updateRetryCount = async (id: string): Promise<void> => {
  */
 export const clearQueue = async (): Promise<void> => {
     await runStoreRequest('readwrite', store => store.clear());
-    console.log('[OfflineQueue] Queue cleared');
+    devLog('[OfflineQueue] Queue cleared');
 };
 
 /**
@@ -189,7 +190,7 @@ export const clearQueueForUser = async (username: string): Promise<number> => {
             removed++;
         }
     }
-    console.log(`[OfflineQueue] Cleared ${removed} queued item(s) for ${username}`);
+    devLog(`[OfflineQueue] Cleared ${removed} queued item(s) for ${username}`);
     return removed;
 };
 
@@ -237,7 +238,7 @@ const isReadyForRetry = (item: QueuedRequest): boolean => {
 
 export const processQueue = async (handlers: QueueProcessingHandlers): Promise<{ processed: number; failed: number; skipped: number }> => {
     if (processingInFlight) {
-        console.log('[OfflineQueue] processQueue already running — reentrant call skipped');
+        devLog('[OfflineQueue] processQueue already running — reentrant call skipped');
         return { processed: 0, failed: 0, skipped: 0 };
     }
     processingInFlight = true;
@@ -247,7 +248,7 @@ export const processQueue = async (handlers: QueueProcessingHandlers): Promise<{
         let failed = 0;
         let skipped = 0;
 
-        console.log(`[OfflineQueue] Processing ${items.length} queued items...`);
+        devLog(`[OfflineQueue] Processing ${items.length} queued items...`);
 
         for (const item of items) {
             // PROFILE GATE: another user's queued item must never execute inside
@@ -255,14 +256,14 @@ export const processQueue = async (handlers: QueueProcessingHandlers): Promise<{
             // Items predating the username field stay attributable to nobody —
             // they run for whoever processes first (legacy, one-time window).
             if (item.username && item.username !== activeUser) {
-                console.log(`[OfflineQueue] Skipping ${item.id} - belongs to another profile`);
+                devLog(`[OfflineQueue] Skipping ${item.id} - belongs to another profile`);
                 skipped++;
                 continue;
             }
             // Check if item is ready for retry (exponential backoff)
             if (!isReadyForRetry(item)) {
                 const nextRetryIn = calculateBackoffDelay(item.retryCount - 1) - (Date.now() - new Date(item.lastAttempt!).getTime());
-                console.log(`[OfflineQueue] Skipping ${item.id} - retry in ${Math.ceil(nextRetryIn / 1000)}s (attempt ${item.retryCount})`);
+                devLog(`[OfflineQueue] Skipping ${item.id} - retry in ${Math.ceil(nextRetryIn / 1000)}s (attempt ${item.retryCount})`);
                 skipped++;
                 continue;
             }
@@ -292,10 +293,10 @@ export const processQueue = async (handlers: QueueProcessingHandlers): Promise<{
                 // Remove if too many retries (with exponential backoff, use higher limit)
                 if (item.retryCount >= MAX_RETRIES) {
                     await removeFromQueue(item.id);
-                    console.log(`[OfflineQueue] Removed ${item.id} after ${MAX_RETRIES} retries`);
+                    devLog(`[OfflineQueue] Removed ${item.id} after ${MAX_RETRIES} retries`);
                 } else {
                     const nextDelay = calculateBackoffDelay(item.retryCount);
-                    console.log(`[OfflineQueue] Will retry ${item.id} in ${nextDelay / 1000}s`);
+                    devLog(`[OfflineQueue] Will retry ${item.id} in ${nextDelay / 1000}s`);
                 }
             }
         }
@@ -304,7 +305,7 @@ export const processQueue = async (handlers: QueueProcessingHandlers): Promise<{
             handlers.onQueueEmpty?.();
         }
 
-        console.log(`[OfflineQueue] Processed: ${processed}, Failed: ${failed}, Skipped: ${skipped}`);
+        devLog(`[OfflineQueue] Processed: ${processed}, Failed: ${failed}, Skipped: ${skipped}`);
         return { processed, failed, skipped };
     } finally {
         processingInFlight = false;

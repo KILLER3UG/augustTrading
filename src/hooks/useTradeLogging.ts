@@ -24,6 +24,7 @@ import { withDetectedTradeType } from '../services/analysis/ScalpDetectionServic
 import * as chatStore from '../services/trade/chatStore';
 import { getHarnessSettings } from '../utils/harnessSettings';
 import { computeContractSize, hasSizingBasis } from '../utils/ticketSize';
+import { devLog } from '../utils/devLog';
 
 /** Notebook work for a closed trade: the diary entry, the recurring-mistakes
  *  file and the strategy-matrix telemetry. Skill evidence and skill drafting
@@ -289,7 +290,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
             }, 3000);
             insightTimersRef.current.add(timer);
 
-            console.log('[AutoInsight] Trade auto-added to Recent Insights:', loggedTrade.id);
+            devLog('[AutoInsight] Trade auto-added to Recent Insights:', loggedTrade.id);
         } catch (error) {
             // Surface the failure so the user knows an insight
             // wasn't created — their trade was still logged successfully.
@@ -885,7 +886,7 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
             if (result.success && result.comparisonBlock) {
                 // Update HybridDataPanel with captured market data
                 if (result.data) {
-                    console.log('[AutoCapture] HybridDataPanel UPDATE:', {
+                    devLog('[AutoCapture] HybridDataPanel UPDATE:', {
                         symbol: result.data.symbol,
                         currentPrice: result.data.marketData?.currentPrice,
                         hasIndicators: !!result.data.indicators,
@@ -901,8 +902,8 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
                 // This will be injected into all AI post-mortem prompts
                 const autoCaptureSummary = result.comparisonBlock;
 
-                console.log('[AutoCapture] Successfully captured market data');
-                console.log('[AutoCapture] Comparison block length:', autoCaptureSummary.length);
+                devLog('[AutoCapture] Successfully captured market data');
+                devLog('[AutoCapture] Comparison block length:', autoCaptureSummary.length);
 
                 // Log the trade AFTER successful capture
                 logTradeWithFeedback(dataCaptureCandidate.message, dataCaptureCandidate.outcome as TradeOutcome.WIN | TradeOutcome.LOSS, {
@@ -1125,13 +1126,13 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
 
             if (result.success && result.comparisonBlock) {
                 if (result.data) {
-                    console.log('[EntryNotHitCapture] HybridDataPanel UPDATE:', {
+                    devLog('[EntryNotHitCapture] HybridDataPanel UPDATE:', {
                         symbol: result.data.symbol,
                         currentPrice: result.data.marketData?.currentPrice,
                     });
                     setCurrentHybridData(result.data);
                 }
-                console.log('[EntryNotHitCapture] Successfully captured market data');
+                devLog('[EntryNotHitCapture] Successfully captured market data');
             } else {
                 console.error('[EntryNotHitCapture] Failed:', result.error);
                 toast.error("Auto-Capture Failed", `${result.error || 'Unknown error'}. The trade is logged without the captured market data.`);

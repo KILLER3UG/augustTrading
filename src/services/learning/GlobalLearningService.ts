@@ -6,6 +6,7 @@ import {
     updateGranularCalibration,
 } from '../validation/calibrationStore';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
+import { devLog } from '../../utils/devLog';
 
 const LEARNING_STATE_FILE = 'learning_state.json';
 
@@ -72,7 +73,7 @@ class GlobalLearningService {
                 // the results so we don't overwrite the newer user's state.
                 if (this._initGeneration !== gen) return;
                 this._isInitialized = true;
-                console.log('[GlobalLearningService] Initialized and loaded state.');
+                devLog('[GlobalLearningService] Initialized and loaded state.');
             } catch (error) {
                 console.error('[GlobalLearningService] Failed to initialize:', error);
                 // Deliberately NOT marking initialized: the next caller retries
@@ -221,7 +222,7 @@ class GlobalLearningService {
         }
         if (parsed) {
             this._calibration = parsed;
-            console.log('[GlobalLearningService] State loaded successfully.');
+            devLog('[GlobalLearningService] State loaded successfully.');
             return;
         }
         // Nothing was found AND a storage read errored — this is not a fresh

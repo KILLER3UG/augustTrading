@@ -103,6 +103,7 @@ import {
     generateChartPromptInjection
 } from './NumericChartService';
 import { HARNESS_TIMEFRAMES, HarnessTimeframe } from '../../constants/harnessDataContract';
+import { devLog } from '../../utils/devLog';
 
 /**
  * Enhanced Hybrid Data Packet with all new data sources
@@ -387,7 +388,7 @@ export const analyzeCandleHistory = (klines: any[], candleCount: number = 30): C
  * Fetch all hybrid intelligence data for a symbol
  */
 export const fetchHybridData = async (symbol: string): Promise<HybridDataPacket> => {
-    console.log(`[HybridIntelligence] Fetching enhanced data for ${symbol}...`);
+    devLog(`[HybridIntelligence] Fetching enhanced data for ${symbol}...`);
 
     // Fetch market data, klines, and order flow in parallel
     const [snapshot, derivatives, orderBook, liquidations] = await Promise.all([
@@ -456,13 +457,13 @@ export const fetchHybridData = async (symbol: string): Promise<HybridDataPacket>
     // Session Context
     const session = getSessionContext();
 
-    console.log(`[HybridIntelligence] Enhanced data fetched for ${symbol}`);
-    console.log(`  - Confluence: ${confluence.score}/100 ${confluence.direction}`);
-    console.log(`  - Regime: ${regime.regime} (ADX: ${regime.adx ?? 'unavailable'})`);
-    console.log(`  - Derivatives Sentiment: ${derivatives.overallSentiment} (Score: ${derivatives.sentimentScore})`);
-    console.log(`  - Order Book: ${orderBook.dominantSide} (Imbalance: ${orderBook.depthImbalance.toFixed(2)})`);
-    console.log(`  - Liquidations: ${liquidations.liquidationPressure} pressure`);
-    console.log(`  - Session: ${session.sessionName} (${session.suggestedAction})`);
+    devLog(`[HybridIntelligence] Enhanced data fetched for ${symbol}`);
+    devLog(`  - Confluence: ${confluence.score}/100 ${confluence.direction}`);
+    devLog(`  - Regime: ${regime.regime} (ADX: ${regime.adx ?? 'unavailable'})`);
+    devLog(`  - Derivatives Sentiment: ${derivatives.overallSentiment} (Score: ${derivatives.sentimentScore})`);
+    devLog(`  - Order Book: ${orderBook.dominantSide} (Imbalance: ${orderBook.depthImbalance.toFixed(2)})`);
+    devLog(`  - Liquidations: ${liquidations.liquidationPressure} pressure`);
+    devLog(`  - Session: ${session.sessionName} (${session.suggestedAction})`);
 
     // Candle History Analysis (last 30 completed candles per timeframe)
     // NOTE: Each timeframe uses its OWN kline data, not shared
@@ -494,8 +495,8 @@ export const fetchHybridData = async (symbol: string): Promise<HybridDataPacket>
         '1d': detectChartPatterns(snapshot.klines['1d'])
     };
 
-    console.log(`  - Candle History: 1d=${candleHistory['1d'].summary}, 4h=${candleHistory['4h'].summary}, 1h=${candleHistory['1h'].summary}`);
-    console.log(`  - Detected Patterns: 1d=${detectedPatterns['1d'].patterns.length} patterns, 4h=${detectedPatterns['4h'].patterns.length} patterns`);
+    devLog(`  - Candle History: 1d=${candleHistory['1d'].summary}, 4h=${candleHistory['4h'].summary}, 1h=${candleHistory['1h'].summary}`);
+    devLog(`  - Detected Patterns: 1d=${detectedPatterns['1d'].patterns.length} patterns, 4h=${detectedPatterns['4h'].patterns.length} patterns`);
 
     // Liquidity sweeps: did the last completed candle (per timeframe) wick
     // through a key level (24h high/low, recent swing) and reject, or close
@@ -534,7 +535,7 @@ export const fetchHybridData = async (symbol: string): Promise<HybridDataPacket>
         }))
     );
     if (liquiditySweeps.length > 0) {
-        console.log(`  - Liquidity Sweeps: ${liquiditySweeps.length} (${liquiditySweeps[0].timeframe}: ${liquiditySweeps[0].type})`);
+        devLog(`  - Liquidity Sweeps: ${liquiditySweeps.length} (${liquiditySweeps[0].timeframe}: ${liquiditySweeps[0].type})`);
     }
 
     // SMC structure detectors (Batch 3): equal H/L pools, FVG, OBs,
@@ -584,7 +585,7 @@ export const fetchHybridData = async (symbol: string): Promise<HybridDataPacket>
 
     // Run Pattern Classification
     const patternClassification = classifyPattern(partialData);
-    console.log(`  - Classification: ${patternClassification.family} (${(patternClassification.confidence * 100).toFixed(0)}%)`);
+    devLog(`  - Classification: ${patternClassification.family} (${(patternClassification.confidence * 100).toFixed(0)}%)`);
 
     return {
         symbol: snapshot.marketData.symbol,
@@ -1326,7 +1327,7 @@ export const tryFetchHybridDataFromPromptWithCalibration = async (
     const symbol = extractSymbolFromPrompt(prompt);
 
     if (!symbol) {
-        console.log('[HybridIntelligence] No symbol detected in prompt');
+        devLog('[HybridIntelligence] No symbol detected in prompt');
         return null;
     }
 

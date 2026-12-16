@@ -34,6 +34,7 @@ import { migrateSkillLibrary } from '../services/learning/SkillFileService';
 import { runHarnessOptimizationPass } from '../services/selfMod/harnessOptimization';
 import { runMemoryOffloadIfDue } from '../services/learning/memoryOffload';
 import { runDeskLearningPass } from '../services/learning/deskReview';
+import { devLog } from '../utils/devLog';
 // The trigger clock, hand-off tasks and candidate scan are STARTED here but
 // not needed to paint the first frame. Their static imports pulled ~27 kB of
 // trade machinery into the startup chunk (the CI entry-chunk ratchet caught
@@ -78,7 +79,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // pass's own 60s cooldown makes a double-fire with the feed's mount
         // pass free.
         void signals.then(m => m.settleDueSignals(username))
-            .then(out => { if (out.resolved > 0) console.log('[SignalSettle] boot pass settled', out.resolved); })
+            .then(out => { if (out.resolved > 0) devLog('[SignalSettle] boot pass settled', out.resolved); })
             .catch(e => console.warn('[SignalSettle] boot pass failed:', e instanceof Error ? e.message : e));
 
         // The refusal shadow bookkeeping rides the same boot pass: blocked
@@ -86,7 +87,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // first, capped lower than real signals. Nothing renders from it yet —
         // the feed reads the folded refusals directly.
         void signals.then(m => m.settleRefusedSignals(username))
-            .then(out => { if (out.resolved > 0) console.log('[SignalSettle] refusal pass graded', out.resolved); })
+            .then(out => { if (out.resolved > 0) devLog('[SignalSettle] refusal pass graded', out.resolved); })
             .catch(e => console.warn('[SignalSettle] refusal pass failed:', e instanceof Error ? e.message : e));
 
         // ONE-TIME FORMAT MIGRATION: pre-format skill files get their folder
@@ -94,7 +95,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // library logs nothing and writes nothing.
         void migrateSkillLibrary(username)
             .then(r => {
-                if (r.migrated > 0) console.log(`[SkillFormat] migrated ${r.migrated}/${r.checked}`, r.changed);
+                if (r.migrated > 0) devLog(`[SkillFormat] migrated ${r.migrated}/${r.checked}`, r.changed);
                 else if (r.remaining > 0) console.warn(`[SkillFormat] ${r.remaining}/${r.checked} skill files could not be read`);
             })
             .catch(e => console.warn('[SkillFormat] pass failed:', e instanceof Error ? e.message : e));
@@ -107,7 +108,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         const expireWindows = (): void => {
             void selfMod.then(m => m.expireSelfChanges(Date.now(), { username }))
                 .then(rows => {
-                    if (rows.length > 0) console.log('[SelfMod] window closed, reverted:', rows.map(r => r.target).join(', '));
+                    if (rows.length > 0) devLog('[SelfMod] window closed, reverted:', rows.map(r => r.target).join(', '));
                 })
                 .catch(e => console.warn('[SelfMod] expiry pass failed:', e instanceof Error ? e.message : e));
         };
@@ -126,7 +127,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         // makes a boot call free when nothing is new.
         void runMemoryOffloadIfDue(username, tradesRef.current)
             .then(res => {
-                if (res?.sessionKey) console.log('[MemoryOffload] session digested:', res.sessionKey, `(${res.digestCoins} coins)`);
+                if (res?.sessionKey) devLog('[MemoryOffload] session digested:', res.sessionKey, `(${res.digestCoins} coins)`);
             })
             .catch(e => console.warn('[MemoryOffload] boot pass failed:', e instanceof Error ? e.message : e));
 
@@ -137,22 +138,22 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             void import('../services/signals/candidateLog')
                 .then(m => m.runCandidateScanIfDue(username, tradesRef.current))
                 .then(res => {
-                    if (res.recorded > 0 || res.graded > 0) console.log(`[CandidateScan] recorded ${res.recorded}, graded ${res.graded}`);
+                    if (res.recorded > 0 || res.graded > 0) devLog(`[CandidateScan] recorded ${res.recorded}, graded ${res.graded}`);
                 })
                 .catch(e => console.warn('[CandidateScan] pass failed:', e instanceof Error ? e.message : e));
             // Skips are graded on the same clock: what taking each declined
             // setup would have made, once its 12h window has played out.
             void import('../services/learning/declineGrading')
                 .then(m => m.gradeDueDeclines(username))
-                .then(res => { if (res.graded > 0) console.log(`[DeclineGrading] graded ${res.graded} skip(s)`); })
+                .then(res => { if (res.graded > 0) devLog(`[DeclineGrading] graded ${res.graded} skip(s)`); })
                 .catch(e => console.warn('[DeclineGrading] pass failed:', e instanceof Error ? e.message : e));
             // The desk's own learning: shadow rules graded on every pass
             // (deterministic), and the model-run daily/weekly review when due
             // and the autonomy budget allows a background call.
             void runDeskLearningPass(username)
                 .then(res => {
-                    for (const t of res.transitions) console.log(`[DeskRules] ${t.from} → ${t.to}: ${t.rule.situation} (${t.reason})`);
-                    if (res.review) console.log(`[DeskReview] ${res.review.kind}: ${res.review.lessons} lesson(s), ${res.review.rules.length} rule(s) staged`);
+                    for (const t of res.transitions) devLog(`[DeskRules] ${t.from} → ${t.to}: ${t.rule.situation} (${t.reason})`);
+                    if (res.review) devLog(`[DeskReview] ${res.review.kind}: ${res.review.lessons} lesson(s), ${res.review.rules.length} rule(s) staged`);
                 })
                 .catch(e => console.warn('[DeskReview] pass failed:', e instanceof Error ? e.message : e));
         };
@@ -167,7 +168,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             // otherwise stayed ungraded until the next restart, and every reader
             // of the record (scorecard, calibration, failure episodes) lagged.
             void signals.then(m => m.settleDueSignals(username))
-                .then(out => { if (out.resolved > 0) console.log('[SignalSettle] sweep settled', out.resolved); })
+                .then(out => { if (out.resolved > 0) devLog('[SignalSettle] sweep settled', out.resolved); })
                 .catch(e => console.warn('[SignalSettle] sweep failed:', e instanceof Error ? e.message : e));
             // Enhancement 3 (2026-11-18): the trader-gated harness-optimization
             // pass rides the same clock. It PROPOSES at most one revision (the
@@ -176,7 +177,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             void runHarnessOptimizationPass(username, log)
                 .then(res => {
                     if (res?.proposal?.status === 'pending') {
-                        console.log('[HarnessOpt] proposal staged:', res.proposal.kind, '— awaiting the trader in Journal');
+                        devLog('[HarnessOpt] proposal staged:', res.proposal.kind, '— awaiting the trader in Journal');
                     }
                 })
                 .catch(e => console.warn('[HarnessOpt] pass failed:', e instanceof Error ? e.message : e));
@@ -186,14 +187,14 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             // files, under the notebook write lock.
             void runMemoryOffloadIfDue(username, log)
                 .then(res => {
-                    if (res?.sessionKey) console.log('[MemoryOffload] session digested:', res.sessionKey, `(${res.digestCoins} coins)`);
+                    if (res?.sessionKey) devLog('[MemoryOffload] session digested:', res.sessionKey, `(${res.digestCoins} coins)`);
                 })
                 .catch(e => console.warn('[MemoryOffload] pass failed:', e instanceof Error ? e.message : e));
             void runWeeklyReviewIfDue(username, log)
-                .then(res => { if (res) console.log('[WeeklyReview] digest generated:', res.impulse.slice(0, 80)); })
+                .then(res => { if (res) devLog('[WeeklyReview] digest generated:', res.impulse.slice(0, 80)); })
                 .catch(e => console.warn('[WeeklyReview] pass failed:', e instanceof Error ? e.message : e));
             void runMonthlyReportIfDue(username, log)
-                .then(res => { if (res) console.log('[MonthlyReport] card generated for period ending', res.generatedAt.slice(0, 10)); })
+                .then(res => { if (res) devLog('[MonthlyReport] card generated for period ending', res.generatedAt.slice(0, 10)); })
                 .catch(e => console.warn('[MonthlyReport] pass failed:', e instanceof Error ? e.message : e));
             void memoryHygiene.then(m => m.runMemoryHygieneIfDue(username, undefined, log))
                 .catch(e => console.warn('[MemoryHygiene] pass failed:', e instanceof Error ? e.message : e));

@@ -25,6 +25,7 @@ import {
     MomentumIndicators,
     RegimeAnalysis
 } from '../analysis/TechnicalAnalysisService';
+import { devLog } from '../../utils/devLog';
 
 /**
  * Snapshot of all indicators at a specific candle
@@ -169,7 +170,7 @@ export const verifyHistoricalOutcome = async (
     selectedEntryIndices?: number[],
     options?: { excludeFormingCandle?: boolean }
 ): Promise<HistoricalOutcomeResult> => {
-    console.log(`[AutoCapture] Verifying historical outcome for ${symbol} from ${analysisTimestamp}`);
+    devLog(`[AutoCapture] Verifying historical outcome for ${symbol} from ${analysisTimestamp}`);
 
     const analysisTime = new Date(analysisTimestamp).getTime();
 
@@ -183,7 +184,7 @@ export const verifyHistoricalOutcome = async (
         // Align start time to 1m candle boundary
         const alignedStartTime = alignToIntervalStart(analysisTime, getIntervalMs('1m'));
 
-        console.log(`[AutoCapture] Hybrid fetch from ${new Date(alignedStartTime).toISOString()}`);
+        devLog(`[AutoCapture] Hybrid fetch from ${new Date(alignedStartTime).toISOString()}`);
 
         // Tier 1: 1-minute candles (precision) - from Futures API
         const klines1m = await fetchFuturesOHLCVFromTime(symbol, '1m', alignedStartTime);
@@ -225,8 +226,8 @@ export const verifyHistoricalOutcome = async (
         const tier1EndIndex = limited1m.length;
         const tier2EndIndex = limited1m.length + limited15m.length;
 
-        console.log(`[AutoCapture] Hybrid data: ${limited1m.length}×1m + ${limited15m.length}×15m + ${limited1h.length}×1h = ${klines.length} total`);
-        console.log(`[AutoCapture] TP/SL detection will scan: 1m candles [0-${tier1EndIndex - 1}], then 15m [${tier1EndIndex}-${tier2EndIndex - 1}], then 1h [${tier2EndIndex}-${klines.length - 1}]`);
+        devLog(`[AutoCapture] Hybrid data: ${limited1m.length}×1m + ${limited15m.length}×15m + ${limited1h.length}×1h = ${klines.length} total`);
+        devLog(`[AutoCapture] TP/SL detection will scan: 1m candles [0-${tier1EndIndex - 1}], then 15m [${tier1EndIndex}-${tier2EndIndex - 1}], then 1h [${tier2EndIndex}-${klines.length - 1}]`);
 
         if (klines.length < 10) {
             return {
@@ -264,7 +265,7 @@ export const verifyHistoricalOutcome = async (
         }
 
         // Log which entries we're checking
-        console.log(`[AutoCapture] Checking ${entriesToCheck.length} entry point(s): ${entriesToCheck.map(e => `Entry${e.index + 1}=$${e.price.toLocaleString()}`).join(', ')}`);
+        devLog(`[AutoCapture] Checking ${entriesToCheck.length} entry point(s): ${entriesToCheck.map(e => `Entry${e.index + 1}=$${e.price.toLocaleString()}`).join(', ')}`);
 
         // Find analysis candle snapshot (using all candles for indicator calculation).
         // Index 0 IS the analysis-time candle (the fetch starts at the analysis
@@ -301,7 +302,7 @@ export const verifyHistoricalOutcome = async (
                         entryTriggerTime = new Date(candle.time).toISOString();
                         triggeredEntryPrice = entry.price;
                         triggeredEntryIndex = entry.index;
-                        console.log(`[AutoCapture]  Entry ${entry.index + 1} triggered at candle #${i} (${getTimeframe(i)}) - Low: ${candle.low} <= Entry: ${entry.price}`);
+                        devLog(`[AutoCapture]  Entry ${entry.index + 1} triggered at candle #${i} (${getTimeframe(i)}) - Low: ${candle.low} <= Entry: ${entry.price}`);
                         break;
                     }
                 } else {
@@ -311,7 +312,7 @@ export const verifyHistoricalOutcome = async (
                         entryTriggerTime = new Date(candle.time).toISOString();
                         triggeredEntryPrice = entry.price;
                         triggeredEntryIndex = entry.index;
-                        console.log(`[AutoCapture]  Entry ${entry.index + 1} triggered at candle #${i} (${getTimeframe(i)}) - High: ${candle.high} >= Entry: ${entry.price}`);
+                        devLog(`[AutoCapture]  Entry ${entry.index + 1} triggered at candle #${i} (${getTimeframe(i)}) - High: ${candle.high} >= Entry: ${entry.price}`);
                         break;
                     }
                 }
@@ -338,7 +339,7 @@ export const verifyHistoricalOutcome = async (
                 return `Entry${e.index + 1}: $${e.price.toLocaleString()} (${dist >= 0 ? '+' : ''}${dist.toFixed(2)}%)`;
             }).join(', ');
 
-            console.log(`[AutoCapture] ⏳ No entries triggered - Checking: ${entriesToCheck.length} entries, Current: $${currentPrice.toLocaleString()}`);
+            devLog(`[AutoCapture] ⏳ No entries triggered - Checking: ${entriesToCheck.length} entries, Current: $${currentPrice.toLocaleString()}`);
 
             return {
                 verified: true,
@@ -355,7 +356,7 @@ export const verifyHistoricalOutcome = async (
         // aligned candle start precedes the exact analysis timestamp and the
         // raw delta goes negative ("-1h -1m").
         const entryTimeAfterAnalysis = formatDurationMs(Math.max(0, klines[entryTriggeredAtIndex].time - analysisTime));
-        console.log(`[AutoCapture] Entry triggered at candle #${entryTriggeredAtIndex} (${entryTimeAfterAnalysis} after analysis)`);
+        devLog(`[AutoCapture] Entry triggered at candle #${entryTriggeredAtIndex} (${entryTimeAfterAnalysis} after analysis)`);
 
         // Shared canonical scan — identical semantics to validateTradeOutcome
         // and simulateFromAnalysisTime: TP1 arms a breakeven stop (TP2/TP3 are
@@ -477,7 +478,7 @@ export const verifyHistoricalOutcome = async (
             }
         }
 
-        console.log(`[AutoCapture] Outcome: ${details}`);
+        devLog(`[AutoCapture] Outcome: ${details}`);
 
         // Calculate outcome snapshot
         const outcomeSnapshotIndex = finalOutcomeIndex || (tpHits.length > 0 ? tpHits[tpHits.length - 1].candleIndex : null);
@@ -638,16 +639,16 @@ const generateIndicatorComparisonBlock = (
  * Capture current market snapshot for a symbol
  */
 export const captureTradeSnapshot = async (symbol: string): Promise<AutoCaptureResult> => {
-    console.log(`[AutoCapture] Capturing market snapshot for ${symbol}...`);
+    devLog(`[AutoCapture] Capturing market snapshot for ${symbol}...`);
 
     try {
         const data = await fetchHybridData(symbol);
         const promptInjection = generateHybridPromptInjection(data);
 
-        console.log(`[AutoCapture] Successfully captured data for ${symbol}`);
-        console.log(`  - Price: $${data.marketData.currentPrice}`);
-        console.log(`  - Regime: ${data.regime.regime}`);
-        console.log(`  - Confluence: ${data.confluence.score}/100`);
+        devLog(`[AutoCapture] Successfully captured data for ${symbol}`);
+        devLog(`  - Price: $${data.marketData.currentPrice}`);
+        devLog(`  - Regime: ${data.regime.regime}`);
+        devLog(`  - Confluence: ${data.confluence.score}/100`);
 
         return {
             success: true,
@@ -922,29 +923,29 @@ export const logPostMortemDataVerification = (
 ): void => {
     const summary = extractPostMortemDataSummary(originalAnalysis, historicalOutcome);
 
-    console.log('\n╔═══════════════════════════════════════════════════════════════╗');
-    console.log('║  POST-MORTEM DATA VERIFICATION - AI WILL RECEIVE:          ║');
-    console.log('╠═══════════════════════════════════════════════════════════════╣');
-    console.log(`║ Original Setup:                                               ║`);
-    console.log(`║   Entry: ${summary.originalSetup.entry.padEnd(52)}║`);
-    console.log(`║   SL: ${summary.originalSetup.stopLoss.padEnd(55)}║`);
-    console.log(`║   TP: ${(summary.originalSetup.takeProfit[0] || 'N/A').padEnd(55)}║`);
-    console.log(`║   Direction: ${summary.originalSetup.direction.padEnd(48)}║`);
-    console.log('╠═══════════════════════════════════════════════════════════════╣');
+    devLog('\n╔═══════════════════════════════════════════════════════════════╗');
+    devLog('║  POST-MORTEM DATA VERIFICATION - AI WILL RECEIVE:          ║');
+    devLog('╠═══════════════════════════════════════════════════════════════╣');
+    devLog(`║ Original Setup:                                               ║`);
+    devLog(`║   Entry: ${summary.originalSetup.entry.padEnd(52)}║`);
+    devLog(`║   SL: ${summary.originalSetup.stopLoss.padEnd(55)}║`);
+    devLog(`║   TP: ${(summary.originalSetup.takeProfit[0] || 'N/A').padEnd(55)}║`);
+    devLog(`║   Direction: ${summary.originalSetup.direction.padEnd(48)}║`);
+    devLog('╠═══════════════════════════════════════════════════════════════╣');
 
     if (summary.actualOutcome) {
-        console.log(`║  VERIFIED OUTCOME (AI WILL USE THIS):                       ║`);
-        console.log(`║   Hit Target: ${(summary.actualOutcome.hitTarget || 'N/A').padEnd(47)}║`);
-        console.log(`║   Exit Price: $${(summary.actualOutcome.exitPrice?.toLocaleString() || 'N/A').padEnd(45)}║`);
-        console.log(`║   Hit Time: ${(summary.actualOutcome.hitTime || 'N/A').padEnd(49)}║`);
+        devLog(`║  VERIFIED OUTCOME (AI WILL USE THIS):                       ║`);
+        devLog(`║   Hit Target: ${(summary.actualOutcome.hitTarget || 'N/A').padEnd(47)}║`);
+        devLog(`║   Exit Price: $${(summary.actualOutcome.exitPrice?.toLocaleString() || 'N/A').padEnd(45)}║`);
+        devLog(`║   Hit Time: ${(summary.actualOutcome.hitTime || 'N/A').padEnd(49)}║`);
         if (summary.actualOutcome.tpLevelsHit.length > 0) {
-            console.log(`║   TP Levels Hit: ${summary.actualOutcome.tpLevelsHit.join(', ').substring(0, 43).padEnd(43)}║`);
+            devLog(`║   TP Levels Hit: ${summary.actualOutcome.tpLevelsHit.join(', ').substring(0, 43).padEnd(43)}║`);
         }
     } else {
-        console.log(`║  NO VERIFIED OUTCOME - AI will fallback to original data   ║`);
+        devLog(`║  NO VERIFIED OUTCOME - AI will fallback to original data   ║`);
     }
 
-    console.log('╠═══════════════════════════════════════════════════════════════╣');
-    console.log(`║  AI Receives: ${summary.aiWillReceive.substring(0, 44).padEnd(44)}║`);
-    console.log('╚═══════════════════════════════════════════════════════════════╝\n');
+    devLog('╠═══════════════════════════════════════════════════════════════╣');
+    devLog(`║  AI Receives: ${summary.aiWillReceive.substring(0, 44).padEnd(44)}║`);
+    devLog('╚═══════════════════════════════════════════════════════════════╝\n');
 };

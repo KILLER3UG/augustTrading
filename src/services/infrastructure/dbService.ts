@@ -34,6 +34,7 @@ import {
   setSqliteMigrated,
   migrateLocalStorageToPreferences
 } from './PreferencesService';
+import { devLog } from '../../utils/devLog';
 
 // ============================================================================
 // BACKEND SELECTION
@@ -133,7 +134,7 @@ const migrateProfilesFromIndexedDB = async (): Promise<void> => {
       const existing = await desktopReadProfile(row.username).catch(() => null);
       if (existing) continue; // already carried; the file store wins
       await desktopWriteProfile(row);
-      console.log(`[dbService] carried the profile for "${row.username}" out of IndexedDB`);
+      devLog(`[dbService] carried the profile for "${row.username}" out of IndexedDB`);
     }
     await db.close();
     await dropProfilesIndexedDB();
@@ -150,7 +151,7 @@ const dropProfilesIndexedDB = async (): Promise<void> => {
   await new Promise<void>((resolve) => {
     try {
       const req = indexedDB.deleteDatabase('FuturesAI-DB');
-      req.onsuccess = () => { console.log('[dbService] removed the IndexedDB profile database'); resolve(); };
+      req.onsuccess = () => { devLog('[dbService] removed the IndexedDB profile database'); resolve(); };
       req.onerror = () => { console.warn('[dbService] could not remove the IndexedDB profile database; it stays'); resolve(); };
       req.onblocked = () => { console.warn('[dbService] the IndexedDB profile database is held open elsewhere; it stays'); resolve(); };
     } catch { resolve(); }
@@ -175,7 +176,7 @@ const cleanupDeadThinkingDb = (): Promise<void> => {
       if (typeof indexedDB === 'undefined') { resolve(); return; }
       try {
         const req = indexedDB.deleteDatabase('FuturesAI-Thinking-DB');
-        req.onsuccess = () => { console.log('[dbService] Removed the deleted thinking corpus database'); resolve(); };
+        req.onsuccess = () => { devLog('[dbService] Removed the deleted thinking corpus database'); resolve(); };
         req.onerror = () => { console.warn('[dbService] Could not remove the deleted thinking corpus database'); resolve(); };
         req.onblocked = () => resolve(); // another tab holds it; not our problem
       } catch { resolve(); }
@@ -247,18 +248,18 @@ export const initDatabase = async (): Promise<void> => {
       void cleanupDeadThinkingDb();
       backend = detectBackend();
       if (backend === 'desktop-files') {
-        console.log('[dbService] Desktop: profiles live in the file store, no database');
+        devLog('[dbService] Desktop: profiles live in the file store, no database');
         await migrateProfilesFromIndexedDB();
         return;
       }
       if (backend === 'native-sqlite') {
-        console.log('[dbService] Native platform detected, initializing SQLite...');
+        devLog('[dbService] Native platform detected, initializing SQLite...');
         const sqliteReady = await initSqlite();
         if (sqliteReady) {
           // Check if we need to migrate
           const alreadyMigrated = await isSqliteMigrated();
           if (!alreadyMigrated) {
-            console.log('[dbService] Running one-time migration...');
+            devLog('[dbService] Running one-time migration...');
             // Migrate localStorage to Preferences
             await migrateLocalStorageToPreferences();
             // Migrate IndexedDB to SQLite
@@ -272,7 +273,7 @@ export const initDatabase = async (): Promise<void> => {
             // the user's data was permanently lost on native.
             if (migrationResult.migrated) {
               await setSqliteMigrated();
-              console.log('[dbService] Migration complete!');
+              devLog('[dbService] Migration complete!');
             } else {
               console.error('[dbService] Migration FAILED — will retry on next launch');
             }
@@ -280,7 +281,7 @@ export const initDatabase = async (): Promise<void> => {
         }
         return;
       }
-      console.log('[dbService] Web platform, using IndexedDB');
+      devLog('[dbService] Web platform, using IndexedDB');
       await initIndexedDB();
     })()
       .catch((err: unknown) => {

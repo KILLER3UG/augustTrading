@@ -15,6 +15,7 @@
 import { Capacitor } from '@capacitor/core';
 import { readStore, writeStore, removeStore, listStoreKeys, fileKeyFor } from './storeBackend';
 import { Preferences } from '@capacitor/preferences';
+import { devLog } from '../../utils/devLog';
 
 // Storage keys
 export const PREF_KEYS = {
@@ -272,7 +273,7 @@ export const migrateLocalStorageToPreferences = async (): Promise<number> => {
             if (localValue) {
                 await setPreference(key, localValue);
                 migratedCount++;
-                console.log(`[PreferencesService] Migrated key: ${key}`);
+                devLog(`[PreferencesService] Migrated key: ${key}`);
             }
         } catch {
             // localStorage may not be accessible
@@ -293,13 +294,13 @@ export const migrateLocalStorageToPreferences = async (): Promise<number> => {
             if (localValue) {
                 await setPreference(key, localValue);
                 migratedCount++;
-                console.log(`[PreferencesService] Migrated key: ${key}`);
+                devLog(`[PreferencesService] Migrated key: ${key}`);
             }
         }
     } catch (e) {
         console.warn('[PreferencesService] Per-user key sweep failed:', e);
     }
 
-    console.log(`[PreferencesService] Migrated ${migratedCount} keys to Preferences`);
+    devLog(`[PreferencesService] Migrated ${migratedCount} keys to Preferences`);
     return migratedCount;
 };
