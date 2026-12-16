@@ -20,6 +20,8 @@
  *   paper_execution.json   assert_num (exact, NaN-aware)       exact, NaN-aware
  *   outcome_engine.json    assert_num (exact, NaN-aware)       exact, NaN-aware
  *   memory_recall.json     assert_eq of the typed result        exact
+ *   context_window.json    assert_eq (exact)                    exact
+ *   tool_arg_coercion.json js_eq (bit numbers, key order free)   tagged exact
  *
  * The fixture stores some inputs only as a summary (`{ bars: 30 }`) or as a
  * partial override; those are rebuilt here exactly as the exporter built them
@@ -58,6 +60,8 @@ const cb = await import('../src/services/learning/caseBook');
 const dr = await import('../src/services/learning/deskRules');
 const oe = await import('../src/services/backtesting/outcomeEngine');
 const mem = await import('../src/services/learning/memoryRecallCore');
+const cw = await import('../src/utils/contextWindow');
+const tac = await import('../src/services/analysis/toolArgCoercionCore');
 
 // ─── fixtures ───────────────────────────────────────────────────────────────
 
@@ -714,6 +718,175 @@ test('rust parity: memory_recall.json', () => {
     }
 });
 
+// ─── context_window.json (crates/august-core/src/context_window.rs) ──────
+
+test('rust parity: context_window.json', () => {
+    for (const c of cases('context_window.json')) {
+        replayCase(c.name, () => {
+            const input = revive(c.input);
+            const expected = revive(c.expected);
+            if (c.name === 'constants') {
+                compare({
+                    defaultContextWindowTokens: cw.DEFAULT_CONTEXT_WINDOW_TOKENS,
+                    wireFramingSafetyTokens: cw.WIRE_FRAMING_SAFETY_TOKENS,
+                    defaultOutputReserveTokens: cw.DEFAULT_OUTPUT_RESERVE_TOKENS,
+                    minKeepMessages: cw.MIN_KEEP_MESSAGES,
+                    compactionTriggerRatio: cw.COMPACTION_TRIGGER_RATIO,
+                }, expected, c.name);
+            } else if (c.name.startsWith('resolve-')) {
+                const i = asObj(input);
+                // The measured-limit store is process-global: reset around every case.
+                cw.resetMeasuredContextWindows();
+                try {
+                    for (const row of asArr(i.measured)) {
+                        const triple = asArr(row);
+                        cw.recordMeasuredContextWindow(asStr(triple[0]), asStr(triple[1]), asNum(triple[2]));
+                    }
+                    compare(cw.resolveContextWindow(i.config as never), expected, c.name);
+                } finally {
+                    cw.resetMeasuredContextWindows();
+                }
+            } else if (c.name.startsWith('ceiling-')) {
+                const pair = asArr(input);
+                compare(cw.promptTokenCeiling(pair[0] as never, pair[1] as never), expected, c.name);
+            } else if (c.name.startsWith('output-budget-')) {
+                const triple = asArr(input);
+                compare(cw.outputTokenBudget(triple[0] as never, triple[1] as never, triple[2] as never), expected, c.name);
+            } else if (c.name.startsWith('is-context-error-')) {
+                compare(cw.isContextLengthError(input as never), expected, c.name);
+            } else if (c.name.startsWith('limit-from-error-')) {
+                compare(cw.contextLengthLimitFromError(input as never), expected, c.name);
+            } else if (c.name.startsWith('measured-')) {
+                const ops = asArr(asObj(input).ops);
+                cw.resetMeasuredContextWindows();
+                try {
+                    const actual = ops.map(op => {
+                        const o = asObj(op);
+                        const kind = asStr(o.op);
+                        if (kind === 'record') {
+                            cw.recordMeasuredContextWindow(asStr(o.providerId), asStr(o.modelId), asNum(o.tokens));
+                            return null;
+                        }
+                        if (kind === 'reset') {
+                            cw.resetMeasuredContextWindows();
+                            return null;
+                        }
+                        return cw.measuredContextWindow(asStr(o.providerId), asStr(o.modelId));
+                    });
+                    compare(actual, expected, c.name);
+                } finally {
+                    cw.resetMeasuredContextWindows();
+                }
+            } else {
+                throw new Error('unhandled fixture case');
+            }
+        });
+    }
+});
+
+// ─── tool_arg_coercion.json (crates/august-core/src/tool_arg_coercion.rs) ─
+
+/** Decode the fixture's JS-only value tags ({ $number }, { $undefined }). */
+const decodeJs = (v: unknown): unknown => {
+    if (Array.isArray(v)) return v.map(decodeJs);
+    if (v !== null && typeof v === 'object') {
+        const o = v as Json;
+        const keys = Object.keys(o);
+        if (keys.length === 1 && typeof o.$number === 'string') {
+            switch (o.$number) {
+                case 'NaN': return NaN;
+                case 'Infinity': return Infinity;
+                case '-Infinity': return -Infinity;
+                case '-0': return -0;
+                default: throw new Error(`unknown $number tag ${o.$number}`);
+            }
+        }
+        if (keys.length === 1 && o.$undefined === true) return undefined;
+        const out: Json = {};
+        for (const [key, val] of Object.entries(o)) out[key] = decodeJs(val);
+        return out;
+    }
+    return v;
+};
+
+/** Re-tag a JS value the way the exporter did, so it can be compared to the fixture. */
+const tacEncode = (v: unknown): unknown => {
+    if (typeof v === 'number') {
+        if (!Number.isFinite(v)) return { $number: Number.isNaN(v) ? 'NaN' : v > 0 ? 'Infinity' : '-Infinity' };
+        return Object.is(v, -0) ? { $number: '-0' } : v;
+    }
+    if (v === undefined) return { $undefined: true };
+    if (Array.isArray(v)) return v.map(tacEncode);
+    if (v !== null && typeof v === 'object') {
+        const out: Json = {};
+        for (const [key, val] of Object.entries(v as Json)) out[key] = tacEncode(val);
+        return out;
+    }
+    return v;
+};
+
+/**
+ * js_eq in tool_arg_coercion.rs: object key order is ignored, array order is not,
+ * and (on the tagged tree) numbers compare by value with 0 and -0 already tagged.
+ */
+const tacEqual = (got: unknown, want: unknown, path: string): void => {
+    if (Array.isArray(want)) {
+        assert.ok(Array.isArray(got), `${path}: expected an array, got ${show(got)}`);
+        assert.equal(got.length, want.length, `${path}: array length`);
+        want.forEach((w, i) => tacEqual(got[i], w, `${path}[${i}]`));
+        return;
+    }
+    if (want !== null && typeof want === 'object') {
+        assert.ok(got !== null && typeof got === 'object' && !Array.isArray(got), `${path}: expected an object, got ${show(got)}`);
+        const g = got as Json;
+        const w = want as Json;
+        assert.deepEqual(Object.keys(g).sort(), Object.keys(w).sort(), `${path}: object keys`);
+        for (const key of Object.keys(w)) tacEqual(g[key], w[key], `${path}.${key}`);
+        return;
+    }
+    assert.ok(Object.is(got, want), `${path}: ${show(got)} != ${show(want)}`);
+};
+
+test('rust parity: tool_arg_coercion.json', () => {
+    for (const c of cases('tool_arg_coercion.json')) {
+        replayCase(c.name, () => {
+            const input = decodeJs(c.input);
+            let actual: unknown;
+            if (c.name.startsWith('strip-')) {
+                actual = tac.stripJsonMarkdownFences(input as string);
+            } else if (c.name.startsWith('parse-')) {
+                actual = tac.parseTolerantJsonObject(input as string);
+            } else if (c.name.startsWith('canonical-')) {
+                actual = tac.canonicalizeArgsForHash(input);
+            } else if (c.name.startsWith('coerce-')) {
+                const i = asObj(input);
+                actual = tac.coerceToolArguments(asStr(i.tool), i.args as never);
+            } else if (c.name.startsWith('format-')) {
+                actual = tac.formatTypedRepairRejection(input as never);
+            } else if (c.name.startsWith('stamp-')) {
+                const i = asObj(input);
+                actual = tac.stampAutoRepairBudgetOnRejection(asStr(i.content), asNum(i.autoRepairRemaining));
+            } else if (c.name.startsWith('audit-')) {
+                const i = asObj(input);
+                const records = asArr(i.records);
+                const resetAfter = i.resetAfter === undefined ? undefined : asNum(i.resetAfter);
+                tac.resetCoercionAuditForTests();
+                records.forEach((record, index) => {
+                    if (index === resetAfter) tac.resetCoercionAuditForTests();
+                    const tuple = asArr(record);
+                    tac.recordCoercionAudit(asStr(tuple[0]), asArr(tuple[1]) as string[], asNum(tuple[2]));
+                });
+                if (resetAfter === records.length) tac.resetCoercionAuditForTests();
+                actual = [...tac.getCoercionAuditLog()];
+                tac.resetCoercionAuditForTests();
+            } else {
+                throw new Error('unhandled fixture case');
+            }
+            tacEqual(tacEncode(actual), c.expected, c.name);
+        });
+    }
+});
+
 // ─── coverage: a fixture the Rust side pins must have a replay here ────────
 
 const COVERED_FIXTURES = new Set([
@@ -726,6 +899,8 @@ const COVERED_FIXTURES = new Set([
     'learning.json',
     'outcome_engine.json',
     'memory_recall.json',
+    'context_window.json',
+    'tool_arg_coercion.json',
 ]);
 
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {
