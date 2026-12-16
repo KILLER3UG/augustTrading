@@ -492,6 +492,28 @@ fn sanitize_level_ordering(
     }
 }
 
+/// The ordering refusal, if any: `Some(fixes)` when a plan's SL/TP ordering
+/// contradicts its direction. The outcome engine refuses to score such a plan
+/// (INVALID) instead of handing out a phantom same-candle win; `fixes` is the
+/// human-readable repair list the refusal carries.
+pub(crate) fn level_ordering_fixes(
+    direction: PlannedRiskDirection,
+    entry: Option<f64>,
+    stop_loss: Option<f64>,
+    take_profits: &[Option<f64>],
+) -> Option<Vec<String>> {
+    let order = sanitize_level_ordering(
+        match direction {
+            PlannedRiskDirection::Long => LevelOrderDirection::Long,
+            PlannedRiskDirection::Short => LevelOrderDirection::Short,
+        },
+        entry,
+        stop_loss,
+        take_profits,
+    );
+    (!order.ok).then_some(order.fixes)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

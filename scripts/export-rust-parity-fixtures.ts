@@ -33,6 +33,8 @@ import * as csv from '../src/services/tracking/csvFillImportCore';
 import * as pe from '../src/services/tracking/paperExecution';
 import * as cb from '../src/services/learning/caseBook';
 import * as dr from '../src/services/learning/deskRules';
+import * as mem from '../src/services/learning/memoryRecallCore';
+import * as oe from '../src/services/backtesting/outcomeEngine';
 
 const OUT = join('crates', 'august-core', 'tests', 'fixtures');
 mkdirSync(OUT, { recursive: true });
@@ -365,6 +367,118 @@ write('paper_execution.json', [
     ...peNetRCases.map(([suffix, input]) => peCase(`netr-${suffix}`, input, pe.computePaperNetR(input))),
 ]);
 
+// ─── outcome engine ──────────────────────────────────────────────────────
+// The scan walks literal candles and the resolution is derived from the scan
+// by the same TS code, so one case pins both halves. Non-finite numbers go
+// through jsonSafe (sentinel strings); `undefined` fields are simply absent.
+const oeTape = (rows: number[][], start = 0): any[] =>
+    rows.map(([open, high, low, close], i) => kline(T0 + (start + i) * BAR, open, high, low, close));
+const oeCase = (name: string, input: unknown, expected: unknown): Case =>
+    ({ name, input: jsonSafe(input), expected: jsonSafe(expected) });
+const oeScanCase = (name: string, klines: any[], entry: number, stop: number, tps: number[], isLong: boolean, options?: any): Case => {
+    const scan = oe.scanTradeOutcome(klines, entry, stop, tps, isLong, options);
+    return oeCase(`scan-${name}`, { klines, entryPrice: entry, stopLoss: stop, takeProfits: tps, isLong, options }, { scan, outcome: oe.resolveOutcomeFromScan(scan) });
+};
+const oeExcursionCase = (name: string, klines: any[], entryIndex: number, exitIndex: number, entryPrice: number, isLong: boolean): Case =>
+    oeCase(`excursions-${name}`, { klines, entryIndex, exitIndex, entryPrice, isLong }, oe.computeTradeExcursions(klines, entryIndex, exitIndex, entryPrice, isLong));
+
+const oeLadder = [105, 110, 120];
+const oeExcTape = oeTape([[100, 102, 98, 100], [100, 105, 95, 100], [100, 103, 97, 100], [100, 101, 99, 100]]);
+write('outcome_engine.json', [
+    // Terminal statuses: TP1 (then breakeven), TP2, TP3, lost, never triggered, invalid.
+    oeScanCase('tp1-then-breakeven', oeTape([[100, 101, 99, 100], [100, 106, 99, 105], [105, 106, 99, 100], [100, 111, 100, 110]]), 100, 95, oeLadder, true),
+    oeScanCase('tp2-run', oeTape([[100, 101, 99, 100], [100, 106, 99, 105], [105, 111, 101, 110], [110, 112, 105, 111]]), 100, 95, oeLadder, true),
+    oeScanCase('tp3-run', oeTape([[100, 101, 99, 100], [100, 106, 99, 105], [105, 111, 101, 110], [110, 121, 109, 120]]), 100, 95, oeLadder, true),
+    oeScanCase('lost-latest-sl-touch', oeTape([[100, 101, 99, 100], [100, 96, 94, 95], [95, 97, 93, 94]]), 100, 95, oeLadder, true),
+    oeScanCase('never-triggered', oeTape([[105, 108, 104, 106], [106, 109, 105, 107]]), 100, 95, oeLadder, true),
+    oeScanCase('invalid-inverted-long', oeTape([[100, 101, 99, 100]]), 100, 105, [110], true),
+    // Same-candle ambiguity: the resting stop fills first → LOSS.
+    oeScanCase('same-candle-sl-and-tp', oeTape([[100, 101, 99, 100], [100, 106, 94, 100]]), 100, 95, oeLadder, true),
+    // An SL wick does not end the scan; a later-candle TP wins.
+    oeScanCase('sl-then-tp-later-candle', oeTape([[100, 101, 99, 100], [100, 96, 94, 95], [95, 106, 96, 105]]), 100, 95, oeLadder, true),
+    // Gap through the stop (open 93) but inside the 150% zone → recovery wins.
+    oeScanCase('gap-through-stop-recovery', oeTape([[100, 101, 99, 100], [93, 96, 93.5, 94], [94, 111, 96, 110]]), 100, 95, oeLadder, true),
+    // 150% zone breach before TP1 is a hard-stop LOSS at the zone price.
+    oeScanCase('zone-breach-before-tp1', oeTape([[100, 101, 99, 100], [99, 100, 92, 93]]), 100, 95, oeLadder, true),
+    // After TP1 the zone is disarmed; the breakeven stop manages the remainder.
+    oeScanCase('zone-disarmed-after-tp1', oeTape([[100, 101, 99, 100], [100, 106, 99, 105], [100, 101, 91, 95]]), 100, 95, oeLadder, true),
+    // Short direction, mirrored.
+    oeScanCase('short-tp2-run', oeTape([[100, 101, 99, 100], [99, 101, 94, 95], [95, 99, 89, 90]]), 100, 105, [95, 90, 80], false),
+    oeScanCase('short-lost', oeTape([[100, 101, 99, 100], [99, 106, 99, 105], [100, 106, 100, 104]]), 100, 105, [95, 90, 80], false),
+    oeScanCase('short-zone-breach', oeTape([[100, 101, 99, 100], [100, 108, 99, 104]]), 100, 105, [95, 90, 80], false),
+    // excludeFormingCandle drops the last (in-progress) candle, but only when >1.
+    oeScanCase('exclude-forming-candle', oeTape([[100, 101, 99, 100], [100, 106, 99, 105]]), 100, 95, oeLadder, true, { excludeFormingCandle: true }),
+    oeScanCase('exclude-single-candle', oeTape([[100, 106, 99, 105]]), 100, 95, oeLadder, true, { excludeFormingCandle: true }),
+    // The fill candle is ambiguous when it did not open executable: no TP credit.
+    oeScanCase('ambiguous-entry-candle', oeTape([[101, 106, 99, 105], [100, 101, 99, 100]]), 100, 95, oeLadder, true),
+    // startIndex means "already filled": no ambiguity gate, entry detection skipped.
+    oeScanCase('start-index-credits-entry-candle', oeTape([[101, 106, 99, 105], [100, 101, 99, 100]]), 100, 95, oeLadder, true, { startIndex: 0 }),
+    oeScanCase('start-index-skips-entry', oeTape([[100, 101, 99, 100], [101, 106, 99, 105]]), 100, 95, oeLadder, true, { startIndex: 1 }),
+    oeScanCase('start-index-minus-one', oeTape([[100, 101, 99, 100]]), 100, 95, oeLadder, true, { startIndex: -1 }),
+    // Degenerate plans and prices.
+    oeScanCase('zero-risk-invalid', oeTape([[100, 101, 99, 100]]), 100, 100, [110], true),
+    oeScanCase('nan-entry', oeTape([[100, 101, 99, 100]]), NaN, 95, [110], true),
+    oeScanCase('nan-tp', oeTape([[100, 101, 99, 100], [100, 102, 94, 95]]), 100, 95, [NaN], true),
+    // A zero entry makes the drawdown 0/0 = NaN: Math.max propagates it.
+    oeScanCase('entry-zero-max-drawdown-nan', oeTape([[0, 1, 0, 0], [0, 11, 1, 10]]), 0, -5, [10], true),
+    // TP ordering: TP1..TP3 can all print in one candle, and TP3 alone is legal.
+    oeScanCase('all-tps-same-candle', oeTape([[100, 101, 99, 100], [100, 121, 99, 120]]), 100, 95, oeLadder, true),
+    oeScanCase('tp3-without-tp1-tp2', oeTape([[100, 101, 99, 100], [100, 121, 99, 120]]), 100, 95, [0, 0, 120], true),
+    oeScanCase('tp1-on-fill-candle', oeTape([[100, 106, 99, 105]]), 100, 95, oeLadder, true),
+    oeScanCase('duplicate-tp-not-repeated', oeTape([[100, 101, 99, 100], [100, 106, 99, 105], [105, 107, 101, 106]]), 100, 95, oeLadder, true),
+
+    // computeTradeExcursions: the [entryIndex, exitIndex] window, clamped.
+    oeExcursionCase('inclusive-window', oeExcTape, 1, 2, 100, true),
+    oeExcursionCase('short-window', oeExcTape, 1, 2, 100, false),
+    oeExcursionCase('entry-negative-clamped', oeExcTape, -3, 1, 100, true),
+    oeExcursionCase('exit-beyond-tape', oeExcTape, 1, 99, 100, true),
+    // An exit before the entry clamps to the entry bar, not an empty window.
+    oeExcursionCase('exit-before-entry', oeExcTape, 2, 0, 100, true),
+    oeExcursionCase('entry-beyond-tape', oeExcTape, 10, 12, 100, true),
+    oeExcursionCase('empty-tape', [], 0, 0, 100, true),
+    oeExcursionCase('entry-price-zero', oeExcTape, 0, 3, 0, true),
+    oeExcursionCase('entry-price-negative', oeExcTape, 0, 3, -100, true),
+    oeExcursionCase('entry-price-nan', oeExcTape, 0, 3, NaN, true),
+    oeExcursionCase('non-integer-entry', oeExcTape, 1.5, 2, 100, true),
+    oeExcursionCase('nan-entry-index', oeExcTape, NaN, 2, 100, true),
+    oeExcursionCase('malformed-bar-skipped', oeTape([[100, 102, 98, 100], [100, NaN, 90, 100], [100, 104, 96, 100]]), 0, 2, 100, true),
+    oeExcursionCase('single-bar', oeExcTape, 1, 1, 100, true),
+    oeExcursionCase('flat-tape', oeTape([[100, 100, 100, 100]]), 0, 0, 100, true),
+
+    // toLeveragedExcursionPct: Math.round is half toward +Infinity.
+    oeCase('leveraged-thirds', [0.056, 3], oe.toLeveragedExcursionPct(0.056, 3)),
+    oeCase('leveraged-no-leverage', [1.23, null], oe.toLeveragedExcursionPct(1.23, undefined)),
+    oeCase('leveraged-zero-leverage', [1.23, 0], oe.toLeveragedExcursionPct(1.23, 0)),
+    oeCase('leveraged-negative-leverage', [1.23, -2], oe.toLeveragedExcursionPct(1.23, -2)),
+    oeCase('leveraged-nan-raw', [NaN, 2], oe.toLeveragedExcursionPct(NaN, 2)),
+    oeCase('leveraged-half-toward-positive-infinity', [-0.05, 1], oe.toLeveragedExcursionPct(-0.05, 1)),
+    // 0.25 is exact in binary, so JSON round-trips it: -2.5 is a negative half
+    // where Math.round goes toward +Infinity (-2) and Rust's f64::round (-3) does not.
+    oeCase('leveraged-negative-half', [-0.25, 1], oe.toLeveragedExcursionPct(-0.25, 1)),
+    oeCase('leveraged-half-up', [0.05, 1], oe.toLeveragedExcursionPct(0.05, 1)),
+    oeCase('leveraged-zero-times-infinity', [0, Infinity], oe.toLeveragedExcursionPct(0, Infinity)),
+    oeCase('leveraged-infinity', [1, Infinity], oe.toLeveragedExcursionPct(1, Infinity)),
+
+    // realizedRFromPrices: price levels only, null when unmeasurable.
+    oeCase('realized-long-win', { entryPrice: 100, stopPrice: 95, exitPrice: 110, isLong: true }, oe.realizedRFromPrices(100, 95, 110, true)),
+    oeCase('realized-long-loss', { entryPrice: 100, stopPrice: 95, exitPrice: 90, isLong: true }, oe.realizedRFromPrices(100, 95, 90, true)),
+    oeCase('realized-short-win', { entryPrice: 100, stopPrice: 105, exitPrice: 90, isLong: false }, oe.realizedRFromPrices(100, 105, 90, false)),
+    oeCase('realized-short-loss', { entryPrice: 100, stopPrice: 105, exitPrice: 110, isLong: false }, oe.realizedRFromPrices(100, 105, 110, false)),
+    oeCase('realized-zero-risk', { entryPrice: 100, stopPrice: 100, exitPrice: 110, isLong: true }, oe.realizedRFromPrices(100, 100, 110, true)),
+    oeCase('realized-entry-zero', { entryPrice: 0, stopPrice: 5, exitPrice: 10, isLong: true }, oe.realizedRFromPrices(0, 5, 10, true)),
+    oeCase('realized-nan-entry', { entryPrice: NaN, stopPrice: 95, exitPrice: 110, isLong: true }, oe.realizedRFromPrices(NaN, 95, 110, true)),
+    oeCase('realized-infinity-exit', { entryPrice: 100, stopPrice: 95, exitPrice: Infinity, isLong: true }, oe.realizedRFromPrices(100, 95, Infinity, true)),
+    oeCase('realized-fractional', { entryPrice: 100, stopPrice: 95, exitPrice: 102.5, isLong: true }, oe.realizedRFromPrices(100, 95, 102.5, true)),
+
+    // formatDurationMs: floor, then h/m; NaN and negatives keep JS spelling.
+    oeCase('duration-zero', 0, oe.formatDurationMs(0)),
+    oeCase('duration-seconds', 59999, oe.formatDurationMs(59999)),
+    oeCase('duration-minute', 60000, oe.formatDurationMs(60000)),
+    oeCase('duration-hour', 3600000, oe.formatDurationMs(3600000)),
+    oeCase('duration-90m', 5400000, oe.formatDurationMs(5400000)),
+    oeCase('duration-negative-minute', -60000, oe.formatDurationMs(-60000)),
+    oeCase('duration-nan', NaN, oe.formatDurationMs(NaN)),
+]);
 // ─── learning ────────────────────────────────────────────────────────────
 const tradeCase = (over: Record<string, unknown>): any => ({ id: 'c1', kind: 'signal', coin: 'SOL', dir: 'long', at: 1_700_000_000_000, situation: { regime: 'range', session: 'Asia' }, r: 1, movePct: 2, worked: true, note: '', ...over });
 const query = { coin: 'SOLUSDT', dir: 'long', situation: { regime: 'range', session: 'Asia' } } as any;
@@ -380,3 +494,223 @@ write('learning.json', [
     { name: 'mean-r-bounds', input: [-1, -1, -1, -1, -1, -1, -1, -1], expected: dr.meanRBounds([-1, -1, -1, -1, -1, -1, -1, -1]) },
     { name: 'situation-table-drops-anecdotes', input: { cases: 6 }, expected: cb.situationTable([...Array.from({ length: 5 }, (_, i) => tradeCase({ id: 'l' + i })), tradeCase({ id: 's', dir: 'short' })]) },
 ]);
+
+// ─── memory recall ───────────────────────────────────────────────────────
+const recallCase = (name: string, input: any) => ({ name, input, expected: mem.selectPreTurnMemories(input) });
+const failureCase = (name: string, input: any) => ({ name, input, expected: mem.selectFailureEpisodes(input) });
+
+const memCtx = { symbol: 'BTCUSDT', session: 'London', regime: 'range:tight' };
+const emoji = '😀'.repeat(60);
+const nineBlocks = Array.from({ length: 9 }, (_, i) => `## [2026-10-0${(i % 9) + 1}]\n- BTCUSDT London range note ${i}`).join('\n');
+const rankMd = [
+    '## [2026-10-01]',
+    '- BTCUSDT London range chop autopsy rule',
+    '- BTCUSDT note',
+    '- London chop note',
+    '- general note',
+    '## [2026-10-02]',
+    '- BTCUSDT London',
+].join('\n');
+const decline = (over: Record<string, unknown> = {}) => ({
+    symbol: 'BTCUSDT', direction: 'Long', reason: 'BTCUSDT London chop chase',
+    regime: 'chop', session: 'London', createdAt: '2026-11-27T08:00:00Z', ...over,
+});
+const stopOut = (over: Record<string, unknown> = {}) => ({
+    symbol: 'BTCUSDT', direction: 'Long', outcomeR: -1, mfeR: 0.12,
+    regime: 'chop', session: 'London', ...over,
+});
+
+write('memory_recall.json', [
+    // ── selectPreTurnMemories ──
+    recallCase('preturn-empty-notebook', memCtx),
+    recallCase('preturn-no-context', { memoryMd: '## [2026-10-01]\n- BTCUSDT London range note' }),
+    recallCase('preturn-max-zero', { ...memCtx, memoryMd: nineBlocks, maxItems: 0 }),
+    recallCase('preturn-max-negative', { ...memCtx, memoryMd: nineBlocks, maxItems: -3 }),
+    recallCase('preturn-max-fraction', { ...memCtx, memoryMd: nineBlocks, maxItems: 2.9 }),
+    recallCase('preturn-max-clamped-eight', { ...memCtx, memoryMd: nineBlocks, maxItems: 100 }),
+    recallCase('preturn-default-three', { ...memCtx, memoryMd: nineBlocks }),
+    recallCase('preturn-rank-and-skip-zero', { ...memCtx, memoryMd: rankMd }),
+    recallCase('preturn-score-tie-stable', {
+        symbol: 'SOLUSDT',
+        profileEntries: [
+            { slug: 'same', description: 'SOL first', body: '', updatedAt: '2026-01-01' },
+            { slug: 'same', description: 'SOL second', body: '', updatedAt: '2026-01-01' },
+        ],
+    }),
+    recallCase('preturn-updated-at-desc', {
+        symbol: 'SOLUSDT',
+        profileEntries: [
+            { slug: 'old', description: 'SOL old', body: '', updatedAt: '2025-01-01' },
+            { slug: 'new', description: 'SOL new', body: '', updatedAt: '2026-01-01' },
+            { slug: 'none', description: 'SOL none', body: '' },
+        ],
+    }),
+    recallCase('preturn-id-ascending', {
+        symbol: 'SOLUSDT',
+        profileEntries: [
+            { slug: 'b', description: 'SOL b', body: '' },
+            { slug: 'a', description: 'SOL a', body: '' },
+        ],
+    }),
+    recallCase('preturn-dedupe-snippet', {
+        symbol: 'BTCUSDT',
+        memoryMd: ['## [2026-10-01]', '- BTCUSDT repeated text', '- BTCUSDT repeated text', '- BTCUSDT unique'].join('\n'),
+    }),
+    recallCase('preturn-profile-filters', {
+        symbol: 'BTCUSDT',
+        profileEntries: [
+            { slug: 'sensitive-true', description: 'BTC sensitive', body: '', sensitive: true },
+            { slug: 'sensitive-false', description: 'BTC visible', body: '', sensitive: false },
+            { slug: 'deleted', description: 'BTC deleted', body: '', deletedAt: '2026-01-01' },
+            { slug: 'deleted-empty', description: 'BTC deleted empty', body: '', deletedAt: '' },
+            { slug: 'invalidated', description: 'BTC invalidated', body: '', invalidatedAt: '2026-01-01' },
+            { slug: 'invalidated-empty', description: 'BTC invalidated empty', body: '', invalidatedAt: '' },
+        ],
+    }),
+    recallCase('preturn-unicode-utf16-budget', { symbol: 'BTCUSDT', memoryMd: `## [2026-10-01]\n- ${'a'.repeat(101)}${emoji} BTC` }),
+    recallCase('preturn-budget-exact-220', { symbol: 'BTCUSDT', memoryMd: `## [2026-10-01]\n- BTC ${'a'.repeat(96)}${emoji}` }),
+    recallCase('preturn-budget-over-220', { symbol: 'BTCUSDT', memoryMd: `## [2026-10-01]\n- BTC ${'a'.repeat(97)}${emoji}` }),
+    recallCase('preturn-crlf', { ...memCtx, memoryMd: '## [2026-10-01]\r\n- BTCUSDT London range sweep\r\n- second note\r\n' }),
+    recallCase('preturn-preamble-block', { symbol: 'BTCUSDT', memoryMd: 'BTCUSDT journal opening line\n##\t[2026-10-02]\n- BTCUSDT note' }),
+    recallCase('preturn-bullet-continuation', {
+        symbol: 'BTCUSDT',
+        memoryMd: ['## [2026-10-01]', '- BTCUSDT London range', '  continuation line', '  - BTCUSDT nested bullet', 'BTCUSDT plain line after'].join('\n'),
+    }),
+    recallCase('preturn-paragraph-merge', {
+        symbol: 'BTCUSDT',
+        memoryMd: ['## [2026-10-01]', 'BTCUSDT paragraph one', 'second line joins', '- bullet after', '  continuation'].join('\n'),
+    }),
+    recallCase('preturn-word-boundary', {
+        symbol: 'BTCUSDT',
+        memoryMd: ['## [2026-10-01]', '- BTCXUSDT glued prefix', '- xBTC glued suffix', '- BTC-USD dashed', '- btcusdt lower'].join('\n'),
+    }),
+    recallCase('preturn-autopsy-cue', {
+        symbol: 'BTCUSDT',
+        memoryMd: ['## [2026-10-01]', '- BTCUSDT rule never chase', '- BTCUSDT ordinary note'].join('\n'),
+    }),
+    recallCase('preturn-session-new-york', {
+        session: 'New York',
+        memoryMd: ['## [2026-10-01]', '- new york open drive', '- ny lunch fade', '- newyork compressed', '- london open'].join('\n'),
+    }),
+    recallCase('preturn-regime-chop', {
+        regime: 'Range: tight',
+        memoryMd: ['## [2026-10-01]', '- chop compression note', '- ranging note', '- trend note'].join('\n'),
+    }),
+    recallCase('preturn-symbol-suffix', {
+        symbol: 'ETHUSDT',
+        memoryMd: ['## [2026-10-01]', '- ETH swing', '- ETHUSDT note', '- PERP only'].join('\n'),
+    }),
+    recallCase('preturn-symbol-perp-suffix', {
+        symbol: 'SOLPERP',
+        memoryMd: ['## [2026-10-01]', '- SOL swing', '- SOLPERP note'].join('\n'),
+    }),
+    recallCase('preturn-profile-search-parts', {
+        symbol: 'BTCUSDT',
+        profileEntries: [
+            { slug: 'plain-slug', title: 'BTC title', description: 'nothing here', body: 'body text' },
+            { slug: 'alias-holder', description: 'nothing', body: 'body', aliases: ['BTC alias'] },
+        ],
+    }),
+    recallCase('preturn-profile-summary-fallback', {
+        symbol: 'BTCUSDT',
+        profileEntries: [
+            { slug: 'desc-empty', description: '   ', body: 'BTC body fallback' },
+            { slug: 'no-summary', description: '', body: '' },
+        ],
+    }),
+    recallCase('preturn-profile-budget-200', {
+        symbol: 'BTCUSDT',
+        profileEntries: [
+            { slug: 'exact', description: `BTC ${'b'.repeat(196)}`, body: '' },
+            { slug: 'over', description: `BTC ${'b'.repeat(197)}`, body: '' },
+        ],
+    }),
+    // ── selectFailureEpisodes ──
+    failureCase('failure-empty', { symbol: 'BTCUSDT', session: 'London', regime: 'chop' }),
+    failureCase('failure-no-context', { declines: [decline()], immediateStopOuts: [stopOut()] }),
+    failureCase('failure-max-zero', { symbol: 'BTCUSDT', session: 'London', regime: 'chop', declines: [decline(), decline()], maxItems: 0 }),
+    failureCase('failure-cap-default-two', {
+        symbol: 'BTCUSDT', session: 'London', regime: 'chop',
+        declines: [decline({ id: 'd1' }), decline({ id: 'd2', reason: 'BTCUSDT London chop second' })],
+        immediateStopOuts: [stopOut({ id: 's1' }), stopOut({ id: 's2', mfeR: 0.2 })],
+    }),
+    failureCase('failure-max-clamped-four', {
+        symbol: 'BTCUSDT',
+        declines: Array.from({ length: 6 }, (_, i) => decline({ id: `d${i}`, reason: `BTCUSDT chase ${i}`, createdAt: `2026-01-0${i + 1}` })),
+        maxItems: 99,
+    }),
+    failureCase('failure-max-fraction', {
+        symbol: 'BTCUSDT',
+        declines: [decline({ id: 'a' }), decline({ id: 'b', reason: 'BTCUSDT second' }), decline({ id: 'c', reason: 'BTCUSDT third' })],
+        maxItems: 1.9,
+    }),
+    failureCase('failure-unstated-reason', {
+        symbol: 'BTCUSDT',
+        declines: [
+            decline({ id: 'dot', reason: 'Trader rejected BTCUSDT Long without a stated reason.' }),
+            decline({ id: 'plain', reason: 'Trader rejected BTCUSDT Long without a stated reason' }),
+            decline({ id: 'plural', reason: 'Trader rejected BTCUSDT Long without a stated reasons' }),
+            decline({ id: 'other', reason: 'BTCUSDT no reason given' }),
+        ],
+    }),
+    failureCase('failure-stopout-filters', {
+        symbol: 'BTCUSDT',
+        immediateStopOuts: [
+            stopOut({ id: 'mfe-boundary', mfeR: 0.3 }),
+            stopOut({ id: 'winner', outcomeR: 0 }),
+            stopOut({ id: 'kept-a', mfeR: 0.29 }),
+            stopOut({ id: 'null-outcome', outcomeR: null }),
+            stopOut({ id: 'missing-mfe', mfeR: undefined }),
+            stopOut({ id: 'kept-b', mfeR: 0.1 }),
+        ],
+    }),
+    failureCase('failure-tofixed-tie', { symbol: 'BTCUSDT', immediateStopOuts: [stopOut({ outcomeR: -1.125, mfeR: 0.125 })] }),
+    failureCase('failure-tofixed-negative-half', { symbol: 'BTCUSDT', immediateStopOuts: [stopOut({ outcomeR: -0.125, mfeR: 0.005 })] }),
+    failureCase('failure-closed-at', {
+        symbol: 'BTCUSDT',
+        immediateStopOuts: [stopOut({ id: 'epoch', closedAtMs: 0 }), stopOut({ id: 'later', outcomeR: -2, closedAtMs: 2_000_000_000_000 })],
+    }),
+    failureCase('failure-closed-at-negative', { symbol: 'BTCUSDT', immediateStopOuts: [stopOut({ closedAtMs: -1 })] }),
+    failureCase('failure-closed-at-invalid', { symbol: 'BTCUSDT', immediateStopOuts: [stopOut({ closedAtMs: null })] }),
+    failureCase('failure-dedupe-text', {
+        symbol: 'BTCUSDT',
+        declines: [decline({ id: 'first' }), decline({ id: 'second' })],
+    }),
+    failureCase('failure-sort-at-desc', {
+        symbol: 'BTCUSDT',
+        declines: [decline({ id: 'jan', createdAt: '2026-01-01T00:00:00Z' }), decline({ id: 'feb', createdAt: '2026-02-01T00:00:00Z', reason: 'BTCUSDT London chop again' })],
+    }),
+    failureCase('failure-sort-id', {
+        symbol: 'BTCUSDT',
+        declines: [decline({ id: 'b' }), decline({ id: 'a', reason: 'BTCUSDT London chop other' })],
+    }),
+    failureCase('failure-stable-tie', {
+        symbol: 'BTCUSDT',
+        declines: [decline({ id: 'same', reason: 'BTCUSDT first reason' }), decline({ id: 'same', reason: 'BTCUSDT second reason' })],
+    }),
+    failureCase('failure-direction-neutral', { symbol: 'BTCUSDT', declines: [decline({ direction: 'Neutral' })] }),
+    failureCase('failure-regime-colon', {
+        regime: 'Trend: strong',
+        declines: [decline({ regime: 'trending', reason: 'generic note' })],
+    }),
+    failureCase('failure-playbook', { symbol: 'BTCUSDT', immediateStopOuts: [stopOut({ playbook: 'liquidity_sweep' })] }),
+    failureCase('failure-id-fallback', {
+        symbol: 'BTCUSDT',
+        declines: [decline({ symbol: 'BTCUSDT' })],
+        immediateStopOuts: [stopOut()],
+    }),
+    failureCase('failure-session-new-york', { session: 'New_York', declines: [decline({ session: 'NY', reason: 'generic note' })] }),
+    failureCase('failure-unicode-clip', {
+        symbol: 'BTCUSDT',
+        declines: [decline({ reason: `BTCUSDT ${'é'.repeat(50)}${emoji}zzz` })],
+    }),
+    failureCase('failure-reason-exact-180', {
+        symbol: 'BTCUSDT',
+        declines: [decline({ reason: `BTCUSDT ${'y'.repeat(172)}` })],
+    }),
+    failureCase('failure-symbol-in-text-only', {
+        symbol: 'BTCUSDT',
+        declines: [decline({ symbol: 'SOLUSDT', reason: 'BTCUSDT swept then reversed' })],
+    }),
+]);
+

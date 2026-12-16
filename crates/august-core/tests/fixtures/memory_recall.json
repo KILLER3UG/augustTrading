@@ -1,0 +1,2180 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "name": "preturn-empty-notebook",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "range:tight"
+   },
+   "expected": {
+    "items": [],
+    "promptTailBlock": ""
+   }
+  },
+  {
+   "name": "preturn-no-context",
+   "input": {
+    "memoryMd": "## [2026-10-01]\n- BTCUSDT London range note"
+   },
+   "expected": {
+    "items": [],
+    "promptTailBlock": ""
+   }
+  },
+  {
+   "name": "preturn-max-zero",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "range:tight",
+    "memoryMd": "## [2026-10-01]\n- BTCUSDT London range note 0\n## [2026-10-02]\n- BTCUSDT London range note 1\n## [2026-10-03]\n- BTCUSDT London range note 2\n## [2026-10-04]\n- BTCUSDT London range note 3\n## [2026-10-05]\n- BTCUSDT London range note 4\n## [2026-10-06]\n- BTCUSDT London range note 5\n## [2026-10-07]\n- BTCUSDT London range note 6\n## [2026-10-08]\n- BTCUSDT London range note 7\n## [2026-10-09]\n- BTCUSDT London range note 8",
+    "maxItems": 0
+   },
+   "expected": {
+    "items": [],
+    "promptTailBlock": ""
+   }
+  },
+  {
+   "name": "preturn-max-negative",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "range:tight",
+    "memoryMd": "## [2026-10-01]\n- BTCUSDT London range note 0\n## [2026-10-02]\n- BTCUSDT London range note 1\n## [2026-10-03]\n- BTCUSDT London range note 2\n## [2026-10-04]\n- BTCUSDT London range note 3\n## [2026-10-05]\n- BTCUSDT London range note 4\n## [2026-10-06]\n- BTCUSDT London range note 5\n## [2026-10-07]\n- BTCUSDT London range note 6\n## [2026-10-08]\n- BTCUSDT London range note 7\n## [2026-10-09]\n- BTCUSDT London range note 8",
+    "maxItems": -3
+   },
+   "expected": {
+    "items": [],
+    "promptTailBlock": ""
+   }
+  },
+  {
+   "name": "preturn-max-fraction",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "range:tight",
+    "memoryMd": "## [2026-10-01]\n- BTCUSDT London range note 0\n## [2026-10-02]\n- BTCUSDT London range note 1\n## [2026-10-03]\n- BTCUSDT London range note 2\n## [2026-10-04]\n- BTCUSDT London range note 3\n## [2026-10-05]\n- BTCUSDT London range note 4\n## [2026-10-06]\n- BTCUSDT London range note 5\n## [2026-10-07]\n- BTCUSDT London range note 6\n## [2026-10-08]\n- BTCUSDT London range note 7\n## [2026-10-09]\n- BTCUSDT London range note 8",
+    "maxItems": 2.9
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-09:8:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-09] BTCUSDT London range note 8",
+      "updatedAt": "2026-10-09"
+     },
+     {
+      "id": "memory:2026-10-08:7:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-08] BTCUSDT London range note 7",
+      "updatedAt": "2026-10-08"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-09] BTCUSDT London range note 8\n- [2026-10-08] BTCUSDT London range note 7\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-max-clamped-eight",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "range:tight",
+    "memoryMd": "## [2026-10-01]\n- BTCUSDT London range note 0\n## [2026-10-02]\n- BTCUSDT London range note 1\n## [2026-10-03]\n- BTCUSDT London range note 2\n## [2026-10-04]\n- BTCUSDT London range note 3\n## [2026-10-05]\n- BTCUSDT London range note 4\n## [2026-10-06]\n- BTCUSDT London range note 5\n## [2026-10-07]\n- BTCUSDT London range note 6\n## [2026-10-08]\n- BTCUSDT London range note 7\n## [2026-10-09]\n- BTCUSDT London range note 8",
+    "maxItems": 100
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-09:8:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-09] BTCUSDT London range note 8",
+      "updatedAt": "2026-10-09"
+     },
+     {
+      "id": "memory:2026-10-08:7:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-08] BTCUSDT London range note 7",
+      "updatedAt": "2026-10-08"
+     },
+     {
+      "id": "memory:2026-10-07:6:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-07] BTCUSDT London range note 6",
+      "updatedAt": "2026-10-07"
+     },
+     {
+      "id": "memory:2026-10-06:5:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-06] BTCUSDT London range note 5",
+      "updatedAt": "2026-10-06"
+     },
+     {
+      "id": "memory:2026-10-05:4:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-05] BTCUSDT London range note 4",
+      "updatedAt": "2026-10-05"
+     },
+     {
+      "id": "memory:2026-10-04:3:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-04] BTCUSDT London range note 3",
+      "updatedAt": "2026-10-04"
+     },
+     {
+      "id": "memory:2026-10-03:2:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-03] BTCUSDT London range note 2",
+      "updatedAt": "2026-10-03"
+     },
+     {
+      "id": "memory:2026-10-02:1:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-02] BTCUSDT London range note 1",
+      "updatedAt": "2026-10-02"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-09] BTCUSDT London range note 8\n- [2026-10-08] BTCUSDT London range note 7\n- [2026-10-07] BTCUSDT London range note 6\n- [2026-10-06] BTCUSDT London range note 5\n- [2026-10-05] BTCUSDT London range note 4\n- [2026-10-04] BTCUSDT London range note 3\n- [2026-10-03] BTCUSDT London range note 2\n- [2026-10-02] BTCUSDT London range note 1\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-default-three",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "range:tight",
+    "memoryMd": "## [2026-10-01]\n- BTCUSDT London range note 0\n## [2026-10-02]\n- BTCUSDT London range note 1\n## [2026-10-03]\n- BTCUSDT London range note 2\n## [2026-10-04]\n- BTCUSDT London range note 3\n## [2026-10-05]\n- BTCUSDT London range note 4\n## [2026-10-06]\n- BTCUSDT London range note 5\n## [2026-10-07]\n- BTCUSDT London range note 6\n## [2026-10-08]\n- BTCUSDT London range note 7\n## [2026-10-09]\n- BTCUSDT London range note 8"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-09:8:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-09] BTCUSDT London range note 8",
+      "updatedAt": "2026-10-09"
+     },
+     {
+      "id": "memory:2026-10-08:7:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-08] BTCUSDT London range note 7",
+      "updatedAt": "2026-10-08"
+     },
+     {
+      "id": "memory:2026-10-07:6:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-07] BTCUSDT London range note 6",
+      "updatedAt": "2026-10-07"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-09] BTCUSDT London range note 8\n- [2026-10-08] BTCUSDT London range note 7\n- [2026-10-07] BTCUSDT London range note 6\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-rank-and-skip-zero",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "range:tight",
+    "memoryMd": "## [2026-10-01]\n- BTCUSDT London range chop autopsy rule\n- BTCUSDT note\n- London chop note\n- general note\n## [2026-10-02]\n- BTCUSDT London"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 8,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-01] BTCUSDT London range chop autopsy rule",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-02:1:0",
+      "source": "memory_md",
+      "score": 5,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london"
+      ],
+      "text": "[2026-10-02] BTCUSDT London",
+      "updatedAt": "2026-10-02"
+     },
+     {
+      "id": "memory:2026-10-01:0:2",
+      "source": "memory_md",
+      "score": 4,
+      "matchedTerms": [
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-01] London chop note",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] BTCUSDT London range chop autopsy rule\n- [2026-10-02] BTCUSDT London\n- [2026-10-01] London chop note\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-score-tie-stable",
+   "input": {
+    "symbol": "SOLUSDT",
+    "profileEntries": [
+     {
+      "slug": "same",
+      "description": "SOL first",
+      "body": "",
+      "updatedAt": "2026-01-01"
+     },
+     {
+      "slug": "same",
+      "description": "SOL second",
+      "body": "",
+      "updatedAt": "2026-01-01"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "profile:same",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:SOLUSDT"
+      ],
+      "text": "same: SOL first",
+      "updatedAt": "2026-01-01"
+     },
+     {
+      "id": "profile:same",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:SOLUSDT"
+      ],
+      "text": "same: SOL second",
+      "updatedAt": "2026-01-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- same: SOL first\n- same: SOL second\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-updated-at-desc",
+   "input": {
+    "symbol": "SOLUSDT",
+    "profileEntries": [
+     {
+      "slug": "old",
+      "description": "SOL old",
+      "body": "",
+      "updatedAt": "2025-01-01"
+     },
+     {
+      "slug": "new",
+      "description": "SOL new",
+      "body": "",
+      "updatedAt": "2026-01-01"
+     },
+     {
+      "slug": "none",
+      "description": "SOL none",
+      "body": ""
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "profile:new",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:SOLUSDT"
+      ],
+      "text": "new: SOL new",
+      "updatedAt": "2026-01-01"
+     },
+     {
+      "id": "profile:old",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:SOLUSDT"
+      ],
+      "text": "old: SOL old",
+      "updatedAt": "2025-01-01"
+     },
+     {
+      "id": "profile:none",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:SOLUSDT"
+      ],
+      "text": "none: SOL none",
+      "updatedAt": ""
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- new: SOL new\n- old: SOL old\n- none: SOL none\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-id-ascending",
+   "input": {
+    "symbol": "SOLUSDT",
+    "profileEntries": [
+     {
+      "slug": "b",
+      "description": "SOL b",
+      "body": ""
+     },
+     {
+      "slug": "a",
+      "description": "SOL a",
+      "body": ""
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "profile:a",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:SOLUSDT"
+      ],
+      "text": "a: SOL a",
+      "updatedAt": ""
+     },
+     {
+      "id": "profile:b",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:SOLUSDT"
+      ],
+      "text": "b: SOL b",
+      "updatedAt": ""
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- a: SOL a\n- b: SOL b\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-dedupe-snippet",
+   "input": {
+    "symbol": "BTCUSDT",
+    "memoryMd": "## [2026-10-01]\n- BTCUSDT repeated text\n- BTCUSDT repeated text\n- BTCUSDT unique"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTCUSDT repeated text",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-01:0:2",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTCUSDT unique",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] BTCUSDT repeated text\n- [2026-10-01] BTCUSDT unique\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-profile-filters",
+   "input": {
+    "symbol": "BTCUSDT",
+    "profileEntries": [
+     {
+      "slug": "sensitive-true",
+      "description": "BTC sensitive",
+      "body": "",
+      "sensitive": true
+     },
+     {
+      "slug": "sensitive-false",
+      "description": "BTC visible",
+      "body": "",
+      "sensitive": false
+     },
+     {
+      "slug": "deleted",
+      "description": "BTC deleted",
+      "body": "",
+      "deletedAt": "2026-01-01"
+     },
+     {
+      "slug": "deleted-empty",
+      "description": "BTC deleted empty",
+      "body": "",
+      "deletedAt": ""
+     },
+     {
+      "slug": "invalidated",
+      "description": "BTC invalidated",
+      "body": "",
+      "invalidatedAt": "2026-01-01"
+     },
+     {
+      "slug": "invalidated-empty",
+      "description": "BTC invalidated empty",
+      "body": "",
+      "invalidatedAt": ""
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "profile:deleted-empty",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "deleted-empty: BTC deleted empty",
+      "updatedAt": ""
+     },
+     {
+      "id": "profile:invalidated-empty",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "invalidated-empty: BTC invalidated empty",
+      "updatedAt": ""
+     },
+     {
+      "id": "profile:sensitive-false",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "sensitive-false: BTC visible",
+      "updatedAt": ""
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- deleted-empty: BTC deleted empty\n- invalidated-empty: BTC invalidated empty\n- sensitive-false: BTC visible\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-unicode-utf16-budget",
+   "input": {
+    "symbol": "BTCUSDT",
+    "memoryMd": "## [2026-10-01]\n- aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀 BTC"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-budget-exact-220",
+   "input": {
+    "symbol": "BTCUSDT",
+    "memoryMd": "## [2026-10-01]\n- BTC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] BTC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-budget-over-220",
+   "input": {
+    "symbol": "BTCUSDT",
+    "memoryMd": "## [2026-10-01]\n- BTC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] BTC aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀…\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-crlf",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "range:tight",
+    "memoryMd": "## [2026-10-01]\r\n- BTCUSDT London range sweep\r\n- second note\r\n"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:range"
+      ],
+      "text": "[2026-10-01] BTCUSDT London range sweep",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] BTCUSDT London range sweep\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-preamble-block",
+   "input": {
+    "symbol": "BTCUSDT",
+    "memoryMd": "BTCUSDT journal opening line\n##\t[2026-10-02]\n- BTCUSDT note"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-02:1:0",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-02] BTCUSDT note",
+      "updatedAt": "2026-10-02"
+     },
+     {
+      "id": "memory:preamble:0:0",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "BTCUSDT journal opening line",
+      "updatedAt": ""
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-02] BTCUSDT note\n- BTCUSDT journal opening line\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-bullet-continuation",
+   "input": {
+    "symbol": "BTCUSDT",
+    "memoryMd": "## [2026-10-01]\n- BTCUSDT London range\n  continuation line\n  - BTCUSDT nested bullet\nBTCUSDT plain line after"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTCUSDT London range continuation line",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-01:0:1",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTCUSDT nested bullet",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-01:0:2",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTCUSDT plain line after",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] BTCUSDT London range continuation line\n- [2026-10-01] BTCUSDT nested bullet\n- [2026-10-01] BTCUSDT plain line after\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-paragraph-merge",
+   "input": {
+    "symbol": "BTCUSDT",
+    "memoryMd": "## [2026-10-01]\nBTCUSDT paragraph one\nsecond line joins\n- bullet after\n  continuation"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTCUSDT paragraph one second line joins",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] BTCUSDT paragraph one second line joins\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-word-boundary",
+   "input": {
+    "symbol": "BTCUSDT",
+    "memoryMd": "## [2026-10-01]\n- BTCXUSDT glued prefix\n- xBTC glued suffix\n- BTC-USD dashed\n- btcusdt lower"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:2",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTC-USD dashed",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-01:0:3",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] btcusdt lower",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] BTC-USD dashed\n- [2026-10-01] btcusdt lower\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-autopsy-cue",
+   "input": {
+    "symbol": "BTCUSDT",
+    "memoryMd": "## [2026-10-01]\n- BTCUSDT rule never chase\n- BTCUSDT ordinary note"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 4,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTCUSDT rule never chase",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-01:0:1",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "[2026-10-01] BTCUSDT ordinary note",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] BTCUSDT rule never chase\n- [2026-10-01] BTCUSDT ordinary note\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-session-new-york",
+   "input": {
+    "session": "New York",
+    "memoryMd": "## [2026-10-01]\n- new york open drive\n- ny lunch fade\n- newyork compressed\n- london open"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 2,
+      "matchedTerms": [
+       "session:newyork"
+      ],
+      "text": "[2026-10-01] new york open drive",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-01:0:1",
+      "source": "memory_md",
+      "score": 2,
+      "matchedTerms": [
+       "session:newyork"
+      ],
+      "text": "[2026-10-01] ny lunch fade",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-01:0:2",
+      "source": "memory_md",
+      "score": 2,
+      "matchedTerms": [
+       "session:newyork"
+      ],
+      "text": "[2026-10-01] newyork compressed",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] new york open drive\n- [2026-10-01] ny lunch fade\n- [2026-10-01] newyork compressed\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-regime-chop",
+   "input": {
+    "regime": "Range: tight",
+    "memoryMd": "## [2026-10-01]\n- chop compression note\n- ranging note\n- trend note"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 2,
+      "matchedTerms": [
+       "regime:range"
+      ],
+      "text": "[2026-10-01] chop compression note",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-01:0:1",
+      "source": "memory_md",
+      "score": 2,
+      "matchedTerms": [
+       "regime:range"
+      ],
+      "text": "[2026-10-01] ranging note",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] chop compression note\n- [2026-10-01] ranging note\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-symbol-suffix",
+   "input": {
+    "symbol": "ETHUSDT",
+    "memoryMd": "## [2026-10-01]\n- ETH swing\n- ETHUSDT note\n- PERP only"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:ETHUSDT"
+      ],
+      "text": "[2026-10-01] ETH swing",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-01:0:1",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:ETHUSDT"
+      ],
+      "text": "[2026-10-01] ETHUSDT note",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] ETH swing\n- [2026-10-01] ETHUSDT note\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-symbol-perp-suffix",
+   "input": {
+    "symbol": "SOLPERP",
+    "memoryMd": "## [2026-10-01]\n- SOL swing\n- SOLPERP note"
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "memory:2026-10-01:0:0",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:SOLPERP"
+      ],
+      "text": "[2026-10-01] SOL swing",
+      "updatedAt": "2026-10-01"
+     },
+     {
+      "id": "memory:2026-10-01:0:1",
+      "source": "memory_md",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:SOLPERP"
+      ],
+      "text": "[2026-10-01] SOLPERP note",
+      "updatedAt": "2026-10-01"
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- [2026-10-01] SOL swing\n- [2026-10-01] SOLPERP note\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-profile-search-parts",
+   "input": {
+    "symbol": "BTCUSDT",
+    "profileEntries": [
+     {
+      "slug": "plain-slug",
+      "title": "BTC title",
+      "description": "nothing here",
+      "body": "body text"
+     },
+     {
+      "slug": "alias-holder",
+      "description": "nothing",
+      "body": "body",
+      "aliases": [
+       "BTC alias"
+      ]
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "profile:alias-holder",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "alias-holder: nothing — body",
+      "updatedAt": ""
+     },
+     {
+      "id": "profile:plain-slug",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "plain-slug: nothing here — body text",
+      "updatedAt": ""
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- alias-holder: nothing — body\n- plain-slug: nothing here — body text\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-profile-summary-fallback",
+   "input": {
+    "symbol": "BTCUSDT",
+    "profileEntries": [
+     {
+      "slug": "desc-empty",
+      "description": "   ",
+      "body": "BTC body fallback"
+     },
+     {
+      "slug": "no-summary",
+      "description": "",
+      "body": ""
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "profile:desc-empty",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "desc-empty: BTC body fallback",
+      "updatedAt": ""
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- desc-empty: BTC body fallback\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "preturn-profile-budget-200",
+   "input": {
+    "symbol": "BTCUSDT",
+    "profileEntries": [
+     {
+      "slug": "exact",
+      "description": "BTC bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "body": ""
+     },
+     {
+      "slug": "over",
+      "description": "BTC bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "body": ""
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "profile:exact",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "exact: BTC bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+      "updatedAt": ""
+     },
+     {
+      "id": "profile:over",
+      "source": "profile",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "over: BTC bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…",
+      "updatedAt": ""
+     }
+    ],
+    "promptTailBlock": "<recalled_memory>\n[RECALLED MEMORY — context-matched prior notes; hints only, live tape wins]\n- exact: BTC bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb\n- over: BTC bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb…\n</recalled_memory>"
+   }
+  },
+  {
+   "name": "failure-empty",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "chop"
+   },
+   "expected": {
+    "items": [],
+    "promptTailBlock": ""
+   }
+  },
+  {
+   "name": "failure-no-context",
+   "input": {
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "immediateStopOuts": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.12,
+      "regime": "chop",
+      "session": "London"
+     }
+    ]
+   },
+   "expected": {
+    "items": [],
+    "promptTailBlock": ""
+   }
+  },
+  {
+   "name": "failure-max-zero",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "chop",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "maxItems": 0
+   },
+   "expected": {
+    "items": [],
+    "promptTailBlock": ""
+   }
+  },
+  {
+   "name": "failure-cap-default-two",
+   "input": {
+    "symbol": "BTCUSDT",
+    "session": "London",
+    "regime": "chop",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "d1"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop second",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "d2"
+     }
+    ],
+    "immediateStopOuts": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.12,
+      "regime": "chop",
+      "session": "London",
+      "id": "s1"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.2,
+      "regime": "chop",
+      "session": "London",
+      "id": "s2"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "d1",
+      "kind": "decline",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:chop"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase",
+      "at": "2026-11-27T08:00:00Z"
+     },
+     {
+      "id": "d2",
+      "kind": "decline",
+      "score": 7,
+      "matchedTerms": [
+       "symbol:BTCUSDT",
+       "session:london",
+       "regime:chop"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop second",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop second\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-max-clamped-four",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT chase 0",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-01-01",
+      "id": "d0"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT chase 1",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-01-02",
+      "id": "d1"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT chase 2",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-01-03",
+      "id": "d2"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT chase 3",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-01-04",
+      "id": "d3"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT chase 4",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-01-05",
+      "id": "d4"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT chase 5",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-01-06",
+      "id": "d5"
+     }
+    ],
+    "maxItems": 99
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "d5",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT chase 5",
+      "at": "2026-01-06"
+     },
+     {
+      "id": "d4",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT chase 4",
+      "at": "2026-01-05"
+     },
+     {
+      "id": "d3",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT chase 3",
+      "at": "2026-01-04"
+     },
+     {
+      "id": "d2",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT chase 2",
+      "at": "2026-01-03"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT chase 5\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT chase 4\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT chase 3\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT chase 2\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-max-fraction",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "a"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT second",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "b"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT third",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "c"
+     }
+    ],
+    "maxItems": 1.9
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "a",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-unstated-reason",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "Trader rejected BTCUSDT Long without a stated reason.",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "dot"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "Trader rejected BTCUSDT Long without a stated reason",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "plain"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "Trader rejected BTCUSDT Long without a stated reasons",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "plural"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT no reason given",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "other"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "other",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT no reason given",
+      "at": "2026-11-27T08:00:00Z"
+     },
+     {
+      "id": "plural",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): Trader rejected BTCUSDT Long without a stated reasons",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT no reason given\n- Prior decline (BTCUSDT · Long · chop · London): Trader rejected BTCUSDT Long without a stated reasons\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-stopout-filters",
+   "input": {
+    "symbol": "BTCUSDT",
+    "immediateStopOuts": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.3,
+      "regime": "chop",
+      "session": "London",
+      "id": "mfe-boundary"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": 0,
+      "mfeR": 0.12,
+      "regime": "chop",
+      "session": "London",
+      "id": "winner"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.29,
+      "regime": "chop",
+      "session": "London",
+      "id": "kept-a"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": null,
+      "mfeR": 0.12,
+      "regime": "chop",
+      "session": "London",
+      "id": "null-outcome"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "regime": "chop",
+      "session": "London",
+      "id": "missing-mfe"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.1,
+      "regime": "chop",
+      "session": "London",
+      "id": "kept-b"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "kept-a",
+      "kind": "immediate_stop_out",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.29R (<0.3R) — verify location & invalidation before entering.",
+      "at": ""
+     },
+     {
+      "id": "kept-b",
+      "kind": "immediate_stop_out",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.10R (<0.3R) — verify location & invalidation before entering.",
+      "at": ""
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.29R (<0.3R) — verify location & invalidation before entering.\n- Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.10R (<0.3R) — verify location & invalidation before entering.\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-tofixed-tie",
+   "input": {
+    "symbol": "BTCUSDT",
+    "immediateStopOuts": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1.125,
+      "mfeR": 0.125,
+      "regime": "chop",
+      "session": "London"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "stopout:0",
+      "kind": "immediate_stop_out",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Immediate stop-out (BTCUSDT · Long · chop · London): -1.13R with peak MFE 0.13R (<0.3R) — verify location & invalidation before entering.",
+      "at": ""
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Immediate stop-out (BTCUSDT · Long · chop · London): -1.13R with peak MFE 0.13R (<0.3R) — verify location & invalidation before entering.\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-tofixed-negative-half",
+   "input": {
+    "symbol": "BTCUSDT",
+    "immediateStopOuts": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -0.125,
+      "mfeR": 0.005,
+      "regime": "chop",
+      "session": "London"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "stopout:0",
+      "kind": "immediate_stop_out",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Immediate stop-out (BTCUSDT · Long · chop · London): -0.13R with peak MFE 0.01R (<0.3R) — verify location & invalidation before entering.",
+      "at": ""
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Immediate stop-out (BTCUSDT · Long · chop · London): -0.13R with peak MFE 0.01R (<0.3R) — verify location & invalidation before entering.\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-closed-at",
+   "input": {
+    "symbol": "BTCUSDT",
+    "immediateStopOuts": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.12,
+      "regime": "chop",
+      "session": "London",
+      "id": "epoch",
+      "closedAtMs": 0
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -2,
+      "mfeR": 0.12,
+      "regime": "chop",
+      "session": "London",
+      "id": "later",
+      "closedAtMs": 2000000000000
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "later",
+      "kind": "immediate_stop_out",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Immediate stop-out (BTCUSDT · Long · chop · London): -2.00R with peak MFE 0.12R (<0.3R) — verify location & invalidation before entering.",
+      "at": "2033-05-18T03:33:20.000Z"
+     },
+     {
+      "id": "epoch",
+      "kind": "immediate_stop_out",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.12R (<0.3R) — verify location & invalidation before entering.",
+      "at": "1970-01-01T00:00:00.000Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Immediate stop-out (BTCUSDT · Long · chop · London): -2.00R with peak MFE 0.12R (<0.3R) — verify location & invalidation before entering.\n- Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.12R (<0.3R) — verify location & invalidation before entering.\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-closed-at-negative",
+   "input": {
+    "symbol": "BTCUSDT",
+    "immediateStopOuts": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.12,
+      "regime": "chop",
+      "session": "London",
+      "closedAtMs": -1
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "stopout:0",
+      "kind": "immediate_stop_out",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.12R (<0.3R) — verify location & invalidation before entering.",
+      "at": "1969-12-31T23:59:59.999Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.12R (<0.3R) — verify location & invalidation before entering.\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-closed-at-invalid",
+   "input": {
+    "symbol": "BTCUSDT",
+    "immediateStopOuts": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.12,
+      "regime": "chop",
+      "session": "London",
+      "closedAtMs": null
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "stopout:0",
+      "kind": "immediate_stop_out",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.12R (<0.3R) — verify location & invalidation before entering.",
+      "at": ""
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.12R (<0.3R) — verify location & invalidation before entering.\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-dedupe-text",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "first"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "second"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "first",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-sort-at-desc",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-01-01T00:00:00Z",
+      "id": "jan"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop again",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-02-01T00:00:00Z",
+      "id": "feb"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "feb",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop again",
+      "at": "2026-02-01T00:00:00Z"
+     },
+     {
+      "id": "jan",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase",
+      "at": "2026-01-01T00:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop again\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-sort-id",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "b"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop other",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "a"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "a",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop other",
+      "at": "2026-11-27T08:00:00Z"
+     },
+     {
+      "id": "b",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop other\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-stable-tie",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT first reason",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "same"
+     },
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT second reason",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z",
+      "id": "same"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "same",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT first reason",
+      "at": "2026-11-27T08:00:00Z"
+     },
+     {
+      "id": "same",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT second reason",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT first reason\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT second reason\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-direction-neutral",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Neutral",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "decline:0",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · chop · London): BTCUSDT London chop chase",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · chop · London): BTCUSDT London chop chase\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-regime-colon",
+   "input": {
+    "regime": "Trend: strong",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "generic note",
+      "regime": "trending",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "decline:0",
+      "kind": "decline",
+      "score": 2,
+      "matchedTerms": [
+       "regime:trend"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · trending · London): generic note",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · trending · London): generic note\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-playbook",
+   "input": {
+    "symbol": "BTCUSDT",
+    "immediateStopOuts": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.12,
+      "regime": "chop",
+      "session": "London",
+      "playbook": "liquidity_sweep"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "stopout:0",
+      "kind": "immediate_stop_out",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.12R (<0.3R) [liquidity_sweep] — verify location & invalidation before entering.",
+      "at": ""
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.12R (<0.3R) [liquidity_sweep] — verify location & invalidation before entering.\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-id-fallback",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT London chop chase",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "immediateStopOuts": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "outcomeR": -1,
+      "mfeR": 0.12,
+      "regime": "chop",
+      "session": "London"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "decline:0",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase",
+      "at": "2026-11-27T08:00:00Z"
+     },
+     {
+      "id": "stopout:0",
+      "kind": "immediate_stop_out",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.12R (<0.3R) — verify location & invalidation before entering.",
+      "at": ""
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT London chop chase\n- Immediate stop-out (BTCUSDT · Long · chop · London): -1.00R with peak MFE 0.12R (<0.3R) — verify location & invalidation before entering.\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-session-new-york",
+   "input": {
+    "session": "New_York",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "generic note",
+      "regime": "chop",
+      "session": "NY",
+      "createdAt": "2026-11-27T08:00:00Z"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "decline:0",
+      "kind": "decline",
+      "score": 2,
+      "matchedTerms": [
+       "session:newyork"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · NY): generic note",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · NY): generic note\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-unicode-clip",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT éééééééééééééééééééééééééééééééééééééééééééééééééé😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀zzz",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "decline:0",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT éééééééééééééééééééééééééééééééééééééééééééééééééé😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀z…",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT éééééééééééééééééééééééééééééééééééééééééééééééééé😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀z…\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-reason-exact-180",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "BTCUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "decline:0",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (BTCUSDT · Long · chop · London): BTCUSDT yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (BTCUSDT · Long · chop · London): BTCUSDT yyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyyy\n</failure_warnings>"
+   }
+  },
+  {
+   "name": "failure-symbol-in-text-only",
+   "input": {
+    "symbol": "BTCUSDT",
+    "declines": [
+     {
+      "symbol": "SOLUSDT",
+      "direction": "Long",
+      "reason": "BTCUSDT swept then reversed",
+      "regime": "chop",
+      "session": "London",
+      "createdAt": "2026-11-27T08:00:00Z"
+     }
+    ]
+   },
+   "expected": {
+    "items": [
+     {
+      "id": "decline:0",
+      "kind": "decline",
+      "score": 3,
+      "matchedTerms": [
+       "symbol:BTCUSDT"
+      ],
+      "text": "Prior decline (SOLUSDT · Long · chop · London): BTCUSDT swept then reversed",
+      "at": "2026-11-27T08:00:00Z"
+     }
+    ],
+    "promptTailBlock": "<failure_warnings>\n[FAILURE EPISODES — recent rejections & immediate stop-outs matching this context; verify before repeating]\n- Prior decline (SOLUSDT · Long · chop · London): BTCUSDT swept then reversed\n</failure_warnings>"
+   }
+  }
+ ]
+}

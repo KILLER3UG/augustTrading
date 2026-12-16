@@ -13,6 +13,7 @@
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::excursion::{extend_max, extend_min, signed_move};
 use crate::math::js_round;
 
 /// The coarse resolution bar.
@@ -445,13 +446,7 @@ fn record_bar(
     mae: &mut f64,
 ) {
     let (fav_price, adv_price) = if is_long { (bar.high, bar.low) } else { (bar.low, bar.high) };
-    let r_of = |price: f64| {
-        if is_long {
-            (price - entry) / risk
-        } else {
-            (entry - price) / risk
-        }
-    };
+    let r_of = |price: f64| signed_move(is_long, entry, price) / risk;
     let mut fav_r = r_of(fav_price);
     let mut adv_r = r_of(adv_price);
     if cap_win {
@@ -460,12 +455,8 @@ fn record_bar(
     if cap_loss {
         adv_r = adv_r.max(-1.0);
     }
-    if fav_r > *mfe {
-        *mfe = fav_r;
-    }
-    if adv_r < *mae {
-        *mae = adv_r;
-    }
+    extend_max(mfe, fav_r);
+    extend_min(mae, adv_r);
 }
 
 struct ExcursionArgs<'a> {
@@ -549,11 +540,7 @@ fn compute_excursion_r(args: ExcursionArgs<'_>) -> (f64, f64) {
 }
 
 fn entry_open_r(direction: SignalDirection, open: f64, entry: f64, risk: f64) -> f64 {
-    if direction.is_long() {
-        (open - entry) / risk
-    } else {
-        (entry - open) / risk
-    }
+    signed_move(direction.is_long(), entry, open) / risk
 }
 
 /// Settle one signal, or return `None` while it is still open.

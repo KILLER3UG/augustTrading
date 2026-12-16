@@ -1,0 +1,2510 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "name": "scan-tp1-then-breakeven",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 105,
+      "high": 106,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 111,
+      "low": 100,
+      "close": 110,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": true,
+     "breakevenIndex": 2,
+     "breakevenTime": "2033-05-18T03:43:20.000Z",
+     "breakevenPrice": 100
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP1",
+     "exitPrice": 102.5,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "scan-tp2-run",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 105,
+      "high": 111,
+      "low": 101,
+      "close": 110,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 110,
+      "high": 112,
+      "low": 105,
+      "close": 111,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      },
+      {
+       "level": "TP2",
+       "price": 110,
+       "candleIndex": 2,
+       "candleTime": "2033-05-18T03:43:20.000Z",
+       "timeAfterEntry": "10m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP2",
+     "exitPrice": 107.5,
+     "exitTime": "2033-05-18T03:43:20.000Z",
+     "exitCandleIndex": 2
+    }
+   }
+  },
+  {
+   "name": "scan-tp3-run",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 105,
+      "high": 111,
+      "low": 101,
+      "close": 110,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 110,
+      "high": 121,
+      "low": 109,
+      "close": 120,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      },
+      {
+       "level": "TP2",
+       "price": 110,
+       "candleIndex": 2,
+       "candleTime": "2033-05-18T03:43:20.000Z",
+       "timeAfterEntry": "10m"
+      },
+      {
+       "level": "TP3",
+       "price": 120,
+       "candleIndex": 3,
+       "candleTime": "2033-05-18T03:48:20.000Z",
+       "timeAfterEntry": "15m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP3",
+     "exitPrice": 112.5,
+     "exitTime": "2033-05-18T03:48:20.000Z",
+     "exitCandleIndex": 3
+    }
+   }
+  },
+  {
+   "name": "scan-lost-latest-sl-touch",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 96,
+      "low": 94,
+      "close": 95,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 95,
+      "high": 97,
+      "low": 93,
+      "close": 94,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 7.000000000000001,
+     "slTouched": true,
+     "extendedSlExceeded": false,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false,
+     "slTouchIndex": 2,
+     "slTouchTime": "2033-05-18T03:43:20.000Z",
+     "slTouchPrice": 95
+    },
+    "outcome": {
+     "outcome": "LOSS",
+     "hitTarget": "SL",
+     "exitPrice": 95,
+     "exitTime": "2033-05-18T03:43:20.000Z",
+     "exitCandleIndex": 2
+    }
+   }
+  },
+  {
+   "name": "scan-never-triggered",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 105,
+      "high": 108,
+      "low": 104,
+      "close": 106,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 106,
+      "high": 109,
+      "low": 105,
+      "close": 107,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": false,
+     "entryTriggeredAtIndex": -1,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 0,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "OPEN",
+     "hitTarget": "NONE"
+    }
+   }
+  },
+  {
+   "name": "scan-invalid-inverted-long",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 105,
+    "takeProfits": [
+     110
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": false,
+     "entryTriggeredAtIndex": -1,
+     "extendedSlPrice": 102.5,
+     "maxDrawdown": 0,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false,
+     "planInvalid": true,
+     "planInvalidReason": "Long stop loss 105 is on the wrong side of the 100 entry (a long stop must sit below it) — mirrored to 95."
+    },
+    "outcome": {
+     "outcome": "INVALID",
+     "hitTarget": "NONE",
+     "invalidReason": "Long stop loss 105 is on the wrong side of the 100 entry (a long stop must sit below it) — mirrored to 95."
+    }
+   }
+  },
+  {
+   "name": "scan-same-candle-sl-and-tp",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 106,
+      "low": 94,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 6,
+     "slTouched": true,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false,
+     "slTouchIndex": 1,
+     "slTouchTime": "2033-05-18T03:38:20.000Z",
+     "slTouchPrice": 95
+    },
+    "outcome": {
+     "outcome": "LOSS",
+     "hitTarget": "SL",
+     "exitPrice": 95,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "scan-sl-then-tp-later-candle",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 96,
+      "low": 94,
+      "close": 95,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 95,
+      "high": 106,
+      "low": 96,
+      "close": 105,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 6,
+     "slTouched": true,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 2,
+       "candleTime": "2033-05-18T03:43:20.000Z",
+       "timeAfterEntry": "10m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false,
+     "slTouchIndex": 1,
+     "slTouchTime": "2033-05-18T03:38:20.000Z",
+     "slTouchPrice": 95
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP1",
+     "exitPrice": 105,
+     "exitTime": "2033-05-18T03:43:20.000Z",
+     "exitCandleIndex": 2
+    }
+   }
+  },
+  {
+   "name": "scan-gap-through-stop-recovery",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 93,
+      "high": 96,
+      "low": 93.5,
+      "close": 94,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 94,
+      "high": 111,
+      "low": 96,
+      "close": 110,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 6.5,
+     "slTouched": true,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 2,
+       "candleTime": "2033-05-18T03:43:20.000Z",
+       "timeAfterEntry": "10m"
+      },
+      {
+       "level": "TP2",
+       "price": 110,
+       "candleIndex": 2,
+       "candleTime": "2033-05-18T03:43:20.000Z",
+       "timeAfterEntry": "10m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false,
+     "slTouchIndex": 1,
+     "slTouchTime": "2033-05-18T03:38:20.000Z",
+     "slTouchPrice": 95
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP2",
+     "exitPrice": 107.5,
+     "exitTime": "2033-05-18T03:43:20.000Z",
+     "exitCandleIndex": 2
+    }
+   }
+  },
+  {
+   "name": "scan-zone-breach-before-tp1",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 99,
+      "high": 100,
+      "low": 92,
+      "close": 93,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 8,
+     "slTouched": false,
+     "extendedSlExceeded": true,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false,
+     "slExceededIndex": 1,
+     "slExceededTime": "2033-05-18T03:38:20.000Z"
+    },
+    "outcome": {
+     "outcome": "LOSS",
+     "hitTarget": "SL",
+     "exitPrice": 92.5,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "scan-zone-disarmed-after-tp1",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 101,
+      "low": 91,
+      "close": 95,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 9,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": true,
+     "breakevenIndex": 2,
+     "breakevenTime": "2033-05-18T03:43:20.000Z",
+     "breakevenPrice": 100
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP1",
+     "exitPrice": 102.5,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "scan-short-tp2-run",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 99,
+      "high": 101,
+      "low": 94,
+      "close": 95,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 95,
+      "high": 99,
+      "low": 89,
+      "close": 90,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 105,
+    "takeProfits": [
+     95,
+     90,
+     80
+    ],
+    "isLong": false
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 107.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 95,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      },
+      {
+       "level": "TP2",
+       "price": 90,
+       "candleIndex": 2,
+       "candleTime": "2033-05-18T03:43:20.000Z",
+       "timeAfterEntry": "10m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP2",
+     "exitPrice": 92.5,
+     "exitTime": "2033-05-18T03:43:20.000Z",
+     "exitCandleIndex": 2
+    }
+   }
+  },
+  {
+   "name": "scan-short-lost",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 99,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 106,
+      "low": 100,
+      "close": 104,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 105,
+    "takeProfits": [
+     95,
+     90,
+     80
+    ],
+    "isLong": false
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 107.5,
+     "maxDrawdown": 6,
+     "slTouched": true,
+     "extendedSlExceeded": false,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false,
+     "slTouchIndex": 2,
+     "slTouchTime": "2033-05-18T03:43:20.000Z",
+     "slTouchPrice": 105
+    },
+    "outcome": {
+     "outcome": "LOSS",
+     "hitTarget": "SL",
+     "exitPrice": 105,
+     "exitTime": "2033-05-18T03:43:20.000Z",
+     "exitCandleIndex": 2
+    }
+   }
+  },
+  {
+   "name": "scan-short-zone-breach",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 108,
+      "low": 99,
+      "close": 104,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 105,
+    "takeProfits": [
+     95,
+     90,
+     80
+    ],
+    "isLong": false
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 107.5,
+     "maxDrawdown": 8,
+     "slTouched": false,
+     "extendedSlExceeded": true,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false,
+     "slExceededIndex": 1,
+     "slExceededTime": "2033-05-18T03:38:20.000Z"
+    },
+    "outcome": {
+     "outcome": "LOSS",
+     "hitTarget": "SL",
+     "exitPrice": 107.5,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "scan-exclude-forming-candle",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true,
+    "options": {
+     "excludeFormingCandle": true
+    }
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "OPEN",
+     "hitTarget": "NONE"
+    }
+   }
+  },
+  {
+   "name": "scan-exclude-single-candle",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true,
+    "options": {
+     "excludeFormingCandle": true
+    }
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 0,
+       "candleTime": "2033-05-18T03:33:20.000Z",
+       "timeAfterEntry": "0m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP1",
+     "exitPrice": 105,
+     "exitTime": "2033-05-18T03:33:20.000Z",
+     "exitCandleIndex": 0
+    }
+   }
+  },
+  {
+   "name": "scan-ambiguous-entry-candle",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 101,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "OPEN",
+     "hitTarget": "NONE"
+    }
+   }
+  },
+  {
+   "name": "scan-start-index-credits-entry-candle",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 101,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true,
+    "options": {
+     "startIndex": 0
+    }
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 0,
+       "candleTime": "2033-05-18T03:33:20.000Z",
+       "timeAfterEntry": "0m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": true,
+     "breakevenIndex": 1,
+     "breakevenTime": "2033-05-18T03:38:20.000Z",
+     "breakevenPrice": 100
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP1",
+     "exitPrice": 102.5,
+     "exitTime": "2033-05-18T03:33:20.000Z",
+     "exitCandleIndex": 0
+    }
+   }
+  },
+  {
+   "name": "scan-start-index-skips-entry",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 101,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true,
+    "options": {
+     "startIndex": 1
+    }
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 1,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "0m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP1",
+     "exitPrice": 105,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "scan-start-index-minus-one",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true,
+    "options": {
+     "startIndex": -1
+    }
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": false,
+     "entryTriggeredAtIndex": -1,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 0,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "OPEN",
+     "hitTarget": "NONE"
+    }
+   }
+  },
+  {
+   "name": "scan-zero-risk-invalid",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 100,
+    "takeProfits": [
+     110
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": false,
+     "entryTriggeredAtIndex": -1,
+     "extendedSlPrice": 100,
+     "maxDrawdown": 0,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false,
+     "planInvalid": true,
+     "planInvalidReason": "Long stop loss sits exactly on the 100 entry — zero risk distance; cannot be mirrored, plan left as-is and flagged."
+    },
+    "outcome": {
+     "outcome": "INVALID",
+     "hitTarget": "NONE",
+     "invalidReason": "Long stop loss sits exactly on the 100 entry — zero risk distance; cannot be mirrored, plan left as-is and flagged."
+    }
+   }
+  },
+  {
+   "name": "scan-nan-entry",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryPrice": "NaN",
+    "stopLoss": 95,
+    "takeProfits": [
+     110
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": false,
+     "entryTriggeredAtIndex": -1,
+     "extendedSlPrice": "NaN",
+     "maxDrawdown": 0,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "OPEN",
+     "hitTarget": "NONE"
+    }
+   }
+  },
+  {
+   "name": "scan-nan-tp",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 102,
+      "low": 94,
+      "close": 95,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     "NaN"
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 6,
+     "slTouched": true,
+     "extendedSlExceeded": false,
+     "tpHits": [],
+     "breakevenActive": false,
+     "breakevenHit": false,
+     "slTouchIndex": 1,
+     "slTouchTime": "2033-05-18T03:38:20.000Z",
+     "slTouchPrice": 95
+    },
+    "outcome": {
+     "outcome": "LOSS",
+     "hitTarget": "SL",
+     "exitPrice": 95,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "scan-entry-zero-max-drawdown-nan",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 0,
+      "high": 1,
+      "low": 0,
+      "close": 0,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 0,
+      "high": 11,
+      "low": 1,
+      "close": 10,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 0,
+    "stopLoss": -5,
+    "takeProfits": [
+     10
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": -7.5,
+     "maxDrawdown": "NaN",
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 10,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP1",
+     "exitPrice": 10,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "scan-all-tps-same-candle",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 121,
+      "low": 99,
+      "close": 120,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      },
+      {
+       "level": "TP2",
+       "price": 110,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      },
+      {
+       "level": "TP3",
+       "price": 120,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP3",
+     "exitPrice": 112.5,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "scan-tp3-without-tp1-tp2",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 121,
+      "low": 99,
+      "close": 120,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     0,
+     0,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP3",
+       "price": 120,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      }
+     ],
+     "breakevenActive": false,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP3",
+     "exitPrice": 120,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "scan-tp1-on-fill-candle",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 0,
+       "candleTime": "2033-05-18T03:33:20.000Z",
+       "timeAfterEntry": "0m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP1",
+     "exitPrice": 105,
+     "exitTime": "2033-05-18T03:33:20.000Z",
+     "exitCandleIndex": 0
+    }
+   }
+  },
+  {
+   "name": "scan-duplicate-tp-not-repeated",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 106,
+      "low": 99,
+      "close": 105,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 105,
+      "high": 107,
+      "low": 101,
+      "close": 106,
+      "volume": 10
+     }
+    ],
+    "entryPrice": 100,
+    "stopLoss": 95,
+    "takeProfits": [
+     105,
+     110,
+     120
+    ],
+    "isLong": true
+   },
+   "expected": {
+    "scan": {
+     "entryTriggered": true,
+     "entryTriggeredAtIndex": 0,
+     "extendedSlPrice": 92.5,
+     "maxDrawdown": 1,
+     "slTouched": false,
+     "extendedSlExceeded": false,
+     "tpHits": [
+      {
+       "level": "TP1",
+       "price": 105,
+       "candleIndex": 1,
+       "candleTime": "2033-05-18T03:38:20.000Z",
+       "timeAfterEntry": "5m"
+      }
+     ],
+     "breakevenActive": true,
+     "breakevenHit": false
+    },
+    "outcome": {
+     "outcome": "WIN",
+     "hitTarget": "TP1",
+     "exitPrice": 105,
+     "exitTime": "2033-05-18T03:38:20.000Z",
+     "exitCandleIndex": 1
+    }
+   }
+  },
+  {
+   "name": "excursions-inclusive-window",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 1,
+    "exitIndex": 2,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": {
+    "maePercent": 5,
+    "mfePercent": 5
+   }
+  },
+  {
+   "name": "excursions-short-window",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 1,
+    "exitIndex": 2,
+    "entryPrice": 100,
+    "isLong": false
+   },
+   "expected": {
+    "maePercent": 5,
+    "mfePercent": 5
+   }
+  },
+  {
+   "name": "excursions-entry-negative-clamped",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": -3,
+    "exitIndex": 1,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": {
+    "maePercent": 5,
+    "mfePercent": 5
+   }
+  },
+  {
+   "name": "excursions-exit-beyond-tape",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 1,
+    "exitIndex": 99,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": {
+    "maePercent": 5,
+    "mfePercent": 5
+   }
+  },
+  {
+   "name": "excursions-exit-before-entry",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 2,
+    "exitIndex": 0,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": {
+    "maePercent": 3,
+    "mfePercent": 3
+   }
+  },
+  {
+   "name": "excursions-entry-beyond-tape",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 10,
+    "exitIndex": 12,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "excursions-empty-tape",
+   "input": {
+    "klines": [],
+    "entryIndex": 0,
+    "exitIndex": 0,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "excursions-entry-price-zero",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 0,
+    "exitIndex": 3,
+    "entryPrice": 0,
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "excursions-entry-price-negative",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 0,
+    "exitIndex": 3,
+    "entryPrice": -100,
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "excursions-entry-price-nan",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 0,
+    "exitIndex": 3,
+    "entryPrice": "NaN",
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "excursions-non-integer-entry",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 1.5,
+    "exitIndex": 2,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "excursions-nan-entry-index",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": "NaN",
+    "exitIndex": 2,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "excursions-malformed-bar-skipped",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": "NaN",
+      "low": 90,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 104,
+      "low": 96,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 0,
+    "exitIndex": 2,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": {
+    "maePercent": 4,
+    "mfePercent": 4
+   }
+  },
+  {
+   "name": "excursions-single-bar",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 102,
+      "low": 98,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000300000,
+      "open": 100,
+      "high": 105,
+      "low": 95,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000600000,
+      "open": 100,
+      "high": 103,
+      "low": 97,
+      "close": 100,
+      "volume": 10
+     },
+     {
+      "time": 2000000900000,
+      "open": 100,
+      "high": 101,
+      "low": 99,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 1,
+    "exitIndex": 1,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": {
+    "maePercent": 5,
+    "mfePercent": 5
+   }
+  },
+  {
+   "name": "excursions-flat-tape",
+   "input": {
+    "klines": [
+     {
+      "time": 2000000000000,
+      "open": 100,
+      "high": 100,
+      "low": 100,
+      "close": 100,
+      "volume": 10
+     }
+    ],
+    "entryIndex": 0,
+    "exitIndex": 0,
+    "entryPrice": 100,
+    "isLong": true
+   },
+   "expected": {
+    "maePercent": 0,
+    "mfePercent": 0
+   }
+  },
+  {
+   "name": "leveraged-thirds",
+   "input": [
+    0.056,
+    3
+   ],
+   "expected": 0.2
+  },
+  {
+   "name": "leveraged-no-leverage",
+   "input": [
+    1.23,
+    null
+   ],
+   "expected": 1.2
+  },
+  {
+   "name": "leveraged-zero-leverage",
+   "input": [
+    1.23,
+    0
+   ],
+   "expected": 1.2
+  },
+  {
+   "name": "leveraged-negative-leverage",
+   "input": [
+    1.23,
+    -2
+   ],
+   "expected": 1.2
+  },
+  {
+   "name": "leveraged-nan-raw",
+   "input": [
+    "NaN",
+    2
+   ]
+  },
+  {
+   "name": "leveraged-half-toward-positive-infinity",
+   "input": [
+    -0.05,
+    1
+   ],
+   "expected": 0
+  },
+  {
+   "name": "leveraged-negative-half",
+   "input": [
+    -0.25,
+    1
+   ],
+   "expected": -0.2
+  },
+  {
+   "name": "leveraged-half-up",
+   "input": [
+    0.05,
+    1
+   ],
+   "expected": 0.1
+  },
+  {
+   "name": "leveraged-zero-times-infinity",
+   "input": [
+    0,
+    "Infinity"
+   ],
+   "expected": "NaN"
+  },
+  {
+   "name": "leveraged-infinity",
+   "input": [
+    1,
+    "Infinity"
+   ],
+   "expected": "Infinity"
+  },
+  {
+   "name": "realized-long-win",
+   "input": {
+    "entryPrice": 100,
+    "stopPrice": 95,
+    "exitPrice": 110,
+    "isLong": true
+   },
+   "expected": 2
+  },
+  {
+   "name": "realized-long-loss",
+   "input": {
+    "entryPrice": 100,
+    "stopPrice": 95,
+    "exitPrice": 90,
+    "isLong": true
+   },
+   "expected": -2
+  },
+  {
+   "name": "realized-short-win",
+   "input": {
+    "entryPrice": 100,
+    "stopPrice": 105,
+    "exitPrice": 90,
+    "isLong": false
+   },
+   "expected": 2
+  },
+  {
+   "name": "realized-short-loss",
+   "input": {
+    "entryPrice": 100,
+    "stopPrice": 105,
+    "exitPrice": 110,
+    "isLong": false
+   },
+   "expected": -2
+  },
+  {
+   "name": "realized-zero-risk",
+   "input": {
+    "entryPrice": 100,
+    "stopPrice": 100,
+    "exitPrice": 110,
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "realized-entry-zero",
+   "input": {
+    "entryPrice": 0,
+    "stopPrice": 5,
+    "exitPrice": 10,
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "realized-nan-entry",
+   "input": {
+    "entryPrice": "NaN",
+    "stopPrice": 95,
+    "exitPrice": 110,
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "realized-infinity-exit",
+   "input": {
+    "entryPrice": 100,
+    "stopPrice": 95,
+    "exitPrice": "Infinity",
+    "isLong": true
+   },
+   "expected": null
+  },
+  {
+   "name": "realized-fractional",
+   "input": {
+    "entryPrice": 100,
+    "stopPrice": 95,
+    "exitPrice": 102.5,
+    "isLong": true
+   },
+   "expected": 0.5
+  },
+  {
+   "name": "duration-zero",
+   "input": 0,
+   "expected": "0m"
+  },
+  {
+   "name": "duration-seconds",
+   "input": 59999,
+   "expected": "0m"
+  },
+  {
+   "name": "duration-minute",
+   "input": 60000,
+   "expected": "1m"
+  },
+  {
+   "name": "duration-hour",
+   "input": 3600000,
+   "expected": "1h 0m"
+  },
+  {
+   "name": "duration-90m",
+   "input": 5400000,
+   "expected": "1h 30m"
+  },
+  {
+   "name": "duration-negative-minute",
+   "input": -60000,
+   "expected": "-1m"
+  },
+  {
+   "name": "duration-nan",
+   "input": "NaN",
+   "expected": "NaNm"
+  }
+ ]
+}
