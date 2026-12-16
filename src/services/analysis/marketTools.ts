@@ -49,11 +49,11 @@ import { microMeasuringGaps, readImbalances } from '../market/imbalanceCore';
 import { readSrZones, readRangeState } from '../market/zonesCore';
 import { readWyckoff } from '../market/wyckoffCore';
 import { computeFundingDrag, computeTradeMath, NOISE_STOP_ATR, WIDE_STOP_PCT, type TradeMathRead } from '../market/tradeMathCore';
-import { buildVolumeProfile, nakedPocs, pricePositionVsValue, sessionPocs } from '../market/volumeProfileCore';
+import { nakedPocs, pricePositionVsValue, sessionPocs } from '../market/volumeProfileCore';
 import { anchoredSlice, computeVwap, vwapPosition } from '../market/vwapCore';
 import { isSupportedReplaySetup, REPLAY_SUPPORTED_SETUPS, type SetupReplayInput } from '../market/setupReplayCore';
 // The Rust core inside Tauri, the identical TypeScript core everywhere else.
-import { runSetupReplay } from '../trade/rustQuantBridge';
+import { buildVolumeProfile as buildVolumeProfileViaRust, runSetupReplay } from '../trade/rustQuantBridge';
 import { detectDivergences, type DivergenceIndicator } from '../market/divergenceCore';
 import { analyzeSpotVsPerp, type SpotVsPerpResult } from '../market/spotVsPerpCore';
 import {
@@ -295,7 +295,7 @@ export const runVolumeProfileTool = async (
             windowLabel = 'custom';
         }
         const atr = atr14(candles);
-        const profile = buildVolumeProfile(candles, { bins });
+        const profile = await buildVolumeProfileViaRust(candles, { bins });
         if (!profile || !(atr > 0)) {
             return JSON.stringify(refusalEnvelope({
                 tool: 'volume_profile', asof: asofMs, symbol, tf,
@@ -715,11 +715,11 @@ export const runAuctionStateTool = async (
             }));
         }
         const priorDayCandles = prior.filter(c => c.time >= day - UTC_DAY_MS && c.time < day);
-        const priorDayProfile = buildVolumeProfile(priorDayCandles, { bins: 48 });
+        const priorDayProfile = await buildVolumeProfileViaRust(priorDayCandles, { bins: 48 });
         const priorDayHl = priorDayCandles.length > 0
             ? { high: Math.max(...priorDayCandles.map(c => c.high)), low: Math.min(...priorDayCandles.map(c => c.low)) }
             : null;
-        const todayProfile = buildVolumeProfile(today, { bins: 48 });
+        const todayProfile = await buildVolumeProfileViaRust(today, { bins: 48 });
         const ot = openType(today, priorDayHl, atr, asofMs);
         const dt = ib ? dayType(today, ib, atr, asofMs) : null;
         const failedExt = failedIbExtension(today, ib, atr, asofMs);
@@ -1196,7 +1196,7 @@ export const runPlaybooksTool = async (
         const dayAtr = atr14(today5m.length >= 20 ? today5m : candles);
         const ib = initialBalance(today5m, prior5m, dayAtr, asofMs);
         const priorDay = prior5m.filter(c => c.time >= day - UTC_DAY_MS && c.time < day);
-        const priorProfile = buildVolumeProfile(priorDay, { bins: 48 });
+        const priorProfile = await buildVolumeProfileViaRust(priorDay, { bins: 48 });
         const rotation = vaRotationSetup(
             today5m,
             priorProfile ? { valueAreaHigh: priorProfile.valueAreaHigh, valueAreaLow: priorProfile.valueAreaLow } : null,
@@ -1210,7 +1210,7 @@ export const runPlaybooksTool = async (
         const sessionVwap = dayVwap && dayPosition
             ? { vwap: dayVwap, position: dayPosition }
             : null;
-        const profile = buildVolumeProfile(today5m, { bins: 48 });
+        const profile = await buildVolumeProfileViaRust(today5m, { bins: 48 });
         const zones = readSrZones(candles, atr);
 
         const ctx: PlaybookContext = {

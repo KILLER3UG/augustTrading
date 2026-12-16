@@ -27,7 +27,7 @@ import type {
     SignalResolution,
 } from '../../types/signal';
 import type { SignalCandle } from './signalResolver';
-import { bracketError, resolveSignal, SIGNAL_BAR_MS } from './signalResolver';
+import { bracketError, SIGNAL_BAR_MS } from './signalResolver';
 import { appendSignalEvent, foldRefusals, readSignalEvents, readSignals, recordSignalResolution } from './signalLedger';
 import { openSignalsOldestFirst } from './signalOrder';
 import { signalProtectionVerdict } from './signalProtections';
@@ -49,6 +49,8 @@ import { calibrateByDimensions, type SignalCalibrationBucket } from './signalCal
 import type { LoggedTrade } from '../../types/trade';
 import type { GateInput } from '../validation/GateKeeperService';
 import { filterTradesBySimulationMode } from '../tracking/paperExecution';
+// The Rust quant cores inside Tauri, the identical TypeScript cores everywhere else.
+import { resolveSignal as resolveSignalViaRust } from '../trade/rustQuantBridge';
 
 /** Bump when the emit_signal description or parameter semantics change. The
  *  value is stored on every emission, so a later accuracy comparison can tell
@@ -416,7 +418,7 @@ export const settleDueSignals = async (
             continue;
         }
 
-        const first = resolveSignal(signal, primary, [], now);
+        const first = await resolveSignalViaRust(signal, primary, [], now);
         if (!first) {
             out.skipped.push({ id: signal.id, reason: 'still open' });
             continue;
@@ -434,7 +436,7 @@ export const settleDueSignals = async (
                 }
                 const inside = (minutes ?? []).filter(c =>
                     c.time >= drillCoarse.time && c.time < drillCoarse.time + SIGNAL_BAR_MS);
-                if (inside.length > 0) draft = resolveSignal(signal, primary, inside, now) ?? first;
+                if (inside.length > 0) draft = (await resolveSignalViaRust(signal, primary, inside, now)) ?? first;
             }
         }
 
@@ -546,7 +548,7 @@ export const settleRefusedSignals = async (
             out.skipped.push({ id: refusal.id, reason: 'the tape does not reach back to this emission' });
             continue;
         }
-        const resolved = resolveSignal(synthetic, primary, [], now);
+        const resolved = await resolveSignalViaRust(synthetic, primary, [], now);
         if (!resolved) {
             out.skipped.push({ id: refusal.id, reason: 'still inside its window' });
             continue;

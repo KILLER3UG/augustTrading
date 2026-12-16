@@ -64,6 +64,10 @@ export const TAURI_COMMANDS = {
     'local-models:cancel': 'local_models_cancel',
     'quant:setup-replay': 'quant_setup_replay',
     'quant:csv-import': 'quant_csv_import',
+    'quant:resolve-signal': 'quant_resolve_signal',
+    'quant:base-rate': 'quant_base_rate',
+    'quant:volume-profile': 'quant_volume_profile',
+    'quant:indicators': 'quant_indicators',
 } as const;
 
 /** Electron IPC event channel → Tauri event name. Names are identical on
@@ -82,6 +86,10 @@ export type TauriUnsubscribe = () => void;
 export interface TauriQuantBridge {
     setupReplay: (candles: unknown, input: unknown) => Promise<unknown>;
     csvImport: (text: string) => Promise<unknown>;
+    resolveSignal: (signal: unknown, coarse: unknown, drill: unknown, now: number) => Promise<unknown>;
+    baseRate: (signal: unknown, candles: unknown) => Promise<unknown>;
+    volumeProfile: (candles: unknown, bins?: number) => Promise<unknown>;
+    indicators: (kind: string, input: unknown) => Promise<unknown>;
 }
 
 type InvokeFn = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -363,6 +371,11 @@ const createAdapter = ({ invoke, listen }: TauriApis): TauriBridgeAdapter => {
         quant: {
             setupReplay: (candles, input) => command(TAURI_COMMANDS['quant:setup-replay'], { candles, input }),
             csvImport: (text) => command(TAURI_COMMANDS['quant:csv-import'], { text }),
+            resolveSignal: (signal, coarse, drill, now) =>
+                command(TAURI_COMMANDS['quant:resolve-signal'], { signal, coarse, drill, now }),
+            baseRate: (signal, candles) => command(TAURI_COMMANDS['quant:base-rate'], { signal, candles }),
+            volumeProfile: (candles, bins) => command(TAURI_COMMANDS['quant:volume-profile'], { candles, bins }),
+            indicators: (kind, input) => command(TAURI_COMMANDS['quant:indicators'], { kind, input }),
         },
 
         onProviderChunk: (callback) => subscribe(TAURI_EVENTS['provider:chunk'], callback),
