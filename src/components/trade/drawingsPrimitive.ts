@@ -744,14 +744,14 @@ export class ChartDrawingsPrimitive implements ISeriesPrimitive<Time> {
                     const y = param.series.priceToCoordinate(pt.p as never);
                     return y === null || y === undefined || !Number.isFinite(Number(y)) ? -1 : Number(y);
                 },
-                text: () => {
-                    const label = isPositionBoxKind(drawing.kind)
-                        ? `${idx === 0 ? 'Entry' : idx === 1 ? 'SL' : 'TP'} ${fmtPriceCompact(pt.p)}`
-                        : fmtPriceCompact(pt.p);
-                    return drawing.label && !isPositionBoxKind(drawing.kind)
-                        ? `${drawing.label} · ${label}`
-                        : label;
-                },
+                // The price only. The price axis sizes itself to its widest
+                // label, so a hover label carrying the drawing's NAME
+                // ("Entry · 44930.0") widened the axis, shrank the plot and
+                // re-ran autoscale — the whole chart jumped every time the
+                // cursor crossed a line, and jumped back when it left. The
+                // name is already on the line's own tag; the colour still
+                // says Entry / SL / TP.
+                text: () => fmtPriceCompact(pt.p),
                 textColor: () => {
                     if (!isPositionBoxKind(drawing.kind)) return isAgent ? '#d4d4d8' : '#fafafa';
                     return idx === 2 ? '#6ee7b7' : idx === 1 ? '#fda4af' : '#e4e4e7';
