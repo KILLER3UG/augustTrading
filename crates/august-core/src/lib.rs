@@ -10,6 +10,7 @@ pub mod learning;
 pub mod market;
 pub mod math;
 pub mod paper;
+pub mod paper_execution;
 pub mod policy;
 pub mod replay;
 pub mod signals;

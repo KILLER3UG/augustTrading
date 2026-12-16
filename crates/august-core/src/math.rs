@@ -97,8 +97,9 @@ pub(crate) fn js_round(x: f64) -> f64 {
 }
 
 /// `String(number)` for the ranges the fix messages can carry: plain decimal
-/// inside `[1e-6, 1e21)`, JS-style exponential outside it.
-fn js_number_to_string(value: f64) -> String {
+/// inside `[1e-6, 1e21)`, JS-style exponential outside it. Shared with the
+/// paper modules, whose audited lines interpolate numbers the same way.
+pub(crate) fn js_number_to_string(value: f64) -> String {
     if value.is_nan() {
         return "NaN".to_string();
     }

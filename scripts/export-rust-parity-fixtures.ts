@@ -30,6 +30,7 @@ import * as vp from '../src/services/market/volumeProfileCore';
 import * as replay from '../src/services/market/setupReplayCore';
 import * as paper from '../src/services/paper/paperCore';
 import * as csv from '../src/services/tracking/csvFillImportCore';
+import * as pe from '../src/services/tracking/paperExecution';
 import * as cb from '../src/services/learning/caseBook';
 import * as dr from '../src/services/learning/deskRules';
 
@@ -223,6 +224,145 @@ write('paper_csv.json', [
     { name: 'csv-generic-quoted-notes', input: generic, expected: csv.parseExchangeFillsCsv(generic) },
     { name: 'csv-posside-wins', input: bybitPosSide, expected: csv.parseExchangeFillsCsv(bybitPosSide) },
     { name: 'csv-bom-crlf-same-as-plain', input: '\uFEFF' + binance.replace(/\n/g, '\r\n'), expected: csv.parseExchangeFillsCsv('\uFEFF' + binance.replace(/\n/g, '\r\n')) },
+]);
+
+// ─── paper execution (first port pilot) ──────────────────────────────────
+// paperExecution.ts is pure, so every number is replayed exactly in Rust.
+// Non-finite numbers have no JSON spelling: they are written as sentinel
+// strings ('NaN', 'Infinity', '-Infinity') and read back on the Rust side.
+const jsonSafe = (v: unknown): unknown => {
+    if (typeof v === 'number') {
+        if (Number.isFinite(v)) return v;
+        return Number.isNaN(v) ? 'NaN' : v > 0 ? 'Infinity' : '-Infinity';
+    }
+    if (Array.isArray(v)) return v.map(jsonSafe);
+    if (v && typeof v === 'object') {
+        const out: Record<string, unknown> = {};
+        for (const [key, val] of Object.entries(v as Record<string, unknown>)) {
+            if (val !== undefined) out[key] = jsonSafe(val);
+        }
+        return out;
+    }
+    return v;
+};
+const peCase = (name: string, input: unknown, expected: unknown): Case =>
+    ({ name, input: jsonSafe(input), expected: jsonSafe(expected) });
+const peEntry = (over: Record<string, unknown> = {}): any => ({ direction: 'Long', referencePrice: 100, ...over });
+const peExit = (over: Record<string, unknown> = {}): any => ({ direction: 'Long', exitKind: 'sl', referencePrice: 100, ...over });
+const peNetR = (over: Record<string, unknown> = {}): any => ({ entryPrice: 100, exitPrice: 110, stopPrice: 95, direction: 'Long', ...over });
+const peRows = [
+    { id: 'real', simulated: false },
+    { id: 'sim', simulated: true },
+    { id: 'analysis-sim', analysis: { simulated: true } },
+    { id: 'analysis-real', analysis: { simulated: false } },
+    { id: 'plain' },
+    { id: 'analysis-null', analysis: null },
+];
+// Every partial the normalizer and the formatter can be handed, once.
+const peAssumptionCases: [string, any][] = [
+    ['undefined', null],
+    ['empty-object', {}],
+    ['valid', { feeBps: 2.5, spreadBps: 0, slippageBps: 12.25 }],
+    ['negative-rejected', { feeBps: -1, spreadBps: -0.5, slippageBps: -2 }],
+    ['zero-accepted', { feeBps: 0, spreadBps: 0, slippageBps: 0 }],
+    ['partial-falls-back', { feeBps: 7 }],
+    ['gap-mode-ignored', { gapFillMode: 'close' }],
+    ['nan-infinity-rejected', { feeBps: NaN, spreadBps: Infinity, slippageBps: 7 }],
+    ['number-formatting-edges', { feeBps: 1e-7, spreadBps: 1e21, slippageBps: 4 }],
+];
+const peFlagCases: [string, any][] = [
+    ['true', { id: 'r', simulated: true }],
+    ['false', { id: 'r', simulated: false }],
+    ['analysis-true', { id: 'r', analysis: { simulated: true } }],
+    ['analysis-false', { id: 'r', analysis: { simulated: false } }],
+    ['analysis-null', { id: 'r', analysis: null }],
+    ['absent', { id: 'r' }],
+    ['both-flags', { id: 'r', simulated: false, analysis: { simulated: true } }],
+    ['null-trade', null],
+];
+const peFilterCases: [string, any[] | undefined, any][] = [
+    ['real-default', peRows, undefined],
+    ['real-explicit', peRows, 'real'],
+    ['simulated', peRows, 'simulated'],
+    ['all', peRows, 'all'],
+    ['empty', [], 'real'],
+    ['undefined-list', undefined, 'real'],
+];
+const peCountCases: [string, any[] | undefined][] = [
+    ['mixed', peRows],
+    ['all-simulated', [{ simulated: true }, { analysis: { simulated: true } }]],
+    ['none-simulated', [{ simulated: false }, {}]],
+    ['empty', []],
+    ['undefined-list', undefined],
+];
+const peStatCounts: [string, number][] = [
+    ['zero', 0],
+    ['three', 3],
+    ['negative', -2],
+    ['fraction', 2.9],
+    ['nan', NaN],
+    ['infinity', Infinity],
+];
+const peEntryCases: [string, any][] = [
+    ['long-normal', peEntry()],
+    ['short-normal', peEntry({ direction: 'Short' })],
+    ['long-gap-open-beyond', peEntry({ barOpen: 101 })],
+    ['short-gap-open-beyond', peEntry({ direction: 'Short', barOpen: 99 })],
+    ['long-gap-open-not-adverse', peEntry({ barOpen: 99 })],
+    ['short-gap-open-not-adverse', peEntry({ direction: 'Short', barOpen: 101 })],
+    ['bar-open-zero-ignored', peEntry({ barOpen: 0 })],
+    ['bar-open-negative-ignored', peEntry({ barOpen: -5 })],
+    ['bar-open-nan-ignored', peEntry({ barOpen: NaN })],
+    ['ref-under-one', peEntry({ referencePrice: 0.5 })],
+    ['ref-tiny', peEntry({ referencePrice: 0.00000123456789 })],
+    ['ref-zero', peEntry({ referencePrice: 0 })],
+    ['ref-negative', peEntry({ referencePrice: -100 })],
+    ['custom-assumptions', peEntry({ assumptions: { feeBps: 2, spreadBps: 10, slippageBps: 5 } })],
+    ['zero-assumptions', peEntry({ assumptions: { feeBps: 0, spreadBps: 0, slippageBps: 0 } })],
+    ['ref-nan', peEntry({ referencePrice: NaN })],
+    ['ref-infinity', peEntry({ referencePrice: Infinity })],
+];
+const peExitCases: [string, any][] = [
+    ['long-sl-normal', peExit()],
+    ['short-sl-normal', peExit({ direction: 'Short' })],
+    ['long-sl-gap-below', peExit({ barOpen: 95 })],
+    ['short-sl-gap-above', peExit({ direction: 'Short', barOpen: 105 })],
+    ['long-sl-open-not-adverse', peExit({ barOpen: 101 })],
+    ['long-manual-gap-below', peExit({ exitKind: 'manual', barOpen: 95 })],
+    ['long-tp-normal', peExit({ exitKind: 'tp', referencePrice: 110 })],
+    ['long-tp-gap-above', peExit({ exitKind: 'tp', referencePrice: 110, barOpen: 115 })],
+    ['short-tp-gap-below', peExit({ direction: 'Short', exitKind: 'tp', referencePrice: 110, barOpen: 105 })],
+    ['long-tp-open-not-better', peExit({ exitKind: 'tp', referencePrice: 110, barOpen: 105 })],
+    ['tp-tiny-reference', peExit({ exitKind: 'tp', referencePrice: 0.5 })],
+    ['custom-assumptions', peExit({ assumptions: { feeBps: 2, spreadBps: 10, slippageBps: 5 } })],
+    ['bar-open-zero-ignored', peExit({ barOpen: 0 })],
+];
+const peNetRCases: [string, any][] = [
+    ['long-win', peNetR()],
+    ['long-loss', peNetR({ exitPrice: 90 })],
+    ['short-win', peNetR({ direction: 'Short', exitPrice: 90, stopPrice: 105 })],
+    ['short-loss', peNetR({ direction: 'Short', exitPrice: 110, stopPrice: 105 })],
+    ['entry-zero', peNetR({ entryPrice: 0 })],
+    ['entry-negative', peNetR({ entryPrice: -5, stopPrice: -10, exitPrice: -1 })],
+    ['zero-risk', peNetR({ stopPrice: 100 })],
+    ['entry-nan', peNetR({ entryPrice: NaN })],
+    ['exit-infinity', peNetR({ exitPrice: Infinity })],
+    // move/risk = -0.03125/6.25 -> -0.005 -> x100 = exactly -0.5:
+    // Math.round gives -0 (toward +Infinity), Rust f64::round would give -1.
+    ['round-half-toward-positive-infinity', peNetR({ entryPrice: 100, exitPrice: 99.96875, stopPrice: 93.75 })],
+    ['custom-assumptions', peNetR({ assumptions: { feeBps: 2, spreadBps: 10, slippageBps: 5 } })],
+];
+write('paper_execution.json', [
+    peCase('constants', null, { defaultAssumptions: pe.DEFAULT_PAPER_FILL_ASSUMPTIONS, receipt: pe.PAPER_EXECUTION_RECEIPT }),
+    ...peAssumptionCases.map(([suffix, p]) => peCase(`normalize-${suffix}`, p, pe.normalizePaperFillAssumptions(p))),
+    ...peAssumptionCases.map(([suffix, p]) => peCase(`format-${suffix}`, p, pe.formatPaperFillAssumptions(p))),
+    ...peFlagCases.map(([suffix, t]) => peCase(`is-simulated-${suffix}`, t, pe.isSimulatedTrade(t))),
+    ...peFilterCases.map(([suffix, list, mode]) => peCase(`filter-${suffix}`, { trades: list, mode }, pe.filterTradesBySimulationMode(list, mode))),
+    ...peCountCases.map(([suffix, list]) => peCase(`count-${suffix}`, list, pe.countSimulatedTrades(list))),
+    ...peStatCounts.map(([suffix, n]) => peCase(`stats-${suffix}`, n, pe.paperStatsExclusionNotice(n))),
+    ...peEntryCases.map(([suffix, input]) => peCase(`entry-${suffix}`, input, pe.computePaperEntryFill(input))),
+    ...peExitCases.map(([suffix, input]) => peCase(`exit-${suffix}`, input, pe.computePaperExitFill(input))),
+    ...peNetRCases.map(([suffix, input]) => peCase(`netr-${suffix}`, input, pe.computePaperNetR(input))),
 ]);
 
 // ─── learning ────────────────────────────────────────────────────────────

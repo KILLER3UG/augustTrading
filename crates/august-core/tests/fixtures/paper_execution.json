@@ -1,0 +1,1309 @@
+{
+ "version": 1,
+ "cases": [
+  {
+   "name": "constants",
+   "input": null,
+   "expected": {
+    "defaultAssumptions": {
+     "feeBps": 5,
+     "spreadBps": 4,
+     "slippageBps": 3,
+     "gapFillMode": "gap_open"
+    },
+    "receipt": "Simulated — nothing executed on any exchange."
+   }
+  },
+  {
+   "name": "normalize-undefined",
+   "input": null,
+   "expected": {
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "gapFillMode": "gap_open"
+   }
+  },
+  {
+   "name": "normalize-empty-object",
+   "input": {},
+   "expected": {
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "gapFillMode": "gap_open"
+   }
+  },
+  {
+   "name": "normalize-valid",
+   "input": {
+    "feeBps": 2.5,
+    "spreadBps": 0,
+    "slippageBps": 12.25
+   },
+   "expected": {
+    "feeBps": 2.5,
+    "spreadBps": 0,
+    "slippageBps": 12.25,
+    "gapFillMode": "gap_open"
+   }
+  },
+  {
+   "name": "normalize-negative-rejected",
+   "input": {
+    "feeBps": -1,
+    "spreadBps": -0.5,
+    "slippageBps": -2
+   },
+   "expected": {
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "gapFillMode": "gap_open"
+   }
+  },
+  {
+   "name": "normalize-zero-accepted",
+   "input": {
+    "feeBps": 0,
+    "spreadBps": 0,
+    "slippageBps": 0
+   },
+   "expected": {
+    "feeBps": 0,
+    "spreadBps": 0,
+    "slippageBps": 0,
+    "gapFillMode": "gap_open"
+   }
+  },
+  {
+   "name": "normalize-partial-falls-back",
+   "input": {
+    "feeBps": 7
+   },
+   "expected": {
+    "feeBps": 7,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "gapFillMode": "gap_open"
+   }
+  },
+  {
+   "name": "normalize-gap-mode-ignored",
+   "input": {
+    "gapFillMode": "close"
+   },
+   "expected": {
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "gapFillMode": "gap_open"
+   }
+  },
+  {
+   "name": "normalize-nan-infinity-rejected",
+   "input": {
+    "feeBps": "NaN",
+    "spreadBps": "Infinity",
+    "slippageBps": 7
+   },
+   "expected": {
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 7,
+    "gapFillMode": "gap_open"
+   }
+  },
+  {
+   "name": "normalize-number-formatting-edges",
+   "input": {
+    "feeBps": 1e-7,
+    "spreadBps": 1e+21,
+    "slippageBps": 4
+   },
+   "expected": {
+    "feeBps": 1e-7,
+    "spreadBps": 1e+21,
+    "slippageBps": 4,
+    "gapFillMode": "gap_open"
+   }
+  },
+  {
+   "name": "format-undefined",
+   "input": null,
+   "expected": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+  },
+  {
+   "name": "format-empty-object",
+   "input": {},
+   "expected": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+  },
+  {
+   "name": "format-valid",
+   "input": {
+    "feeBps": 2.5,
+    "spreadBps": 0,
+    "slippageBps": 12.25
+   },
+   "expected": "Simulated · 2.5bps fee/side · 0bps spread · 12.25bps slip · gap-open fills"
+  },
+  {
+   "name": "format-negative-rejected",
+   "input": {
+    "feeBps": -1,
+    "spreadBps": -0.5,
+    "slippageBps": -2
+   },
+   "expected": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+  },
+  {
+   "name": "format-zero-accepted",
+   "input": {
+    "feeBps": 0,
+    "spreadBps": 0,
+    "slippageBps": 0
+   },
+   "expected": "Simulated · 0bps fee/side · 0bps spread · 0bps slip · gap-open fills"
+  },
+  {
+   "name": "format-partial-falls-back",
+   "input": {
+    "feeBps": 7
+   },
+   "expected": "Simulated · 7bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+  },
+  {
+   "name": "format-gap-mode-ignored",
+   "input": {
+    "gapFillMode": "close"
+   },
+   "expected": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+  },
+  {
+   "name": "format-nan-infinity-rejected",
+   "input": {
+    "feeBps": "NaN",
+    "spreadBps": "Infinity",
+    "slippageBps": 7
+   },
+   "expected": "Simulated · 5bps fee/side · 4bps spread · 7bps slip · gap-open fills"
+  },
+  {
+   "name": "format-number-formatting-edges",
+   "input": {
+    "feeBps": 1e-7,
+    "spreadBps": 1e+21,
+    "slippageBps": 4
+   },
+   "expected": "Simulated · 1e-7bps fee/side · 1e+21bps spread · 4bps slip · gap-open fills"
+  },
+  {
+   "name": "is-simulated-true",
+   "input": {
+    "id": "r",
+    "simulated": true
+   },
+   "expected": true
+  },
+  {
+   "name": "is-simulated-false",
+   "input": {
+    "id": "r",
+    "simulated": false
+   },
+   "expected": false
+  },
+  {
+   "name": "is-simulated-analysis-true",
+   "input": {
+    "id": "r",
+    "analysis": {
+     "simulated": true
+    }
+   },
+   "expected": true
+  },
+  {
+   "name": "is-simulated-analysis-false",
+   "input": {
+    "id": "r",
+    "analysis": {
+     "simulated": false
+    }
+   },
+   "expected": false
+  },
+  {
+   "name": "is-simulated-analysis-null",
+   "input": {
+    "id": "r",
+    "analysis": null
+   },
+   "expected": false
+  },
+  {
+   "name": "is-simulated-absent",
+   "input": {
+    "id": "r"
+   },
+   "expected": false
+  },
+  {
+   "name": "is-simulated-both-flags",
+   "input": {
+    "id": "r",
+    "simulated": false,
+    "analysis": {
+     "simulated": true
+    }
+   },
+   "expected": true
+  },
+  {
+   "name": "is-simulated-null-trade",
+   "input": null,
+   "expected": false
+  },
+  {
+   "name": "filter-real-default",
+   "input": {
+    "trades": [
+     {
+      "id": "real",
+      "simulated": false
+     },
+     {
+      "id": "sim",
+      "simulated": true
+     },
+     {
+      "id": "analysis-sim",
+      "analysis": {
+       "simulated": true
+      }
+     },
+     {
+      "id": "analysis-real",
+      "analysis": {
+       "simulated": false
+      }
+     },
+     {
+      "id": "plain"
+     },
+     {
+      "id": "analysis-null",
+      "analysis": null
+     }
+    ]
+   },
+   "expected": [
+    {
+     "id": "real",
+     "simulated": false
+    },
+    {
+     "id": "analysis-real",
+     "analysis": {
+      "simulated": false
+     }
+    },
+    {
+     "id": "plain"
+    },
+    {
+     "id": "analysis-null",
+     "analysis": null
+    }
+   ]
+  },
+  {
+   "name": "filter-real-explicit",
+   "input": {
+    "trades": [
+     {
+      "id": "real",
+      "simulated": false
+     },
+     {
+      "id": "sim",
+      "simulated": true
+     },
+     {
+      "id": "analysis-sim",
+      "analysis": {
+       "simulated": true
+      }
+     },
+     {
+      "id": "analysis-real",
+      "analysis": {
+       "simulated": false
+      }
+     },
+     {
+      "id": "plain"
+     },
+     {
+      "id": "analysis-null",
+      "analysis": null
+     }
+    ],
+    "mode": "real"
+   },
+   "expected": [
+    {
+     "id": "real",
+     "simulated": false
+    },
+    {
+     "id": "analysis-real",
+     "analysis": {
+      "simulated": false
+     }
+    },
+    {
+     "id": "plain"
+    },
+    {
+     "id": "analysis-null",
+     "analysis": null
+    }
+   ]
+  },
+  {
+   "name": "filter-simulated",
+   "input": {
+    "trades": [
+     {
+      "id": "real",
+      "simulated": false
+     },
+     {
+      "id": "sim",
+      "simulated": true
+     },
+     {
+      "id": "analysis-sim",
+      "analysis": {
+       "simulated": true
+      }
+     },
+     {
+      "id": "analysis-real",
+      "analysis": {
+       "simulated": false
+      }
+     },
+     {
+      "id": "plain"
+     },
+     {
+      "id": "analysis-null",
+      "analysis": null
+     }
+    ],
+    "mode": "simulated"
+   },
+   "expected": [
+    {
+     "id": "sim",
+     "simulated": true
+    },
+    {
+     "id": "analysis-sim",
+     "analysis": {
+      "simulated": true
+     }
+    }
+   ]
+  },
+  {
+   "name": "filter-all",
+   "input": {
+    "trades": [
+     {
+      "id": "real",
+      "simulated": false
+     },
+     {
+      "id": "sim",
+      "simulated": true
+     },
+     {
+      "id": "analysis-sim",
+      "analysis": {
+       "simulated": true
+      }
+     },
+     {
+      "id": "analysis-real",
+      "analysis": {
+       "simulated": false
+      }
+     },
+     {
+      "id": "plain"
+     },
+     {
+      "id": "analysis-null",
+      "analysis": null
+     }
+    ],
+    "mode": "all"
+   },
+   "expected": [
+    {
+     "id": "real",
+     "simulated": false
+    },
+    {
+     "id": "sim",
+     "simulated": true
+    },
+    {
+     "id": "analysis-sim",
+     "analysis": {
+      "simulated": true
+     }
+    },
+    {
+     "id": "analysis-real",
+     "analysis": {
+      "simulated": false
+     }
+    },
+    {
+     "id": "plain"
+    },
+    {
+     "id": "analysis-null",
+     "analysis": null
+    }
+   ]
+  },
+  {
+   "name": "filter-empty",
+   "input": {
+    "trades": [],
+    "mode": "real"
+   },
+   "expected": []
+  },
+  {
+   "name": "filter-undefined-list",
+   "input": {
+    "mode": "real"
+   },
+   "expected": []
+  },
+  {
+   "name": "count-mixed",
+   "input": [
+    {
+     "id": "real",
+     "simulated": false
+    },
+    {
+     "id": "sim",
+     "simulated": true
+    },
+    {
+     "id": "analysis-sim",
+     "analysis": {
+      "simulated": true
+     }
+    },
+    {
+     "id": "analysis-real",
+     "analysis": {
+      "simulated": false
+     }
+    },
+    {
+     "id": "plain"
+    },
+    {
+     "id": "analysis-null",
+     "analysis": null
+    }
+   ],
+   "expected": 2
+  },
+  {
+   "name": "count-all-simulated",
+   "input": [
+    {
+     "simulated": true
+    },
+    {
+     "analysis": {
+      "simulated": true
+     }
+    }
+   ],
+   "expected": 2
+  },
+  {
+   "name": "count-none-simulated",
+   "input": [
+    {
+     "simulated": false
+    },
+    {}
+   ],
+   "expected": 0
+  },
+  {
+   "name": "count-empty",
+   "input": [],
+   "expected": 0
+  },
+  {
+   "name": "count-undefined-list",
+   "expected": 0
+  },
+  {
+   "name": "stats-zero",
+   "input": 0,
+   "expected": "Simulated excluded (0)"
+  },
+  {
+   "name": "stats-three",
+   "input": 3,
+   "expected": "Simulated excluded (3)"
+  },
+  {
+   "name": "stats-negative",
+   "input": -2,
+   "expected": "Simulated excluded (0)"
+  },
+  {
+   "name": "stats-fraction",
+   "input": 2.9,
+   "expected": "Simulated excluded (2)"
+  },
+  {
+   "name": "stats-nan",
+   "input": "NaN",
+   "expected": "Simulated excluded (NaN)"
+  },
+  {
+   "name": "stats-infinity",
+   "input": "Infinity",
+   "expected": "Simulated excluded (Infinity)"
+  },
+  {
+   "name": "entry-long-normal",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 100
+   },
+   "expected": {
+    "fillPrice": 100.05,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-short-normal",
+   "input": {
+    "direction": "Short",
+    "referencePrice": 100
+   },
+   "expected": {
+    "fillPrice": 99.95,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-long-gap-open-beyond",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 100,
+    "barOpen": 101
+   },
+   "expected": {
+    "fillPrice": 101.05,
+    "referencePrice": 100,
+    "gapAdjusted": true,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills · gap-open @ 101"
+   }
+  },
+  {
+   "name": "entry-short-gap-open-beyond",
+   "input": {
+    "direction": "Short",
+    "referencePrice": 100,
+    "barOpen": 99
+   },
+   "expected": {
+    "fillPrice": 98.9505,
+    "referencePrice": 100,
+    "gapAdjusted": true,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills · gap-open @ 99"
+   }
+  },
+  {
+   "name": "entry-long-gap-open-not-adverse",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 100,
+    "barOpen": 99
+   },
+   "expected": {
+    "fillPrice": 100.05,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-short-gap-open-not-adverse",
+   "input": {
+    "direction": "Short",
+    "referencePrice": 100,
+    "barOpen": 101
+   },
+   "expected": {
+    "fillPrice": 99.95,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-bar-open-zero-ignored",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 100,
+    "barOpen": 0
+   },
+   "expected": {
+    "fillPrice": 100.05,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-bar-open-negative-ignored",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 100,
+    "barOpen": -5
+   },
+   "expected": {
+    "fillPrice": 100.05,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-bar-open-nan-ignored",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 100,
+    "barOpen": "NaN"
+   },
+   "expected": {
+    "fillPrice": 100.05,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-ref-under-one",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 0.5
+   },
+   "expected": {
+    "fillPrice": 0.50025,
+    "referencePrice": 0.5,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-ref-tiny",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 0.00000123456789
+   },
+   "expected": {
+    "fillPrice": 0.00000123519,
+    "referencePrice": 0.00000123456789,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-ref-zero",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 0
+   },
+   "expected": {
+    "fillPrice": 0,
+    "referencePrice": 0,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-ref-negative",
+   "input": {
+    "direction": "Long",
+    "referencePrice": -100
+   },
+   "expected": {
+    "fillPrice": -100.05,
+    "referencePrice": -100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-custom-assumptions",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 100,
+    "assumptions": {
+     "feeBps": 2,
+     "spreadBps": 10,
+     "slippageBps": 5
+    }
+   },
+   "expected": {
+    "fillPrice": 100.1,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 2,
+    "spreadBps": 10,
+    "slippageBps": 5,
+    "costBpsOneWay": 12,
+    "summary": "Simulated · 2bps fee/side · 10bps spread · 5bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-zero-assumptions",
+   "input": {
+    "direction": "Long",
+    "referencePrice": 100,
+    "assumptions": {
+     "feeBps": 0,
+     "spreadBps": 0,
+     "slippageBps": 0
+    }
+   },
+   "expected": {
+    "fillPrice": 100,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 0,
+    "spreadBps": 0,
+    "slippageBps": 0,
+    "costBpsOneWay": 0,
+    "summary": "Simulated · 0bps fee/side · 0bps spread · 0bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-ref-nan",
+   "input": {
+    "direction": "Long",
+    "referencePrice": "NaN"
+   },
+   "expected": {
+    "fillPrice": 0,
+    "referencePrice": "NaN",
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "entry-ref-infinity",
+   "input": {
+    "direction": "Long",
+    "referencePrice": "Infinity"
+   },
+   "expected": {
+    "fillPrice": 0,
+    "referencePrice": "Infinity",
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "exit-long-sl-normal",
+   "input": {
+    "direction": "Long",
+    "exitKind": "sl",
+    "referencePrice": 100
+   },
+   "expected": {
+    "fillPrice": 99.95,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "exit-short-sl-normal",
+   "input": {
+    "direction": "Short",
+    "exitKind": "sl",
+    "referencePrice": 100
+   },
+   "expected": {
+    "fillPrice": 100.05,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "exit-long-sl-gap-below",
+   "input": {
+    "direction": "Long",
+    "exitKind": "sl",
+    "referencePrice": 100,
+    "barOpen": 95
+   },
+   "expected": {
+    "fillPrice": 94.9525,
+    "referencePrice": 100,
+    "gapAdjusted": true,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills · gap-open exit @ 95"
+   }
+  },
+  {
+   "name": "exit-short-sl-gap-above",
+   "input": {
+    "direction": "Short",
+    "exitKind": "sl",
+    "referencePrice": 100,
+    "barOpen": 105
+   },
+   "expected": {
+    "fillPrice": 105.05,
+    "referencePrice": 100,
+    "gapAdjusted": true,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills · gap-open exit @ 105"
+   }
+  },
+  {
+   "name": "exit-long-sl-open-not-adverse",
+   "input": {
+    "direction": "Long",
+    "exitKind": "sl",
+    "referencePrice": 100,
+    "barOpen": 101
+   },
+   "expected": {
+    "fillPrice": 99.95,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "exit-long-manual-gap-below",
+   "input": {
+    "direction": "Long",
+    "exitKind": "manual",
+    "referencePrice": 100,
+    "barOpen": 95
+   },
+   "expected": {
+    "fillPrice": 94.9525,
+    "referencePrice": 100,
+    "gapAdjusted": true,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills · gap-open exit @ 95"
+   }
+  },
+  {
+   "name": "exit-long-tp-normal",
+   "input": {
+    "direction": "Long",
+    "exitKind": "tp",
+    "referencePrice": 110
+   },
+   "expected": {
+    "fillPrice": 110,
+    "referencePrice": 110,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 5,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "exit-long-tp-gap-above",
+   "input": {
+    "direction": "Long",
+    "exitKind": "tp",
+    "referencePrice": 110,
+    "barOpen": 115
+   },
+   "expected": {
+    "fillPrice": 115,
+    "referencePrice": 110,
+    "gapAdjusted": true,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 5,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills · gap-open exit @ 115"
+   }
+  },
+  {
+   "name": "exit-short-tp-gap-below",
+   "input": {
+    "direction": "Short",
+    "exitKind": "tp",
+    "referencePrice": 110,
+    "barOpen": 105
+   },
+   "expected": {
+    "fillPrice": 105,
+    "referencePrice": 110,
+    "gapAdjusted": true,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 5,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills · gap-open exit @ 105"
+   }
+  },
+  {
+   "name": "exit-long-tp-open-not-better",
+   "input": {
+    "direction": "Long",
+    "exitKind": "tp",
+    "referencePrice": 110,
+    "barOpen": 105
+   },
+   "expected": {
+    "fillPrice": 110,
+    "referencePrice": 110,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 5,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "exit-tp-tiny-reference",
+   "input": {
+    "direction": "Long",
+    "exitKind": "tp",
+    "referencePrice": 0.5
+   },
+   "expected": {
+    "fillPrice": 0.5,
+    "referencePrice": 0.5,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 5,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "exit-custom-assumptions",
+   "input": {
+    "direction": "Long",
+    "exitKind": "sl",
+    "referencePrice": 100,
+    "assumptions": {
+     "feeBps": 2,
+     "spreadBps": 10,
+     "slippageBps": 5
+    }
+   },
+   "expected": {
+    "fillPrice": 99.9,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 2,
+    "spreadBps": 10,
+    "slippageBps": 5,
+    "costBpsOneWay": 12,
+    "summary": "Simulated · 2bps fee/side · 10bps spread · 5bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "exit-bar-open-zero-ignored",
+   "input": {
+    "direction": "Long",
+    "exitKind": "sl",
+    "referencePrice": 100,
+    "barOpen": 0
+   },
+   "expected": {
+    "fillPrice": 99.95,
+    "referencePrice": 100,
+    "gapAdjusted": false,
+    "feeBps": 5,
+    "spreadBps": 4,
+    "slippageBps": 3,
+    "costBpsOneWay": 10,
+    "summary": "Simulated · 5bps fee/side · 4bps spread · 3bps slip · gap-open fills"
+   }
+  },
+  {
+   "name": "netr-long-win",
+   "input": {
+    "entryPrice": 100,
+    "exitPrice": 110,
+    "stopPrice": 95,
+    "direction": "Long"
+   },
+   "expected": {
+    "grossR": 2,
+    "costR": 0.03,
+    "netR": 1.97
+   }
+  },
+  {
+   "name": "netr-long-loss",
+   "input": {
+    "entryPrice": 100,
+    "exitPrice": 90,
+    "stopPrice": 95,
+    "direction": "Long"
+   },
+   "expected": {
+    "grossR": -2,
+    "costR": 0.03,
+    "netR": -2.03
+   }
+  },
+  {
+   "name": "netr-short-win",
+   "input": {
+    "entryPrice": 100,
+    "exitPrice": 90,
+    "stopPrice": 105,
+    "direction": "Short"
+   },
+   "expected": {
+    "grossR": 2,
+    "costR": 0.03,
+    "netR": 1.97
+   }
+  },
+  {
+   "name": "netr-short-loss",
+   "input": {
+    "entryPrice": 100,
+    "exitPrice": 110,
+    "stopPrice": 105,
+    "direction": "Short"
+   },
+   "expected": {
+    "grossR": -2,
+    "costR": 0.03,
+    "netR": -2.03
+   }
+  },
+  {
+   "name": "netr-entry-zero",
+   "input": {
+    "entryPrice": 0,
+    "exitPrice": 110,
+    "stopPrice": 95,
+    "direction": "Long"
+   },
+   "expected": {
+    "grossR": 0,
+    "costR": 0,
+    "netR": 0
+   }
+  },
+  {
+   "name": "netr-entry-negative",
+   "input": {
+    "entryPrice": -5,
+    "exitPrice": -1,
+    "stopPrice": -10,
+    "direction": "Long"
+   },
+   "expected": {
+    "grossR": 0,
+    "costR": 0,
+    "netR": 0
+   }
+  },
+  {
+   "name": "netr-zero-risk",
+   "input": {
+    "entryPrice": 100,
+    "exitPrice": 110,
+    "stopPrice": 100,
+    "direction": "Long"
+   },
+   "expected": {
+    "grossR": 0,
+    "costR": 0,
+    "netR": 0
+   }
+  },
+  {
+   "name": "netr-entry-nan",
+   "input": {
+    "entryPrice": "NaN",
+    "exitPrice": 110,
+    "stopPrice": 95,
+    "direction": "Long"
+   },
+   "expected": {
+    "grossR": 0,
+    "costR": 0,
+    "netR": 0
+   }
+  },
+  {
+   "name": "netr-exit-infinity",
+   "input": {
+    "entryPrice": 100,
+    "exitPrice": "Infinity",
+    "stopPrice": 95,
+    "direction": "Long"
+   },
+   "expected": {
+    "grossR": 0,
+    "costR": 0,
+    "netR": 0
+   }
+  },
+  {
+   "name": "netr-round-half-toward-positive-infinity",
+   "input": {
+    "entryPrice": 100,
+    "exitPrice": 99.96875,
+    "stopPrice": 93.75,
+    "direction": "Long"
+   },
+   "expected": {
+    "grossR": 0,
+    "costR": 0.03,
+    "netR": -0.03
+   }
+  },
+  {
+   "name": "netr-custom-assumptions",
+   "input": {
+    "entryPrice": 100,
+    "exitPrice": 110,
+    "stopPrice": 95,
+    "direction": "Long",
+    "assumptions": {
+     "feeBps": 2,
+     "spreadBps": 10,
+     "slippageBps": 5
+    }
+   },
+   "expected": {
+    "grossR": 2,
+    "costR": 0.04,
+    "netR": 1.96
+   }
+  }
+ ]
+}

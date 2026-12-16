@@ -27,6 +27,7 @@ use std::collections::HashMap;
 use serde::{Deserialize, Serialize};
 
 use crate::math::js_round;
+use crate::paper_execution::round_price as paper_execution_round_price;
 
 // ── constants ───────────────────────────────────────────────────────────────
 
@@ -1354,29 +1355,6 @@ pub fn evaluate_paper_tick(account: &PaperAccount, tick: &PaperTick) -> PaperTic
         account: next,
         events,
         settlements,
-    }
-}
-
-/// `paperExecution`'s `roundPrice`, used for simulated exit fills.
-fn paper_execution_round_price(n: f64) -> f64 {
-    if !n.is_finite() {
-        return 0.0;
-    }
-    let abs = n.abs();
-    if abs >= 100.0 {
-        js_round(n * 100.0) / 100.0
-    } else if abs >= 1.0 {
-        js_round(n * 10_000.0) / 10_000.0
-    } else {
-        // Number(n.toPrecision(6))
-        if n == 0.0 {
-            return 0.0;
-        }
-        let exponent = n.abs().log10().floor() as i32;
-        let decimals = (5 - exponent).max(0) as usize;
-        format!("{:.*}", decimals, n)
-            .parse::<f64>()
-            .unwrap_or(n)
     }
 }
 
