@@ -1,7 +1,7 @@
 
 import { robustJsonParse } from './jsonUtils';
 
-export interface ParsedMarketData {
+interface ParsedMarketData {
     prices: Record<string, string>;
     patterns: { name: string; type: string; timeframe: string; confidence?: string; description?: string }[];
     keyZones: { support: string[]; resistance: string[] };

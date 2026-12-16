@@ -15,7 +15,7 @@ import { getActiveUsername } from './activeUser';
 export type MarketVenue = 'binance' | 'okx' | 'bybit' | 'hyperliquid';
 
 /** Scoped per trader — two profiles on one machine may watch different tapes. */
-export const MARKET_VENUE_KEY_PREFIX = 'august_market_venue_v1_';
+const MARKET_VENUE_KEY_PREFIX = 'august_market_venue_v1_';
 
 export const MARKET_VENUE_OPTIONS: ReadonlyArray<{ value: MarketVenue; label: string }> = [
     { value: 'binance', label: 'Binance USD-M' },
@@ -27,7 +27,7 @@ export const MARKET_VENUE_OPTIONS: ReadonlyArray<{ value: MarketVenue; label: st
 export const isMarketVenue = (value: unknown): value is MarketVenue =>
     value === 'binance' || value === 'okx' || value === 'bybit' || value === 'hyperliquid';
 
-export const marketVenueStorageKey = (username?: string): string => {
+const marketVenueStorageKey = (username?: string): string => {
     const user = (username || getActiveUsername() || 'default').trim() || 'default';
     return `${MARKET_VENUE_KEY_PREFIX}${user.toLowerCase()}`;
 };

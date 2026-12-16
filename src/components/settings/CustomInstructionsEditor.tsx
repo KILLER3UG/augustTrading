@@ -103,7 +103,7 @@ const InstructionCard: React.FC<{
 };
 
 // Props interface
-export interface CustomInstructionsEditorProps {
+interface CustomInstructionsEditorProps {
     customInstructions: CustomInstructionsMap;
     setCustomInstructions: (instructions: CustomInstructionsMap) => void;
     activeTab: InstructionTab;

@@ -28,7 +28,7 @@ import { seatPersonaPrompt } from './seatPersonas';
  *  structural on purpose — requiring the avatar fields would push every caller
  *  back to assembling persona and notes by hand, which is the divergence this
  *  module exists to end. */
-export type AgentLike = {
+type AgentLike = {
     id: string;
     name: string;
     providerId: string;
@@ -38,7 +38,7 @@ export type AgentLike = {
 
 /** The setup an agent is being asked about — passed through to the note
  *  filter so a line about another coin does not ride in. */
-export interface AgentSetupQuery {
+interface AgentSetupQuery {
     coin?: string;
     direction?: string;
     family?: string;

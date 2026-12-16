@@ -36,9 +36,9 @@
 import { Kline } from '../../types';
 import { sanitizeLevelOrdering } from '../../utils/levelOrder';
 
-export type ScanTpLevel = 'TP1' | 'TP2' | 'TP3';
+type ScanTpLevel = 'TP1' | 'TP2' | 'TP3';
 
-export interface TradeScanHit {
+interface TradeScanHit {
   level: ScanTpLevel;
   price: number;
   candleIndex: number;
@@ -47,7 +47,7 @@ export interface TradeScanHit {
   timeAfterEntry: string;
 }
 
-export interface TradeScanResult {
+interface TradeScanResult {
   entryTriggered: boolean;
   entryTriggeredAtIndex: number;
   /** 150% extended-SL price (the hard-stop level before TP1). */
@@ -77,7 +77,7 @@ export interface TradeScanResult {
   planInvalidReason?: string;
 }
 
-export interface OutcomeResolution {
+interface OutcomeResolution {
   outcome: 'WIN' | 'LOSS' | 'OPEN' | 'INVALID';
   hitTarget: 'NONE' | 'SL' | 'TP1' | 'TP2' | 'TP3';
   exitPrice?: number;
@@ -372,7 +372,7 @@ export const resolveOutcomeFromScan = (scan: TradeScanResult): OutcomeResolution
 };
 
 /** Realized excursion over the live position window, in raw price percent. */
-export interface TradeExcursions {
+interface TradeExcursions {
   /** Worst move against the position while it was open. 0 = never adverse. */
   maePercent: number;
   /** Best move in favor before the exit. 0 = never favorable. */

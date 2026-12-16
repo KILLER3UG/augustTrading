@@ -9,7 +9,7 @@
  * Pure TypeScript: zero React, DOM, window, localStorage, or network imports.
  */
 
-export interface SkillTriggerSpec {
+interface SkillTriggerSpec {
     regimes: string[];
     sessions: string[];
     symbols: string[];
@@ -25,7 +25,7 @@ export interface SkillRoutingCandidate {
     formatIssues?: readonly string[];
 }
 
-export interface SkillRoutingContext {
+interface SkillRoutingContext {
     symbol?: string | null;
     session?: string | null;
     nowMs?: number;
@@ -36,13 +36,13 @@ export interface SkillRoutingContext {
     maxItems?: number;
 }
 
-export interface RoutedSkillMatch {
+interface RoutedSkillMatch {
     slug: string;
     matchedDimensions: string[];
     score: number;
 }
 
-export interface SkillRoutingResult {
+interface SkillRoutingResult {
     matches: RoutedSkillMatch[];
     promptTailBlock: string;
 }

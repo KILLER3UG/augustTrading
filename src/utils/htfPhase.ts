@@ -33,10 +33,10 @@
 
 import { Kline } from '../types';
 
-export type HtfPhaseCode = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
+type HtfPhaseCode = 1 | 2 | 3 | 4 | 5 | 6 | 7 | 8 | 9;
 
 /** The nine states. ▲/▼ is the direction the state votes for, not a forecast. */
-export const HTF_PHASE_LABELS: Record<HtfPhaseCode, string> = {
+const HTF_PHASE_LABELS: Record<HtfPhaseCode, string> = {
     1: 'Expansion ▲',
     2: 'Low swept ▲',
     3: 'Outside ▲',
@@ -48,7 +48,7 @@ export const HTF_PHASE_LABELS: Record<HtfPhaseCode, string> = {
     9: 'n/a',
 };
 
-export interface HtfPhase {
+interface HtfPhase {
     code: HtfPhaseCode;
     label: string;
     /** +1 bullish vote, -1 bearish vote, 0 abstain (the three neutral states). */
@@ -56,14 +56,14 @@ export interface HtfPhase {
 }
 
 /** Codes 1-3 vote bullish, 4-6 bearish, 7/8/9 abstain. */
-export const phaseDirection = (code: HtfPhaseCode): -1 | 0 | 1 =>
+const phaseDirection = (code: HtfPhaseCode): -1 | 0 | 1 =>
     code >= 1 && code <= 3 ? 1 : code >= 4 && code <= 6 ? -1 : 0;
 
 const na = (): HtfPhase => ({ code: 9, label: HTF_PHASE_LABELS[9], dir: 0 });
 
 const isPrice = (v: number): boolean => Number.isFinite(v) && v > 0;
 
-export interface ClassifyOptions {
+interface ClassifyOptions {
     /** Acceptance buffer as a PERCENT of the reference price. 0 = a close must
      *  simply clear the previous bar's extreme. Symmetric on both sides. */
     bufferPct?: number;
@@ -107,7 +107,7 @@ export const classifyBar = (bars: readonly Kline[], opts: ClassifyOptions = {}):
     return { code, label: HTF_PHASE_LABELS[code], dir: phaseDirection(code) };
 };
 
-export interface HtfPhaseEntry {
+interface HtfPhaseEntry {
     /** Label for the row — the timeframe string the caller fetched it on. */
     timeframe: string;
     bars: readonly Kline[];
@@ -115,7 +115,7 @@ export interface HtfPhaseEntry {
     weight?: number;
 }
 
-export interface HtfPhaseRow {
+interface HtfPhaseRow {
     timeframe: string;
     weight: number;
     code: HtfPhaseCode;
@@ -123,7 +123,7 @@ export interface HtfPhaseRow {
     dir: -1 | 0 | 1;
 }
 
-export type HtfBias = 'bullish' | 'bearish' | 'conflict' | 'neutral' | 'insufficient';
+type HtfBias = 'bullish' | 'bearish' | 'conflict' | 'neutral' | 'insufficient';
 
 export interface HtfPhaseRead {
     rows: HtfPhaseRow[];
@@ -141,7 +141,7 @@ export interface HtfPhaseRead {
     usable: boolean;
 }
 
-export interface AgreementOptions extends ClassifyOptions {
+interface AgreementOptions extends ClassifyOptions {
     /** Weight of the FIRST frame; each later frame takes weight+1 unless it
      *  supplies its own. Ascending-timeframe input order is the contract. */
     baseWeight?: number;

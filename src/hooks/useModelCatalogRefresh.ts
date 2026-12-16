@@ -44,7 +44,7 @@ interface SweepState {
 const readSweepState = async (): Promise<SweepState> =>
     (await getPreferenceObject<SweepState>(LAST_SWEEP_KEY)) ?? { lastSweepAt: 0 };
 
-export interface RefreshModelsOptions {
+interface RefreshModelsOptions {
     /** Only this provider (the menu's active one); all ready providers otherwise. */
     providerId?: string;
     /** Merge newly discovered ids into a CLOUD provider's curated roster too.
@@ -53,7 +53,7 @@ export interface RefreshModelsOptions {
     mergeCloudModels?: boolean;
 }
 
-export interface UseModelCatalogRefreshResult {
+interface UseModelCatalogRefreshResult {
     /** The user-triggered refresh: every ready provider, cloud rosters merged. */
     refreshNow: () => Promise<ModelRefreshOutcome>;
     /** The explicit refresh with its options and an honest outcome. */

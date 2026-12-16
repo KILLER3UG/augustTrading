@@ -10,7 +10,7 @@
  * seat can `recall`. Removing a gesture that was never wired is not a feature
  * decision; the gesture stopped existing when the engine did.
  */
-export interface ComposerIntent {
+interface ComposerIntent {
     skills: string[];
     rest: string;
 }

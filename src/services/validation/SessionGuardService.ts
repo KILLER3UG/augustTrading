@@ -83,9 +83,9 @@ export const rowPnlUsd = (
     return (t.pnlPercent / 100) * margin;
 };
 
-export type GuardLevel = 'clear' | 'notice' | 'warning' | 'standdown';
+type GuardLevel = 'clear' | 'notice' | 'warning' | 'standdown';
 
-export interface SessionGuardVerdict {
+interface SessionGuardVerdict {
     /** Worst active level — drives the banner color and the interstitial. */
     level: GuardLevel;
     /** Realized P&L for the current UTC day, in dollars. */
@@ -110,7 +110,6 @@ export interface SessionGuardVerdict {
     lossBudgetUsed: number;
 }
 
-const MS_PER_DAY = 86_400_000;
 
 /** UTC midnight of the day containing `now` (or the current instant). */
 export const utcDayStart = (now: Date = new Date()): Date => {
@@ -277,23 +276,11 @@ export const assessSession = (
 };
 
 /** Compact block injected into the debate context so the moderator can weigh it. */
-export const formatGuardContextBlock = (verdict: SessionGuardVerdict): string => {
-    if (verdict.level === 'clear' && verdict.tradesToday === 0 && verdict.lossStreak === 0) return '';
-    const lines = [
-        `**TRADER SESSION STATE (deterministic — weigh this when grading):**`,
-        `Trades today: ${verdict.tradesToday} · Day P&L: ${verdict.dayPnlUsd >= 0 ? '+' : ''}$${Math.round(verdict.dayPnlUsd)} (${(verdict.dayPnlPct * 100).toFixed(2)}% of equity)`,
-    ];
-    if (verdict.lossStreak > 0) lines.push(`Current loss streak: ${verdict.lossStreak}`);
-    for (const w of verdict.warnings) lines.push(`- ${w}`);
-    return lines.join('\n');
-};
 
 /**
  * Next UTC midnight after `now` — the earliest a stand-down can lift. Exposed
  * for the banner's "until 00:00 UTC" copy.
  */
-export const nextUtcMidnight = (now: Date = new Date()): Date =>
-    new Date(utcDayStart(now).getTime() + MS_PER_DAY);
 
 // ─── Enforcement (the redesign's flow-flaw fix) ─────────────────────────────
 // The verdict machine above had no consumer: the limits were editable in
@@ -386,7 +373,7 @@ export const applyDailyStanddownLatch = (
     };
 };
 
-export const clearDailyStanddownLatch = (): void => {
+const clearDailyStanddownLatch = (): void => {
     try {
         if (typeof localStorage === 'undefined') return;
         localStorage.removeItem(`${DAY_LATCH_KEY_PREFIX}${getActiveUsername()}`);

@@ -10,7 +10,7 @@
  * while their day-to-day moves disagree.
  */
 
-export interface CrossMarketRead {
+interface CrossMarketRead {
     /** alt/BTC ratio now, and its z-score over the window. */
     ratioNow: number;
     ratioZScore: number;
@@ -116,7 +116,7 @@ export const btcRelative = (
     };
 };
 
-export interface StrengthRank {
+interface StrengthRank {
     symbol: string;
     /** Window return in percent. */
     windowReturnPct: number;

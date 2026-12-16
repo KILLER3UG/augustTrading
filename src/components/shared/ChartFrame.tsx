@@ -26,9 +26,9 @@ import { AlertCircle, BarChart3, RefreshCw } from './Icons';
 import { EmptyState } from '../ui/EmptyState';
 import { Button } from '../ui/Button';
 
-export type ChartFrameState = 'loading' | 'empty' | 'error' | 'ready';
+type ChartFrameState = 'loading' | 'empty' | 'error' | 'ready';
 
-export interface ChartFrameProps {
+interface ChartFrameProps {
     state: ChartFrameState;
     /** Card header only (`variant="card"`). */
     title?: string;

@@ -6,7 +6,7 @@ import { HARNESS_CONTRACT_PROMPT } from '../constants/prompts/harnessContract';
  * models do not spend Thinking reconciling two ladders.
  */
 
-export interface PromptLayer {
+interface PromptLayer {
     id: string;
     text: string;
 }
@@ -14,7 +14,7 @@ export interface PromptLayer {
 const CONTRACT_HEADER = '**HARNESS CONTRACT (highest priority — overrides any conflicting instruction):**';
 
 /** Remove a nested copy of the harness contract from a job/persona block. */
-export const stripHarnessContract = (text: string): string => {
+const stripHarnessContract = (text: string): string => {
     const raw = text || '';
     const canonical = HARNESS_CONTRACT_PROMPT.trim();
     let out = canonical && raw.includes(canonical) ? raw.split(canonical).join('\n') : raw;

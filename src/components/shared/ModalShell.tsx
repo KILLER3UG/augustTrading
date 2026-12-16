@@ -13,7 +13,7 @@ import { X } from './Icons';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { useFocusTrap } from '../../hooks/useFocusTrap';
 
-export interface ModalShellProps {
+interface ModalShellProps {
     open: boolean;
     onClose: () => void;
     /** Accessible name of the dialog. */

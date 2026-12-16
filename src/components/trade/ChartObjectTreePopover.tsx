@@ -16,7 +16,7 @@ import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { fmtPrice } from '../../utils/formatters';
 
 import { TONE } from '../../utils/runStatus';
-export interface ChartObjectTreePopoverProps {
+interface ChartObjectTreePopoverProps {
     open: boolean;
     onClose: () => void;
     userDrawings: ReadonlyArray<ChartDrawing>;

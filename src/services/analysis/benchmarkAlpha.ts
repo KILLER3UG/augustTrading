@@ -25,20 +25,20 @@ export type { BenchmarkAlpha };
  * (ETHUSDT, ETHUSD, ETHPERP) hold ETH; everything else is measured against
  * BTC — the market's default tide. Deliberately a tiny rule, not a table.
  */
-export const benchmarkForSymbol = (symbol: string): string => {
+const benchmarkForSymbol = (symbol: string): string => {
     const s = (symbol || '').toUpperCase();
     if (s.startsWith('ETH')) return 'ETHUSDT';
     return 'BTCUSDT';
 };
 
 /** Pure buy-and-hold return over the benchmark's close-to-close (percent). */
-export const benchmarkReturnPct = (entryClose: number, exitClose: number): number => {
+const benchmarkReturnPct = (entryClose: number, exitClose: number): number => {
     if (!Number.isFinite(entryClose) || !Number.isFinite(exitClose) || entryClose <= 0) return NaN;
     return ((exitClose - entryClose) / entryClose) * 100;
 };
 
 /** Pure alpha: trade realized return minus the benchmark hold over the same window. */
-export const computeAlphaPct = (tradePct: number, benchmarkPct: number): number => {
+const computeAlphaPct = (tradePct: number, benchmarkPct: number): number => {
     if (!Number.isFinite(tradePct) || !Number.isFinite(benchmarkPct)) return NaN;
     return tradePct - benchmarkPct;
 };
@@ -98,7 +98,3 @@ export const settleBenchmarkAlpha = async (params: {
  * Is a settled trade "skill" (beat the tide)? Null-safe: undefined when the
  * alpha is missing, so a thin/absent benchmark never counts as either.
  */
-export const beatTheTide = (alpha: BenchmarkAlpha | undefined): boolean | null => {
-    if (!alpha || !Number.isFinite(alpha.alphaPct)) return null;
-    return alpha.alphaPct > 0;
-};

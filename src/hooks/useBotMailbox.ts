@@ -46,7 +46,7 @@ import {
     type DMEnvelope,
 } from '../services/agents/botMailbox';
 
-export interface UseBotMailboxArgs {
+interface UseBotMailboxArgs {
     bots: AgentBot[];
     providerConfigs: ProviderConfig[];
     username: string | null;

@@ -1,8 +1,8 @@
 import { LoggedTrade, TradeOutcome } from '../types';
 
-export type EvidenceCoverage = 'high' | 'partial' | 'low';
+type EvidenceCoverage = 'high' | 'partial' | 'low';
 
-export interface QualityBucket {
+interface QualityBucket {
     coverage: EvidenceCoverage;
     n: number;
     wins: number;
@@ -10,7 +10,7 @@ export interface QualityBucket {
     avgProbability: number | null;
 }
 
-export const evidenceCoverageOf = (trade: LoggedTrade): EvidenceCoverage => {
+const evidenceCoverageOf = (trade: LoggedTrade): EvidenceCoverage => {
     const claims = trade.analysis?.evidence || [];
     if (claims.length === 0) return 'low';
     const observed = claims.filter(c => c.state === 'observed').length;

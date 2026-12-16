@@ -15,7 +15,7 @@
 
 export type Conviction = 1 | 2 | 3 | 4;
 
-export const CONVICTION_RUBRIC: Record<Conviction, string> = {
+const CONVICTION_RUBRIC: Record<Conviction, string> = {
     1: 'One timeframe leans; the levels are untested and the derivatives read is neutral or absent.',
     2: 'Structure and one confirming level agree; derivatives are neutral.',
     3: 'Structure, levels and derivatives all agree, and no higher timeframe opposes the direction.',

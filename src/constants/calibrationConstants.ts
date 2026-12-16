@@ -21,7 +21,6 @@ export const MIN_TRADES_FOR_PROMPT_DISPLAY = 5;
 /**
  * Minimum trades needed before calibration notes appear in recommendations.
  */
-export const MIN_TRADES_FOR_CALIBRATION_NOTE = 10;
 
 /**
  * |declared probability − historical win rate| (points) above which the

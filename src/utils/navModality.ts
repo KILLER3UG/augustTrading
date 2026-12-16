@@ -18,18 +18,13 @@ const NAVIGATION_KEYS = new Set([
     'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Home', 'End', 'PageUp', 'PageDown',
 ]);
 
-export type NavModality = 'keyboard' | 'pointer';
+type NavModality = 'keyboard' | 'pointer';
 
-export const setNavModality = (modality: NavModality): void => {
+const setNavModality = (modality: NavModality): void => {
     if (typeof document === 'undefined') return;
     document.documentElement.dataset.navModality = modality;
 };
 
-export const readNavModality = (): NavModality | null => {
-    if (typeof document === 'undefined') return null;
-    const value = document.documentElement.dataset.navModality;
-    return value === 'keyboard' || value === 'pointer' ? value : null;
-};
 
 const onKeyDown = (event: KeyboardEvent): void => {
     if (NAVIGATION_KEYS.has(event.key)) setNavModality('keyboard');

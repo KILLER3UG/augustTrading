@@ -27,13 +27,13 @@ export interface Attachment {
 }
 
 /** What the analysis pipeline takes for a vision run. */
-export interface PipelineImage {
+interface PipelineImage {
     name: string;
     dataURL: string;
 }
 
 /** Four is the dock's ceiling; two surfaces, one limit. */
-export const MAX_ATTACHMENTS = 4;
+const MAX_ATTACHMENTS = 4;
 
 const newId = (prefix: string): string =>
     `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`;

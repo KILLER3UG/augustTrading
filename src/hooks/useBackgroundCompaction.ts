@@ -24,7 +24,7 @@ import {
  *  a session with no configured provider simply never gets a digest. */
 export type CompactionComplete = (prompt: string) => Promise<string>;
 
-export interface BackgroundCompactionOptions {
+interface BackgroundCompactionOptions {
     /** Conversation the digest belongs to; also the dedupe key. */
     conversationId: string | null;
     messages: readonly ChatMessage[];

@@ -186,7 +186,7 @@ export const QUANT_ENGINE_MCP_TOOL_SLUGS: readonly string[] = [
 ];
 
 /** The tool slug of a discovered `mcp__<server>__<tool>` name, or null. */
-export const mcpToolSlug = (name: string): string | null => {
+const mcpToolSlug = (name: string): string | null => {
     const match = /^mcp__.+?__(.+)$/.exec(name);
     return match ? match[1] : null;
 };
@@ -252,7 +252,7 @@ export const ROUTING_HINTS: Record<string, string> = {
     mark_trade_levels: 'Marks entry/stop/targets WITHOUT a card; presenting a trade for logging is present_trade.',
 };
 
-export const catalogueLine = (def: DeskToolDefinition): string => {
+const catalogueLine = (def: DeskToolDefinition): string => {
     const desc = def.function.description.replace(/\s+/g, ' ').trim();
     const bounded = desc.length > 110 ? `${desc.slice(0, 110).replace(/\s+\S*$/, '')}…` : desc;
     const hint = ROUTING_HINTS[def.function.name];

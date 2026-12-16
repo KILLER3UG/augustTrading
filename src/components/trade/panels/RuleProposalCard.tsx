@@ -18,7 +18,7 @@ import type { RuleProposal } from '../../../services/learning/candidateRuleLoop'
 import { QUADRANT_LABELS } from '../../../services/learning/candidateRuleLoop';
 
 import { Button } from '../../ui/Button';
-export interface RuleProposalCardProps {
+interface RuleProposalCardProps {
     proposal: RuleProposal;
     applied?: boolean;
     revert?: { previousRule: import('../../../services/learning/candidateRuleLoop').ActiveTradingRule | undefined; msLeft: number };

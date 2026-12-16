@@ -31,7 +31,7 @@ const usePlanKeys = (sessionId: string | null): string[] => {
     return React.useMemo(() => (joined ? joined.split('\u0000') : []), [joined]);
 };
 
-export interface TurnPlanPillProps {
+interface TurnPlanPillProps {
     /** The session whose plan this is. The dock and the Chat thread each have
      *  their own key, so one turn cannot overwrite the other's checklist. */
     sessionId: string | null;

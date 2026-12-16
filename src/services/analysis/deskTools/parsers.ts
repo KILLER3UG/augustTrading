@@ -45,7 +45,7 @@ export function parseOpenAIToolCalls(message: unknown): DeskToolCall[] {
  * refused with "skill is required", and the model had no way to see that its
  * text had been reinterpreted.
  */
-export const bareTextArgumentFor = (toolName: string): string | null => {
+const bareTextArgumentFor = (toolName: string): string | null => {
     if (toolName === 'web_search') return 'query';
     const definition = [...DESK_TOOL_DEFINITIONS, ...CHART_ACTION_TOOL_DEFS]
         .find(d => d.function.name === toolName);
@@ -55,7 +55,7 @@ export const bareTextArgumentFor = (toolName: string): string | null => {
     return property?.type === 'string' ? required[0] : null;
 };
 
-export const isJsonObjectText = (raw: string): boolean => {
+const isJsonObjectText = (raw: string): boolean => {
     try {
         const parsed: unknown = JSON.parse(raw);
         return !!parsed && typeof parsed === 'object' && !Array.isArray(parsed);
@@ -67,7 +67,7 @@ export const isJsonObjectText = (raw: string): boolean => {
 /** One text-protocol argument body. A JSON object is the contract; a JSON
  *  string or plain text fills the tool's ONE required string argument; any
  *  other shape is null because it cannot be dispatched honestly. */
-export const parseTextToolArguments = (toolName: string, raw: string): Record<string, unknown> | null => {
+const parseTextToolArguments = (toolName: string, raw: string): Record<string, unknown> | null => {
     if (!raw) return {};
     try {
         const parsed: unknown = JSON.parse(raw);
@@ -88,7 +88,7 @@ export const parseTextToolArguments = (toolName: string, raw: string): Record<st
 /** A `<parameter=key>value</parameter>` value, typed by the tool's own schema:
  *  a string property stays text (a symbol, an id); anything else is read as
  *  JSON when it parses (52000 → number, true → boolean, {…}/[…] → object). */
-export const coerceXmlParameter = (toolName: string, key: string, raw: string): unknown => {
+const coerceXmlParameter = (toolName: string, key: string, raw: string): unknown => {
     const value = raw.replace(/^\n+|\n+$/g, '').trim();
     const definition = [...DESK_TOOL_DEFINITIONS, ...CHART_ACTION_TOOL_DEFS].find(d => d.function.name === toolName);
     const type = (definition?.function.parameters.properties[key] as { type?: unknown } | undefined)?.type;
@@ -111,7 +111,7 @@ export const coerceXmlParameter = (toolName: string, key: string, raw: string): 
  * Read as the calls they are, the model's numbers come from the tools instead
  * of from a guess after the repair budget is spent.
  */
-export const parseLocalModelToolCalls = (text: string): DeskToolCall[] => {
+const parseLocalModelToolCalls = (text: string): DeskToolCall[] => {
     const calls: DeskToolCall[] = [];
     const xml = /<tool_call\s*>\s*<function\s*=\s*([A-Za-z0-9_.-]+)\s*>([\s\S]*?)<\/function\s*>\s*<\/tool_call\s*>/gi;
     let m: RegExpExecArray | null;

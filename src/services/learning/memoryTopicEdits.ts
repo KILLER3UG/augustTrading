@@ -39,13 +39,13 @@ Reply with the file content only, inside one fenced block:
 /** Pull the file body out of the fenced reply. A model that answers with prose
  *  instead of a fence has not proposed an edit, and must not be smuggled into
  *  the queue as one — the raw text is the honest fallback, trimmed. */
-export const extractProposedContent = (reply: string): string => {
+const extractProposedContent = (reply: string): string => {
     const fenced = /```(?:markdown|md)?\s*\n([\s\S]*?)```/i.exec(reply);
     if (fenced) return fenced[1].trim();
     return (reply ?? '').trim();
 };
 
-export interface TopicEditOutcome {
+interface TopicEditOutcome {
     ok: boolean;
     /** The queued amendment, when the edit was proposed. */
     amendment?: MemoryAmendment;

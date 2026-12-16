@@ -22,7 +22,7 @@ import { ACTIONABLE_TOOL_META } from '../../utils/toolKinds';
 import { toneClass, TONE } from '../../utils/runStatus';
 import { openSkillsHome } from './skillDeepLink';
 
-export interface ToolActionsRowProps {
+interface ToolActionsRowProps {
     actions: ToolAction[];
 }
 

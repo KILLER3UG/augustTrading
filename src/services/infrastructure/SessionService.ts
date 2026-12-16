@@ -225,7 +225,7 @@ export const isWeekend = (): boolean => {
 /**
  * Check if approaching weekly close (Friday after 20:00 UTC)
  */
-export const isWeeklyClose = (): boolean => {
+const isWeeklyClose = (): boolean => {
     const now = new Date();
     const day = now.getUTCDay();
     const hour = now.getUTCHours();
@@ -235,7 +235,7 @@ export const isWeeklyClose = (): boolean => {
 /**
  * Check if it's the last day of the month
  */
-export const isMonthlyClose = (): boolean => {
+const isMonthlyClose = (): boolean => {
     const now = new Date();
     const tomorrow = new Date(now);
     tomorrow.setUTCDate(tomorrow.getUTCDate() + 1);
@@ -245,7 +245,7 @@ export const isMonthlyClose = (): boolean => {
 /**
  * Get the current day of week
  */
-export const getDayOfWeek = (): string => {
+const getDayOfWeek = (): string => {
     const days = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
     return days[new Date().getUTCDay()];
 };

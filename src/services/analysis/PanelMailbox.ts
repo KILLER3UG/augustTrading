@@ -19,7 +19,7 @@ import { DeskToolDefinition } from './DeskToolsService';
  * tool-style reply rows in the side panel all keep working unchanged.
  */
 
-export interface PanelMessage {
+interface PanelMessage {
     /** Sending seat's display name ('Moderator' included). */
     from: string;
     /** Recipient seat's display name (lowercased key). */
@@ -154,8 +154,6 @@ export const PANEL_MAIL_TOOLS: DeskToolDefinition[] = [
 ];
 
 /** Names recognized by send_message validation (for prompts + errors). */
-export const mailboxRosterHint = (rosterNames: string[]): string =>
-    `Direct messages go ONLY to: ${rosterNames.join(', ')}.`;
 
 /**
  * Synthesize the REPLY-TO routing line for a turn whose messages were sent
@@ -163,14 +161,6 @@ export const mailboxRosterHint = (rosterNames: string[]): string =>
  * and the side-panel tool-style reply rows all key off this marker.
  * Returns '' when nothing was sent or the text already routes explicitly.
  */
-export const synthesizeReplyToLine = (
-    turnText: string,
-    recipients: string[],
-): string => {
-    if (recipients.length === 0) return '';
-    if (/(^|\n)\s*REPLY-TO:/i.test(turnText)) return ''; // explicit routing wins
-    return `\n\nREPLY-TO: ${[...new Set(recipients)].join(', ')}\n`;
-};
 
 /** Compact transcript line for a delivered DM (visibility in the thread). */
 export const formatDmEventLine = (m: PanelMessage): string => {

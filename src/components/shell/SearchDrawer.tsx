@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { searchAllSessionsForTool, type UnifiedSessionSearchHit } from '../../services/trade/sessionSearchTool';
 import type { TurnCitation } from '../../utils/turnCitation';
 
-export interface SearchDrawerProps {
+interface SearchDrawerProps {
     activeUsername: string | null | undefined;
     /** Opens the matched TURN (`hooks/useDeskNavigation.ts` › `openSessionTurn`). */
     onOpenTurn: (citation: TurnCitation) => void;

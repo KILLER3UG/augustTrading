@@ -30,10 +30,10 @@ import { ProviderConfig } from '../../types/provider';
 
 // ─── Lesson shape ────────────────────────────────────────────────────────────
 
-export type HarnessLessonKind = 'fabrication' | 'wire' | 'injection' | 'budget';
+type HarnessLessonKind = 'fabrication' | 'wire' | 'injection' | 'budget';
 
 /** The capability class a lesson applies to — scope, not provenance. */
-export type CapabilityClass =
+type CapabilityClass =
     | 'thinkingDefault'    // model thinks by default unless told not to
     | 'thinkingOptIn'      // model thinks only when asked
     | 'wireReasoningEffort' // chat_completions reasoning_effort knob
@@ -149,7 +149,7 @@ registerWireRoutePins((route, providerId) =>
 
 // ─── P6: known-answer probes (200-accepted ≠ honored) ────────────────────────
 
-export interface WireProbeResult {
+interface WireProbeResult {
     /** The provider+model probed. */
     providerId: string;
     model: string;
@@ -179,7 +179,7 @@ export interface WireProbeResult {
  *     nothing was learned about the provider (honored=false, evidence says
  *     the harness sent no knob).
  */
-export const probeWireSupport = async (
+const probeWireSupport = async (
     config: ProviderConfig,
     effort: ReasoningEffort = 'high',
 ): Promise<WireProbeResult> => {

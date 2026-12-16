@@ -19,7 +19,7 @@ import { TradeOutcome } from '../types/enums';
 import { rowPnlUsd } from '../services/validation/SessionGuardService';
 import { parsePrice } from './analysisUtils';
 
-export interface DisciplineRow {
+interface DisciplineRow {
     label: string;
     n: number;
     winRate: number;
@@ -28,13 +28,13 @@ export interface DisciplineRow {
     totalPnlUsd: number;
 }
 
-export interface MistakeCostRow {
+interface MistakeCostRow {
     tag: string;
     n: number;
     totalPnlUsd: number;
 }
 
-export interface DisciplineAnalytics {
+interface DisciplineAnalytics {
     /** Rule-followed vs rule-broken — the Edgewonk flagship split. */
     adherence: { followed: DisciplineRow; broken: DisciplineRow };
     /** Σ PnL per mistake tag, most expensive first. */

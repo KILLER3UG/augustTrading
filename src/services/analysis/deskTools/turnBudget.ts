@@ -145,7 +145,7 @@ export async function withinToolDeadline(
  * while learning nothing, because each result is served from the 30s cache.
  * Three identical calls, or an alternating pair seen twice, ends the turn.
  */
-export const STALL_REPEAT_LIMIT = 3;
+const STALL_REPEAT_LIMIT = 3;
 
 /** A seat replaying its own calls is not making progress, and a round cap alone
  *  cannot see it: an `A,B,A,B` alternation spends every remaining round while

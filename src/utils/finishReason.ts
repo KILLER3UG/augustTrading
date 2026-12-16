@@ -119,7 +119,7 @@ let callsObserved = 0;
  *  nothing that happens later can be counted into it. */
 let closedSummary: TruncationSummary = { truncated: false, truncatedCalls: 0, callsObserved: 0 };
 
-export interface TruncationSummary {
+interface TruncationSummary {
     /** True only when a call inside the window actually hit the token ceiling. */
     truncated: boolean;
     truncatedCalls: number;
@@ -213,7 +213,7 @@ export const withTruncationWindow = async <T>(
 
 /** A per-run recorder. `recordFinishReason` remains the fallback for a transport
  *  called outside any bracket. */
-export type FinishReasonSink = (reason: FinishReason | undefined) => void;
+type FinishReasonSink = (reason: FinishReason | undefined) => void;
 
 /**
  * The one sentence a run shows when the provider stopped early.
@@ -233,9 +233,3 @@ export const truncationNotice = (summary: TruncationSummary): string => {
 };
 
 /** Test/seam helper: a fresh module state per case. */
-export const resetTruncationWindow = (): void => {
-    windowOpen = false;
-    truncatedCalls = 0;
-    callsObserved = 0;
-    closedSummary = { truncated: false, truncatedCalls: 0, callsObserved: 0 };
-};

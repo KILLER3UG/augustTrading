@@ -40,11 +40,11 @@ const conversationSide = (conversation: Conversation): 'Long' | 'Short' | null =
 };
 
 /** The ONE age formatter for conversation rows. `now`, `5m`, `3h`, `48d`. */
-export const workspaceAgeLabel = (timestamp: number): string =>
+const workspaceAgeLabel = (timestamp: number): string =>
     floorShortAgeLabel(ageMinutes(timestamp)) || 'now';
 
 /** The quiet date buckets the sidebar groups unpinned rows into. */
-export type ConversationDayGroup = 'today' | 'yesterday' | 'earlier';
+type ConversationDayGroup = 'today' | 'yesterday' | 'earlier';
 
 /** Which bucket a conversation's last activity falls in, by LOCAL calendar
  *  day (a row from 23:50 is "Yesterday" at 00:10, not "Today"). */
@@ -64,7 +64,7 @@ const DAY_GROUP_LABEL: Record<ConversationDayGroup, string> = {
 
 
 
-export interface ConversationGroupsProps {
+interface ConversationGroupsProps {
     conversations: Conversation[];
     activeConversationId: string | null;
     onNewChat: () => void;

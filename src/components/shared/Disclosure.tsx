@@ -24,7 +24,7 @@
  */
 import React from 'react';
 
-export interface DisclosureProps {
+interface DisclosureProps {
     /** The toggle's content. */
     summary: React.ReactNode;
     /** The panel's content. */

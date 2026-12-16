@@ -16,7 +16,7 @@
 
 import type { Kline } from '../../types/message';
 
-export interface ProfileBin {
+interface ProfileBin {
     /** Lower edge of the bin (price). */
     priceLow: number;
     priceHigh: number;
@@ -26,7 +26,7 @@ export interface ProfileBin {
     buyVolume?: number;
 }
 
-export interface ProfileNode {
+interface ProfileNode {
     price: number;
     volume: number;
 }
@@ -59,7 +59,7 @@ export const DEFAULT_PROFILE_BINS = 48;
  *  spread over equal-height bins by the share of each candle's range a bin
  *  covers, the POC as the argmax (ties to the LOWER bin), and the 70% value
  *  area grown from the POC toward the richer neighbour (ties grow UP). */
-export interface ProfileGrid {
+interface ProfileGrid {
     min: number;
     binHeight: number;
     binCount: number;
@@ -249,7 +249,7 @@ export const pricePositionVsValue = (
     return 'inside_value';
 };
 
-export interface SessionPoc {
+interface SessionPoc {
     label: string;
     startMs: number;
     endMs: number;
@@ -287,7 +287,7 @@ export const sessionPocs = (
     return out;
 };
 
-export interface NakedPoc extends SessionPoc {
+interface NakedPoc extends SessionPoc {
     /** ATR units from the reference price to the level. */
     distanceAtr: number | null;
 }

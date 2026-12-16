@@ -29,7 +29,7 @@ import type { ProviderConfig } from '../../types/provider';
 import { isProviderReady, resolveProviderModelLabel } from '../../utils/providerUtils';
 import { resolveContextWindow } from '../../utils/contextWindow';
 
-export interface ModelChipProps {
+interface ModelChipProps {
     providers: ProviderConfig[];
     /** `"<providerId>::<modelId>"`, the same encoding both homes write. */
     value: string;

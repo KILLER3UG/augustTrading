@@ -30,7 +30,7 @@ import { formatModelDisplayName, isProviderReady, resolveProviderModelLabel } fr
 import { ChevronDownIcon } from './Icons';
 import ModelMenu, { type ModelMenuAnchor } from './ModelMenu';
 
-export type ModelPickerMode = 'provider-model' | 'model-only';
+type ModelPickerMode = 'provider-model' | 'model-only';
 
 interface ModelPickerProps {
     /** All configured providers. */

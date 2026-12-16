@@ -33,7 +33,7 @@ import { lessonTokenInstruction } from '../../utils/lessonToken';
 export const DM_ENVELOPE_TTL_MS = 15 * 60_000;
 /** A DM chain deeper than this stops auto-running; the text becomes a
  *  plain notice in the target thread instead. */
-export const DM_MAX_HOPS = 3;
+const DM_MAX_HOPS = 3;
 /** A reply can hand work to at most this many teammates (the protocol's
  *  "at most two" rule, now enforced — the prompt asks, the cap guarantees). */
 export const DM_MAX_FANOUT = 2;
@@ -41,7 +41,7 @@ export const DM_MAX_FANOUT = 2;
 export const DM_RATE_LIMIT = 12;
 export const DM_RATE_WINDOW_MS = 60_000;
 
-export interface DMMark {
+interface DMMark {
     /** Raw handle as the model typed it (without @). */
     handle: string;
     text: string;
@@ -130,7 +130,7 @@ export const dmReplyNoticeText = (targetName: string, reply: string): string =>
  * survives; roster rendered as `- @handle — role` lines so every bot knows
  * WHO to message for which job.
  */
-export const buildTeammateProtocolSection = (bots: AgentBot[], me: AgentBot): string => {
+const buildTeammateProtocolSection = (bots: AgentBot[], me: AgentBot): string => {
     const teammates = bots.filter(b => b.id !== me.id);
     const lines = teammates.map(b => {
         const role = [b.title, b.description].filter(Boolean).join(' — ');
@@ -191,7 +191,7 @@ export interface DMEnvelope {
     queuedAt: number;
 }
 
-export type RefuseReason = 'unknown_target' | 'self_dm' | 'no_provider' | 'expired' | 'rate_limited' | 'hop_cap' | 'fanout_cap' | 'malformed';
+type RefuseReason = 'unknown_target' | 'self_dm' | 'no_provider' | 'expired' | 'rate_limited' | 'hop_cap' | 'fanout_cap' | 'malformed';
 
 export const refuseText = (reason: RefuseReason, handle: string): string => {
     switch (reason) {
@@ -207,7 +207,7 @@ export const refuseText = (reason: RefuseReason, handle: string): string => {
 };
 
 /** Ready = enabled + key + the bot's exact model on the list. */
-export const botIsReachable = (
+const botIsReachable = (
     bot: AgentBot,
     isReady: (providerId: string, modelId: string) => boolean,
 ): boolean => isReady(bot.providerId, bot.modelId);

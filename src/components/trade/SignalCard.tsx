@@ -78,7 +78,7 @@ const EDGE_TONE: Record<string, string> = {
     never_triggered: 'bg-zinc-600',
 };
 
-export interface SignalCardProps {
+interface SignalCardProps {
     signal: SignalRecord;
     row?: SignalRow;
     /** Show on chart — draw the Entry/SL/TP lines. */

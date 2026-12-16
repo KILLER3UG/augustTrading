@@ -20,14 +20,14 @@ import type { TrackedDiagnosis, TrackedPosition } from '../types/tracking';
 
 const sliced = (max: number) => (v: unknown) => (typeof v === 'string' ? v.slice(0, max) : v);
 
-export const DiagnosisOutcomeSchema = z.enum(['win', 'loss', 'breakeven']);
-export const DiagnosisChangeSchema = z.enum(['entry', 'stop', 'target', 'sizing', 'skip', 'hold']);
-export const DiagnosisRefusalSchema = z.enum(['thin-tape', 'no-lesson', 'malformed']);
+const DiagnosisOutcomeSchema = z.enum(['win', 'loss', 'breakeven']);
+const DiagnosisChangeSchema = z.enum(['entry', 'stop', 'target', 'sizing', 'skip', 'hold']);
+const DiagnosisRefusalSchema = z.enum(['thin-tape', 'no-lesson', 'malformed']);
 
 /** The model's answer. `when`/`action` are the existing skill parser's
  *  vocabulary; they are required because a diagnosis the skill loop cannot
  *  read is a diary entry, not a lesson. */
-export const TrackedDiagnosisAnswerSchema = z.object({
+const TrackedDiagnosisAnswerSchema = z.object({
     outcome: DiagnosisOutcomeSchema.catch('breakeven'),
     whatHappened: z.preprocess(sliced(1200), z.string().min(20)),
     rootCause: z.preprocess(sliced(600), z.string().min(10)),
@@ -46,10 +46,10 @@ export const TrackedDiagnosisAnswerSchema = z.object({
     ),
 });
 
-export type ValidatedTrackedDiagnosisAnswer = z.infer<typeof TrackedDiagnosisAnswerSchema>;
+type ValidatedTrackedDiagnosisAnswer = z.infer<typeof TrackedDiagnosisAnswerSchema>;
 
 /** The stored diagnosis: the answer plus the app's provenance. */
-export const TrackedDiagnosisSchema = TrackedDiagnosisAnswerSchema.extend({
+const TrackedDiagnosisSchema = TrackedDiagnosisAnswerSchema.extend({
     id: z.string().min(1).max(120),
     tradeId: z.string().min(1).max(120),
     source: z.enum(['signal', 'journal']),
@@ -88,7 +88,7 @@ export const parseTrackedDiagnosis = (raw: unknown): TrackedDiagnosis | null => 
  * the whole tracker store down. Only the fields the tracker cannot operate
  * without are required; unknown/future fields pass through untouched.
  */
-export const TrackedPositionSchema = z.looseObject({
+const TrackedPositionSchema = z.looseObject({
     id: z.string().min(1).max(120),
     source: z.enum(['signal', 'journal']),
     sourceId: z.string().min(1).max(200),

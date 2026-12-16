@@ -15,7 +15,7 @@
  * up disagreeing about the same bar.
  */
 
-export interface CandleShape {
+interface CandleShape {
     time: number;
     open: number;
     high: number;
@@ -27,7 +27,7 @@ const positive = (n: number): boolean => Number.isFinite(n) && n > 0;
 
 /** One candle is coherent when every field is a finite, positive number and
  *  the wicks actually contain the body: high ≥ open/close ≥ low. */
-export const isCoherentCandle = (c: CandleShape): boolean =>
+const isCoherentCandle = (c: CandleShape): boolean =>
     Number.isFinite(c.time)
     && positive(c.open) && positive(c.high) && positive(c.low) && positive(c.close)
     && c.high >= c.low

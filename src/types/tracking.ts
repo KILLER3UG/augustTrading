@@ -14,14 +14,14 @@
  *    the fill quality stay separately readable.
  */
 
-export type TrackedSource = 'signal' | 'journal';
+type TrackedSource = 'signal' | 'journal';
 
 /** `pending_entry` is a plan whose limit has not been touched. `cancelled` is
  *  a plan that never filled (or an inverted plan the resolver refused); it is
  *  not a win or a loss and must not enter a win rate. */
 export type TrackedStatus = 'pending_entry' | 'open' | 'closed' | 'expired' | 'cancelled';
 
-export type TrackedDirection = 'long' | 'short';
+type TrackedDirection = 'long' | 'short';
 
 export type ExitReason = 'target' | 'stop' | 'expiry' | 'manual';
 
@@ -73,7 +73,7 @@ export interface TrackedContextPoint {
 /** What the model saw when the plan was made. Kept small on purpose: a
  *  pointer to the analysis and the thesis is enough; the full transcript
  *  already lives in the conversation store. */
-export interface TrackedEntryContext {
+interface TrackedEntryContext {
     thesis: string;
     evidenceRefs: string[];
     model?: string;
@@ -219,7 +219,7 @@ export interface JournalSettlement {
 
 /** The six fields the post-mortem prompt asks for, plus the two the existing
  *  skill parser needs (`when`/`action`). `noLesson` is the honest decline. */
-export interface TrackedDiagnosisAnswer {
+interface TrackedDiagnosisAnswer {
     outcome: DiagnosisOutcome;
     whatHappened: string;
     rootCause: string;
@@ -309,4 +309,3 @@ export const TRACKED_CONTEXT_MAX_POINTS = 60;
  *  diagnoses are the audit trail and are NOT count-pruned. */
 export const TRACKED_MAX_CLOSED_POSITIONS = 100;
 
-export const TRACKED_STORE_VERSION = 1 as const;

@@ -1,8 +1,8 @@
 import { JournalUIState } from '../hooks/useJournalUI';
 
-export type AppHashView = 'chat' | 'journal' | 'settings' | 'watch';
+type AppHashView = 'chat' | 'journal' | 'settings' | 'watch';
 
-export interface AppHashRoute {
+interface AppHashRoute {
     view: AppHashView;
     tab?: JournalUIState['tab'];
 }

@@ -27,7 +27,7 @@ const fullSymbol = (input: string): string =>
  * (symbol detection from free text) rely on it; use `baseOf` for the
  * keep-whole fallback instead.
  */
-export const stripQuoteSuffix = (input: string): string => {
+const stripQuoteSuffix = (input: string): string => {
     const s = fullSymbol(input);
     for (const q of QUOTE_SUFFIXES) {
         if (s.endsWith(q)) return s.slice(0, s.length - q.length);
@@ -62,11 +62,5 @@ export const display = (input: string): string => {
     return s;
 };
 
-interface ParsedSymbol { full: string; base: string; quote: string }
 
 /** One structured read of a symbol for code that needs base + quote together. */
-export const parseSymbol = (input: string): ParsedSymbol => ({
-    full: fullSymbol(input),
-    base: baseOf(input),
-    quote: quoteOf(input),
-});

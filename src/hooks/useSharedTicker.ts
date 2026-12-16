@@ -34,7 +34,7 @@ import { useEffect, useState } from 'react';
 export const SHARED_TICK_MS = 1000;
 
 /** A subscriber is told "the clock moved"; it reads the time itself. */
-export type SharedTickerListener = () => void;
+type SharedTickerListener = () => void;
 
 const listeners = new Set<SharedTickerListener>();
 let timer: ReturnType<typeof setInterval> | null = null;
@@ -75,13 +75,11 @@ export const subscribeSharedTicker = (listener: SharedTickerListener): (() => vo
 };
 
 /** The current time, as last published by the ticker. */
-export const getSharedTickerNow = (): number => nowMs;
+const getSharedTickerNow = (): number => nowMs;
 
 /** How many components are listening right now. */
-export const sharedTickerSubscriberCount = (): number => listeners.size;
 
 /** Is the one shared interval running? */
-export const isSharedTickerRunning = (): boolean => timer !== null;
 
 /**
  * The shared clock as a React value. `enabled` false means "do not subscribe

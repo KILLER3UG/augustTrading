@@ -18,8 +18,8 @@ import { SIGNAL_BAR_MS, type SignalCandle } from './signalResolver';
 import { resolveLongLane, type BaselineLane } from './baselineLane';
 import { RETEST_BAND_PCT, RETEST_WINDOW_MS, lastCompletedSession, sessionRangeFrom, type TriggerSession } from '../trade/triggerCore';
 
-export const RETEST_LANE_RULE = '4h high broken by 2 closes → retest within 0.2% → close 0.2% beyond → long · stop −1% · target +2% · 4h';
-export const SWEEP_LANE_RULE = 'first 5m bar above the last Asia/London/NY session high → long at its close · stop −1% · target +2% · 4h';
+const RETEST_LANE_RULE = '4h high broken by 2 closes → retest within 0.2% → close 0.2% beyond → long · stop −1% · target +2% · 4h';
+const SWEEP_LANE_RULE = 'first 5m bar above the last Asia/London/NY session high → long at its close · stop −1% · target +2% · 4h';
 
 /** Bars before the break that set the level: 4 hours of 5m bars. */
 export const RETEST_LOOKBACK_BARS = 48;

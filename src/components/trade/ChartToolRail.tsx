@@ -163,7 +163,7 @@ type OpenFlyout =
 
 const RailSep: React.FC = () => <span className="my-1 h-px w-5 shrink-0 bg-white/[0.06]" aria-hidden="true" />;
 
-export interface ChartToolRailProps {
+interface ChartToolRailProps {
     tool: DrawTool;
     onSelectTool: (t: DrawTool) => void;
     /** Currently starred tools for the draggable Favorites micro-bar. */

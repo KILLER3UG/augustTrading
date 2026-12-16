@@ -23,9 +23,9 @@
  * Hoisted `function` declarations only (TDZ discipline — AGENTS/README pitfalls).
  */
 
-export type LevelOrderDirection = 'Long' | 'Short' | 'Neutral';
+type LevelOrderDirection = 'Long' | 'Short' | 'Neutral';
 
-export interface LevelOrderingResult {
+interface LevelOrderingResult {
   /** True when the INPUT ordering was already valid (fixes empty). */
   ok: boolean;
   /** Repaired stop (mirrored when inverted); null/passthrough when missing. */

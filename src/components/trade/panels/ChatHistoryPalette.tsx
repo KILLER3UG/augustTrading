@@ -30,7 +30,7 @@ import { TONE } from '../../../utils/runStatus';
  *  prov line cannot disagree about how old a turn is. */
 export const relTime = (ts: number): string => agoLabel(ageMinutes(ts));
 
-export interface ChatHistoryPaletteProps {
+interface ChatHistoryPaletteProps {
     /** Title-filtered, newest-first, already capped by the show-all toggle. */
     rows: LiveSession[];
     /** Rows the cap is hiding behind "Show N more…". */

@@ -65,7 +65,7 @@ const extractSkillMarkdown = (raw: string): string => {
     return text;
 };
 
-export interface SkillRewriteResult {
+interface SkillRewriteResult {
     ok: boolean;
     message: string;
     /** The format problems that were fixed, or the ones that remain. */

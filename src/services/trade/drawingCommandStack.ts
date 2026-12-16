@@ -10,7 +10,7 @@
 
 import type { ChartDrawing } from './chartDrawings';
 
-export interface DrawingLayerSnapshot {
+interface DrawingLayerSnapshot {
     userDrawings: ChartDrawing[];
     modelDrawings: ChartDrawing[];
 }
@@ -21,7 +21,7 @@ export interface DrawingCommandHistory {
     future: DrawingLayerSnapshot[];
 }
 
-export const MAX_DRAWING_HISTORY = 50;
+const MAX_DRAWING_HISTORY = 50;
 
 const cloneDrawing = (d: ChartDrawing): ChartDrawing => ({
     ...d,

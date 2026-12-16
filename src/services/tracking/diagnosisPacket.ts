@@ -24,10 +24,10 @@ import { TradeOutcome } from '../../types/enums';
 import { clipNote } from '../../utils/harnessMarks';
 import { stopDistancePercent } from '../../utils/netRiskReward';
 
-export const PATH_SAMPLE = 16;
+const PATH_SAMPLE = 16;
 export const CONTEXT_TIMEFRAMES = ['15m', '1h', '4h', '1d'] as const;
 
-export interface DiagnosisFacts {
+interface DiagnosisFacts {
     position: TrackedPosition;
     outcome: DiagnosisOutcome;
     signalRow?: SignalRow;
@@ -122,7 +122,7 @@ const POST_ENTRY_LEAK_PATTERNS: ReadonlyArray<{ label: string; re: RegExp }> = [
     { label: 'subsequent path citation', re: /\b(context at close|subsequent price path|after exit|exit bar)\b/i },
 ];
 
-export interface PostMortemHindsightAudit {
+interface PostMortemHindsightAudit {
     leaked: boolean;
     matches: string[];
     reason?: string;

@@ -69,10 +69,6 @@ export const readableReasoning = (text: string): string => {
 };
 
 /** Non-empty, marker-stripped lines of a trace — one bullet each. */
-export const traceLines = (text: string): string[] =>
-    text.split('\n')
-        .map(line => stripTraceMarkers(line).trim())
-        .filter(Boolean);
 
 /**
  * The desk-tool loop mirrors every tool event into the reasoning stream as

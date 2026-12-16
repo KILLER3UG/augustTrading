@@ -6,7 +6,7 @@
  * - Segments performance statistics by trade type
  */
 
-import { TradeAnalysis, LoggedTrade, TradeOutcome } from '../../types';
+import { TradeAnalysis } from '../../types';
 
 // ============================================================================
 // TYPES
@@ -14,7 +14,7 @@ import { TradeAnalysis, LoggedTrade, TradeOutcome } from '../../types';
 
 export type TradeType = 'scalp' | 'swing';
 
-export interface ScalpDetectionResult {
+interface ScalpDetectionResult {
     detectedType: TradeType;
     confidence: 'high' | 'medium' | 'low';
     reasons: string[];
@@ -47,7 +47,7 @@ const SCALP_THRESHOLDS = {
  * Auto-detects whether a trade is a scalp or swing based on multiple factors.
  * Returns detection result with confidence and reasons.
  */
-export const detectTradeType = (analysis: TradeAnalysis): ScalpDetectionResult => {
+const detectTradeType = (analysis: TradeAnalysis): ScalpDetectionResult => {
     const reasons: string[] = [];
     let scalpScore = 0;
     let swingScore = 0;
@@ -137,35 +137,6 @@ export const detectTradeType = (analysis: TradeAnalysis): ScalpDetectionResult =
 /**
  * Calculates performance statistics segmented by trade type.
  */
-export const getTradeTypeStats = (trades: LoggedTrade[]): {
-    scalp: { wins: number; losses: number; winRate: number; avgPnL: number };
-    swing: { wins: number; losses: number; winRate: number; avgPnL: number };
-} => {
-    const scalpTrades = trades.filter(t =>
-        t.tradeType === 'scalp' || t.analysis.tradeType === 'scalp'
-    );
-    const swingTrades = trades.filter(t =>
-        t.tradeType === 'swing' || t.analysis.tradeType === 'swing' ||
-        (!t.tradeType && !t.analysis.tradeType) // Default to swing for legacy trades
-    );
-
-    const calcStats = (tradeList: LoggedTrade[]) => {
-        const wins = tradeList.filter(t => t.outcome === TradeOutcome.WIN).length;
-        const losses = tradeList.filter(t => t.outcome === TradeOutcome.LOSS).length;
-        const total = wins + losses;
-        const winRate = total > 0 ? (wins / total) * 100 : 0;
-
-        const pnlSum = tradeList.reduce((sum, t) => sum + (t.pnlAmount || 0), 0);
-        const avgPnL = total > 0 ? pnlSum / total : 0;
-
-        return { wins, losses, winRate, avgPnL };
-    };
-
-    return {
-        scalp: calcStats(scalpTrades),
-        swing: calcStats(swingTrades)
-    };
-};
 
 /**
  * Label only — the version the pipeline is allowed to call.

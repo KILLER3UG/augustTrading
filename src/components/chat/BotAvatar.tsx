@@ -51,7 +51,7 @@ export const PixelAvatarFigure: React.FC<{ role: RolePreset; size: number }> = (
     );
 };
 
-export interface BotAvatarProps {
+interface BotAvatarProps {
     bot: Pick<AgentBot, 'name' | 'avatar'>;
     size?: number;
     working?: boolean;

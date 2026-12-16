@@ -28,4 +28,3 @@ export const effortDialUp = (): boolean => holders > 0;
 
 /** Test seam — the count is module state, so suites that mount a panel would
  *  otherwise leak it into the next file. */
-export const resetEffortDial = (): void => { holders = 0; };

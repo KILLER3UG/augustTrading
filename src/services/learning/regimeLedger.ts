@@ -18,9 +18,9 @@ import { getPreferenceObject, setPreferenceObject } from '../infrastructure/Pref
 import { baseOf } from '../../utils/symbol';
 import { phtDayKey } from '../../utils/timezone';
 
-export type LedgerRegime = 'trending' | 'ranging' | 'volatile' | 'compression';
+type LedgerRegime = 'trending' | 'ranging' | 'volatile' | 'compression';
 
-export interface RegimeDay {
+interface RegimeDay {
     /** YYYY-MM-DD (UTC). */
     date: string;
     /** Normalized coin (BTC, ETH — no USDT suffix). */
@@ -29,7 +29,7 @@ export interface RegimeDay {
     source: 'hybrid' | 'inferred';
 }
 
-export interface RegimeSummary {
+interface RegimeSummary {
     currentRegime: LedgerRegime | null;
     /** Consecutive calendar days (ending today/latest) in currentRegime. */
     currentStreak: number;
@@ -51,7 +51,7 @@ const keyFor = (username: string): string =>
 /** Normalize a coin symbol to the ledger's canonical form (BTC, not BTCUSDT).
  *  Canonical base asset (utils/symbol): one anchored, longest-first strip —
  *  the old double `replace` mapped 'BTCFDUSD' to the corrupt base 'BTCF'. */
-export const normalizeLedgerCoin = (coin: string): string => baseOf(coin || '').trim();
+const normalizeLedgerCoin = (coin: string): string => baseOf(coin || '').trim();
 
 const isLedgerRegime = (v: unknown): v is LedgerRegime =>
     typeof v === 'string' && (REGIMES as string[]).includes(v);
@@ -63,7 +63,7 @@ const isLedgerRegime = (v: unknown): v is LedgerRegime =>
  * the ledger would silently drop every trend/volatile observation, since only
  * 'ranging' and 'compression' pass through isLedgerRegime unchanged.
  */
-export const marketRegimeToLedger = (raw: string | undefined | null): LedgerRegime | null => {
+const marketRegimeToLedger = (raw: string | undefined | null): LedgerRegime | null => {
     if (!raw) return null;
     const r = String(raw).toLowerCase();
     if (isLedgerRegime(r)) return r;
@@ -125,8 +125,6 @@ export const recordRegimeDay = async (
 };
 
 /** Distinct coins in the sync cache, alphabetical. */
-export const listLedgerCoins = (): string[] =>
-    [...new Set(cache.map(e => e.coin))].sort();
 
 /**
  * The regime observed for one coin on one day — the ledger's own day key (a
@@ -139,7 +137,7 @@ export const listLedgerCoins = (): string[] =>
  * returns null — a gap stays a gap rather than becoming an inferred regime the
  * matrix will count as evidence.
  */
-export const regimeOnDay = (
+const regimeOnDay = (
     coin: string | undefined,
     dateKey: string,
     lookbackDays = 3,
@@ -172,12 +170,12 @@ export const regimeOnDay = (
  * evidence — which is also why it is stamped rather than quietly folded into
  * `marketRegime`, so a reader can tell an observed regime from a resolved one.
  */
-export type RegimeSource = 'snapshot' | 'ledger' | 'analysis';
+type RegimeSource = 'snapshot' | 'ledger' | 'analysis';
 
 /** A union, not two independent fields: `source` describes where `regime` came
  *  from, so a resolved regime without a source (or the reverse) is a state no
  *  caller should have to defend against. `regime: null` is the honest gap. */
-export type ResolvedRegime =
+type ResolvedRegime =
     | { regime: LedgerRegime; source: RegimeSource; ledgerAgeDays?: number }
     | { regime: null; source: null };
 
@@ -229,7 +227,7 @@ const shiftDays = (isoDate: string, days: number): string => {
  * ending at the newest observation. Returns an empty summary when the cache
  * holds nothing for the coin (callers render nothing, never an error).
  */
-export const getRegimeSummary = (coin: string, days = 90): RegimeSummary => {
+const getRegimeSummary = (coin: string, days = 90): RegimeSummary => {
     const empty: RegimeSummary = { currentRegime: null, currentStreak: 0, distribution: {}, samples: 0 };
     const norm = normalizeLedgerCoin(coin);
     if (!norm) return empty;

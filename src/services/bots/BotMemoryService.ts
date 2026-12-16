@@ -116,7 +116,7 @@ const otherCoinPattern = (self: string, knownCoins?: string[]): RegExp | null =>
     return new RegExp(`\\b(${escaped.join('|')})\\b`);
 };
 
-export const filterBotNoteByQuery = (
+const filterBotNoteByQuery = (
     note: string | null,
     query?: { coin?: string; direction?: string; family?: string; regime?: string; knownCoins?: string[] },
 ): string | null => {

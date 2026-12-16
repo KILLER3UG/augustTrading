@@ -23,7 +23,7 @@ import { fetchDerivativesData, fetchFundingRate, fetchFuturesOHLCV, fetchFutures
 const importMarketTools = (): Promise<typeof import('../.././marketTools')> => import('../.././marketTools');
 import { getSessionContext } from '../../../infrastructure/SessionService';
 
-export const stripHtml = (html: string): string =>
+const stripHtml = (html: string): string =>
     html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
 
 /**
@@ -295,7 +295,7 @@ export async function runPriceSnapshot(symbol: string, interval: string): Promis
  * capability, not new maths. `core` is the classic set; the rest are the
  * structural/flow studies the hybrid snapshot does not carry.
  */
-export const INDICATOR_GROUPS = {
+const INDICATOR_GROUPS = {
     core: 'RSI, MACD, EMA/SMA stack, Bollinger Bands, Stochastic, ATR, trend strength',
     momentum: 'Rate of change, momentum score/acceleration, RSI + MACD divergence',
     regime: 'ADX/+DI/-DI, market regime, trend-following vs mean-reversion bias',
@@ -314,10 +314,10 @@ export const INDICATOR_GROUPS = {
     taOverlays: 'Pivot points, ZigZag swing point, Williams Fractal — levels and structure you can act on',
 } as const;
 
-export type IndicatorGroup = keyof typeof INDICATOR_GROUPS;
+type IndicatorGroup = keyof typeof INDICATOR_GROUPS;
 
 /** The taLibrary catalogue groups, mapped onto the tool's `ta*` ids. */
-export const TA_GROUP_TO_KEYS: Record<string, keyof typeof import('../.././taLibrary').TA_STUDIES> = {
+const TA_GROUP_TO_KEYS: Record<string, keyof typeof import('../.././taLibrary').TA_STUDIES> = {
     taAverages: 'averages',
     taBands: 'bands',
     taOscillators: 'oscillators',
@@ -576,7 +576,7 @@ export async function runIndicators(symbol: string, interval: string, groups: st
 }
 
 /** Timeframes the compendium covers, low → high. */
-export const ALL_TIMEFRAMES = ['5m', '15m', '1h', '4h', '1d'] as const;
+const ALL_TIMEFRAMES = ['5m', '15m', '1h', '4h', '1d'] as const;
 
 /** `spreadPercent` is already a percent. A 0.00013% BTC spread must not print
  *  as "0.000%": that reads as a locked book to the trader and to the model. */

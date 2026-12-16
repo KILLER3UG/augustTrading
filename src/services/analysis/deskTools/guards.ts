@@ -207,7 +207,7 @@ export const seatAllowsMcp = (grant: SeatToolGrant | undefined): boolean =>
  * went in `_omitted` and the notice in `_clip`. Non-reshapable payloads keep
  * the long-standing text cut, and the caller appends the notice after.
  */
-export function clipWithinBudget(body: string, visible: number, noteText: string, keepKeys: readonly string[] = []): string {
+function clipWithinBudget(body: string, visible: number, noteText: string, keepKeys: readonly string[] = []): string {
     if (body.length <= visible) return body;
     if (visible <= 0) return '';
     try {

@@ -91,7 +91,7 @@ export const goalToolPolicyArg = (value: unknown, seat: SeatToolGrant | undefine
 /** Fresh read when the surface offers one, frozen turn-start value otherwise.
  *  Falls back instead of failing: a surface with no getter keeps behaving
  *  exactly as it did before these existed. */
-export const liveMarkOf = (context: DeskToolContext): number | null =>
+const liveMarkOf = (context: DeskToolContext): number | null =>
     context.getLiveMarkPrice?.() ?? context.liveMarkPrice ?? null;
 
 /** The live mark for `symbol`, and only when it is known to be that symbol's

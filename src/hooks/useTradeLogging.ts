@@ -84,7 +84,7 @@ const messageFromJournalRow = (row: LoggedTrade): Message => ({
  * screenshots for a post-mortem. That feature is deleted; the candidate is the
  * capture flow's own, so it is declared here.
  */
-export type CaptureCandidate = {
+type CaptureCandidate = {
     message: Message;
     outcome: TradeOutcome;
     /** The conversation that owns the row, when the detection came from
@@ -104,7 +104,7 @@ export type CaptureCandidate = {
     };
 };
 
-export interface UseTradeLoggingParams {
+interface UseTradeLoggingParams {
     messages: Message[];
     // Latest-message ref (from useConversations). The four "initiate"
     // handlers feed chatContext, whose memoization would otherwise be

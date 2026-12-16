@@ -9,14 +9,14 @@ import { clientCommand, isScriptClient, mcpCommand } from '../../services/infras
 
 export type AgentClientId = 'claude' | 'codex' | 'gemini' | 'antigravity' | 'lmstudio' | 'shell';
 
-export interface AgentClientRow {
+interface AgentClientRow {
     /** Copy key + testid suffix (`agent-access-copy-<key>`). */
     key: string;
     hint: string;
     value: string;
 }
 
-export interface AgentClientSetup {
+interface AgentClientSetup {
     id: AgentClientId;
     label: string;
     rows: AgentClientRow[];

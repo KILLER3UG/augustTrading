@@ -20,9 +20,9 @@ import type React from 'react';
  * Disabled items (`disabled` or `aria-disabled="true"`) are skipped.
  */
 
-export type RovingRole = 'tab' | 'radio' | 'menuitem' | 'option';
+type RovingRole = 'tab' | 'radio' | 'menuitem' | 'option';
 
-export interface RovingOptions {
+interface RovingOptions {
     role: RovingRole;
     orientation?: 'horizontal' | 'vertical' | 'both';
     activate?: boolean;
@@ -51,7 +51,7 @@ const isEnabled = (el: HTMLElement): boolean =>
     !(el as HTMLButtonElement).disabled && el.getAttribute('aria-disabled') !== 'true';
 
 /** The items a container owns, in DOM order, enabled only. */
-export const rovingItems = (container: HTMLElement, role: RovingRole): HTMLElement[] =>
+const rovingItems = (container: HTMLElement, role: RovingRole): HTMLElement[] =>
     Array.from(container.querySelectorAll<HTMLElement>(ITEM_SELECTOR[role])).filter(isEnabled);
 
 /** The index the next key moves to, or null when the key is not ours. Pure, so

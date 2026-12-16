@@ -8,7 +8,7 @@ import { AlertCircle, AlertTriangle, CheckCircle, Info, X } from './Icons';
 import { useFlipList } from '../../hooks/useFlipList';
 import { toneClass, TONE } from '../../utils/runStatus';
 
-export type ToastType = 'success' | 'error' | 'warning' | 'info';
+type ToastType = 'success' | 'error' | 'warning' | 'info';
 
 export interface Toast {
     id: string;
@@ -30,7 +30,7 @@ interface ToastContextType {
 
 const ToastContext = createContext<ToastContextType | undefined>(undefined);
 
-export const useToast = () => {
+const useToast = () => {
     const context = useContext(ToastContext);
     if (!context) {
         throw new Error('useToast must be used within a ToastProvider');

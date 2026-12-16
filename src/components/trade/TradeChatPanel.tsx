@@ -348,7 +348,7 @@ interface TradeChatPanelProps {
 
 /** Build symbol/timeframe-aware starters for the calm empty state. The chip's
  *  text is what gets sent, byte-for-byte unchanged — no hidden rewrite. */
-export const buildQuickPrompts = (
+const buildQuickPrompts = (
     symbol: string,
     interval: string,
 ): { text: string; Icon: React.FC<{ className?: string }> }[] => {

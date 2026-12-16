@@ -4,7 +4,7 @@ import { isValidUserProfile } from '../utils/profileUtils';
 import { clearQueueForUser } from '../services/infrastructure/OfflineQueueService';
 import { phtDayKey } from '../utils/timezone';
 
-export interface UseUserProfilesParams {
+interface UseUserProfilesParams {
     resetAppState: (usernameToSave?: string | null) => Promise<void>;
     setIsUserModalOpen: (v: boolean) => void;
     setIsSettingsVisible: (v: boolean) => void;

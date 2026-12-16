@@ -18,7 +18,7 @@ import type { SettlementCorrectionProposal } from '../../../services/trade/settl
 import { TradeOutcome } from '../../../types/enums';
 
 import { Button } from '../../ui/Button';
-export interface SettlementCorrectionCardProps {
+interface SettlementCorrectionCardProps {
     proposal: SettlementCorrectionProposal;
     /** The row's CURRENT outcome and PnL, so the card can show what changes. */
     current?: { outcome?: TradeOutcome; pnlAmount?: number; pnlPercent?: number; entry?: number };

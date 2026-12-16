@@ -16,7 +16,7 @@
 
 import type { LearningRule } from '../types/learning';
 
-export interface RawLearningRule {
+interface RawLearningRule {
     id?: unknown;
     when?: unknown;
     action?: unknown;
@@ -37,13 +37,13 @@ export interface RawLearningRule {
 
 const text = (value: unknown): string => (typeof value === 'string' ? value.trim() : '');
 
-export interface NormalizedRules {
+interface NormalizedRules {
     rules: LearningRule[];
     /** True when at least one row had to be mapped, defaulted or dropped. */
     migrated: boolean;
 }
 
-export const normalizeLearningRule = (raw: RawLearningRule, index: number): LearningRule | null => {
+const normalizeLearningRule = (raw: RawLearningRule, index: number): LearningRule | null => {
     const when = text(raw.when) || text(raw.ifCondition);
     const action = text(raw.action) || text(raw.thenAction);
     if (!when || !action) return null;

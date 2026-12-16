@@ -22,7 +22,7 @@ export interface SnapshotBadge {
     color?: string;
 }
 
-export interface AnnotatedSnapshotOptions {
+interface AnnotatedSnapshotOptions {
     baseCanvas: HTMLCanvasElement;
     overlayCanvas?: HTMLCanvasElement | null;
     /** Overlay logical CSS dimensions (defaults to baseCanvas width/height). */

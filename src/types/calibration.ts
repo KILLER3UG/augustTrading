@@ -41,7 +41,7 @@ export interface ConfidenceCalibrationStats {
 /**
  * Provider-specific calibration stats
  */
-export interface ProviderCalibration {
+interface ProviderCalibration {
   [providerId: string]: ConfidenceCalibrationStats;
 }
 

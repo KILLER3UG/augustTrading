@@ -39,7 +39,7 @@ export interface PositionBoxMetrics {
 export const isPositionBoxKind = (kind: string): kind is PositionBoxKind =>
     kind === 'long_position' || kind === 'short_position';
 
-export const directionForPositionBox = (kind: PositionBoxKind): PlannedRiskDirection =>
+const directionForPositionBox = (kind: PositionBoxKind): PlannedRiskDirection =>
     kind === 'long_position' ? 'Long' : 'Short';
 
 /** Compute deterministic signed R:R and percent moves via canonical `plannedRiskRewardSigned`. */
@@ -82,16 +82,6 @@ export const computePositionBoxMetrics = (
 
 /** Ensure the right edge timestamps of SL (`points[1]`) and TP (`points[2]`)
  *  stay synchronized so the profit and risk boxes remain aligned horizontally. */
-export const syncPositionBoxRightEdge = (points: ReadonlyArray<DrawPoint>): DrawPoint[] => {
-    if (points.length < 3) return points.map(p => ({ ...p }));
-    const [entry, sl, tp] = points;
-    const rightT = Math.max(sl.t, tp.t);
-    return [
-        { t: entry.t, p: entry.p },
-        { t: rightT, p: sl.p },
-        { t: rightT, p: tp.p },
-    ];
-};
 
 /** Seed a sensible initial 1:2 R:R position box from an entry anchor, a right-edge
  *  timestamp, and a risk distance (e.g. `1.0 * ATR(14)` or 1% of price). */

@@ -15,7 +15,7 @@ import { FileText, X } from '../../shared/Icons';
 import type { Attachment } from '../../../hooks/useChatAttachments';
 
 import { TONE } from '../../../utils/runStatus';
-export interface ChatAttachmentStripProps {
+interface ChatAttachmentStripProps {
     attachments: Attachment[];
     onRemove: (id: string) => void;
 }

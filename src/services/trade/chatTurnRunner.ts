@@ -308,7 +308,7 @@ export interface ChatTurnRunnerDeps {
 /** The three entry points the shell drives: the composer's send (and the
  *  retry chips' re-send), the Full-analysis button, and the harness-signal
  *  drain effect. */
-export interface ChatTurnRunner {
+interface ChatTurnRunner {
     send: (raw: string, retryOf?: string) => Promise<void>;
     runFullAnalysis: () => Promise<void>;
     runHarnessTurn: (signalText: string) => Promise<void>;
@@ -324,7 +324,7 @@ export interface ChatTurnRunner {
  * ("Warn the user now…") and must never reach the transcript as an amber row
  * (the all-caps instruction defect stage 3 closed).
  */
-export const harnessNoticeLine = (signalText: string): string => {
+const harnessNoticeLine = (signalText: string): string => {
     const firstLine = signalText.split('\n')[0]
         .replace(/^harness note \(this app, not the trader\):\s*/i, '')
         .replace(/^\[[^\]]*\]\s*/, '')

@@ -133,8 +133,6 @@ export const getGroups = (): AgentGroup[] => {
 };
 
 export const saveBot = (bot: AgentBot): void => write(BOTS_KEY, [...getBots(), bot]);
-export const updateBot = (id: string, patch: Partial<Omit<AgentBot, 'id'>>): void =>
-    write(BOTS_KEY, getBots().map(b => (b.id === id ? { ...b, ...patch } : b)));
 export const removeBot = (id: string): void => {
     write(BOTS_KEY, getBots().filter(b => b.id !== id));
     // Groups holding the bot keep running without it.

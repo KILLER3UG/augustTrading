@@ -10,9 +10,9 @@
 
 import type { Kline } from '../../types/message';
 import { computePremiumDiscount } from '../../utils/smcStructure';
-import { findSwings, type SwingPoint } from './swingStructureCore';
+import { findSwings } from './swingStructureCore';
 
-export interface SrZone {
+interface SrZone {
     top: number;
     bottom: number;
     kind: 'supply' | 'demand';
@@ -23,7 +23,7 @@ export interface SrZone {
     distanceAtr: number | null;
 }
 
-export interface ZonesRead {
+interface ZonesRead {
     zones: SrZone[];
     /** The declared clustering tolerance, in ATR units. */
     clusterToleranceAtr: number;
@@ -93,7 +93,7 @@ export const readSrZones = (
     return { zones, clusterToleranceAtr: options.clusterToleranceAtr ?? 0.4, barsUsed: candles.length };
 };
 
-export interface RangeStateRead {
+interface RangeStateRead {
     rangeHigh: number;
     rangeLow: number;
     mid: number;
@@ -126,4 +126,3 @@ export const readRangeState = (candles: Kline[], atr: number, lookback = 60): Ra
 };
 
 /** Swing-point reuse for callers that want the raw pivots beside the zones. */
-export const swingsOf = (candles: Kline[], k = 2): SwingPoint[] => findSwings(candles, k);

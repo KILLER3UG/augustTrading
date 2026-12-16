@@ -7,10 +7,10 @@
 
 import React from 'react';
 
-export const FACE_SHAPES = ['circle', 'square', 'blob', 'hex', 'diamond', 'drop', 'shield'] as const;
+const FACE_SHAPES = ['circle', 'square', 'blob', 'hex', 'diamond', 'drop', 'shield'] as const;
 export type FaceShape = (typeof FACE_SHAPES)[number];
 
-export const FACE_HUES = [
+const FACE_HUES = [
     '#8b5cf6', // violet
     '#6366f1', // indigo
     '#3b82f6', // blue
@@ -48,7 +48,7 @@ export const randomFace = (): BotFaceSpec => ({
     hue: FACE_HUES[Math.floor(Math.random() * FACE_HUES.length)],
 });
 
-export const resolveFace = (face: BotFaceSpec | 'auto' | undefined, name: string): BotFaceSpec =>
+const resolveFace = (face: BotFaceSpec | 'auto' | undefined, name: string): BotFaceSpec =>
     (!face || face === 'auto') ? faceForName(name) : face;
 
 /** The 10 built-in faces shown in the New Bot picker (one per hue,
@@ -76,7 +76,7 @@ const SHAPE_PATHS: Record<FaceShape, React.ReactNode> = {
     shield: <path d="M12 2l8 3v6.5c0 4.8-3.4 8.6-8 10.5-4.6-1.9-8-5.7-8-10.5V5l8-3z" />,
 };
 
-export interface BotFaceProps {
+interface BotFaceProps {
     face: BotFaceSpec | 'auto' | undefined;
     name: string;
     /** Pixel size of the square avatar (default 40). */

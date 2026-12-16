@@ -53,7 +53,7 @@ const BOT_MEMORY_FILE_MAX_CHARS = 4000;
  *  seats use (utils/patternMining), so a bot asking about a "BTC fakeout"
  *  retrieves the Family-A skills an analyst would see — when this was forked
  *  locally the bots matched a strictly weaker query than the humans' debate. */
-export const mineBotTurnQuery = (prompt: string): MemoryRetrievalQuery => {
+const mineBotTurnQuery = (prompt: string): MemoryRetrievalQuery => {
     const pattern = minePatternFromPrompt(prompt);
     return {
         coin: mineCoinFromPrompt(prompt),
@@ -246,37 +246,6 @@ export const recordBotTurnOutcome = async (
 /** How many lesson lines this bot has earned. The cheap read side of the
  *  per-bot learning stats the roster surfaces, and the only way to tell a
  *  written lesson apart from an empty notebook. */
-export const botLessonCount = (botId: string): number => {
-    const note = readBotMemoryMarkdown(botId);
-    if (!note) return 0;
-    return note.split('\n').filter(l => l.trim().startsWith('- [')).length;
-};
 
-export interface BotLearningStat {
-    id: string;
-    name: string;
-    /** Lesson lines in the bot's own memory.md. */
-    lessons: number;
-    /** Skills this bot authored (WS-3.3 provenance). */
-    skillsAuthored: number;
-    /** Counted trades behind those skills. */
-    evidence: number;
-    /** Newest lesson date in the bot's notes, YYYY-MM-DD, or null. */
-    lastLessonAt: string | null;
-}
 
 /** Per-bot learning stats for the roster rail / Learning surface (WS-3.4). */
-export const loadBotLearningStats = (): BotLearningStat[] => {
-    return getBots().map(b => {
-        const note = readBotMemoryMarkdown(b.id) ?? '';
-        const dates = [...note.matchAll(/-\s+\[(\d{4}-\d{2}-\d{2})\]/g)].map(m => m[1]);
-        return {
-            id: b.id,
-            name: b.name,
-            lessons: botLessonCount(b.id),
-            skillsAuthored: 0,
-            evidence: 0,
-            lastLessonAt: dates.length ? dates.reduce((a, d) => (d > a ? d : a)) : null,
-        };
-    });
-};

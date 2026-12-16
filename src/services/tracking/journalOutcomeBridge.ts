@@ -22,7 +22,7 @@ import type {
     TrackedDiagnosis,
 } from '../../types/tracking';
 
-export interface JournalOutcomeBridge {
+interface JournalOutcomeBridge {
     read: (tradeId: string) => JournalOutcomeSnapshot | null;
     /** The full row, for the diagnosis packet (benchmark, regime, gate,
      *  plan adherence, the model's own stated size). */

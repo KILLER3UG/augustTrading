@@ -21,7 +21,7 @@ const BUTTON = 'min-h-[28px] rounded-control border border-hairline px-3 py-1.5 
 const QUIET = `${BUTTON} bg-surface-panel text-zinc-200 hover:border-line hover:bg-zinc-800`;
 const PRIMARY = `${BUTTON} border-zinc-100 bg-zinc-100 text-zinc-950 hover:bg-white`;
 
-export interface CsvFillImportCardProps {
+interface CsvFillImportCardProps {
     loggedTrades?: LoggedTrade[];
     onImportTrades?: (rows: LoggedTrade[]) => void | Promise<void>;
 }

@@ -11,19 +11,18 @@
 
 import { z } from 'zod';
 
-export const GOAL_STATUSES = ['active', 'paused', 'done'] as const;
-export const GOAL_REF_KINDS = ['notebook', 'skill', 'strategy', 'memory', 'watch', 'symbol', 'bot', 'url'] as const;
-export const GOAL_TRIGGER_KINDS = ['message', 'price', 'session'] as const;
+const GOAL_STATUSES = ['active', 'paused', 'done'] as const;
+const GOAL_REF_KINDS = ['notebook', 'skill', 'strategy', 'memory', 'watch', 'symbol', 'bot', 'url'] as const;
 
-export const GoalStatusSchema = z.enum(GOAL_STATUSES);
+const GoalStatusSchema = z.enum(GOAL_STATUSES);
 
-export const GoalRefSchema = z.object({
+const GoalRefSchema = z.object({
     kind: z.enum(GOAL_REF_KINDS),
     ref: z.string().trim().min(1).max(200),
     note: z.string().trim().max(200).optional(),
 });
 
-export const GoalTriggerSchema = z.discriminatedUnion('kind', [
+const GoalTriggerSchema = z.discriminatedUnion('kind', [
     z.object({
         kind: z.literal('message'),
         /** Lowercased phrases; a turn whose text contains one surfaces this goal. */
@@ -40,7 +39,7 @@ export const GoalTriggerSchema = z.discriminatedUnion('kind', [
     }),
 ]);
 
-export const GoalPolicySchema = z.object({
+const GoalPolicySchema = z.object({
     /** A goal may only NARROW the seat's own allow-list. An empty/absent list
      *  means "the seat's tools unchanged"; it never means "all tools". */
     allowedTools: z.array(z.string().trim().min(1).max(80)).max(60).optional(),
@@ -68,7 +67,7 @@ export const GoalSnapshotSchema = z.object({
     updatedAt: z.string().min(1),
 });
 
-export const GoalHistoryEntrySchema = z.object({
+const GoalHistoryEntrySchema = z.object({
     at: z.string().min(1),
     by: z.enum(['model', 'human', 'system']),
     summary: z.string().trim().min(1).max(300),

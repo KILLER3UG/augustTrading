@@ -31,7 +31,7 @@ Rules:
  * OCR calls are token-heavy, and parallel pages would multiply cost and
  * provider rate limits.
  */
-export const ocrPdfPage = async (
+const ocrPdfPage = async (
     page: PdfPageToOcr,
     config: ProviderConfig,
     signal?: AbortSignal

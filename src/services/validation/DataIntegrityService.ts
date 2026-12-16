@@ -11,7 +11,7 @@ import { devLog } from '../../utils/devLog';
 /**
  * Data integrity check result
  */
-export interface IntegrityCheckResult {
+interface IntegrityCheckResult {
     valid: boolean;
     issues: string[];
     tradeCountChanged: boolean;
@@ -179,7 +179,7 @@ export const createStartupBackup = async (username: string): Promise<BackupMetad
 /**
  * Get stored data version for migration handling
  */
-export const getDataVersion = async (username: string): Promise<number> => {
+const getDataVersion = async (username: string): Promise<number> => {
     const versionStr = await getPreference(`${PREF_KEYS.DATA_VERSION}_${username}`);
     return versionStr ? parseInt(versionStr, 10) : 0;
 };
@@ -187,7 +187,7 @@ export const getDataVersion = async (username: string): Promise<number> => {
 /**
  * Set data version after migration
  */
-export const setDataVersion = async (username: string, version: number): Promise<void> => {
+const setDataVersion = async (username: string, version: number): Promise<void> => {
     await setPreference(`${PREF_KEYS.DATA_VERSION}_${username}`, String(version));
 };
 

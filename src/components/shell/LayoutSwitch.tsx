@@ -89,7 +89,7 @@ export const LayoutPill: React.FC<LayoutPillProps> = ({ surface, onSelectSurface
     );
 };
 
-export interface LayoutMiniToggleProps {
+interface LayoutMiniToggleProps {
     surface?: AppSurface;
     onSelectSurface?: (surface: AppSurface) => void;
 }

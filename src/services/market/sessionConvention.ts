@@ -22,13 +22,13 @@
 import { getEffectiveSessions } from '../infrastructure/SessionService';
 
 export const UTC_DAY_MS = 86_400_000;
-export const UTC_HOUR_MS = 3_600_000;
+const UTC_HOUR_MS = 3_600_000;
 /** Initial balance = the first N minutes of the UTC day. */
-export const INITIAL_BALANCE_MINUTES = 60;
+const INITIAL_BALANCE_MINUTES = 60;
 
-export type SessionName = 'asian' | 'london' | 'new_york';
+type SessionName = 'asian' | 'london' | 'new_york';
 
-export interface SessionWindow {
+interface SessionWindow {
     session: SessionName;
     startMs: number;
     endMs: number;
@@ -99,21 +99,7 @@ export const initialBalanceWindow = (ms: number): PeriodRange => {
 };
 
 /** The UTC day/week/month period that contains `ms`, each with its range. */
-export const currentPeriods = (ms: number): Record<'day' | 'week' | 'month', PeriodRange> => {
-    const day = utcDayStart(ms);
-    const week = utcWeekStart(ms);
-    const month = utcMonthStart(ms);
-    return {
-        day: { startMs: day, endMs: day + UTC_DAY_MS, label: 'current_day' },
-        week: { startMs: week, endMs: week + 7 * UTC_DAY_MS, label: 'current_week' },
-        month: { startMs: month, endMs: nextMonthStart(month), label: 'current_month' },
-    };
-};
 
-const nextMonthStart = (monthStartMs: number): number => {
-    const d = new Date(monthStartMs);
-    return Date.UTC(d.getUTCFullYear(), d.getUTCMonth() + 1, 1);
-};
 
 /** The UTC day/week/month period BEFORE the one containing `ms`. */
 export const previousPeriods = (ms: number): Record<'prev_day' | 'prev_week' | 'prev_month', PeriodRange> => {

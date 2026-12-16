@@ -8,7 +8,7 @@
  * market" reflex is explicitly overridden. Everything else (math, R:R,
  * invalidation, anti-hallucination) is downstream of "make the call".
  */
-export const ANALYST_PERSONA_PROMPT = `
+const ANALYST_PERSONA_PROMPT = `
 **ANALYST PERSONA — READ FIRST**
 
 You are a professional crypto futures analyst sitting at a desk with the

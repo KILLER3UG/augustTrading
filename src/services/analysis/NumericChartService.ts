@@ -17,7 +17,7 @@ import { atrOrMeanTrueRangeOf } from '../trade/chartIndicators';
 /**
  * Per-candle analysis with enhanced features
  */
-export interface ChartBar {
+interface ChartBar {
     index: number;                              // 0 = most recent
     time: string;                               // Human-readable timestamp
     open: number;
@@ -45,7 +45,7 @@ export interface ChartBar {
 /**
  * Structured pattern representation (not just a string)
  */
-export interface ChartPattern {
+interface ChartPattern {
     type: 'consecutive' | 'engulfing' | 'inside' | 'hammer' | 'doji_star' | 'pinbar' | 'none';
     direction?: 'bullish' | 'bearish';
     strength: number;                           // 0-1 confidence
@@ -55,7 +55,7 @@ export interface ChartPattern {
 /**
  * Market state snapshot with enhanced granularity
  */
-export interface ChartState {
+interface ChartState {
     // Trend (enhanced with maturity)
     trend: 'strong_uptrend' | 'uptrend' | 'ranging' | 'downtrend' | 'strong_downtrend';
     trendMaturity: 'early' | 'mid' | 'late';
@@ -107,7 +107,7 @@ export interface NumericChartData {
 /**
  * Analyze a single candle bar
  */
-export const analyzeBar = (
+const analyzeBar = (
     kline: Kline,
     index: number,
     avgVolume: number,
@@ -179,7 +179,7 @@ export const analyzeBar = (
  * History sections of the hybrid payload. `bars` is newest-first internally;
  * reversing the window is what makes the arrows readable as a price sequence.
  */
-export const formatLastBarsArrows = (bars: ChartBar[]): string =>
+const formatLastBarsArrows = (bars: ChartBar[]): string =>
     bars.slice(0, 5).reverse().map(b =>
         b.direction === 'bullish' ? '↑' : b.direction === 'bearish' ? '↓' : '→'
     ).join('');
@@ -187,7 +187,7 @@ export const formatLastBarsArrows = (bars: ChartBar[]): string =>
 /**
  * Detect candlestick patterns from recent bars
  */
-export const detectPattern = (bars: ChartBar[]): ChartPattern => {
+const detectPattern = (bars: ChartBar[]): ChartPattern => {
     if (bars.length < 2) {
         return { type: 'none', strength: 0, barsInvolved: 0 };
     }
@@ -289,7 +289,7 @@ export const detectPattern = (bars: ChartBar[]): ChartPattern => {
 /**
  * Classify trend direction and maturity
  */
-export const classifyTrend = (bars: ChartBar[]): {
+const classifyTrend = (bars: ChartBar[]): {
     trend: ChartState['trend'];
     maturity: ChartState['trendMaturity'];
     momentum: ChartState['momentum'];
@@ -353,7 +353,7 @@ export const classifyTrend = (bars: ChartBar[]): {
 /**
  * Detect market regime
  */
-export const detectMarketRegime = (bars: ChartBar[]): ChartState['marketRegime'] => {
+const detectMarketRegime = (bars: ChartBar[]): ChartState['marketRegime'] => {
     if (bars.length < 10) return 'range';
 
     // Calculate range compression
@@ -383,7 +383,7 @@ export const detectMarketRegime = (bars: ChartBar[]): ChartState['marketRegime']
 /**
  * Detect state changes from previous analysis
  */
-export const detectStateShift = (
+const detectStateShift = (
     currentTrend: ChartState['trend'],
     currentMomentum: ChartState['momentum'],
     currentVolatility: ChartState['volatility'],

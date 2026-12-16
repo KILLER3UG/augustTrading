@@ -16,7 +16,7 @@ export type SpotVsPerpRegime =
     | 'aligned_bear'
     | 'neutral';
 
-export interface SpotVsPerpInput {
+interface SpotVsPerpInput {
     symbol: string;
     interval: string;
     spotKlines: readonly Kline[];

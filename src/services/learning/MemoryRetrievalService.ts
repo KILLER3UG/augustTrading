@@ -96,7 +96,7 @@ export interface RetrievedMemorySource {
     kind: 'identity' | 'skill' | 'playbook' | 'diary' | 'rules' | 'similar' | 'schema';
 }
 
-export interface SkillMatch {
+interface SkillMatch {
     skill: SkillFile;
     score: number;
 }
@@ -118,7 +118,7 @@ const positiveDescription = (description: string): string => {
 /** How much a skill's own words overlap the live setup. The description comes
  *  first because it is the activation key; the procedure second, so a reworded
  *  description still finds the skill that does the same work. */
-export const skillSetupScore = (skill: SkillFile, query: MemoryRetrievalQuery): number => {
+const skillSetupScore = (skill: SkillFile, query: MemoryRetrievalQuery): number => {
     const setup = contentWords(skillSetupText(query));
     if (setup.size === 0) return 0;
     const desc = contentWords(positiveDescription(skill.description));
@@ -170,7 +170,7 @@ const lastEditedNote = (skill: SkillFile): string => {
  * ${REGIME} / ${DIRECTION}; substituted with the live setup at assembly
  * time so the model reads facts, not placeholders.
  */
-export function substituteSkillContext(text: string, query?: MemoryRetrievalQuery): string {
+function substituteSkillContext(text: string, query?: MemoryRetrievalQuery): string {
     return text
         .replace(/\$\{SYMBOL\}/g, (query?.coin ?? 'this coin').toUpperCase())
         .replace(/\$\{REGIME\}/g, (typeof query?.regime === 'string' && query.regime) || 'the current regime')
@@ -322,7 +322,7 @@ const cap = (text: string, n: number): string =>
  * stays behind `get_trade_log`. Both renderings are fingerprinted into the
  * injection record, which a trade reaches through its own `sourceRunId`.
  */
-export const recentFormBlock = (
+const recentFormBlock = (
     trades?: LoggedTrade[],
     asOfMs?: number,
     audience: 'analyst' | 'moderator' = 'analyst',
@@ -527,7 +527,7 @@ ${dedupeContentLines(parts).join('\n\n---\n\n')}`;
 
 // ─── recall tool (pull-over-push) ───────────────────────────────────────────
 
-export interface RecallRequest {
+interface RecallRequest {
     /** Free-text topic: usually the coin ("BTC"), optionally + direction/pattern. */
     topic: string;
 }

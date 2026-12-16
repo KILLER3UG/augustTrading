@@ -7,14 +7,14 @@ import {
 import { type ThreadSelection, markThreadOpened, loadThreadOpenedMap, saveThreadOpenedMap } from '../utils/agentThreads';
 import type { ConfirmOptions } from '../components/shared/ConfirmDialog';
 
-export interface UseAgentThreadsArgs {
+interface UseAgentThreadsArgs {
     activeUsername: string | null;
     /** Opening a bot thread flips the composer to that bot's model. */
     setSelectedChatModel: (modelId: string) => void;
     confirmDialog: (opts: ConfirmOptions) => Promise<boolean>;
 }
 
-export interface UseAgentThreadsResult {
+interface UseAgentThreadsResult {
     activeThread: ThreadSelection;
     setActiveThread: React.Dispatch<React.SetStateAction<ThreadSelection>>;
     /** Per-thread last-opened timestamps (unread badges). */

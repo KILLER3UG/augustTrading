@@ -46,22 +46,21 @@
 export const FEE_TAKER_BPS = 5;
 
 /** The owner's approved maker tier (2026-10-20): 2 bps per side. */
-export const FEE_MAKER_BPS = 2;
 
 /**
  * Slippage is **not modelled**. Zero is a LABEL, not a claim that slippage
  * was zero — see `slippageModeled` on every result below.
  */
-export const SLIPPAGE_BPS = 0;
+const SLIPPAGE_BPS = 0;
 
 /**
  * The label that must ride every cost-adjusted number. A trader reading a
  * net figure has to be told that the cost inside it covers fees only.
  */
-export const SLIPPAGE_NOT_MODELED_LABEL = 'slippage not modeled';
+const SLIPPAGE_NOT_MODELED_LABEL = 'slippage not modeled';
 
 /** Why a cost could not be computed. */
-export type CostUnknownReason =
+type CostUnknownReason =
     /** The plan's stop distance is missing, zero, negative or not a number. */
     | 'stop-distance'
     /** The fee is missing or not a finite number. */
@@ -69,7 +68,7 @@ export type CostUnknownReason =
     /** The gross R is missing or not a finite number. */
     | 'gross-r';
 
-export interface RoundTripCostInput {
+interface RoundTripCostInput {
     /**
      * Fee charged on EACH side, in basis points (1 bp = 0.01 %). Defaults to
      * `FEE_TAKER_BPS`: taker is the conservative assumption — a limit order
@@ -88,7 +87,7 @@ export interface RoundTripCostInput {
     stopDistancePct: number;
 }
 
-export interface RoundTripCost {
+interface RoundTripCost {
     /**
      * The round-trip cost in R (multiples of the plan's risk), or `null` when
      * it cannot be computed. Never a misleading `0`.
@@ -148,7 +147,7 @@ export const roundTripCostR = (input: RoundTripCostInput): RoundTripCost => {
     return { costR: round4(costFraction / stopDistanceFraction), known: true, slippageModeled: false };
 };
 
-export interface NetRiskRewardInput {
+interface NetRiskRewardInput {
     /** The GROSS R multiple of the trade — negative for a loss. */
     grossR: number;
     /** The plan's stop distance as a PERCENT of price (a 1 % stop is `1`). */
@@ -159,7 +158,7 @@ export interface NetRiskRewardInput {
     slippageBps?: number;
 }
 
-export interface NetRiskReward {
+interface NetRiskReward {
     /** The GROSS R multiple, echoed back so a caller can show both numbers. */
     grossR: number;
     /** The NET R multiple (gross − cost), or `null` when it cannot be computed. */
@@ -243,7 +242,7 @@ export const breakEvenWinRate = (input: {
     return round4(win * 100);
 };
 
-export interface NetEdgeInput {
+interface NetEdgeInput {
     /** The probability the plan claims, as a fraction (0–1). */
     winProbability: number;
     /** The plan's payoff ratio (reward per unit of risk) — the planned R:R. */
@@ -254,7 +253,7 @@ export interface NetEdgeInput {
     slippageBps?: number;
 }
 
-export interface NetEdge {
+interface NetEdge {
     /** Net expectancy in R at the plan's own probability. */
     netEdgeR: number | null;
     /** What a win pays after the round trip. */

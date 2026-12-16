@@ -21,7 +21,7 @@ interface CandleHoverFocusInput {
     repaintRef: { current: () => void };
 }
 
-export interface CandleHoverFocus {
+interface CandleHoverFocus {
     hoveredCandleTimeRef: { current: number | null };
     hoverAnimsRef: { current: Map<number, number> };
     stopHoverAnimation: () => void;

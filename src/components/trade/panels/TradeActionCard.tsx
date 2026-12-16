@@ -13,7 +13,7 @@ import React from 'react';
 import type { TradeActionProposal } from '../../../services/trade/tradeActionProposal';
 
 import { Button } from '../../ui/Button';
-export interface TradeActionCardProps {
+interface TradeActionCardProps {
     proposal: TradeActionProposal;
     /** The plan's CURRENT levels, so the card can show what actually changes. */
     current?: { entry?: number; stopLoss?: number; takeProfits?: number[] };

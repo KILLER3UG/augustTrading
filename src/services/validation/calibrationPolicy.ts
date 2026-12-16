@@ -138,58 +138,6 @@ export const getCalibrationDrift = (
  * @param rawProbabilityPercent - The raw % probability output by the AI (e.g., 85)
  * @returns Calibrated probability percentage (0-100)
  */
-export const getBayesianCalibratedConfidence = (
-    calibration: ConfidenceCalibration | undefined,
-    provider: string,
-    _currentConfidence: ConfidenceLevel,
-    rawProbabilityPercent: number
-): number => {
-    // 1. Cold Start / Insufficient Data: Return raw value
-    if (!calibration || !calibration.granular?.byProvider) {
-        return rawProbabilityPercent;
-    }
-
-    const providerStats = calibration.granular.byProvider[provider];
-    if (!providerStats || providerStats.total < MIN_TRADES_FOR_CALIBRATION) {
-        return rawProbabilityPercent;
-    }
-
-    // 2. Calculate Prior: P(Win) for this Provider
-    // "How often does this specific AI win effectively?"
-    const prior = providerStats.wins / providerStats.total;
-
-    // 3. Calculate Likelihood: P(Confidence|Win) -> approximated by historical win rate of this confidence level
-    // "When this AI says 'High', how often is it actually right?"
-    // Note: Ideally we'd use P(High|Win), but P(Win|High) is a reasonable proxy for likelihood in this context
-    // if we treat the confidence level itself as the observation.
-    // Let's refine: Likelihood = P(Observed 'High' | Win)
-    // Actually, a simpler Bayesian update:
-    // Posteror = (Likelihood * Prior) / Evidence
-    // Where Likelihood ~ rawProbabilityPercent/100 (The AI's self-assessment)
-    // But AI self-assessment is notoriously uncalibrated.
-
-    // Better Approach:
-    // Use the *historical accuracy* of this specific confidence level as the primary weight.
-    // If 'High' historically means 55% win rate, we drag the 85% raw probability down towards 55%.
-
-    // Ideally we'd use provider-specific confidence stats, but we might lack granularity.
-    // Let's stick to the granular provider win rate (Prior) acting as a gravity well.
-
-    // Bayesian Weighting Implementation:
-    // We treat the "Prior" (Historical Provider Accuracy) as a weight against the "New Evidence" (Current Trade Analysis).
-    // Formula: Calibrated = (RawProb * k1 + Prior * k2) / (k1 + k2)
-    // Where k2 grows with number of historical samples.
-
-    const weightCurrent = 10; // Fixed weight for current analysis
-    const weightHistory = Math.min(providerStats.total, 50); // Cap history weight to avoid fossilization
-
-    const historicalWinRatePixels = prior * 100;
-
-    // Weighted Average (a simplified Bayesian update for continuous variables)
-    const calibrated = ((rawProbabilityPercent * weightCurrent) + (historicalWinRatePixels * weightHistory)) / (weightCurrent + weightHistory);
-
-    return Math.round(calibrated);
-};
 
 // =============================================================================
 // AI-FOCUSED CALIBRATION ENHANCEMENTS

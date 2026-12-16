@@ -10,14 +10,14 @@
  * for a store that only says "something changed").
  */
 
-export interface Emitter<T = void> {
+interface Emitter<T = void> {
     /** Add a listener; the returned closure removes it. */
     subscribe: (listener: (value: T) => void) => () => void;
     /** Call every listener with the value. */
     emit: (value: T) => void;
 }
 
-export interface EmitterOptions {
+interface EmitterOptions {
     /**
      * Contain a listener's throw so the remaining listeners still run.
      * Off matches a plain `Set` loop, where the error escapes to the writer.

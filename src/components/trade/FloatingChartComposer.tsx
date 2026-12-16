@@ -10,7 +10,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { Minimize2, SendIcon } from '../shared/Icons';
 
-export interface FloatingChartComposerProps {
+interface FloatingChartComposerProps {
     symbol: string;
     interval: string;
     onSend: (text: string) => void;

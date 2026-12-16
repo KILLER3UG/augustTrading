@@ -11,9 +11,9 @@
  * one adapter per shape and nothing else.
  */
 
-export type RowSettleReason = 'completed' | 'stopped' | 'superseded' | 'interrupted' | 'failed';
+type RowSettleReason = 'completed' | 'stopped' | 'superseded' | 'interrupted' | 'failed';
 
-export interface SettleOptions {
+interface SettleOptions {
     /** The failure reason, when there is one. */
     error?: string;
     /** Whether the row already carries prose. A failed row with prose is an
@@ -22,12 +22,12 @@ export interface SettleOptions {
     hasText?: boolean;
 }
 
-export interface SettledFields {
+interface SettledFields {
     interrupted?: true;
     error?: string;
 }
 
-export const settleFields = (reason: RowSettleReason, opts: SettleOptions = {}): SettledFields => {
+const settleFields = (reason: RowSettleReason, opts: SettleOptions = {}): SettledFields => {
     if (reason === 'completed') return {};
     if (reason === 'failed') {
         if (!opts.error) return { interrupted: true };

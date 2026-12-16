@@ -135,7 +135,7 @@ const SIBLING_TIMEOUT_MS = 20_000;
 const SIBLING_MAX_CHARS = 200_000;
 const BATCH_MAX_CHARS = 600_000;
 
-export interface UrlSkillFetch {
+interface UrlSkillFetch {
     /** Every file this fetch produced, head first, each carrying the relPath
      *  that makes importSkillFiles bundle the siblings under the skill's slug.
      *  Absent only when the head itself could not be fetched. */

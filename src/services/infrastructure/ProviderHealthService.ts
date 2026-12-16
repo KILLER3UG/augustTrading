@@ -22,7 +22,7 @@
  * correctly is not benched, even if it flaps.
  */
 
-export interface ProviderHealth {
+interface ProviderHealth {
   providerId: string;
   requestCount: number;
   /** Successes ONLY — the denominator behind avgLatencyMs. requestCount
@@ -41,9 +41,9 @@ export interface ProviderHealth {
 }
 
 /** Cooldown law: ≥3 persisted errors inside the window → benched for COOLDOWN. */
-export const COOLDOWN_ERROR_THRESHOLD = 3;
-export const COOLDOWN_WINDOW_MS = 15 * 60 * 1000;
-export const COOLDOWN_DURATION_MS = 10 * 60 * 1000;
+const COOLDOWN_ERROR_THRESHOLD = 3;
+const COOLDOWN_WINDOW_MS = 15 * 60 * 1000;
+const COOLDOWN_DURATION_MS = 10 * 60 * 1000;
 
 const health = new Map<string, ProviderHealth>();
 
@@ -114,21 +114,6 @@ export const isProviderOnCooldown = (providerId: string, now = Date.now()): bool
 };
 
 /** Remaining cooldown milliseconds (0 when not benched). */
-export const providerCooldownRemainingMs = (providerId: string, now = Date.now()): number => {
-  const entry = health.get(providerId);
-  if (!entry) return 0;
-  pruneErrors(entry, now);
-  if ((entry.recentErrorAts?.length ?? 0) < COOLDOWN_ERROR_THRESHOLD) return 0;
-  const lastErrorAt = Date.parse(entry.recentErrorAts![entry.recentErrorAts!.length - 1]);
-  const elapsed = now - lastErrorAt;
-  return elapsed < COOLDOWN_DURATION_MS ? COOLDOWN_DURATION_MS - elapsed : 0;
-};
 
-export const getProviderHealth = (providerId: string): ProviderHealth | undefined => health.get(providerId);
 
-export const getAllProviderHealth = (): ProviderHealth[] => [...health.values()];
 
-export const resetProviderHealth = (providerId?: string): void => {
-  if (providerId) health.delete(providerId);
-  else health.clear();
-};

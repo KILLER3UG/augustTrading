@@ -14,7 +14,7 @@
  * module must classify all of them without throwing.
  */
 
-export type TransientErrorKind =
+type TransientErrorKind =
     | 'rate_limit'
     | 'upstream_provider'
     | 'server_5xx'
@@ -24,7 +24,7 @@ export type TransientErrorKind =
     | 'bad_request'
     | 'aborted';
 
-export interface TransientErrorClassification {
+interface TransientErrorClassification {
     retryable: boolean;
     kind: TransientErrorKind;
     /** Server-provided `Retry-After` converted to milliseconds, when the
@@ -228,7 +228,7 @@ export const transientErrorLabel = (error: unknown, kind: TransientErrorKind): s
     }
 };
 
-export interface RetryDelayInput {
+interface RetryDelayInput {
     /** 1-based retry number — the first wait is attempt 1. */
     attempt: number;
     /** Server-instructed wait in milliseconds (from `Retry-After`). */

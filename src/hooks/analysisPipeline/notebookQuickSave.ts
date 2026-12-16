@@ -26,7 +26,7 @@ const NOTEBOOK_SAVE_PATTERN = /\b(save|store|write|add|log|remember|record|put)\
 /** Whether the prompt asks for a notebook quick-save (see NOTEBOOK_SAVE_PATTERN). */
 export const isNotebookQuickSaveRequest = (input: string): boolean => NOTEBOOK_SAVE_PATTERN.test(input);
 
-export interface NotebookQuickSaveDeps {
+interface NotebookQuickSaveDeps {
     /** Settings → Memory model, else the first enabled provider's config. */
     provider: ProviderConfig | null | undefined;
     setLoadingMessage: (message: string | null) => void;

@@ -3,7 +3,7 @@ import type { ProviderConfig } from '../types/provider';
 import { activeModelPair } from '../services/infrastructure/ActiveModelConfig';
 import { isProviderOnCooldown } from '../services/infrastructure/ProviderHealthService';
 
-export interface ActiveModelConfigsInput {
+interface ActiveModelConfigsInput {
     readyProviders: ProviderConfig[];
     /** The legacy stored memory provider (`useAppSettings`). */
     memoryConfig: ProviderConfig | null;
@@ -15,7 +15,7 @@ export interface ActiveModelConfigsInput {
     selectedOcrModel: string;
 }
 
-export interface ActiveModelConfigs {
+interface ActiveModelConfigs {
     /** The composer's persisted `providerId::modelId` pick, read this render (empty when none). */
     activeModelPairValue: string;
     memoryModel: string;

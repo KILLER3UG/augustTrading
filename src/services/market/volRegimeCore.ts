@@ -20,7 +20,7 @@
 import type { Kline } from '../../types/message';
 import { atrOf, bollingerSeries, emaSeries as chartEmaSeries, lastOf, nanSeries } from '../trade/chartIndicators';
 
-export interface YangZhangVol {
+interface YangZhangVol {
     /** Per-bar Yang-Zhang σ in price units of RETURN (decimal). */
     perBar: number;
     /** Annualized percent, using the caller's bar cadence. */
@@ -95,11 +95,6 @@ export const yangZhangVol = (
 };
 
 /** Empirical percentile rank of `value` inside `history` (0–100). */
-export const percentileRank = (value: number, history: number[]): number | null => {
-    if (history.length < 1) return null;
-    const below = history.filter(v => v <= value).length;
-    return Math.round((below / history.length) * 100);
-};
 
 /** Bar-aligned EMA, NaN until bar `period-1` — the chart module's series
  *  (O-150) in the NaN-padded shape this file reads; [] below the window. */
@@ -222,7 +217,7 @@ export const hurstExponent = (closes: number[]): number | null => {
     return Number((num / den / 2).toPrecision(6));
 };
 
-export interface TrendScanPoint {
+interface TrendScanPoint {
     horizonBars: number;
     tStat: number;
     slope: number;

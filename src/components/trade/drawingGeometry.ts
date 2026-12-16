@@ -15,16 +15,16 @@
 import type { DrawKind } from '../../services/trade/chartDrawings';
 import { fmtRiskReward } from '../../utils/riskReward';
 
-export interface XY { x: number; y: number }
+interface XY { x: number; y: number }
 
 /** A polyline to stroke. */
-export type Polyline = XY[];
+type Polyline = XY[];
 /** A closed polygon to fill AND stroke. */
-export interface Polygon { points: XY[]; fill?: string }
+interface Polygon { points: XY[]; fill?: string }
 /** Text to draw, already positioned. */
 export interface Label { at: XY; text: string; font: string; color: string; anchor?: 'left' | 'center' }
 
-export interface ShapeGeometry {
+interface ShapeGeometry {
     lines: Polyline[];
     dashed?: Polyline[];
     polygons: Polygon[];
@@ -70,7 +70,7 @@ export const channelGeometry = (pts: XY[], plotW: number, stroke: string): Shape
  * An ARROW: a shaft from a to b plus a triangular head at b. The head length is
  * clamped so a short arrow is still visible and a long one is not a spear.
  */
-export const arrowGeometry = (pts: XY[], stroke: string): ShapeGeometry => {
+const arrowGeometry = (pts: XY[], stroke: string): ShapeGeometry => {
     const g = empty();
     if (pts.length < 2) return g;
     const [a, b] = pts;
@@ -89,7 +89,7 @@ export const arrowGeometry = (pts: XY[], stroke: string): ShapeGeometry => {
 };
 
 /** Price-formatting a leg label, shared by the measured move and its tests. */
-export const formatLeg = (from: number, to: number, entry: number): string => {
+const formatLeg = (from: number, to: number, entry: number): string => {
     const abs = (v: number): string => (Math.abs(v) >= 1000 ? Math.abs(v).toFixed(0) : Math.abs(v).toFixed(2));
     const pct = entry > 0 ? ` ${Math.abs(((to - from) / entry) * 100).toFixed(2)}%` : '';
     return `${abs(to - from)}${pct}`;
@@ -101,7 +101,7 @@ export const formatLeg = (from: number, to: number, entry: number): string => {
  * — for the reward — the resulting R:R. The numbers are the point of the shape,
  * so they are computed here rather than in the draw loop.
  */
-export const measuredMoveGeometry = (
+const measuredMoveGeometry = (
     pts: XY[],
     priceAt: (y: number) => number,
     plotW: number,

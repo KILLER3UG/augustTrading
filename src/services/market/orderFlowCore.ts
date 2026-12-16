@@ -19,7 +19,7 @@ export const candleDelta = (c: Kline): number | null =>
         ? 2 * c.takerBuyVolume - c.volume
         : null;
 
-export interface DeltaSeries {
+interface DeltaSeries {
     deltas: Array<{ time: number; delta: number }>;
     cvd: number;
     /** Cumulative delta series (same length as deltas). */
@@ -77,7 +77,7 @@ export const cvdDivergence = (
     return null;
 };
 
-export interface FlowEvent {
+interface FlowEvent {
     time: number;
     kind: 'absorption' | 'exhaustion';
     side: 'buy' | 'sell';
@@ -147,7 +147,7 @@ export const flowEvents = (
 
 // ─── Wave B: spot-vs-perp CVD divergence + VPIN ─────────────────────────
 
-export interface SpotPerpDivergence {
+interface SpotPerpDivergence {
     available: boolean;
     reason?: string;
     /** Σ(2·takerBuy − volume) over the aligned window, per book. */
@@ -247,7 +247,7 @@ export const spotPerpCvdDivergence = (
     };
 };
 
-export interface VpinRead {
+interface VpinRead {
     available: boolean;
     reason?: string;
     /** Rolling mean of the last `rollingWindow` bucket imbalances (0–1). */

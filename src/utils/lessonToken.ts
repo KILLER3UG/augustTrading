@@ -37,16 +37,16 @@
  */
 
 /** The token's prefix. Uppercase so it cannot be mistaken for prose. */
-export const LESSON_TOKEN_PREFIX = 'LESSON:';
+const LESSON_TOKEN_PREFIX = 'LESSON:';
 
 /** The token's closing marker — what makes it a declaration rather than a
  *  sentence that happens to start with "Lesson". */
-export const LESSON_TOKEN_SENTINEL = '<-- LEARN';
+const LESSON_TOKEN_SENTINEL = '<-- LEARN';
 
 /** One complete, copy-pasteable example for the protocol sections. The
  *  prompts render this rather than restating the grammar, so teaching and
  *  parsing cannot drift apart. */
-export const LESSON_TOKEN_EXAMPLE = `${LESSON_TOKEN_PREFIX} wait for the 15m reclaim before adding ${LESSON_TOKEN_SENTINEL}`;
+const LESSON_TOKEN_EXAMPLE = `${LESSON_TOKEN_PREFIX} wait for the 15m reclaim before adding ${LESSON_TOKEN_SENTINEL}`;
 
 /** Markdown noise a model wraps around an otherwise clean token line. */
 const stripLineNoise = (raw: string): string => raw

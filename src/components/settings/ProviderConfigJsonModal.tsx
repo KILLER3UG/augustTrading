@@ -12,7 +12,7 @@ import type { ProviderConfig } from '../../types/provider';
 import { redactProviderConfigsForView } from '../../services/providers/modelCatalogCore';
 import { toneClass } from '../../utils/runStatus';
 
-export interface ProviderConfigJsonModalProps {
+interface ProviderConfigJsonModalProps {
     configs: readonly ProviderConfig[];
     onClose: () => void;
 }

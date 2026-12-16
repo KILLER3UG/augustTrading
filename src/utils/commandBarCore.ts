@@ -13,7 +13,7 @@
  * (`check:boundaries` enforces this).
  */
 
-export type CommandBarGroup = 'desk' | 'symbols' | 'timeframes' | 'agent' | 'conversations';
+type CommandBarGroup = 'desk' | 'symbols' | 'timeframes' | 'agent' | 'conversations';
 
 export interface CommandBarItem {
     /** Stable id — also the `command-bar-item-<id>` testid suffix. */

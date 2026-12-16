@@ -12,7 +12,7 @@
  * fetch layer, which no contract needs).
  */
 
-export interface OrderableSignalRow {
+interface OrderableSignalRow {
     status: string;
     signal: { emittedAt: number };
 }

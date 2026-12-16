@@ -47,7 +47,7 @@ import type { AutopilotResolution } from '../services/ui/OutcomeAutopilotService
 import type { ProviderConfig } from '../types/provider';
 import { devLog } from '../utils/devLog';
 
-export interface UseUserProfileLoaderArgs {
+interface UseUserProfileLoaderArgs {
     handleCancelAnalysis: () => void;
 
 
@@ -99,7 +99,7 @@ export interface UseUserProfileLoaderArgs {
     profileReadyRef: React.MutableRefObject<boolean>;
 }
 
-export interface UseUserProfileLoaderResult {
+interface UseUserProfileLoaderResult {
     loadUserData: (username: string) => Promise<void>;
     resetAppState: (usernameToSave?: string | null) => Promise<void>;
     profileReady: boolean;

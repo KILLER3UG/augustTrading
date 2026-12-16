@@ -23,7 +23,7 @@ export const greetingFor = (now: Date = new Date(), name = getActiveUsername()):
 };
 
 /** The one-line invitation under the greeting, per layout. */
-export const greetingSubtitle = (compact: boolean): string => (compact
+const greetingSubtitle = (compact: boolean): string => (compact
     ? 'It can see this chart, the order book, and your drawings.'
     : 'Ask about a coin, a setup, or your journal. Plain English is fine.');
 

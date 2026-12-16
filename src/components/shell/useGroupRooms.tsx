@@ -7,7 +7,7 @@ import { useAgentGroups } from '../../hooks/useAgentGroups';
 import { useBotMailbox } from '../../hooks/useBotMailbox';
 import GroupRoomSurface from './GroupRoomSurface';
 
-export interface GroupRoomsInput {
+interface GroupRoomsInput {
     activeThread: ThreadSelection;
     bots: AgentBot[];
     groups: AgentGroup[];

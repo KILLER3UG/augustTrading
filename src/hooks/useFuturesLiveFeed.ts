@@ -31,13 +31,13 @@ import { fetchMarkIndex, fetchFuturesTicker24h } from '../services/analysis/Mark
 import { mapBinanceInterval } from '../services/analysis/KlineService';
 import { BINANCE_FUTURES_WS } from '../config/exchangeEndpoints';
 
-export type FeedStatus = 'connecting' | 'live' | 'polling';
+type FeedStatus = 'connecting' | 'live' | 'polling';
 
 /** Diagnostic only — which source currently produces the mark + ticker. WS
  *  push keeps this at 'ws'; the REST fallback sets it to 'rest'; nothing is
  *  flowing yet ⇒ 'live' is misleading so we use 'live' to mean "WS push
  *  healthy". The public `status` field stays the 3-value FeedStatus. */
-export type PollSource = 'ws' | 'rest' | 'live';
+type PollSource = 'ws' | 'rest' | 'live';
 
 const FUTURE_WS = BINANCE_FUTURES_WS;
 const CONNECT_TIMEOUT_MS = 5000;
@@ -76,9 +76,9 @@ const POLL_ARM_MS = 2000;
  *  map's `?? appInterval.toLowerCase()` fallback carried the documented
  *  '1M'→1m trap for any token missing from it; the canonical map's fallback
  *  passes the token through UNCHANGED instead of lowercasing it. */
-export const klineInterval = (appInterval: string): string => mapBinanceInterval(appInterval);
+const klineInterval = (appInterval: string): string => mapBinanceInterval(appInterval);
 
-export interface FuturesLiveFeed {
+interface FuturesLiveFeed {
     markIndex: LiveMarkIndex | null;
     ticker: LiveTicker | null;
     depth: LiveDepth | null;

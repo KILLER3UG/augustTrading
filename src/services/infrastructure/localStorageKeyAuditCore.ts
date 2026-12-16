@@ -14,7 +14,7 @@ export interface LocalStorageKeySource {
     text: string;
 }
 
-export interface LocalStorageKeyFinding {
+interface LocalStorageKeyFinding {
     path: string;
     /** The first argument as written, for an honest failure message. */
     expression: string;
@@ -23,7 +23,7 @@ export interface LocalStorageKeyFinding {
     covered: boolean;
 }
 
-export interface LocalStorageKeyAuditOptions {
+interface LocalStorageKeyAuditOptions {
     /** `RAW_LOCAL_STORAGE_PREFIXES` + `Object.values(PREF_KEYS)`. */
     coveredPrefixes: readonly string[];
     /** Keys a raw writer owns for navigation/telemetry, never backed up. */
@@ -34,7 +34,7 @@ export interface LocalStorageKeyAuditOptions {
     skipPaths?: readonly string[];
 }
 
-export interface LocalStorageKeyAuditResult {
+interface LocalStorageKeyAuditResult {
     findings: LocalStorageKeyFinding[];
     /** Expressions the scanner could not resolve (must be zero or explicit). */
     unresolved: LocalStorageKeyFinding[];
@@ -197,7 +197,7 @@ const resolveExpression = (
 };
 
 /** The same match the export sweep uses: exact key, `<prefix>_`, `<prefix>:`. */
-export const localStorageKeyCoveredBy = (key: string, prefixes: readonly string[]): boolean =>
+const localStorageKeyCoveredBy = (key: string, prefixes: readonly string[]): boolean =>
     prefixes.some(prefix =>
         key === prefix
         || key.startsWith(`${prefix}_`)

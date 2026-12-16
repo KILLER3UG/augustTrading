@@ -19,7 +19,7 @@ import {
 // and lie for custom providers, so error branding takes a plain string.
 export type ProviderName = string;
 
-export interface ParsedAPIError {
+interface ParsedAPIError {
     type: 'rate_limit' | 'quota_exceeded' | 'invalid_key' | 'network' | 'timeout' | 'server' | 'unknown';
     message: string;
     retryAfterSeconds?: number;

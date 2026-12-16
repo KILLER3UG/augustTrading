@@ -138,7 +138,7 @@ export const deskThread = (
 };
 
 /** A group member's claim key: provider + the bot's exact model. */
-export interface GroupMemberKey {
+interface GroupMemberKey {
     providerId: string;
     modelId: string;
 }
@@ -223,7 +223,7 @@ export const splitGroupThreads = (slice: Message[]): GroupThread[] => {
 };
 
 /** Per-provider last-opened timestamps, persisted via PreferencesService. */
-export type AgentThreadOpenedMap = Record<string, string>;
+type AgentThreadOpenedMap = Record<string, string>;
 
 /** Mark a thread opened now (returns the next map; caller persists). */
 export const markThreadOpened = (map: AgentThreadOpenedMap, providerId: string): AgentThreadOpenedMap => ({

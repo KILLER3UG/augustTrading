@@ -48,7 +48,7 @@ export const setTraderLearningEnabled = (on: boolean, username = getActiveUserna
 };
 
 /** Bump the per-user session counter; true when a learn pass is due. */
-export const recordSessionForLearning = (username: string, every = EVERY_SESSIONS): boolean => {
+const recordSessionForLearning = (username: string, every = EVERY_SESSIONS): boolean => {
     try {
         const key = `${COUNTER_KEY}:${username}`;
         const n = Number(localStorage.getItem(key) || '0') + 1;

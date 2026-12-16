@@ -9,7 +9,7 @@ import { LoggedTrade, TradeOutcome } from '../types';
 export const decidedAtOf = (t: LoggedTrade): string =>
   t.decidedAt || t.analysis?.createdAt || t.timestamp;
 
-export interface JournalGroupStats {
+interface JournalGroupStats {
   key: string;
   trades: number;
   wins: number;
@@ -18,7 +18,7 @@ export interface JournalGroupStats {
   pnlPercentSum: number;
 }
 
-export interface JournalStats {
+interface JournalStats {
   total: number;
   wins: number;
   losses: number;

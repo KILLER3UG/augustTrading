@@ -41,7 +41,7 @@ const finite = (value: unknown): number | null => {
     return Number.isFinite(n) ? n : null;
 };
 
-export const baseCoin = (symbol: string): string => {
+const baseCoin = (symbol: string): string => {
     const upper = String(symbol || '').trim().toUpperCase().replace(/[/_]/g, '-');
     return upper.replace(/-?(PERP|SWAP)$/g, '').replace(/-?(USDT|USDC|USD)$/g, '').replace(/-/g, '') || 'BTC';
 };
@@ -153,7 +153,7 @@ export const normalizeOkxKlines = (payload: unknown): Kline[] => {
         .sort(byTime);
 };
 
-export interface OkxFundingOi {
+interface OkxFundingOi {
     venue: 'okx';
     fundingRate: number | null;
     openInterestValue: number | null;

@@ -65,7 +65,7 @@ export interface PatternAnchor {
  * walks the candles against an arbitrary line, which is what a trendline or
  * neckline needs and what a pivot cluster cannot express.
  */
-export const countTouchesOnLine = (
+const countTouchesOnLine = (
     klines: Kline[],
     a: { price: number; index: number },
     b: { price: number; index: number },
@@ -125,10 +125,6 @@ const TOUCHES_TO_CONFIRM = 3;
 export const patternStatus = (pattern: DetectedPattern): 'confirmed' | 'assumption' =>
     pattern.touches >= TOUCHES_TO_CONFIRM ? 'confirmed' : 'assumption';
 
-export interface KeyZones {
-    support: number[];
-    resistance: number[];
-}
 
 /** A swing the detector found, in data space. `index` is a bar offset into
  *  the array the detector was given, so it must be read against THAT array. */
@@ -148,7 +144,7 @@ export interface Pivot {
 // Reads only .high and .low, so it takes that subset rather than a full Kline —
 // which is what lets the chart snapshot's narrower candle shape feed it without
 // a cast.
-export const findPivots = (klines: readonly { high: number; low: number }[], leftBars: number = 5, rightBars: number = 2) => {
+const findPivots = (klines: readonly { high: number; low: number }[], leftBars: number = 5, rightBars: number = 2) => {
     const highs: Pivot[] = [];
     const lows: Pivot[] = [];
 
@@ -170,47 +166,6 @@ export const findPivots = (klines: readonly { high: number; low: number }[], lef
     return { highs, lows };
 };
 
-export const detectKeyZones = (klines: Kline[]): KeyZones => {
-    const { highs, lows } = findPivots(klines, 10, 5); // Use wider pivots for zones
-    const currentPrice = klines[klines.length - 1].close;
-    
-    // Cluster Logic: Group pivots that are close to each other (within 0.5%)
-    const clusterLevels = (levels: number[]) => {
-        if (levels.length === 0) return [];
-        const sorted = levels.sort((a, b) => a - b);
-        const clusters: number[] = [];
-        let currentCluster: number[] = [sorted[0]];
-        
-        for (let i = 1; i < sorted.length; i++) {
-            const prev = currentCluster[currentCluster.length - 1];
-            const diff = (sorted[i] - prev) / prev;
-            
-            if (diff < 0.005) { // 0.5% tolerance
-                currentCluster.push(sorted[i]);
-            } else {
-                // Push average of previous cluster
-                const avg = currentCluster.reduce((a, b) => a + b, 0) / currentCluster.length;
-                clusters.push(parseFloat(avg.toFixed(2)));
-                currentCluster = [sorted[i]];
-            }
-        }
-        // Push last cluster
-        const avg = currentCluster.reduce((a, b) => a + b, 0) / currentCluster.length;
-        clusters.push(parseFloat(avg.toFixed(2)));
-        
-        return clusters;
-    };
-
-    const resistanceRaw = highs.map(h => h.price).filter(p => p >= currentPrice * 0.99); // Relevant resistance
-    const supportRaw = lows.map(l => l.price).filter(p => p <= currentPrice * 1.01); // Relevant support
-
-    return {
-        // Resistance cluster values are ascending; slice(0,5) = nearest 5 above price.
-        // (slice(-5) would select the 5 farthest levels.)
-        resistance: clusterLevels(resistanceRaw).slice(0, 5), // Top 5 nearest
-        support: clusterLevels(supportRaw).slice(-5) // Top 5 nearest (ascending -> last 5 are closest)
-    };
-};
 
 export const detectChartPatterns = (klines: Kline[]): DetectedPattern[] => {
     const patterns: DetectedPattern[] = [];
@@ -402,7 +357,7 @@ export const detectChartPatterns = (klines: Kline[]): DetectedPattern[] => {
 /** How far a named price may sit from a swing and still be treated as naming
  *  that swing. 0.3% is the same ballpark as the touch tolerance the detector
  *  already uses, so "near" means the same thing throughout this module. */
-export const SNAP_TOLERANCE_PCT = 0.3;
+const SNAP_TOLERANCE_PCT = 0.3;
 
 /**
  * Snap a price the model NAMED onto the swing it was describing.

@@ -10,7 +10,7 @@
 
 import type { Kline } from '../../types/message';
 
-export interface EffortBar {
+interface EffortBar {
     time: number;
     /** Volume ÷ the same-UTC-hour average volume (1 = typical). */
     rvol: number;
@@ -21,7 +21,7 @@ export interface EffortBar {
     read: 'drive' | 'no_result' | 'effortless' | 'climax' | 'routine';
 }
 
-export interface EffortRead {
+interface EffortRead {
     bars: EffortBar[];
     /** Volume-vs-price correlation over the recent window (−1..1); a
      *  strongly negative value on a rising tape is the classic divergence. */
@@ -35,7 +35,7 @@ export interface EffortRead {
 /** Same-time-of-day relative volume. Buckets are UTC hours; a bucket with
  *  fewer than 3 historical samples falls back to the global mean (stated in
  *  `baselineKnown`). */
-export const relativeVolumeByHour = (candles: Kline[]): { rvol: (c: Kline) => number; known: boolean } => {
+const relativeVolumeByHour = (candles: Kline[]): { rvol: (c: Kline) => number; known: boolean } => {
     const byHour = new Map<number, number[]>();
     let globalSum = 0;
     for (const c of candles) {

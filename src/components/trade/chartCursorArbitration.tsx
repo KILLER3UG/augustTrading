@@ -39,7 +39,7 @@ import type { ChartRow } from './TradingChart';
  * `CursorArbitrationCtx`. Refs are the component's own objects, so every
  * `.current` read sees the live value exactly as before.
  */
-export interface CursorArbitrationCtx {
+interface CursorArbitrationCtx {
     hostRef: React.MutableRefObject<HTMLDivElement | null>;
     chartRef: React.MutableRefObject<IChartApi | null>;
     candlesRef: React.MutableRefObject<ISeriesApi<'Candlestick'> | null>;

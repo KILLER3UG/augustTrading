@@ -21,7 +21,7 @@ const BASE_DELAY_MS = 5000; // 5 seconds base delay
 const MAX_RETRIES = 5;
 const MAX_DELAY_MS = 300000; // 5 minutes max
 
-export interface QueuedRequest {
+interface QueuedRequest {
     id: string;
     type: 'analysis' | 'summary' | 'strategySearch';
     payload: any;
@@ -47,7 +47,7 @@ export const setActiveUser = (username: string): void => {
     activeUser = username;
 };
 
-export const getActiveUser = (): string => activeUser;
+const getActiveUser = (): string => activeUser;
 
 /**
  * Initialize the IndexedDB database
@@ -111,7 +111,7 @@ const runStoreRequest = async <T>(
  * enqueued by this session is always replayable by this session). Callers
  * that never pass it still get correct attribution.
  */
-export const addToQueue = async (
+const addToQueue = async (
     request: Omit<QueuedRequest, 'id' | 'createdAt' | 'retryCount' | 'username'> & { username?: string },
 ): Promise<string> => {
     const id = `queue-${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
@@ -132,7 +132,7 @@ export const addToQueue = async (
 /**
  * Get all queued requests
  */
-export const getAllQueued = async (): Promise<QueuedRequest[]> => {
+const getAllQueued = async (): Promise<QueuedRequest[]> => {
     return runStoreRequest('readonly', store => store.getAll());
 };
 
@@ -140,7 +140,7 @@ export const getAllQueued = async (): Promise<QueuedRequest[]> => {
  * Get count of queued requests. Pass a username to count only that profile's
  * items (the badge should reflect what THIS session can actually replay).
  */
-export const getQueueCount = async (username?: string): Promise<number> => {
+const getQueueCount = async (username?: string): Promise<number> => {
     const items = await runStoreRequest<QueuedRequest[]>('readonly', store => store.getAll());
     return username ? items.filter(i => i.username === username).length : items.length;
 };
@@ -148,7 +148,7 @@ export const getQueueCount = async (username?: string): Promise<number> => {
 /**
  * Remove a request from the queue
  */
-export const removeFromQueue = async (id: string): Promise<void> => {
+const removeFromQueue = async (id: string): Promise<void> => {
     await runStoreRequest('readwrite', store => store.delete(id));
     devLog(`[OfflineQueue] Removed request ${id} from queue`);
 };
@@ -156,7 +156,7 @@ export const removeFromQueue = async (id: string): Promise<void> => {
 /**
  * Update retry count for a queued request
  */
-export const updateRetryCount = async (id: string): Promise<void> => {
+const updateRetryCount = async (id: string): Promise<void> => {
     await runStoreRequest('readwrite', store => store.get(id), (result, store) => {
         const item = result as QueuedRequest;
         if (item) {
@@ -170,7 +170,7 @@ export const updateRetryCount = async (id: string): Promise<void> => {
 /**
  * Clear all queued requests
  */
-export const clearQueue = async (): Promise<void> => {
+const clearQueue = async (): Promise<void> => {
     await runStoreRequest('readwrite', store => store.clear());
     devLog('[OfflineQueue] Queue cleared');
 };
@@ -194,7 +194,7 @@ export const clearQueueForUser = async (username: string): Promise<number> => {
     return removed;
 };
 
-export interface QueueProcessingHandlers {
+interface QueueProcessingHandlers {
     onAnalysis?: (payload: any) => Promise<void>;
     onSummary?: (payload: any) => Promise<void>;
     onStrategySearch?: (payload: any) => Promise<void>;

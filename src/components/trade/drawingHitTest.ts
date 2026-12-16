@@ -15,7 +15,7 @@ export interface ScreenXY {
     y: number;
 }
 
-export interface DrawingHitResult {
+interface DrawingHitResult {
     drawing: ChartDrawing;
     target: 'handle' | 'body';
     handleIndex?: number;
@@ -36,12 +36,12 @@ export interface MagnetSnapResult {
     field?: 'open' | 'high' | 'low' | 'close';
 }
 
-export const DEFAULT_HANDLE_HIT_RADIUS = 9;
-export const DEFAULT_BODY_HIT_TOLERANCE = 7;
-export const DEFAULT_MAGNET_THRESHOLD_PX = 12;
+const DEFAULT_HANDLE_HIT_RADIUS = 9;
+const DEFAULT_BODY_HIT_TOLERANCE = 7;
+const DEFAULT_MAGNET_THRESHOLD_PX = 12;
 
 /** Distance from point `(px, py)` to line segment `(ax, ay) -> (bx, by)`. */
-export const distToSegment = (
+const distToSegment = (
     px: number,
     py: number,
     ax: number,

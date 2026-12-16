@@ -18,12 +18,11 @@
  * time. Different questions, and neither formats the other's.
  */
 
-export const MINUTE_MS = 60_000;
+const MINUTE_MS = 60_000;
 
 /** The wall-clock minute — a cheap "did time move" key for a row cache. Read
  *  it ONCE per render rather than once per row, so every row in a single pass
  *  agrees on the minute it is printing. */
-export const minuteBucket = (now: number = Date.now()): number => Math.floor(now / MINUTE_MS);
 
 /** Minutes between a stamp and now. ONE subtraction, FRACTIONAL. Negative
  *  means the stamp is in the future (clock skew); each preset decides whether

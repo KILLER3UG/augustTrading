@@ -8,7 +8,7 @@ import { TradeOutcome } from '../types';
 import type { Conversation, ImageMetadata, LoggedTrade, Message } from '../types';
 import type { SLOptimizationData } from '../services/backtesting/StopLossOptimizerService';
 
-export interface UseWatchAndAutopilotArgs {
+interface UseWatchAndAutopilotArgs {
     messages: Message[];
     conversationHistory: Conversation[];
     loggedTrades: LoggedTrade[];
@@ -39,7 +39,7 @@ export interface UseWatchAndAutopilotArgs {
     };
 }
 
-export interface UseWatchAndAutopilotResult {
+interface UseWatchAndAutopilotResult {
     autopilotResolutions: Record<string, AutopilotResolution>;
     setAutopilotResolutions: React.Dispatch<React.SetStateAction<Record<string, AutopilotResolution>>>;
     handleToggleWatch: (messageId: string, conversationId?: string | null) => void;

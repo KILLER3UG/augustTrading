@@ -30,7 +30,7 @@
 import React from 'react';
 import { ArrowDownIcon } from './Icons';
 
-export interface JumpToLatestFabProps {
+interface JumpToLatestFabProps {
     /** Show the control. It appears when there is something below: a turn in
      *  flight, or a trader who has scrolled away from the newest row. */
     visible: boolean;

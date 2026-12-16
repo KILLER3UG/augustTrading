@@ -16,7 +16,7 @@ import { PANEL_MAX_MODELS, type ChatSession } from './chatSessions';
 import { isPassReply } from '../agents/groupRounds';
 import { escapeRegExp } from '../../utils/escapeRegExp';
 
-export interface PanelSeat {
+interface PanelSeat {
     /** Stable key: `bot:<botId>` for an agent seat, else `${providerId}:${modelId}`. */
     id: string;
     /** Seat label in the transcript — the agent's name, or the model's. */
@@ -29,7 +29,7 @@ export interface PanelSeat {
     botId?: string;
 }
 
-export interface PanelTurn {
+interface PanelTurn {
     seatId: string;
     text: string;
     /** True for the synthesizer's closing turn. */

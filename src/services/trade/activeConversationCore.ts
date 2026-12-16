@@ -17,7 +17,7 @@
  *
  * Pure: the caller reads storage and persists the answer.
  */
-export interface ActivePointerInputs {
+interface ActivePointerInputs {
     profilePointer?: string | null;
     legacySessionId?: string | null;
     /** dock session id -> the conversation it is bound to */

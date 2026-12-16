@@ -20,7 +20,7 @@ import { fmtPrice } from '../../utils/formatters';
 import { toneClass } from '../../utils/runStatus';
 
 import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
-export interface ChartContextMenuProps {
+interface ChartContextMenuProps {
     open: boolean;
     x: number;
     y: number;

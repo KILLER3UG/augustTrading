@@ -2,7 +2,7 @@ import { LoggedTrade, TradeOutcome } from '../types';
 import { describeOpenBookRisk, paperPnlR } from './paperPnl';
 import { WatchedSignal } from './watchList';
 
-export interface RiskBookLine {
+interface RiskBookLine {
     watchR?: string;
     corr?: string;
     journalPending: number;

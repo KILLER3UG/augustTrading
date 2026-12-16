@@ -1,7 +1,7 @@
 
 import React from 'react';
 
-export interface StatCardItem {
+interface StatCardItem {
     name: string;
     value: string;
     subtext?: string;

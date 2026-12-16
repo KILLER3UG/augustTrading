@@ -15,7 +15,7 @@ import { readTfBarSelection, writeTfBarSelection } from './TradingChart';
 import { CHART_INTERVALS, type ChartInterval } from '../../utils/chartIntervals';
 
 import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
-export interface TimeframeBarProps {
+interface TimeframeBarProps {
     interval: ChartInterval;
     onIntervalChange: (next: ChartInterval) => void;
     /** Rendered after the bar's own controls (the chart puts studies here). */

@@ -10,11 +10,10 @@
  * not need a group class to make them appear.
  */
 import React, { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { Brain, Check, Copy, Pin, RotateCcw } from './Icons';
+import { Check, Copy, Pin, RotateCcw } from './Icons';
 import { copyText } from '../../utils/clipboard';
 import { toneClass } from '../../utils/runStatus';
 import MarkdownContent from './MarkdownContent';
-import { effortChoiceOf } from './effortScale';
 import { useLetterReveal } from '../../hooks/useLetterReveal';
 import { getIdleMotionEnabled, subscribeIdleMotion } from '../../services/desk/idleMotion';
 import {
@@ -23,7 +22,6 @@ import {
     splitStableMarkdownBlocks,
     type StreamFadeChunk,
 } from '../../utils/markdownBlocksCore';
-import type { ReasoningEffort } from '../../types/provider';
 
 /** Hover chip on USER bubbles: re-run the turn from this message — the
  *  stale answer(s) after it are dropped and the model regenerates with
@@ -80,20 +78,6 @@ export const PinChip: React.FC<{ pinned: boolean; onToggle: () => void }> = ({ p
  *  The label comes from the ONE ladder (`effortScale.ts`), the same table the
  *  composer's panel and its trigger read — a chip that spelled the tier its
  *  own way would drift from the control that set it. */
-export const ThinkingTierChip: React.FC<{ effort: ReasoningEffort; className?: string }> = ({ effort, className = '' }) => {
-    const label = effortChoiceOf(effort).label;
-    return (
-        <span
-            data-testid="thinking-tier-chip"
-            title={`Thinking tier: ${label}`}
-            aria-label={`Thinking tier: ${label}`}
-            className={`flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ui-2xs text-zinc-600 ${className}`.trim()}
-        >
-            <Brain className="h-3 w-3 shrink-0" aria-hidden="true" />
-            <span>{label}</span>
-        </span>
-    );
-};
 
 /** The streamed answer, progressively revealed with calm per-segment opacity fade-in.
  *

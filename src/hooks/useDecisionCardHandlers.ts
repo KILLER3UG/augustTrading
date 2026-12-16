@@ -105,7 +105,7 @@ export interface DecisionCardHandlers {
     onDismissTradeAction: (proposal: TradeActionProposal) => void;
 }
 
-export interface UseDecisionCardHandlersArgs {
+interface UseDecisionCardHandlersArgs {
     messages: Message[];
     updateMessages: (updater: (prev: Message[]) => Message[]) => void;
     loggedTrades: LoggedTrade[];

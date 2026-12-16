@@ -37,12 +37,12 @@ export const COMPACTION_TRIGGER_RATIO = 0.9;
 
 /** Older turns this many messages back are never summarized away: they are what
  *  the next reply is most likely to be about. */
-export const COMPACTION_KEEP_RECENT = 8;
+const COMPACTION_KEEP_RECENT = 8;
 
 /** The digest is a few hundred tokens by design — it replaces far more. */
 export const COMPACTION_SUMMARY_MAX_CHARS = 2_400;
 
-export interface CompactionUsage {
+interface CompactionUsage {
     tokens: number;
     windowTokens: number;
     /** tokens / windowTokens, clamped to [0, 1]. */
@@ -145,7 +145,7 @@ export const sanitizeSummary = (
     return clipped;
 };
 
-export interface SummarizeResult {
+interface SummarizeResult {
     summary: string;
     coveredMessages: number;
     tokensBefore: number;
@@ -161,7 +161,7 @@ export interface SummarizeResult {
  * `complete` is injected so this module never imports a provider itself: the
  * caller owns which model is used, exactly like the memory consolidation pass.
  */
-export const summarizeIfNeeded = async (input: {
+const summarizeIfNeeded = async (input: {
     messages: readonly ChatMessage[];
     windowTokens: number;
     complete: (prompt: string) => Promise<string>;
@@ -205,7 +205,6 @@ export const summarizeOnce = (
 };
 
 /** Test hook. */
-export const __clearCompactionInFlight = (): void => { inFlight.clear(); };
 
 /**
  * The provider-backed `complete` for callers that do not already own one.

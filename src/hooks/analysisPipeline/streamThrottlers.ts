@@ -16,7 +16,7 @@ import { useRafThrottle } from '../useRafThrottle';
 
 type UpdateMessagesFn = (updater: (prev: Message[]) => Message[], conversationId?: string | null) => void;
 
-export interface StreamThrottlersDeps {
+interface StreamThrottlersDeps {
     updateMessages: UpdateMessagesFn;
 }
 
@@ -68,7 +68,7 @@ type CasualStreamWriter = (
     streaming: boolean,
 ) => void;
 
-export interface StreamThrottlers {
+interface StreamThrottlers {
     throttledCasualStream: ReturnType<typeof useRafThrottle<CasualStreamWriter>>;
 }
 

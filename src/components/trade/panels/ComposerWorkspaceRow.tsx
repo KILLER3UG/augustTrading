@@ -18,7 +18,7 @@ import { COMPOSER_TIMEFRAMES, type ChartInterval } from '../../../utils/chartInt
 
 export { COMPOSER_TIMEFRAMES };
 
-export interface ComposerWorkspaceRowProps {
+interface ComposerWorkspaceRowProps {
     symbol: string;
     symbols?: SymbolMeta[];
     onChangeSymbol?: (symbol: string) => void;

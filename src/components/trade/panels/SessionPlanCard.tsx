@@ -15,7 +15,7 @@ import React from 'react';
 import type { SessionPlanProposal } from '../../../services/trade/sessionPlan';
 
 import { Button } from '../../ui/Button';
-export interface SessionPlanCardProps {
+interface SessionPlanCardProps {
     proposal: SessionPlanProposal;
     /** The plan was confirmed and is inside its revert window. */
     applied?: boolean;

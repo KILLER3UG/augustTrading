@@ -27,7 +27,7 @@ export interface SwingPoint {
     index: number;
 }
 
-export interface SwingLabel {
+interface SwingLabel {
     swing: SwingPoint;
     /** Higher-High / Higher-Low / Lower-High / Lower-Low vs the previous
      *  swing of the same kind. */
@@ -115,7 +115,7 @@ export const readStructure = (candles: Kline[], k = 2): StructureRead | null => 
     return { swings, labels, trend, lastBreak, barsUsed: candles.length };
 };
 
-export interface FibLevel {
+interface FibLevel {
     ratio: string;
     price: number;
     /** 'retracement' ratios measure the give-back from the swing end;
@@ -126,7 +126,7 @@ export interface FibLevel {
     confluence: number;
 }
 
-export interface ActiveFibRead {
+interface ActiveFibRead {
     from: SwingPoint;
     to: SwingPoint;
     direction: 'bullish' | 'bearish';
@@ -184,9 +184,9 @@ export const activeSwingFib = (candles: Kline[], atr: number, toleranceAtr = 0.2
 
 // ─── Wave B: Al Brooks bar-count pullbacks, composite candles, inside clusters ──
 
-export type PullbackLabel = 'H1' | 'H2' | 'H3' | 'H4' | 'L1' | 'L2' | 'L3' | 'L4';
+type PullbackLabel = 'H1' | 'H2' | 'H3' | 'H4' | 'L1' | 'L2' | 'L3' | 'L4';
 
-export interface PullbackRead {
+interface PullbackRead {
     direction: 'bull' | 'bear';
     /** Active resumption count, clamped to 4 for the label (count is exact). */
     label: PullbackLabel;
@@ -235,7 +235,7 @@ export const barCountPullback = (candles: Kline[], tickSize = 0): PullbackRead |
     };
 };
 
-export interface CompositeCandleRead {
+interface CompositeCandleRead {
     bars: 2 | 3;
     open: number;
     high: number;
@@ -310,7 +310,7 @@ export const compositeCandle = (candles: Kline[], bars: 2 | 3, tickSize = 0): Co
     };
 };
 
-export interface InsideClusterRead {
+interface InsideClusterRead {
     kind: 'ii' | 'iii' | 'ioi';
     /** Indices into the passed series, oldest first. */
     indices: number[];

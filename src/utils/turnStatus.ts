@@ -69,7 +69,7 @@ export const isHarnessNoticeLine = (raw: string): boolean => {
 export type ToolRowState = 'calling' | 'done' | 'failed';
 
 /** One digest line, read. */
-export interface ParsedToolLine {
+interface ParsedToolLine {
     /** The tool's human label ("order book"). */
     label: string;
     /** Everything after the label ("ETHUSDT · buy wall $1.2M @ 94.8k"). */

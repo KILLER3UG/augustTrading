@@ -9,7 +9,7 @@ import { TradeAnalysis } from '../../types';
  * - Family C: Trend Continuation (Pullback to EMA, healthy trend)
  * - Omega: Momentum Breakout (Volume expansion, Range break)
  */
-export type PatternFamily = 'Family A' | 'Family B' | 'Family C' | 'Family Omega' | 'Unclassified';
+type PatternFamily = 'Family A' | 'Family B' | 'Family C' | 'Family Omega' | 'Unclassified';
 
 export interface ClassificationResult {
     family: PatternFamily;

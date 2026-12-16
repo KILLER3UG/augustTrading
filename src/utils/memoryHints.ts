@@ -57,9 +57,9 @@ const skillMatches = (messageTokens: Set<string>, slug: string, description?: st
 };
 
 /** A skill as the hint reads it: a bare slug, or the slug with its index description. */
-export type SkillHintRow = string | { slug: string; description?: string };
+type SkillHintRow = string | { slug: string; description?: string };
 
-export interface MemoryHintRow {
+interface MemoryHintRow {
     slug: string;
     description?: string;
     /** Extra match words (item 7's aliases). */
@@ -76,7 +76,7 @@ export interface MemoryHintRow {
  *  second note the model has to read before answering the question. */
 export const MEMORY_PRE_READ_MAX = 2;
 export const MEMORY_PRE_READ_CHARS = 240;
-export const SKILL_HINT_MAX = 2;
+const SKILL_HINT_MAX = 2;
 
 const clip = (text: string, max: number): string =>
     text.length > max ? `${text.slice(0, max - 1).trimEnd()}…` : text;

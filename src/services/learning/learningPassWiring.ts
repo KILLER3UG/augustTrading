@@ -117,7 +117,7 @@ const emit = async (emission: BackgroundReviewEmission): Promise<{ ok: boolean; 
     return { ok: receipt.ok, undoSnapshot: receipt.undoSnapshot, error: receipt.error };
 };
 
-export interface AgentLearningPassInput {
+interface AgentLearningPassInput {
     /** The session the turn ran in (receipt provenance). */
     sid: string;
     /** The trader's raw message this turn. */

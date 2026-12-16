@@ -34,7 +34,7 @@ function normalizeWatchSymbol(value: string): string {
 }
 
 /** A price condition the harness watches the live mark against. */
-export interface PriceWatch {
+interface PriceWatch {
     kind: 'price';
     /** Stable id the model quotes back (w-…). */
     id: string;
@@ -54,7 +54,7 @@ export interface PriceWatch {
 }
 
 /** A scheduled wake-up: the model asks to re-check the chart at a time. */
-export interface TimeWake {
+interface TimeWake {
     kind: 'time';
     id: string;
     symbol: string;
@@ -140,7 +140,7 @@ export const parseTimeWake = (args: Record<string, unknown>, defaults: {
 };
 
 /** Human summary of one watch ("BTCUSDT above 112,000 (w-4k1) until 21:31"). */
-export const describeWatch = (w: WatchItem, nowMs = Date.now()): string => {
+const describeWatch = (w: WatchItem, nowMs = Date.now()): string => {
     if (w.kind === 'price') {
         return `${w.symbol} ${w.condition} ${w.price} [${w.id}] (expires ${phtClock(w.expiresAt)} PHT)`;
     }

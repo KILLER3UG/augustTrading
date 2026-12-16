@@ -7,7 +7,7 @@ import * as chatStore from '../services/trade/chatStore';
 import { sessionById } from '../services/trade/sessionSearchTool';
 import { OPEN_TURN_EVENT, type TurnCitation } from '../utils/turnCitation';
 
-export interface DeskNavigationInput {
+interface DeskNavigationInput {
     conversationHistory: Conversation[];
     surface: AppSurface;
     setSurface: (s: AppSurface) => void;

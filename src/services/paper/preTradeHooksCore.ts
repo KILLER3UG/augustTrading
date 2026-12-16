@@ -77,7 +77,7 @@ export interface HeatPositionInput {
     riskPct?: number;
 }
 
-export interface CorrelatedPositionBreakdown {
+interface CorrelatedPositionBreakdown {
     symbol: string;
     side: 'long' | 'short';
     riskPct: number;
@@ -85,7 +85,7 @@ export interface CorrelatedPositionBreakdown {
     signedHeatPct: number;
 }
 
-export interface CorrelatedPortfolioHeatInput {
+interface CorrelatedPortfolioHeatInput {
     positions: readonly HeatPositionInput[];
     equityUsd?: number;
     candidate?: HeatPositionInput | null;
@@ -183,12 +183,12 @@ export const computeCorrelatedPortfolioHeat = (
     };
 };
 
-export interface PreTradeHookViolation {
+interface PreTradeHookViolation {
     hook: 'correlated_heat' | 'chop_breakout' | 'extreme_funding';
     reason: string;
 }
 
-export interface EvaluatePreTradeHooksInput {
+interface EvaluatePreTradeHooksInput {
     hooks: PreTradeHooksSettings;
     positions: readonly HeatPositionInput[];
     equityUsd?: number;
@@ -201,7 +201,7 @@ export interface EvaluatePreTradeHooksInput {
     betaOverrides?: Readonly<Record<string, number>>;
 }
 
-export interface EvaluatePreTradeHooksResult {
+interface EvaluatePreTradeHooksResult {
     ok: boolean;
     violations: PreTradeHookViolation[];
     reason?: string;

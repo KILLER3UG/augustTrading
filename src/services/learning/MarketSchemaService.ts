@@ -51,7 +51,7 @@ export const MARKET_SCHEMA_FILE_MAX_CHARS = 900;
 export const MARKET_SCHEMA_MAX_CHARS = 420;
 /** A trap needs this many real losses of its kind before it is written —
  *  the same thin-sample floor the harness-optimization pass uses. */
-export const SCHEMA_TRAP_MIN_COUNT = 2;
+const SCHEMA_TRAP_MIN_COUNT = 2;
 /** At most this many trap lines per coin — the index stays scannable. */
 export const SCHEMA_TRAP_MAX_LINES = 2;
 
@@ -65,14 +65,14 @@ export const SESSION_OVERLAP_LINE =
 export const REGIME_CONVENTION_LINE =
     'regime: ADX14 ≥25 + ER≥0.35 trend · ≤20 range · else neutral; vol ATR14/BBW pct ≥80 high · ≤20 compressed';
 
-export interface SchemaTrap {
+interface SchemaTrap {
     /** The symptom, one line, entry-knowable. */
     line: string;
     /** How many real losses back it. */
     count: number;
 }
 
-export interface MarketSchemaFacts {
+interface MarketSchemaFacts {
     tickSize?: number | null;
     stepSize?: number | null;
     baseAsset?: string;
@@ -160,7 +160,7 @@ const existingTraps = (coin: string): SchemaTrap[] => {
 /** Write the coin's schema index. Caller holds the notebook write lock (or
  *  uses the serialized wrapper). Facts without traps preserve the file's
  *  current trap lines. */
-export const syncMarketSchemaUnlocked = async (
+const syncMarketSchemaUnlocked = async (
     coin: string,
     facts: MarketSchemaFacts,
     username: string,

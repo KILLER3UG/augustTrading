@@ -17,7 +17,7 @@ import React from 'react';
  * (`components/shell/AppOverlays.tsx`), so an open before the chunk lands is
  * still answered.
  */
-export interface LoadingFallbackProps {
+interface LoadingFallbackProps {
     /**
      * surface: a whole lazy workspace route
      * panel:   a lazy tab / settings body

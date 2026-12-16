@@ -25,7 +25,7 @@ import { plannedRiskRewardSigned } from '../../utils/riskReward';
 
 /** A labelled level further than this fraction from the mark is implausible
  *  for a plan on this chart (a dropped digit, a hallucinated scale). */
-export const PLAUSIBILITY_BAND = 0.3;
+const PLAUSIBILITY_BAND = 0.3;
 
 /** Rows show this prefix; `utils/turnStatus` reads it as a harness notice. */
 export const PLAUSIBILITY_NOTICE_PREFIX = 'PLAUSIBILITY CHECK';
@@ -42,7 +42,7 @@ const LEVEL_RE = new RegExp(String.raw`\b${LABEL}\b${ORDINAL}[^\d\n]{0,24}?${NUM
 
 const toNumber = (raw: string): number => Number(raw.replace(/,/g, ''));
 
-export interface LabelledLevel {
+interface LabelledLevel {
     label: string;
     value: number;
 }
@@ -86,7 +86,7 @@ const stated = (answer: string): 'Long' | 'Short' | null => {
 
 const fmt = (n: number): string => n.toLocaleString('en-US', { maximumFractionDigits: n >= 100 ? 2 : 6 });
 
-export interface PlausibilityInput {
+interface PlausibilityInput {
     answer: string;
     /** The live mark for the chart's symbol, or null when none was read. */
     mark: number | null;

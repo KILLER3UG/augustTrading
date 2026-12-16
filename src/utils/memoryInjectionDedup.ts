@@ -39,15 +39,9 @@ const SENTENCE_WORD_FLOOR = 5;
 const SENTENCE_JACCARD_DROP = 0.7;
 const SENTENCE_CONTAINMENT_DROP = 0.75;
 
-export const contentWordSet = (text: string): Set<string> =>
+const contentWordSet = (text: string): Set<string> =>
     new Set(text.toLowerCase().split(/[^a-z0-9%]+/).filter(w => w.length > 2));
 
-export const jaccardSets = (a: Set<string>, b: Set<string>): number => {
-    if (a.size === 0 || b.size === 0) return 0;
-    let inter = 0;
-    for (const w of a) if (b.has(w)) inter += 1;
-    return inter / (a.size + b.size - inter);
-};
 
 const splitSentences = (line: string): string[] =>
     line.split(/(?<=[.!?])\s+(?=[A-Z0-9“"'])/)

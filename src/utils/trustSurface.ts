@@ -8,13 +8,6 @@
 
 // ─── Funding carry-cost ──────────────────────────────────────────────
 
-export interface FundingCarry {
-    /** Signed cost to THIS position per 8h funding interval, percent of
-     *  notional. Positive = the position pays; negative = it receives. */
-    costPctPer8h: number;
-    /** Card line; empty when funding is unknown or the direction is neutral. */
-    line: string;
-}
 
 /**
  * Verdict-relative funding framing. Binance funding is the 8h rate where a
@@ -22,23 +15,6 @@ export interface FundingCarry {
  * The panel already shows the raw rate — what was missing is "what does
  * holding THIS direction cost me", which changes the target horizon.
  */
-export const fundingCarryCost = (
-    direction: string | undefined,
-    fundingRate: number | undefined,
-): FundingCarry => {
-    if (typeof fundingRate !== 'number' || !Number.isFinite(fundingRate) || fundingRate === 0) {
-        return { costPctPer8h: 0, line: '' };
-    }
-    if (direction !== 'Long' && direction !== 'Short') {
-        return { costPctPer8h: 0, line: '' };
-    }
-    const costPctPer8h = direction === 'Long' ? fundingRate * 100 : -fundingRate * 100;
-    const abs = Math.abs(costPctPer8h);
-    const verb = costPctPer8h > 0 ? 'pays' : 'receives';
-    const perDay = abs * 3; // three 8h intervals
-    const line = `Funding carry: this ${direction.toLowerCase()} ${verb} ~${abs.toFixed(4)}%/8h (~${perDay.toFixed(3)}%/day) — carry compounds over the hold horizon`;
-    return { costPctPer8h, line };
-};
 
 /** Direction-agnostic carry note for the debate snapshot (the verdict isn't
  *  known yet, so both sides are stated). `null`/undefined (fetch outage)
@@ -51,4 +27,3 @@ export const fundingCarrySnapshotLine = (fundingRate: number | null | undefined)
 };
 
 /** The standing framing line appended to share/export copy. */
-export const FINANCIAL_ADVICE_DISCLAIMER = 'Analysis, not financial advice — probabilistic read of one setup; the market can disagree.';

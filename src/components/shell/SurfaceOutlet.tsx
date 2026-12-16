@@ -44,9 +44,9 @@ export const SurfaceSkeleton: React.FC = () => <LoadingFallback variant="surface
 
 /** Everything the workspace screen takes except the chrome this outlet
  *  builds itself. App fills it in TradeView's own prop names. */
-export type WorkspaceProps = Omit<TradeViewProps, 'leadingChrome'>;
+type WorkspaceProps = Omit<TradeViewProps, 'leadingChrome'>;
 
-export interface SurfaceOutletProps {
+interface SurfaceOutletProps {
     surface: AppSurface;
     /* ── The shell ────────────────────────────────────────────────────────── */
     onToggleNavRail: () => void;

@@ -121,7 +121,7 @@ interface ConversationRun {
 
 // ─── Params Interface ──────────────────────────────────────────────────────────
 
-export interface UseAnalysisPipelineParams {
+interface UseAnalysisPipelineParams {
     // From conversations:
     messages: Message[];
     messagesRef: React.MutableRefObject<Message[]>;

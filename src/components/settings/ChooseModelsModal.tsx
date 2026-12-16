@@ -18,7 +18,7 @@ import { toneClass } from '../../utils/runStatus';
 import { fmtCompactCount } from '../../utils/formatters';
 
 import { rovingKeyDown } from '../shared/rovingKeys';
-export interface ChooseModelsModalProps {
+interface ChooseModelsModalProps {
     providerName: string;
     fetchedCatalog: readonly ModelCatalogEntry[];
     initialCheckedIds: readonly string[];

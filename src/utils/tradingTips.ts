@@ -11,7 +11,7 @@
 import { getActiveUsername } from './activeUser';
 import { listProfileMemories } from '../services/learning/profileMemory';
 
-export const TRADING_TIPS: readonly string[] = [
+const TRADING_TIPS: readonly string[] = [
     'Plan the trade before the trade: entry, stop, target — or it is not a plan.',
     'Risk a fixed fraction per idea; streaks, not single trades, are what ruin accounts.',
     'A stop is a price that proves the thesis wrong — place it there, not at a comfort number.',
@@ -58,7 +58,7 @@ const personalLine = (username: string, i: number): string | null => {
 
 /** The tip for rotation slot `i` — every third slot prefers a personal
  *  habit when the trader has any learned yet. */
-export const nextTip = (username: string, i: number): string => {
+const nextTip = (username: string, i: number): string => {
     if (i > 0 && i % 3 === 2) {
         const personal = personalLine(username, Math.floor(i / 3));
         if (personal) return personal;

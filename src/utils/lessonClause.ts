@@ -57,8 +57,3 @@ export const formatSkillProcedure = (clause: LessonClause): string =>
         '**Stands until:** the trigger no longer holds, or the regime/family is different.',
     ].join('\n');
 
-export const skillHitRate = (wins: number, losses: number): number | null => {
-    const n = wins + losses;
-    if (n <= 0) return null;
-    return Math.round((wins / n) * 100);
-};

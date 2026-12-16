@@ -6,7 +6,7 @@ import type { UserProfile, Conversation, LoggedTrade, TradeSummary, GlobalMemory
 import type { ProviderConfig } from '../types/provider';
 import { devLog } from '../utils/devLog';
 
-export interface ProfileSettingsState {
+interface ProfileSettingsState {
     activeFrameworks: string[];
     summaryCharLimit: number;
     summarizationProvider: string;
@@ -22,7 +22,7 @@ export interface ProfileSettingsState {
     useAlgorithmicInsights: boolean;
 }
 
-export interface UseProfilePersistenceArgs extends ProfileSettingsState {
+interface UseProfilePersistenceArgs extends ProfileSettingsState {
     activeUsername: string | null;
     /** True once the ACTIVE profile's data has actually loaded. Read through a
      *  ref so the autosave can gate without re-arming on every render. */
@@ -43,7 +43,7 @@ export interface UseProfilePersistenceArgs extends ProfileSettingsState {
     toast: { error: (title: string, message?: string) => void };
 }
 
-export interface UseProfilePersistenceResult {
+interface UseProfilePersistenceResult {
     /** The last profile payload actually persisted — dirty checks compare
      *  against it by reference. */
     lastSavedSnapshotRef: React.MutableRefObject<Partial<Omit<UserProfile, 'username'>> | null>;

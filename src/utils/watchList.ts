@@ -12,7 +12,7 @@ export interface WatchedSignal {
     watchEpisodes?: WatchEpisode[];
 }
 
-export const canWatchSignal = (message: Pick<Message, 'analysis'>): boolean => Boolean(message.analysis);
+const canWatchSignal = (message: Pick<Message, 'analysis'>): boolean => Boolean(message.analysis);
 
 export const collectWatchedSignals = (conversations: Conversation[]): WatchedSignal[] => {
     const byId = new Map<string, WatchedSignal>();

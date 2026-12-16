@@ -16,8 +16,6 @@ import {
     addAttributedInsight,
     upsertAttributedInsight,
     loadAttributedInsights,
-    calculateAggregatedStats,
-    calculatePnlR,
     SetupContext,
 } from './PatternMemorySynthesisService';
 
@@ -31,13 +29,11 @@ import {
  * Tuned conservatively so we don't pollute the insight store with
  * every minor loss — the point is to surface the *unusual* depth.
  */
-const SEVERITY_DEEP_LOSS_R = -1.5;        // Single trade that bleeds at least this much
 const SEVERITY_CUMULATIVE_R = -3.0;       // Cumulative R across recent similar trades
-const SEVERITY_AVG_BLEEDER_R = -1.0;      // Average per-loss R for a "bleeder" pattern
 
-export type SeverityInsightKind = 'deep_single_loss' | 'cumulative_bleed' | 'bleeder_avg';
+type SeverityInsightKind = 'deep_single_loss' | 'cumulative_bleed' | 'bleeder_avg';
 
-export interface SeverityInsight {
+interface SeverityInsight {
     /** Synthetic insight id derived from trade id + kind for idempotency. */
     id: string;
     tradeId: string;
@@ -60,50 +56,11 @@ export interface SeverityInsight {
  * (specific R value, specific damage framing) so the moderator prompt can
  * quote it without the model having to infer magnitude.
  */
-function buildSeverityInsightText(
-    pnlR: number,
-    kind: SeverityInsightKind,
-    trade: LoggedTrade
-): string {
-    const ctx: string[] = [];
-    if (trade.analysis?.detectedPatternFamily) {
-        ctx.push(trade.analysis.detectedPatternFamily);
-    }
-    if (trade.analysis?.coinName) {
-        ctx.push(trade.analysis.coinName);
-    }
-    if (trade.analysis?.direction && trade.analysis.direction !== 'Neutral') {
-        ctx.push(trade.analysis.direction);
-    }
-    const ctxStr = ctx.length > 0 ? ` (${ctx.join(' ')})` : '';
-
-    const rStr = `${pnlR >= 0 ? '+' : ''}${pnlR}R`;
-
-    switch (kind) {
-        case 'deep_single_loss':
-            return `Single ${rStr} loss${ctxStr} — the SL placement is letting trades run to deep loss, not the pattern itself. Review stop placement.`;
-        case 'cumulative_bleed':
-            return `Cumulative R-loss ${rStr} across recent similar trades${ctxStr} — frequency is shallow, severity is the failure mode.`;
-        case 'bleeder_avg':
-            return `Bleeder pattern: average per-loss ${rStr}${ctxStr} — losses are wider than -1R each. Either tighten the stop or shrink the size.`;
-    }
-}
 
 /**
  * Build the structured context for a severity insight, using the trade's
  * analysis fields. Used by retrieval / scope.
  */
-function buildSeverityContext(trade: LoggedTrade): SeverityInsight['context'] {
-    return {
-        coin: trade.analysis?.coinName,
-        pattern: trade.analysis?.marketConditions?.pattern,
-        family: trade.analysis?.detectedPatternFamily,
-        direction: trade.analysis?.direction === 'Long' || trade.analysis?.direction === 'Short'
-            ? trade.analysis.direction
-            : undefined,
-        regime: trade.marketRegime,
-    };
-}
 
 /**
  * Generate a severity insight for a closed trade.
@@ -113,35 +70,6 @@ function buildSeverityContext(trade: LoggedTrade): SeverityInsight['context'] {
  * null when the trade is not severe enough to deserve a severity signal
  * (a -0.5R loss should not pollute the store with severity insights).
  */
-export function extractSeverityInsightFromTrade(trade: LoggedTrade): SeverityInsight | null {
-    if (!trade || trade.outcome !== 'LOSS') return null;
-
-    const pnlR = calculatePnlR(trade);
-    if (pnlR === undefined || !isFinite(pnlR)) return null;
-    // Too shallow to deserve a severity signal: the guard used the DEEP
-    // threshold (-1.5R), which made the bleeder branch below unreachable —
-    // a -1.0R..-1.5R average loss generated nothing despite the intended
-    // -1.0R bleeder threshold. (A -0.5R loss still stays out.)
-    if (pnlR > SEVERITY_AVG_BLEEDER_R) return null;
-
-    const kind: SeverityInsightKind = pnlR <= SEVERITY_DEEP_LOSS_R
-        ? 'deep_single_loss'
-        : 'bleeder_avg';
-
-    // Idempotency: include kind so a single deep loss is one insight,
-    // not three (deep + bleeder + cumulative) for the same trade.
-    const id = `severity-${trade.id}-${kind}`;
-
-    return {
-        id,
-        tradeId: trade.id,
-        kind,
-        pnlR,
-        text: buildSeverityInsightText(pnlR, kind, trade),
-        context: buildSeverityContext(trade),
-        createdAt: new Date().toISOString(),
-    };
-}
 
 /**
  * Generate a cumulative-bleed insight for a *cluster* of similar losing
@@ -239,18 +167,6 @@ export function recordSeverityInsight(insight: SeverityInsight): AttributedInsig
  * Build a `SetupContext` from a closed trade so cluster extraction reuses
  * the same similarity/aggregation machinery as the pattern-memory gate.
  */
-export function buildSetupContextFromTrade(
-    trade: LoggedTrade
-): Omit<SetupContext, 'direction'> & { direction?: 'Long' | 'Short' } {
-    const direction = trade.analysis?.direction;
-    return {
-        coin: trade.analysis?.coinName,
-        direction: direction === 'Long' || direction === 'Short' ? direction : undefined,
-        pattern: trade.analysis?.marketConditions?.pattern,
-        family: trade.analysis?.detectedPatternFamily,
-        regime: trade.marketRegime,
-    };
-}
 
 /**
  * Derive the cumulative-bleed insight for a just-closed trade against its
@@ -263,18 +179,6 @@ export function buildSetupContextFromTrade(
  * copy already in history) so the just-closed loss is counted exactly once
  * regardless of whether the profile save has flushed.
  */
-export function extractCumulativeBleedInsightForTrade(
-    trade: LoggedTrade,
-    allTrades: LoggedTrade[]
-): SeverityInsight | null {
-    if (!trade.analysis) return null;
-
-    const setup = buildSetupContextFromTrade(trade);
-    const merged = [trade, ...allTrades.filter(t => t.id !== trade.id)];
-    const stats = calculateAggregatedStats(setup, merged);
-
-    return extractCumulativeBleedInsight({ trades: merged, stats }, setup);
-}
 
 /**
  * Get all attributed insights summary for UI display

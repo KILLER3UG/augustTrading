@@ -39,11 +39,11 @@ export const NOTEBOOK_HARD_LIMIT_BYTES = 2 * 1024 * 1024;
  *  that already exist still land, so the learning loop keeps writing. The point
  *  of sitting below the hard cap is to reach this state while there is still
  *  room to write the refusal down. */
-export const NOTEBOOK_CLEANUP_TRIGGER_BYTES = Math.round(1.5 * 1024 * 1024);
+const NOTEBOOK_CLEANUP_TRIGGER_BYTES = Math.round(1.5 * 1024 * 1024);
 
 /** Above this the notebook is only reported on: nothing changes. It exists so
  *  the Health tab can say "growing" before anything is prevented. */
-export const NOTEBOOK_SOFT_LIMIT_BYTES = 1 * 1024 * 1024;
+const NOTEBOOK_SOFT_LIMIT_BYTES = 1 * 1024 * 1024;
 
 /**
  * Minimum gap between two cleanup REQUESTS. Without it a burst of writes — a
@@ -85,7 +85,7 @@ export const cleanupIsDue = (
     return now - lastRequestedAt >= CLEANUP_DEDUP_WINDOW_MS;
 };
 
-export interface FolderShare {
+interface FolderShare {
     name: string;
     files: number;
     bytes: number;

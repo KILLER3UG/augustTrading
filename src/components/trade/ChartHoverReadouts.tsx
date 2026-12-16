@@ -32,7 +32,7 @@ export interface HoverBar {
 }
 
 /** The price under the crosshair and its % from the last price. */
-export interface HoverCross {
+interface HoverCross {
     y: number;
     price: number;
     pct: number;

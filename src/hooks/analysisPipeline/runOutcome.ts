@@ -43,7 +43,7 @@ export const mapRunFailureMessages = (prev: Message[], ctx: {
 }).filter((m): m is Message => m !== null);
 
 /** How the catch path treats a run failure, after the cancel check. */
-export type RunFailureKind = 'rate-limit' | 'quota' | 'generic';
+type RunFailureKind = 'rate-limit' | 'quota' | 'generic';
 
 /**
  * Classify a caught run error. Rate limits are checked FIRST —

@@ -21,7 +21,7 @@
  */
 import { useEffect, useRef, useCallback } from 'react';
 
-export interface SaveOnUnloadOptions<T> {
+interface SaveOnUnloadOptions<T> {
     /** Build the latest snapshot. Should be cheap (no IO). */
     getSnapshot: () => T | null;
     /** Persist the snapshot. Should be as fast as possible (IndexedDB write). */

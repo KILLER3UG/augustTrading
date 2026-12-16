@@ -108,7 +108,7 @@ export { TOOL_LABELS, toolLabel };
  *  stays unambiguous. */
 /** Words for the store's machine code. A transcript row must never print an
  *  identifier as its label, and the service's own reason tokens are exactly that. */
-export const UNAVAILABLE_WORD: Record<string, string> = {
+const UNAVAILABLE_WORD: Record<string, string> = {
     source_retired: 'the exchange retired this endpoint',
     fetch_failed: 'the feed did not answer',
 };
@@ -159,7 +159,7 @@ export const digestToolResult = (name: string, ok: boolean, content: string, for
 };
 
 /** Detail-only digest (no label/coin prefix). */
-export const rawToolDigest = (name: string, content: string): string => {
+const rawToolDigest = (name: string, content: string): string => {
     try {
         const parsed = JSON.parse(content) as Record<string, unknown>;
         if (name === 'get_order_book') {

@@ -31,7 +31,7 @@ const LearnView = React.lazy(() => import('../learn/LearnView'));
 const SkillsLibrary = React.lazy(() => import('../skills/SkillsLibrary'));
 const StrategyStudio = React.lazy(() => import('../dashboards/StrategyStudio'));
 
-export interface SettingsSectionContext {
+interface SettingsSectionContext {
     onClose: () => void;
     username: string | null;
     trades: LoggedTrade[];

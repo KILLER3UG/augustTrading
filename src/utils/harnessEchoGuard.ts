@@ -8,7 +8,7 @@
  * deterministically without hardcoding any model name.
  */
 
-export interface HarnessEchoMatch {
+interface HarnessEchoMatch {
     matched: boolean;
     marker: string | null;
 }

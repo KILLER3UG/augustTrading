@@ -6,7 +6,7 @@ import { setWorkspaceLayout, toggleWorkspaceLayoutPersisted } from '../../utils/
 import { effortDialUp } from '../shared/effortDial';
 import { nextEffortTier } from '../shared/effortScale';
 
-export interface AppShortcutsInput {
+interface AppShortcutsInput {
     isAnalysisInProgress: boolean;
     handleCancelAnalysis: () => void;
     toast: ReturnType<typeof useToastActions>;

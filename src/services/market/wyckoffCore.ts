@@ -18,7 +18,7 @@
 
 import type { Kline } from '../../types/message';
 
-export interface WyckoffRange {
+interface WyckoffRange {
     top: number;
     bottom: number;
     bars: number;
@@ -27,7 +27,7 @@ export interface WyckoffRange {
     medianVolume: number;
 }
 
-export interface WyckoffEvent {
+interface WyckoffEvent {
     kind: 'spring' | 'upthrust' | 'sos' | 'sow';
     time: number;
     /** The range edge that was sprung / broken. */

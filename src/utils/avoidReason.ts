@@ -1,7 +1,4 @@
 import { TradeAnalysis } from '../types';
-import { ConfidenceCalibration } from '../types';
-import { MIN_TRADES_FOR_CALIBRATION } from '../constants/calibrationConstants';
-import { formatModelDisplayName } from './providerUtils';
 import { parsePrice } from './analysisUtils';
 import { fmtRiskReward, plannedRiskReward } from './riskReward';
 
@@ -12,12 +9,12 @@ import { fmtRiskReward, plannedRiskReward } from './riskReward';
  * All pure — the pipeline, the card, and the tests share these.
  */
 
-export interface AvoidReasonItem {
+interface AvoidReasonItem {
     text: string;
     tone: 'blocked' | 'warning';
 }
 
-export interface AvoidBasis {
+interface AvoidBasis {
     /** The setup is untradeable on its own (gate fail, ungrounded levels, …). */
     hard: AvoidReasonItem[];
     /** The setup is still a valid Low/Medium watch, just discounted. */
@@ -103,12 +100,6 @@ export const classifyAvoidBasis = (
     return { hard: unique(hard), downgrades: unique(downgrades) };
 };
 
-export interface RescueSoftAvoidOptions {
-    /** Direction captured before the pipeline forced Neutral onto an Avoid verdict. */
-    directionBefore?: string;
-    /** True when the model itself declared Avoid and no pipeline rule produced it. */
-    modelDeclaredAvoid?: boolean;
-}
 
 /**
  * One weak rule (e.g. a single calibration warning) must not collapse a
@@ -117,20 +108,6 @@ export interface RescueSoftAvoidOptions {
  * and hard blockers (gate fail, ungrounded levels, R:R < 1:1, hard
  * validation) stay Avoid. Returns true when the verdict was rescued.
  */
-export const rescueSoftAvoid = (analysis: TradeAnalysis, options: RescueSoftAvoidOptions = {}): boolean => {
-    if (analysis.confidence !== 'Avoid') return false;
-    if (options.modelDeclaredAvoid) return false;
-    if (classifyAvoidBasis(analysis).hard.length > 0) return false;
-
-    analysis.confidence = 'Low';
-    if (analysis.direction === 'Neutral' && options.directionBefore && options.directionBefore !== 'Neutral') {
-        analysis.direction = options.directionBefore as TradeAnalysis['direction'];
-    }
-    if (!analysis.originalConfidence) analysis.originalConfidence = 'Avoid';
-    if (!analysis.validationWarnings) analysis.validationWarnings = [];
-    analysis.validationWarnings.push('SOFT AVOID RESCINDED: no hard blocker — kept as a Low-confidence watch.');
-    return true;
-};
 
 export interface ConfidenceStep {
     label: string;
@@ -186,12 +163,12 @@ export const buildConfidenceTimeline = (
     return steps;
 };
 
-export interface ConfirmationTrigger {
+interface ConfirmationTrigger {
     text: string;
     level?: string;
 }
 
-export interface ConfirmationTriggerOptions {
+interface ConfirmationTriggerOptions {
     /**
      * The card already renders the invalidation line right below the panel —
      * skip that source so the banner never echoes it a second time.
@@ -226,22 +203,3 @@ export const confirmationTrigger = (
 };
 
 /** Per-model realized accuracy lines for the calibration section. */
-export const describeModelCalibration = (
-    calibration: ConfidenceCalibration | undefined,
-    modelsUsed: Record<string, string> | undefined,
-): string[] => {
-    const entries = Object.entries(modelsUsed ?? {});
-    if (entries.length === 0) return [];
-    const lines: string[] = [];
-    for (const [providerId, modelId] of entries) {
-        const stats = calibration?.granular?.byProvider?.[providerId];
-        if (!stats || stats.total === 0) continue;
-        const name = formatModelDisplayName(modelId) || providerId;
-        if (stats.total >= MIN_TRADES_FOR_CALIBRATION) {
-            lines.push(`${name}: ${Math.round((stats.wins / stats.total) * 100)}% realized (n=${stats.total})`);
-        } else {
-            lines.push(`${name}: ${stats.total} logged trade${stats.total === 1 ? '' : 's'} — calibration pending`);
-        }
-    }
-    return lines;
-};

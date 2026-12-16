@@ -11,7 +11,7 @@ import { copyText } from '../../utils/clipboard';
 import { formatToolPayload } from '../../utils/toolPayloadFormat';
 import { toneClass, TONE } from '../../utils/runStatus';
 
-export interface ToolActivityRowProps {
+interface ToolActivityRowProps {
     /** Human-readable tool-event lines ("calling order book…", "order book · buy wall …"). */
     lines: string[];
     /** The answer this row belongs to is still streaming. */
@@ -55,7 +55,7 @@ export { KIND_GLYPH };
  *  same tool that happened back to back. A `chart draw`, then an `order book`,
  *  then another `chart draw` stays three rows — because the order of the work is
  *  the information. */
-export interface ToolRowGroup {
+interface ToolRowGroup {
     label: string;
     /** How many same-label calls this line stands for. */
     count: number;
@@ -270,7 +270,7 @@ const ToolCallBody: React.FC<{
  *  consumed one or two source lines (its `calling…` line and its result), and the
  *  id lives on the RESULT line — so a group holds exactly ONE id per member,
  *  keeping `payloadIds[i]` answerable for `details[i]`. */
-export const foldConsecutiveToolRows = (lines: string[], payloadIds: string[] = []): ToolRowGroup[] => {
+const foldConsecutiveToolRows = (lines: string[], payloadIds: string[] = []): ToolRowGroup[] => {
     const rows = pairToolRows(lines);
     const groups: ToolRowGroup[] = [];
     for (const row of rows) {

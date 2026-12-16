@@ -3,7 +3,7 @@ import { TradeOutcome } from '../types/enums';
 
 export type SetupLifecycleStage = 'draft' | 'watching' | 'active' | 'modified' | 'resolved' | 'expired' | 'skipped';
 
-export interface SetupLifecycleState {
+interface SetupLifecycleState {
     stage: SetupLifecycleStage;
     label: string;
     summary: string;

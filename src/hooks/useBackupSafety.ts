@@ -25,7 +25,7 @@ const BACKUP_WATCHDOG_GRACE_MS = 10 * 60 * 1000;
 const BACKUP_WATCHDOG_REPEAT_MS = 2 * 60 * 60 * 1000;
 const BACKUP_WATCHDOG_EVERY_MS = 2 * 60 * 1000;
 
-export interface UseBackupSafetyArgs {
+interface UseBackupSafetyArgs {
     activeUsername: string | null;
     /** The canonical active user, read at unload time (written during render). */
     activeUsernameRef: React.MutableRefObject<string | null>;

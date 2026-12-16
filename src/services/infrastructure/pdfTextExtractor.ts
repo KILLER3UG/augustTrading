@@ -26,7 +26,7 @@ export interface PdfPageToOcr {
     dataUrl: string;
 }
 
-export interface ExtractedPdfText {
+interface ExtractedPdfText {
     /** Raw embedded page text with `=== PAGE N ===` markers between pages. */
     text: string;
     pageCount: number;

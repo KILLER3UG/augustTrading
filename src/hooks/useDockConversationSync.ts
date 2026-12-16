@@ -28,7 +28,7 @@ import * as chatStore from '../services/trade/chatStore';
 import { threadForProvider } from '../utils/agentThreads';
 import { createNewConversation, findReusableThrowawayConversation } from '../utils/conversationUtils';
 
-export interface UseDockConversationSyncArgs {
+interface UseDockConversationSyncArgs {
     conversationHistory: Conversation[];
     setConversationHistory: Dispatch<SetStateAction<Conversation[]>>;
     activeConversationId: string | null;
@@ -40,7 +40,7 @@ export interface UseDockConversationSyncArgs {
     bots: AgentBot[];
 }
 
-export interface UseDockConversationSyncResult {
+interface UseDockConversationSyncResult {
     /** The canonical rows of the bot the dock is bound to. */
     tradeBotThread: Message[];
     commitDockBotTurn: (bot: AgentBot, prompt: string, answer?: string, workedMs?: number, effort?: ReasoningEffort, cards?: SoloTurnRow['cards']) => void;

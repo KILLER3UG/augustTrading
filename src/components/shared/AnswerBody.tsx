@@ -16,7 +16,7 @@
 import React from 'react';
 import { FadingText } from './chatChips';
 
-export interface AnswerBodyProps {
+interface AnswerBodyProps {
     /** The answer text, as the model wrote it. */
     text: string;
     /** The answer is still arriving. */

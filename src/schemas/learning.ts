@@ -5,64 +5,24 @@
  */
 
 import { z } from 'zod';
-import type { GlobalMemory, LearningRule } from '../types';
+import type { LearningRule } from '../types';
 
 // =============================================================================
 // GLOBAL MEMORY (updateGlobalMemory — previously zero validation)
 // =============================================================================
 
-const coercedStringArray = z.array(z.unknown()).transform((arr) =>
-  arr.map((v) => (typeof v === 'string' ? v : typeof v === 'number' ? String(v) : JSON.stringify(v)))
-);
 
-const coercedStringRecord = z.record(z.string(), z.unknown()).transform((rec) =>
-  Object.fromEntries(
-    Object.entries(rec).map(([k, v]) => [k, typeof v === 'string' ? v : typeof v === 'number' ? String(v) : JSON.stringify(v)])
-  )
-);
 
-export const GlobalMemorySchema = z.object({
-  totalTradesAnalyzed: z.number().default(0),
-  familyPerformance: coercedStringRecord.default({}),
-  userPreferences: z.object({
-    leverageDefault: z.number().default(100),
-    favoriteAssets: coercedStringArray.default([]),
-    preferredSetup: z.string().default(''),
-  }).default({ leverageDefault: 100, favoriteAssets: [], preferredSetup: '' }),
-  globalCorrections: coercedStringArray.default([]),
-  lastUpdated: z.string().default(() => new Date().toISOString()),
-});
 
-export const parseGlobalMemory = (raw: unknown): GlobalMemory | null => {
-  const result = GlobalMemorySchema.safeParse(raw);
-  return result.success ? (result.data as GlobalMemory) : null;
-};
 
 // =============================================================================
 // LLM RULE EXTRACTION
 // =============================================================================
 
-const RULE_CATEGORIES = ['entry', 'exit', 'risk', 'pattern', 'regime', 'general'] as const;
 
-export const ExtractedRuleSchema = z.object({
-  condition: z.string().min(1),
-  action: z.string().min(1),
-  category: z.enum(RULE_CATEGORIES).catch('general'),
-  confidence: z.number().min(0).max(100).catch(80),
-});
 
-export type ValidatedExtractedRule = z.infer<typeof ExtractedRuleSchema>;
 
 /** Parse an array of raw extracted rules, dropping malformed items. */
-export const parseExtractedRules = (raw: unknown): ValidatedExtractedRule[] => {
-  if (!Array.isArray(raw)) return [];
-  const rules: ValidatedExtractedRule[] = [];
-  for (const item of raw) {
-    const result = ExtractedRuleSchema.safeParse(item);
-    if (result.success) rules.push(result.data);
-  }
-  return rules;
-};
 
 // Re-export for consumers that construct LearningRule objects from these.
 export type { LearningRule };
@@ -71,7 +31,7 @@ export type { LearningRule };
 // STRATEGY SEARCH RESULTS
 // =============================================================================
 
-export const StrategySearchResultSchema = z.object({
+const StrategySearchResultSchema = z.object({
   name: z.string().min(1),
   description: z.string().default(''),
   rationale: z.string().optional(),
@@ -80,7 +40,7 @@ export const StrategySearchResultSchema = z.object({
   implementationSteps: z.array(z.string()).optional(),
 });
 
-export type ValidatedStrategySearchResult = z.infer<typeof StrategySearchResultSchema>;
+type ValidatedStrategySearchResult = z.infer<typeof StrategySearchResultSchema>;
 
 /**
  * Parse strategy search output: accepts a bare array or a wrapped
@@ -112,7 +72,7 @@ export const parseStrategySearchResults = (raw: unknown): ValidatedStrategySearc
  * queued as a draft, and then died in a gate the proposer had already been
  * told it passed. One number, both checks.
  */
-export const CLAUSE_MIN_LENGTH = 12;
+const CLAUSE_MIN_LENGTH = 12;
 
 // =============================================================================
 // SETTLEMENT REFLECTION (E-57 §1) — the post-mortem the harness writes at
@@ -136,7 +96,7 @@ export const CLAUSE_MIN_LENGTH = 12;
  */
 const sliced = (max: number) => (v: unknown) => (typeof v === 'string' ? v.slice(0, max) : v);
 
-export const SettlementReflectionSchema = z.object({
+const SettlementReflectionSchema = z.object({
   whatHappened: z.preprocess(sliced(1200), z.string().min(20)),
   lesson: z.preprocess(sliced(400), z.string().min(10)),
   when: z.preprocess(sliced(240), z.string().min(CLAUSE_MIN_LENGTH)),

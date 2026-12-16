@@ -21,7 +21,7 @@ export interface CoalescedDeltaBatch {
     reasoningFull?: string;
 }
 
-export interface DeltaCoalescerOptions {
+interface DeltaCoalescerOptions {
     /** Invoked at most once per scheduled frame (or synchronously via `flush()`). */
     onFlush: (batch: CoalescedDeltaBatch) => void;
     /** Injectable frame scheduler (defaults to `requestAnimationFrame` or 16ms timer). */
@@ -30,7 +30,7 @@ export interface DeltaCoalescerOptions {
     cancel?: (handle: number) => void;
 }
 
-export interface DeltaCoalescer {
+interface DeltaCoalescer {
     /** Replace the latest visible text snapshot (coalesced to next frame). */
     setText(fullText: string): void;
     /** Append a visible text delta onto the pending snapshot (coalesced to next frame). */

@@ -10,7 +10,7 @@ import { formatModelDisplayName } from './providerUtils';
 import { ageMinutes, roundAgoHoursLabel } from './relativeTime';
 import { baseOf } from './symbol';
 
-export type StorageBackendType = 'files' | 'sqlite' | 'indexeddb';
+type StorageBackendType = 'files' | 'sqlite' | 'indexeddb';
 
 /** Human-readable storage backend label (prefers desktop Electron wording when Electron is detected). */
 export const formatStorageBackendLabel = (
@@ -186,7 +186,7 @@ export const computeContextRingUsage = (input: {
     };
 };
 
-export interface CollapsiblePromptSummary {
+interface CollapsiblePromptSummary {
     collapsible: boolean;
     preview: string;
     lineCount: number;

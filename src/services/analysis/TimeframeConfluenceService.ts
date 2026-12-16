@@ -11,7 +11,7 @@ import { devLog } from '../../utils/devLog';
 
 // ========================= INTERFACES =========================
 
-export interface TimeframeAlignment {
+interface TimeframeAlignment {
     timeframe: '5m' | '15m' | '1h' | '4h' | '1d';
     direction: 'bullish' | 'bearish' | 'neutral';
     strength: number; // 0-100
@@ -23,7 +23,7 @@ export interface TimeframeAlignment {
     };
 }
 
-export interface ConfluenceScore {
+interface ConfluenceScore {
     score: number; // 0-100
     alignedTimeframes: number; // Count of timeframes agreeing with direction
     totalTimeframes: number;
@@ -32,7 +32,7 @@ export interface ConfluenceScore {
     recommendation: 'strong' | 'moderate' | 'weak' | 'conflicting';
 }
 
-export interface ConfluenceHistoricalStats {
+interface ConfluenceHistoricalStats {
     byScore: Record<string, { wins: number; losses: number; winRate: number }>;
     avgWinningScore: number;
     avgLosingScore: number;
@@ -177,7 +177,7 @@ export function calculateConfluenceScore(
 /**
  * Load historical confluence stats
  */
-export function loadConfluenceStats(): ConfluenceHistoricalStats {
+function loadConfluenceStats(): ConfluenceHistoricalStats {
     if (_confluenceCache) return _confluenceCache;
 
     // Fallback for non-initialized state

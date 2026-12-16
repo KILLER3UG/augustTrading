@@ -44,7 +44,7 @@ import { ArrowLeft, CodeIcon, Download, Eye, FileText, Layers, Pencil, Plus, Sea
 import MarkdownContent from '../shared/MarkdownContent';
 
 import { rovingKeyDown } from '../shared/rovingKeys';
-export interface SkillLibraryProps {
+interface SkillLibraryProps {
     /** Open this skill on mount (a deep link or a search result). */
     initialSlug?: string | null;
     /** Configured providers, for the format-with-model resolution. */

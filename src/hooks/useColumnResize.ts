@@ -17,7 +17,7 @@ import { useCallback, useMemo, useState } from 'react';
 import { useDragResize } from './useDragResize';
 import { clamp } from '../utils/math';
 
-export interface UseColumnResizeOptions {
+interface UseColumnResizeOptions {
     /** Namespaced localStorage key, so two columns never share a width. */
     storageKey: string;
     defaultWidth: number;
@@ -26,7 +26,7 @@ export interface UseColumnResizeOptions {
     edge: 'left' | 'right';
 }
 
-export interface UseColumnResize {
+interface UseColumnResize {
     width: number;
     isResizing: boolean;
     startResize: (event: React.PointerEvent) => void;

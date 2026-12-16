@@ -9,7 +9,7 @@
  */
 
 /** Default mandate when a bot has no instructions of its own. */
-export const GENERAL_ANALYST_DEFAULT_PROMPT = [
+const GENERAL_ANALYST_DEFAULT_PROMPT = [
     'You are a GENERAL MARKET ANALYST. Your mandate: analyze the market across every dimension available to you and help build the strongest, most actionable trading signal on the floor.',
     'Ground every claim in real data FIRST — use your desk tools (price snapshot, order book, derivatives, session context) and web search before reasoning; never argue from a stale snapshot or invent numbers.',
     'Cover market structure and trend context, key levels (support/resistance/liquidity), momentum, the volatility regime, and the risk picture (invalidation, failure scenarios).',

@@ -7,7 +7,7 @@ import { cycleTranscriptViewMode, getHarnessSettings, saveHarnessSettings } from
 import { getWorkspaceLayout, toggleWorkspaceLayoutPersisted } from '../utils/workspaceLayout';
 import { FALLBACK_SYMBOLS } from './useSymbolUniverse';
 
-export interface CommandBarInput {
+interface CommandBarInput {
     conversationHistory: Conversation[];
     handleLoadConversation: (id: string) => void;
     /** Filled by App during render once `startDeskChat` exists. */

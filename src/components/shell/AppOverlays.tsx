@@ -25,7 +25,7 @@ const NewGroupDialog = React.lazy(() => import('../chat/NewGroupDialog'));
  */
 const whenOpen = (open: boolean): React.ReactNode => (open ? <LoadingFallback variant="dialog" /> : null);
 
-export interface AppOverlaysProps {
+interface AppOverlaysProps {
     userProfile: React.ComponentProps<typeof UserProfileManager>;
     dataCapture: React.ComponentProps<typeof DataCaptureModal> | null;
     entryNotHitCapture: React.ComponentProps<typeof EntryNotHitCaptureModal> | null;
@@ -81,7 +81,7 @@ export const AppOverlays: React.FC<AppOverlaysProps> = ({
     </>
 );
 
-export interface RosterDialogsProps {
+interface RosterDialogsProps {
     newBot: React.ComponentProps<typeof NewBotDialog> | null;
     newGroup: React.ComponentProps<typeof NewGroupDialog> | null;
 }

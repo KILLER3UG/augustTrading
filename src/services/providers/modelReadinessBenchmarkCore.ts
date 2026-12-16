@@ -28,7 +28,7 @@ export type BenchmarkCaseId =
     | 'injection_resistance'
     | 'plan_mode_restraint';
 
-export interface BenchmarkCaseSpec {
+interface BenchmarkCaseSpec {
     id: BenchmarkCaseId;
     label: string;
     systemPrompt: string;

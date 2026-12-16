@@ -15,7 +15,7 @@ import * as dbService from './dbService';
 import { UserProfile, LoggedTrade, LearningRule } from '../../types';
 import { normalizeLearningRules } from '../../utils/learningRuleFormat';
 
-export enum StorageKey {
+enum StorageKey {
     LEARNING_RULES = 'learning_rules_v2',
     INSIGHT_KNOWLEDGE_BASE = 'insight_knowledge_base',
     APP_SETTINGS = 'august_app_settings',

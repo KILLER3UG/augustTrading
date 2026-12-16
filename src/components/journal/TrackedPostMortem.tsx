@@ -251,7 +251,7 @@ const diagnosisPendingReason = (position: TrackedPosition, queueItem: DiagnosisQ
     return 'No diagnosis has been recorded for this position yet.';
 };
 
-export interface TrackedPostMortemProps {
+interface TrackedPostMortemProps {
     trade: LoggedTrade;
     username?: string;
     modelIdToName: Record<string, string>;

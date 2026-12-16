@@ -9,7 +9,7 @@
 import React from 'react';
 
 import { TONE } from '../../utils/runStatus';
-export interface ChatFailureRowProps {
+interface ChatFailureRowProps {
     /** The real failure text, as the transport reported it. */
     error: string;
 }

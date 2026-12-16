@@ -14,7 +14,7 @@
 import type { Kline } from '../../types/message';
 import { detectFvg, type Fvg } from '../../utils/smcStructure';
 
-export interface ImbalanceRead {
+interface ImbalanceRead {
     direction: 'bullish' | 'bearish';
     top: number;
     bottom: number;
@@ -30,7 +30,7 @@ export interface ImbalanceRead {
     fillPct: number;
 }
 
-export interface ImbalancesOptions {
+interface ImbalancesOptions {
     lookback?: number;
     /** Minimum gap size in ATR units (declared threshold). */
     minSizeAtr?: number;
@@ -97,7 +97,7 @@ export const readImbalances = (
 
 // ─── Wave B: Al Brooks micro measuring gaps ─────────────────────────────
 
-export interface MicroMeasuringGap {
+interface MicroMeasuringGap {
     direction: 'bull' | 'bear';
     /** Index of the surge bar (the middle of the 3-bar pattern). */
     index: number;

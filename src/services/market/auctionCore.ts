@@ -80,9 +80,9 @@ export const initialBalance = (
     };
 };
 
-export type OpenType = 'drive' | 'test_drive' | 'rejection_reverse' | 'balanced';
+type OpenType = 'drive' | 'test_drive' | 'rejection_reverse' | 'balanced';
 
-export interface OpenTypeRead {
+interface OpenTypeRead {
     type: OpenType;
     confidence: 'low' | 'medium';
     detail: string;
@@ -158,9 +158,9 @@ const firstHoursRange = (dayCandles: Kline[], day: number): { high: number; low:
     };
 };
 
-export type DayType = 'trend' | 'normal_variation' | 'normal' | 'neutral';
+type DayType = 'trend' | 'normal_variation' | 'normal' | 'neutral';
 
-export interface DayTypeRead {
+interface DayTypeRead {
     type: DayType;
     /** How far the evidence is from a boundary: 'low' means treat as lean. */
     confidence: 'low' | 'medium';
@@ -257,7 +257,7 @@ export const failedIbExtension = (
     };
 };
 
-export interface PoorEdgesRead {
+interface PoorEdgesRead {
     poorHigh: boolean;
     poorLow: boolean;
     detail: string;

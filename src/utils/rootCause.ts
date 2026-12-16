@@ -17,7 +17,7 @@ const share = (text: string, label: string): number | undefined => {
     return Number.isFinite(n) ? Math.min(100, Math.max(0, n)) : undefined;
 };
 
-export const parseBlameShares = (text: string): BlameShares | undefined => {
+const parseBlameShares = (text: string): BlameShares | undefined => {
     const setup = share(text, 'setup');
     const execution = share(text, 'execution');
     const market = share(text, 'market');
@@ -54,7 +54,7 @@ export const classifyRootCause = (text?: string, outcome?: TradeOutcome): RootCa
     return 'UNCLEAR';
 };
 
-export const rootCauseForTrade = (
+const rootCauseForTrade = (
     trade: Pick<LoggedTrade, 'postMortem' | 'outcome' | 'rootCauseClass'>,
 ): RootCauseClass => {
     if (trade.rootCauseClass) return trade.rootCauseClass;
@@ -65,7 +65,7 @@ export const rootCauseForTrade = (
  * Unlabeled post-mortems still admit (legacy text). Parsed execution / macro
  * blame does not become a technical playbook rule.
  */
-export const shouldAdmitTechnicalStrategyRule = (cause: RootCauseClass): boolean => (
+const shouldAdmitTechnicalStrategyRule = (cause: RootCauseClass): boolean => (
     cause === 'SETUP_EDGE_FAILURE' || cause === 'UNCLEAR'
 );
 

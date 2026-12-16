@@ -13,13 +13,13 @@ export const HOVER_LEAVE_MS = 200;
 /** Max per-frame delta clamp so a backgrounded tab never leaps violently. */
 const MAX_DT_MS = 64;
 
-export interface RgbColor {
+interface RgbColor {
     r: number;
     g: number;
     b: number;
 }
 
-export interface HoveredCandleInput {
+interface HoveredCandleInput {
     centerX: number;
     openY: number;
     closeY: number;
@@ -31,7 +31,7 @@ export interface HoveredCandleInput {
     progress: number;
 }
 
-export interface HoveredCandleGeometry {
+interface HoveredCandleGeometry {
     /** Eased progress in [0, 1]. */
     eased: number;
     /** Horizontal scale factor applied to the candle body width (>= 1). */

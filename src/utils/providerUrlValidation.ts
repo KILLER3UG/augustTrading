@@ -1,6 +1,6 @@
 import { isPrivateOrLoopbackHost } from '../../shared/providerRequestPolicy.cjs';
 
-export type ProviderUrlValidation =
+type ProviderUrlValidation =
     | { valid: true; normalizedUrl: string }
     | { valid: false; message: string };
 

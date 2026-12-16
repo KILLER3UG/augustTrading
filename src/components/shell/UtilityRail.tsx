@@ -40,7 +40,7 @@ const emptyCounters: CuratedMemorySnapshot = {
     userMax: 1500, memoryMax: 2500, userPct: 0, memoryPct: 0, capturedAt: '',
 };
 
-export interface UtilityRailProps {
+interface UtilityRailProps {
     /** Chart opens the trading desk; Trade Log opens the journal Settings tab.
      *  Both routes already exist — the rail only names them. */
     onOpenChart?: () => void;

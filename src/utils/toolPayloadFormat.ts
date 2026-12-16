@@ -4,9 +4,9 @@
  * deterministic and unit-testable outside React components.
  */
 
-export type PayloadLanguage = 'JSON' | 'text';
+type PayloadLanguage = 'JSON' | 'text';
 
-export interface FormattedToolPayload {
+interface FormattedToolPayload {
     /** Display text (pretty-printed when valid JSON). */
     text: string;
     /** Detected format badge. */

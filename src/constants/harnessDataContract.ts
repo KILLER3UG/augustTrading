@@ -9,4 +9,3 @@ export const HARNESS_TIMEFRAMES = ['15m', '1h', '4h', '1d'] as const;
 
 export type HarnessTimeframe = typeof HARNESS_TIMEFRAMES[number];
 
-export const HARNESS_TIMEFRAME_LABEL = '15m / 1h / 4h / 1d';

@@ -5,16 +5,16 @@
  * Zero React, DOM, `window`, `localStorage`, or network imports (`check:boundaries`).
  */
 
-export type LineDiffKind = 'context' | 'removed' | 'added';
+type LineDiffKind = 'context' | 'removed' | 'added';
 
-export interface LineDiffRow {
+interface LineDiffRow {
     kind: LineDiffKind;
     text: string;
     oldLine?: number;
     newLine?: number;
 }
 
-export interface LineDiffResult {
+interface LineDiffResult {
     lines: LineDiffRow[];
     added: number;
     removed: number;

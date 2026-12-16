@@ -13,7 +13,7 @@
 
 import { phtStamp } from './timezone';
 
-export interface KlineRowInput {
+interface KlineRowInput {
     time: number;
     open: number;
     high: number;

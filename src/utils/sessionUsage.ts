@@ -2,7 +2,7 @@ import { getPreferenceObject, setPreferenceObject } from '../services/infrastruc
 import { estimateCostUsd } from './tokenUsage';
 import type { TokenUsage } from './tokenUsage';
 
-export interface SessionUsageModelSlice {
+interface SessionUsageModelSlice {
     modelId: string;
     tokens: number;
     costUsd?: number;
@@ -42,7 +42,7 @@ const enqueue = <T>(op: () => Promise<T>): Promise<T> => {
     return run;
 };
 
-export const appendSessionUsage = async (entry: SessionUsageEntry): Promise<void> => {
+const appendSessionUsage = async (entry: SessionUsageEntry): Promise<void> => {
     await enqueue(async () => {
         const next = [...(await loadSessionUsage()), entry].slice(-MAX_ENTRIES);
         await setPreferenceObject(STORAGE_KEY, next);
@@ -99,7 +99,7 @@ export const clearSessionUsage = async (): Promise<void> => {    await enqueue(a
     });
 };
 
-export interface PeriodUsageSummary {
+interface PeriodUsageSummary {
     runs: number;
     durationMs: number;
     promptTokens: number;
@@ -124,7 +124,7 @@ export const summarizeUsagePeriod = (entries: SessionUsageEntry[], sinceMs: numb
     }), { runs: 0, durationMs: 0, promptTokens: 0, completionTokens: 0, cachedPromptTokens: 0, tokensEst: 0, costUsd: 0, tokensExact: false });
 };
 
-export interface ModelUsageSlice {
+interface ModelUsageSlice {
     modelId: string;
     tokens: number;
     costUsd: number;

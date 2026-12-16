@@ -51,7 +51,7 @@ const MAX_ARTIFACT_CHARS = 400_000;
  *  it. Past this, an id is treated as expired rather than served stale. */
 const ARTIFACT_TTL_MS = 30 * 60 * 1000;
 
-export interface ToolArtifact {
+interface ToolArtifact {
     id: string;
     tool: string;
     /** The turn that produced it. Reads and clears are scoped to this token so
@@ -121,7 +121,7 @@ const sweepExpired = (now: number): void => {
     }
 };
 
-export interface ArtifactPage {
+interface ArtifactPage {
     ok: true;
     content: string;
     /** Char offset just past what was returned, or null at the end. */
@@ -129,7 +129,7 @@ export interface ArtifactPage {
     artifact: ToolArtifact;
 }
 
-export interface ArtifactMiss {
+interface ArtifactMiss {
     ok: false;
     content: string;
 }
@@ -185,7 +185,6 @@ export const readToolArtifact = (
 };
 
 /** How much of a payload is currently addressable, for diagnostics/tests. */
-export const artifactCount = (): number => artifacts.size;
 
 /** Drop one turn's artifacts, or everything when no owner is named (tests and
  *  the diagnostics surface). A caller must pass its own token: clearing all at

@@ -28,9 +28,9 @@
 
 import { Kline } from './MarketDataService';
 
-export type PatternDirection = 'bullish' | 'bearish' | 'neutral';
+type PatternDirection = 'bullish' | 'bearish' | 'neutral';
 
-export interface DetectedCandlePattern {
+interface DetectedCandlePattern {
     /** Stable name used in the prompt. Always one of the documented set. */
     name: string;
     /** Index in the analyzed window. 0 = most recent candle. */

@@ -21,7 +21,7 @@
 
 import type { LoggedTrade } from '../../types/trade';
 
-export interface OpenRiskRow {
+interface OpenRiskRow {
     id: string;
     coin: string;
     direction: string;

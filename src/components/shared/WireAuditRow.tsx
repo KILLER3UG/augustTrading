@@ -25,7 +25,7 @@ import React from 'react';
 import type { WireAuditEntry } from '../../types/provider';
 import Disclosure from './Disclosure';
 
-export interface WireAuditRowProps {
+interface WireAuditRowProps {
     /** One entry per call the turn made, in order. */
     entries: WireAuditEntry[];
     /** The turn settled and produced NO thinking trace, so the summary says

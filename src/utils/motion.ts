@@ -10,12 +10,12 @@
 
 /** The shared curve, as a string the Web Animations API accepts. Mirrors
  *  `--ease-out-quart` in src/index.css. */
-export const MOTION_EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
+const MOTION_EASE_OUT = 'cubic-bezier(0.22, 1, 0.36, 1)';
 
 /** FLIP slide duration — a re-rank or a reflow, inside the 150–220ms band. */
 export const FLIP_MS = 180;
 
-export const motionAllowed = (): boolean => {
+const motionAllowed = (): boolean => {
     if (typeof window === 'undefined') return false;
     if (typeof window.matchMedia === 'function' && window.matchMedia('(prefers-reduced-motion: reduce)').matches) return false;
     if (typeof document !== 'undefined' && document.body?.classList.contains('motion-reduced')) return false;

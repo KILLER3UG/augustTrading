@@ -122,7 +122,7 @@ export const ProposalLevelTiles: React.FC<{
     );
 };
 
-export interface ProposalMetricsGridProps {
+interface ProposalMetricsGridProps {
     proposal: TradeProposal;
     rr: number;
     size: ContractSize | null;

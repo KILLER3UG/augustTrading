@@ -11,7 +11,7 @@ import { computePositionBoxMetrics } from '../../services/trade/positionBoxMath'
 import { shapeGeometry } from './drawingGeometry';
 
 /** Everything a shape needs from the chart that owns it. */
-export interface ShapePaintContext {
+interface ShapePaintContext {
     ctx: CanvasRenderingContext2D;
     plotW: number;
     plotH: number;

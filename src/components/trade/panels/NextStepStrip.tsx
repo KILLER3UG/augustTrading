@@ -18,7 +18,7 @@ import { recordUsage } from '../../../services/learning/featureUsage';
  *  second showing (learning/featureUsage). */
 const countedShown = new Set<string>();
 
-export const nextStepsForEntry = (toolIds: readonly string[] | undefined): NextSteps | null => {
+const nextStepsForEntry = (toolIds: readonly string[] | undefined): NextSteps | null => {
     if (!toolIds || toolIds.length === 0) return null;
     // The LAST suggest_next of the turn wins: a revised strip replaces the first.
     for (let i = toolIds.length - 1; i >= 0; i -= 1) {

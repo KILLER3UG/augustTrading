@@ -16,16 +16,8 @@
  * that says it once, clearly, in the right place.
  */
 
-/** Shown inline, under a composer or a transcript. */
-export const DISCLAIMER_SHORT =
-    'August may make mistakes. Analysis and journaling only — it never places or signs a trade.';
-
 /** Shown on first run, where the question is "what is this thing". */
 export const DISCLAIMER_FIRST_RUN =
     'August Trading is an analysis and journaling tool. It reads public market data and '
     + 'talks to the AI providers you configure. It has no exchange account access, '
     + 'cannot place or sign a trade, and is not financial advice.';
-
-/** Shown wherever a verdict is presented, next to the action it invites. */
-export const DISCLAIMER_VERDICT =
-    'A verdict is the model\'s reading of the chart — not a trade. Nothing here reaches an exchange.';

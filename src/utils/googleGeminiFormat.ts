@@ -5,7 +5,6 @@
  * GET  {base}/models?key=
  */
 
-import { TokenUsage } from './tokenUsage';
 import {
     geminiThinkingParams,
     GOOGLE_GEMINI_DEFAULT_BASE,
@@ -14,20 +13,20 @@ import {
 
 export { GOOGLE_GEMINI_DEFAULT_BASE };
 
-export type GeminiRole = 'user' | 'model';
+type GeminiRole = 'user' | 'model';
 
-export interface GeminiPart {
+interface GeminiPart {
     text?: string;
     inlineData?: { mimeType: string; data: string };
     thought?: boolean;
 }
 
-export interface GeminiContent {
+interface GeminiContent {
     role: GeminiRole;
     parts: GeminiPart[];
 }
 
-export interface GeminiGenerateBody {
+interface GeminiGenerateBody {
     contents: GeminiContent[];
     systemInstruction?: { parts: Array<{ text: string }> };
     generationConfig: {
@@ -38,12 +37,12 @@ export interface GeminiGenerateBody {
     };
 }
 
-export const isGoogleApiFormat = (format?: string): boolean => format === 'google';
+const isGoogleApiFormat = (format?: string): boolean => format === 'google';
 
 export const usesGoogleGeminiDiscovery = (baseUrl: string, format?: string): boolean =>
     isGoogleApiFormat(format) || isGoogleGeminiBaseUrl(baseUrl);
 
-export const geminiModelId = (model: string): string =>
+const geminiModelId = (model: string): string =>
     (model || '').trim().replace(/^models\//, '');
 
 export const googleModelsUrl = (baseUrl: string, apiKey: string): string =>
@@ -165,17 +164,3 @@ export const parseGeminiResponse = (data: unknown): { text: string; reasoning: s
     return { text: texts.join('\n').trim(), reasoning: thoughts.join('\n').trim() };
 };
 
-export const extractGeminiUsage = (data: unknown): TokenUsage | null => {
-    if (!data || typeof data !== 'object') return null;
-    const meta = (data as { usageMetadata?: Record<string, unknown> }).usageMetadata;
-    if (!meta || typeof meta !== 'object') return null;
-    const prompt = Number(meta.promptTokenCount ?? 0) || 0;
-    const completion = Number(meta.candidatesTokenCount ?? 0) || 0;
-    const total = Number(meta.totalTokenCount ?? prompt + completion) || 0;
-    if (!prompt && !completion && !total) return null;
-    return {
-        promptTokens: prompt,
-        completionTokens: completion,
-        totalTokens: total || prompt + completion,
-    };
-};

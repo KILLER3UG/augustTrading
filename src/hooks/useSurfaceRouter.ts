@@ -29,7 +29,7 @@ import { useSurface, type AppSurface } from './useSurface';
 import { parseAppHash, serializeAppHash } from '../utils/appHash';
 import type { JournalUIState } from './useJournalUI';
 
-export interface SurfaceRouterOptions {
+interface SurfaceRouterOptions {
     isSettingsMenuVisible: boolean;
     setIsSettingsMenuVisible: (visible: boolean) => void;
     isWatchListVisible: boolean;
@@ -40,7 +40,7 @@ export interface SurfaceRouterOptions {
     openSettingsSection?: (tab: 'journal') => void;
 }
 
-export interface SurfaceRouter {
+interface SurfaceRouter {
     surface: AppSurface;
     setSurface: (s: AppSurface) => void;
     journalTab: JournalUIState['tab'];

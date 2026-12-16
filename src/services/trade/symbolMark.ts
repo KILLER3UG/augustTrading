@@ -27,13 +27,13 @@ export const SYMBOL_MARK_FRESH_MS = 10_000;
 
 /** The part of a chart snapshot this module reads. Structural, so a service
  *  can pass the canvas snapshot without importing the component type. */
-export interface ChartMarkSource {
+interface ChartMarkSource {
     symbol?: string | null;
     markPrice?: number | null;
 }
 
 /** BTC, btcusdt, BTC/USDT and BTC-USDT all compare equal; ZEC and BTC never do. */
-export const symbolKey = (symbol: string | null | undefined): string => {
+const symbolKey = (symbol: string | null | undefined): string => {
     const s = (symbol ?? '').toUpperCase().replace(/[^A-Z0-9]/g, '');
     if (!s) return '';
     return /(USDT|USDC|BUSD|USD)$/.test(s) ? s : `${s}USDT`;

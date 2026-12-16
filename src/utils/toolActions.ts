@@ -7,7 +7,7 @@
 import { Message, ToolAction } from '../types/message';
 
 /** Hard cap per message — the ledger is a digest, not an audit dump. */
-export const MAX_TOOL_ACTIONS = 50;
+const MAX_TOOL_ACTIONS = 50;
 
 /** Append actions to one message's ledger (no-op when not found). */
 export const appendToolActions = (

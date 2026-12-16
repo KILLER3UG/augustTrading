@@ -3,7 +3,7 @@ import { createNewConversation, isEmptyConversation, isThrowawayConversation } f
 import type { ConfirmOptions } from '../components/shared/ConfirmDialog';
 import type { Conversation, Message } from '../types';
 
-export interface UseConversationHousekeepingArgs {
+interface UseConversationHousekeepingArgs {
     conversationHistory: Conversation[];
     setConversationHistory: React.Dispatch<React.SetStateAction<Conversation[]>>;
     activeConversation: Conversation | undefined;
@@ -31,7 +31,7 @@ export interface UseConversationHousekeepingArgs {
     toast: { success: (title: string, message?: string) => void };
 }
 
-export interface UseConversationHousekeepingResult {
+interface UseConversationHousekeepingResult {
     handleClearAllConversations: () => Promise<void>;
     handleNewConversation: () => string;
     handleLoadConversation: (id: string) => void;

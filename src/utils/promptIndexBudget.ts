@@ -21,13 +21,13 @@
 import { DEFAULT_CONTEXT_WINDOW_TOKENS } from './contextWindow';
 
 /** The smallest window this app designs for (owner ruling, 2026-11-10). */
-export const ASSUMED_MIN_CONTEXT_WINDOW_TOKENS = 131_000;
+const ASSUMED_MIN_CONTEXT_WINDOW_TOKENS = 131_000;
 
 /** "No cap". `Array.prototype.slice(-N)` clamps to the whole array, so this
  *  reads as "every line" at each call site without an `if`. */
 export const UNBOUNDED_INDEX_LINES = Number.MAX_SAFE_INTEGER;
 
-export interface IndexBudget {
+interface IndexBudget {
     /** Skills catalogue lines (L0). */
     skills: number;
     /** Profile-memory index lines. */

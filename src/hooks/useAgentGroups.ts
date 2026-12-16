@@ -63,7 +63,7 @@ export interface GroupActivityEntry {
 // "provider offline". The bot's own model must additionally be listed by the
 // provider — checked at the call site.
 
-export interface UseAgentGroupsResult {
+interface UseAgentGroupsResult {
     workingBotId: string | null;
     isRunning: boolean;
     activity: GroupActivityEntry[];

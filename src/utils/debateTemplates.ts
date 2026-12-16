@@ -5,7 +5,7 @@
  * (and optional rebuttal skip) to the run.
  */
 
-export interface DebateTemplate {
+interface DebateTemplate {
     id: string;
     label: string;
     hint: string;
@@ -15,7 +15,7 @@ export interface DebateTemplate {
     skipToVerdict?: boolean;
 }
 
-export const DEBATE_TEMPLATES: DebateTemplate[] = [
+const DEBATE_TEMPLATES: DebateTemplate[] = [
     {
         id: 'scalp',
         label: 'Scalp check',
@@ -46,10 +46,6 @@ export const DEBATE_TEMPLATES: DebateTemplate[] = [
 const markerFor = (template: DebateTemplate): string => `[[${template.label}]]`;
 
 /** The composer marker for a template (inserted by the chip). */
-export const debateTemplateMarker = (id: string): string => {
-    const template = DEBATE_TEMPLATES.find(t => t.id === id);
-    return template ? markerFor(template) : '';
-};
 
 /**
  * Extract a template marker from the user's message text. Returns the

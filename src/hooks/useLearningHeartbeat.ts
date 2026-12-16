@@ -44,7 +44,7 @@ import { devLog } from '../utils/devLog';
 /** How often a foreground session wakes the loop. Frequent enough that a
  *  trader sees a stale-skill proposal inside the hour; rare enough that four
  *  early-returning due-checks are not worth minimising. */
-export const LEARNING_HEARTBEAT_MS = 15 * 60 * 1000;
+const LEARNING_HEARTBEAT_MS = 15 * 60 * 1000;
 
 export const useLearningHeartbeat = (activeUsername: string | null, trades: LoggedTrade[] = []): void => {
     // A ref rather than a dependency: the sweeps measure over the trade log as

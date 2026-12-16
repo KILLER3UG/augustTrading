@@ -18,7 +18,7 @@ import type {
 import { toneClass } from '../../../utils/runStatus';
 
 import { rovingKeyDown, focusFirstMenuItem } from '../../shared/rovingKeys';
-export interface ToolVisualCardProps {
+interface ToolVisualCardProps {
     visual: ToolVisualModel;
     onJumpToSymbol?: (symbol: string) => void;
 }

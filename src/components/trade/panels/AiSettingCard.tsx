@@ -18,7 +18,7 @@ import React, { useState } from 'react';
 import type { AiSettingProposal } from '../../../services/trade/aiSettingProposal';
 
 import { Button } from '../../ui/Button';
-export interface AiSettingCardProps {
+interface AiSettingCardProps {
     proposal: AiSettingProposal;
     /** The change was confirmed and is inside its revert window. */
     applied?: boolean;

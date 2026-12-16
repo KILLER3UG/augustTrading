@@ -34,10 +34,10 @@ import { getPreferenceObject, removePreference, PREF_KEYS } from '../infrastruct
 import { getUserProfile, saveUserProfile } from '../infrastructure/dbService';
 import { devLog } from '../../utils/devLog';
 
-export const DISTILLED_FOLDER_NAME = 'distilled';
+const DISTILLED_FOLDER_NAME = 'distilled';
 /** Same cap the old pref store enforced (most recent 200). Over cap we prune
  *  the least useful facts: lowest quality first, oldest as the tiebreak. */
-export const DISTILLED_FACT_CAP = 200;
+const DISTILLED_FACT_CAP = 200;
 
 const activeUsername = (): string =>
     typeof localStorage !== 'undefined'
@@ -52,7 +52,7 @@ const activeUsername = (): string =>
  * "say the same thing about the same setup" normalize to the same slug, so
  * re-recording a lesson updates its fact instead of piling up near-duplicates.
  */
-export const normalizeInsightFingerprint = (text: string): string => {
+const normalizeInsightFingerprint = (text: string): string => {
     const slug = text
         .toLowerCase()
         // numbers, decimals, R-magnitudes, timestamps — magnitudes change on
@@ -210,7 +210,7 @@ const factFileName = (i: AttributedInsight): string => {
 export const loadDistilledFacts = (): AttributedInsight[] =>
     factsCache ?? hydrate();
 
-export const findDistilledByFingerprint = (fingerprint: string): AttributedInsight | null =>
+const findDistilledByFingerprint = (fingerprint: string): AttributedInsight | null =>
     loadDistilledFacts().find(f => normalizeInsightFingerprint(f.insight) === fingerprint) ?? null;
 
 // ─── Write side (serialized through the notebook write lock) ────────────────

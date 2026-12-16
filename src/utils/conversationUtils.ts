@@ -34,7 +34,7 @@ export const isEmptyConversation = (conv: Conversation): boolean =>
  * twin (the starter-chip + failed-turn spam, owner 1.3.2). One real answer,
  * or any row still streaming, makes the thread real.
  */
-export const isFailedOnlyConversation = (conv: Conversation): boolean => {
+const isFailedOnlyConversation = (conv: Conversation): boolean => {
   const msgs = conv.messages ?? [];
   if (msgs.length === 0) return false;
   return msgs.every(m =>

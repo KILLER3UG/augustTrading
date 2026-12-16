@@ -12,19 +12,15 @@
 import { firstTargetDistance, plannedRiskRewardSigned } from '../../utils/riskReward';
 import { MIN_RATIO_BY_CONFIDENCE } from './ValidationConstants';
 import { generateCorrelationRiskPrompt } from '../analysis/CorrelationRiskService';
-import {
-    CONFIDENCE_BASE_SCORE,
-    CONFIDENCE_THRESHOLDS
-} from '../../constants/calibrationConstants';
 
 // ============================================================================
 // TYPES
 // ============================================================================
 
 export type ConfidenceLevel = 'High' | 'Medium' | 'Low' | 'Avoid';
-export type TradeDirection = 'Long' | 'Short';
+type TradeDirection = 'Long' | 'Short';
 
-export interface RiskRewardValidation {
+interface RiskRewardValidation {
     isValid: boolean;
     ratio: number;
     minRequired: number;
@@ -47,24 +43,10 @@ export interface RiskRewardValidation {
  * Converts a confidence score (0-100) to a confidence level.
  * Uses thresholds from calibrationConstants.
  */
-export const confidenceScoreToLevel = (score: number): ConfidenceLevel => {
-    if (score >= CONFIDENCE_THRESHOLDS.HIGH) return 'High';
-    if (score >= CONFIDENCE_THRESHOLDS.MEDIUM) return 'Medium';
-    if (score >= CONFIDENCE_THRESHOLDS.LOW) return 'Low';
-    return 'Avoid';
-};
 
 /**
  * Converts a confidence level to its base score.
  */
-export const confidenceLevelToScore = (level: ConfidenceLevel): number => {
-    switch (level) {
-        case 'High': return CONFIDENCE_BASE_SCORE;
-        case 'Medium': return CONFIDENCE_THRESHOLDS.HIGH - 1; // 79
-        case 'Low': return CONFIDENCE_THRESHOLDS.MEDIUM - 1;  // 54
-        case 'Avoid': return CONFIDENCE_THRESHOLDS.LOW - 1;   // 29
-    }
-};
 
 // ============================================================================
 // RISK/REWARD VALIDATION

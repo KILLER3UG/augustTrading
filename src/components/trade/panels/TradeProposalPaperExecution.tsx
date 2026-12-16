@@ -29,7 +29,7 @@ export const buildPaperOrderFromProposal = (
     ...(proposal.rationale ? { thesis: proposal.rationale.slice(0, 240) } : {}),
 });
 
-export interface PaperExecutionOptions {
+interface PaperExecutionOptions {
     proposal: TradeProposal;
     planMode: boolean;
     /** The gate's refusal, if any. */
@@ -41,7 +41,7 @@ export interface PaperExecutionOptions {
     onPaperExecute?: (proposal: TradeProposal) => Promise<PaperReceipt>;
 }
 
-export interface PaperExecution {
+interface PaperExecution {
     isPaperEnabled: boolean;
     paperBusy: boolean;
     paperReceipt: PaperReceipt | null;
@@ -90,7 +90,7 @@ export const usePaperExecution = ({
     return { isPaperEnabled, paperBusy, paperReceipt, handlePaperExecute };
 };
 
-export interface PaperExecuteButtonProps {
+interface PaperExecuteButtonProps {
     planMode: boolean;
     isPaperEnabled: boolean;
     paperBusy: boolean;

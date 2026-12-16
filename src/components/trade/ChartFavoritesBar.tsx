@@ -13,7 +13,7 @@ import { findRailToolDef } from '../../services/trade/chartDeckCore';
 import { renderRailToolIcon } from './ChartToolRail';
 import { getActiveUsername } from '../../utils/activeUser';
 
-export interface ChartFavoritesBarProps {
+interface ChartFavoritesBarProps {
     favorites: ReadonlyArray<DrawTool>;
     activeTool: DrawTool;
     onSelectTool: (tool: DrawTool) => void;

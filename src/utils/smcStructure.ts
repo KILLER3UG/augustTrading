@@ -39,7 +39,7 @@ export const atr14 = (klines: Kline[], period = 14): number => {
 
 // ─── a) Equal highs/lows (liquidity pools) ───────────────────────────────────
 
-export interface EqualLevels {
+interface EqualLevels {
     equalHighs: { level: number; touches: number }[];
     equalLows: { level: number; touches: number }[];
     /** Formatted lines, or [] when no pools exist. */
@@ -158,7 +158,7 @@ export const detectFvg = (
     return gaps;
 };
 
-export const formatFvgLines = (gaps: Fvg[]): string[] => {
+const formatFvgLines = (gaps: Fvg[]): string[] => {
     const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     return gaps.slice(0, 3).map(g =>
         `${g.direction === 'bullish' ? 'BISI' : 'SIBI'} FVG $${px(g.bottom)}–$${px(g.top)} (CE $${px(g.midpoint)})${g.mitigated ? ' — mitigated' : ' — unmitigated'}`
@@ -167,7 +167,7 @@ export const formatFvgLines = (gaps: Fvg[]): string[] => {
 
 // ─── c) Order blocks ────────────────────────────────────────────────────────
 
-export interface OrderBlock {
+interface OrderBlock {
     direction: 'bullish' | 'bearish';
     top: number;
     bottom: number;
@@ -183,7 +183,7 @@ export interface OrderBlock {
  * before an up-leg; bearish OB = last up candle before a down-leg.
  * Displacement is measured on the 3-candle leg after the OB candle.
  */
-export const detectOrderBlocks = (
+const detectOrderBlocks = (
     klines: Kline[],
     kAtr = 2,
     lookback = 40,
@@ -210,7 +210,7 @@ export const detectOrderBlocks = (
     return obs;
 };
 
-export const formatObLines = (obs: OrderBlock[]): string[] => {
+const formatObLines = (obs: OrderBlock[]): string[] => {
     const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     return obs.map(o =>
         `${o.direction} OB $${px(o.bottom)}–$${px(o.top)} (${o.displacementAtr.toFixed(1)}×ATR displacement leg)`
@@ -219,7 +219,7 @@ export const formatObLines = (obs: OrderBlock[]): string[] => {
 
 // ─── d) Premium / discount ──────────────────────────────────────────────────
 
-export interface PremiumDiscount {
+interface PremiumDiscount {
     rangeHigh: number;
     rangeLow: number;
     equilibrium: number;
@@ -251,7 +251,7 @@ export const computePremiumDiscount = (
     return { rangeHigh, rangeLow, equilibrium, zone, positionPct };
 };
 
-export const formatPremiumDiscountLine = (pd: PremiumDiscount | null): string => {
+const formatPremiumDiscountLine = (pd: PremiumDiscount | null): string => {
     if (!pd) return '';
     const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     return `Dealing range $${px(pd.rangeLow)}–$${px(pd.rangeHigh)} · price ${pd.positionPct.toFixed(0)}% up the range — ${pd.zone.toUpperCase()} (rule: don't buy premium / sell discount against bias)`;
@@ -259,7 +259,7 @@ export const formatPremiumDiscountLine = (pd: PremiumDiscount | null): string =>
 
 // ─── d2) Premium / discount ACROSS timeframes ───────────────────────────────
 
-export interface MtfPremiumDiscountRow {
+interface MtfPremiumDiscountRow {
     timeframe: string;
     pd: PremiumDiscount;
 }
@@ -347,7 +347,7 @@ const consensusWord = (c: MtfPremiumDiscount['consensus']): string =>
 
 // ─── d3) Sweep → reversal ───────────────────────────────────────────────────
 
-export interface SweepReversalLevel {
+interface SweepReversalLevel {
     price: number;
     label: string;
 }
@@ -373,7 +373,7 @@ export interface SweepReversal {
     text: string;
 }
 
-export interface SweepReversalOptions {
+interface SweepReversalOptions {
     /** Minimum wick beyond the level, in ATR units. 0 = any take of the level. */
     minPenetrationAtr?: number;
     /** Prior bars the structure line is drawn over. */
@@ -550,7 +550,7 @@ const formatSweepReversal = (r: SweepReversal): string => {
 
 // ─── e) Draw on liquidity ───────────────────────────────────────────────────
 
-export interface DolTarget {
+interface DolTarget {
     label: string;
     price: number;
     /** T1 = internal (inside-range) pool, T2 = external (range extreme). */
@@ -563,7 +563,7 @@ export interface DolTarget {
  * "Untested" = current price has not traded through the level since the
  * period opened.
  */
-export const buildDolTargets = (
+const buildDolTargets = (
     currentPrice: number,
     levels: { label: string; price: number; tested: boolean }[],
     maxTargets = 4,
@@ -582,7 +582,7 @@ export const buildDolTargets = (
     }));
 };
 
-export const formatDolLines = (targets: DolTarget[], currentPrice: number): string[] => {
+const formatDolLines = (targets: DolTarget[], currentPrice: number): string[] => {
     const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     return targets.map(t => {
         const dist = currentPrice > 0 ? ((t.price - currentPrice) / currentPrice) * 100 : 0;
@@ -592,7 +592,7 @@ export const formatDolLines = (targets: DolTarget[], currentPrice: number): stri
 
 // ─── f) CVD (cumulative volume delta) ───────────────────────────────────────
 
-export interface CvdRead {
+interface CvdRead {
     /** Session CVD in base-currency units (taker buys − taker sells). */
     sessionCvd: number;
     trend: 'rising' | 'falling' | 'flat';
@@ -605,7 +605,7 @@ export interface CvdRead {
  * fabricated zero. Divergence flags: price makes a new session high but CVD
  * doesn't (bearish), or the mirror for lows (bullish).
  */
-export const computeSessionCvd = (klines: Kline[]): CvdRead | null => {
+const computeSessionCvd = (klines: Kline[]): CvdRead | null => {
     const ks = klines.slice(0, -1);
     if (ks.length < 10 || !ks.every(k => typeof k.takerBuyVolume === 'number')) return null;
     let cvd = 0;
@@ -642,7 +642,7 @@ export const computeSessionCvd = (klines: Kline[]): CvdRead | null => {
     return { sessionCvd: last, trend, divergences };
 };
 
-export const formatCvdLine = (cvd: CvdRead | null): string => {
+const formatCvdLine = (cvd: CvdRead | null): string => {
     if (!cvd) return '';
     const fmtCvd = Math.abs(cvd.sessionCvd) >= 1_000_000
         ? `${(cvd.sessionCvd / 1_000_000).toFixed(1)}M`
@@ -656,7 +656,7 @@ export const formatCvdLine = (cvd: CvdRead | null): string => {
 
 // ─── g) Measured move / AB=CD + range width ────────────────────────────────
 
-export interface MeasuredMove {
+interface MeasuredMove {
     /** Projected target from the AB=CD equivalence. */
     projection: number;
     /** Range width of the leg in ATR units (Wyckoff cause). */
@@ -670,7 +670,7 @@ export interface MeasuredMove {
  * pullback extreme. Deterministic target-math cross-check — target logic
  * is the weakest link in retail setups and this is a hard number.
  */
-export const projectMeasuredMove = (klines: Kline[]): MeasuredMove | null => {
+const projectMeasuredMove = (klines: Kline[]): MeasuredMove | null => {
     const ks = klines.slice(0, -1);
     if (ks.length < 12) return null;
     const atr = atr14(klines);
@@ -722,7 +722,7 @@ export const projectMeasuredMove = (klines: Kline[]): MeasuredMove | null => {
     return null;
 };
 
-export const formatMeasuredMoveLine = (mm: MeasuredMove | null, currentPrice: number): string => {
+const formatMeasuredMoveLine = (mm: MeasuredMove | null, currentPrice: number): string => {
     if (!mm) return '';
     const px = (v: number): string => v >= 1000 ? v.toFixed(0) : v.toFixed(2);
     const dist = currentPrice > 0 ? ((mm.projection - currentPrice) / currentPrice) * 100 : 0;
@@ -731,7 +731,7 @@ export const formatMeasuredMoveLine = (mm: MeasuredMove | null, currentPrice: nu
 
 // ─── h) Seasonality / session flags ─────────────────────────────────────────
 
-export interface SeasonalityFlags {
+interface SeasonalityFlags {
     lines: string[];
 }
 
@@ -743,7 +743,7 @@ export interface SeasonalityFlags {
  * - Pre-open caution: the hour before US equity open (13:00–14:00 UTC),
  *   when crypto tends to whipsaw into the traditional-session handoff.
  */
-export const seasonalityFlags = (now: Date = new Date()): SeasonalityFlags => {
+const seasonalityFlags = (now: Date = new Date()): SeasonalityFlags => {
     const lines: string[] = [];
     const utcDay = now.getUTCDay();     // 0 Sun … 6 Sat
     const utcHour = now.getUTCHours();
@@ -770,19 +770,6 @@ export const seasonalityFlags = (now: Date = new Date()): SeasonalityFlags => {
  * is a structure stop far past anything a 1R loss implies. Returns null when
  * the inputs are missing rather than a fabricated verdict.
  */
-export const stopVsAtrCheck = (
-    entry: number | undefined,
-    stopLoss: number | undefined,
-    klines: Kline[],
-): { stopAtr: number; verdict: 'too-tight' | 'too-wide' | 'ok' } | null => {
-    if (typeof entry !== 'number' || typeof stopLoss !== 'number'
-        || !Number.isFinite(entry) || !Number.isFinite(stopLoss) || entry <= 0 || stopLoss <= 0) return null;
-    const atr = atr14(klines);
-    if (atr <= 0) return null;
-    const stopAtr = Math.abs(entry - stopLoss) / atr;
-    const verdict = stopAtr < 0.5 ? 'too-tight' : stopAtr > 4 ? 'too-wide' : 'ok';
-    return { stopAtr, verdict };
-};
 
 // ─── Aggregate read + snapshot block ───────────────────────────────────────
 
@@ -809,7 +796,7 @@ export interface SmcStructureRead {
 }
 
 /** Period levels for the DOL read, as provided by the packet's marketContext. */
-export interface DolLevelInput {
+interface DolLevelInput {
     label: string;
     price: number;
     /** True when price has already traded through the level this period. */

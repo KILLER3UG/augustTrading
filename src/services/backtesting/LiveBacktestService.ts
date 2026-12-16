@@ -19,7 +19,7 @@ import { baseOf } from '../../utils/symbol';
 // TYPES
 // =============================================================================
 
-export interface BacktestMatch {
+interface BacktestMatch {
     tradeId: string;
     coin: string;
     direction: string;
@@ -37,7 +37,7 @@ export interface BacktestMatch {
     confidence: string;
 }
 
-export interface RegimeBreakdown {
+interface RegimeBreakdown {
     regime: string;
     winRate: number;
     count: number;
@@ -47,7 +47,7 @@ export interface RegimeBreakdown {
 // === TRADING SESSION TYPES ===
 export type TradingSession = 'Asian' | 'London' | 'New York' | 'Overlap';
 
-export interface SessionBreakdown {
+interface SessionBreakdown {
     session: TradingSession;
     winRate: number;
     count: number;
@@ -470,7 +470,7 @@ export const backtestSimilarSetups = (
 /**
  * Calculate expected value
  */
-export const calculateExpectedValue = (
+const calculateExpectedValue = (
     winRate: number,      // As decimal (0-1)
     avgWin: number,       // Percentage
     avgLoss: number       // Percentage (positive number)
@@ -482,19 +482,3 @@ export const calculateExpectedValue = (
 /**
  * Generate summary for UI display
  */
-export const generateBacktestSummary = (result: LiveBacktestResult): string => {
-    const evSign = result.expectedValue >= 0 ? '+' : '';
-    const evEmoji = result.expectedValue >= 0 ? '' : '';
-
-    return `
-╔═══════════════════════════════════════════════════════════════╗
-║           HISTORICAL BACKTEST (${result.totalMatches} similar trades)           ║
-╠═══════════════════════════════════════════════════════════════╣
-║ Win Rate: ${result.winRate.toFixed(1)}%                                          ║
-║ Avg Win: +${result.avgWinPercent.toFixed(2)}% | Avg Loss: -${result.avgLossPercent.toFixed(2)}%               ║
-║ ${evEmoji} Expected Value: ${evSign}${result.expectedValue.toFixed(2)}% per trade                  ║
-╠═══════════════════════════════════════════════════════════════╣
-${result.regimeBreakdown.map(r => `║ ${r.regime}: ${r.winRate.toFixed(0)}% win rate (${r.count} trades)${r.regime === result.currentRegimeStats?.regime ? ' ←' : ''}        ║`).join('\n')}
-╚═══════════════════════════════════════════════════════════════╝
-`;
-};

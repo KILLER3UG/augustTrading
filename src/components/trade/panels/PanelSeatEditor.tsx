@@ -16,7 +16,7 @@ import { formatModelDisplayName } from '../../../utils/providerUtils';
 import { X } from '../../shared/Icons';
 
 import { TONE } from '../../../utils/runStatus';
-export interface PanelSeatEditorProps {
+interface PanelSeatEditorProps {
     /** The panel session whose seats are being edited. */
     sessionId: string;
     sessions: LiveSession[];

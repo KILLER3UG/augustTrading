@@ -18,7 +18,7 @@ import {
 } from '../../services/trade/positionBoxMath';
 import { toneClass, TONE } from '../../utils/runStatus';
 
-export interface DrawingInspectorPopoverProps {
+interface DrawingInspectorPopoverProps {
     drawing: ChartDrawing;
     anchorX: number;
     anchorY: number;

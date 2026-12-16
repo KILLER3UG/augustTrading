@@ -6,7 +6,7 @@ import WindowControls from './WindowControls';
 import { registerTitleBarSlot, useTitleBarSlotClaimed } from './titleBarSlot';
 import type { AppSurface } from '../../hooks/useSurface';
 
-export interface TitleBarProps {
+interface TitleBarProps {
     surface: AppSurface;
     onSelectSurface: (surface: AppSurface) => void;
     navRailExpanded: boolean;

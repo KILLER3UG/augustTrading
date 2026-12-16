@@ -646,7 +646,7 @@ const saveUserProfileUnlocked = async (profile: UserProfile): Promise<void> => {
 /**
  * Save a single trade
  */
-export const sqliteSaveTrade = async (username: string, trade: LoggedTrade): Promise<void> => {
+const sqliteSaveTrade = async (username: string, trade: LoggedTrade): Promise<void> => {
     if (!db) throw new Error('Database not initialized');
 
     // Use the canonical parsePrice — the naive digit-strip regex turned

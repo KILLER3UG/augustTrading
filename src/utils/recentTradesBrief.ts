@@ -20,7 +20,7 @@ import { phtDayKey } from './timezone';
 /** How many rows a brief carries by default — and how many the model may pull. */
 export const RECENT_TRADES_WINDOW = 20;
 
-export interface TradeLogFilter {
+interface TradeLogFilter {
     coin?: string;
     outcome?: string;
     strategy?: string;
@@ -51,7 +51,7 @@ export interface TradeLogRow {
     line: string;
 }
 
-export interface RecentTradesBrief {
+interface RecentTradesBrief {
     rows: TradeLogRow[];
     /** Decided (WIN/LOSS) rows in the window. */
     decided: number;
@@ -253,8 +253,6 @@ export const briefFingerprint = (text: string): string => {
     return (h >>> 0).toString(16).padStart(8, '0');
 };
 
-export const buildTradeLogBrief = (trades: LoggedTrade[], filter: TradeLogFilter = {}): RecentTradesBrief =>
-    buildRecentTradesBrief(selectRecentTrades(trades, filter));
 
 const money = (n: number): string => `${n >= 0 ? '+' : '-'}$${Math.abs(n).toFixed(2)}`;
 
@@ -283,7 +281,3 @@ export const tallyLine = (brief: RecentTradesBrief, title = `Last ${RECENT_TRADE
 };
 
 /** One paragraph: a tally line then one line per trade. Prompt-safe and flat. */
-export const renderRecentTradesBrief = (brief: RecentTradesBrief, title?: string): string => {
-    if (brief.rows.length === 0) return tallyLine(brief, title);
-    return `${tallyLine(brief, title)}\n${brief.rows.map(r => r.line).join('\n')}`;
-};

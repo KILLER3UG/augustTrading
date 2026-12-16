@@ -48,7 +48,7 @@ interface Grouped {
 }
 
 /** One pass over the window's records: dedupe paths, group by kind. */
-export const groupInjections = (recs: MemoryInjectionRecord[]): Grouped => {
+const groupInjections = (recs: MemoryInjectionRecord[]): Grouped => {
     const skills: string[] = [];
     const others: Array<{ kind: string; path: string }> = [];
     const seen = new Set<string>();

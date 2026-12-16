@@ -29,7 +29,7 @@ export const STRATEGY_FAMILIES = [
 
 export type StrategyFamily = (typeof STRATEGY_FAMILIES)[number];
 
-export const isStrategyFamily = (v: unknown): v is StrategyFamily =>
+const isStrategyFamily = (v: unknown): v is StrategyFamily =>
   typeof v === 'string' && (STRATEGY_FAMILIES as readonly string[]).includes(v);
 
 /**

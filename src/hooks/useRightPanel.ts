@@ -31,7 +31,7 @@ import { useDragResize } from './useDragResize';
 import { clamp } from '../utils/math';
 
 /** Below this viewport width a pushed panel has no room beside the content. */
-export const RIGHT_PANEL_FULLSCREEN_BELOW = 768;
+const RIGHT_PANEL_FULLSCREEN_BELOW = 768;
 
 export type RightPanelPresentation = 'push' | 'fullscreen';
 
@@ -40,7 +40,7 @@ export interface RightPanelDock {
     label: string;
 }
 
-export interface UseRightPanelOptions {
+interface UseRightPanelOptions {
     /** Namespaces the persisted width, so each surface keeps its own. */
     surface: string;
     defaultWidth: number;
@@ -55,7 +55,7 @@ export interface UseRightPanelOptions {
     legacyWidthKey?: string;
 }
 
-export interface UseRightPanel {
+interface UseRightPanel {
     presentation: RightPanelPresentation;
     /** True while the pointer is dragging the handle — callers drop transitions. */
     isResizing: boolean;

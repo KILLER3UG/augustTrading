@@ -26,11 +26,11 @@ export const SELF_MOD_MODES = ['off', 'config'] as const;
 /** 'config' = a knob, applied now, auto-reverts at the end of its window.
  *  'shadow' = LEGACY: the removed prompt tier's rows still parse so an old
  *  ledger reads one way, but nothing writes the tier anymore. */
-export const SELF_CHANGE_TIERS = ['config', 'shadow'] as const;
+const SELF_CHANGE_TIERS = ['config', 'shadow'] as const;
 
-export const SELF_CHANGE_STATUSES = ['active', 'shadow', 'promoted', 'reverted', 'rejected'] as const;
+const SELF_CHANGE_STATUSES = ['active', 'shadow', 'promoted', 'reverted', 'rejected'] as const;
 
-export const SELF_CHANGE_ACTORS = ['agent', 'owner', 'system'] as const;
+const SELF_CHANGE_ACTORS = ['agent', 'owner', 'system'] as const;
 
 export const SelfChangeSchema = z.strictObject({
     schemaVersion: z.number().int().default(1),

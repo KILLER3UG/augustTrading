@@ -243,7 +243,7 @@ const HISTORY_BARS = 1000;
 export type { DrawTool } from '../../services/trade/chartDrawings';
 export { DRAW_COLORS } from '../../services/trade/chartDrawings';
 export type ChartScaleMode = 'normal' | 'logarithmic' | 'percentage';
-export type CandleDisplayStyle = 'candles' | 'hollow' | 'line';
+type CandleDisplayStyle = 'candles' | 'hollow' | 'line';
 
 /** What the parent can ask the chart for, imperatively. */
 export interface ChartHandle {

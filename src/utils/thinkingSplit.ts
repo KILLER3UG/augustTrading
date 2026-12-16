@@ -17,7 +17,7 @@ const META_PARA_RE = /^(?:Analyze User Input|Deconstruct|My State|Role\s*:|Curre
 /** Prompt-echo / agent-scratchpad tells. Models trained on traces restate these instead of answering. */
 const PROMPT_ECHO_RE = /Analyze User Input\s*:|Deconstruct (?:the )?Context|YOUR TASK\b|Current Round\s*:|Moderator's question\s*:|thinking process\s*:|I(?:['’]m| am) in a debate|ensemble scenario|60-?100 words|plain prose(?: only)?|no JSON\s*\/?\s*XML|I need to (?:answer|give|correct|state)|I must (?:correct|answer)/i;
 
-export const looksLikeTradeOutput = (text: string): boolean => {
+const looksLikeTradeOutput = (text: string): boolean => {
     if (!text || text.length < 40) return false;
     const plan = /FINAL TRADE PLAN/i.test(text);
     const levels = /\b(Stop Loss|SL)\b/i.test(text) && /\b(Take Profit|TP\s*1)\b/i.test(text);
@@ -119,9 +119,9 @@ const stripTags = (text: string): string => extractAndStripThinkBlocks(text).vis
     .replace(/\n{3,}/g, '\n\n')
     .trim();
 
-export const looksLikePromptEcho = (text: string): boolean => PROMPT_ECHO_RE.test(text || '');
+const looksLikePromptEcho = (text: string): boolean => PROMPT_ECHO_RE.test(text || '');
 
-export const looksLikeScratchpad = (text: string): boolean => {
+const looksLikeScratchpad = (text: string): boolean => {
     const raw = (text || '').trim();
     if (!raw) return false;
     return SCRATCHPAD_START_RE.test(raw)
@@ -132,7 +132,7 @@ export const looksLikeScratchpad = (text: string): boolean => {
 };
 
 /** A public debate/trade reply — not a restated prompt or planning paragraph. */
-export const looksLikePublicAnswer = (text: string): boolean => {
+const looksLikePublicAnswer = (text: string): boolean => {
     const raw = (text || '').trim();
     if (!raw || looksLikePromptEcho(raw)) return false;
     if (looksLikeTradeOutput(raw)) return true;
@@ -157,41 +157,12 @@ const stripNormalizedPrefix = (output: string, prefix: string): string => {
     return output.slice(j).trim();
 };
 
-const dropParagraphsAlreadyInThinking = (output: string, thinking: string): string => {
-    const thinkNorm = thinking.replace(/\s+/g, ' ');
-    if (!thinkNorm || !output.trim()) return output;
-    const paras = output.split(/\n\s*\n/).map(p => p.trim()).filter(Boolean);
-    if (paras.length === 0) return output;
-    const kept = paras.filter(p => {
-        const n = p.replace(/\s+/g, ' ').trim();
-        if (n.length < 32) return true;
-        return !thinkNorm.includes(n.slice(0, Math.min(160, n.length)));
-    });
-    if (kept.length === 0) {
-        return looksLikePublicAnswer(output) || looksLikeTradeOutput(output) ? output : '';
-    }
-    return kept.join('\n\n');
-};
 
 /**
  * What the Final output bubble may show. Thinking already on screen must
  * never be copied into the reply — native CoT often repeats in the markdown
  * content stream after the thinking channel has already filled.
  */
-export const visibleReplyFromThinking = (thinking: string, output: string): string => {
-    const split = splitThinkingFromOutput(thinking || '', output || '');
-    let visible = split.output;
-    if (!visible) return '';
-    if (thinking) {
-        visible = stripNormalizedPrefix(visible, thinking);
-        visible = dropParagraphsAlreadyInThinking(visible, thinking);
-    }
-    if (visible && thinking && eq(visible, thinking)) return '';
-    if (visible && looksLikeScratchpad(visible) && !looksLikePublicAnswer(visible) && !looksLikeTradeOutput(visible)) {
-        return '';
-    }
-    return visible.trim();
-};
 
 /**
  * Peel "Here's a thinking process / Analyze User Input" dumps out of the
@@ -233,7 +204,7 @@ export const stripLeakedScratchpad = (text: string): { visible: string; leaked: 
     return { visible: '', leaked: raw };
 };
 
-export const splitThinkingHeaders = (raw: string): { thinking: string; output: string } => {
+const splitThinkingHeaders = (raw: string): { thinking: string; output: string } => {
     const headerRe = /^\s*(?:\*\*|#{1,3}\s*)?(THINKING|REASONING|SCRATCHPAD|INTERNAL(?:\s+MONOLOGUE)?|CHAIN OF THOUGHT|FINAL OUTPUT|FINAL_OUTPUT|ANSWER|RESPONSE|VERDICT|SOLUTION|CONCLUSION)(?:\*\*)?\s*:?[ \t]*\r?\n?/gim;
     const matches = [...raw.matchAll(headerRe)];
     if (matches.length === 0) return { thinking: '', output: '' };
@@ -473,49 +444,7 @@ export const createThinkingStreamGate = (): {
     };
 };
 
-export interface ThinkingDisplayParts {
-    thinking: string;
-    output: string;
-    raw: string;
-}
 
 /**
  * Journal / card display: repair records that stored the answer as `reasoning`.
  */
-export const displayThinkingParts = (record: {
-    role?: string;
-    reasoning?: string;
-    finalOutput?: string;
-    rawReasoning?: string;
-}): ThinkingDisplayParts => {
-    let thinking = (record.reasoning || '').trim();
-    let output = (record.finalOutput || '').trim();
-    let raw = (record.rawReasoning || '').trim();
-
-    if (record.role === 'debate_turn') {
-        const split = splitThinkingFromOutput(thinking, output);
-        if (output) {
-            thinking = split.thinking;
-            output = split.output;
-        } else {
-            const peeled = splitThinkingFromOutput('', thinking);
-            output = peeled.output;
-            thinking = peeled.thinking;
-        }
-        if (eq(thinking, output)) thinking = '';
-        if (eq(raw, output) || eq(raw, thinking)) raw = '';
-        return { thinking, output, raw };
-    }
-
-    const split = splitThinkingFromOutput(raw || thinking, output || thinking);
-    thinking = split.thinking;
-    output = split.output || output;
-
-    if (raw && looksLikeTradeOutput(raw) && !looksLikeTradeOutput(thinking)) {
-        raw = '';
-    }
-    if (raw && (eq(raw, output) || eq(raw, thinking)) && !looksLikeScratchpad(raw)) raw = '';
-    if (eq(thinking, output)) thinking = '';
-
-    return { thinking, output, raw };
-};

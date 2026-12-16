@@ -23,11 +23,11 @@ const dotTone = (tone: ConfidenceStep['tone']): string => {
 
 /** The most reasons the card lists before it stops — a fourth reason is the
  *  wall of text the redesign removed. */
-export const BETTER_TO_WAIT_MAX_REASONS = 3;
+const BETTER_TO_WAIT_MAX_REASONS = 3;
 
 /** The card's words, computed once: a one-sentence verdict and up to three
  *  reasons, hard blockers before downgrades. Pure, so the copy is testable. */
-export const betterToWaitSummary = (analysis: TradeAnalysis): { verdict: string; reasons: string[]; hard: boolean } => {
+const betterToWaitSummary = (analysis: TradeAnalysis): { verdict: string; reasons: string[]; hard: boolean } => {
     const basis = classifyAvoidBasis(analysis);
     const reasons = [...basis.hard, ...basis.downgrades]
         .map(item => item.text.trim())

@@ -23,7 +23,7 @@ import type { ChartIndicatorId } from './chartIndicatorSettings';
 import { CHART_INDICATOR_LABELS } from './chartIndicatorSettings';
 
 /** How a study reaches the screen — and therefore what its teardown is. */
-export type IndicatorDelivery =
+type IndicatorDelivery =
     /** A line/histogram on the price pane. Teardown: `chart.removeSeries`. */
     | 'main-series'
     /** One or more series on their own pane, which must also be removed. */
@@ -36,7 +36,7 @@ export type IndicatorDelivery =
      *  is a broken promise. */
     | 'unimplemented';
 
-export interface ChartIndicatorSpec {
+interface ChartIndicatorSpec {
     id: ChartIndicatorId;
     label: string;
     delivery: IndicatorDelivery;
@@ -88,8 +88,3 @@ export const overlayIndicatorIds: readonly ChartIndicatorId[] =
         .filter(id => CHART_INDICATOR_REGISTRY[id].delivery === 'overlay');
 
 /** The legend keys a given visibility set contributes, in registry order. */
-export const legendKeysFor = (
-    visible: Readonly<Record<ChartIndicatorId, boolean>>,
-): string[] => offerableIndicatorIds
-    .filter(id => visible[id])
-    .flatMap(id => [...CHART_INDICATOR_REGISTRY[id].legendKeys]);

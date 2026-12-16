@@ -13,7 +13,7 @@ import type { LoggedTrade, TradeSummary } from '../types';
 import type { ProviderConfig } from '../types/provider';
 import { devLog } from '../utils/devLog';
 
-export interface UseTradeJournalActionsArgs {
+interface UseTradeJournalActionsArgs {
     loggedTrades: LoggedTrade[];
     setLoggedTrades: React.Dispatch<React.SetStateAction<LoggedTrade[]>>;
     tradeSummaries: TradeSummary[];

@@ -59,7 +59,7 @@ export interface ModelMenuAnchor {
     right: number;
 }
 
-export interface ModelMenuProps {
+interface ModelMenuProps {
     providers: ProviderConfig[];
     /** `"<providerId>::<modelId>"` — the same encoding both composers write. */
     value: string;

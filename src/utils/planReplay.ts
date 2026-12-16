@@ -17,7 +17,7 @@ import type { LoggedTrade } from '../types';
 import { parsePrice } from './analysisUtils';
 import { buildTradePlan, type TradeProposal } from '../services/trade/proposedTrade';
 
-export interface ReplayDrift {
+interface ReplayDrift {
     tradeId: string;
     symbol: string;
     fields: Array<'rr' | 'confidence' | 'probability'>;
@@ -26,7 +26,7 @@ export interface ReplayDrift {
     detail: string;
 }
 
-export interface ReplayReport {
+interface ReplayReport {
     total: number;
     compared: number;
     /** Rows with no usable levels / direction — nothing to replay. */
@@ -45,7 +45,7 @@ const num = (v: unknown): number | undefined => {
 
 /** Rebuild the model's proposal from the stored analysis. The app's levels are
  *  the only inputs; everything else is derived. */
-export const proposalFromTrade = (trade: LoggedTrade): TradeProposal | null => {
+const proposalFromTrade = (trade: LoggedTrade): TradeProposal | null => {
     const a = trade.analysis;
     if (!a || (a.direction !== 'Long' && a.direction !== 'Short')) return null;
     const entry = parsePrice(a.entryPoints?.[0]?.price || '');

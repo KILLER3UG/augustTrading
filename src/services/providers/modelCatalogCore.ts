@@ -567,7 +567,7 @@ export const reorderCatalogEntries = <T>(
 
 export type CatalogModalFilter = 'all' | 'checked' | 'free' | 'vision' | 'tools';
 
-export interface FilterCatalogModalOptions {
+interface FilterCatalogModalOptions {
     query?: string;
     filter?: CatalogModalFilter;
     checkedSet: ReadonlySet<string>;
@@ -646,13 +646,13 @@ const hasOverrideFields = (ov: ModelOverride): boolean =>
         || ov.readinessBenchmark !== undefined,
     );
 
-export const parsePromptProfile = (raw: unknown): PromptProfile | undefined =>
+const parsePromptProfile = (raw: unknown): PromptProfile | undefined =>
     raw === 'auto' || raw === 'reasoning' || raw === 'standard' || raw === 'compact_local' ? raw : undefined;
 
 const isReadinessGrade = (raw: unknown): raw is ModelReadinessGrade =>
     raw === 'desk_ready' || raw === 'caution' || raw === 'unreliable';
 
-export const parseReadinessBenchmark = (raw: unknown): ModelReadinessBenchmark | undefined => {
+const parseReadinessBenchmark = (raw: unknown): ModelReadinessBenchmark | undefined => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
     const r = raw as Record<string, unknown>;
     const scorePct = typeof r.scorePct === 'number' && Number.isFinite(r.scorePct) ? Math.max(0, Math.min(100, Math.round(r.scorePct))) : null;
@@ -737,16 +737,6 @@ export const resolveModelOverride = (
 };
 
 /** Resolve effective display label for a model on a provider. */
-export const resolveModelDisplayName = (
-    config: Pick<ProviderConfig, 'modelOverrides'> | null | undefined,
-    modelId: string | undefined,
-    fallbackFormatter?: (id: string) => string,
-): string => {
-    if (!modelId) return '';
-    const custom = config?.modelOverrides?.[modelId]?.displayName?.trim();
-    if (custom) return custom;
-    return fallbackFormatter ? fallbackFormatter(modelId) : modelId;
-};
 
 /**
  * Resolve effective retry ATTEMPTS for a provider's retryPolicy — the budget

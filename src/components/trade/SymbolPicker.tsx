@@ -17,7 +17,7 @@ import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { listCursorFor } from '../../utils/listKeyboard';
 import { useFlipList } from '../../hooks/useFlipList';
 
-export interface SymbolPickerProps {
+interface SymbolPickerProps {
     symbols: SymbolMeta[];
     value: string;
     onChange: (symbol: string) => void;

@@ -9,7 +9,7 @@
  * the profile still has.
  */
 
-export interface BackupCandidate {
+interface BackupCandidate {
     id: string;
     timestamp: string;
     tradeCount: number;

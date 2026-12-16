@@ -4,7 +4,7 @@
 
 import { useState, useEffect } from 'react';
 
-export interface NetworkStatus {
+interface NetworkStatus {
     isOnline: boolean;
     wasOffline: boolean; // True if we just came back online
 }

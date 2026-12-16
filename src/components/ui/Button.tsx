@@ -1,8 +1,8 @@
 import React from 'react';
 import { TONE } from '../../utils/runStatus';
 
-export type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
-export type ButtonSize = 'sm' | 'md';
+type ButtonVariant = 'primary' | 'secondary' | 'ghost' | 'danger';
+type ButtonSize = 'sm' | 'md';
 
 const VARIANT: Record<ButtonVariant, string> = {
     /** The one filled action on a surface: white ink, the accent. */

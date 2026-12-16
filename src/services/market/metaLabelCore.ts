@@ -16,7 +16,7 @@
  * never a confident "take" built from nothing.
  */
 
-export interface MetaLabelInput {
+interface MetaLabelInput {
     /** The plan's R:R (nearest target ÷ stop, canonical). 0 = not computable. */
     plannedRr: number;
     /** The plan's break-even win rate AFTER costs, in percent (null when
@@ -40,7 +40,7 @@ export interface MetaLabelInput {
     drawdownLight: 'green' | 'yellow' | 'red';
 }
 
-export interface MetaLabelRead {
+interface MetaLabelRead {
     verdict: 'take' | 'reduce' | 'skip' | 'no_data';
     /** % of the trader's standard risk the read supports (take = 100,
      *  reduce = 50, skip = 0). */

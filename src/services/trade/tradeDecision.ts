@@ -44,7 +44,7 @@ export const PROPOSAL_VALIDITY_MS = 30 * 60_000;
 /** A plan is STALE when the live mark has moved past this fraction of the
  *  stop distance from the proposed entry. Half the stop is the honest line:
  *  beyond it the plan's R:R is materially not the plan that was presented. */
-export const DRIFT_STOP_FRACTION = 0.5;
+const DRIFT_STOP_FRACTION = 0.5;
 
 /** How long after Approve the trader may undo it. Long enough to notice a
  *  mis-click, short enough that "undo" never reads as a second decision
@@ -53,7 +53,7 @@ export const UNDO_WINDOW_MS = 12_000;
 
 // ── Staleness ────────────────────────────────────────────────────────────────
 
-export interface ProposalStaleness {
+interface ProposalStaleness {
     /** True when the plan should not be approved without a re-confirm. */
     stale: boolean;
     /** True specifically because the proposal outlived its validity window. */

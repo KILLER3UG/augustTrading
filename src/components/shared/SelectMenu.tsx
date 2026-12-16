@@ -15,7 +15,7 @@ import { createPortal } from 'react-dom';
 import { CheckIcon, ChevronDownIcon } from './Icons';
 import { FLYOUT_VIEWPORT_MARGIN } from './flyoutLayout';
 
-export interface SelectOption {
+interface SelectOption {
     value: string;
     label: string;
     /** Right-aligned muted text (e.g. "3 seats", model name). */
@@ -23,7 +23,7 @@ export interface SelectOption {
     disabled?: boolean;
 }
 
-export interface SelectSection {
+interface SelectSection {
     /** Divider label rendered above these options. */
     label?: string;
     options: SelectOption[];

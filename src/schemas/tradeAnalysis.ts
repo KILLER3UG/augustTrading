@@ -29,18 +29,18 @@ import type { TradeAnalysis, MarketConditions, LevelProbabilities, ProbabilityRe
 // PRIMITIVE SCHEMAS
 // =============================================================================
 
-export const EntryPointSchema = z.object({
+const EntryPointSchema = z.object({
   description: z.string(),
   price: z.string(),
 });
 
-export const TakeProfitTargetSchema = z.object({
+const TakeProfitTargetSchema = z.object({
   price: z.string(),
   percentage: z.string().optional(),
   originalPercentage: z.string().optional(),
 });
 
-export const MarketConditionsSchema = z.object({
+const MarketConditionsSchema = z.object({
   pattern: z.string(),
   candleBehavior: z.string(),
   timeframeAlignment: z.string(),
@@ -55,7 +55,7 @@ export const MarketConditionsSchema = z.object({
   sessionVwap: z.string().nullable().optional(),
 });
 
-export const PatternDetailSchema = z.object({
+const PatternDetailSchema = z.object({
   name: z.string(),
   timeframe: z.string(),
   type: z.enum(['Bullish', 'Bearish', 'Neutral']),
@@ -63,7 +63,7 @@ export const PatternDetailSchema = z.object({
   description: z.string().optional(),
 });
 
-export const KeyLevelsSchema = z.object({
+const KeyLevelsSchema = z.object({
   support: z.array(z.string()),
   resistance: z.array(z.string()),
 });
@@ -72,7 +72,7 @@ export const KeyLevelsSchema = z.object({
 // DEVIL'S ADVOCATE
 // =============================================================================
 
-export const DevilsAdvocateSchema = z.object({
+const DevilsAdvocateSchema = z.object({
   bearCaseReasons: z.array(z.string()),
   failureScenarios: z.array(z.string()),
   crowdedTradeWarning: z.string().nullable(),
@@ -83,14 +83,14 @@ export const DevilsAdvocateSchema = z.object({
 // DUAL SCENARIO
 // =============================================================================
 
-export const ScenarioDefinitionSchema = z.object({
+const ScenarioDefinitionSchema = z.object({
   trigger: z.string(),
   confirmation: z.string(),
   target: z.string(),
   invalidation: z.string(),
 });
 
-export const DualScenarioAnalysisSchema = z.object({
+const DualScenarioAnalysisSchema = z.object({
   bullish: ScenarioDefinitionSchema,
   bearish: ScenarioDefinitionSchema,
   selectedScenario: z.enum(['bullish', 'bearish', 'neutral']),
@@ -102,20 +102,20 @@ export const DualScenarioAnalysisSchema = z.object({
 // PROBABILITY ESTIMATION
 // =============================================================================
 
-export const ProbabilityReasoningSchema = z.object({
+const ProbabilityReasoningSchema = z.object({
   indicatorBasis: z.string(),
   volatilityFactor: z.string(),
   patternMemoryInfluence: z.string(),
   aiAdjustments: z.string(),
 });
 
-export const TPProbabilitySchema = z.object({
+const TPProbabilitySchema = z.object({
   level: z.number(),
   probability: z.number().min(0).max(100),
   reasoning: ProbabilityReasoningSchema,
 });
 
-export const LevelProbabilitiesSchema = z.object({
+const LevelProbabilitiesSchema = z.object({
   slProbability: z.number().min(0).max(100),
   slReasoning: ProbabilityReasoningSchema,
   tpProbabilities: z.array(TPProbabilitySchema),
@@ -136,7 +136,7 @@ export const LevelProbabilitiesSchema = z.object({
 // GATE KEEPER RESULT
 // =============================================================================
 
-export const GateResultSchema = z.object({
+const GateResultSchema = z.object({
   passed: z.boolean(),
   confidenceCap: z.number(),
   penalties: z.object({
@@ -163,14 +163,14 @@ export const GateResultSchema = z.object({
 // EVIDENCE & INVALIDATION (structured AI accountability)
 // =============================================================================
 
-export const EvidenceClaimSchema = z.object({
+const EvidenceClaimSchema = z.object({
   claim: z.string(),
   sources: z.array(z.string()),
   state: z.enum(['observed', 'partial', 'unobserved']),
   note: z.string().optional(),
 });
 
-export const InvalidationCriterionSchema = z.object({
+const InvalidationCriterionSchema = z.object({
   level: z.string(),
   condition: z.string(),
   category: z.enum(['price', 'time', 'structure', 'signal']).optional(),
@@ -251,13 +251,13 @@ export const TradeAnalysisSchema = z.object({
  *    direction (e.g. a Long stop ABOVE entry); `sanitizeLevelOrdering`
  *    mirrored/re-sorted it and recorded human-readable fix strings.
  */
-export interface SanitizerAuditFields {
+interface SanitizerAuditFields {
   levelsCorrected?: boolean;
   levelFixes?: string[];
   probabilitySource?: 'stated' | 'inferred';
 }
 
-export type SanitizedTradeAnalysis = TradeAnalysis & SanitizerAuditFields;
+type SanitizedTradeAnalysis = TradeAnalysis & SanitizerAuditFields;
 
 // =============================================================================
 // LENIENT AI-BOUNDARY PIPELINE
@@ -268,7 +268,7 @@ export type SanitizedTradeAnalysis = TradeAnalysis & SanitizerAuditFields;
 
 /** ensureString semantics: null→'', string→sanitized, number/boolean→String,
  *  object→best-effort text extraction (AI often nests objects in string slots). */
-export const coerceToString = (val: unknown): string => {
+const coerceToString = (val: unknown): string => {
   if (val === null || val === undefined) return '';
   if (typeof val === 'string') return sanitizeJSONString(val);
   if (typeof val === 'number') return String(val);
@@ -299,7 +299,7 @@ const coercedStringArray = (): z.ZodType<string[]> =>
  * Medium/65 (the old `['High','Medium','Low','Avoid'].includes(raw.confidence)`
  * rejected every variant).
  */
-export const normalizeConfidence = (s: string): 'High' | 'Medium' | 'Low' | 'Avoid' | undefined => {
+const normalizeConfidence = (s: string): 'High' | 'Medium' | 'Low' | 'Avoid' | undefined => {
   const lower = (s || '').toLowerCase().replace(/\(.*?\)/g, '').trim();
   if (lower.includes('avoid')) return 'Avoid';
   if (lower.includes('high')) return 'High';
@@ -320,7 +320,7 @@ const cleanNestedPrice = (val: unknown): string => {
 };
 
 /** Direction synonym mapping: bull/buy→Long, bear/sell→Short, else Neutral. */
-export const CoercedDirectionSchema = z.any().optional().transform((val): 'Long' | 'Short' | 'Neutral' => {
+const CoercedDirectionSchema = z.any().optional().transform((val): 'Long' | 'Short' | 'Neutral' => {
   const d = coerceToString(val).toLowerCase();
   if (d.includes('bull') || d === 'long' || d.includes('buy')) return 'Long';
   if (d.includes('bear') || d === 'short' || d.includes('sell')) return 'Short';
@@ -533,7 +533,7 @@ export const CoercedTradeAnalysisSchema = z.object({
   levelFixes: z.any().optional(),
 });
 
-export type CoercedTradeAnalysis = z.infer<typeof CoercedTradeAnalysisSchema>;
+type CoercedTradeAnalysis = z.infer<typeof CoercedTradeAnalysisSchema>;
 
 /** Safe defaults returned when parsing fails entirely. */
 export const createDefaultTradeAnalysis = (): SanitizedTradeAnalysis => ({
@@ -570,7 +570,7 @@ const DEFAULT_PROBABILITY_REASONING: ProbabilityReasoning = {
  * tp1/tp2/tp3 fields with the tpProbabilities array in both directions.
  * Returns undefined when the input is not a usable object.
  */
-export const normalizeLevelProbabilities = (rawLp: unknown): LevelProbabilities | undefined => {
+const normalizeLevelProbabilities = (rawLp: unknown): LevelProbabilities | undefined => {
   if (!rawLp || typeof rawLp !== 'object') return undefined;
   const lp = rawLp as Record<string, any>;
   // Level probabilities must live on the 0-100 scale — a model emitting
@@ -611,18 +611,6 @@ export const normalizeLevelProbabilities = (rawLp: unknown): LevelProbabilities 
  * `{ levelProbabilities: ... }` object or a bare probabilities object.
  * Returns null when nothing usable was produced.
  */
-export const parseLevelProbabilities = (raw: unknown): LevelProbabilities | null => {
-  if (!raw || typeof raw !== 'object') return null;
-  const obj = raw as Record<string, unknown>;
-  const candidate = obj.levelProbabilities && typeof obj.levelProbabilities === 'object'
-    ? obj.levelProbabilities
-    : raw;
-  const normalized = normalizeLevelProbabilities(candidate);
-  if (!normalized) return null;
-  const hasContent = typeof (candidate as Record<string, unknown>).slProbability === 'number'
-    || normalized.tpProbabilities.length > 0;
-  return hasContent ? normalized : null;
-};
 
 /** Parse a sanitizer price string via the CANONICAL desk parser
  *  (`parsePrice` in utils/analysisUtils) so the ordering gate below sees the
@@ -906,7 +894,7 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
  * The live AI-boundary parser: lenient coercion + semantic fixups.
  * Total parse failure yields safe defaults instead of throwing.
  */
-export const SanitizedTradeAnalysisSchema = CoercedTradeAnalysisSchema.transform(applySemanticFixups);
+const SanitizedTradeAnalysisSchema = CoercedTradeAnalysisSchema.transform(applySemanticFixups);
 
 export const parseTradeAnalysis = (raw: unknown): SanitizedTradeAnalysis => {
   if (!raw || typeof raw !== 'object') return createDefaultTradeAnalysis();

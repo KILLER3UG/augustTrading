@@ -9,7 +9,7 @@
  * Zero React, DOM, `window`, `localStorage`, or network imports (`check:boundaries`).
  */
 
-export interface ScoutVisualRow {
+interface ScoutVisualRow {
     symbol: string;
     score: number;
     regimeLabel: string;
@@ -47,7 +47,7 @@ export interface SpotVsPerpVisualModel {
     rawText: string;
 }
 
-export interface SetupReplayOutcomeBar {
+interface SetupReplayOutcomeBar {
     label: string;
     r: number;
     outcome: 'win' | 'loss' | 'timeout';
@@ -135,7 +135,7 @@ const parseScoutBriefLines = (brief: string): ScoutVisualRow[] => {
     return out;
 };
 
-export const parseScoutVisual = (toolCallId: string, rawText: string): ScoutVisualModel | null => {
+const parseScoutVisual = (toolCallId: string, rawText: string): ScoutVisualModel | null => {
     const obj = parseJsonSafe(rawText);
     if (!obj) return null;
     const intervals = Array.isArray(obj.intervalsUsed)
@@ -185,7 +185,7 @@ export const parseScoutVisual = (toolCallId: string, rawText: string): ScoutVisu
     };
 };
 
-export const parseSpotVsPerpVisual = (toolCallId: string, rawText: string): SpotVsPerpVisualModel | null => {
+const parseSpotVsPerpVisual = (toolCallId: string, rawText: string): SpotVsPerpVisualModel | null => {
     const obj = parseJsonSafe(rawText);
     if (!obj) return null;
     const symbol = typeof obj.symbol === 'string' ? obj.symbol.toUpperCase() : '';
@@ -221,7 +221,7 @@ export const parseSpotVsPerpVisual = (toolCallId: string, rawText: string): Spot
     };
 };
 
-export const parseSetupReplayVisual = (toolCallId: string, rawText: string): SetupReplayVisualModel | null => {
+const parseSetupReplayVisual = (toolCallId: string, rawText: string): SetupReplayVisualModel | null => {
     const obj = parseJsonSafe(rawText);
     if (!obj) return null;
     const symbol = typeof obj.symbol === 'string' ? obj.symbol.toUpperCase() : '';
@@ -377,7 +377,7 @@ export const buildDescriptiveWorkSummary = (
 
 // ─── Live Mark Drift & SL Breach Guard ───────────────────────────────────────
 
-export interface ProposalLiveDrift {
+interface ProposalLiveDrift {
     markPrice: number;
     driftPct: number;
     driftLabel: string;

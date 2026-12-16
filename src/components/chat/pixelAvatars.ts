@@ -30,12 +30,12 @@
 export const PIXEL_GRID_W = 16;
 export const PIXEL_GRID_H = 20;
 
-export type PixelToken =
+type PixelToken =
     | '.' | 'H' | 'S' | 'M' | 'C' | 'V' | 'T' | 'E' | 'P' | 'W'
     | '1' | '2' | '3' | '4';
 
 /** A row-major grid; each row is `PIXEL_GRID_W` chars long. */
-export type PixelGrid = ReadonlyArray<string>;
+type PixelGrid = ReadonlyArray<string>;
 
 export type RolePreset =
     | 'risk'
@@ -53,7 +53,7 @@ export type RolePreset =
  * semantic colors) so an avatar stays inside the AGENTS.md "intentionally
  * black/gray" rule. WIN/LOSS colors belong to the journal rows, not the face.
  */
-export const PIXEL_PALETTE: Record<PixelToken, string> = {
+const PIXEL_PALETTE: Record<PixelToken, string> = {
     '.': 'transparent',
     H: '#27272a',     // zinc-800 — head silhouette
     S: '#a1a1aa',     // zinc-400 — skin

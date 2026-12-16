@@ -26,17 +26,17 @@
 
 import type { LevelCitation } from '../../types/analysis';
 
-export type LevelKind = 'entry' | 'stop' | 'target';
+type LevelKind = 'entry' | 'stop' | 'target';
 
 /** 'cited' = the model named a source for this level. 'uncited' = it did not. */
-export type LevelCitationState = 'cited' | 'uncited';
+type LevelCitationState = 'cited' | 'uncited';
 
 /**
  * The vocabulary the model actually uses for each level. Kept here, beside the
  * matcher, so the two cannot drift: an alias nobody matches is dead weight, and
  * an alias the matcher cannot reach is a silent miss.
  */
-export const LEVEL_KIND_ALIASES: Record<LevelKind, readonly string[]> = {
+const LEVEL_KIND_ALIASES: Record<LevelKind, readonly string[]> = {
     entry: ['entry', 'entryprice', 'entrylevel', 'limitentry', 'longentry', 'shortentry', 'fill'],
     stop: ['stop', 'sl', 'stoploss', 'stoplosslevel', 'invalidation', 'invalid', 'stopprice'],
     target: ['target', 'tp', 'takeprofit', 'takeprofitlevel', 'profit', 'reward'],
@@ -80,7 +80,7 @@ const matches = (label: string, alias: string): boolean => {
  * the same level twice is a wording problem for the evidence list, not a tie
  * this function invents a winner for.
  */
-export const citationForLevel = (
+const citationForLevel = (
     kind: LevelKind,
     label: string,
     citations: readonly LevelCitation[] | undefined,
@@ -95,7 +95,7 @@ export const citationForLevel = (
         : { kind, label, state: 'uncited', sourceId: null, citedBy: null };
 };
 
-export interface LevelCitationSummary {
+interface LevelCitationSummary {
     marks: LevelCitationMark[];
     /** Marks keyed by kind, so a card can address one level without searching. */
     byKind: Partial<Record<LevelKind, LevelCitationMark>>;

@@ -35,7 +35,7 @@ const normalizeRegime = (regime?: string): string => {
     return 'unknown';
 };
 
-export interface SimilarSetupSummary {
+interface SimilarSetupSummary {
     total: number;
     wins: number;
     losses: number;
@@ -62,7 +62,7 @@ export const COLD_START_MIN = 5;
 
 /** The minimal setup description known BEFORE the analysts answer (coin from
  *  the prompt, direction from intent, pattern family from the prompt mine). */
-export type PendingSetup = {
+type PendingSetup = {
     coinName?: string;
     direction?: string;
     detectedPatternFamily?: string;
@@ -173,7 +173,6 @@ export const buildSimilarSetupsContext = (
 
 /** Provider-level regime win rates — the shape the composer dropdown, team
  *  strip, and lens auto-assign consume. */
-export type RegimeProviderStatsMap = Map<string, { wr: number; n: number }>;
 
 /**
  * Provider-level win rate in the CURRENT regime, aggregated across the
@@ -182,33 +181,8 @@ export type RegimeProviderStatsMap = Map<string, { wr: number; n: number }>;
  * regime mechanism). Only providers with ≥ minTrades in the regime are
  * included; empty map = fall back to overall calibration.
  */
-export const computeRegimeProviderStats = (
-    trades: LoggedTrade[],
-    currentRegime?: string,
-    minTrades = 3
-): RegimeProviderStatsMap => {
-    const current = normalizeRegime(currentRegime);
-    const out = new Map<string, { w: number; l: number }>();
-    for (const t of trades) {
-        if (t.outcome !== TradeOutcome.WIN && t.outcome !== TradeOutcome.LOSS) continue;
-        const used = t.modelsUsed ?? {};
-        const pid = Object.keys(used)[0];
-        if (!pid) continue;
-        if ((t.marketRegime ?? 'unknown') !== current) continue;
-        const c = out.get(pid) ?? { w: 0, l: 0 };
-        if (t.outcome === TradeOutcome.WIN) c.w += 1;
-        else c.l += 1;
-        out.set(pid, c);
-    }
-    const result = new Map<string, { wr: number; n: number }>();
-    for (const [pid, c] of out) {
-        const n = c.w + c.l;
-        if (n >= minTrades) result.set(pid, { wr: (c.w / n) * 100, n });
-    }
-    return result;
-};
 
-export interface RegimeModelStats {
+interface RegimeModelStats {
     /** Analyst identity key (provider::model when recorded). */
     key: string;
     /** Normalized current regime at query time. */
@@ -229,7 +203,7 @@ export interface RegimeModelStats {
  * learning-tab leaderboard. Only models with ≥ minTrades overall are
  * included. Empty when the journal is too thin.
  */
-export const computeRegimeModelStats = (
+const computeRegimeModelStats = (
     trades: LoggedTrade[],
     currentRegime?: string,
     minTrades = 3

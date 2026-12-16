@@ -168,7 +168,7 @@ export const exportTradesHTML = (trades: LoggedTrade[]): void => {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 
-export const TRAINING_SCHEMA_VERSION = 1;
+const TRAINING_SCHEMA_VERSION = 1;
 
 /**
  * One model-ready training record for a logged trade.
@@ -393,7 +393,7 @@ const flattenChats = (conversations: Conversation[], dock: DockChatInput[] = [])
     return out;
 };
 
-export interface TranscriptExportSummary { chats: number; messages: number }
+interface TranscriptExportSummary { chats: number; messages: number }
 
 /** A chat that lives ONLY in the Chart AI dock.
  *
@@ -405,7 +405,7 @@ export interface TranscriptExportSummary { chats: number; messages: number }
  *
  *  A structural input rather than an import of `chatSessions`, on purpose: this
  *  module is a util and must not start depending on a service to render a file. */
-export interface DockEntryInput {
+interface DockEntryInput {
     at?: number;
     role: string;
     speaker?: string;
@@ -421,7 +421,7 @@ export interface DockEntryInput {
     actions?: Array<{ tool: string; ok: boolean }>;
 }
 
-export interface DockChatInput {
+interface DockChatInput {
     id: string;
     title: string;
     at: number;

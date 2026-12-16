@@ -19,7 +19,7 @@ import { stopDistancePercent } from '../../utils/netRiskReward';
 import { isSimulatedTrade, normalizePaperFillAssumptions } from './paperExecution';
 import { TRACKED_BAR_MS } from './positionTracker';
 
-export const journalTrackedId = (tradeId: string): string => `journal-${tradeId}`;
+const journalTrackedId = (tradeId: string): string => `journal-${tradeId}`;
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -27,7 +27,7 @@ const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFi
  *  knows its own entry/stop and exit bar, and the autopilot may have observed
  *  an SL touch followed by a recovery. Every field is optional — an absent
  *  measurement stays a gap, never a zero. */
-export interface ResolutionMeta {
+interface ResolutionMeta {
     entry?: number;
     stop?: number;
     maePercent?: number;

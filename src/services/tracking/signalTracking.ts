@@ -22,7 +22,7 @@ import { SIGNAL_BAR_MS } from '../signals/signalResolver';
  *  while the tracker was off still gets a path and a post-mortem. The signal
  *  expiry ceiling is 24h, so anything older is a ledger record, not a live
  *  position. */
-export const SIGNAL_ADOPT_WINDOW_MS = 24 * 60 * 60_000;
+const SIGNAL_ADOPT_WINDOW_MS = 24 * 60 * 60_000;
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
@@ -75,7 +75,7 @@ export const trackedPositionFromSignal = (signal: SignalRecord): TrackedPosition
     version: 1,
 });
 
-export interface AppliedSignalResolution {
+interface AppliedSignalResolution {
     position: TrackedPosition;
     changed: boolean;
 }

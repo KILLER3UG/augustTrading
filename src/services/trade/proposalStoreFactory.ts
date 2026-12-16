@@ -14,7 +14,7 @@
  * lives here.
  */
 
-export interface PendingDecisionStore<K, P, S extends string> {
+interface PendingDecisionStore<K, P, S extends string> {
     /** Put a proposal in its slot. A new proposal for the same key supersedes
      *  the old one in place; the oldest slot is dropped at the cap. */
     stage(key: K, proposal: P): void;
@@ -77,7 +77,7 @@ interface StoredRevert<T> {
     deadline: number;
 }
 
-export interface RevertWindowStore<T extends object> {
+interface RevertWindowStore<T extends object> {
     open(id: string, payload: T, ttlMs: number, nowMs?: number): void;
     /** The payload plus time left; an expired window is deleted and reads undefined. */
     read(id: string, nowMs?: number): (T & { msLeft: number }) | undefined;
@@ -118,7 +118,7 @@ export const createRevertWindowStore = <T extends object>(): RevertWindowStore<T
 };
 
 /** What the trader did with a proposal card. */
-export type ProposalDecision = 'confirmed' | 'dismissed';
+type ProposalDecision = 'confirmed' | 'dismissed';
 
 /**
  * The proposal state machine shared by the decision stores: one proposal per
@@ -126,7 +126,7 @@ export type ProposalDecision = 'confirmed' | 'dismissed';
  * confirm/dismiss, hydration seeding, and the revert window. `keyOf` is the
  * one thing a caller must say about its payload.
  */
-export interface ProposalLifecycle<K, P extends { id: string }, R extends object> {
+interface ProposalLifecycle<K, P extends { id: string }, R extends object> {
     stage(key: K, proposal: P): void;
     pending(key: K): P | undefined;
     state(id: string): ProposalDecision | undefined;

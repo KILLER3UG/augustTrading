@@ -138,4 +138,3 @@ export const notify = async (
 };
 
 /** Test hook: reset the cached permission/native probe. */
-export const __resetNotifyForTests = (): void => { permission = 'unknown'; nativeReady = null; };

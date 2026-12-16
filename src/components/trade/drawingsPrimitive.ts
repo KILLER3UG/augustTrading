@@ -58,7 +58,7 @@ import {
 } from './drawingHitTest';
 import { shapeGeometry } from './drawingGeometry';
 
-export interface DrawingsPrimitiveState {
+interface DrawingsPrimitiveState {
     userDrawings: ReadonlyArray<ChartDrawing>;
     modelDrawings: ReadonlyArray<ChartDrawing>;
     /** Ephemeral simulation overlay: fed from the paper broker's account,

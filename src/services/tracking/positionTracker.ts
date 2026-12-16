@@ -63,13 +63,13 @@ import {
 export { TRACKED_CONTEXT_MAX_POINTS, TRACKED_TIMELINE_MAX_POINTS };
 
 export const TRACKED_BAR_MS = 5 * 60_000;
-export const DIAGNOSIS_BATCH_CAP = 3;
+const DIAGNOSIS_BATCH_CAP = 3;
 export const MAX_DIAGNOSIS_ATTEMPTS = 3;
-export const DIAGNOSIS_STALE_MS = 10 * 60_000;
+const DIAGNOSIS_STALE_MS = 10 * 60_000;
 export const MIN_INDEPENDENT_OUTCOMES = 3;
-export const MAX_GAP_MARKERS = 20;
+const MAX_GAP_MARKERS = 20;
 
-export interface AdvanceInput {
+interface AdvanceInput {
     position: TrackedPosition;
     /** Closed 5m bars, ascending, covering the WHOLE tracked window (entry
      *  through the current closed bar). The path and excursions are rebuilt
@@ -82,7 +82,7 @@ export interface AdvanceInput {
     now?: number;
 }
 
-export type AdvanceBlock =
+type AdvanceBlock =
     | 'already-closed'
     | 'no-bars'
     | 'tape-incomplete';
@@ -125,7 +125,7 @@ const toPoint = (b: Kline, decisive = false): TrackPoint => ({
 
 /** A gap fills at the bar open when the open is already beyond the level.
  *  A stop fills worse; a target fills better. */
-export const gapAdjustedFill = (
+const gapAdjustedFill = (
     bar: Kline,
     level: number,
     long: boolean,
@@ -143,7 +143,7 @@ export const gapAdjustedFill = (
 };
 
 /** Bar open times of missing 5m bars inside the window, capped. */
-export const detectGaps = (bars: readonly Kline[], max = MAX_GAP_MARKERS): number[] => {
+const detectGaps = (bars: readonly Kline[], max = MAX_GAP_MARKERS): number[] => {
     const gaps: number[] = [];
     for (let i = 1; i < bars.length && gaps.length < max; i += 1) {
         const previous = bars[i - 1];
@@ -158,7 +158,7 @@ export const detectGaps = (bars: readonly Kline[], max = MAX_GAP_MARKERS): numbe
     return gaps;
 };
 
-export interface DownsampledTimeline {
+interface DownsampledTimeline {
     points: TrackPoint[];
     dropped: number;
     downsampled: boolean;
@@ -167,7 +167,7 @@ export interface DownsampledTimeline {
 /** Keep decisive points first, then an even sample of the rest, under a hard
  *  cap. A cap smaller than the decisive set drops decisive points too; the
  *  caller records that fact rather than pretending the path is complete. */
-export const downsampleTimeline = (
+const downsampleTimeline = (
     points: readonly TrackPoint[],
     max = TRACKED_TIMELINE_MAX_POINTS,
 ): DownsampledTimeline => {
@@ -892,7 +892,7 @@ export const closePositionManually = (
 // ─── Independence: the 3-outcome threshold ─────────────────────────────────
 
 /** The setup key: the recorded family, or SYMBOL|direction. */
-export const setupKeyOf = (position: TrackedPosition): string => {
+const setupKeyOf = (position: TrackedPosition): string => {
     const family = position.entryContext.family?.trim().toLowerCase();
     if (family) return family;
     return `${position.symbol.trim().toUpperCase()}|${position.direction}`;
@@ -935,7 +935,7 @@ export const areIndependentOutcomes = (
 /** A greedy independent set, oldest first. It is a threshold, not an
  *  optimisation: the first outcome wins and a later overlapping one is
  *  skipped. */
-export const independentOutcomes = (
+const independentOutcomes = (
     windows: readonly TrackedOutcomeWindow[],
 ): TrackedOutcomeWindow[] => {
     const sorted = [...windows].sort((a, b) => a.openedAt - b.openedAt);

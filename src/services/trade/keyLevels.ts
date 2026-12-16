@@ -13,7 +13,7 @@
 
 import { parsePrice as parsePriceCanonical } from '../../utils/analysisUtils';
 
-export type KeyLevelKind = 'resistance' | 'support' | 'vwap' | 'level';
+type KeyLevelKind = 'resistance' | 'support' | 'vwap' | 'level';
 
 /** One level as the model expressed it. */
 export interface ModelKeyLevel {
@@ -32,9 +32,9 @@ export interface ModelKeyLevel {
  *  shown   → the default dimmed dashed line (master switch on)
  *  pinned  → the user clicked the row; stays on even with the switch off
  *  preview → the user is hovering the row; full strength until they leave  */
-export type KeyLevelState = 'hidden' | 'shown' | 'pinned' | 'preview';
+type KeyLevelState = 'hidden' | 'shown' | 'pinned' | 'preview';
 
-export interface ChartLevelLine {
+interface ChartLevelLine {
     id: string;
     label: string;
     price: number;
@@ -77,7 +77,7 @@ const parsePrice = (raw: string): number | null => {
 };
 
 /** Classify from the label first (R1/S2/VWAP), then the context. */
-export const kindForLevel = (label: string, context: string): KeyLevelKind => {
+const kindForLevel = (label: string, context: string): KeyLevelKind => {
     const l = label.toLowerCase();
     const c = context.toLowerCase();
     if (l.includes('vwap')) return 'vwap';
@@ -103,7 +103,7 @@ const parseLine = (line: string, index: number): ModelKeyLevel | null => {
     };
 };
 
-export interface ParsedKeyLevels {
+interface ParsedKeyLevels {
     /** The answer with the block(s) removed — this is what renders. */
     clean: string;
     /** Closed-block levels, high price first (the prototype's order). */

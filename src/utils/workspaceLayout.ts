@@ -46,7 +46,7 @@ export const setWorkspaceLayout = (mode: WorkspaceLayout): void => {
     layoutChanges.emit(mode);
 };
 
-export const toggleWorkspaceLayout = (): WorkspaceLayout =>
+const toggleWorkspaceLayout = (): WorkspaceLayout =>
     (getWorkspaceLayout() === 'desk' ? 'chat' : 'desk') as WorkspaceLayout;
 
 export const subscribeWorkspaceLayout = layoutChanges.subscribe;

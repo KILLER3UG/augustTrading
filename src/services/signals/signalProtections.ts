@@ -25,7 +25,7 @@
  */
 import type { SignalDirection } from '../../types/signal';
 
-export interface ProtectionHistory {
+interface ProtectionHistory {
     coin: string;
     direction: SignalDirection;
     /** Settled R after costs. Null for a call that never filled / is open. */
@@ -34,7 +34,7 @@ export interface ProtectionHistory {
     settledAt: number | null;
 }
 
-export interface ProtectionConfig {
+interface ProtectionConfig {
     /** How many settled calls the window reads. */
     window: number;
     /** Consecutive losses that trip the cooldown. */
@@ -49,7 +49,7 @@ export interface ProtectionConfig {
     familyCooldownMs: number;
 }
 
-export const SIGNAL_PROTECTIONS: ProtectionConfig = {
+const SIGNAL_PROTECTIONS: ProtectionConfig = {
     window: 20,
     cooldownLosses: 3,
     cooldownMs: 6 * 60 * 60_000,
@@ -59,7 +59,7 @@ export const SIGNAL_PROTECTIONS: ProtectionConfig = {
     familyCooldownMs: 12 * 60 * 60_000,
 };
 
-export interface ProtectionVerdict {
+interface ProtectionVerdict {
     blocked: boolean;
     rule?: 'cooldown' | 'family-cooldown' | 'drawdown' | 'low-profit';
     reason?: string;

@@ -11,7 +11,7 @@
 
 import { canonicalizeArgsForHash, coerceToolArguments } from './toolArgCoercionCore';
 
-export const IDEMPOTENT_MUTATING_TOOLS: ReadonlySet<string> = new Set([
+const IDEMPOTENT_MUTATING_TOOLS: ReadonlySet<string> = new Set([
     'paper_order',
     'watch_price',
     'memory',
@@ -19,7 +19,7 @@ export const IDEMPOTENT_MUTATING_TOOLS: ReadonlySet<string> = new Set([
     'draw_on_chart',
 ]);
 
-export interface TurnIdempotencyReceipt {
+interface TurnIdempotencyReceipt {
     ok: boolean;
     content: string;
     recordedAt: number;
@@ -28,7 +28,7 @@ export interface TurnIdempotencyReceipt {
 const MAX_LEDGER_ENTRIES = 256;
 const ledger = new Map<string, TurnIdempotencyReceipt>();
 
-export const isIdempotentMutatingTool = (toolName: string): boolean =>
+const isIdempotentMutatingTool = (toolName: string): boolean =>
     IDEMPOTENT_MUTATING_TOOLS.has(toolName);
 
 export const buildTurnIdempotencyKey = (

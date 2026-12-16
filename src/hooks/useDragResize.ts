@@ -12,7 +12,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
-export interface UseDragResizeOptions {
+interface UseDragResizeOptions {
     /** Width at the moment the gesture starts. */
     width: number;
     /**
@@ -24,7 +24,7 @@ export interface UseDragResizeOptions {
     cancelOnPointerCancel?: boolean;
 }
 
-export interface UseDragResize {
+interface UseDragResize {
     isResizing: boolean;
     startResize: (event: React.PointerEvent) => void;
 }

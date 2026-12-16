@@ -12,7 +12,7 @@
 
 export type EquityBasisKind = 'live_manual' | 'paper_account' | 'unconfigured';
 
-export interface LiveBasis {
+interface LiveBasis {
     kind: 'live_manual';
     equityUsd: number;
     openRiskUsd: number;
@@ -20,7 +20,7 @@ export interface LiveBasis {
     label: 'Live equity';
 }
 
-export interface PaperBasis {
+interface PaperBasis {
     kind: 'paper_account';
     equityUsd: number;
     openRiskUsd: number;
@@ -28,7 +28,7 @@ export interface PaperBasis {
     label: 'Paper equity';
 }
 
-export interface UnconfiguredBasis {
+interface UnconfiguredBasis {
     kind: 'unconfigured';
     equityUsd: 0;
     openRiskUsd: 0;
@@ -48,11 +48,11 @@ export interface PendingLiveTrade {
     stopLoss?: number;
 }
 
-export interface PaperOpenPosition {
+interface PaperOpenPosition {
     riskUsd?: number;
 }
 
-export interface ResolveEquityBasisInput {
+interface ResolveEquityBasisInput {
     mode: 'live' | 'paper';
     manualEquityUsd?: number | null;
     paperEquityUsd?: number | null;

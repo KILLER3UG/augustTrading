@@ -24,7 +24,7 @@ export interface PositionBoxSizing {
     takerFeeBps?: number;
 }
 
-export interface PositionBoxReadout {
+interface PositionBoxReadout {
     direction: 'Long' | 'Short';
     entry: number;
     stopLoss: number;
@@ -262,7 +262,7 @@ export const computePaperHandlePreview = (input: {
     };
 };
 
-export type AiPlanLevelKind = 'entry' | 'sl' | 'tp1' | 'tp2' | 'tp3';
+type AiPlanLevelKind = 'entry' | 'sl' | 'tp1' | 'tp2' | 'tp3';
 
 /** Classify an agent horizontal line's label (`Entry`, `SL`, `TP1`..`TP3`). */
 export const classifyAiPlanLevelLabel = (label?: string): AiPlanLevelKind | null => {
@@ -276,7 +276,7 @@ export const classifyAiPlanLevelLabel = (label?: string): AiPlanLevelKind | null
     return null;
 };
 
-export interface AiProposalDragResult {
+interface AiProposalDragResult {
     ok: boolean;
     proposal?: TradeProposal;
     reason?: string;

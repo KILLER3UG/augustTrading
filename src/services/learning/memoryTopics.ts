@@ -76,7 +76,7 @@ export const topicParts = (content: string): { summary: string; details: string 
 
 /** The list row's one-liner: the summary clamped for DISPLAY, with the
  *  ellipsis saying the entry holds more (its detail view shows all of it). */
-export const clampLine = (text: string, max = 140): string =>
+const clampLine = (text: string, max = 140): string =>
     text.length > max ? `${text.slice(0, max - 1)}…` : text;
 
 /**
@@ -179,7 +179,7 @@ export const memoryTopicsFromStore = (
  * So the field is read ONCE, here, and both surfaces read the answer. A file
  * with no date still gets no date: this never substitutes one.
  */
-export const memoryTimestamp = (at: number | string | undefined | null): number | null => {
+const memoryTimestamp = (at: number | string | undefined | null): number | null => {
     if (at === undefined || at === null || at === '') return null;
     if (typeof at === 'number') return Number.isFinite(at) ? at : null;
     const parsed = Date.parse(at);
@@ -196,14 +196,6 @@ export const relativeElapsed = (at: number | undefined | null, now = Date.now())
 /** The "Last updated" line the detail view leads with. Absolute date plus the
  *  elapsed word, because "Updated 3d" answers "how stale" and the date
  *  answers "when exactly" — the two questions are not the same one. */
-export const topicUpdatedLine = (file: MemoryFile, now = Date.now()): string => {
-    const at = memoryTimestamp(file.updatedAt);
-    if (at === null) return 'Last updated unknown';
-    const date = new Date(at).toLocaleDateString(undefined, {
-        month: 'short', day: 'numeric', year: 'numeric',
-    });
-    return `Last updated ${date} (${relativeElapsed(at, now)})`;
-};
 
 /** The list's date column — ONE formatter for every memory surface.
  *

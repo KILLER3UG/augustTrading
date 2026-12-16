@@ -17,7 +17,7 @@ import React from 'react';
 import type { StrategyActivationProposal } from '../../../services/trade/strategyActivation';
 
 import { Button } from '../../ui/Button';
-export interface StrategyActivationCardProps {
+interface StrategyActivationCardProps {
     proposal: StrategyActivationProposal;
     /** The change was confirmed and is inside its revert window. */
     applied?: boolean;

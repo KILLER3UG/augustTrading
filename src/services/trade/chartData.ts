@@ -10,7 +10,7 @@ import { buildProposedTradeAnalysis } from './proposedTrade';
 import { parsePrice as parsePriceCanonical } from '../../utils/analysisUtils';
 import { baseOf } from '../../utils/symbol';
 
-export interface CandlePoint {
+interface CandlePoint {
     time: number; // unix seconds (lightweight-charts UTCTimestamp)
     open: number;
     high: number;
@@ -26,7 +26,7 @@ export interface CandlePoint {
     takerBuyVolume?: number;
 }
 
-export interface VolumePoint {
+interface VolumePoint {
     time: number;
     value: number;
     color: string;

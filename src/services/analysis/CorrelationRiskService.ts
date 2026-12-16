@@ -71,7 +71,7 @@ export const fetchBTCDominance = async (): Promise<number | null> => {
 /**
  * Detect if BTC is at major support/resistance levels
  */
-export const detectBTCMajorLevels = async (): Promise<{
+const detectBTCMajorLevels = async (): Promise<{
     atSupport: boolean;
     atResistance: boolean;
     level: number | null;
@@ -270,36 +270,6 @@ export const calculateCorrelationRisk = async (symbol: string): Promise<Correlat
 /**
  * Generate correlation warnings based on trade direction
  */
-export const generateCorrelationWarnings = (
-    risk: CorrelationRiskResult,
-    direction: 'Long' | 'Short'
-): string[] => {
-    const warnings = [...risk.warnings];
-
-    // Additional direction-specific warnings
-    if (direction === 'Long' && risk.btcLevelType === 'resistance') {
-        warnings.push(
-            ` Long entry while BTC at resistance. ` +
-            `If BTC rejects, expect correlated pullback.`
-        );
-    }
-
-    if (direction === 'Short' && risk.btcLevelType === 'support') {
-        warnings.push(
-            ` Short entry while BTC at support. ` +
-            `If BTC bounces, expect correlated squeeze.`
-        );
-    }
-
-    if (direction === 'Long' && risk.btcDominanceTrend === 'rising') {
-        warnings.push(
-            ` Going long on alt while BTC dominance rising. ` +
-            `Consider BTC-paired trade instead.`
-        );
-    }
-
-    return warnings;
-};
 
 /**
  * Generate a prompt injection for AI context with correlation risk data

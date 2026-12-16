@@ -321,7 +321,7 @@ export const extractLastJson = (text: string): any => {
  * until the object parses. Returns the repaired string or null. Only a last
  * resort — a repaired plan beats no plan.
  */
-export const repairTruncatedJson = (text: string): string | null => {
+const repairTruncatedJson = (text: string): string | null => {
     if (!text || typeof text !== 'string') return null;
 
     // Candidate roots: opening braces from the FIRST '{' forward (bounded to

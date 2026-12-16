@@ -28,7 +28,7 @@ export interface RoomEntry {
 }
 
 /** Silence token: replying exactly this means "nothing to add". */
-export const PASS_TOKEN = '(pass)';
+const PASS_TOKEN = '(pass)';
 
 export const isPassReply = (text: string): boolean => {
     const t = text.trim().toLowerCase();
@@ -67,7 +67,7 @@ export const parseRoomMentions = (text: string, members: AgentBot[]): AgentBot[]
  * group turns (byte-stable for a given member set so caching survives).
  * DM markers are explicitly OFF here: the room routes by @mention.
  */
-export const buildRoomProtocolSection = (bot: AgentBot, members: AgentBot[]): string => {
+const buildRoomProtocolSection = (bot: AgentBot, members: AgentBot[]): string => {
     const others = members.filter(b => b.id !== bot.id);
     const lines = others.map(b => `- @${botHandle(b.name)} (${b.name})${b.title ? ` — ${b.title}` : ''}`);
     return [

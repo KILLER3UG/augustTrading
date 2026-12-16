@@ -15,12 +15,12 @@
  *    constraint violation in at most 1 bounded auto-repair attempt per turn.
  */
 
-export interface CoercedToolArgsResult {
+interface CoercedToolArgsResult {
     args: Record<string, unknown>;
     coercions: string[];
 }
 
-export interface TypedRepairRejectionInput {
+interface TypedRepairRejectionInput {
     tool: string;
     errorCode: string;
     field?: string;
@@ -30,7 +30,7 @@ export interface TypedRepairRejectionInput {
     message?: string;
 }
 
-export interface TypedRepairRejectionPayload {
+interface TypedRepairRejectionPayload {
     ok: false;
     kind: 'typed_repair_rejection';
     tool: string;
@@ -42,7 +42,7 @@ export interface TypedRepairRejectionPayload {
     message: string;
 }
 
-export interface CoercionAuditRecord {
+interface CoercionAuditRecord {
     tool: string;
     coercions: string[];
     at: number;

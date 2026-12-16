@@ -6,7 +6,7 @@
  * (`check:boundaries` enforces this).
  */
 
-export interface MarkdownBlocksSplit {
+interface MarkdownBlocksSplit {
     /** Completed top-level markdown blocks terminated cleanly outside any open fence/table. */
     stableBlocks: string[];
     /** Currently growing trailing block (may be empty if the input ends on a blank line). */

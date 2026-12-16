@@ -14,9 +14,9 @@ import {
     type PriceScaleMode,
 } from './chartGeometry';
 
-export const ATR_TRIGGER_FACTOR = 0.15;
-export const ATR_REARM_FACTOR = 0.5;
-export const DEFAULT_COOLDOWN_BARS = 2;
+const ATR_TRIGGER_FACTOR = 0.15;
+const ATR_REARM_FACTOR = 0.5;
+const DEFAULT_COOLDOWN_BARS = 2;
 
 export interface HysteresisConfig {
     atr14: number | null;
@@ -103,7 +103,7 @@ export const isCooldownElapsed = (
     return elapsedBars >= Math.max(0, cooldownBars);
 };
 
-export type DrawingTriggerKind = 'price_cross_drawing' | 'candle_close_drawing';
+type DrawingTriggerKind = 'price_cross_drawing' | 'candle_close_drawing';
 
 export interface DrawingWatchTriggerEvent {
     kind: DrawingTriggerKind;
@@ -123,7 +123,7 @@ export interface DrawingWatchTriggerEvent {
     triggeredAt: number;
 }
 
-export interface EvaluateDrawingWatchInput {
+interface EvaluateDrawingWatchInput {
     symbol: string;
     drawing: ChartDrawing;
     activeTf: string;
@@ -141,7 +141,7 @@ export interface EvaluateDrawingWatchInput {
     state: WatchdogLatchState;
 }
 
-export interface EvaluateDrawingWatchOutput {
+interface EvaluateDrawingWatchOutput {
     event: DrawingWatchTriggerEvent | null;
     nextState: WatchdogLatchState;
 }
