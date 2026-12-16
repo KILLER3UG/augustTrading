@@ -25,7 +25,7 @@
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { getActiveUsername } from '../../utils/activeUser';
 import { harnessTurn } from '../../utils/harnessMarks';
-import { createPendingDecisionStore, createRevertWindowStore } from './proposalStoreFactory';
+import { createProposalLifecycle } from './proposalStoreFactory';
 
 export type AiSettingTarget = 'hybridIntelligence' | 'deskToolsEnabled';
 
@@ -82,11 +82,18 @@ export const currentHybridIntelligenceEnabled = async (): Promise<boolean> => {
     return false;
 };
 
+/** Same 60s window the risk and strategy cards use. */
+export const AI_SETTING_REVERT_WINDOW_MS = 60_000;
+
 const MAX_PROPOSALS = 200;
 /** Pending is keyed by target; the decision by the PROPOSAL id — a second
  *  proposal for the same setting is a new decision and must not inherit the
  *  previous one's state. */
-const store = createPendingDecisionStore<AiSettingTarget, AiSettingProposal, AiSettingChangeState>(MAX_PROPOSALS);
+const lifecycle = createProposalLifecycle<
+    AiSettingTarget,
+    AiSettingProposal,
+    { previousValue: boolean; target: AiSettingTarget }
+>(MAX_PROPOSALS, proposal => proposal.target, AI_SETTING_REVERT_WINDOW_MS);
 
 /** The one classifier — the card's tap count and the model receipt read it. */
 export const classifyAiSettingChange = (
@@ -153,44 +160,24 @@ export const proposeAiSettingChange = (input: {
         currentValue,
     });
     if (!checked.ok) return checked;
-    store.stage(target, checked.proposal);
+    lifecycle.stage(target, checked.proposal);
     return checked;
 };
 
-export const pendingAiSettingChange = (target: AiSettingTarget): AiSettingProposal | undefined => store.pending(target);
+export const pendingAiSettingChange = (target: AiSettingTarget): AiSettingProposal | undefined => lifecycle.pending(target);
 
-export const aiSettingChangeStateOf = (proposalId: string): AiSettingChangeState | undefined => store.state(proposalId);
+export const aiSettingChangeStateOf = (proposalId: string): AiSettingChangeState | undefined => lifecycle.state(proposalId);
 
 /** `expectedId` is the id of the card that was tapped. A pending proposal is
  *  superseded in place, so resolving by target alone could apply an OLD change
  *  while marking the NEW proposal decided. A mismatch is a no-op. */
-export const confirmAiSettingChange = (target: AiSettingTarget, expectedId?: string): AiSettingProposal | undefined => {
-    const proposal = store.pending(target);
-    if (!proposal) return undefined;
-    if (expectedId !== undefined && proposal.id !== expectedId) return undefined;
-    store.take(target);
-    store.decide(proposal.id, 'confirmed');
-    return proposal;
-};
+export const confirmAiSettingChange = (target: AiSettingTarget, expectedId?: string): AiSettingProposal | undefined =>
+    lifecycle.confirm(target, expectedId);
 
-export const dismissAiSettingChange = (target: AiSettingTarget, expectedId?: string): boolean => {
-    const proposal = store.pending(target);
-    if (!proposal) return false;
-    if (expectedId !== undefined && proposal.id !== expectedId) return false;
-    store.take(target);
-    store.decide(proposal.id, 'dismissed');
-    return true;
-};
+export const dismissAiSettingChange = (target: AiSettingTarget, expectedId?: string): boolean =>
+    lifecycle.dismiss(target, expectedId);
 
 // ── The revert window ────────────────────────────────────────────────────────
-
-/** Same 60s window the risk and strategy cards use. */
-export const AI_SETTING_REVERT_WINDOW_MS = 60_000;
-
-const revertWindows = createRevertWindowStore<{
-    previousValue: boolean;
-    target: AiSettingTarget;
-}>();
 
 export const markAiSettingRevertWindow = (
     proposalId: string,
@@ -198,21 +185,21 @@ export const markAiSettingRevertWindow = (
     nowMs = Date.now(),
     target?: AiSettingTarget,
 ): void => {
-    revertWindows.open(proposalId, {
+    lifecycle.openRevert(proposalId, {
         previousValue,
         target: target ?? 'deskToolsEnabled',
-    }, AI_SETTING_REVERT_WINDOW_MS, nowMs);
+    }, nowMs);
 };
 
 export const aiSettingRevertOf = (
     proposalId: string,
     nowMs = Date.now(),
 ): { previousValue: boolean; msLeft: number } | undefined => {
-    const w = revertWindows.read(proposalId, nowMs);
+    const w = lifecycle.revertOf(proposalId, nowMs);
     return w ? { previousValue: w.previousValue, msLeft: w.msLeft } : undefined;
 };
 
-export const clearAiSettingRevertWindow = (proposalId: string): void => { revertWindows.clear(proposalId); };
+export const clearAiSettingRevertWindow = (proposalId: string): void => { lifecycle.clearRevert(proposalId); };
 
 /** The newest live revert, for a Settings UI that wants to offer "Undo" after
  *  a card was confirmed on the dock. Never returns an expired window. */
@@ -222,7 +209,7 @@ export const latestAiSettingRevert = (nowMs = Date.now()): {
     previousValue: boolean;
     msLeft: number;
 } | undefined => {
-    const best = revertWindows.latest(nowMs);
+    const best = lifecycle.latestRevert(nowMs);
     return best
         ? { proposalId: best.id, target: best.target, previousValue: best.previousValue, msLeft: best.msLeft }
         : undefined;
@@ -233,17 +220,10 @@ export const latestAiSettingRevert = (nowMs = Date.now()): {
 export const seedAiSettingChangeForHydration = (
     proposal: AiSettingProposal,
     decidedState?: AiSettingChangeState,
-): void => {
-    if (decidedState) {
-        store.seedDecided(proposal.id, decidedState);
-        return;
-    }
-    store.seedPending(proposal.target, proposal);
-};
+): void => lifecycle.seedForHydration(proposal, decidedState);
 
 export const __clearAiSettingChangesForTests = (): void => {
-    store.clear();
-    revertWindows.clearAll();
+    lifecycle.clear();
     hybridMirror = undefined;
 };
 

@@ -29,7 +29,7 @@
 
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { harnessTurn } from '../../utils/harnessMarks';
-import { createPendingDecisionStore, createRevertWindowStore } from './proposalStoreFactory';
+import { createProposalLifecycle } from './proposalStoreFactory';
 
 export type RiskTarget =
     | 'riskPercent'
@@ -120,11 +120,19 @@ const coerceValue = (target: RiskTarget, raw: unknown): { ok: true; value: numbe
     return { ok: true, value: n };
 };
 
+/** How long the applied card offers its revert. Longer than the approval undo
+ *  (a risk change deserves a longer look) but still a window, not a state. */
+export const RISK_REVERT_WINDOW_MS = 60_000;
+
 const MAX_PROPOSALS = 200;
 /** Pending is keyed by target; the decision by the PROPOSAL id — a new
  *  proposal for the same limit is a new decision and must not inherit the
  *  previous one's state. */
-const store = createPendingDecisionStore<RiskTarget, RiskChangeProposal, RiskChangeState>(MAX_PROPOSALS);
+const lifecycle = createProposalLifecycle<
+    RiskTarget,
+    RiskChangeProposal,
+    { previousValue: number | string }
+>(MAX_PROPOSALS, proposal => proposal.target, RISK_REVERT_WINDOW_MS);
 
 /** Validate a proposal against the CURRENT setting. Pure inputs; exported for
  *  the contract check. `current` is what the setting is in force right now. */
@@ -173,13 +181,13 @@ export const proposeRiskChange = (input: { target: unknown; value: unknown; reas
         : (settings[target] as number);
     const checked = checkRiskChangeProposal({ target, value: input?.value, reason: input?.reason, currentValue });
     if (!checked.ok) return checked;
-    store.stage(target, checked.proposal);
+    lifecycle.stage(target, checked.proposal);
     return checked;
 };
 
-export const pendingRiskChange = (target: RiskTarget): RiskChangeProposal | undefined => store.pending(target);
+export const pendingRiskChange = (target: RiskTarget): RiskChangeProposal | undefined => lifecycle.pending(target);
 
-export const riskChangeStateOf = (proposalId: string): RiskChangeState | undefined => store.state(proposalId);
+export const riskChangeStateOf = (proposalId: string): RiskChangeState | undefined => lifecycle.state(proposalId);
 
 /** The trader confirmed. Clears the proposal — the applied setting is the
  *  record from here. Returns the proposal so the applier knows what it wrote.
@@ -191,64 +199,37 @@ export const riskChangeStateOf = (proposalId: string): RiskChangeState | undefin
  *  confirmed — one decision recorded, a different one applied, and the tapped
  *  card still undecided. A mismatch refuses: the tap is a no-op, and the
  *  stale card renders beside the live one instead of acting for it. */
-export const confirmRiskChange = (target: RiskTarget, expectedId?: string): RiskChangeProposal | undefined => {
-    const proposal = store.pending(target);
-    if (!proposal) return undefined;
-    if (expectedId !== undefined && proposal.id !== expectedId) return undefined;
-    store.take(target);
-    store.decide(proposal.id, 'confirmed');
-    return proposal;
-};
+export const confirmRiskChange = (target: RiskTarget, expectedId?: string): RiskChangeProposal | undefined =>
+    lifecycle.confirm(target, expectedId);
 
 /** The trader declined. Resolves the card; the setting is untouched. Same id
  *  check as confirm — a stale card's Dismiss must not dismiss the newer
  *  proposal that superseded it. */
-export const dismissRiskChange = (target: RiskTarget, expectedId?: string): boolean => {
-    const proposal = store.pending(target);
-    if (!proposal) return false;
-    if (expectedId !== undefined && proposal.id !== expectedId) return false;
-    store.take(target);
-    store.decide(proposal.id, 'dismissed');
-    return true;
-};
+export const dismissRiskChange = (target: RiskTarget, expectedId?: string): boolean =>
+    lifecycle.dismiss(target, expectedId);
 
 // ── The revert window ────────────────────────────────────────────────────────
-
-/** How long the applied card offers its revert. Longer than the approval undo
- *  (a risk change deserves a longer look) but still a window, not a state. */
-export const RISK_REVERT_WINDOW_MS = 60_000;
-
-const revertWindows = createRevertWindowStore<{ previousValue: number | string }>();
 
 /** Record what a confirmed change REPLACED, so the card can offer to put it
  *  back. Keyed by the PROPOSAL id. The previous value is stamped by the
  *  applier from the proposal's own `currentValue` — never re-read after the
  *  fact. */
-export const markRiskRevertWindow = (proposalId: string, previousValue: number | string, nowMs = Date.now()): void => {
-    revertWindows.open(proposalId, { previousValue }, RISK_REVERT_WINDOW_MS, nowMs);
-};
+export const markRiskRevertWindow = (proposalId: string, previousValue: number | string, nowMs = Date.now()): void =>
+    lifecycle.openRevert(proposalId, { previousValue }, nowMs);
 
 export const riskRevertOf = (proposalId: string, nowMs = Date.now()): { previousValue: number | string; msLeft: number } | undefined =>
-    revertWindows.read(proposalId, nowMs);
+    lifecycle.revertOf(proposalId, nowMs);
 
-export const clearRiskRevertWindow = (proposalId: string): void => { revertWindows.clear(proposalId); };
+export const clearRiskRevertWindow = (proposalId: string): void => { lifecycle.clearRevert(proposalId); };
 
 /** Hydration (F10): a pending card mirrored into a persisted Message comes
  *  back after a reload with the stores empty — seed the slot so the card is
  *  interactive again, or record the decision evidence says already landed.
  *  Idempotent per proposal id: decided keys on the id, pending on the target. */
-export const seedRiskChangeForHydration = (proposal: RiskChangeProposal, decidedState?: RiskChangeState): void => {
-    if (decidedState) {
-        store.seedDecided(proposal.id, decidedState);
-        return;
-    }
-    store.seedPending(proposal.target, proposal);
-};
+export const seedRiskChangeForHydration = (proposal: RiskChangeProposal, decidedState?: RiskChangeState): void =>
+    lifecycle.seedForHydration(proposal, decidedState);
 
-export const __clearRiskChangesForTests = (): void => {
-    store.clear();
-    revertWindows.clearAll();
-};
+export const __clearRiskChangesForTests = (): void => { lifecycle.clear(); };
 
 // ── The notes the model reads after the trader decides ──────────────────────
 

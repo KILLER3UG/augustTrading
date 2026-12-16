@@ -6,6 +6,12 @@
  * The stores keep their exported names, types and return values; this module
  * only removes the copied `pending` / `decided` / `revertWindows` machinery.
  * No storage, no React, no DOM — a page reload is still a clean slate.
+ *
+ * `createProposalLifecycle` is the same lifecycle one level up: the
+ * confirm / dismiss / hydration-seed / test-clear quartet every proposal
+ * module used to copy, parameterized over the proposal payload. A module keeps
+ * its validation, its classifier and its model-facing notes; the state machine
+ * lives here.
  */
 
 export interface PendingDecisionStore<K, P, S extends string> {
@@ -108,5 +114,81 @@ export const createRevertWindowStore = <T extends object>(): RevertWindowStore<T
             return best;
         },
         clearAll: () => { windows.clear(); },
+    };
+};
+
+/** What the trader did with a proposal card. */
+export type ProposalDecision = 'confirmed' | 'dismissed';
+
+/**
+ * The proposal state machine shared by the decision stores: one proposal per
+ * key, the decision keyed by the proposal's own id, the expected-id check on
+ * confirm/dismiss, hydration seeding, and the revert window. `keyOf` is the
+ * one thing a caller must say about its payload.
+ */
+export interface ProposalLifecycle<K, P extends { id: string }, R extends object> {
+    stage(key: K, proposal: P): void;
+    pending(key: K): P | undefined;
+    state(id: string): ProposalDecision | undefined;
+    /** Resolve the card. `expectedId` is the id of the card that was tapped: a
+     *  pending proposal is superseded in place, so resolving by key alone
+     *  could apply an OLD proposal while marking the NEW one decided. A
+     *  mismatch is a no-op. */
+    confirm(key: K, expectedId?: string): P | undefined;
+    dismiss(key: K, expectedId?: string): boolean;
+    /** Hydration: seed a mirrored card back after a reload, or the decision
+     *  evidence says already landed. Pending keys on `keyOf(proposal)`, the
+     *  decision on the proposal id. */
+    seedForHydration(proposal: P, decidedState?: ProposalDecision): void;
+    openRevert(id: string, payload: R, nowMs?: number): void;
+    revertOf(id: string, nowMs?: number): (R & { msLeft: number }) | undefined;
+    clearRevert(id: string): void;
+    /** The newest live window, for a UI that offers one Undo. */
+    latestRevert(nowMs?: number): ({ id: string; msLeft: number } & R) | undefined;
+    clear(): void;
+}
+
+export const createProposalLifecycle = <K, P extends { id: string }, R extends object>(
+    cap: number,
+    keyOf: (proposal: P) => K,
+    revertTtlMs: number,
+): ProposalLifecycle<K, P, R> => {
+    const store = createPendingDecisionStore<K, P, ProposalDecision>(cap);
+    const revertWindows = createRevertWindowStore<R>();
+    return {
+        stage: (key, proposal) => store.stage(key, proposal),
+        pending: key => store.pending(key),
+        state: id => store.state(id),
+        confirm(key, expectedId) {
+            const proposal = store.pending(key);
+            if (!proposal) return undefined;
+            if (expectedId !== undefined && proposal.id !== expectedId) return undefined;
+            store.take(key);
+            store.decide(proposal.id, 'confirmed');
+            return proposal;
+        },
+        dismiss(key, expectedId) {
+            const proposal = store.pending(key);
+            if (!proposal) return false;
+            if (expectedId !== undefined && proposal.id !== expectedId) return false;
+            store.take(key);
+            store.decide(proposal.id, 'dismissed');
+            return true;
+        },
+        seedForHydration(proposal, decidedState) {
+            if (decidedState) {
+                store.seedDecided(proposal.id, decidedState);
+                return;
+            }
+            store.seedPending(keyOf(proposal), proposal);
+        },
+        openRevert: (id, payload, nowMs) => revertWindows.open(id, payload, revertTtlMs, nowMs),
+        revertOf: (id, nowMs) => revertWindows.read(id, nowMs),
+        clearRevert: id => { revertWindows.clear(id); },
+        latestRevert: nowMs => revertWindows.latest(nowMs),
+        clear() {
+            store.clear();
+            revertWindows.clearAll();
+        },
     };
 };
