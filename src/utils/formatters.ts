@@ -40,6 +40,14 @@ export const fmtPrice = (n: number): string => {
 };
 
 /**
+ * A grouped price without the column padding: whole numbers at ≥1000, at most
+ * 2 decimals below. The scanner evidence and the projection receipt print
+ * inline numbers with it; `fmtPrice` is the aligned-column variant.
+ */
+export const fmtPriceShort = (n: number): string =>
+    n.toLocaleString('en-US', { maximumFractionDigits: n >= 1000 ? 0 : 2 });
+
+/**
  * Percent readout → `66.7%`. Takes the value ALREADY in percent units
  * (0–100), not a fraction — the ledger, the dashboards and the gate all
  * carry percents that way, and a helper that silently multiplied would

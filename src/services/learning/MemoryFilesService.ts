@@ -100,7 +100,8 @@ let memoryCache: MemoryFilesStore = { version: 1, folders: [], files: [] };
  */
 let memoryCacheOwner: string | null = null;
 
-const uid = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
+/** A per-write id: time-ordered prefix + random suffix. Exported because the amendment queue stamps its rows with the same shape. */
+export const uid = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
 /** Folder/file names are slugified everywhere (UI and AI writer) so the
  *  notebook stays filesystem-safe: lowercase, spaces → dashes, symbols out. */

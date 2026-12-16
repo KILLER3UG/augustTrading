@@ -8,10 +8,11 @@
  * this to the model, and each setup carries keywords so the tool can also
  * name the library skills that speak to it.
  *
- * Pure: unit-testable, no React, no network. The one import is
- * `chartIndicators` — a pure, import-free math module — so the scanner's
- * series agree bar-for-bar with what the chart draws and what the desk
- * prints (the audit's one-module rule). Windows are in BARS, newest last.
+ * Pure: unit-testable, no React, no network. Its imports are pure too:
+ * `chartIndicators` (import-free math) so the scanner's series agree
+ * bar-for-bar with what the chart draws and what the desk prints (the
+ * audit's one-module rule), and the shared `fmtPriceShort` formatter.
+ * Windows are in BARS, newest last.
  */
 
 import {
@@ -21,6 +22,7 @@ import {
     rsiSeries as rsiSeriesCore,
     smaSeries as smaSeriesCore,
 } from './chartIndicators';
+import { fmtPriceShort } from '../../utils/formatters';
 
 export interface ScanCandle {
     time: number;
@@ -59,7 +61,6 @@ const range = (c: ScanCandle): number => Math.max(c.high - c.low, Number.EPSILON
 const upperWick = (c: ScanCandle): number => c.high - Math.max(c.open, c.close);
 const lowerWick = (c: ScanCandle): number => Math.min(c.open, c.close) - c.low;
 const isBull = (c: ScanCandle): boolean => c.close >= c.open;
-const fmt = (v: number): string => v.toLocaleString('en-US', { maximumFractionDigits: v >= 1000 ? 0 : 2 });
 
 /** Standard Wilder RSI(14) over closes; returns a series aligned to candles
  *  (NaN until the seed period completes). The arithmetic is `chartIndicators`';
@@ -160,22 +161,22 @@ export const scanSetups = (candles: ScanCandle[]): LiveSetup[] => {
     const nearBottom = last.low <= lo30 * 1.002;
     if (nearTop && last.close > hi30 * 0.995 && isBull(last) && body(last) >= range(last) * 0.55 && range(last) >= avgRange * 1.3) {
         out.push({ id: 'range-breakout-up', title: 'Range breakout — close above the 30-bar high', side: 'long', barsAgo: 0,
-            evidence: [`close ${fmt(last.close)} beyond range high ${fmt(hi30)}`, `full-bodied ${fmt(range(last))}-range bar vs ${fmt(avgRange)} avg`],
+            evidence: [`close ${fmtPriceShort(last.close)} beyond range high ${fmtPriceShort(hi30)}`, `full-bodied ${fmtPriceShort(range(last))}-range bar vs ${fmtPriceShort(avgRange)} avg`],
             keywords: ['breakout', 'range'] });
     }
     if (nearBottom && last.close < lo30 * 1.005 && !isBull(last) && body(last) >= range(last) * 0.55 && range(last) >= avgRange * 1.3) {
         out.push({ id: 'range-breakout-down', title: 'Range breakdown — close below the 30-bar low', side: 'short', barsAgo: 0,
-            evidence: [`close ${fmt(last.close)} below range low ${fmt(lo30)}`, `full-bodied bar vs avg range`],
+            evidence: [`close ${fmtPriceShort(last.close)} below range low ${fmtPriceShort(lo30)}`, `full-bodied bar vs avg range`],
             keywords: ['breakout', 'range'] });
     }
     if (nearTop && upperWick(last) >= range(last) * 0.55 && body(last) < range(last) * 0.35) {
         out.push({ id: 'range-fade-top', title: 'Range-edge rejection at the high — fade candidate', side: 'short', barsAgo: 0,
-            evidence: [`long upper wick ${fmt(upperWick(last))} at range top ${fmt(hi30)}`, 'body closed back under the wick'],
+            evidence: [`long upper wick ${fmtPriceShort(upperWick(last))} at range top ${fmtPriceShort(hi30)}`, 'body closed back under the wick'],
             keywords: ['range', 'pin bar', 'rejection'] });
     }
     if (nearBottom && lowerWick(last) >= range(last) * 0.55 && body(last) < range(last) * 0.35) {
         out.push({ id: 'range-fade-bottom', title: 'Range-edge rejection at the low — fade candidate', side: 'long', barsAgo: 0,
-            evidence: [`long lower wick ${fmt(lowerWick(last))} at range bottom ${fmt(lo30)}`, 'body closed back above the wick'],
+            evidence: [`long lower wick ${fmtPriceShort(lowerWick(last))} at range bottom ${fmtPriceShort(lo30)}`, 'body closed back above the wick'],
             keywords: ['range', 'pin bar', 'rejection'] });
     }
 
@@ -188,12 +189,12 @@ export const scanSetups = (candles: ScanCandle[]): LiveSetup[] => {
         if (body(c) > range(c) * 0.34) continue;
         if (lowerWick(c) >= body(c) * 2.5 && lowerWick(c) >= range(c) * 0.6 && c.low <= lo * 1.002) {
             out.push({ id: 'pin-bar-buy', title: 'Bullish pin bar at the local low', side: 'long', barsAgo: ago(i),
-                evidence: [`wick ${fmt(lowerWick(c))} ≥ 2.5× body at swing low ${fmt(lo)}`],
+                evidence: [`wick ${fmtPriceShort(lowerWick(c))} ≥ 2.5× body at swing low ${fmtPriceShort(lo)}`],
                 keywords: ['pin bar', 'rejection'] });
         }
         if (upperWick(c) >= body(c) * 2.5 && upperWick(c) >= range(c) * 0.6 && c.high >= hi * 0.998) {
             out.push({ id: 'pin-bar-sell', title: 'Bearish pin bar at the local high', side: 'short', barsAgo: ago(i),
-                evidence: [`wick ${fmt(upperWick(c))} ≥ 2.5× body at swing high ${fmt(hi)}`],
+                evidence: [`wick ${fmtPriceShort(upperWick(c))} ≥ 2.5× body at swing high ${fmtPriceShort(hi)}`],
                 keywords: ['pin bar', 'rejection'] });
         }
     }
@@ -208,11 +209,11 @@ export const scanSetups = (candles: ScanCandle[]): LiveSetup[] => {
         if (!isInside) continue;
         if (brk.close > mother.high && isBull(brk)) {
             out.push({ id: 'inside-break-up', title: 'Inside bar resolved UP — close beyond the mother high', side: 'long', barsAgo: ago(i),
-                evidence: [`mother range ${fmt(range(mother))}, inside contraction, break close ${fmt(brk.close)}`],
+                evidence: [`mother range ${fmtPriceShort(range(mother))}, inside contraction, break close ${fmtPriceShort(brk.close)}`],
                 keywords: ['inside bar', 'breakout'] });
         } else if (brk.close < mother.low && !isBull(brk)) {
             out.push({ id: 'inside-break-down', title: 'Inside bar resolved DOWN — close below the mother low', side: 'short', barsAgo: ago(i),
-                evidence: [`mother range ${fmt(range(mother))}, inside contraction, break close ${fmt(brk.close)}`],
+                evidence: [`mother range ${fmtPriceShort(range(mother))}, inside contraction, break close ${fmtPriceShort(brk.close)}`],
                 keywords: ['inside bar', 'breakout'] });
         }
     }
@@ -222,12 +223,12 @@ export const scanSetups = (candles: ScanCandle[]): LiveSetup[] => {
         if (!recent(g.index)) continue;
         if (!g.filled && g.kind === 'exhaustion') {
             out.push({ id: 'gap-exhaustion', title: `Unfilled ${g.side} exhaustion gap after a stretched run — reversion candidate`, side: g.side === 'up' ? 'short' : 'long', barsAgo: ago(g.index),
-                evidence: [`gap ${fmt(g.from)} → ${fmt(g.to)} (${g.side}), no retrace yet`, '3+ same-color bars + ≥1.8× range into the gap'],
+                evidence: [`gap ${fmtPriceShort(g.from)} → ${fmtPriceShort(g.to)} (${g.side}), no retrace yet`, '3+ same-color bars + ≥1.8× range into the gap'],
                 keywords: ['gap', 'exhaustion', 'mean reversion'] });
         }
         if (!g.filled && g.kind === 'breakaway') {
             out.push({ id: 'gap-breakaway', title: `Breakaway ${g.side} gap out of a tight base — continuation candidate`, side: g.side === 'up' ? 'long' : 'short', barsAgo: ago(g.index),
-                evidence: [`gap ${fmt(g.from)} → ${fmt(g.to)} (${g.side}) out of a compressed range`, 'gap unfilled so far'],
+                evidence: [`gap ${fmtPriceShort(g.from)} → ${fmtPriceShort(g.to)} (${g.side}) out of a compressed range`, 'gap unfilled so far'],
                 keywords: ['gap', 'breakaway', 'breakout'] });
         }
     }
@@ -253,12 +254,12 @@ export const scanSetups = (candles: ScanCandle[]): LiveSetup[] => {
     if (!Number.isNaN(bb.lower[n - 1]) && recent(n - 1)) {
         if (last.close < bb.lower[n - 1] && isBull(last)) {
             out.push({ id: 'band-revert-up', title: 'Closed below the lower band, then a green bar — mean-reversion to mid-band', side: 'long', barsAgo: 0,
-                evidence: [`close ${fmt(last.close)} vs lower band ${fmt(bb.lower[n - 1])}`, `mid-band target ${fmt(bb.mid[n - 1])}`],
+                evidence: [`close ${fmtPriceShort(last.close)} vs lower band ${fmtPriceShort(bb.lower[n - 1])}`, `mid-band target ${fmtPriceShort(bb.mid[n - 1])}`],
                 keywords: ['bands', 'mean reversion'] });
         }
         if (last.close > bb.upper[n - 1] && !isBull(last)) {
             out.push({ id: 'band-revert-down', title: 'Closed above the upper band, then a red bar — mean-reversion to mid-band', side: 'short', barsAgo: 0,
-                evidence: [`close ${fmt(last.close)} vs upper band ${fmt(bb.upper[n - 1])}`, `mid-band target ${fmt(bb.mid[n - 1])}`],
+                evidence: [`close ${fmtPriceShort(last.close)} vs upper band ${fmtPriceShort(bb.upper[n - 1])}`, `mid-band target ${fmtPriceShort(bb.mid[n - 1])}`],
                 keywords: ['bands', 'mean reversion'] });
         }
         const walk = candles.slice(-3).every((c, k) => {
@@ -286,13 +287,13 @@ export const scanSetups = (candles: ScanCandle[]): LiveSetup[] => {
         const pullback = candles.slice(-4).some(c => c.low <= emaNow * 1.002);
         if (rising && pullback && isBull(last) && last.close > emaNow) {
             out.push({ id: 'trend-pullback-long', title: 'Trend pullback to rising EMA20 + bullish close — second entry', side: 'long', barsAgo: 0,
-                evidence: [`EMA20 rising ${fmt(emaPast)} → ${fmt(emaNow)}`, 'dip tagged the EMA and closed back above'],
+                evidence: [`EMA20 rising ${fmtPriceShort(emaPast)} → ${fmtPriceShort(emaNow)}`, 'dip tagged the EMA and closed back above'],
                 keywords: ['pullback', 'trend'] });
         }
         const falling = emaNow < emaPast;
         if (falling && pullback && !isBull(last) && last.close < emaNow) {
             out.push({ id: 'trend-pullback-short', title: 'Trend rally to falling EMA20 + bearish close — second entry short', side: 'short', barsAgo: 0,
-                evidence: [`EMA20 falling ${fmt(emaPast)} → ${fmt(emaNow)}`, 'rally tagged the EMA and closed back below'],
+                evidence: [`EMA20 falling ${fmtPriceShort(emaPast)} → ${fmtPriceShort(emaNow)}`, 'rally tagged the EMA and closed back below'],
                 keywords: ['pullback', 'trend'] });
         }
     }
@@ -303,7 +304,7 @@ export const scanSetups = (candles: ScanCandle[]): LiveSetup[] => {
         const priorHigh = Math.max(...candles.slice(0, i).map(c => c.high));
         if (candles[i].close > priorHigh && !isBull(candles[i + 1]) && candles[i + 1].close < priorHigh) {
             out.push({ id: 'failed-break-up', title: 'Failed upside breakout — back inside the prior high within a bar', side: 'short', barsAgo: ago(i + 1),
-                evidence: [`breaked ${fmt(priorHigh)} then closed back under it`, 'classic trap — reversal evidence'],
+                evidence: [`breaked ${fmtPriceShort(priorHigh)} then closed back under it`, 'classic trap — reversal evidence'],
                 keywords: ['breakout', 'failure', 'reversal'] });
         }
     }

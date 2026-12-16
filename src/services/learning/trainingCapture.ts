@@ -48,6 +48,7 @@ import type { LoggedTrade } from '../../types/trade';
 import type { SignalRow } from '../../types/signal';
 import type { PaperSettledTrade } from '../paper/paperCore';
 import type { DeclineRecord } from '../trade/declineLog';
+import { isDesktopShell } from '../infrastructure/runtimePlatform';
 import { TradeOutcome } from '../../types/enums';
 
 export const TRAINING_CAPTURE_SCHEMA_VERSION = 1;
@@ -162,9 +163,6 @@ export interface CaptureStatus {
     lastAt: string | null;
 }
 
-const isDesktop = (): boolean =>
-    !!(window as { electronAPI?: { isElectron?: boolean } }).electronAPI?.isElectron;
-
 const store = (): { read: (k: string) => Promise<{ ok: boolean; value?: unknown }>; write: (k: string, v: unknown) => Promise<{ ok: boolean }> } => {
     const api = (window as { electronAPI?: { store?: { read: (k: string) => Promise<{ ok: boolean; value?: unknown }>; write: (k: string, v: unknown) => Promise<{ ok: boolean }> } } }).electronAPI?.store;
     if (!api) throw new Error('desktop store unavailable');
@@ -233,7 +231,7 @@ const clip = (text: string): { text: string; clipped: boolean } =>
  *  difference between "nothing recorded" and "the store is unreadable". */
 export const captureStatus = async (): Promise<CaptureStatus> => {
     const enabled = isCaptureEnabled();
-    if (!isDesktop()) return { enabled, desktop: false, recordCount: 0, refusedOnce: false, lastAt: null };
+    if (!isDesktopShell()) return { enabled, desktop: false, recordCount: 0, refusedOnce: false, lastAt: null };
     const read = await readCorpus();
     if (!read.ok) {
         noteCaptureFailure(read.reason);
@@ -290,7 +288,7 @@ export type CaptureResult =
  */
 export const captureTurn = async (input: TurnCaptureInput): Promise<CaptureResult> => {
     if (!isCaptureEnabled()) return { ok: false, reason: 'disabled' };
-    if (!isDesktop()) return { ok: false, reason: 'desktop-only' };
+    if (!isDesktopShell()) return { ok: false, reason: 'desktop-only' };
     return withCaptureLock(async () => {
         try {
             const read = await readCorpus();
@@ -355,7 +353,7 @@ export const exportCorpusJsonl = async (
     journalRecords: Array<{ planId?: string; json: Record<string, unknown> }>,
 ): Promise<CorpusExport> => {
     let corpus: Corpus;
-    if (isDesktop()) {
+    if (isDesktopShell()) {
         const read = await readCorpus();
         if (!read.ok) return { ok: false, reason: read.reason };
         corpus = read.corpus;
@@ -556,7 +554,7 @@ export const exportVerifiedTrajectoriesJsonl = async (
     let records: readonly TrainingCaptureRecord[];
     if (overrideTurns) {
         records = overrideTurns;
-    } else if (isDesktop()) {
+    } else if (isDesktopShell()) {
         const read = await readCorpus();
         if (!read.ok) return { ok: false, reason: read.reason };
         records = read.corpus.records;

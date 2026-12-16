@@ -3,21 +3,10 @@
  * Uses Capacitor Filesystem + Share API for Android/iOS, blob download for web
  */
 
-import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { isNativePlatform } from './runtimePlatform';
 import { devLog } from '../../utils/devLog';
-
-/**
- * Check if running in Capacitor (native APK/iOS)
- */
-const isNativePlatform = (): boolean => {
-    try {
-        return Capacitor.isNativePlatform();
-    } catch {
-        return false;
-    }
-};
 
 /**
  * Export data as a downloadable/shareable JSON file

@@ -15,6 +15,7 @@
  * model can show possible paths without stating them as forecasts.
  */
 import { atrOrMeanTrueRangeOf, emaSeries, lastOf } from './chartIndicators';
+import { fmtPriceShort } from '../../utils/formatters';
 
 export interface ProjectionCandle {
     time: number;
@@ -85,9 +86,6 @@ export const projectPrices = (candles: ProjectionCandle[], horizonBars = 24): Pr
     return { lastClose: round2(lastClose), atr: round2(atr), driftPerBar: round2(driftPerBar), trend, horizon, base, bull, bear };
 };
 
-const fmtPx = (v: number): string =>
-    v.toLocaleString('en-US', { maximumFractionDigits: v >= 1000 ? 0 : 2 });
-
 /** Compact machine-readable receipt: 5 checkpoints, never the full path. */
 export const projectionToMarkdown = (symbol: string, interval: string, path: ProjectionPath): string => {
     const endBase = path.base[path.base.length - 1];
@@ -96,9 +94,9 @@ export const projectionToMarkdown = (symbol: string, interval: string, path: Pro
         .map(i => Math.min(path.horizon, Math.round((path.horizon * i) / 5)))
         .filter((v, i, a) => a.indexOf(v) === i);
     const lines = [
-        `PRICE PROJECTION ${symbol} ${interval} — last ${fmtPx(path.lastClose)}, ATR ${fmtPx(path.atr)}, trend ${path.trend}, drift ${path.driftPerBar >= 0 ? '+' : ''}${fmtPx(path.driftPerBar)}/bar, horizon ${path.horizon} bars:`,
-        ...steps.map(h => `+${h} bars: base ${fmtPx(path.base[h - 1])} · bull ${fmtPx(path.bull[h - 1])} · bear ${fmtPx(path.bear[h - 1])}`),
-        `Base end ${fmtPx(endBase)} (${Number(movePct) >= 0 ? '+' : ''}${movePct}%) · bull end ${fmtPx(path.bull[path.bull.length - 1])} · bear end ${fmtPx(path.bear[path.bear.length - 1])}.`,
+        `PRICE PROJECTION ${symbol} ${interval} — last ${fmtPriceShort(path.lastClose)}, ATR ${fmtPriceShort(path.atr)}, trend ${path.trend}, drift ${path.driftPerBar >= 0 ? '+' : ''}${fmtPriceShort(path.driftPerBar)}/bar, horizon ${path.horizon} bars:`,
+        ...steps.map(h => `+${h} bars: base ${fmtPriceShort(path.base[h - 1])} · bull ${fmtPriceShort(path.bull[h - 1])} · bear ${fmtPriceShort(path.bear[h - 1])}`),
+        `Base end ${fmtPriceShort(endBase)} (${Number(movePct) >= 0 ? '+' : ''}${movePct}%) · bull end ${fmtPriceShort(path.bull[path.bull.length - 1])} · bear end ${fmtPriceShort(path.bear[path.bear.length - 1])}.`,
         'Deterministic ATR cone from recent candles, NOT a prediction — the wider the cone, the less certain the path. Quote it as possibilities, never as a forecast.',
     ];
     return lines.join('\n');

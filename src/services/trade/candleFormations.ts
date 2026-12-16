@@ -6,6 +6,8 @@
  * over the recent window. No React, no network — unit-testable.
  */
 
+import { fmtPriceShort } from '../../utils/formatters';
+
 export interface FormationCandle {
     time: number;
     open: number;
@@ -33,7 +35,6 @@ export const detectCandleFormations = (candles: FormationCandle[]): string[] => 
     if (candles.length < 2) return out;
     const scan = candles.slice(-FORMATION_WINDOW);
     const n = scan.length;
-    const fmt = (v: number): string => v.toLocaleString('en-US', { maximumFractionDigits: v >= 1000 ? 0 : 2 });
     const ago = (i: number): string => {
         const bars = n - 1 - i;
         return bars === 0 ? 'current bar' : bars === 1 ? '1 bar ago' : `${bars} bars ago`;
@@ -42,7 +43,7 @@ export const detectCandleFormations = (candles: FormationCandle[]): string[] => 
     for (let i = 1; i < n; i += 1) {
         const c = scan[i];
         const prev = scan[i - 1];
-        const price = fmt(c.close);
+        const price = fmtPriceShort(c.close);
 
         // Engulfing: body of the current bar swallows the previous body,
         // opposite colors, and the current body is not tiny.

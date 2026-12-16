@@ -28,6 +28,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDragResize } from './useDragResize';
+import { clamp } from '../utils/math';
 
 /** Below this viewport width a pushed panel has no room beside the content. */
 export const RIGHT_PANEL_FULLSCREEN_BELOW = 768;
@@ -77,8 +78,6 @@ export interface UseRightPanel {
     setWidth: (px: number) => void;
     startResize: (event: React.PointerEvent) => void;
 }
-
-const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
 
 export function useRightPanel(options: UseRightPanelOptions): UseRightPanel {
     const {

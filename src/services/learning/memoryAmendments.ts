@@ -15,7 +15,7 @@
 import { MemoryFile } from '../../types/learning';
 import { bytesOf } from '../../utils/memoryBudget';
 import { SKILL_FOLDER } from './SkillFileService';
-import { clearMemoryWriteFailure, findFolderByName, isHarnessRegeneratedTarget, recordMemoryWriteFailure } from './MemoryFilesService';
+import { clearMemoryWriteFailure, findFolderByName, isHarnessRegeneratedTarget, recordMemoryWriteFailure, uid } from './MemoryFilesService';
 
 export interface MemoryAmendment {
     id: string;
@@ -55,7 +55,6 @@ const keyFor = (): string => {
 };
 const LEGACY_KEY = KEY_PREFIX;
 
-const uid = (): string => `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 const nowIso = (): string => new Date().toISOString();
 
 /** Proposals can arrive mid-session — App listens and toasts. */

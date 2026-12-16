@@ -16,6 +16,7 @@
 import type { Kline } from '../../types/message';
 import { deltaSeries } from './orderFlowCore';
 import { macdSeries, rsiSeries as chartRsiSeries } from '../trade/chartIndicators';
+import { clamp } from '../../utils/math';
 
 export type DivergenceIndicator = 'rsi' | 'macd' | 'cvd';
 export type DivergenceKind =
@@ -64,7 +65,6 @@ export interface DivergenceRead {
     divergences: DetectedDivergence[];
 }
 
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const round4 = (v: number): number => Math.round(v * 10000) / 10000;
 const roundPx = (v: number): number => Number(v.toPrecision(7));
 

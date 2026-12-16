@@ -8,8 +8,8 @@
  * original IndexedDB store is used.
  */
 
-import { Capacitor } from '@capacitor/core';
 import { getUserProfile, overwriteUserProfile } from './dbService';
+import { isNativePlatform } from './runtimePlatform';
 import { isValidUserProfile } from '../../utils/profileUtils';
 import { phtDayKey } from '../../utils/timezone';
 import { devLog } from '../../utils/devLog';
@@ -34,18 +34,6 @@ const AUTO_BACKUP_INTERVAL_MS = 30 * 60 * 1000; // 30 minutes
 const NATIVE_BACKUP_DIR = 'AugustBackups';
 
 let autoBackupTimer: ReturnType<typeof setInterval> | null = null;
-
-/**
- * Whether to use the native (Filesystem) backup store instead of IndexedDB.
- * Resolved lazily so tests / SSR don't crash on a missing Capacitor bridge.
- */
-const useNativeStorage = (): boolean => {
-    try {
-        return Capacitor.isNativePlatform();
-    } catch {
-        return false;
-    }
-};
 
 /**
  * Initialize the backup database (web fallback only).
@@ -154,7 +142,7 @@ export const createBackup = async (username: string): Promise<BackupMetadata | n
             ...(notices.length ? { notices } : {}),
         };
 
-        if (useNativeStorage()) {
+        if (isNativePlatform()) {
             // Persist to Filesystem (non-evictable) on native.
             await ensureNativeDir();
             const { Filesystem, Directory, Encoding } = await getFilesystem();
@@ -209,7 +197,7 @@ export const createBackup = async (username: string): Promise<BackupMetadata | n
         // Cleanup old backups (keep only MAX_BACKUPS)
         await cleanupOldBackups(username);
 
-        devLog(`[BackupService] Created backup ${backupId} (${(sizeBytes / 1024).toFixed(1)}KB)${useNativeStorage() ? ' [native]' : ''}`);
+        devLog(`[BackupService] Created backup ${backupId} (${(sizeBytes / 1024).toFixed(1)}KB)${isNativePlatform() ? ' [native]' : ''}`);
 
         return metadata;
     } catch (error) {
@@ -223,7 +211,7 @@ export const createBackup = async (username: string): Promise<BackupMetadata | n
  */
 export const getBackups = async (username: string): Promise<BackupMetadata[]> => {
     try {
-        if (useNativeStorage()) {
+        if (isNativePlatform()) {
             const { Filesystem, Directory, Encoding } = await getFilesystem();
             const result = await Filesystem.readdir({
                 path: NATIVE_BACKUP_DIR,
@@ -289,7 +277,7 @@ export const getBackups = async (username: string): Promise<BackupMetadata[]> =>
  * Used by exportBackupToFile.
  */
 const readBackupProfile = async (backupId: string): Promise<{ username: string; timestamp: string; profileJson: string; preferencesJson?: string | null } | null> => {
-    if (useNativeStorage()) {
+    if (isNativePlatform()) {
         const { Filesystem, Directory, Encoding } = await getFilesystem();
         // Find the .json (non-meta) file whose name ends with the backupId.
         const result = await Filesystem.readdir({
@@ -350,7 +338,7 @@ const readBackupProfile = async (backupId: string): Promise<{ username: string; 
  */
 export const deleteBackup = async (backupId: string): Promise<boolean> => {
     try {
-        if (useNativeStorage()) {
+        if (isNativePlatform()) {
             const { Filesystem, Directory } = await getFilesystem();
             const result = await Filesystem.readdir({
                 path: NATIVE_BACKUP_DIR,
@@ -794,7 +782,7 @@ export const buildBackupRecordFromExport = (text: string): ImportOutcome => {
 export const importBackupFromText = async (text: string): Promise<ImportOutcome> => {
     const outcome = buildBackupRecordFromExport(text);
     if (!outcome.ok || !outcome.record) return outcome;
-    if (useNativeStorage()) {
+    if (isNativePlatform()) {
         // The native store is the app's sandbox directory; a file chosen on a
         // desktop has no path there. Refuse loudly rather than half-import.
         return { ok: false, error: 'Importing a backup file is available on desktop and web. On mobile, backups stay inside the app.' };

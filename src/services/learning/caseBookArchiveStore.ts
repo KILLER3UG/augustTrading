@@ -26,6 +26,7 @@
  * restored profile's learned history whole.
  */
 import { openDB, type IDBPDatabase } from 'idb';
+import { desktopStore, hash32, type DesktopStoreBridge } from '../infrastructure/desktopFileStore';
 import type { TradeCase } from './caseBook';
 import {
     CASE_ARCHIVE_VERSION,
@@ -50,14 +51,6 @@ interface ArchiveRecord {
     updatedAt: number;
 }
 
-/** The slice of `window.electronAPI.store` this module uses. */
-interface DesktopStoreBridge {
-    read: (key: string) => Promise<{ ok: boolean; value?: string | null; error?: string }>;
-    write: (key: string, value: string) => Promise<{ ok: boolean; error?: string }>;
-    remove: (key: string) => Promise<{ ok: boolean; error?: string }>;
-    list?: (prefix: string) => Promise<{ ok: boolean; keys?: string[]; error?: string }>;
-}
-
 export interface ArchiveWrite {
     ok: boolean;
     /** Ids this write added (already-archived ids are not new). */
@@ -79,21 +72,6 @@ export const caseArchiveFailure = (): string | null => lastFailure;
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
 const emptyEnvelope = (): CaseArchiveEnvelope => ({ v: CASE_ARCHIVE_VERSION, cases: [] });
-
-const desktopStore = (): DesktopStoreBridge | undefined => {
-    if (typeof window === 'undefined') return undefined;
-    return (window as unknown as { electronAPI?: { store?: DesktopStoreBridge } }).electronAPI?.store;
-};
-
-/** FNV-1a, 8 hex digits: only ever used to keep a truncated segment unique. */
-const hash32 = (text: string): string => {
-    let hash = 0x811c9dc5;
-    for (let i = 0; i < text.length; i += 1) {
-        hash ^= text.charCodeAt(i);
-        hash = Math.imul(hash, 0x01000193);
-    }
-    return (hash >>> 0).toString(16).padStart(8, '0');
-};
 
 /**
  * One path segment the desktop file store will accept: every character

@@ -15,6 +15,7 @@
  */
 import { useCallback, useMemo, useState } from 'react';
 import { useDragResize } from './useDragResize';
+import { clamp } from '../utils/math';
 
 export interface UseColumnResizeOptions {
     /** Namespaced localStorage key, so two columns never share a width. */
@@ -32,8 +33,6 @@ export interface UseColumnResize {
     /** Double-click the handle: back to the designed width. */
     resetWidth: () => void;
 }
-
-const clamp = (n: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, n));
 
 export function useColumnResize(options: UseColumnResizeOptions): UseColumnResize {
     const { storageKey, defaultWidth, minWidth, maxWidth, edge } = options;

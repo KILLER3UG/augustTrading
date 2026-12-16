@@ -31,6 +31,7 @@ import { readSrZones } from './zonesCore';
 import { utcDayStart } from './sessionConvention';
 import { detectEqualLevels, detectSweepReversals } from '../../utils/smcStructure';
 import { roundTripCostR, FEE_TAKER_BPS } from '../../utils/netRiskReward';
+import { clamp } from '../../utils/math';
 import { wilsonInterval95 } from '../signals/signalAccuracy';
 import { REPLAY_SUPPORTED_SETUPS, type ReplaySetupName } from '../../types/playbook';
 
@@ -99,7 +100,6 @@ export interface SetupReplayError {
 
 export type SetupReplayResult = SetupReplaySuccess | SetupReplayError;
 
-const clamp = (v: number, lo: number, hi: number): number => Math.min(hi, Math.max(lo, v));
 const round4 = (v: number): number => Math.round(v * 10000) / 10000;
 const roundPx = (v: number): number => Number(v.toPrecision(7));
 

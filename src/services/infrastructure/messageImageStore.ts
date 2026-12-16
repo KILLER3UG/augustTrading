@@ -27,6 +27,8 @@
  * "not stored" and are reported so the caller can fall back.
  */
 
+import { desktopStore, hash32, type DesktopStoreBridge } from './desktopFileStore';
+
 const DB_NAME = 'august-msg-images';
 const STORE_NAME = 'images';
 const KEY_SEP = '__';
@@ -39,14 +41,6 @@ export interface StoredMessageImages {
   key: string; // `${conversationId}${KEY_SEP}${messageId}`
   images: string[];
   updatedAt: number;
-}
-
-/** The slice of `window.electronAPI.store` this module uses. */
-interface DesktopStoreBridge {
-  read: (key: string) => Promise<{ ok: boolean; value?: string | null; error?: string }>;
-  write: (key: string, value: string) => Promise<{ ok: boolean; error?: string }>;
-  remove: (key: string) => Promise<{ ok: boolean; error?: string }>;
-  list?: (prefix: string) => Promise<{ ok: boolean; keys?: string[]; error?: string }>;
 }
 
 let dbPromise: Promise<IDBDatabase> | null = null;
@@ -130,21 +124,6 @@ const purgeConversationSessionState = (conversationId: string): void => {
 };
 
 // ── Desktop file backing ────────────────────────────────────────────────────
-
-const desktopStore = (): DesktopStoreBridge | undefined => {
-  if (typeof window === 'undefined') return undefined;
-  return (window as unknown as { electronAPI?: { store?: DesktopStoreBridge } }).electronAPI?.store;
-};
-
-/** FNV-1a, 8 hex digits: only ever used to keep a truncated segment unique. */
-const hash32 = (text: string): string => {
-  let hash = 0x811c9dc5;
-  for (let i = 0; i < text.length; i += 1) {
-    hash ^= text.charCodeAt(i);
-    hash = Math.imul(hash, 0x01000193);
-  }
-  return (hash >>> 0).toString(16).padStart(8, '0');
-};
 
 /**
  * One path segment the desktop file store will accept: every character

@@ -24,6 +24,7 @@
  */
 import type { Kline } from './MarketDataService';
 import { classifyBar } from '../../utils/htfPhase';
+import { clamp } from '../../utils/math';
 import { atrSeries, emaFromSeries, macdSeries, nanSeries, rsiSeries, smaSeries, stdevSeries, trueRangeSeries } from '../trade/chartIndicators';
 
 export type TaSource = 'close' | 'open' | 'high' | 'low' | 'hl2' | 'hlc3' | 'ohlc4' | 'hlcc4';
@@ -95,7 +96,6 @@ const typicalPrice = (bars: readonly Kline[]): number[] => bars.map(b => (b.high
 const trueRange = (bars: readonly Kline[]): number[] =>
     trueRangeSeries(bars.map(b => b.high), bars.map(b => b.low), bars.map(b => b.close));
 
-const clamp = (n: number, lo: number, hi: number): number => Math.max(lo, Math.min(hi, n));
 const rounded = (n: number, dp = 4): number => (isNum(n) ? Math.round(n * 10 ** dp) / 10 ** dp : 0);
 
 // ── group 1: averages ──────────────────────────────────────────────────────

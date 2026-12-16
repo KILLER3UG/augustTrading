@@ -27,6 +27,7 @@ import {
   migrateFromIndexedDB
 } from './SqliteService';
 import { putMessageImages, getConversationImages, deleteMessageImagesForConversations } from './messageImageStore';
+import { isDesktopShell } from './runtimePlatform';
 import { readStore, writeStore, removeStore, listStoreKeys, readStoreByFileKey } from './storeBackend';
 import { runExclusiveWrite } from './SqliteServiceHelpers';
 import {
@@ -42,14 +43,8 @@ import { devLog } from '../../utils/devLog';
 
 type Backend = 'desktop-files' | 'native-sqlite' | 'web-indexeddb';
 
-/** The Electron preload stamps the window; Capacitor reports 'web' there, so
- *  the desktop is identified by its own bridge rather than by Capacitor. */
-const isElectronDesktop = (): boolean =>
-  typeof window !== 'undefined'
-  && (window as unknown as { electronAPI?: { isElectron?: boolean } }).electronAPI?.isElectron === true;
-
 const detectBackend = (): Backend => {
-  if (isElectronDesktop()) return 'desktop-files';
+  if (isDesktopShell()) return 'desktop-files';
   if (isNativePlatform()) return 'native-sqlite';
   return 'web-indexeddb';
 };
