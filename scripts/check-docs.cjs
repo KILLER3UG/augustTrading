@@ -20,6 +20,9 @@
  *  6. ROUTES — every Alt+N in a live doc is a key in `useAppShortcuts` ›
  *     `SURFACE_KEYS` (and opens the route it is paired with), the README names
  *     every route in `useSurface` › `VALID`, and retired names stay retired.
+ *  7. FEATURE MAP — every testid docs/engineering/feature-map.md names exists
+ *     in src/ (a `*` suffix: the runtime-built id's prefix exists). The map is
+ *     how an agent drives the app; a stale id sends it after nothing.
  *
  * "Live docs" are the reading path: AGENTS, README, CONTRIBUTING, docs/README,
  * and docs/{product,architecture,engineering,plan/README}. The register
@@ -230,6 +233,44 @@ for (const id of ROUTES) {
     if (!README_TEXT.includes(`\`${id}\``)) findings.routes.push(`README.md: route \`${id}\` (useSurface › VALID) is not named`);
 }
 
+// ---- rule 7: the feature map names testids that exist --------------------
+findings.featureMap = [];
+const SRC_TEXT = (() => {
+    const parts = [];
+    const walk = (dir) => {
+        for (const e of fs.readdirSync(dir, { withFileTypes: true })) {
+            const abs = path.join(dir, e.name);
+            if (e.isDirectory()) walk(abs);
+            else if (/\.(tsx?|jsx?)$/.test(e.name)) parts.push(fs.readFileSync(abs, 'utf8'));
+        }
+    };
+    walk(path.join(ROOT, 'src'));
+    return parts.join('\n');
+})();
+/** Does `id` (or, with a trailing `*`, its prefix) occur as a quoted string in src? */
+function testidExists(id, src = SRC_TEXT) {
+    if (id.endsWith('*')) {
+        const prefix = id.slice(0, -1);
+        return ['\'', '"', '`'].some((q) => src.includes(q + prefix));
+    }
+    return ['\'', '"', '`'].some((q) => src.includes(q + id + q));
+}
+function featureMapFindings(rel, text, src = SRC_TEXT) {
+    const out = [];
+    for (const line of text.split('\n')) {
+        if (!line.startsWith('|')) continue;
+        const cells = line.split('|');
+        const ids = cells[cells.length - 2] || '';
+        for (const m of ids.matchAll(/`([a-z][a-z0-9-]*\*?)`/g)) {
+            counts.testids = (counts.testids || 0) + 1;
+            if (!testidExists(m[1], src)) out.push(`${rel}: testid \`${m[1]}\` is not in src/`);
+        }
+    }
+    return out;
+}
+const FEATURE_MAP = 'docs/engineering/feature-map.md';
+findings.featureMap.push(...featureMapFindings(FEATURE_MAP, textOf(path.join(ROOT, FEATURE_MAP))));
+
 const AGENTS = textOf(path.join(ROOT, 'AGENTS.md'));
 const pkg = JSON.parse(fs.readFileSync(path.join(ROOT, 'package.json'), 'utf8'));
 let gm;
@@ -259,6 +300,9 @@ control('route parser reads useSurface › VALID', ROUTES.includes('trade') && R
 control('shortcut rule rejects a key that does not exist', shortcutFindings('control', 'press Alt+9').length === 1);
 control('shortcut rule rejects a key paired with the wrong route', shortcutFindings('control', '| `agents` | Alt+1 |').length === 1);
 control('shortcut rule accepts a real pairing', shortcutFindings('control', '**Analyze** (`trade`, Alt+1)').length === 0);
+control('feature-map rule rejects a missing testid', featureMapFindings('control', '| x | `no-such-testid-anywhere` |').length === 1);
+control('feature-map rule accepts a real testid and a real prefix', featureMapFindings('control', '| x | `composer-input`, `signal-expand-*` |').length === 0);
+control('feature-map population is real', (counts.testids || 0) >= 80);
 control('retired-phrase rule sees a retired phrase', retiredFindings('control', 'The Six Surfaces').length === 1);
 
 // ---- report ----------------------------------------------------------------
@@ -266,7 +310,7 @@ const failedControls = controls.filter((c) => !c.ok);
 const failed =
     Object.values(findings).reduce((n, list) => n + list.length, 0) + failedControls.length;
 
-console.log(`docs: ${counts.docs} live files, ${counts.links} relative links, ${counts.symbols} symbol citations, ${counts.paths} module paths, ${counts.gates} gate names, ${counts.shortcuts || 0} shortcuts`);
+console.log(`docs: ${counts.docs} live files, ${counts.links} relative links, ${counts.symbols} symbol citations, ${counts.paths} module paths, ${counts.gates} gate names, ${counts.shortcuts || 0} shortcuts, ${counts.testids || 0} feature-map testids`);
 for (const [key, list] of Object.entries(findings)) {
     for (const f of list) console.log(`  ${key.toUpperCase()} ${f}`);
 }
@@ -277,4 +321,4 @@ if (failed) {
     console.error(`DOC CHECK FAIL — ${failed} finding(s)`);
     process.exit(1);
 }
-console.log('DOC CHECK OK — links resolve, symbol citations exist, every named module is a file, gate names are real, no line-number citations, and the routes and shortcuts the docs promise exist.');
+console.log('DOC CHECK OK — links resolve, symbol citations exist, every named module is a file, gate names are real, no line-number citations, the routes and shortcuts the docs promise exist, and the feature-map testids are real.');

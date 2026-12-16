@@ -11,6 +11,7 @@
 | [docs/engineering/gates.md](docs/engineering/gates.md) | what proves a change, and what each gate cannot see |
 | [docs/engineering/benchmarks.md](docs/engineering/benchmarks.md) | whether each learning/harness feature earns its place: metric and keep/cut line |
 | [docs/engineering/conventions.md](docs/engineering/conventions.md) | code style and the canonical single-source modules |
+| [docs/engineering/feature-map.md](docs/engineering/feature-map.md) | each feature, how to reach it, its testids: for driving the running app |
 | [docs/plan/open-items.md](docs/plan/open-items.md) | what is open to build, with the evidence for each row |
 | [docs/architecture/system-map.md](docs/architecture/system-map.md) | how the code implements the flow |
 
@@ -62,6 +63,7 @@ npm run bench:harness       # no key: recall record, shadow test, triggers, dige
 npm run bench:usage         # -- --backup <file>: what the trader used, against the keep/cut lines
 npm run bench:agents        # any agent harness (claude/codex/gemini/desk) on frozen past moments, no lookahead (--dry-run without)
 npm run august -- status    # the desk from a shell, through Agent access (status|tools|call|ask|read)
+npm run control -- doctor   # drive the dev app from a shell, one JSON line per call (start|snapshot|click|type|press|wait-turn|stop)
 npm run august:mcp          # the desk as an MCP stdio server for agent CLIs (Claude Code, Codex, …)
 npm run verify:fast         # all read-only gates concurrently (tests, contracts, docs, boundaries, palette, typechecks, lint)
 npm run tauri:dev           # Vite + the Tauri desktop window
