@@ -215,8 +215,20 @@ export const FadingText: React.FC<{ text: string; streaming: boolean; className?
         const scroller = scrollerRef.current;
         if (!scroller || detachedRef.current) return;
         const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-        if (distance < 64) {
+        // Write ONLY when the answer grew below the fold (distance >= 1). This
+        // effect runs on every revealed frame, and a scrollTop write is an
+        // ABSOLUTE offset: a wheel the compositor has already applied, but
+        // whose wheel/scroll events the main thread has not dispatched yet, is
+        // overwritten by it, so the reader's flick vanished before `onWheel`
+        // could detach (render-probe: "an upward flick mid-stream is not
+        // yanked back", flaky at ~60 no-op writes a second). At the bottom
+        // there is nothing to follow, so there is nothing to write.
+        if (distance >= 1 && distance < 64) {
             scroller.scrollTop = scroller.scrollHeight;
+            lastPinnedTopRef.current = scroller.scrollTop;
+        } else if (distance < 1) {
+            // Already pinned: record where, so `onScroll` can still tell a
+            // keyboard or scrollbar move up from this resting position.
             lastPinnedTopRef.current = scroller.scrollTop;
         }
     }, [visible, streaming]);
