@@ -79,7 +79,7 @@ const BiasChips: React.FC<{ symbol: string; interval: ChartInterval }> = ({ symb
                 <button type="button" data-testid="bias-summary" aria-expanded={open}
                     onClick={() => setOpen(v => !v)}
                     title={`${detail} — Code-calculated from klines: EMA9/21 + RSI-14 trend, session VWAP`}
-                    className="inline-flex shrink-0 items-center gap-1 rounded-control px-1 py-0.5 text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-zinc-400">
+                    className="inline-flex min-h-6 shrink-0 items-center gap-1 rounded-control px-1 text-zinc-400 transition-colors hover:bg-white/[0.05] hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-zinc-400">
                     <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${TONE[lean.tone]}`} aria-hidden="true" />
                     {lean.text}
                     <ChevronDown className={`h-3 w-3 text-zinc-600 transition-transform ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
