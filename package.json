@@ -51,6 +51,7 @@
     "bench:harness": "node scripts/harness-benchmark.cjs",
     "bench:usage": "node scripts/usage-benchmark.cjs",
     "bench:agents": "node scripts/agent-eval.cjs",
+    "bench:skills": "node scripts/skill-benchmark.cjs",
     "control": "node scripts/control-august.cjs",
     "august": "node agentClient/august-cli.cjs",
     "august:mcp": "node agentClient/august-mcp.cjs",
