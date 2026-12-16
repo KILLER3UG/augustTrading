@@ -4,6 +4,7 @@ import {
     FTMO_SESSION_GUARD,
     SessionGuardConfig,
 } from '../services/validation/SessionGuardService';
+import { createEmitter } from './emitter';
 import type { OutcomeSettlement } from './outcomeSettlement';
 import type { SelfModMode } from '../schemas/selfChange';
 import {
@@ -238,7 +239,7 @@ export const saveHarnessSettings = (next: Partial<HarnessSettings>): HarnessSett
         cachedRawSnapshot = serialized;
         cachedSettingsSnapshot = merged;
     } catch { /* ignore */ }
-    listeners.forEach(fn => { try { fn(merged); } catch { /* a subscriber must not break the save */ } });
+    settingsChanges.emit(merged);
     return merged;
 };
 
@@ -248,13 +249,10 @@ export const saveHarnessSettings = (next: Partial<HarnessSettings>): HarnessSett
  * value every reader sees — a second copy of a setting is how a UI ends up
  * disagreeing with itself.
  */
-type SettingsListener = (next: HarnessSettings) => void;
-const listeners = new Set<SettingsListener>();
+/** Settings changed. Live iteration: a subscriber added during notify is visited. */
+const settingsChanges = createEmitter<HarnessSettings>({ snapshot: false });
 
-export const subscribeHarnessSettings = (fn: SettingsListener): (() => void) => {
-    listeners.add(fn);
-    return () => { listeners.delete(fn); };
-};
+export const subscribeHarnessSettings = settingsChanges.subscribe;
 
 /**
  * Resolve the live SessionGuardConfig from the stored settings :

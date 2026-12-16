@@ -14,12 +14,15 @@
  * not profile data.
  */
 
+import { createEmitter } from './emitter';
+
 export type WorkspaceLayout = 'desk' | 'chat';
 
 const KEY = 'workspace_layout_v1';
 
 let cache: WorkspaceLayout | null = null;
-const listeners = new Set<(m: WorkspaceLayout) => void>();
+/** Layout changed. Live iteration: a subscriber added during notify is visited. */
+const layoutChanges = createEmitter<WorkspaceLayout>({ snapshot: false });
 
 const read = (): WorkspaceLayout => {
     try {
@@ -40,16 +43,13 @@ export const setWorkspaceLayout = (mode: WorkspaceLayout): void => {
     try {
         localStorage.setItem(KEY, mode);
     } catch { /* private mode: the mode still applies for the session */ }
-    listeners.forEach(fn => { try { fn(mode); } catch { /* a listener must not break the switch */ } });
+    layoutChanges.emit(mode);
 };
 
 export const toggleWorkspaceLayout = (): WorkspaceLayout =>
     (getWorkspaceLayout() === 'desk' ? 'chat' : 'desk') as WorkspaceLayout;
 
-export const subscribeWorkspaceLayout = (fn: (m: WorkspaceLayout) => void): (() => void) => {
-    listeners.add(fn);
-    return () => { listeners.delete(fn); };
-};
+export const subscribeWorkspaceLayout = layoutChanges.subscribe;
 
 /** Flip the mode and persist — used by the pill and the Alt+D chord. */
 export const toggleWorkspaceLayoutPersisted = (): WorkspaceLayout => {

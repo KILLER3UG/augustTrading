@@ -20,6 +20,8 @@
  * Persisting it would let a reload resurrect a question whose turn is gone.
  */
 
+import { createEmitter } from '../../utils/emitter';
+
 export interface AskOption {
     id: string;
     label: string;
@@ -61,24 +63,16 @@ interface Pending extends AskRequest {
 }
 
 const pending = new Map<string, Pending>();
-const listeners = new Set<() => void>();
+/** The question list changed. Live iteration: a subscriber added during notify is visited. */
+const inputChanges = createEmitter({ snapshot: false });
 let sequence = 0;
-
-const notify = (): void => {
-    listeners.forEach(fn => {
-        try { fn(); } catch { /* one bad subscriber must not break the channel */ }
-    });
-};
 
 /** The questions waiting for an answer, oldest first. */
 export const listPendingInput = (): AskRequest[] => [...pending.values()]
     .sort((a, b) => a.createdAt - b.createdAt)
     .map(({ id, questions, createdAt, asker }) => ({ id, questions, createdAt, asker }));
 
-export const subscribeUserInput = (fn: () => void): (() => void) => {
-    listeners.add(fn);
-    return () => { listeners.delete(fn); };
-};
+export const subscribeUserInput = inputChanges.subscribe;
 
 const settle = (id: string, outcome: AskOutcome): void => {
     const p = pending.get(id);
@@ -86,7 +80,7 @@ const settle = (id: string, outcome: AskOutcome): void => {
     pending.delete(id);
     clearTimeout(p.timer);
     if (p.signal && p.onAbort) p.signal.removeEventListener('abort', p.onAbort);
-    notify();
+    inputChanges.emit();
     p.finish(outcome);
 };
 
@@ -119,7 +113,7 @@ export const requestUserInput = (
             opts.signal.addEventListener('abort', p.onAbort, { once: true });
         }
         pending.set(id, p);
-        notify();
+        inputChanges.emit();
     });
 };
 

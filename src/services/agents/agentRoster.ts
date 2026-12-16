@@ -12,6 +12,7 @@
 import type { RolePreset } from '../../components/chat/pixelAvatars';
 import type { BotFaceSpec } from '../../components/chat/BotFace';
 import { getActiveUsername } from '../../utils/activeUser';
+import { createEmitter } from '../../utils/emitter';
 
 /** Whose notebook a bot reads. Moved here with the bot type: it is the roster's
  *  field, and the legacy Preferences store that also declared it is gone. */
@@ -55,15 +56,11 @@ export interface AgentGroup {
 const BOTS_KEY = 'agents_bots_v1';
 const GROUPS_KEY = 'agents_groups_v1';
 
-type Listener = () => void;
-const listeners = new Set<Listener>();
-const notify = (): void => { for (const l of listeners) l(); };
+/** Bot/group roster changed. Live iteration; a listener's throw escapes to the writer. */
+const rosterChanges = createEmitter({ isolateErrors: false, snapshot: false });
 
 /** Subscribe to bot/group changes. Returns an unsubscribe fn. */
-export const subscribeAgentRoster = (l: Listener): (() => void) => {
-    listeners.add(l);
-    return () => { listeners.delete(l); };
-};
+export const subscribeAgentRoster = rosterChanges.subscribe;
 
 const read = <T,>(prefix: string): T[] => {
     if (typeof window === 'undefined' || !window.localStorage) return [];
@@ -83,7 +80,7 @@ const write = <T,>(prefix: string, items: T[]): void => {
     } catch {
         // Quota / private mode — non-critical, ignore.
     }
-    notify();
+    rosterChanges.emit();
 };
 
 /** Raw localStorage is an unvalidated boundary: a corrupted or foreign backup

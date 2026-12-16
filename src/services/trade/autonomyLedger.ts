@@ -19,6 +19,7 @@
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
+import { createEmitter } from '../../utils/emitter';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 
 /** `agent`: an external agent's write through the agent bridge (services/infrastructure/agentBridgeService). */
@@ -46,17 +47,13 @@ export interface AutonomyRecord {
 const KEY_PREFIX = 'autonomy_ledger_v1_';
 const LEDGER_CAP = 100;
 
-const listeners = new Set<() => void>();
+/** The ledger changed. Snapshot iteration; a listener's throw escapes to the writer. */
+const ledgerChanges = createEmitter({ isolateErrors: false });
 let cache: { user: string; records: AutonomyRecord[] } | null = null;
 
 const keyFor = (username: string): string => `${KEY_PREFIX}${(username || 'default').trim() || 'default'}`;
 
-export const subscribeAutonomyLedger = (fn: () => void): (() => void) => {
-    listeners.add(fn);
-    return () => { listeners.delete(fn); };
-};
-
-const emit = (): void => { for (const fn of [...listeners]) fn(); };
+export const subscribeAutonomyLedger = ledgerChanges.subscribe;
 
 /** The in-flight persist, awaited by readers so an append is visible to the
  *  very next list call (the feed opens right after a loop acts). */
@@ -80,7 +77,7 @@ const writeRecords = async (username: string, records: AutonomyRecord[]): Promis
     try {
         await setPreferenceObject(keyFor(username), { records });
     } catch { /* the audit trail never blocks the mutation it recorded */ }
-    emit();
+    ledgerChanges.emit();
 };
 
 /** Append one record (newest first, capped). The CACHE updates synchronously
@@ -98,7 +95,7 @@ export const appendAutonomyRecord = (
     };
     if (cache && cache.user === username) {
         cache = { user: username, records: [full, ...cache.records].slice(0, LEDGER_CAP) };
-        emit();
+        ledgerChanges.emit();
     }
     pendingWrite = (async () => {
         await pendingWrite.catch(() => { /* the previous write already reported */ });
@@ -209,5 +206,5 @@ export const __resetAutonomyLedgerForTests = async (username: string = getActive
     await pendingWrite.catch(() => { /* whatever was in flight is obsolete */ });
     cache = null;
     try { await setPreferenceObject(keyFor(username), { records: [] }); } catch { /* fresh run */ }
-    emit();
+    ledgerChanges.emit();
 };

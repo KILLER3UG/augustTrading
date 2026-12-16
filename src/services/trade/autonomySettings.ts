@@ -8,6 +8,7 @@
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
+import { createEmitter } from '../../utils/emitter';
 import { activeModelPair } from '../../services/infrastructure/ActiveModelConfig';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 
@@ -61,7 +62,8 @@ export interface AutonomySnapshot {
 
 // ── Settings (mode + seat) ───────────────────────────────────────────────────
 
-const listeners = new Set<() => void>();
+/** Mode/snapshot changed. Snapshot iteration; a listener's throw escapes to the writer. */
+const autonomyChanges = createEmitter({ isolateErrors: false });
 const settingsCache: Record<string, AutonomySettings> = {};
 
 const settingsKey = (username: string): string => `${SETTINGS_KEY_PREFIX}${(username || 'default').trim() || 'default'}`;
@@ -91,10 +93,7 @@ const writeSettings = async (username: string, settings: AutonomySettings): Prom
     emit();
 };
 
-export const subscribeAutonomy = (fn: () => void): (() => void) => {
-    listeners.add(fn);
-    return () => { listeners.delete(fn); };
-};
+export const subscribeAutonomy = autonomyChanges.subscribe;
 
 // useSyncExternalStore requires a REFERENTIALLY STABLE snapshot: a fresh
 // object per getSnapshot call re-renders forever ("maximum update depth
@@ -102,7 +101,7 @@ export const subscribeAutonomy = (fn: () => void): (() => void) => {
 let snapshotCache: AutonomySnapshot | null = null;
 const emit = (): void => {
     snapshotCache = null;
-    for (const fn of [...listeners]) fn();
+    autonomyChanges.emit();
 };
 
 /** Boot-time hydrate (the UI and loops read the cache synchronously). */

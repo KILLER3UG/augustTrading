@@ -12,12 +12,13 @@
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
+import { createEmitter } from '../../utils/emitter';
 
 const STORAGE_KEY_PREFIX = 'desk_idle_motion_v1';
 const DEFAULT_VALUE = true;
 
-type Listener = (enabled: boolean) => void;
-const listeners = new Set<Listener>();
+/** Setting changed. Live iteration; a listener's throw escapes to the setter. */
+const motionChanges = createEmitter<boolean>({ isolateErrors: false, snapshot: false });
 
 const storageKey = (): string => `${STORAGE_KEY_PREFIX}_${getActiveUsername()}`;
 
@@ -53,14 +54,11 @@ export const getIdleMotionEnabled = (): boolean => read();
 export const setIdleMotionEnabled = (enabled: boolean): void => {
     write(enabled);
     applyToBody(enabled);
-    for (const l of listeners) l(enabled);
+    motionChanges.emit(enabled);
 };
 
 /** Subscribe to setting changes. Returns an unsubscribe fn. */
-export const subscribeIdleMotion = (l: Listener): (() => void) => {
-    listeners.add(l);
-    return () => { listeners.delete(l); };
-};
+export const subscribeIdleMotion = motionChanges.subscribe;
 
 /** Apply the active user's stored preference to the body class.
  *  Call on app startup so the body class reflects the persisted

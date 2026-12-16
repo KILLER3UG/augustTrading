@@ -15,6 +15,7 @@
  * costs no background model call (the woken turn is a normal desk turn).
  */
 import { getActiveUsername } from '../../utils/activeUser';
+import { createEmitter } from '../../utils/emitter';
 import { noteWake, recordUsage } from '../learning/featureUsage';
 import {
     MAX_TRIGGERS, TRIGGER_DEFAULT_DAYS, TRIGGER_MAX_DAYS,
@@ -33,14 +34,10 @@ let loadedFor = '';
 let triggers: StandingTrigger[] = [];
 let clock: ReturnType<typeof setInterval> | null = null;
 let ticking = false;
-const listeners = new Set<() => void>();
+/** Standing triggers changed. Snapshot iteration; a listener's throw is contained. */
+const triggerChanges = createEmitter();
 
-const emit = (): void => { for (const fn of [...listeners]) { try { fn(); } catch { /* presentation only */ } } };
-
-export const subscribeTriggers = (fn: () => void): (() => void) => {
-    listeners.add(fn);
-    return () => { listeners.delete(fn); };
-};
+export const subscribeTriggers = triggerChanges.subscribe;
 
 const load = (user = getActiveUsername()): void => {
     if (user === loadedFor) return;
@@ -58,7 +55,7 @@ const load = (user = getActiveUsername()): void => {
 
 const persist = (): void => {
     try { globalThis.localStorage?.setItem(triggersKey(loadedFor), JSON.stringify(triggers)); } catch { /* in memory this session */ }
-    emit();
+    triggerChanges.emit();
 };
 
 const pruneExpired = (nowMs: number): void => {

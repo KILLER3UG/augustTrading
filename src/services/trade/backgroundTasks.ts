@@ -18,6 +18,7 @@
  * STORAGE. `background_tasks_v1:<user>` in localStorage.
  */
 import { getActiveUsername } from '../../utils/activeUser';
+import { createEmitter } from '../../utils/emitter';
 import { noteWake, recordUsage } from '../learning/featureUsage';
 import { normaliseTriggerSymbol } from './triggerCore';
 
@@ -52,12 +53,9 @@ const TASK_TICK_MS = 60_000;
 
 export const tasksKey = (user: string): string => `background_tasks_v1:${(user || 'default').trim() || 'default'}`;
 
-const listeners = new Set<() => void>();
-export const subscribeTasks = (fn: () => void): (() => void) => {
-    listeners.add(fn);
-    return () => { listeners.delete(fn); };
-};
-const emit = (): void => { for (const fn of [...listeners]) { try { fn(); } catch { /* presentation only */ } } };
+/** Tasks changed. Snapshot iteration; a listener's throw is contained. */
+const taskChanges = createEmitter();
+export const subscribeTasks = taskChanges.subscribe;
 
 export const readTasks = (user: string = getActiveUsername()): BackgroundTask[] => {
     try {
@@ -75,7 +73,7 @@ const writeTasks = (tasks: BackgroundTask[], user: string): void => {
     try {
         globalThis.localStorage?.setItem(tasksKey(user), JSON.stringify([...running, ...ended].slice(0, Math.max(TASKS_CAP, running.length))));
     } catch { /* in memory only this session */ }
-    emit();
+    taskChanges.emit();
 };
 
 export interface StartTaskInput {
