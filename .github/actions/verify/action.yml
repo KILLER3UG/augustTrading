@@ -97,6 +97,24 @@ runs:
       shell: bash
       run: npm run test:fast
 
+    # The Rust side of the parity gate: crates/august-core/tests/fixtures/*.json
+    # are generated from TS and asserted by the Rust ports, while
+    # tests/rustParity.test.ts asserts TS against the same files. Only the
+    # crates that build without the Tauri/WebView system deps run here:
+    # src-tauri needs webkit2gtk on ubuntu and stays out of CI.
+    # rustup is preinstalled on both runners; release.yml takes the same
+    # no-third-party-action path.
+    - name: Rust toolchain (stable)
+      shell: bash
+      run: |
+        rustup toolchain install stable --profile minimal --no-self-update
+        rustup default stable
+        cargo --version
+
+    - name: Rust tests (core, runtime, cli)
+      shell: bash
+      run: cargo test --locked -p august-core -p august-runtime -p august-cli
+
     - name: Production build
       shell: bash
       run: npm run build
