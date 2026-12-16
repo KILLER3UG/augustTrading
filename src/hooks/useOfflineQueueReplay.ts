@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { useAnalysisPipeline } from './useAnalysisPipeline';
 import { offlineQueue } from '../services/infrastructure/OfflineQueueService';
+import { devLog } from '../utils/devLog';
 
 /**
  * Rebuilds a File from a data URL so persisted chart images can be
@@ -45,7 +46,7 @@ export function useOfflineQueueReplay(
 
         // When coming back online, process the queue
         if (wasOffline && isOnline) {
-            console.log('[OfflineQueue] Back online, processing queued requests...');
+            devLog('[OfflineQueue] Back online, processing queued requests...');
             offlineQueue.process({
                 onAnalysis: async (payload) => {
                     // Re-dispatch queued analyses with their original charts

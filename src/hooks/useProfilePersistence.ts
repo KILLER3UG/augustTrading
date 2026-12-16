@@ -4,6 +4,7 @@ import { storageService } from '../services/infrastructure/StorageService';
 import { useSaveOnUnload } from './useSaveOnUnload';
 import type { UserProfile, Conversation, LoggedTrade, TradeSummary, GlobalMemory } from '../types';
 import type { ProviderConfig } from '../types/provider';
+import { devLog } from '../utils/devLog';
 
 export interface ProfileSettingsState {
     activeFrameworks: string[];
@@ -288,7 +289,7 @@ export const useProfilePersistence = (args: UseProfilePersistenceArgs): UseProfi
         },
         onFlushed: () => {
             // Don't touch React state during unload — just log for diagnostics.
-            console.log('[App] Flushed pending save on unload');
+            devLog('[App] Flushed pending save on unload');
         },
     });
 

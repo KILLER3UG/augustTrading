@@ -12,6 +12,7 @@ import { Capacitor } from '@capacitor/core';
 import { getUserProfile, overwriteUserProfile } from './dbService';
 import { isValidUserProfile } from '../../utils/profileUtils';
 import { phtDayKey } from '../../utils/timezone';
+import { devLog } from '../../utils/devLog';
 
 export interface BackupMetadata {
     id: string;
@@ -208,7 +209,7 @@ export const createBackup = async (username: string): Promise<BackupMetadata | n
         // Cleanup old backups (keep only MAX_BACKUPS)
         await cleanupOldBackups(username);
 
-        console.log(`[BackupService] Created backup ${backupId} (${(sizeBytes / 1024).toFixed(1)}KB)${useNativeStorage() ? ' [native]' : ''}`);
+        devLog(`[BackupService] Created backup ${backupId} (${(sizeBytes / 1024).toFixed(1)}KB)${useNativeStorage() ? ' [native]' : ''}`);
 
         return metadata;
     } catch (error) {
@@ -366,7 +367,7 @@ export const deleteBackup = async (backupId: string): Promise<boolean> => {
                     directory: Directory.Documents,
                 });
             }
-            console.log(`[BackupService] Deleted backup ${backupId}`);
+            devLog(`[BackupService] Deleted backup ${backupId}`);
             return true;
         }
 
@@ -379,7 +380,7 @@ export const deleteBackup = async (backupId: string): Promise<boolean> => {
             request.onerror = () => reject(request.error);
         });
 
-        console.log(`[BackupService] Deleted backup ${backupId}`);
+        devLog(`[BackupService] Deleted backup ${backupId}`);
         return true;
     } catch (error) {
         console.error('[BackupService] Failed to delete backup:', error);
@@ -597,7 +598,7 @@ const cleanupOldBackups = async (username: string): Promise<void> => {
         await deleteBackup(id);
     }
     if (toDelete.length) {
-        console.log(`[BackupService] Cleaned up ${toDelete.length} old backups`);
+        devLog(`[BackupService] Cleaned up ${toDelete.length} old backups`);
     }
 };
 
@@ -607,7 +608,7 @@ const cleanupOldBackups = async (username: string): Promise<void> => {
 export const startAutoBackup = (username: string, onBackupCreated?: (metadata: BackupMetadata) => void): void => {
     stopAutoBackup(); // Clear any existing timer
 
-    console.log(`[BackupService] Starting auto-backup for ${username} (every ${AUTO_BACKUP_INTERVAL_MS / 60000} minutes)`);
+    devLog(`[BackupService] Starting auto-backup for ${username} (every ${AUTO_BACKUP_INTERVAL_MS / 60000} minutes)`);
 
     autoBackupTimer = setInterval(async () => {
         const metadata = await createBackup(username);
@@ -624,7 +625,7 @@ export const stopAutoBackup = (): void => {
     if (autoBackupTimer) {
         clearInterval(autoBackupTimer);
         autoBackupTimer = null;
-        console.log('[BackupService] Stopped auto-backup');
+        devLog('[BackupService] Stopped auto-backup');
     }
 };
 

@@ -33,6 +33,7 @@ import {
     fetchTakerBuySellRatio,
     fetchTopTraderRatio,
 } from './marketDataRatios';
+import { devLog } from '../../utils/devLog';
 
 export { __futuresRateLimitTestHooks, FUTURES_WEIGHT_THROTTLE_THRESHOLD } from './marketDataFetch';
 export {
@@ -604,14 +605,14 @@ export const fetchOHLCVFromTime = async (
     return fetchOnceInFlight(
         cacheKey,
         async () => {
-            console.log(`[MarketDataService] Fetching historical klines for ${normalizedSymbol} from ${new Date(startTime).toISOString()} to ${new Date(actualEndTime).toISOString()}`);
+            devLog(`[MarketDataService] Fetching historical klines for ${normalizedSymbol} from ${new Date(startTime).toISOString()} to ${new Date(actualEndTime).toISOString()}`);
             const url = `/api/v3/klines?symbol=${normalizedSymbol}&interval=${timeframe}&startTime=${startTime}&endTime=${actualEndTime}&limit=1000`;
             const response = await robustBinanceFetch(url);
             const data = await response.json();
 
             const klines = gateCandles(toKlines(data), `historical klines ${normalizedSymbol} ${timeframe}`);
 
-            console.log(`[MarketDataService] Fetched ${klines.length} historical candles for ${normalizedSymbol}`);
+            devLog(`[MarketDataService] Fetched ${klines.length} historical candles for ${normalizedSymbol}`);
             return klines;
         },
         (error) => {
@@ -651,7 +652,7 @@ export const fetchFuturesOHLCVFromTime = async (
     return fetchOnceInFlight(
         cacheKey,
         async () => {
-            console.log(`[MarketDataService] Fetching FUTURES historical klines for ${normalizedSymbol} from ${new Date(startTime).toISOString()} to ${new Date(actualEndTime).toISOString()}`);
+            devLog(`[MarketDataService] Fetching FUTURES historical klines for ${normalizedSymbol} from ${new Date(startTime).toISOString()} to ${new Date(actualEndTime).toISOString()}`);
             // Use Binance Futures API for perpetual contract prices
             const url = `/fapi/v1/klines?symbol=${normalizedSymbol}&interval=${timeframe}&startTime=${startTime}&endTime=${actualEndTime}&limit=1500`;
             const response = await robustFuturesFetch(url);
@@ -659,7 +660,7 @@ export const fetchFuturesOHLCVFromTime = async (
 
             const klines = gateCandles(toKlines(data), `futures historical klines ${normalizedSymbol} ${timeframe}`);
 
-            console.log(`[MarketDataService] Fetched ${klines.length} FUTURES historical candles for ${normalizedSymbol}`);
+            devLog(`[MarketDataService] Fetched ${klines.length} FUTURES historical candles for ${normalizedSymbol}`);
             return klines;
         },
         (error) => {
@@ -777,7 +778,7 @@ export const fetchFundingRate = async (symbol: string): Promise<number | null> =
         }
 
         // Fallback: try the fundingRate endpoint (premiumIndex returned no field)
-        console.log(`[MarketDataService] premiumIndex returned no funding rate, trying fundingRate endpoint...`);
+        devLog(`[MarketDataService] premiumIndex returned no funding rate, trying fundingRate endpoint...`);
         const fallbackResponse = await robustFuturesFetch(`/fapi/v1/fundingRate?symbol=${normalizedSymbol}&limit=1`);
         const fallbackData = await fallbackResponse.json();
         const fallbackRate = fallbackData.length > 0 ? parseFloat(fallbackData[0].fundingRate) : NaN;
@@ -1511,7 +1512,7 @@ export const fetchRecentLiquidations = async (symbol: string): Promise<Liquidati
             // First try with symbol (may fail without auth)
             const symbolResponse = await robustFuturesFetch(`/fapi/v1/forceOrders?symbol=${normalizedSymbol}&limit=50`);
             data = await symbolResponse.json();
-            console.log(`[MarketDataService] Got ${(data || []).length} liquidations for ${normalizedSymbol}`);
+            devLog(`[MarketDataService] Got ${(data || []).length} liquidations for ${normalizedSymbol}`);
         } catch (symbolError) {
             if (isRetiredSourceError(symbolError)) {
                 liquidationsSourceUnavailable = true;
@@ -1526,7 +1527,7 @@ export const fetchRecentLiquidations = async (symbol: string): Promise<Liquidati
                 const allResponse = await robustFuturesFetch(`/fapi/v1/allForceOrders?limit=100`);
                 const allData = await allResponse.json();
                 data = (allData || []).filter((o: BinanceForceOrder) => o.symbol === normalizedSymbol);
-                console.log(`[MarketDataService] Filtered ${data.length} liquidations for ${normalizedSymbol} from all`);
+                devLog(`[MarketDataService] Filtered ${data.length} liquidations for ${normalizedSymbol} from all`);
             } catch (allError) {
                 if (isRetiredSourceError(allError)) {
                     liquidationsSourceUnavailable = true;
@@ -1685,7 +1686,7 @@ export const fetchCompleteMarketSnapshot = async (
 }> => {
     const normalizedSymbol = normalizeSymbol(symbol);
 
-    console.log(`[MarketDataService] Fetching complete snapshot for ${normalizedSymbol}`);
+    devLog(`[MarketDataService] Fetching complete snapshot for ${normalizedSymbol}`);
 
     // Per-source degradation: a single flaky timeframe endpoint used to reject
     // the WHOLE packet (Promise.all), silently stripping calibration,

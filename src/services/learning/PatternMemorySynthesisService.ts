@@ -28,6 +28,7 @@ import {
 // PatternMemorySynthesis → extractCumulativeBleedInsight/recordSeverityInsight;
 // keep new cycle-crossing exports hoisted functions too).
 import { extractCumulativeBleedInsight, recordSeverityInsight } from './severityInsights';
+import { devLog } from '../../utils/devLog';
 
 // The attributed-insight type moved to types/learning.ts with the store
 // unification — re-exported here for every existing import site.
@@ -695,7 +696,7 @@ export const setAttributedInsightsUser = (username: string | null): void => {
  */
 export const initPatternMemoryService = async (): Promise<void> => {
     await migrateLegacyAttributedInsights();
-    console.log('[PatternMemory] Store unified with the trader notebook (distilled/)');
+    devLog('[PatternMemory] Store unified with the trader notebook (distilled/)');
 };
 
 /**
@@ -734,7 +735,7 @@ export function addAttributedInsight(
     // real (stored) record is returned so downstream usage marks land on it.
     const stored = mergeDistilledFact(newInsight);
 
-    console.log(`[PatternMemorySynthesis] Added insight: "${insight.insight.slice(0, 50)}..."`);
+    devLog(`[PatternMemorySynthesis] Added insight: "${insight.insight.slice(0, 50)}..."`);
     return stored;
 }
 
@@ -816,7 +817,7 @@ export async function recordInsightFeedback(insightId: string, wasHelpful: boole
         // mutateStoredFact already scheduled the write — wait for it to land
         // so an immediate UI reload observes the new counters.
         await flushDistilledWrites();
-        console.log(`[PatternMemorySynthesis] Insight feedback: ${insightId} - helpful: ${wasHelpful}`);
+        devLog(`[PatternMemorySynthesis] Insight feedback: ${insightId} - helpful: ${wasHelpful}`);
     }
 }
 
@@ -999,7 +1000,7 @@ export function generatePatternMemoryEnforcementContext(
         );
         if (bleedInsight) {
             recordSeverityInsight(bleedInsight);
-            console.log(`[PatternMemory] Auto-recorded cumulative-bleed insight (${bleedInsight.pnlR}R) for ${setup.coin || 'any'}/${setup.family || 'any'}`);
+            devLog(`[PatternMemory] Auto-recorded cumulative-bleed insight (${bleedInsight.pnlR}R) for ${setup.coin || 'any'}/${setup.family || 'any'}`);
         }
     } catch (e) {
         // The record must never break the enforcement context build.

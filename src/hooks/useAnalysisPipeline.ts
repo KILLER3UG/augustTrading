@@ -34,12 +34,8 @@ import {
     isConversationMemoryOff,
 } from '../services/trade/chatStore';
 import type { ToolTurnOutcome } from '../services/trade/toolTurn';
+import { devLog } from '../utils/devLog';
 
-// ─── Dev-only logging ─────────────────────────────────────────────────────
-// console.log calls are gated behind the Vite dev flag so production builds
-// stay clean. console.error / console.warn are kept unconditionally (genuine
-// faults must always surface).
-const devLog = (...args: unknown[]) => { if (import.meta.env?.DEV) console.log(...args); };
 
 // Ensemble openings launch each seat this many ms apart. Free-tier gateways
 // dedupe/cache CONCURRENT near-identical requests (the three openings share

@@ -7,6 +7,7 @@
 
 import { LoggedTrade, TradeAnalysis } from '../../types';
 import { getPreferenceObject, setPreferenceObject, PREF_KEYS } from '../infrastructure/PreferencesService';
+import { devLog } from '../../utils/devLog';
 
 // ========================= INTERFACES =========================
 
@@ -66,7 +67,7 @@ export const initConfluenceService = async (): Promise<void> => {
             };
         }
         _isInitialized = true;
-        console.log('[Confluence] Service initialized with cached stats');
+        devLog('[Confluence] Service initialized with cached stats');
     } catch (e) {
         console.error('[Confluence] Cached init failed:', e);
         _confluenceCache = {
@@ -282,7 +283,7 @@ export function trackConfluenceOutcome(
     recomputeConfluenceStats(stats);
 
     saveConfluenceStats(stats);
-    console.log(`[Confluence] Tracked ${outcome} at score ${confluenceScore}, bucket ${bucket}`);
+    devLog(`[Confluence] Tracked ${outcome} at score ${confluenceScore}, bucket ${bucket}`);
 }
 
 /**
@@ -322,5 +323,5 @@ export function syncConfluenceFromTradeLog(trades: LoggedTrade[]): void {
     recomputeConfluenceStats(stats, true);
 
     saveConfluenceStats(stats);
-    console.log('[Confluence] Synced stats from trade log:', stats);
+    devLog('[Confluence] Synced stats from trade log:', stats);
 }

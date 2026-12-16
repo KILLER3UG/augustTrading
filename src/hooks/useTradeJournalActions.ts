@@ -11,6 +11,7 @@ import type { ConfirmOptions } from '../components/shared/ConfirmDialog';
 import { TradeOutcome } from '../types';
 import type { LoggedTrade, TradeSummary } from '../types';
 import type { ProviderConfig } from '../types/provider';
+import { devLog } from '../utils/devLog';
 
 export interface UseTradeJournalActionsArgs {
     loggedTrades: LoggedTrade[];
@@ -231,7 +232,7 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
         const alreadyAddedCount = ids.length - newTrades.length;
 
         if (newTrades.length === 0) {
-            console.log('[ManualInsights] All selected trades are already in Recent Insights');
+            devLog('[ManualInsights] All selected trades are already in Recent Insights');
             return; // No new trades to process
         }
 
@@ -287,9 +288,9 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
                 });
             }, 3000);
 
-            console.log(`[ManualInsights] Processed ${newSummaries.length} trades for insights.`);
+            devLog(`[ManualInsights] Processed ${newSummaries.length} trades for insights.`);
             if (alreadyAddedCount > 0) {
-                console.log(`[ManualInsights] ${alreadyAddedCount} trades were already in Recent Insights (pre-check)`);
+                devLog(`[ManualInsights] ${alreadyAddedCount} trades were already in Recent Insights (pre-check)`);
             }
         } catch (e) {
             console.error('[ManualInsights] Failed to generate summaries:', e);
@@ -307,7 +308,7 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
         setTradeSummaries(prev => prev.filter(s => s.id !== id));
         // The AI Review is synthesized from the insights — keep it in sync.
         handleJournalAutoRefresh();
-        console.log(`[ManualInsights] Removed insight with id: ${id}`);
+        devLog(`[ManualInsights] Removed insight with id: ${id}`);
     };
 
     // Rewrite insights with AI - regenerates summaries using AI provider
@@ -316,12 +317,12 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
         const targetIds = ids && ids.length > 0 ? ids : tradeSummaries.map(s => s.id);
 
         if (targetIds.length === 0) {
-            console.log('[AIRewrite] No insights to rewrite');
+            devLog('[AIRewrite] No insights to rewrite');
             return;
         }
 
         setIsSummaryInProgress(true);
-        console.log(`[AIRewrite] Rewriting ${targetIds.length} insights with AI...`);
+        devLog(`[AIRewrite] Rewriting ${targetIds.length} insights with AI...`);
 
         try {
             const updatedSummaries: TradeSummary[] = [];
@@ -330,14 +331,14 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
 
             for (const id of targetIds) {
                 const trade = loggedTrades.find(t => t.id === id);
-                console.log(`[AIRewrite] Looking for trade with id: ${id}, found: ${!!trade}`);
+                devLog(`[AIRewrite] Looking for trade with id: ${id}, found: ${!!trade}`);
                 if (trade) {
                     const summaryConfig = memoryConfig || readyProviders[0] || moderatorConfig;
-                    console.log(`[AIRewrite] Calling MemoryService.summarizeTrade with provider: ${summaryConfig.name}, model: ${summaryConfig.selectedModel}`);
+                    devLog(`[AIRewrite] Calling MemoryService.summarizeTrade with provider: ${summaryConfig.name}, model: ${summaryConfig.selectedModel}`);
                     const fromPostMortem = insightTextForTrade(trade);
                     const summary = fromPostMortem
                         || await MemoryService.summarizeTrade(trade, summaryConfig.selectedModel || '', summaryConfig, false);
-                    console.log(`[AIRewrite] Got summary for ${id}:`, summary?.substring(0, 100));
+                    devLog(`[AIRewrite] Got summary for ${id}:`, summary?.substring(0, 100));
                     updatedSummaries.push({
                         id: trade.id,
                         summaryText: summary,
@@ -370,7 +371,7 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
                 });
             }, 3000);
 
-            console.log(`[AIRewrite] Successfully rewrote ${updatedSummaries.length} insights with AI`);
+            devLog(`[AIRewrite] Successfully rewrote ${updatedSummaries.length} insights with AI`);
         } catch (e) {
             console.error('[AIRewrite] Failed to rewrite insights:', e);
         } finally {

@@ -6,6 +6,7 @@
 import { Capacitor } from '@capacitor/core';
 import { Share } from '@capacitor/share';
 import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
+import { devLog } from '../../utils/devLog';
 
 /**
  * Check if running in Capacitor (native APK/iOS)
@@ -61,7 +62,7 @@ const exportNative = async (
     filename: string
 ): Promise<{ success: boolean; error?: string }> => {
     try {
-        console.log('[ExportService] Writing file to cache directory...');
+        devLog('[ExportService] Writing file to cache directory...');
 
         // Step 1: Write file to cache directory
         const result = await Filesystem.writeFile({
@@ -71,7 +72,7 @@ const exportNative = async (
             encoding: Encoding.UTF8,
         });
 
-        console.log('[ExportService] File written:', result.uri);
+        devLog('[ExportService] File written:', result.uri);
 
         // Step 2: Share the file URI instead of raw text
         // This avoids the intent size limit that crashes the app
@@ -82,7 +83,7 @@ const exportNative = async (
                 dialogTitle: 'Save or Share Your Backup',
             });
 
-            console.log('[ExportService] Share dialog opened successfully');
+            devLog('[ExportService] Share dialog opened successfully');
             return { success: true };
         } catch (shareError) {
             // Check for share cancellation (not an error)
@@ -157,7 +158,7 @@ const exportWeb = async (
     filename: string
 ): Promise<{ success: boolean; error?: string }> => {
     try {
-        console.log('[ExportService] Using blob download (Web)');
+        devLog('[ExportService] Using blob download (Web)');
 
         const blob = new Blob([content], { type: 'application/json' });
         const url = URL.createObjectURL(blob);
@@ -172,7 +173,7 @@ const exportWeb = async (
         // same tick as click(). ActionsTab uses the same deferred revoke.
         setTimeout(() => URL.revokeObjectURL(url), 10_000);
 
-        console.log('[ExportService] Web download initiated');
+        devLog('[ExportService] Web download initiated');
         return { success: true };
     } catch (error) {
         console.error('[ExportService] Web export failed:', error);

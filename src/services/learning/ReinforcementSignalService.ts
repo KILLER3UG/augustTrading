@@ -10,6 +10,7 @@ import {
     getPreferenceObject,
     setPreferenceObject,
 } from '../infrastructure/PreferencesService';
+import { devLog } from '../../utils/devLog';
 
 export interface ReinforcementSignal {
     id: string;
@@ -118,7 +119,7 @@ export const ReinforcementSignalService = {
             store.lastUpdated = new Date().toISOString();
 
             await setPreferenceObject(RL_STORAGE_KEY, store);
-            console.log(`[ReinforcementSignal] Recorded signal for ${provider}: Reward ${reward}`);
+            devLog(`[ReinforcementSignal] Recorded signal for ${provider}: Reward ${reward}`);
 
         } catch (error) {
             console.error('[ReinforcementSignal] Failed to record signal', error);

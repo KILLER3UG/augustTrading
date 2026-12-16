@@ -49,6 +49,7 @@ import {
     updateMemoryFileUnlocked,
     withNotebookWriteLock,
 } from './MemoryFilesService';
+import { devLog } from '../../utils/devLog';
 
 export type ProfileMemoryKind = 'user' | 'feedback' | 'project' | 'reference';
 
@@ -506,7 +507,7 @@ export const migrateProfileMemoryToFacts = async (username: string): Promise<num
         });
         if (allLanded) {
             try { localStorage.removeItem(legacyStorageKey(username)); } catch { /* noop */ }
-            console.log(`[profileMemory] Migrated ${migrated} profile facts into the notebook's facts/ folder`);
+            devLog(`[profileMemory] Migrated ${migrated} profile facts into the notebook's facts/ folder`);
         }
     } catch (err) {
         // The notebook rolled its writes back; the legacy key stays intact and

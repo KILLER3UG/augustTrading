@@ -15,6 +15,7 @@ import { setSqliteDb, runExclusiveWrite, WritePermit } from './SqliteServiceHelp
 import { LEGACY_LEVERAGE } from '../../utils/conversationUtils';
 import { parsePrice } from '../../utils/analysisUtils';
 import { withTradeSource } from '../../utils/tradeSource';
+import { devLog } from '../../utils/devLog';
 
 /**
  * Parse a stored JSON blob defensively. A single corrupt cell (e.g. from an
@@ -85,12 +86,12 @@ export const initSqlite = async (): Promise<boolean> => {
     if (isInitialized) return true;
 
     if (!isNativePlatform()) {
-        console.log('[SqliteService] Running on web - SQLite not available, using IndexedDB fallback');
+        devLog('[SqliteService] Running on web - SQLite not available, using IndexedDB fallback');
         return false;
     }
 
     try {
-        console.log('[SqliteService] Initializing SQLite database...');
+        devLog('[SqliteService] Initializing SQLite database...');
 
         // Create SQLite connection
         sqliteConnection = new SQLiteConnection(CapacitorSQLite);
@@ -120,7 +121,7 @@ export const initSqlite = async (): Promise<boolean> => {
         await createTables();
 
         isInitialized = true;
-        console.log('[SqliteService] SQLite initialized successfully');
+        devLog('[SqliteService] SQLite initialized successfully');
         return true;
     } catch (error) {
         console.error('[SqliteService] Failed to initialize SQLite:', error);
@@ -316,7 +317,7 @@ const createTables = async (): Promise<void> => {
         ]);
     }
 
-    console.log('[SqliteService] Tables created successfully');
+    devLog('[SqliteService] Tables created successfully');
 };
 
 // ============================================================================
@@ -749,7 +750,7 @@ export const migrateFromIndexedDB = async (
     }
 
     try {
-        console.log('[SqliteService] Starting migration from IndexedDB...');
+        devLog('[SqliteService] Starting migration from IndexedDB...');
 
         const usernames = await getAllUsernames();
         let totalTrades = 0;
@@ -758,7 +759,7 @@ export const migrateFromIndexedDB = async (
             // Check if already migrated
             const existingProfile = await sqliteGetUserProfile(username);
             if (existingProfile && existingProfile.tradeLog.length > 0) {
-                console.log(`[SqliteService] User ${username} already migrated, skipping`);
+                devLog(`[SqliteService] User ${username} already migrated, skipping`);
                 continue;
             }
 
@@ -771,7 +772,7 @@ export const migrateFromIndexedDB = async (
                 // queue the save behind a lock the migration itself holds.
                 await sqliteSaveUserProfile(profile);
                 totalTrades += profile.tradeLog?.length || 0;
-                console.log(`[SqliteService] Migrated user ${username} with ${profile.tradeLog?.length || 0} trades`);
+                devLog(`[SqliteService] Migrated user ${username} with ${profile.tradeLog?.length || 0} trades`);
             }
 
             // (The reasoning corpus's IndexedDB→SQLite pass is gone with
@@ -779,7 +780,7 @@ export const migrateFromIndexedDB = async (
             // web-side initDatabase drops the dead database instead.)
         }
 
-        console.log(`[SqliteService] Migration complete: ${usernames.length} users, ${totalTrades} trades`);
+        devLog(`[SqliteService] Migration complete: ${usernames.length} users, ${totalTrades} trades`);
         return { migrated: true, userCount: usernames.length, tradeCount: totalTrades };
     } catch (error) {
         console.error('[SqliteService] Migration failed:', error);

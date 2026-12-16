@@ -24,6 +24,7 @@ import {
     formatAutopsyForPrompt,
     type ExecutionAutopsyReport,
 } from './executionAutopsyCore';
+import { devLog } from '../../utils/devLog';
 
 const KEY_PREFIX = 'weekly_review_v1_';
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
@@ -305,7 +306,7 @@ export const runWeeklyReviewIfDue = async (
                 return runPassMiningSweep(trades, username, fetchKlines);
             })()
                 .then(res => {
-                    if (res.resolved > 0) console.log('[PassMining] resolved', res.resolved, 'skips');
+                    if (res.resolved > 0) devLog('[PassMining] resolved', res.resolved, 'skips');
                 })
                 .catch(() => { /* pass mining is best-effort */ });
         } catch { /* the review must not fail on a sweep hiccup */ }
