@@ -302,7 +302,8 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                 data-testid="chart-tool-rail"
                 role="toolbar"
                 aria-label="Chart drawing tools"
-                className="relative z-20 flex h-full w-[38px] shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden border-r border-hairline bg-surface-page py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
+                style={{ width: CHART_RAIL_WIDTH }}
+                className="relative z-20 flex h-full shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden border-r border-hairline bg-surface-page py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
                 {/* Block 1: 6 Grouped Drawing Categories */}
                 {renderGroupSlot('cursor')}
