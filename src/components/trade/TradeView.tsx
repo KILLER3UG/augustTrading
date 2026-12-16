@@ -20,6 +20,7 @@
 
 import type { RefreshModelsFn } from '../../types/provider';
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
+import { createPortal } from 'react-dom';
 import { ProviderConfig } from '../../types/provider';
 import { TradeAnalysis, LoggedTrade, Message, Kline } from '../../types';
 import { fetchMarkIndex, fetchFuturesTicker24h, fetchDerivativesData } from '../../services/analysis/MarketDataService';
@@ -59,6 +60,7 @@ import OrderBookPanel from './OrderBookPanel';
 import { getWorkspaceLayout, subscribeWorkspaceLayout } from '../../utils/workspaceLayout';
 import TradeChatPanel, { ChartAiDockRail } from './TradeChatPanel';
 import RightPanel from '../shell/RightPanel';
+import { useClaimTitleBarSlot, useTitleBarSlot } from '../shell/titleBarSlot';
 import { useRightPanel } from '../../hooks/useRightPanel';
 import type { PanelTurnContext } from './TradeChatPanel';
 import type { SoloTurnRow } from '../../services/trade/chatTurnMirror';
@@ -432,6 +434,15 @@ const TradeView: React.FC<TradeViewProps> = ({
     const workspaceLayout = useSyncExternalStore(subscribeWorkspaceLayout, getWorkspaceLayout, getWorkspaceLayout);
     const chatLayout = workspaceLayout === 'chat';
     const isBelowLg = useIsBelowLg();
+    // Desktop: the ticker row renders INTO the window's title bar (one 36px
+    // bar, as in Claude and Codex desktop). In a browser there is no title
+    // bar, the slot is null, and the row stays here as its own band. Its
+    // empty containers become drag space (bare attribute: only a click on
+    // the container itself drags), so the controls and their menus never do.
+    const titleBarSlot = useTitleBarSlot();
+    const tickerInTitleBar = titleBarSlot !== null && !chatLayout;
+    useClaimTitleBarSlot(tickerInTitleBar);
+    const dragGap = tickerInTitleBar ? { 'data-tauri-drag-region': '' } : undefined;
 
     // The dock is the surface's first registered right panel. It is always
     // "open" in the registry sense when the rail is showing, because CLOSE and
@@ -1060,6 +1071,12 @@ const TradeView: React.FC<TradeViewProps> = ({
         registerScrollToMessage,
     };
 
+    // The ticker row's home: the title bar's slot on desktop, in place here
+    // otherwise. A portal keeps it in this component's tree, so its state,
+    // context and handlers are unchanged wherever it paints.
+    const placeTickerRow = (row: React.ReactElement): React.ReactNode =>
+        tickerInTitleBar && titleBarSlot ? createPortal(row, titleBarSlot) : row;
+
     return (
         <div className="flex h-full min-h-0 flex-col bg-surface-page" data-testid="trade-view">
             {/* INSTRUMENT ROW · the v2 design's single hairline strip: the
@@ -1077,8 +1094,12 @@ const TradeView: React.FC<TradeViewProps> = ({
                 dropped. The sparkline left with the merge: the live chart
                 sits directly below, and a second small chart of the same data
                 was the duplication the reference removes. */}
-            <div data-testid="ticker-bar" className={`${chatLayout ? 'hidden' : 'flex'} h-11 shrink-0 items-center gap-2 border-b border-hairline bg-surface-page px-3 sm:px-4`}>
-                <div className="flex min-w-0 items-center gap-1.5">
+            {placeTickerRow(
+            <div data-testid="ticker-bar" data-in-titlebar={tickerInTitleBar ? 'true' : 'false'} {...dragGap}
+                className={tickerInTitleBar
+                    ? 'flex h-full min-w-0 flex-1 items-center gap-2 pl-2 pr-1'
+                    : `${chatLayout ? 'hidden' : 'flex'} h-11 shrink-0 items-center gap-2 border-b border-hairline bg-surface-page px-3 sm:px-4`}>
+                <div className="flex min-w-0 items-center gap-1.5" {...dragGap}>
                     {!chatLayout && leadingChrome}
                     <SymbolPicker symbols={symbols} value={symbol} onChange={changeSymbol}
                         onOpenWatchList={onOpenWatchList}
@@ -1088,7 +1109,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                         the 24h change rides beside it in a tinted pill, and the
                         tick flash still pulses the background — a print you can
                         see land, on a figure you can read at a glance. */}
-                    <div className="ml-1 flex shrink-0 items-baseline gap-2">
+                    <div className="ml-1 flex shrink-0 items-baseline gap-2" {...dragGap}>
                         <div
                             key={tickFlash.seq}
                             data-testid="hero-price"
@@ -1175,7 +1196,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                     chosen intervals; the gear edits that list) and the quiet
                     chart toggles. The order book keeps ONE control: the strip
                     under the chart (render-probe pins it), so no Book pill here. */}
-                <div className="ml-auto flex min-w-0 shrink items-center gap-1">
+                <div className="ml-auto flex min-w-0 shrink items-center gap-1" {...dragGap}>
                     <TimeframeBar interval={interval} onIntervalChange={changeInterval} compact noWrap className="px-0 py-0" />
                     <span aria-hidden="true" className="mx-1 h-4 border-l border-hairline" />
                     {([
@@ -1208,6 +1229,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                     </button>
                 </div>
             </div>
+            )}
 
             {/* MOBILE MODE SWITCHER (<lg): Chart | AI | Book, pinned under the
                 header; each mode shows exactly ONE full-height pane. Default
