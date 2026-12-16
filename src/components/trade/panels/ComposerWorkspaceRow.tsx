@@ -34,11 +34,15 @@ export interface ComposerWorkspaceRowProps {
     botName: string | null;
     /** Epoch-ms of the last live packet fetch (kept for upstream wiring). */
     contextAt: number | null;
+    /** Show the Coin & Timeframe chips. Off in the dock beside the chart: the
+     *  ticker bar above already names both, and a second pair is noise. On in
+     *  Chat focus, where they are the only market controls on screen. */
+    marketChips?: boolean;
 }
 
 const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
     symbol, symbols, onChangeSymbol, interval, onChangeInterval,
-    isPanel, panelCount, pickerOpen, onTogglePicker, botName,
+    isPanel, panelCount, pickerOpen, onTogglePicker, botName, marketChips = true,
 }) => {
     const [symbolOpen, setSymbolOpen] = useState(false);
     const [tfOpen, setTfOpen] = useState(false);
@@ -135,8 +139,12 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
 
     const activeItem = filtered[cursor];
 
+    // Nothing to show: render no strip at all rather than an empty padded row.
+    if (!marketChips && !isPanel && botName === null) return null;
+
     return (
         <div className="flex shrink-0 items-center gap-1.5 px-1 pb-2 pt-0.5" data-testid="composer-context-bar">
+            {marketChips && (<>
             <button
                 ref={symbolBtnRef}
                 type="button"
@@ -161,6 +169,7 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
                 <span>{interval}</span>
                 <ChevronDown className="h-3 w-3 text-zinc-500" aria-hidden="true" />
             </button>
+            </>)}
             {isPanel && (
                 <button
                     type="button"

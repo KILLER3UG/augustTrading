@@ -1171,11 +1171,12 @@ const TradeView: React.FC<TradeViewProps> = ({
                 >
                     <span aria-hidden="true" className={`beacon ${feed.status === 'live' ? 'text-zinc-300' : 'is-quiet text-zinc-600'}`} />
                 </span>
-                {/* RIGHT — timeframes (the gear is the overflow) and the quiet
+                {/* RIGHT — the timeframe as ONE chip (its menu lists the trader's
+                    chosen intervals; the gear edits that list) and the quiet
                     chart toggles. The order book keeps ONE control: the strip
                     under the chart (render-probe pins it), so no Book pill here. */}
                 <div className="ml-auto flex min-w-0 shrink items-center gap-1">
-                    <TimeframeBar interval={interval} onIntervalChange={changeInterval} noWrap className="px-0 py-0" />
+                    <TimeframeBar interval={interval} onIntervalChange={changeInterval} compact noWrap className="px-0 py-0" />
                     <span aria-hidden="true" className="mx-1 h-4 border-l border-hairline" />
                     {([
                         { id: 'plan', label: 'Plan', on: planBands, onClick: () => setPlanBands(v => !v), title: 'Shade the plan: entry→stop and entry→target' },
