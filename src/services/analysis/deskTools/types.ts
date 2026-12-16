@@ -122,6 +122,15 @@ export interface CompactedOutbound {
     microCompactChars: number;
 }
 
+/** A tool body a handler module produced for the executor to finish: the
+ *  executor still applies the budget, the freshness stamps and the cache, as
+ *  for a case written inline. A handler that returns a `DeskToolResult`
+ *  instead has finished the call itself. */
+export interface DeskToolBody {
+    content: string;
+    pagingTail: string;
+}
+
 export interface DeskToolContext {
     defaultSymbol?: string | null;
     skillReview?: SkillWriteReview;
