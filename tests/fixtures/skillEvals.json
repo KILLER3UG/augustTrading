@@ -1,0 +1,72 @@
+{
+  "_about": "Routing cases for npm run bench:skills. Each prompt is phrased the way a trader would ask, NOT in the skill's own vocabulary: a case that repeats the description proves nothing. `none` prompts must route to no skill. Declared 2026-12-16 before any run; add cases, never edit one to make a run pass.",
+  "skills": {
+    "brooks-trend-pullback-h2-l2": {
+      "should": [
+        "BTC has been trending up all day and just dipped back to the 20 EMA twice, is this a buy the dip entry?",
+        "ETH is in a clean downtrend and bounced for two legs, can I short the second leg failing?",
+        "Strong uptrend on the 15m, price pulled back in a small flag. Where do I get in long?",
+        "SOL keeps making higher highs, give me a with-trend pullback entry plan"
+      ],
+      "shouldNot": [
+        "Price has been chopping sideways between 64k and 66k for two days, where do I fade it?",
+        "Funding is very positive and perps are pumping while spot lags, should I fade the move?"
+      ]
+    },
+    "confirmed-range-and-breakout": {
+      "should": [
+        "BTC rejected 66k three times and held 64k twice, should I short the top of the box?",
+        "Price finally closed above the range high, do I buy the retest of the old resistance?",
+        "We have been sideways for a day, how do I play the edges without getting faked out?",
+        "Is this breakout from the consolidation real or a trap?"
+      ],
+      "shouldNot": [
+        "The trend has been down for a week but we just broke the trendline, can I go long now?",
+        "In a strong uptrend, where is the pullback buy?"
+      ]
+    },
+    "major-trend-reversal-gate": {
+      "should": [
+        "BTC dumped for a week and just made a lower low on weaker momentum, is this the bottom to buy?",
+        "After a huge rally ETH broke its trendline, can I short the top now?",
+        "I want to go against this downtrend, what has to happen before I can call it reversed?",
+        "Price is far above the EMA after a parabolic run, is it time to fade the whole trend?"
+      ],
+      "shouldNot": [
+        "Trend is up and price is pulling back to the moving average, where do I buy?",
+        "We're in a tight range, play the edges"
+      ]
+    },
+    "spot-perp-crowding-fade": {
+      "should": [
+        "Perps are ripping but spot volume isn't following, is this a squeeze I can fade?",
+        "Funding just spiked and open interest is climbing fast while spot sells, short it?",
+        "Futures traders are piling in long and the basis is stretched, is the crowd wrong here?",
+        "The move is all leverage and no spot buying, how do I fade it safely?"
+      ],
+      "shouldNot": [
+        "What is a good entry on the pullback in this uptrend?",
+        "BTC is ranging between two levels, how do I trade the box?"
+      ]
+    },
+    "august-signal": {
+      "should": [
+        "Give me a trade signal for BTCUSDT through August",
+        "What's the setup on ETH right now? I want direction, entry, stop and target",
+        "Using the August desk, do you have a trade idea on SOL?",
+        "Read SOL for me and tell me if there's a trade or not"
+      ],
+      "shouldNot": [
+        "Show me my journal for last week",
+        "What does VWAP mean?"
+      ]
+    }
+  },
+  "none": [
+    "What was my win rate last month?",
+    "Explain what a liquidation cascade is in simple terms",
+    "Draw yesterday's high and low on the chart",
+    "Change my default timeframe to 1h",
+    "Summarize today's conversation"
+  ]
+}
