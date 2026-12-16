@@ -172,14 +172,14 @@ export const HoverLegend: React.FC<{
     return (
         <div
             data-testid="chart-legend"
-            /* The drawing rail now occupies its own dedicated 38px flex column
-               to the left of the canvas wrapper, so the legend starts cleanly
-               at left-2 inside the plot with zero rail overlap. No right-edge
-               reservation: the verdict chip and the LEVELS badge now sit ABOVE
-               the bottom 18% volume pane (bottom-[19%]…), never in this top
-               row, so a reserved max-width only ever clipped the VOL token
-               off the collapsed line at desk widths. */
-            className="motion-readout-in pointer-events-none absolute left-2 top-1.5 z-10 max-w-[calc(100%-16px)] overflow-hidden rounded-control bg-surface-page/80 px-2 py-1 font-mono text-ui-dense tabular-nums text-zinc-500 [contain:layout]"
+            /* In flow inside TradingChart's top overlay row (`chart-top-overlay`),
+               which places it at the plot's top-left past the drawing rail and
+               lets the floating tool pill wrap beside or under it. max-w-full:
+               a column narrower than the line CLIPS it rather than wrapping it.
+               No right-edge reservation: the verdict chip and the LEVELS badge
+               sit ABOVE the bottom 18% volume pane (bottom-[19%]…), never in
+               this top row. */
+            className="motion-readout-in pointer-events-none relative max-w-full overflow-hidden rounded-control bg-surface-page/80 px-2 py-1 font-mono text-ui-dense tabular-nums text-zinc-500 [contain:layout]"
         >
             {/* ONE compact OHLCV line: time, the four prices and the volume.
                 whitespace-nowrap keeps the tokens whole: a narrowed legend

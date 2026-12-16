@@ -115,7 +115,7 @@ import { chartColor } from '../../utils/themeColors';
 import { fmtPrice as fmtPriceForChart, fmtUsd as fmtUsdForChart } from '../../utils/formatters';
 import { toneClass, TONE } from '../../utils/runStatus';
 import { TradeAnalysis } from '../../types';
-import { ChartToolRail } from './ChartToolRail';
+import { ChartToolRail, CHART_RAIL_WIDTH } from './ChartToolRail';
 import { ChartFavoritesBar } from './ChartFavoritesBar';
 import { ChartContextMenu } from './ChartContextMenu';
 import ChartFrame from '../shared/ChartFrame';
@@ -3301,25 +3301,56 @@ const TradingChart: React.FC<TradingChartProps> = ({
     );
 
     const toolActive = tool !== 'cursor';
+    const toolbarPinned = indicatorMenuOpen || objectTreeOpen || chartSettingsOpen;
 
     return (
         <div
             ref={rootRef}
-            className="flex h-full min-h-0 flex-col bg-surface-page"
+            className="group/chart relative flex h-full min-h-0 flex-col bg-surface-page"
             data-testid="trading-chart"
             data-symbol={symbol}
             data-hovered-candle=""
             data-spotlight-drawing={spotlightShortId ?? ''}
         >
-            {/* Top Chart Bar (36px): Left = Timeframes + Studies + Candle Style; Right = Undo/Redo, Object Tree, Snapshot, Focus, Settings */}
-            {/* Chart tool row (36px): studies + candle style on the left, the
-                drawing utilities on the right. The timeframes moved up into
-                the single-row ticker bar (TradeView) with the instrument. */}
-            <div className="relative z-30 flex h-9 shrink-0 flex-nowrap items-center gap-0.5 border-b border-hairline bg-surface-page px-2 py-0">
-                <div className="relative ml-0.5 shrink-0">
+            {/* The plot's top overlay line: the OHLC legend on the left, the
+                floating tool pill on the right, in ONE wrapping flex row. When
+                both fit, the pill sits beside the legend; when the column is
+                too narrow (the usual case with the dock open) or the legend is
+                expanded, the pill wraps under it. Either way the pill can never
+                cover the figures the trader reads on hover, and no width is
+                measured in JS. It lives in the chart root, not the
+                overflow-hidden canvas wrapper, so the pill's menus are never
+                clipped; `left` starts it at the plot's edge past the rail. */}
+            <div
+                data-testid="chart-top-overlay"
+                style={{ left: (railCollapsed ? 0 : CHART_RAIL_WIDTH) + 8 }}
+                className="pointer-events-none absolute right-2 top-1.5 z-30 flex flex-wrap items-start gap-1"
+            >
+            <HoverLegend
+                store={hoverReadout}
+                expanded={legendExpanded}
+                onToggleExpanded={() => setLegendExpanded(v => !v)}
+                renderRows={legendSettingsRows}
+                volumeFor={volumeFor}
+            />
+            {/* The tool pill reclaims the old 36px header row. It reveals on
+                chart hover, keyboard focus, or while one of its menus is open,
+                with GPU opacity only (no transform, so the menus' fixed
+                backdrops still cover the whole viewport). The right margin
+                keeps it off the price axis and the last-price tag. */}
+            <div
+                data-testid="chart-floating-toolbar"
+                style={{ marginRight: Math.max(56, axisW) }}
+                className={`ml-auto flex flex-nowrap items-center gap-0.5 rounded-lg border border-hairline bg-surface-page/95 px-1.5 py-1 shadow-elevated transition-opacity duration-150 motion-reduce:transition-none ${
+                    toolbarPinned
+                        ? 'pointer-events-auto opacity-100'
+                        : 'pointer-events-none opacity-0 group-hover/chart:pointer-events-auto group-hover/chart:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100'
+                }`}
+            >
+                <div className="relative shrink-0">
                     <button type="button" onClick={() => setIndicatorMenuOpen(v => !v)} aria-pressed={indicatorsOn}
                         aria-expanded={indicatorMenuOpen} title="Chart studies"
-                        className={`whitespace-nowrap rounded-control px-1.5 py-1 text-ui-dense font-medium transition-colors ${
+                        className={`inline-flex h-6 min-w-6 items-center whitespace-nowrap rounded-control px-1.5 text-ui-dense font-medium transition-colors ${
                             indicatorsOn
                                 ? 'bg-white/[0.06] text-zinc-100'
                                 : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200'
@@ -3338,7 +3369,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                     return (
                                         <button key={id} type="button" role="menuitemcheckbox" aria-checked={on}
                                             onClick={() => toggleIndicator(id)}
-                                            className="flex w-full items-center gap-2 px-2 py-1 text-left text-ui-dense text-zinc-300 hover:bg-white/[0.05]">
+                                            className="flex min-h-6 w-full items-center gap-2 px-2 py-1 text-left text-ui-dense text-zinc-300 hover:bg-white/[0.05]">
                                             <span className={`h-1.5 w-1.5 shrink-0 rounded-full ${on ? 'bg-zinc-200' : 'bg-zinc-700'}`} />
                                             <span className="flex-1">{CHART_INDICATOR_LABELS[id]}</span>
                                             {CHART_INDICATOR_REGISTRY[id].delivery === 'sub-series' && (
@@ -3358,13 +3389,15 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     data-testid="chart-candle-style"
                     title="Cycle candle style (Candles / Hollow / Line)"
                     onClick={() => setCandleStyle(s => (s === 'candles' ? 'hollow' : s === 'hollow' ? 'line' : 'candles'))}
-                    className="shrink-0 whitespace-nowrap rounded-control px-1.5 py-1 text-ui-dense font-medium text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200"
+                    className="inline-flex h-6 min-w-6 shrink-0 items-center whitespace-nowrap rounded-control px-1.5 text-ui-dense font-medium text-zinc-500 transition-colors hover:bg-white/[0.05] hover:text-zinc-200"
                 >
                     {candleStyle === 'candles' ? 'Candles' : candleStyle === 'hollow' ? 'Hollow' : 'Line'}
                 </button>
 
+                <span className="mx-0.5 h-3.5 border-l border-hairline" aria-hidden="true" />
+
                 {/* Right utility cluster */}
-                <div className="relative ml-auto flex shrink-0 items-center gap-0.5 pr-0.5">
+                <div className="relative flex shrink-0 items-center gap-0.5">
                     <button
                         type="button"
                         data-testid="rail-undo"
@@ -3501,6 +3534,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     )}
                 </div>
             </div>
+            </div>
 
             <ChartFrame
                 variant="plain"
@@ -3593,13 +3627,6 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         {paperDragPreview.preview.pillText}
                     </div>
                 )}
-                <HoverLegend
-                    store={hoverReadout}
-                    expanded={legendExpanded}
-                    onToggleExpanded={() => setLegendExpanded(v => !v)}
-                    renderRows={legendSettingsRows}
-                    volumeFor={volumeFor}
-                />
                 {lastTag && (
                     <div
                         data-testid="last-price-tag"

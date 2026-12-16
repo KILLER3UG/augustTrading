@@ -4688,8 +4688,14 @@ async function main() {
                     JSON.stringify({ focus: focus2, value: flow2.value === needle2, row: flow2.rowInFold }));
                 // Leave the chart as the freehand block expects to find it on
                 // later runs of the same phase.
+                // Undo lives in the chart's floating tool pill, which shows only
+                // while the pointer is over the chart: reach it the way a trader
+                // does, across the chart, not straight from the composer.
                 const undoAfter = page.locator('button[title^="Undo last drawing"]');
-                if ((await undoAfter.count()) > 0 && !(await undoAfter.isDisabled())) await undoAfter.click();
+                if ((await undoAfter.count()) > 0 && !(await undoAfter.isDisabled())) {
+                    await page.locator('[data-testid="trading-chart"]').hover();
+                    await undoAfter.click();
+                }
             }
 
             // 5) Nothing wedged: no full-viewport backdrop survives the flows.
