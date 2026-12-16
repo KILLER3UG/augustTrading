@@ -1587,6 +1587,50 @@ async function main() {
         check('a stopped turn leaves one row, not a placeholder beside an answer',
             stopAfter <= stopBefore + 1, `${stopBefore} -> ${stopAfter} answer rows`);
 
+        // The reader's flick wins over the follow. A small upward wheel while
+        // tokens stream stays inside JUMP_AWAY_PX, so the bottom state never
+        // flips — and the next token used to yank the box back down mid-read.
+        // Control: back at the very bottom, the follow resumes, so this cannot
+        // pass by having switched following off altogether.
+        const LOG = '[role="log"][aria-label="Chart AI conversation"]';
+        const readLog = () => page.evaluate((sel) => {
+            const el = document.querySelector(sel);
+            if (!el) return null;
+            return { dist: el.scrollHeight - el.scrollTop - el.clientHeight, busy: el.getAttribute('aria-busy') === 'true' };
+        }, LOG);
+        await page.evaluate((needle) => {
+            const ta = document.querySelector('textarea');
+            if (!ta || ta.disabled) return;
+            window.__probeSetNativeValue(ta, needle);
+            const btn = [...document.querySelectorAll('button')].find(b => !b.disabled && /send/i.test(
+                `${b.getAttribute('aria-label') || ''} ${b.title || ''} ${b.textContent || ''}`));
+            if (btn) btn.click();
+        }, 'PROBE_SLOW_STREAM read the earlier answer while this one streams');
+        let streamingNow = false;
+        for (let i = 0; i < 30 && !streamingNow; i++) { streamingNow = !!(await readLog())?.busy; if (!streamingNow) await sleep(100); }
+        await sleep(900);
+        const logBox = await page.$(LOG);
+        const bb = logBox && await logBox.boundingBox();
+        if (bb) { await page.mouse.move(bb.x + bb.width / 2, bb.y + bb.height / 2); await page.mouse.wheel(0, -80); }
+        await sleep(200);
+        const flicked = await readLog();
+        await sleep(1500);
+        const later = await readLog();
+        check('an upward flick mid-stream is not yanked back to the bottom',
+            streamingNow && !!flicked && !!later && later.busy && flicked.dist > 20 && later.dist >= flicked.dist - 2,
+            JSON.stringify({ streamingNow, flicked, later }));
+        await page.evaluate((sel) => { const el = document.querySelector(sel); if (el) el.scrollTop = el.scrollHeight; }, LOG);
+        await sleep(900);
+        const resumed = await readLog();
+        check('control: back at the bottom, the stream is followed again',
+            !!resumed && resumed.dist <= 4, JSON.stringify({ resumed }));
+        await page.evaluate(() => {
+            const b = [...document.querySelectorAll('button')].find(x => !x.disabled
+                && /stop/i.test(`${x.getAttribute('aria-label') || ''} ${x.title || ''}`));
+            if (b) b.click();
+        });
+        await waitSendable(page, 20000);
+
         // E-51 ruling D-A moved the model control INTO the composer card,
         // immediately left of the send button. That is a layout claim, so no
         // jsdom test can make it and no unit test should be trusted for it: the
