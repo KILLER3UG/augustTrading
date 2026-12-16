@@ -1287,7 +1287,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                     ? 'hidden'
                     : (isBelowLg
                         ? 'contents'
-                        : 'flex min-h-0 min-w-0 flex-1 flex-col')}>
+                        : 'group/chart-col flex min-h-0 min-w-0 flex-1 flex-col')}>
                 <div
                     data-testid="trade-chart-pane"
                     data-chart-focus={chartFocus ? 'true' : 'false'}
@@ -1363,6 +1363,14 @@ const TradeView: React.FC<TradeViewProps> = ({
                             </button>
                             <div className="flex shrink-0 items-center gap-0.5">
                                 <ChartFooterClock />
+                                <div
+                                    data-testid="chart-axis-controls"
+                                    className={`flex shrink-0 items-center gap-0.5 transition-[opacity,transform] duration-150 motion-reduce:transition-none ${
+                                        chartScaleMode !== 'normal' || !chartAutoScale
+                                            ? 'pointer-events-auto translate-y-0 opacity-100'
+                                            : 'pointer-events-none translate-y-0.5 opacity-0 group-hover/chart-col:pointer-events-auto group-hover/chart-col:translate-y-0 group-hover/chart-col:opacity-100 focus-within:pointer-events-auto focus-within:translate-y-0 focus-within:opacity-100'
+                                    }`}
+                                >
                                 <span className="mx-1 h-3 border-l border-hairline" aria-hidden="true" />
                                 <button
                                     type="button"
@@ -1415,6 +1423,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                                 >
                                     Reset
                                 </button>
+                                </div>
                             </div>
                         </div>
                         <div className="motion-accordion" data-open={bookOpen ? 'true' : 'false'}>
