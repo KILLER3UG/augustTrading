@@ -412,7 +412,10 @@ describe('Wave A — F4 vwap anchor validation', () => {
 
     it('a valid anchor still computes the anchored VWAP', async () => {
         await withMockedFetch(marketHandler(), async () => {
-            const raw = await runVwapTool('BTCUSDT', 'session_open');
+            // asof = the mock market's own clock. session_open reads 5m bars
+            // from UTC midnight of asof; on the real clock this failed for the
+            // first ~75 min of every UTC day (fewer than ATR14's 15 bars).
+            const raw = await runVwapTool('BTCUSDT', 'session_open', undefined, NOW);
             const parsed = JSON.parse(raw);
             assert.equal(parsed.data_quality.available, true);
             assert.ok(parsed.values.vwap > 0);
