@@ -32,6 +32,7 @@
  * Exit 0 with `"ok": true`, or exit 1 with `"ok": false`, an `error` and a
  * `next` that says what to do about it.
  */
+/* global getComputedStyle, performance, MutationObserver, PerformanceObserver -- read inside page.evaluate, where they are the page's */
 'use strict';
 
 const fs = require('fs');
