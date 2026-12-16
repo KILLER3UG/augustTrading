@@ -370,9 +370,13 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
 
                 <span className="flex-1" aria-hidden="true" />
 
+                {/* Block 3: Lock All, Visibility Eye ▸, Trash ▸ — shown only when
+                    they can act: with no drawing on the chart all three are no-ops,
+                    so the block stays out until one exists (or a mode is still on,
+                    so it can always be turned off; Ctrl+Alt+H works regardless). */}
+                {(totalDrawings > 0 || allLocked || hiddenActive) && (<>
                 <RailSep />
 
-                {/* Block 3: Lock All, Visibility Eye ▸, Trash ▸, Collapse Rail */}
                 <RailButton
                     testId="rail-lock-all"
                     title={allLocked ? 'Unlock all drawings' : 'Lock all drawings'}
@@ -423,6 +427,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                 >
                     <Trash2 className="h-3.5 w-3.5" aria-hidden="true" />
                 </RailButton>
+                </>)}
 
                 {onToggleCollapsed && (
                     <RailButton
