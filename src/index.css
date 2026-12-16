@@ -2577,8 +2577,11 @@ body.motion-reduced .motion-tool-shimmer {
   -webkit-app-region: no-drag;
   app-region: no-drag;
 }
+/* The desktop title bar. The window has no native frame, so the caption
+   buttons are the bar's own (WindowControls) and sit flush right: no space is
+   reserved for an overlay any more. */
 .electron-titlebar-bar {
-  height: max(36px, env(titlebar-area-height, 36px));
-  padding-left: max(8px, env(titlebar-area-x, 0px));
-  padding-right: max(144px, calc(100% - env(titlebar-area-x, 0px) - env(titlebar-area-width, calc(100% - 144px)) + 8px));
+  height: 36px;
+  padding-left: 8px;
+  padding-right: 0;
 }
