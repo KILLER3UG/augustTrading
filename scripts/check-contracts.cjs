@@ -2003,7 +2003,9 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // whichever argument that tool exposes (`remember.name`, `memory_add.title`).
     // The old check pinned the exact expression text, so adding the second
     // argument read as a regression even though the stored value got BETTER.
-    const deskTitleLine = readDeskSources()
+    // The memory write path lives in its handler module since the executor
+    // split; a concatenated read would find the goal tools' title line first.
+    const deskTitleLine = readDeskModule('handlers/memoryWriteHandlers.ts')
         .split('\n').find(l => /^\s*title: asString\(call\.arguments\./.test(l)) || '';
     ok('memory writes: both model paths store the short title',
         /call\.arguments\.name/.test(deskTitleLine) && /call\.arguments\.title/.test(deskTitleLine)
@@ -3454,8 +3456,8 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // and it carries the same O-64 rule: no ATR from the tape and none supplied
     // is a REFUSAL, never a volatility guessed from the stop distance.
     ok('monte carlo: the pipeline refuses rather than assume volatility from the stop distance',
-        read('src/services/analysis/deskTools/executor.ts').includes('ATR14 could not be measured from the tape')
-        && !read('src/services/analysis/deskTools/executor.ts').includes('slDistance * 2'));
+        readDeskModule('handlers/simulationHandlers.ts').includes('ATR14 could not be measured from the tape')
+        && !readDeskSources().includes('slDistance * 2'));
 
     // O-63's screener half: a degraded row is marked and the digest says what
     // the mark means. Text-pinned — the module drags the whole fetch layer.
@@ -8427,7 +8429,8 @@ const checkAgentMemorySkills = async () => {
         && newTools.every(n => surfaceNames.includes(n)));
     ok('agent tools: receipts and digests get their own TOOL_BUDGETS',
         /memory: 1600/.test(deskSrc) && /session_search: 3000/.test(deskSrc) && /skill_manage: 2400/.test(deskSrc));
-    const memoryCase = deskSrc.slice(deskSrc.indexOf("case 'memory':"), deskSrc.indexOf("case 'session_search':"));
+    const memorySrc = readDeskModule('handlers/memoryWriteHandlers.ts');
+    const memoryCase = memorySrc.slice(memorySrc.indexOf("case 'memory':"), memorySrc.indexOf('default:', memorySrc.indexOf("case 'memory':")));
     ok('agent tools: the memory case refuses bad actions and applies the privacy gate',
         /is not add \| patch \| remove/.test(memoryCase) && /filterMemoryWrite/.test(memoryCase)
         && /sensitiveMemoryEnabled/.test(memoryCase));
