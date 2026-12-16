@@ -51,6 +51,7 @@
     "bench:harness": "node scripts/harness-benchmark.cjs",
     "bench:usage": "node scripts/usage-benchmark.cjs",
     "bench:agents": "node scripts/agent-eval.cjs",
+    "control": "node scripts/control-august.cjs",
     "august": "node agentClient/august-cli.cjs",
     "august:mcp": "node agentClient/august-mcp.cjs",
     "hooks:install": "git config core.hooksPath .githooks",
