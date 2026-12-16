@@ -1873,30 +1873,9 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                     <ChevronDown className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition-colors group-hover:text-zinc-300" aria-hidden="true" />
                 </button>
                 <div className="ml-auto flex shrink-0 items-center gap-0.5">
-                    <button
-                        type="button"
-                        onClick={cycleViewMode}
-                        data-testid="transcript-view-mode-pill"
-                        data-view-mode={transcriptViewMode}
-                        title="Transcript detail mode (Ctrl+O): Normal · Audit · Calm"
-                        aria-label={`Transcript view mode: ${transcriptViewMode}`}
-                        className="mr-0.5 h-6 shrink-0 rounded-control border border-hairline bg-surface-panel/70 px-1.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-400 transition-colors hover:border-zinc-600 hover:bg-zinc-800 hover:text-zinc-100"
-                    >
-                        {transcriptViewMode}
-                    </button>
                     <React.Suspense fallback={<LoadingFallback variant="control" />}>
                         <AutonomyControl providers={providers} />
                     </React.Suspense>
-                    {/* The Utility Rail's ONE trigger — the top-right header
-                        bar, in both Desk and Chat. The rotated edge strip this
-                        replaced never fit the dock's hairline chrome. */}
-                    <button type="button" onClick={() => onToggleUtilityRail?.()}
-                        aria-label={utilityRailOpen ? 'Close utility panel' : 'Open utility panel'}
-                        aria-expanded={!!utilityRailOpen} title={utilityRailOpen ? 'Close utility panel' : 'Open utility panel'}
-                        data-testid="utility-rail-open"
-                        className={`hit-target flex items-center justify-center rounded-control p-1.5 transition-colors hover:bg-white/[0.06] hover:text-zinc-100 ${utilityRailOpen ? 'bg-white/[0.07] text-zinc-100' : 'text-zinc-500'}`}>
-                        <PanelRightOpen className="h-3.5 w-3.5" aria-hidden="true" />
-                    </button>
                     <button type="button" onClick={() => addSession('solo')} aria-label="New chat" title="New chat"
                         className="hit-target flex items-center justify-center rounded-control p-1.5 text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-100">
                         <Plus className="h-3.5 w-3.5" aria-hidden="true" />
@@ -1919,6 +1898,27 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                                     --z-shield. */}
                                 <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setShowNewMenu(false)} />
                                 <div className="motion-popover-down absolute right-0 top-9 z-shield max-h-96 w-56 overflow-y-auto rounded-xl border border-white/[0.08] bg-surface-panel p-1 shadow-elevated" data-testid="chat-new-menu">
+                                    {/* Minimal header (2026-12-16): the transcript mode and the
+                                        Utility Rail trigger live here, not as two more header
+                                        controls. The mode keeps Ctrl+O; this item cycles it and
+                                        leaves the menu open so Normal · Audit · Calm can be stepped. */}
+                                    <button type="button" onClick={cycleViewMode}
+                                        data-testid="transcript-view-mode-pill"
+                                        data-view-mode={transcriptViewMode}
+                                        aria-label={`Transcript view mode: ${transcriptViewMode}`}
+                                        className="flex w-full items-center justify-between rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-300 hover:bg-white/[0.06]">
+                                        <span>Transcript · <span className="font-mono uppercase text-zinc-400">{transcriptViewMode}</span></span>
+                                        <span className="text-ui-2xs text-zinc-600">Ctrl+O</span>
+                                    </button>
+                                    <button type="button" onClick={() => { setShowNewMenu(false); onToggleUtilityRail?.(); }}
+                                        aria-label={utilityRailOpen ? 'Close utility panel' : 'Open utility panel'}
+                                        aria-expanded={!!utilityRailOpen}
+                                        data-testid="utility-rail-open"
+                                        className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-300 hover:bg-white/[0.06]">
+                                        <PanelRightOpen className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
+                                        {utilityRailOpen ? 'Close utility panel' : 'Utility panel'}
+                                    </button>
+                                    <div className="my-1 border-t border-hairline" aria-hidden="true" />
                                     {isPanel && (
                                         <button type="button" onClick={() => { setShowNewMenu(false); setPanelPickerFor(activeId); }}
                                             className="block w-full rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-300 hover:bg-white/[0.06]">
