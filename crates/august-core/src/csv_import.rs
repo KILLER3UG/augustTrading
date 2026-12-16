@@ -14,6 +14,8 @@ use std::collections::HashSet;
 
 use serde::{Serialize, Serializer};
 
+use crate::math::js_round;
+
 // ── vocabulary ─────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
@@ -411,14 +413,6 @@ fn fnv1a(text: &str) -> String {
         hash = hash.wrapping_mul(0x0100_0193);
     }
     format!("{hash:08x}")
-}
-
-fn js_round(x: f64) -> f64 {
-    if x.is_finite() {
-        (x + 0.5).floor()
-    } else {
-        x
-    }
 }
 
 /// `String(n)` for the values that reach a fingerprint or a price label.

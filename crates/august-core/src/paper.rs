@@ -26,11 +26,14 @@ use std::collections::HashMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::math::js_round;
+
 // ── constants ───────────────────────────────────────────────────────────────
 
 /// Fees on FULL notional (qty × execPrice), in basis points.
 pub const PAPER_MAKER_FEE_BPS: f64 = 2.0; // 0.02 %
-pub const PAPER_TAKER_FEE_BPS: f64 = 5.0; // 0.05 %
+/// The owner-approved taker tier, shared with the market and signal cores.
+pub use crate::math::FEE_TAKER_BPS as PAPER_TAKER_FEE_BPS; // 0.05 %
 /// Maintenance margin rate used for the isolated liquidation price (0.5 %).
 pub const PAPER_MAINTENANCE_MARGIN_RATE: f64 = 0.005;
 /// Adverse price slippage applied to a stop-market fill, in bps.
@@ -48,15 +51,6 @@ pub const FUNDING_INTERVAL_MS: f64 = 8.0 * 60.0 * 60.0 * 1000.0;
 pub const PAPER_CLOSED_TRADE_CAP: usize = 250;
 
 // ── numeric helpers that follow JavaScript semantics ───────────────────────
-
-/// `Math.round`: ties round toward +∞, unlike Rust's `f64::round`.
-fn js_round(x: f64) -> f64 {
-    if x.is_finite() {
-        (x + 0.5).floor()
-    } else {
-        x
-    }
-}
 
 /// `Math.min` that propagates NaN like JavaScript.
 fn js_min(a: f64, b: f64) -> f64 {

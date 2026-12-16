@@ -13,13 +13,15 @@
 
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
+use crate::math::js_round;
+
 /// The coarse resolution bar.
 pub const SIGNAL_BAR_MS: i64 = 5 * 60_000;
 /// The drill bar used only to order a coarse bar that contains both levels.
 pub const SIGNAL_DRILL_BAR_MS: i64 = 60_000;
 
 /// Taker fee per side, in basis points (the owner-approved tier).
-pub const FEE_TAKER_BPS: f64 = 5.0;
+pub use crate::math::FEE_TAKER_BPS;
 /// Slippage is not modelled; zero is a label, not a claim.
 pub const SLIPPAGE_BPS: f64 = 0.0;
 
@@ -328,14 +330,6 @@ pub fn stop_distance_percent(entry: f64, stop_loss: f64) -> f64 {
         return 0.0;
     }
     ((entry - stop_loss).abs() / entry) * 100.0
-}
-
-/// JS `Math.round`: halves round toward +∞ (so `-0.5` is `-0`).
-fn js_round(v: f64) -> f64 {
-    if !v.is_finite() {
-        return v;
-    }
-    (v + 0.5).floor()
 }
 
 fn round4(v: f64) -> f64 {

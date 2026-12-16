@@ -8,8 +8,10 @@
 
 use serde::{Deserialize, Serialize};
 
-/// The owner's approved fee tier: 5 bps per side, taker (`netRiskReward.FEE_TAKER_BPS`).
-pub const FEE_TAKER_BPS: f64 = 5.0;
+use crate::math::{js_round, PlannedRiskDirection};
+
+/// Re-exported so `market::FEE_TAKER_BPS` keeps working; `math` owns the value.
+pub use crate::math::FEE_TAKER_BPS;
 
 /// One closed candle (`types/message.Kline`). `taker_buy_volume` is the
 /// Binance kline field 9; older rows omit it.
@@ -32,21 +34,6 @@ impl Kline {
 }
 
 // ─── JS number semantics ────────────────────────────────────────────────────
-
-/// `Math.round`: half toward +∞ (Rust's `round` is half away from zero).
-pub(crate) fn js_round(value: f64) -> f64 {
-    if !value.is_finite() || value.abs() >= 4_503_599_627_370_496.0 {
-        return value;
-    }
-    // Compare the fractional part instead of flooring `x + 0.5`: the addition
-    // itself rounds, and `0.49999999999999994 + 0.5` would become exactly 1.
-    let floor = value.floor();
-    if value - floor >= 0.5 {
-        floor + 1.0
-    } else {
-        floor
-    }
-}
 
 /// `Number(value.toPrecision(p))`: p significant digits, then parsed back.
 pub(crate) fn to_precision(value: f64, precision: usize) -> f64 {
@@ -115,16 +102,8 @@ impl Direction {
     }
 }
 
-/// `riskReward.SignedPlannedRiskReward`.
-#[derive(Debug, Clone, PartialEq)]
-pub struct SignedPlannedRiskReward {
-    pub ratio: f64,
-    pub risk: f64,
-    pub reward: f64,
-    pub inverted: bool,
-    pub ordering_valid: bool,
-    pub fixes: Vec<String>,
-}
+// The planned R:R is owned by `math`; these re-exports keep the market paths.
+pub use crate::math::{nearest_target_price, planned_risk_reward_signed, SignedPlannedRiskReward};
 
 /// `levelOrder.LevelOrderingResult`.
 #[derive(Debug, Clone, PartialEq)]
@@ -260,80 +239,6 @@ fn direction_word(direction: Direction) -> &'static str {
     }
 }
 
-/// The take-profit nearest the entry, or `None` (`riskReward.nearestTargetPrice`).
-pub fn nearest_target_price(entry: f64, take_profits: &[Option<f64>]) -> Option<f64> {
-    let mut best: Option<f64> = None;
-    let mut best_distance = f64::INFINITY;
-    for raw in take_profits {
-        let tp = match raw {
-            Some(v) if finite(*v) && *v > 0.0 => *v,
-            _ => continue,
-        };
-        let distance = (tp - entry).abs();
-        if distance <= 0.0 || distance >= best_distance {
-            continue;
-        }
-        best_distance = distance;
-        best = Some(tp);
-    }
-    best
-}
-
-/// The signed, direction-aware planned R:R (`riskReward.plannedRiskRewardSigned`).
-pub fn planned_risk_reward_signed(
-    direction: Direction,
-    entry: f64,
-    stop_loss: f64,
-    take_profits: &[Option<f64>],
-) -> SignedPlannedRiskReward {
-    if !finite(entry) || !finite(stop_loss) {
-        return SignedPlannedRiskReward {
-            ratio: 0.0,
-            risk: 0.0,
-            reward: 0.0,
-            inverted: false,
-            ordering_valid: true,
-            fixes: Vec::new(),
-        };
-    }
-    let usable_values: Vec<Option<f64>> = take_profits
-        .iter()
-        .map(|tp| tp.filter(|v| finite(*v) && *v > 0.0))
-        .collect();
-    let target = nearest_target_price(entry, &usable_values);
-    let is_long = direction.is_long();
-
-    let risk = if is_long { entry - stop_loss } else { stop_loss - entry };
-    let reward = match target {
-        Some(t) => if is_long { t - entry } else { entry - t },
-        None => 0.0,
-    };
-    let risk_magnitude = risk.abs();
-    let reward_magnitude = reward.abs();
-
-    let chosen: Vec<Option<f64>> = match target {
-        Some(t) => vec![Some(t)],
-        None => usable_values,
-    };
-    let order = sanitize_level_ordering(direction, Some(entry), Some(stop_loss), &chosen);
-    let inverted = !order.ok;
-
-    let ratio = if !inverted && risk_magnitude > 0.0 && reward_magnitude > 0.0 {
-        js_round((reward_magnitude / risk_magnitude) * 100.0) / 100.0
-    } else {
-        0.0
-    };
-
-    SignedPlannedRiskReward {
-        ratio,
-        risk: risk_magnitude,
-        reward: reward_magnitude,
-        inverted,
-        ordering_valid: order.ok,
-        fixes: order.fixes,
-    }
-}
-
 /// `netRiskReward.RoundTripCost`.
 #[derive(Debug, Clone, PartialEq)]
 pub struct RoundTripCost {
@@ -455,12 +360,11 @@ pub fn compute_trade_math(input: &TradeMathInput, candles: &[Kline]) -> Option<T
         }
     }
 
-    let signed = planned_risk_reward_signed(
-        input.direction,
-        entry,
-        stop_loss,
-        &input.take_profits,
-    );
+    let direction = match input.direction {
+        Direction::Long => PlannedRiskDirection::Long,
+        Direction::Short => PlannedRiskDirection::Short,
+    };
+    let signed = planned_risk_reward_signed(entry, stop_loss, &input.take_profits, direction);
     let stop_distance_pct = ((entry - stop_loss).abs() / entry) * 100.0;
     let cost = round_trip_cost_r(stop_distance_pct);
     let gross_reward_r = if signed.risk > 0.0 && !signed.inverted {
@@ -1986,9 +1890,6 @@ mod tests {
 
     #[test]
     fn js_number_helpers() {
-        assert_eq!(js_round(2.5), 3.0);
-        assert_eq!(js_round(-2.5), -2.0);
-        assert_eq!(js_round(0.49999999999999994), 0.0);
         assert_eq!(to_precision(123_456.789, 6), 123_457.0);
         assert_eq!(to_precision(0.000123456789, 6), 0.000123457);
         assert_eq!(js_to_fixed(2.0 * 100.0 - 99.123456789012, 10), 100.876543211);

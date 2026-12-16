@@ -23,7 +23,8 @@
 //! never supplies) are not carried, so nothing here can drift the replay
 //! result.
 
-use crate::market::{current_atr, js_round, round_trip_cost_r, to_precision, Kline, FEE_TAKER_BPS};
+use crate::market::{current_atr, round_trip_cost_r, to_precision, Kline};
+use crate::math::{js_round, FEE_TAKER_BPS};
 
 /// The canonical setup names supported by `setup_replay`
 /// (`types/playbook.REPLAY_SUPPORTED_SETUPS`).

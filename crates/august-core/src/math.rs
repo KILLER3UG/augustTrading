@@ -12,6 +12,11 @@
 
 use std::cmp::Ordering;
 
+/// The owner's approved taker fee, in basis points per side
+/// (`src/utils/netRiskReward.ts` › `FEE_TAKER_BPS`). One source for the
+/// market, signal, replay and paper cost models.
+pub const FEE_TAKER_BPS: f64 = 5.0;
+
 /// The direction a signed plan is stated in.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum PlannedRiskDirection {
@@ -75,15 +80,19 @@ fn finite(value: Option<f64>) -> Option<f64> {
 
 /// `Math.round`: half-way values go toward positive infinity (Rust's
 /// `f64::round` goes away from zero, which differs for negative halves).
-fn js_round(x: f64) -> f64 {
+/// The one implementation: every other module imports this.
+///
+/// Compare the fractional part instead of flooring `x + 0.5`: the addition
+/// itself rounds, and `0.49999999999999994 + 0.5` would become exactly 1.
+pub(crate) fn js_round(x: f64) -> f64 {
     if !x.is_finite() {
         return x;
     }
     let floor = x.floor();
-    if x - floor < 0.5 {
-        floor
-    } else {
+    if x - floor >= 0.5 {
         floor + 1.0
+    } else {
+        floor
     }
 }
 
@@ -512,6 +521,19 @@ mod tests {
             .iter()
             .map(|n| n.as_f64().expect("number"))
             .collect()
+    }
+
+    #[test]
+    fn js_round_matches_math_round() {
+        assert_eq!(js_round(2.5), 3.0);
+        assert_eq!(js_round(-2.5), -2.0);
+        assert_eq!(js_round(-0.5), 0.0);
+        // The addition `x + 0.5` would round this up to exactly 1.
+        assert_eq!(js_round(0.49999999999999994), 0.0);
+        assert_eq!(js_round(4_503_599_627_370_496.0), 4_503_599_627_370_496.0);
+        assert!(js_round(f64::NAN).is_nan());
+        assert_eq!(js_round(f64::INFINITY), f64::INFINITY);
+        assert_eq!(js_round(f64::NEG_INFINITY), f64::NEG_INFINITY);
     }
 
     #[test]

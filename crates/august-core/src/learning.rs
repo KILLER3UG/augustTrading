@@ -17,6 +17,8 @@ use once_cell::sync::Lazy;
 use regex::Regex;
 use serde::{Deserialize, Serialize};
 
+use crate::math::js_round;
+
 // ── vocabulary ───────────────────────────────────────────────────────────────
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash, Serialize, Deserialize)]
@@ -328,16 +330,7 @@ pub struct RecallSummary {
     pub base: BaseRate,
 }
 
-/// `Math.round(x * 100) / 100` from the TypeScript: `Math.round` is
-/// `floor(x + 0.5)`, which differs from Rust's `round` on negative halves.
-fn js_round(x: f64) -> f64 {
-    if x.is_finite() {
-        (x + 0.5).floor()
-    } else {
-        x
-    }
-}
-
+/// `Math.round(x * 100) / 100` from the TypeScript.
 fn js_round2(x: f64) -> f64 {
     js_round(x * 100.0) / 100.0
 }

@@ -14,6 +14,7 @@
 //! parameters; the defaults are named in each doc comment.
 
 use crate::indicators::{atr_series, ema_from_series, macd_series, nan_series, sma_series};
+use crate::math::js_round;
 
 /// One OHLCV bar.
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -150,19 +151,6 @@ fn clamp(n: f64, lo: f64, hi: f64) -> f64 {
         hi
     } else {
         n
-    }
-}
-
-/// `Math.round`: half-way values go toward positive infinity.
-fn js_round(x: f64) -> f64 {
-    if !x.is_finite() {
-        return x;
-    }
-    let floor = x.floor();
-    if x - floor < 0.5 {
-        floor
-    } else {
-        floor + 1.0
     }
 }
 
