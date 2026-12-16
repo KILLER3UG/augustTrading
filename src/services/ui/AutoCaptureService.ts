@@ -286,9 +286,7 @@ export const verifyHistoricalOutcome = async (
         // For Long: Entry hits when price goes LOW enough to reach entry (buying the dip)
         // For Short: Entry hits when price goes HIGH enough to reach entry (selling the rally)
         let entryTriggeredAtIndex = -1;
-        let entryTriggerTime: string | undefined;
         let triggeredEntryPrice: number | undefined;
-        let triggeredEntryIndex: number | undefined;
 
         for (let i = 0; i < klines.length && entryTriggeredAtIndex === -1; i++) {
             const candle = klines[i];
@@ -299,9 +297,7 @@ export const verifyHistoricalOutcome = async (
                     // Long entry: price needs to come DOWN to our entry level (or touch it)
                     if (candle.low <= entry.price) {
                         entryTriggeredAtIndex = i;
-                        entryTriggerTime = new Date(candle.time).toISOString();
                         triggeredEntryPrice = entry.price;
-                        triggeredEntryIndex = entry.index;
                         devLog(`[AutoCapture]  Entry ${entry.index + 1} triggered at candle #${i} (${getTimeframe(i)}) - Low: ${candle.low} <= Entry: ${entry.price}`);
                         break;
                     }
@@ -309,9 +305,7 @@ export const verifyHistoricalOutcome = async (
                     // Short entry: price needs to go UP to our entry level (or touch it)
                     if (candle.high >= entry.price) {
                         entryTriggeredAtIndex = i;
-                        entryTriggerTime = new Date(candle.time).toISOString();
                         triggeredEntryPrice = entry.price;
-                        triggeredEntryIndex = entry.index;
                         devLog(`[AutoCapture]  Entry ${entry.index + 1} triggered at candle #${i} (${getTimeframe(i)}) - High: ${candle.high} >= Entry: ${entry.price}`);
                         break;
                     }

@@ -38,8 +38,6 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
     // The mistake-cost and adherence analytics build themselves from these.
     const checklistCfg = React.useMemo(() => loadChecklistConfig(), []);
     const [checklistChecked, setChecklistChecked] = useState<Set<string>>(new Set());
-    // "Watched, chose not to" free-text on the skip path.
-    const [skipNote, setSkipNote] = useState('');
     const toggleChecklistItem = (id: string): void =>
         setChecklistChecked(cur => {
             const next = new Set(cur);

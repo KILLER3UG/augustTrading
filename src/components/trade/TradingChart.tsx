@@ -415,7 +415,7 @@ const SUB_PANE_ORDER = ['rsi', 'macd', 'tsi', 'cvd'] as const satisfies readonly
 type LegendBar = HoverBar;
 
 const TradingChart: React.FC<TradingChartProps> = ({
-    symbol, interval, onIntervalChange, sessionId, verdict, showSma = false, live = false, liveKline,
+    symbol, interval, onIntervalChange: _onIntervalChange, sessionId, verdict, showSma = false, live = false, liveKline,
     lastPrice, markPrice, chartHandle, onDrawingsChange, modelDrawings, onRemoveModelShape,
     onReplaceModelDrawings, chatLevels, ohlcvRow,
     chartFocus = false, onToggleChartFocus,

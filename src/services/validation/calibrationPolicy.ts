@@ -134,14 +134,14 @@ export const getCalibrationDrift = (
  * 
  * @param calibration - The full calibration stats
  * @param provider - The AI provider name (e.g., 'Gemini', 'OpenAI')
- * @param currentConfidence - The raw confidence level ('High', 'Medium', 'Low')
+ * @param _currentConfidence - The raw confidence level ('High', 'Medium', 'Low'); unused by the current weighting
  * @param rawProbabilityPercent - The raw % probability output by the AI (e.g., 85)
  * @returns Calibrated probability percentage (0-100)
  */
 export const getBayesianCalibratedConfidence = (
     calibration: ConfidenceCalibration | undefined,
     provider: string,
-    currentConfidence: ConfidenceLevel,
+    _currentConfidence: ConfidenceLevel,
     rawProbabilityPercent: number
 ): number => {
     // 1. Cold Start / Insufficient Data: Return raw value
@@ -172,8 +172,6 @@ export const getBayesianCalibratedConfidence = (
     // Use the *historical accuracy* of this specific confidence level as the primary weight.
     // If 'High' historically means 55% win rate, we drag the 85% raw probability down towards 55%.
 
-    const confKey = currentConfidence.toLowerCase() as 'high' | 'medium' | 'low';
-    const globalStats = calibration[confKey]; // stats for this confidence level (aggregated)
     // Ideally we'd use provider-specific confidence stats, but we might lack granularity.
     // Let's stick to the granular provider win rate (Prior) acting as a gravity well.
 

@@ -532,7 +532,6 @@ export const settleRefusedSignals = async (
         };
         const instId = okxInstId(refusal.coin);
         let primary: SignalCandle[] | null = null;
-        let primarySource: 'okx' | 'binance' = 'okx';
         if (instId) {
             const okx = await fetchOkxCandles(instId, '5m', 300);
             if (okx.ok && tapeCoversEmission(okx.candles, refusal.emittedAt)) primary = okx.candles;
@@ -541,7 +540,6 @@ export const settleRefusedSignals = async (
             const binance = await fetchBinanceCandles(refusal.coin, '5m', 300);
             if (binance && tapeCoversEmission(binance, refusal.emittedAt)) {
                 primary = binance;
-                primarySource = 'binance';
             }
         }
         if (!primary) {

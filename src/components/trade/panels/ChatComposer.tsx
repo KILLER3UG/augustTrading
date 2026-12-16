@@ -132,7 +132,7 @@ export const ModelFallbackBanner: React.FC<{
 );
 
 const ChatComposer: React.FC<ChatComposerProps> = ({
-    layoutMode = 'desk', embedded = false, symbol, symbols, onChangeSymbol, interval, onChangeInterval, isPanel, ready, busy, draft, setDraft, send, runFullAnalysis, onRunAnalysis, onStopRun,
+    layoutMode = 'desk', embedded = false, symbol, symbols, onChangeSymbol, interval, onChangeInterval, isPanel, ready, busy, draft, setDraft, send, runFullAnalysis, onRunAnalysis: _onRunAnalysis, onStopRun,
     effort, changeEffort, modelIssue, provider, selectedChatModel,
     changeSoloModel, providers, onRefreshModels, attachments, removeAttachment, fileInputRef,
     attachFiles, showAttachMenu, setShowAttachMenu, captureChart, onCaptureChart, composerRef,

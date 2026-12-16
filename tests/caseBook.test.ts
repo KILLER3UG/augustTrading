@@ -143,7 +143,7 @@ test('the recall hold fires on an evidence-separated bucket, not on small or bas
     });
     localStorage.setItem('last_active_user', user);
     const { recallHoldFor } = await import('../src/services/analysis/DeskToolsService');
-    const { recordDecline, writeDeclineGrades, listDeclines } = await import('../src/services/trade/declineLog');
+    const { recordDecline, writeDeclineGrades } = await import('../src/services/trade/declineLog');
     // The ARBUSDT/Asia bucket: 8 similar declines, 7 of them graded skip_cost
     // (the skipped long WOULD have worked). A noisy 3-case bucket no longer
     // clears RECALL_HOLD_MIN_CASES, and the base rate needs a wider book.

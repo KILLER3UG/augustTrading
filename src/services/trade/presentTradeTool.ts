@@ -512,10 +512,6 @@ export const runPresentTrade = async (
         );
         sink.addDrawings(drawings);
     }
-    const plan: WatchPlan = {
-        planId, symbol: planView.symbol, direction: planView.direction,
-        entry: planView.entry, stopLoss: planView.stopLoss, takeProfits: planView.takeProfits,
-    };
     // The honest disposition of the watch the surface is about to arm: arm()
     // REFUSES a plan already through its SL/target at the live mark
     // (`staleLevelsAtArm` is the same gate), so the receipt must not promise a

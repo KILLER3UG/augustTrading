@@ -59,7 +59,7 @@ export default tseslint.config(
     rules: {
       // Relax rules that would produce too many errors initially.
       //
-      // WARNING RATCHET: `npm run lint` runs with --max-warnings 91 in
+      // WARNING RATCHET: `npm run lint` runs with --max-warnings 63 in
       // package.json. The number must EQUAL the warning count on a clean main,
       // because the cap is only a ratchet if it actually binds.
       //
@@ -94,6 +94,11 @@ export default tseslint.config(
       // 92 -> 91 (2026-12-14): merged onto a newer main; its own unused locals
       // and untyped Binance/wire rows typed the same way. Re-measured exactly.
       //
+      // 91 -> 63 (2026-12-16): the no-unused-vars cleanup wave. The rule now
+      // honours `ignoreRestSiblings` (the tree's omission idiom is
+      // `const { core, ...rest }` — `core` exists to be EXCLUDED, not read),
+      // and the dead locals it did not cover were removed. Re-measured exactly.
+      //
       // App.tsx carries 17 `no-unused-vars` warnings in all: 10 unused LOCAL
       // declarations, plus 7 unused import bindings spread across 5 import
       // statements. The 10 locals are deliberately NOT swept in: each is a
@@ -106,7 +111,10 @@ export default tseslint.config(
       // number when you pay warnings down; never raise it to go green.
       // `npm run lint:loose` lists them without the cap for a cleanup pass.
       '@typescript-eslint/no-explicit-any': 'warn',
-      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_' }],
+      // `ignoreRestSiblings`: the omission idiom is `const { core, ...rest }`
+      // (SqliteService's meta columns, ExportService's image stub): `core`
+      // exists to be EXCLUDED from `rest`, not read.
+      '@typescript-eslint/no-unused-vars': ['warn', { argsIgnorePattern: '^_', ignoreRestSiblings: true }],
       'no-console': 'off', // scripts and probes print; src/ is narrowed below
     },
   },
