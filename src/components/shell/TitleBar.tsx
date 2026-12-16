@@ -35,7 +35,7 @@ const TitleBar: React.FC<TitleBarProps> = ({
         <header
             data-testid="desktop-titlebar"
             data-tauri-drag-region
-            className="titlebar-drag electron-titlebar-bar flex shrink-0 items-center gap-2 bg-surface-page"
+            className="titlebar-drag electron-titlebar-bar relative z-titlebar flex shrink-0 items-center gap-2 bg-surface-page"
         >
             <div className="titlebar-no-drag flex shrink-0 items-center gap-1.5">
                 <SidebarToggle expanded={navRailExpanded} onToggle={onToggleNavRail} />
