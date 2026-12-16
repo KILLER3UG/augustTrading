@@ -1187,6 +1187,9 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         if (pendingScrollRafRef.current !== null) return;
         pendingScrollRafRef.current = requestAnimationFrame(() => {
             pendingScrollRafRef.current = null;
+            // Re-asked at the frame: the reader may have scrolled up between
+            // the growth that queued this jump and now.
+            if (!stickToBottomRef.current) return;
             scrollToNewest();
         });
     }, [scrollToNewest]);
@@ -1306,6 +1309,43 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         setScrolledAway(prev => (prev ? false : prev));
         scrollToNewest();
     }, [scrollToNewest]);
+    /** The reader's own scroll decides, the moment it happens. Comparing
+     *  offsets between two Virtuoso callbacks cannot: an upward flick inside
+     *  JUMP_AWAY_PX never flips the bottom state, the next height callback
+     *  absorbs the new offset, and the token after that yanked the reader back
+     *  down mid-read. So: the box moving UP while its content did not shrink
+     *  is the reader (wheel, touch, keys or the scrollbar alike) — stop
+     *  following at once and drop any queued jump. Reaching the true bottom
+     *  again resumes the follow. Programmatic follows only ever move down. */
+    useEffect(() => {
+        const el = scrollEl;
+        if (!el) return;
+        let prevTop = el.scrollTop;
+        let prevHeight = el.scrollHeight;
+        const onScroll = (): void => {
+            const top = el.scrollTop;
+            const height = el.scrollHeight;
+            const wentUp = top < prevTop - 1 && height >= prevHeight;
+            prevTop = top;
+            prevHeight = height;
+            if (wentUp) {
+                stickToBottomRef.current = false;
+                if (pendingScrollRafRef.current !== null) {
+                    cancelAnimationFrame(pendingScrollRafRef.current);
+                    pendingScrollRafRef.current = null;
+                }
+                setScrolledAway(prev => (prev ? prev : true));
+                return;
+            }
+            if (!stickToBottomRef.current && height - top - el.clientHeight <= 2) {
+                stickToBottomRef.current = true;
+                lastScrollTopRef.current = top;
+                setScrolledAway(prev => (prev ? false : prev));
+            }
+        };
+        el.addEventListener('scroll', onScroll, { passive: true });
+        return () => el.removeEventListener('scroll', onScroll);
+    }, [scrollEl]);
 
     // ── Imperative scroll-to-entry bridge (see registerScrollToMessage) ────
     // The dock owns the only real transcript scroller, so App's affordances
