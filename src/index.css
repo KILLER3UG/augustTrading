@@ -411,6 +411,11 @@
      same class of mistake found by building rather than by review. */
   --z-splash: 9999;      /* cold-start splash, painted outside #root */
   --z-update: 200;       /* UpdateOverlay */
+  --z-titlebar: 150;     /* the desktop title bar (frameless window): it carries
+                            the ONLY drag region and caption buttons, so it must
+                            clear z-modal / z-flyout / z-confirm — a modal that
+                            covered it left the window unmovable and unclosable
+                            except by Alt+F4. Below UpdateOverlay. */
   --z-modal: 120;        /* full-screen modals, Settings */
   --z-flyout: 130;       /* portaled dropdown lists (SelectMenu) — must clear a
                             root-level z-modal overlay: the list portals to
@@ -444,6 +449,7 @@
    changes no stacking. */
 @utility z-splash { z-index: var(--z-splash); }
 @utility z-update { z-index: var(--z-update); }
+@utility z-titlebar { z-index: var(--z-titlebar); }
 @utility z-modal { z-index: var(--z-modal); }
 @utility z-flyout { z-index: var(--z-flyout); }
 @utility z-confirm { z-index: var(--z-confirm); }
