@@ -20,6 +20,7 @@ import { phtClock, phtStamp } from '../../utils/timezone';
 // bare Number(), which is why "69,000" parsed everywhere else and not here.
 import { parsePrice } from '../../utils/analysisUtils';
 import type { ChartDrawing } from './chartDrawings';
+import { toMs } from '../analysis/taLibrary';
 import {
     interpolateScalePrice,
     projectDiagonalPrice,
@@ -250,7 +251,12 @@ export const scoreDrawnLevel = (
     if (!Number.isFinite(levelPrice) || levelPrice <= 0) {
         return { verdict: 'untouched', missPct: Infinity, barsSince: 0 };
     }
-    const after = candles.filter(c => c.time >= drawnAtSeconds);
+    // Bars arrive in either unit: KlineService rows carry Binance's open time
+    // in MILLISECONDS, the chart's own rows SECONDS. Comparing a millisecond
+    // bar to a seconds stamp counted every past bar as "after the drawing",
+    // so a level touched before the plan existed read as reached.
+    const drawnAtMs = drawnAtSeconds * 1000;
+    const after = candles.filter(c => toMs(c.time) >= drawnAtMs);
     if (after.length < minBars) {
         return { verdict: 'pending', missPct: Infinity, barsSince: after.length };
     }
@@ -324,7 +330,7 @@ export const scoreDrawnShape = (
 
     const postIndices: number[] = [];
     for (let i = 0; i < candles.length; i += 1) {
-        if (candles[i].time >= drawnAtSeconds) postIndices.push(i);
+        if (toMs(candles[i].time) >= drawnAtSeconds * 1000) postIndices.push(i);  // either unit, see scoreDrawnLevel
     }
     if (postIndices.length < minBars) {
         return { verdict: 'pending', missPct: Infinity, barsSince: postIndices.length };
