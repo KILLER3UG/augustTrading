@@ -40,10 +40,13 @@ to still be true; it is the thing to read first.
 
 | # | item | source | status | evidence at HEAD | covered by |
 |---|---|---|---|---|---|
+| O-169 | **An unfilled plan's entry window ignores its timeframe on two paths.** `planValidityMs` sizes the window as 24 bars of the timeframe (2 h–7 d, 24 h when the timeframe is unknown). The autopilot calls `entryWindowEndsAt` with no interval, because `TradeAnalysis` carries no chart timeframe: a 15m setup waits 24 h, not 6 h, before ENTRY_NOT_HIT is written, which delays and skews the graded signal record. The level watch also arms with a bare `planValidityMs()`, while `TradeView` passes the interval, so the two can quote different deadlines for one plan. Fix: stamp the chart interval on the analysis (or its registration) and pass it at both sites. | `HANDOFF.md` known issues (2026-12-12, deleted 2026-12-16 with its tasks done) | **Signals — grading timing.** OPEN | `src/services/ui/OutcomeAutopilotService.ts` › `entryWindowEndsAt` call (no interval); `src/services/trade/levelWatchService.ts` › `planValidityMs()` (two bare calls) | **—** |
+
 ### 1.2 Risk, cost and size
 
 | # | item | source | status | evidence at HEAD | covered by |
 |---|---|---|---|---|---|
+| O-170 | **Two implementations of "risk ÷ stop distance".** The `present_trade` receipt the model reads (`tradeMathCore` › `computeTradeMath`) sizes against the PAPER account's equity and risk %, while the card sizes from the trader's settings and `riskAmountUsd`; the card prefers the receipt's `proposal.math` when present, so the model's "risk $X → qty Y" and the card's size can differ. Paper tickets on the card also ignore `riskAmountUsd` (`paperTicket ? 0 : …`). Sizing is accounting, not the product line under the current focus: record, do not prioritise. | `HANDOFF.md` known issues (2026-12-12) | **Size.** OPEN — low priority (focus.md) | `src/components/trade/panels/TradeProposalCard.tsx` › `proposedTicketSize` call; `src/services/market/tradeMathCore.ts` › `computeTradeMath` | **—** |
 ### 1.3 The learning loop, the skills and the evidence
 
 | # | item | source | status | evidence at HEAD | covered by |
