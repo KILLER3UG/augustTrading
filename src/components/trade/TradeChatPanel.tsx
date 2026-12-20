@@ -1188,6 +1188,14 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
      *  for leaving the bottom apart. A reader who scrolls up MOVES scrollTop;
      *  content that grows underneath leaves it where it was. */
     const lastScrollTopRef = useRef(0);
+    /** Grace window (performance.now() deadline) while Virtuoso settles its
+     *  initial `initialTopMostItemIndex` heights after mount or session switch.
+     *  Height measurement during initial mount can bounce `scrollTop` upward
+     *  without any user input; cleared immediately on any real user gesture
+     *  (wheel / pointerdown / touchstart / keydown). */
+    const initialMountUntilRef = useRef(0);
+    const isInitialMountSettling = useCallback((): boolean =>
+        typeof performance !== 'undefined' && performance.now() < initialMountUntilRef.current, []);
     /** Newest row, now. 'LAST' resolves against the whole conversation, so
      *  this reaches a row that is not mounted — which a DOM query cannot. */
     const scrollToNewest = useCallback((behavior: 'auto' | 'smooth' = 'auto'): void => {
@@ -1230,22 +1238,34 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
      *  from being yanked back. */
     const readerMoved = useCallback((): boolean => {
         const top = scrollRef.current?.scrollTop ?? 0;
+        if (isInitialMountSettling()) {
+            lastScrollTopRef.current = top;
+            return false;
+        }
         // Only upward movement means the reader scrolled away from the bottom;
         // scrollTop increasing is programmatic follow or the reader returning
         // to the bottom, and must never unpin the follow.
         const moved = top < lastScrollTopRef.current - 1;
         lastScrollTopRef.current = top;
         return moved;
-    }, []);
+    }, [isInitialMountSettling]);
     const onAtBottomChange = useCallback((atBottom: boolean): void => {
         // A 0×0 scroller (a mounted-hidden pane) has no meaningful bottom, and
         // Virtuoso's answer there flip-flops between publishes — honouring it
         // is the infinite update the top boundary catches.
-        if (!scrollRef.current || scrollRef.current.clientHeight === 0 || scrollRef.current.offsetParent === null) return;
+        const el = scrollRef.current;
+        if (!el || el.clientHeight === 0 || el.offsetParent === null) return;
         const moved = readerMoved();
         if (atBottom) {
-            setPinned(true);
-            setScrolledAway(prev => (prev ? false : prev));
+            // Virtuoso's `atBottomThreshold` is `JUMP_AWAY_PX` (240px). Never
+            // let a flip inside that 240px band re-pin a reader who flicked up
+            // 80px — only re-attach at the true bottom (<= 4px, matching
+            // `onScroll` and `chatChips.tsx`).
+            const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+            if (dist <= 4) {
+                setPinned(true);
+                setScrolledAway(prev => (prev ? false : prev));
+            }
             return;
         }
         // Left the bottom while pinned, with the offset untouched: the CONTENT
@@ -1295,14 +1315,32 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
      *  the stale answers first, which changes the length without asking). */
     const prevUserCountRef = useRef(0);
     const prevActiveIdRef = useRef(activeId);
+    const transcriptMounted = Boolean(scrollEl && scrollerVisible && paneVisible && entries.length > 0);
+    const prevTranscriptMountedRef = useRef(false);
     useEffect(() => {
+        // Wait until ChatTranscriptList is actually mounted before consuming
+        // the initial scroll-to-newest — calling scrollToNewest() while
+        // virtuosoRef is still null swallowed the reload jump.
+        if (!transcriptMounted) {
+            prevTranscriptMountedRef.current = false;
+            return;
+        }
         let repin = false;
+        let newlyMountedOrSwitched = false;
+        if (!prevTranscriptMountedRef.current) {
+            prevTranscriptMountedRef.current = true;
+            if (stickToBottomRef.current) {
+                repin = true;
+                newlyMountedOrSwitched = true;
+            }
+        }
         const userCount = entries.reduce((n, e) => n + (e.role === 'user' ? 1 : 0), 0);
         if (userCount > prevUserCountRef.current) repin = true;
         prevUserCountRef.current = userCount;
         if (prevActiveIdRef.current !== activeId) {
             prevActiveIdRef.current = activeId;
             repin = true;
+            newlyMountedOrSwitched = true;
         }
         // A retry re-uses the user's row (so the count above does not move) and
         // then paints a fresh empty AI placeholder after it. That is a new
@@ -1314,13 +1352,17 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             repin = true;
         }
         if (!repin) return;
+        if (newlyMountedOrSwitched && typeof performance !== 'undefined') {
+            initialMountUntilRef.current = performance.now() + 800;
+        }
         setPinned(true);
         lastScrollTopRef.current = scrollRef.current?.scrollTop ?? 0;
         setScrolledAway(prev => (prev ? false : prev));
         // The jump is imperative because Virtuoso's followOutput is disabled
         // and this panel is the single owner of follow-scroll.
         scrollToNewest();
-    }, [entries, activeId, scrollToNewest, setPinned]);
+        scheduleScrollToNewest();
+    }, [entries, activeId, transcriptMounted, scrollToNewest, scheduleScrollToNewest, setPinned]);
     /** One click returns to the newest row, and re-pins the follow so the next
      *  streamed line keeps arriving where the trader is looking. */
     const jumpToLatest = useCallback((): void => {
@@ -1343,6 +1385,9 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         el.dataset.followPinned = stickToBottomRef.current ? 'true' : 'false';
         let prevTop = el.scrollTop;
         let prevHeight = el.scrollHeight;
+        const clearMountGrace = (): void => {
+            initialMountUntilRef.current = 0;
+        };
         const onScroll = (): void => {
             const top = el.scrollTop;
             const height = el.scrollHeight;
@@ -1350,6 +1395,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             prevTop = top;
             prevHeight = height;
             if (wentUp) {
+                if (isInitialMountSettling()) return;
                 setPinned(false);
                 if (pendingScrollRafRef.current !== null) {
                     cancelAnimationFrame(pendingScrollRafRef.current);
@@ -1374,6 +1420,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
          *  with no compositor scroll in flight. Once unpinned this returns at
          *  once and the wheel scrolls natively again. */
         const onWheel = (e: WheelEvent): void => {
+            clearMountGrace();
             if (e.deltaY >= 0 || e.ctrlKey || !stickToBottomRef.current) return;
             if (el.scrollHeight <= el.clientHeight + 1) return;
             e.preventDefault();
@@ -1388,11 +1435,17 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         };
         el.addEventListener('scroll', onScroll, { passive: true });
         el.addEventListener('wheel', onWheel, { passive: false });
+        el.addEventListener('pointerdown', clearMountGrace, { passive: true });
+        el.addEventListener('touchstart', clearMountGrace, { passive: true });
+        el.addEventListener('keydown', clearMountGrace, { passive: true });
         return () => {
             el.removeEventListener('scroll', onScroll);
             el.removeEventListener('wheel', onWheel);
+            el.removeEventListener('pointerdown', clearMountGrace);
+            el.removeEventListener('touchstart', clearMountGrace);
+            el.removeEventListener('keydown', clearMountGrace);
         };
-    }, [scrollEl, setPinned]);
+    }, [scrollEl, setPinned, isInitialMountSettling]);
 
     // Pause-on-selection & overflow-anchor guard from autoScrollMachine:
     // complements the wheel unpin above so highlighting text mid-stream

@@ -59,7 +59,7 @@ export function useAutoScrollMachine({
 
     const pinBottom = useCallback(() => {
         const el = scrollerRef.current;
-        if (!el) return;
+        if (!el || el.dataset.followPinned === 'false') return;
         const maxScroll = Math.max(0, el.scrollHeight - el.clientHeight);
         if (Math.abs(el.scrollTop - maxScroll) <= 1) return;
         const next = transitionAutoScroll(stateRef.current, { type: 'flight.started', top: maxScroll });
