@@ -3,6 +3,7 @@ import { Conversation, Message, MessageRole } from '../types';
 import { messageTraceText } from '../utils/traceText';
 import { MANUAL_TITLE_MAX_CHARS } from '../utils/conversationTitle';
 import { generateSessionTitle, modelTitleMayReplace } from '../services/trade/sessionTitle';
+import { resetStableSystemPrompt, surfacePrefixKey } from '../services/trade/systemPrefixCore';
 import {
     activeIndex,
     hasVersions,
@@ -240,8 +241,9 @@ export function useConversations() {
             moved = parked.rows.length;
             return { ...conv, messages: keep, parked: [...(conv.parked ?? []), parked] };
         });
+        resetStableSystemPrompt(surfacePrefixKey(activeConversationId));
         return moved;
-    }, [updateActiveConversation]);
+    }, [updateActiveConversation, activeConversationId]);
 
     /** Put the most recently parked tail back. A turn that has been re-run in
      *  the meantime is not duplicated — `mergeParked` drops the id it already
@@ -288,8 +290,9 @@ export function useConversations() {
                 parked: parked ? [...(conv.parked ?? []), parked] : conv.parked,
             };
         });
+        resetStableSystemPrompt(surfacePrefixKey(activeConversationId));
         return out;
-    }, [updateActiveConversation]);
+    }, [updateActiveConversation, activeConversationId]);
 
     /** Step the answer shown between the versions this row holds. */
     const stepMessageGeneration = useCallback((messageId: string, delta: number): void => {

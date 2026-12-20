@@ -13,6 +13,8 @@ import {
     prepareStableSystemPrompt,
     resetStableSystemPrompt,
 } from '../src/services/trade/systemPrefixCore';
+import * as chatStore from '../src/services/trade/chatStore';
+import { commitTurnRevert, stageTurnRevert } from '../src/services/trade/turnRevertStore';
 import { createRunCoordinator } from '../src/services/trade/runCoordinator';
 import {
     TERMINAL_DECISION_TOOLS,
@@ -22,7 +24,11 @@ import {
     filterToolsForLastStep,
     invalidToolCallRawJson,
 } from '../src/services/analysis/deskTools/stepRecoveryCore';
+import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
 import { createBrowserSseParser } from '../src/services/providers/GenericProviderService';
+
+installStorageShim();
+installWindowShim();
 
 describe('Phase 1 — cachePolicyCore', () => {
     it('routes Anthropic, Qwen, and Gemini to the right explicit cache targets', () => {
@@ -92,6 +98,45 @@ describe('Phase 1 — systemPrefixCore', () => {
         assert.ok(t3.delta?.includes('<system-update>'));
         assert.ok(t3.delta?.includes('skill A + B'));
         resetStableSystemPrompt('sess-1');
+    });
+
+    it('repeats the delta while the prefix is stale: an aborted turn loses nothing, nor does the turn after a good one', () => {
+        resetStableSystemPrompt('sess-2');
+        const before = [{ key: 'skills', content: 'skill A' }, { key: 'memory', content: 'mem 1' }];
+        const after = [{ key: 'skills', content: 'skill A + B' }];
+        const t1 = prepareStableSystemPrompt('sess-2', 'BASE', before);
+        const sent = prepareStableSystemPrompt('sess-2', 'BASE', after);
+        const next = prepareStableSystemPrompt('sess-2', 'BASE', after);
+        assert.deepEqual(sent.changedKeys, ['skills', 'memory']);
+        assert.ok(sent.delta?.includes('<section name="memory" removed="true" />'));
+        assert.equal(next.system, t1.system);
+        assert.equal(next.delta, sent.delta);
+        // Back to the frozen text: the prefix is right again, so nothing rides.
+        assert.equal(prepareStableSystemPrompt('sess-2', 'BASE', before).delta, null);
+        resetStableSystemPrompt('sess-2');
+    });
+
+    it('freezes a new prefix when the standing instructions change inside a session', () => {
+        resetStableSystemPrompt('sess-3');
+        const sections = [{ key: 'skills', content: 'skill A' }];
+        prepareStableSystemPrompt('sess-3', 'RISK 1%', sections);
+        const switched = prepareStableSystemPrompt('sess-3', 'RISK 0.5%', sections);
+        assert.equal(switched.system, 'RISK 0.5%\n\nskill A');
+        assert.equal(switched.delta, null);
+        assert.equal(prepareStableSystemPrompt('sess-3', 'RISK 0.5%', sections).system, switched.system);
+        resetStableSystemPrompt('sess-3');
+    });
+
+    it('drops the frozen prefix when a rewind commits and when the session is deleted', () => {
+        prepareStableSystemPrompt('sess-4', 'BASE', []);
+        stageTurnRevert('sess-4', 'e1', 'old prompt');
+        commitTurnRevert('sess-4');
+        assert.equal(hasFrozenSystemPrompt('sess-4'), false);
+
+        const sid = chatStore.addSession({}, false);
+        prepareStableSystemPrompt(sid, 'BASE', []);
+        chatStore.removeSession(sid);
+        assert.equal(hasFrozenSystemPrompt(sid), false);
     });
 });
 

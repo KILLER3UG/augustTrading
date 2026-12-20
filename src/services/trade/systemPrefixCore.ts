@@ -5,7 +5,13 @@
  * slices, or chart context change) invalidates provider KV prompt caches for
  * the entire conversation. This module keeps the session's initial system
  * prefix BYTE-IDENTICAL across turns and emits compact `<system-update>` delta
- * messages only for dynamic sections that actually changed since the last turn.
+ * messages only for dynamic sections that differ from that frozen prefix.
+ *
+ * The comparison is with the FROZEN text, never with "what was sent last turn":
+ * a delta is not a transcript row, so the next request is rebuilt without it and
+ * the frozen prefix is the only earlier version the model can still see. It also
+ * makes a prepared prompt free to throw away — an aborted or failed turn has
+ * recorded nothing, and its retry gets the same delta.
  */
 
 export interface SystemSection {
@@ -14,10 +20,13 @@ export interface SystemSection {
 }
 
 interface SessionPrefixState {
+    /** The standing instructions the prefix was frozen from. A different base
+     *  (mode, prompt profile, constitution) ends the freeze. */
+    readonly staticBase: string;
     /** Frozen system prompt string established on the session's first turn. */
-    frozenSystem: string;
-    /** Last sent content per dynamic section key. */
-    sections: Map<string, string>;
+    readonly frozenSystem: string;
+    /** Content per dynamic section key AS FROZEN in `frozenSystem`. */
+    readonly sections: ReadonlyMap<string, string>;
 }
 
 const MAX_TRACKED_SESSIONS = 128;
@@ -43,11 +52,12 @@ export interface PreparedSystemPrompt {
 
 /**
  * Assemble a cache-friendly system prompt for `sessionId`.
- *  - Turn 1 (unseen session): freezes `staticBase + dynamicSections` as the
- *    session's canonical system prefix and records each dynamic section.
+ *  - Turn 1 (unseen session), or a changed `staticBase`: freezes `staticBase +
+ *    dynamicSections` as the session's canonical system prefix.
  *  - Turns 2..N: returns the exact frozen system prefix byte-for-byte, plus a
  *    compact `<system-update>` block containing ONLY sections whose content
- *    changed since the previous turn (or `null` when nothing changed).
+ *    differs from the frozen prefix (or `null` when none does). The block
+ *    repeats every turn until the prefix is frozen again.
  */
 export function prepareStableSystemPrompt(
     sessionId: string,
@@ -67,10 +77,10 @@ export function prepareStableSystemPrompt(
     }
 
     const existing = sessionPrefixes.get(cleanKey);
-    if (!existing) {
+    if (!existing || existing.staticBase !== staticBase) {
         const sections = new Map<string, string>();
         for (const s of nonEmpty) sections.set(s.key, s.content);
-        touch(cleanKey, { frozenSystem: fullNow, sections });
+        touch(cleanKey, { staticBase, frozenSystem: fullNow, sections });
         return { system: fullNow, delta: null, changedKeys: [] };
     }
 
@@ -93,7 +103,6 @@ export function prepareStableSystemPrompt(
         }
     }
 
-    existing.sections = nextMap;
     touch(cleanKey, existing);
 
     if (changedParts.length === 0) {
@@ -108,7 +117,13 @@ export function prepareStableSystemPrompt(
     };
 }
 
-/** Clear cached prefix state for a session (e.g. after compaction or reset). */
+/** The prefix key of an Agents-surface conversation. The dock keys by its own
+ *  session id, so the two homes of one thread never share a frozen prefix. */
+export const surfacePrefixKey = (conversationId?: string | null): string =>
+    conversationId ? `surface:${conversationId}` : '';
+
+/** Clear cached prefix state for a session (compaction, rewind, deletion): the
+ *  history behind the prefix changed, so the next turn freezes a fresh one. */
 export function resetStableSystemPrompt(sessionId?: string): void {
     if (!sessionId) {
         sessionPrefixes.clear();

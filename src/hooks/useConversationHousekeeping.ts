@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef } from 'react';
 import { createNewConversation, isEmptyConversation, isThrowawayConversation } from '../utils/conversationUtils';
+import { resetStableSystemPrompt, surfacePrefixKey } from '../services/trade/systemPrefixCore';
 import type { ConfirmOptions } from '../components/shared/ConfirmDialog';
 import type { Conversation, Message } from '../types';
 
@@ -178,7 +179,10 @@ export const useConversationHousekeeping = (args: UseConversationHousekeepingArg
         // A DELETED conversation's run must stop — its answer would land in a
         // thread that no longer exists. Only the deleted ones: a run in
         // another thread is none of this delete's business.
-        for (const id of ids) handleCancelAnalysis(id);
+        for (const id of ids) {
+            handleCancelAnalysis(id);
+            resetStableSystemPrompt(surfacePrefixKey(id));
+        }
         if (activeConversationId && ids.includes(activeConversationId)) {
             if (remaining.length > 0) {
                 setActiveConversationId(remaining[0].id);

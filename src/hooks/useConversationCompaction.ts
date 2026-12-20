@@ -3,6 +3,7 @@ import { MessageRole, type Message } from '../types';
 import type { ProviderConfig } from '../types/provider';
 import type { ChatMessage } from '../services/providers/GenericProviderService';
 import { resolveCompactionComplete } from '../services/trade/contextCompactionJob';
+import { resetStableSystemPrompt, surfacePrefixKey } from '../services/trade/systemPrefixCore';
 import { resolveContextWindow } from '../utils/contextWindow';
 import { chatModelIdOf } from '../utils/providerUtils';
 import { useBackgroundCompaction, type CompactionComplete } from './useBackgroundCompaction';
@@ -46,6 +47,7 @@ export function useConversationCompaction({
     // as App once did — keyed every digest by its own text, so none was saved.
     const onSummary = useCallback((summary: string, conversationId: string): void => {
         setThreadSummary(conversationId, summary);
+        resetStableSystemPrompt(surfacePrefixKey(conversationId));
     }, [setThreadSummary]);
     const compactionMessages = useMemo<ChatMessage[]>(
         () => messages.map(m => ({

@@ -9,6 +9,8 @@
  *  - Sending a replacement prompt commits the rewind cleanly.
  */
 
+import { resetStableSystemPrompt } from './systemPrefixCore';
+
 export interface StagedTurnRevert {
     readonly sessionId: string;
     readonly entryId: string;
@@ -57,6 +59,9 @@ export function commitTurnRevert(sessionId: string): StagedTurnRevert | null {
     const current = stagedBySession.get(sessionId) ?? null;
     if (!current) return null;
     stagedBySession.delete(sessionId);
+    // Reset HERE, not at a call site: the composer and the turn runner both
+    // commit, and only the first of them sees the staged row.
+    resetStableSystemPrompt(sessionId);
     emit();
     return current;
 }

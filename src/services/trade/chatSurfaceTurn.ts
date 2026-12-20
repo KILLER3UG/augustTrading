@@ -86,7 +86,7 @@ import { truncationNotice, withTruncationWindow } from '../../utils/finishReason
 import { plausibilityNotice } from './replyPlausibility';
 import { liveMarkForSymbol, sameSymbol } from './symbolMark';
 import { maybeRunAgentLearningPass, maybeRunMemoryDreamIfDue } from '../learning/learningPassWiring';
-import { prepareStableSystemPrompt } from './systemPrefixCore';
+import { prepareStableSystemPrompt, surfacePrefixKey } from './systemPrefixCore';
 
 // ─── Pass 5: market grounding on an ordinary Chat turn ──────────────────────
 // A trader can ask for a live scan on a plain Chat line. Tools ARE offered on
@@ -1114,12 +1114,12 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
         : '';
     const rawSystemText = applyGroundingMandate(`${prompt.text}${contextBlock}`, req.requireTools === true);
     const surfaceSplitIdx = rawSystemText.indexOf('\n\n**SKILLS');
-    const surfacePrefixKey = req.sessionId ? `surface:${req.sessionId}` : '';
+    const prefixKey = surfacePrefixKey(req.sessionId);
     const stableSurface = surfaceSplitIdx > 0
-        ? prepareStableSystemPrompt(surfacePrefixKey, rawSystemText.slice(0, surfaceSplitIdx), [
+        ? prepareStableSystemPrompt(prefixKey, rawSystemText.slice(0, surfaceSplitIdx), [
             { key: 'dynamic_context', content: rawSystemText.slice(surfaceSplitIdx + 2) },
         ])
-        : prepareStableSystemPrompt(surfacePrefixKey, rawSystemText, []);
+        : prepareStableSystemPrompt(prefixKey, rawSystemText, []);
     const systemText = stableSurface.system;
     const baseSurfaceMessages = chatSurfaceTurnMessages(req.history, effectivePrompt, req.image, req.config.selectedModel, systemText, req.threadSummary);
     const surfaceMessages = stableSurface.delta
