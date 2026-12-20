@@ -17,20 +17,12 @@ import {
     type ComposerInboxState,
     type QueueDelivery,
 } from '../../utils/composerQueueCore';
+import { createEmitter } from '../../utils/emitter';
 
 const inboxBySid = new Map<string, ComposerInboxState>();
-const inboxListeners = new Set<() => void>();
+const inboxChanges = createEmitter();
 
-const emitInbox = (): void => {
-    inboxListeners.forEach(fn => {
-        try { fn(); } catch { /* local subscriber */ }
-    });
-};
-
-export const subscribeComposerInbox = (fn: () => void): (() => void) => {
-    inboxListeners.add(fn);
-    return () => { inboxListeners.delete(fn); };
-};
+export const subscribeComposerInbox = inboxChanges.subscribe;
 
 export const getComposerInbox = (sid?: string): ComposerInboxState => {
     const target = sid || '__default__';
@@ -46,7 +38,7 @@ const updateComposerInbox = (
     const next = fn(prev);
     if (next === prev) return;
     inboxBySid.set(target, next);
-    emitInbox();
+    inboxChanges.emit();
 };
 
 export const enqueueComposerInbox = (text: string, delivery: QueueDelivery, sid?: string): void => {
@@ -95,7 +87,7 @@ const takeByDelivery = (delivery: QueueDelivery, sid?: string): string | null =>
     if (!hit) return null;
     const next: ComposerInboxState = { ...prev, items: prev.items.filter(i => i.id !== hit.id) };
     inboxBySid.set(target, next);
-    emitInbox();
+    inboxChanges.emit();
     return hit.text;
 };
 
@@ -105,5 +97,5 @@ export const takeFollowUp = (sid?: string): string | null => takeByDelivery('que
 export const clearComposerInbox = (): void => {
     if (inboxBySid.size === 0) return;
     inboxBySid.clear();
-    emitInbox();
+    inboxChanges.emit();
 };
