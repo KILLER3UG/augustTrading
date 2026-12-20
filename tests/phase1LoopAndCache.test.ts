@@ -70,6 +70,24 @@ describe('Phase 1 — cachePolicyCore', () => {
         assert.ok(Array.isArray(cached[0].content));
         assert.ok(Array.isArray(cached[1].content));
     });
+
+    it('counts markers already on gateway messages toward the 4-breakpoint budget, as the Anthropic path does', () => {
+        const marked = (n: number) => ({
+            role: 'user',
+            content: Array.from({ length: n }, (_, i) => ({ type: 'text', text: `p${i}`, cache_control: { type: 'ephemeral' } })),
+        });
+        const countAll = (msgs: ReadonlyArray<{ content: unknown }>): number => msgs
+            .flatMap(m => (Array.isArray(m.content) ? m.content as Array<{ cache_control?: unknown }> : []))
+            .filter(part => part.cache_control !== undefined).length;
+        const withPrior = (n: number) => [{ role: 'system', content: 'sys' }, marked(n), { role: 'user', content: 'hi' }];
+
+        const full = withPrior(4);
+        assert.equal(applyGatewayChatCompletionsCache(full, ANTHROPIC_EXPLICIT_CACHE), full);
+        assert.equal(countAll(applyGatewayChatCompletionsCache(withPrior(3), ANTHROPIC_EXPLICIT_CACHE)), 4);
+        assert.equal(countAll(applyGatewayChatCompletionsCache(withPrior(1), ANTHROPIC_EXPLICIT_CACHE)), 3);
+        const anthropic = applyAnthropicCacheBreakpoints({ messages: withPrior(3).slice(1) }, ANTHROPIC_EXPLICIT_CACHE);
+        assert.equal(countAll(anthropic.messages as Array<{ content: unknown }>), 4);
+    });
 });
 
 describe('Phase 1 — systemPrefixCore', () => {

@@ -203,7 +203,10 @@ export function applyGatewayChatCompletionsCache<T extends { role: string; conte
     if (targets.maxBreakpoints <= 0 || (!targets.system && targets.messagesTail <= 0)) {
         return messages as T[];
     }
+    // Markers the caller already placed spend the same provider budget.
     let remaining = targets.maxBreakpoints;
+    for (const msg of messages) remaining -= countBlockCaches(msg?.content);
+    if (remaining <= 0) return messages as T[];
     const out = messages.slice();
     let changed = false;
 
