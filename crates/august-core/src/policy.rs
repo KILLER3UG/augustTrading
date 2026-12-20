@@ -177,6 +177,123 @@ pub fn anthropic_cached_system(text: &str) -> Option<Value> {
     }]))
 }
 
+/// Mirror of `shared/providerRequestPolicy.cjs` › `applyAnthropicCachePolicy`:
+/// place up to 4 ephemeral cache breakpoints on an Anthropic `/v1/messages`
+/// body across (1) the last tool definition, (2) first and last system blocks,
+/// and (3) the trailing conversation message. Preserves existing manual hints.
+pub fn apply_anthropic_cache_policy(body: &mut Map<String, Value>) {
+    fn has_cache(v: &Value) -> bool {
+        v.as_object()
+            .and_then(|o| o.get("cache_control"))
+            .is_some_and(|c| !c.is_null())
+    }
+    fn count_caches(v: Option<&Value>) -> usize {
+        v.and_then(Value::as_array)
+            .map(|arr| arr.iter().filter(|b| has_cache(b)).count())
+            .unwrap_or(0)
+    }
+
+    let mut existing = count_caches(body.get("tools")) + count_caches(body.get("system"));
+    if let Some(msgs) = body.get("messages").and_then(Value::as_array) {
+        for m in msgs {
+            existing += count_caches(m.get("content"));
+        }
+    }
+    let mut remaining = 4usize.saturating_sub(existing);
+    if remaining == 0 {
+        return;
+    }
+
+    let ephemeral = json!({ "type": "ephemeral" });
+
+    // 1. Last tool definition
+    if remaining > 0 {
+        if let Some(tools) = body.get_mut("tools").and_then(Value::as_array_mut) {
+            if let Some(last) = tools.last_mut() {
+                if !has_cache(last) {
+                    if let Some(obj) = last.as_object_mut() {
+                        obj.insert("cache_control".to_string(), ephemeral.clone());
+                        remaining -= 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // 2. First and last distinct system blocks
+    if remaining > 0 {
+        if let Some(sys_str) = body
+            .get("system")
+            .and_then(Value::as_str)
+            .filter(|s| !s.is_empty())
+            .map(str::to_owned)
+        {
+            body.insert(
+                "system".to_string(),
+                json!([{ "type": "text", "text": sys_str, "cache_control": ephemeral.clone() }]),
+            );
+            remaining -= 1;
+        } else if let Some(sys_arr) = body.get_mut("system").and_then(Value::as_array_mut) {
+            let len = sys_arr.len();
+            let indices: &[usize] = match len {
+                0 => &[],
+                1 => &[0],
+                _ => &[0, len - 1],
+            };
+            for &idx in indices {
+                if remaining == 0 {
+                    break;
+                }
+                if !has_cache(&sys_arr[idx]) {
+                    if let Some(obj) = sys_arr[idx].as_object_mut() {
+                        obj.insert("cache_control".to_string(), ephemeral.clone());
+                        remaining -= 1;
+                    }
+                }
+            }
+        }
+    }
+
+    // 3. Trailing conversation message
+    if remaining > 0 {
+        if let Some(msgs) = body.get_mut("messages").and_then(Value::as_array_mut) {
+            for msg in msgs.iter_mut().rev() {
+                let Some(msg_obj) = msg.as_object_mut() else {
+                    continue;
+                };
+                if let Some(text) = msg_obj
+                    .get("content")
+                    .and_then(Value::as_str)
+                    .filter(|s| !s.is_empty())
+                    .map(str::to_owned)
+                {
+                    msg_obj.insert(
+                        "content".to_string(),
+                        json!([{ "type": "text", "text": text, "cache_control": ephemeral.clone() }]),
+                    );
+                    break;
+                }
+                if let Some(parts) = msg_obj.get_mut("content").and_then(Value::as_array_mut) {
+                    let mark_idx = parts.iter().rposition(|p| {
+                        p.as_object()
+                            .and_then(|o| o.get("type"))
+                            .and_then(Value::as_str)
+                            .is_none_or(|t| t != "thinking" && t != "redacted_thinking")
+                    });
+                    if let Some(idx) = mark_idx {
+                        if !has_cache(&parts[idx]) {
+                            if let Some(part_obj) = parts[idx].as_object_mut() {
+                                part_obj.insert("cache_control".to_string(), ephemeral.clone());
+                                break;
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
 // ─── Effective temperature ─────────────────────────────────────────────────
 
 /// Input for [`effective_temperature`].
@@ -1296,6 +1413,29 @@ mod tests {
                 "text": "sys",
                 "cache_control": { "type": "ephemeral" },
             }]))
+        );
+    }
+
+    #[test]
+    fn anthropic_cache_policy_marks_tool_system_and_trailing_message() {
+        let mut body = json!({
+            "tools": [{ "name": "t1" }, { "name": "t2" }],
+            "system": [{ "type": "text", "text": "base" }],
+            "messages": [
+                { "role": "user", "content": "first" },
+                { "role": "assistant", "content": [{ "type": "text", "text": "reply" }] }
+            ]
+        })
+        .as_object()
+        .unwrap()
+        .clone();
+        apply_anthropic_cache_policy(&mut body);
+        assert!(body["tools"][0].get("cache_control").is_none());
+        assert_eq!(body["tools"][1]["cache_control"], json!({ "type": "ephemeral" }));
+        assert_eq!(body["system"][0]["cache_control"], json!({ "type": "ephemeral" }));
+        assert_eq!(
+            body["messages"][1]["content"][0]["cache_control"],
+            json!({ "type": "ephemeral" })
         );
     }
 

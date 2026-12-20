@@ -14,6 +14,7 @@ import {
 } from './src/utils/googleGeminiFormat';
 import {
   anthropicCachedSystem,
+  applyAnthropicCachePolicy,
   anthropicThinkingFields,
   geminiThinkingParams,
   isLocalBaseUrl,
@@ -48,6 +49,7 @@ const SHARED_POLICY_EXPORTS = [
   'anthropicShouldSendThinking',
   'anthropicThinkingFields',
   'anthropicCachedSystem',
+  'applyAnthropicCachePolicy',
   'geminiThinkingParams',
   'isPrivateOrLoopbackHost',
   'isLinkLocalHost',
@@ -237,6 +239,7 @@ function devProviderProxy() {
             // EVERY system row is joined, the same rule as the renderer and main:
             // keeping the first dropped the compaction digest / quick prefix.
             if (systemText) body.system = anthropicCachedSystem(systemText);
+            body = applyAnthropicCachePolicy(body);
             // Extended thinking + temperature come from the SHARED policy
             // module — model-id list, effort-scaled budget, 1024 floor,
             // 0.7-default temperature omitted while thinking is active —

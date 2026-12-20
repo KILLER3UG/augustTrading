@@ -42,6 +42,7 @@ import { recordProviderSuccess, recordProviderError } from '../infrastructure/Pr
 import { applyReasoningToChatParams, buildReasoningPatch, detectWireCapabilities } from './reasoningControls';
 import { resolveModelOverride, retryAttemptsForPolicy } from './modelCatalogCore';
 import { joinSystemMessages, toAnthropicContent, toResponsesInput } from './providerRequestMappers';
+import { applyAnthropicCacheBreakpoints, applyGatewayChatCompletionsCache, resolveCacheTargets } from './cachePolicyCore';
 // Side-effect import: harnessLessons registers the wire-route pin checker
 // into reasoningControls at module init (harness-lesson read path). Importing here (the
 // transport) guarantees the registration happens before any reasoning patch
@@ -212,6 +213,12 @@ export interface ChatRequestOptions {
      *  of stream (complete name + parsed JSON arguments). Text deltas still
      *  yield normally — the desk-tool loop uses this to stream AND loop. */
     onStreamToolCalls?: (calls: Array<{ id: string; name: string; arguments: Record<string, unknown> }>) => void;
+    /** Streaming mid-flight hook: fires as soon as ONE individual tool call's
+     *  arguments finish streaming (Anthropic `content_block_stop`, Responses
+     *  `function_call_arguments.done`, or OpenAI advancing to a later tool
+     *  index). Used to speculatively pre-warm pure read-only cacheable tools
+     *  while the rest of the response is still streaming. */
+    onStreamToolCallReady?: (call: { id: string; name: string; arguments: Record<string, unknown> }) => void;
     /** Constrained decoding (chat_completions, capability-gated): sends
      *  response_format json_schema with the given object-root JSON Schema
      *  instead of plain json_object. Non-strict — the zod boundary stays
@@ -800,9 +807,18 @@ async function chatCompletionsTurn(
     options?: ChatRequestOptions
 ): Promise<ChatTurnResult> {
     const client = createOpenAIClient(config);
+    const cacheTargets = resolveCacheTargets({
+        apiFormat: config.apiFormat,
+        modelId: config.selectedModel,
+        baseUrl: config.baseUrl,
+    });
+    const preparedMessages = applyGatewayChatCompletionsCache(
+        reasoningPreambleMessages(config, messages, options),
+        cacheTargets,
+    );
     const params: OpenAI.Chat.Completions.ChatCompletionCreateParamsNonStreaming = {
         model: config.selectedModel,
-        messages: reasoningPreambleMessages(config, messages, options) as unknown as OpenAI.Chat.Completions.ChatCompletionMessageParam[],
+        messages: preparedMessages as unknown as OpenAI.Chat.Completions.ChatCompletionMessageParam[],
         max_tokens: resolveEffectiveMaxTokens(config, options?.maxTokens),
         temperature: options?.temperature ?? 0.7,
     };
@@ -849,7 +865,7 @@ async function chatCompletionsTurn(
         try {
             args = tc?.function?.arguments ? JSON.parse(tc.function.arguments) : {};
         } catch {
-            args = { raw: tc?.function?.arguments || '' };
+            args = { raw: tc?.function?.arguments || '', _invalidJsonRaw: tc?.function?.arguments || '' };
         }
         return {
             id: tc?.id || `call_${i}`,
@@ -887,9 +903,18 @@ async function* chatCompletionsStream(
     options?: ChatRequestOptions
 ): AsyncGenerator<string, void, unknown> {
     const client = createOpenAIClient(config);
+    const streamCacheTargets = resolveCacheTargets({
+        apiFormat: config.apiFormat,
+        modelId: config.selectedModel,
+        baseUrl: config.baseUrl,
+    });
+    const streamPreparedMessages = applyGatewayChatCompletionsCache(
+        reasoningPreambleMessages(config, messages, options),
+        streamCacheTargets,
+    );
     const params: OpenAI.Chat.Completions.ChatCompletionCreateParamsStreaming = {
         model: config.selectedModel,
-        messages: reasoningPreambleMessages(config, messages, options) as unknown as OpenAI.Chat.Completions.ChatCompletionMessageParam[],
+        messages: streamPreparedMessages as unknown as OpenAI.Chat.Completions.ChatCompletionMessageParam[],
         max_tokens: resolveEffectiveMaxTokens(config, options?.maxTokens),
         temperature: options?.temperature ?? 0.7,
         stream: true,
@@ -972,7 +997,8 @@ async function* chatCompletionsStream(
             if (gated.visible) yield gated.visible;
             continue;
         }
-        toolBuf.push(delta);
+        const readyCalls = toolBuf.push(delta);
+        for (const ready of readyCalls) options?.onStreamToolCallReady?.(ready);
         const reasoning = deltaReasoning(delta);
         if (reasoning.length > 0) options?.onReasoning?.(reasoning);
         const gated = gate.push(deltaVisibleText(delta));
@@ -1004,10 +1030,14 @@ async function messagesCall(
     };
     const maxTokensForBody = body.max_tokens as number;
     if (systemText) {
-        // One cache breakpoint (O-58): the system block repeats byte-for-byte
-        // on every round of a turn, so rounds 2..N bill at the cache-read rate.
+        // Multi-breakpoint Anthropic cache policy: system + last tool + trailing message.
         body.system = anthropicCachedSystem(systemText);
     }
+    const cachedBody = applyAnthropicCacheBreakpoints(
+        body,
+        resolveCacheTargets({ apiFormat: 'messages', modelId: config.selectedModel, baseUrl: config.baseUrl }),
+    );
+    Object.assign(body, cachedBody);
     // Temperature + extended thinking come from the shared policy module (all
     // three transports): explicit value or 0.7 default — Anthropic's own API
     // default is 1.0, so omitting temperature sampled the same task at a
@@ -2211,14 +2241,22 @@ async function* streamChatRequestOnce(
  *  text live AND still loop on native tool calls. */
 class StreamToolCallBuffer {
     private readonly parts = new Map<number, { id: string; name: string; args: string }>();
+    private readonly emitted = new Set<number>();
+    private lastActiveIdx: number | null = null;
 
-    push(delta: unknown): void {
+    push(delta: unknown): Array<{ id: string; name: string; arguments: Record<string, unknown> }> {
         const frags = (delta as { tool_calls?: unknown })?.tool_calls;
-        if (!Array.isArray(frags)) return;
+        if (!Array.isArray(frags)) return [];
+        const ready: Array<{ id: string; name: string; arguments: Record<string, unknown> }> = [];
         frags.forEach((f: { index?: number; id?: string; function?: { name?: string; arguments?: string } }, position: number) => {
             // Complete buffered messages omit index; array position is the only
             // stable identity that keeps parallel calls from merging into one.
             const idx = Number.isFinite(f?.index) ? Number(f.index) : position;
+            if (this.lastActiveIdx !== null && idx > this.lastActiveIdx) {
+                const completed = this.completeIndex(this.lastActiveIdx);
+                if (completed) ready.push(completed);
+            }
+            this.lastActiveIdx = idx;
             const part = this.parts.get(idx) ?? { id: '', name: '', args: '' };
             if (typeof f?.id === 'string' && f.id) part.id = f.id;
             // Some OpenAI-compat gateways repeat the full function.name on every
@@ -2229,6 +2267,7 @@ class StreamToolCallBuffer {
             if (typeof f?.function?.arguments === 'string') part.args += f.function.arguments;
             this.parts.set(idx, part);
         });
+        return ready;
     }
 
     pushFragment(index: number, init: { id?: string; name?: string; argsDelta?: string }): void {
@@ -2238,6 +2277,19 @@ class StreamToolCallBuffer {
         if (typeof init.name === 'string' && init.name) part.name += init.name;
         if (typeof init.argsDelta === 'string' && init.argsDelta) part.args += init.argsDelta;
         this.parts.set(idx, part);
+    }
+
+    /** Emit a single tool call as soon as its block closes (or the stream
+     *  moves to a subsequent index) when its JSON arguments already parse cleanly. */
+    completeIndex(index: number): { id: string; name: string; arguments: Record<string, unknown> } | null {
+        if (this.emitted.has(index)) return null;
+        const part = this.parts.get(index);
+        if (!part || !part.name) return null;
+        const parsed = parseStreamedToolArguments(part.args);
+        if ('_unparsed' in parsed) return null;
+        if (!part.id) part.id = `call_${Math.random().toString(36).slice(2, 10)}`;
+        this.emitted.add(index);
+        return { id: part.id, name: part.name, arguments: parsed };
     }
 
     /** Deliver complete calls to onStreamToolCalls; returns them (null = none). */
@@ -2348,6 +2400,7 @@ export const reasoningPreambleMessages = (
 export interface BrowserSseParsedBatch {
     reasoningDeltas: string[];
     textDeltas: string[];
+    readyToolCalls?: Array<{ id: string; name: string; arguments: Record<string, unknown> }>;
     orphanClose?: boolean;
     finishReason?: FinishReason;
     usagePayload?: unknown;
@@ -2424,6 +2477,12 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
                 } else if (d.type === 'input_json_delta' && typeof d.partial_json === 'string') {
                     toolBuf.pushFragment(chunk.index ?? 0, { argsDelta: d.partial_json });
                 }
+            } else if (chunk?.type === 'content_block_stop') {
+                const ready = toolBuf.completeIndex(chunk.index ?? 0);
+                if (ready) {
+                    batch.readyToolCalls ??= [];
+                    batch.readyToolCalls.push(ready);
+                }
             } else if (chunk?.type === 'message_delta') {
                 if (chunk.usage) batch.usagePayload = chunk;
                 if (chunk.delta?.stop_reason) batch.finishReason = normalizeFinishReason(chunk.delta.stop_reason);
@@ -2450,6 +2509,12 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
                 });
             } else if (chunk?.type === 'response.function_call_arguments.delta' && typeof chunk.delta === 'string') {
                 toolBuf.pushFragment(chunk.output_index ?? 0, { argsDelta: chunk.delta });
+            } else if (chunk?.type === 'response.function_call_arguments.done' || chunk?.type === 'response.output_item.done') {
+                const ready = toolBuf.completeIndex(chunk.output_index ?? 0);
+                if (ready) {
+                    batch.readyToolCalls ??= [];
+                    batch.readyToolCalls.push(ready);
+                }
             } else if (chunk?.type === 'response.completed') {
                 if (chunk.response?.usage) batch.usagePayload = { usage: chunk.response.usage };
                 const status = chunk.response?.status;
@@ -2488,7 +2553,11 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
             return;
         }
         const delta = chunk?.choices?.[0]?.delta || {};
-        toolBuf.push(delta);
+        const readyCalls = toolBuf.push(delta);
+        if (readyCalls.length > 0) {
+            batch.readyToolCalls ??= [];
+            batch.readyToolCalls.push(...readyCalls);
+        }
         const reasoning = deltaReasoning(delta);
         if (reasoning.length > 0) batch.reasoningDeltas.push(reasoning);
         routeVisible(deltaVisibleText(delta), batch);
@@ -2688,6 +2757,9 @@ async function* streamViaProxy(
             if (batch.usagePayload) reportUsage(config, batch.usagePayload, options, messages);
             if (batch.finishReason) proxyFinish = batch.finishReason;
             if (batch.orphanClose) options?.onOrphanThinkClose?.();
+            if (batch.readyToolCalls) {
+                for (const ready of batch.readyToolCalls) options?.onStreamToolCallReady?.(ready);
+            }
             for (const r of batch.reasoningDeltas) options?.onReasoning?.(r);
             for (const t of batch.textDeltas) yield t;
             if (batch.error) throw batch.error;

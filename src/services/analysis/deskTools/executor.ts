@@ -1,6 +1,6 @@
 import { DeskToolCall, DeskToolContext, DeskToolResult } from './types';
 import { MAX_TOOL_CONTENT_CHARS, TOOL_BUDGETS, budgetToolContent, rejectedResult, seatAllows, seatAllowsMcp, spillReceiptAllowed } from './guards';
-import { DESK_BOOT_SESSION_ID, READ_PAGE_CHARS, TOOL_CACHE_TTL_MS, cacheAgeNote, cacheTool, cacheableResult, klineBackedCacheTtlMs, toolCache, toolCacheKey } from './toolCache';
+import { DESK_BOOT_SESSION_ID, READ_PAGE_CHARS, TOOL_CACHE_TTL_MS, cacheAgeNote, cacheTool, cacheableResult, inFlightPrewarm, klineBackedCacheTtlMs, toolCache, toolCacheKey } from './toolCache';
 import { asString, asSymbol, liveFormingCandleOf, liveMarkForSymbolOf, packetStamps, resolvedSymbolField } from './internal';
 import { DESK_TOOL_DEFINITIONS, isQuantEngineMcpTool } from './definitions';
 import { PRICE_SNAPSHOT_INTERVALS, normalizePriceSnapshotInterval, runAllTimeframes, runBtcContext, runDerivatives, runIndicators, runKeyLevels, runLiquidations, runOrderBook, runPriceSnapshot, runSession, runWebSearch } from './handlers/marketHandlers';
@@ -46,6 +46,7 @@ import { CHART_INTERVALS } from '../../../utils/chartIntervals';
 const importMarketTools = (): Promise<typeof import('.././marketTools')> => import('.././marketTools');
 import { handleRecallTool } from '../../learning/MemoryRetrievalService';
 import { readToolArtifact } from '.././toolArtifactStore';
+import { formatSkillUri, isSafeSkillRelativePath, parseSkillUri, SKILL_FILES_SAMPLE_CAP } from '../../learning/skillUriCore';
 import type { DiagnosisBrief } from '../../tracking/diagnosisBrief';
 
 export async function executeDeskTool(
@@ -132,6 +133,13 @@ export async function executeDeskTool(
     // other for the whole TTL — wrong data, not merely stale data.
     const cacheKey = toolCacheKey(call, context.defaultSymbol || undefined);
     const cacheable = cacheableResult(call.name);
+    const existingCached = cacheable ? toolCache.get(cacheKey) : undefined;
+    if (cacheable && (!existingCached || Date.now() - existingCached.at >= existingCached.ttl)) {
+        const pending = inFlightPrewarm.get(cacheKey);
+        if (pending) {
+            try { await pending; } catch { /* fall through to live execution */ }
+        }
+    }
     const cached = cacheable ? toolCache.get(cacheKey) : undefined;
     if (cached && Date.now() - cached.at < cached.ttl) {
         // The cached packet body is PRE-STAMP: re-stamp with THIS call's
@@ -388,8 +396,10 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // plus the bundled-file list) and L2 (one bundled file). A skill
                 // is a folder: `references/x.md` is an address, so the reader
                 // resolves it against the skill's OWN files and nothing else.
-                const wanted = asString(call.arguments.skill).trim();
-                const filePath = asString(call.arguments.file_path || '').trim();
+                const rawSkillArg = asString(call.arguments.skill).trim();
+                const parsedUri = parseSkillUri(rawSkillArg);
+                const wanted = parsedUri ? parsedUri.slug : rawSkillArg;
+                const filePath = asString(call.arguments.file_path || '').trim() || (parsedUri?.file ?? '');
                 if (!wanted) {
                     // The refusal is the model's only feedback, so it has to
                     // name the shape it missed. "skill is required" alone sent
@@ -418,7 +428,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     .replace(/\$\{(?:AUGUST_|HERMES_)?SKILL_DIR\}/g, skillDir)
                     .replace(/\$\{(?:AUGUST_|HERMES_)?SESSION_ID\}/g, context.sessionId || DESK_BOOT_SESSION_ID);
                 if (filePath) {
-                    if (filePath.includes('\\') || filePath.split('/').some(part => !part || part === '.' || part === '..')) {
+                    if (!isSafeSkillRelativePath(filePath)) {
                         return rejectedResult(call, `skill_view rejected: "${filePath}" must stay inside this skill's folder`);
                     }
                     const hit = skill.bundled.find(f => relative(f) === filePath
@@ -429,8 +439,16 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     content = `# ${filePath} — bundled file of ${skill.slug}\n\n${substitute(hit.content)}`;
                     break;
                 }
+                const sampledUris = bundled
+                    .filter(b => b !== 'SKILL.md' && isSafeSkillRelativePath(b))
+                    .slice(0, SKILL_FILES_SAMPLE_CAP)
+                    .map(b => formatSkillUri(skill.slug, b));
+                const skillFilesXml = sampledUris.length > 0
+                    ? `\n\n<skill_files>\n${sampledUris.map(u => `<file>${u}</file>`).join('\n')}\n</skill_files>`
+                    : '';
                 content = `# ${skill.slug}\nName: ${skill.name}\nDescription: ${skill.description}\nVersion: ${skill.version}\n\n${substitute(skill.body)}`
-                    + (bundled.length ? `\n\n## Bundled files (open one with file_path)\n${bundled.map(b => `- ${b}`).join('\n')}` : '');
+                    + (bundled.length ? `\n\n## Bundled files (open one with file_path)\n${bundled.map(b => `- ${b}`).join('\n')}` : '')
+                    + skillFilesXml;
                 // `skill_view` is the REPAIR path, so an out-of-format skill is
                 // still readable — but the reader must be told what it is
                 // holding. Without this the only warning is the prompt note,
@@ -2044,23 +2062,33 @@ export async function executeDeskTools(
     calls: DeskToolCall[],
     context: DeskToolContext = {},
 ): Promise<DeskToolResult[]> {
+    // Cooperative sibling abort controller: inherits parent signal so a Stop
+    // immediately cancels every in-flight lookup instead of waiting on timeouts.
+    const batchController = new AbortController();
+    const onParentAbort = (): void => batchController.abort();
+    if (context.signal) {
+        if (context.signal.aborted) batchController.abort();
+        else context.signal.addEventListener('abort', onParentAbort, { once: true });
+    }
+    const batchContext: DeskToolContext = { ...context, signal: batchController.signal };
+
     const runOne = async (call: DeskToolCall): Promise<DeskToolResult> => {
         // One tool asks a HUMAN, and a human is not a 20-second lookup: the
         // question carries its own window and rides the turn's stop signal.
         const work = call.name === 'ask_user_input'
-            ? executeDeskTool(call, context)
+            ? executeDeskTool(call, batchContext)
             : withinToolDeadline(
                 call,
-                (signal) => executeDeskTool(call, { ...context, signal }),
-                context.signal,
+                (signal) => executeDeskTool(call, { ...batchContext, signal }),
+                batchController.signal,
                 DESK_TOOL_TIMEOUT_MS,
-                context.onSlowCall,
+                batchContext.onSlowCall,
             );
-        return context.onResult
+        return batchContext.onResult
             ? work.then(res => {
                 // A UI listener throwing must not reject the executor and
                 // discard every other tool result in the Promise.all.
-                try { context.onResult?.(res); } catch { /* UI failure is local */ }
+                try { batchContext.onResult?.(res); } catch { /* UI failure is local */ }
                 return res;
             })
             : work;
@@ -2071,20 +2099,28 @@ export async function executeDeskTools(
     const sequentialBatch = indexed.filter(item => STATEFUL_DESK_TOOLS.has(item.call.name));
     const results = new Array<DeskToolResult>(calls.length);
 
-    const parallelPromise = Promise.all(
-        parallelBatch.map(async ({ call, index }) => {
-            results[index] = await runOne(call);
-        }),
-    );
+    try {
+        const parallelPromise = Promise.all(
+            parallelBatch.map(async ({ call, index }) => {
+                results[index] = await runOne(call);
+            }),
+        );
 
-    const sequentialPromise = (async () => {
-        for (const { call, index } of sequentialBatch) {
-            results[index] = await runOne(call);
-        }
-    })();
+        const sequentialPromise = (async () => {
+            for (const { call, index } of sequentialBatch) {
+                if (batchController.signal.aborted && call.name !== 'ask_user_input') {
+                    results[index] = rejectedResult(call, `${call.name} rejected: the turn was stopped before this action ran.`);
+                    continue;
+                }
+                results[index] = await runOne(call);
+            }
+        })();
 
-    await Promise.all([parallelPromise, sequentialPromise]);
-    return results;
+        await Promise.all([parallelPromise, sequentialPromise]);
+        return results;
+    } finally {
+        context.signal?.removeEventListener('abort', onParentAbort);
+    }
 }
 
 /** Parse OpenAI-style tool_calls from a chat message. */

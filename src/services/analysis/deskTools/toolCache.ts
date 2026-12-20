@@ -24,6 +24,10 @@ export const TOOL_CACHE_TTL_MS = 30_000;
  *  clip the body and can always say truthfully what remains. */
 export const READ_PAGE_CHARS = 2000;
 export const toolCache = new Map<string, { at: number; ttl: number; content: string }>();
+/** In-flight speculative pre-warms started mid-stream for pure read-only
+ *  `CACHEABLE_TOOLS`. Joining an active promise avoids duplicate HTTP fetches
+ *  when the stream closes before the pre-warmed lookup finishes. */
+export const inFlightPrewarm = new Map<string, Promise<unknown>>();
 /** The TTL check only skipped STALE reads; it never removed them, so the Map
  *  grew unbounded over a long session (23 tools × symbols × arg variants).
  *  Cap it and drop the oldest-inserted keys when full. */
@@ -118,6 +122,7 @@ export const isRepeatGatedTool = (name: string): boolean =>
 
 export const clearDeskToolCache = (): void => {
     toolCache.clear();
+    inFlightPrewarm.clear();
     // Artifacts are NOT cleared here: this runs at the START of a turn, and a
     // concurrent dock/Chat turn would lose the payloads its model is still
     // paging through. Each turn clears only its own owner token when it ends.
