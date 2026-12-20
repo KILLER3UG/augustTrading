@@ -29,7 +29,7 @@ import { CheckCircle } from '../../shared/Icons';
 import Disclosure from '../../shared/Disclosure';
 import type { TradeProposal } from '../../../services/trade/proposedTrade';
 import { computeRrRatio, buildTradePlan, proposedTicketSize } from '../../../services/trade/proposedTrade';
-import { resolveEquityBasis } from '../../../services/trade/equityBaseCore';
+import { resolveProposalSizingInputs } from '../../../services/trade/equityBaseCore';
 import { formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../../../services/tracking/paperExecution';
 import { assessProposalStaleness, undoWindowOf } from '../../../services/trade/tradeDecision';
 import { toneClass } from '../../../utils/runStatus';
@@ -158,20 +158,20 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     // simulation. Only a paper ticket (`simulated !== false`) may use the paper
     // account, and then the tag names it.
     const paperView = getCachedPaperAccountView();
-    const liveBasis = resolveEquityBasis({
-        mode: 'live',
+    const paperTicket = proposal.simulated !== false;
+    // ONE sizing-input resolver shared with `present_trade` (O-170): live manual
+    // equity wins when set, otherwise a paper ticket uses paper equity, and a
+    // fixed `riskAmountUsd` applies consistently on both receipt and card.
+    const sizingInputs = resolveProposalSizingInputs({
+        paperTicket,
         manualEquityUsd: settings.equityUsd,
         paperEquityUsd: paperView?.equity,
-    });
-    const paperBasis = resolveEquityBasis({
-        mode: 'paper',
-        paperEquityUsd: paperView?.equity,
         paperOpenPositions: paperView?.openPositions,
+        settingsRiskPercent: settings.riskPercent,
+        settingsRiskAmountUsd: settings.riskAmountUsd,
+        leverage: lev,
     });
-    const paperTicket = proposal.simulated === true;
-    const equityBasis = liveBasis.kind === 'live_manual'
-        ? liveBasis
-        : paperTicket && paperBasis.kind === 'paper_account' ? paperBasis : liveBasis;
+    const equityBasis = sizingInputs.equityBasis;
     const refused = proposal.gate?.refusal;
     // The gate's plan-shape bands (E-57 §5). These never disable the Log button:
     // a stop distance is the trader's judgement, so the app PROPOSES a caution
@@ -179,7 +179,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     // or an inverted plan — stops a click.
     const cautions = proposal.gate?.warnings ?? [];
     const size = plan && !refused
-        ? proposedTicketSize(proposal, equityBasis.equityUsd, lev, settings.riskPercent, paperTicket ? 0 : settings.riskAmountUsd)
+        ? proposedTicketSize(proposal, sizingInputs.equityUsd, sizingInputs.leverage, sizingInputs.riskPercent, sizingInputs.riskAmountUsd)
         : null;
     // What the MODEL said about size is kept separate from the suggestion: the
     // trader's ticket is the app's number, and the model's is a claim to

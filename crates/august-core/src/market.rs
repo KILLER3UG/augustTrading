@@ -383,6 +383,8 @@ pub struct TradeMathInput {
     pub equity_usd: Option<f64>,
     /// Risk as a percent of equity (TS default 1).
     pub risk_percent: Option<f64>,
+    /// Fixed dollar risk budget — overrides `risk_percent` of equity (O-170).
+    pub risk_amount_usd: Option<f64>,
     /// Leverage for the liquidation estimate (TS default 10).
     pub leverage: Option<f64>,
     /// Optional per-TP scaling weights (normalised to sum to 1).
@@ -478,41 +480,21 @@ pub fn compute_trade_math(input: &TradeMathInput, candles: &[Kline]) -> Option<T
 
     let atr = current_atr(candles, 14);
 
-    // Sizing: risk% of equity over the stop distance.
+    // Sizing: fixed dollar risk budget (when set) or risk% of equity over the stop distance.
     let risk_pct = input.risk_percent.unwrap_or(1.0);
+    let equity = match input.equity_usd {
+        Some(eq) if finite(eq) && eq > 0.0 => eq,
+        _ => 0.0,
+    };
+    let fixed_risk = match input.risk_amount_usd {
+        Some(r) if finite(r) && r > 0.0 => r,
+        _ => 0.0,
+    };
     // NaN-aware guard (`!(x > 0.0)`) kept as the TS source writes it: it must
     // reject NaN, which `x <= 0.0` would let through.
     #[allow(clippy::neg_cmp_op_on_partial_ord)]
-    let sizing = match input.equity_usd {
-        Some(equity) if finite(equity) && equity > 0.0 => {
-            if !(stop_distance_pct > 0.0) {
-                SizingRead {
-                    available: false,
-                    reason: Some("stop distance not measurable".to_string()),
-                    risk_usd: None,
-                    qty: None,
-                    notional_usd: None,
-                    leverage_needed: None,
-                }
-            } else {
-                let risk_usd = equity * (risk_pct / 100.0);
-                let qty = risk_usd / (entry - stop_loss).abs();
-                let notional_usd = qty * entry;
-                SizingRead {
-                    available: true,
-                    reason: None,
-                    risk_usd: Some(js_round(risk_usd * 100.0) / 100.0),
-                    qty: Some(to_precision(qty, 6)),
-                    notional_usd: Some(js_round(notional_usd * 100.0) / 100.0),
-                    leverage_needed: if equity > 0.0 {
-                        Some(js_round((notional_usd / equity) * 100.0) / 100.0)
-                    } else {
-                        None
-                    },
-                }
-            }
-        }
-        _ => SizingRead {
+    let sizing = if equity <= 0.0 && fixed_risk <= 0.0 {
+        SizingRead {
             available: false,
             reason: Some(
                 "equity not provided — sizing needs an equity number, never a default".to_string(),
@@ -521,7 +503,36 @@ pub fn compute_trade_math(input: &TradeMathInput, candles: &[Kline]) -> Option<T
             qty: None,
             notional_usd: None,
             leverage_needed: None,
-        },
+        }
+    } else if !(stop_distance_pct > 0.0) {
+        SizingRead {
+            available: false,
+            reason: Some("stop distance not measurable".to_string()),
+            risk_usd: None,
+            qty: None,
+            notional_usd: None,
+            leverage_needed: None,
+        }
+    } else {
+        let risk_usd = if fixed_risk > 0.0 {
+            fixed_risk
+        } else {
+            equity * (risk_pct / 100.0)
+        };
+        let qty = risk_usd / (entry - stop_loss).abs();
+        let notional_usd = qty * entry;
+        SizingRead {
+            available: true,
+            reason: None,
+            risk_usd: Some(js_round(risk_usd * 100.0) / 100.0),
+            qty: Some(to_precision(qty, 6)),
+            notional_usd: Some(js_round(notional_usd * 100.0) / 100.0),
+            leverage_needed: if equity > 0.0 {
+                Some(js_round((notional_usd / equity) * 100.0) / 100.0)
+            } else {
+                None
+            },
+        }
     };
 
     // Liquidation: the isolated approximation, named. MMR ignored.
@@ -1583,6 +1594,7 @@ mod tests {
             take_profits: vec![Some(104.0), Some(108.0)],
             equity_usd: Some(10_000.0),
             risk_percent: Some(1.0),
+            risk_amount_usd: None,
             leverage: Some(5.0),
             tp_weights: Some(vec![0.5, 0.5]),
         }
@@ -1654,6 +1666,22 @@ mod tests {
             &TradeMathInput { stop_loss: 101.0, take_profits: vec![Some(99.0)], ..trade_input() },
             &flat(),
         );
+
+        let fixed = compute_trade_math(
+            &TradeMathInput {
+                equity_usd: None,
+                risk_amount_usd: Some(50.0),
+                stop_loss: 95.0,
+                take_profits: vec![Some(115.0)],
+                ..trade_input()
+            },
+            &flat(),
+        )
+        .expect("fixed risk_amount_usd sizes even when equity is absent");
+        assert!(fixed.sizing.available);
+        assert_eq!(fixed.sizing.risk_usd, Some(50.0));
+        assert_eq!(fixed.sizing.qty, Some(10.0));
+        assert_eq!(fixed.sizing.leverage_needed, None);
     }
 
     #[test]

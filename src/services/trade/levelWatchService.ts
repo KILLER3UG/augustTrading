@@ -201,7 +201,7 @@ const loadArmed = (): void => {
             // the moment it is adopted, never an instant expiry on reload.
             const plan: WatchPlan = typeof p.validUntil === 'number'
                 ? p
-                : { ...p, armedAt: p.armedAt ?? now, validUntil: now + planValidityMs() };
+                : { ...p, armedAt: p.armedAt ?? now, validUntil: now + planValidityMs(p.interval) };
             armed.set(plan.planId, { plan, levels: buildPlanLevels(plan), prev: null });
         }
     } catch { /* fresh arms set */ }
@@ -301,8 +301,9 @@ export const arm = (plan: WatchPlan, priceAtArm: number | null): void => {
     const now = Date.now();
     const prior = armed.get(plan.planId)?.plan;
     const armedAt = plan.armedAt ?? prior?.armedAt ?? now;
-    const validUntil = plan.validUntil ?? prior?.validUntil ?? armedAt + planValidityMs();
-    const stamped: WatchPlan = { ...plan, armedAt, validUntil };
+    const interval = plan.interval ?? prior?.interval;
+    const validUntil = plan.validUntil ?? prior?.validUntil ?? armedAt + planValidityMs(interval);
+    const stamped: WatchPlan = { ...plan, ...(interval ? { interval } : {}), armedAt, validUntil };
     armed.set(plan.planId, { plan: stamped, levels: buildPlanLevels(stamped), prev: null });
     persistArmed();
     // The arm may have introduced a symbol the live feed never ticks — make

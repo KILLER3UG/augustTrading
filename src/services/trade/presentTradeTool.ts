@@ -36,7 +36,8 @@ import {
 } from './scopedRulesRuntime';
 import { getCachedPaperAccountView } from '../paper/PaperBrokerService';
 import { getHarnessSettings } from '../../utils/harnessSettings';
-import { plannedRiskUsdOf, resolveEquityBasis, type PendingLiveTrade } from './equityBaseCore';
+import { plannedRiskUsdOf, resolveEquityBasis, resolveProposalSizingInputs, type PendingLiveTrade } from './equityBaseCore';
+import { defaultLeverage } from '../../utils/conversationUtils';
 import type { Kline } from '../../types/message';
 import type { WatchPlan } from './tradePlanLevels';
 import { sameSymbol } from './symbolMark';
@@ -50,7 +51,7 @@ import { sameSymbol } from './symbolMark';
  * inventing numbers.
  */
 export interface PresentTradeMathDeps {
-    getAccount?: () => Promise<{ equityUsd: number; riskPercent: number; leverage: number } | null>;
+    getAccount?: () => Promise<{ equityUsd: number; riskPercent: number; leverage: number; riskAmountUsd?: number } | null>;
     getFunding?: (symbol: string) => Promise<{ rate: number; intervalHours: number | null } | null>;
     getCandles?: (symbol: string) => Promise<Kline[]>;
     /** Closed 1H candles (oldest first, >= 169 for the 7-day range) for the
@@ -74,21 +75,44 @@ const withTimeout = async <T>(promise: Promise<T>, fallback: T, ms = 1_500): Pro
     }
 };
 
-const defaultPresentTradeMathDeps: PresentTradeMathDeps = {
-    getAccount: async () => {
-        try {
-            const { getPaperAccount } = await import('../paper/PaperBrokerService');
-            const account = await withTimeout(getPaperAccount(), null as never);
-            if (!account) return null;
-            return {
-                equityUsd: account.cashBalanceUsd > 0 ? account.cashBalanceUsd : account.config.startingBalanceUsd,
-                riskPercent: account.config.maxRiskPerTradePct,
-                leverage: account.config.maxLeverage,
-            };
-        } catch {
-            return null;
+const resolveDefaultPresentAccount = async (
+    paperTicket: boolean,
+): Promise<{ equityUsd: number; riskPercent: number; leverage: number; riskAmountUsd?: number } | null> => {
+    const settings = getHarnessSettings();
+    let paperEquityUsd: number | null = null;
+    let paperRiskPercent: number | null = null;
+    let paperLeverage: number | null = null;
+    try {
+        const { getPaperAccount } = await import('../paper/PaperBrokerService');
+        const account = await withTimeout(getPaperAccount(), null as never);
+        if (account) {
+            paperEquityUsd = account.cashBalanceUsd > 0 ? account.cashBalanceUsd : account.config.startingBalanceUsd;
+            paperRiskPercent = account.config.maxRiskPerTradePct;
+            paperLeverage = account.config.maxLeverage;
         }
-    },
+    } catch {
+        // Paper account unavailable — fall through to trader settings basis.
+    }
+    const resolved = resolveProposalSizingInputs({
+        paperTicket,
+        manualEquityUsd: settings.equityUsd,
+        paperEquityUsd,
+        settingsRiskPercent: settings.riskPercent,
+        settingsRiskAmountUsd: settings.riskAmountUsd,
+        paperRiskPercent,
+        leverage: defaultLeverage() || paperLeverage,
+    });
+    if (resolved.equityUsd <= 0 && resolved.riskAmountUsd <= 0) return null;
+    return {
+        equityUsd: resolved.equityUsd,
+        riskPercent: resolved.riskPercent,
+        leverage: resolved.leverage,
+        ...(resolved.riskAmountUsd > 0 ? { riskAmountUsd: resolved.riskAmountUsd } : {}),
+    };
+};
+
+const defaultPresentTradeMathDeps: PresentTradeMathDeps = {
+    getAccount: () => resolveDefaultPresentAccount(true),
     getFunding: async symbol => {
         try {
             const mds = await import('../analysis/MarketDataService');
@@ -145,12 +169,15 @@ export interface PresentTradeMathResult {
  *  inputs; every input defaults to the live harness sources and degrades to
  *  null (named on the card) rather than guessed. */
 export const computePresentTradeMath = async (
-    proposal: Pick<TradeProposal, 'symbol' | 'direction' | 'entry' | 'stopLoss' | 'takeProfits'>,
+    proposal: Pick<TradeProposal, 'symbol' | 'direction' | 'entry' | 'stopLoss' | 'takeProfits' | 'simulated'>,
     deps: PresentTradeMathDeps = {},
 ): Promise<PresentTradeMathResult> => {
     const d = { ...defaultPresentTradeMathDeps, ...deps };
+    const accountPromise = deps.getAccount
+        ? deps.getAccount()
+        : resolveDefaultPresentAccount(proposal.simulated !== false);
     const [account, funding, candles, trapCandles] = await Promise.all([
-        d.getAccount?.() ?? Promise.resolve(null),
+        accountPromise,
         d.getFunding?.(proposal.symbol) ?? Promise.resolve(null),
         d.getCandles?.(proposal.symbol) ?? Promise.resolve(null),
         d.getTrapCandles?.(proposal.symbol) ?? Promise.resolve(null),
@@ -173,6 +200,7 @@ export const computePresentTradeMath = async (
         takeProfits: proposal.takeProfits,
         equityUsd: account?.equityUsd,
         riskPercent: account?.riskPercent,
+        riskAmountUsd: account?.riskAmountUsd,
         leverage: account?.leverage,
     }, candles ?? []);
     // Funding carry at the MEASURED interval (never an invented 8h). One
@@ -236,6 +264,10 @@ export interface PresentTradeContext {
      *  argument), so `drawnPrice` is only this plan's price when the canvas
      *  shows the PLAN's coin — otherwise it is dropped, never stamped. */
     canvasSymbol?: string | null;
+    /** Chart timeframe this plan was made on (e.g. '15m', '1h', '4h'),
+     *  stamped onto the proposal and WatchPlan so entry-window expiry matches
+     *  24 bars of the setup's timeframe (O-169). */
+    interval?: string;
     /** Bounded semantic auto-repair allowance remaining for this turn (default 1). */
     autoRepairRemaining?: number;
 }
@@ -468,6 +500,7 @@ export const runPresentTrade = async (
     // one in-flight gate scan for this plan.
     const planId = mintPlanId(proposal.symbol);
     proposal.planId = planId;
+    if (ctx.interval) proposal.interval = ctx.interval;
     // The corpus tee hears it from the STRUCTURED path, not from a regex over
     // the receipt prose.
     sink.onCapturePlan?.({ planId, symbol: proposal.symbol, playbookId: proposal.playbookId ?? null });
@@ -515,6 +548,7 @@ export const runPresentTrade = async (
     const plan: WatchPlan = {
         planId, symbol: planView.symbol, direction: planView.direction,
         entry: planView.entry, stopLoss: planView.stopLoss, takeProfits: planView.takeProfits,
+        ...(ctx.interval ? { interval: ctx.interval } : {}),
     };
     // The honest disposition of the watch the surface is about to arm: arm()
     // REFUSES a plan already through its SL/target at the live mark

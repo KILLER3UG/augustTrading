@@ -372,7 +372,7 @@ export const executePanelTool = async (call: DeskToolCall, turn: PanelTurnContex
         let mintedPlanId = '';
         const mintedRef: { proposal: import('./proposedTrade').TradeProposal | null } = { proposal: null };
         const result = await runPresentTrade(
-            { call, symbol: turn.symbol, trades, drawnPrice, crossCanvas, canvasNote, canvasSymbol: canvasSymbol || null, watchable: !planModeActive, planMode: planModeActive },
+            { call, symbol: turn.symbol, interval: turn.interval, trades, drawnPrice, crossCanvas, canvasNote, canvasSymbol: canvasSymbol || null, watchable: !planModeActive, planMode: planModeActive },
             {
                 setProposal: p => {
                     mintedPlanId = p.planId ?? '';
@@ -435,6 +435,7 @@ Entry window: ${Math.round(planValidityMs(turn.interval) / 3_600_000)} h; untouc
                 entry: reviewedProposal.entry,
                 stopLoss: reviewedProposal.stopLoss,
                 takeProfits: reviewedProposal.takeProfits,
+                ...(reviewedProposal.interval ? { interval: reviewedProposal.interval } : {}),
             };
             if (conflictFlags.length < 2) {
                 const clearAdversary = {

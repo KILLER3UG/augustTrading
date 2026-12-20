@@ -202,6 +202,10 @@ export interface TradeAnalysis {
   };
   // Trade validity window - how long this setup remains valid from createdAt
   validityDurationMinutes?: number; // e.g., 330 = 5h 30m valid from analysis time
+  /** Chart timeframe this setup was analysed/planned on (e.g., '15m', '1h', '4h').
+   *  Feeds `entryWindowEndsAt` so an unfilled setup expires after 24 bars of
+   *  its own timeframe instead of defaulting to 24 h (O-169). */
+  chartInterval?: string;
   /** Deterministic risk veto applied AFTER the moderator's verdict — the
    *  ensemble agreeing on something is not risk control. Populated by the
    *  pipeline when the gate blocked, the verdict contradicts pattern-memory

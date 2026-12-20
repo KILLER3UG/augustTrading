@@ -26,7 +26,7 @@ import { plannedRiskReward } from '../../utils/riskReward';
 import { clampProbabilityToGate, downgradeConfidenceForProbability } from '../../utils/analysisUtils';
 import { computeContractSize, type ContractSize } from '../../utils/ticketSize';
 import { netEdgeR, roundTripCostR } from '../../utils/netRiskReward';
-import { applyTradeTypeToAnalysis } from '../analysis/ScalpDetectionService';
+import { withDetectedTradeType } from '../analysis/ScalpDetectionService';
 import { DEFAULT_PAPER_FILL_ASSUMPTIONS, PAPER_EXECUTION_RECEIPT, normalizePaperFillAssumptions } from '../tracking/paperExecution';
 
 /** Re-exported so existing importers keep one name for it; the definition lives
@@ -61,6 +61,9 @@ export interface TradeProposal {
      *  ids (`${planId}:ENTRY|:SL|:TP1..N`), and it rides onto the logged
      *  message so plan, warning and journal row stay the same object. */
     planId?: string;
+    /** Chart timeframe the plan was created on (e.g. '15m', '1h', '4h').
+     *  Carried onto `WatchPlan.interval` and `TradeAnalysis.chartInterval` (O-169). */
+    interval?: string;
     /** Deterministic 5-check pre-proposal conflict flags attached synchronously
      *  inside `present_trade` before the card renders. */
     conflictFlags?: ProposalConflictFlag[];
@@ -74,7 +77,7 @@ export interface TradeProposal {
         invalidationCheck: string;
         at: number;
         overridden?: boolean;
-        plan?: { planId: string; symbol: string; direction: 'Long' | 'Short'; entry: number; stopLoss: number; takeProfits: number[] };
+        plan?: { planId: string; symbol: string; direction: 'Long' | 'Short'; entry: number; stopLoss: number; takeProfits: number[]; interval?: string };
     };
     /**
      * The O-46 decision snapshot: what the market computed at PRESENT time —
@@ -426,7 +429,7 @@ export const buildProposedTradeAnalysis = (p: TradeProposal, createdAt = new Dat
     // Everything derived comes from the ONE plan object. This builder only
     // maps it onto the TradeAnalysis shape the autopilot and journal expect.
     const plan = buildTradePlan(p);
-    return applyTradeTypeToAnalysis({
+    return withDetectedTradeType({
         coinName: plan.symbol,
         direction: plan.direction,
         confidence: plan.confidence,
@@ -469,6 +472,7 @@ export const buildProposedTradeAnalysis = (p: TradeProposal, createdAt = new Dat
         ...(plan.gate ? { gate: plan.gate } : {}),
         ...(plan.warnings.length > 0 ? { validationWarnings: plan.warnings } : {}),
         ...(p.playbookId ? { playbookId: p.playbookId } : {}),
+        ...(p.interval ? { chartInterval: p.interval } : {}),
         simulated: p.simulated !== false,
         fillAssumptions: normalizePaperFillAssumptions(p.fillAssumptions),
     });

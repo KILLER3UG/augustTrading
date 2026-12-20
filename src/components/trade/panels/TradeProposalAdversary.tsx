@@ -60,6 +60,7 @@ export const AdversaryReview: React.FC<{ adversary: Adversary }> = ({ adversary 
                         void import('../../../services/trade/levelWatchService').then(lw => lw.arm({
                             planId: plan.planId, symbol: plan.symbol, direction: plan.direction,
                             entry: plan.entry, stopLoss: plan.stopLoss, takeProfits: plan.takeProfits,
+                            ...(plan.interval ? { interval: plan.interval } : {}),
                         }, null));
                         void import('../../../services/trade/chatStore').then(cs => cs.overrideAdversary(plan.planId));
                     }}
