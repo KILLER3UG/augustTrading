@@ -15,6 +15,7 @@ import { scanSkillText, skillSupportRefs, resolveSiblingUrl, SKILL_SUPPORT_REF_M
 import { getActiveUsername } from '../../utils/activeUser';
 import { slugifyName } from './MemoryFilesService';
 import { fetchFollowingSafeRedirects } from '../../../shared/providerRequestPolicy.cjs';
+import { validateRemoteSkillIndex, type RemoteSkillIndexEntry } from './skillUriCore';
 
 export interface SkillImportResult {
     imported: string[];
@@ -327,4 +328,69 @@ export const readSkillFiles = async (fileList: FileList | File[]): Promise<Skill
                 error: r.reason instanceof Error ? r.reason.message : String(r.reason),
             },
     );
+};
+
+/**
+ * Pull a remote skill pack from an `index.json` endpoint using `validateRemoteSkillIndex`
+ * (strict same-origin + traversal-safe relative paths + required `SKILL.md`) and import
+ * every validated skill folder through the single `importSkillFiles` security gate.
+ */
+export const importRemoteSkillPack = async (
+    baseUrl: string,
+    fetchImpl: typeof fetch = fetch,
+): Promise<SkillImportResult> => {
+    const result: SkillImportResult = { imported: [], skipped: [], failed: [] };
+    const normalizedBase = baseUrl.endsWith('/') ? baseUrl : `${baseUrl}/`;
+    const indexUrl = `${normalizedBase}index.json`;
+    let entries: RemoteSkillIndexEntry[];
+    try {
+        const res = await fetchFollowingSafeRedirects(fetchImpl, indexUrl, { method: 'GET' });
+        if (!res.ok) {
+            result.failed.push({ name: indexUrl, reason: `HTTP ${res.status}` });
+            return result;
+        }
+        const parsed = await res.json() as { skills?: RemoteSkillIndexEntry[] };
+        entries = Array.isArray(parsed?.skills) ? parsed.skills : [];
+    } catch (err) {
+        result.failed.push({ name: indexUrl, reason: err instanceof Error ? err.message : String(err) });
+        return result;
+    }
+
+    const plans = validateRemoteSkillIndex(normalizedBase, entries);
+    if (plans.length === 0) {
+        result.failed.push({ name: indexUrl, reason: 'No valid same-origin skills in index.json' });
+        return result;
+    }
+
+    const fetched: Array<SkillFileRead & { content: string }> = [];
+    for (const plan of plans) {
+        for (const f of plan.files) {
+            try {
+                const resp = await fetchFollowingSafeRedirects(fetchImpl, f.url, { method: 'GET' });
+                if (!resp.ok) {
+                    result.failed.push({ name: `${plan.name}/${f.relativePath}`, reason: `HTTP ${resp.status}` });
+                    continue;
+                }
+                const text = await resp.text();
+                fetched.push({
+                    name: f.relativePath.split('/').pop() ?? f.relativePath,
+                    relPath: `${plan.name}/${f.relativePath}`,
+                    content: text,
+                });
+            } catch (err) {
+                result.failed.push({
+                    name: `${plan.name}/${f.relativePath}`,
+                    reason: err instanceof Error ? err.message : String(err),
+                });
+            }
+        }
+    }
+
+    if (fetched.length === 0) return result;
+    const imported = await importSkillFiles(fetched);
+    return {
+        imported: imported.imported,
+        skipped: imported.skipped,
+        failed: [...result.failed, ...imported.failed],
+    };
 };
