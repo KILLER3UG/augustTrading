@@ -59,8 +59,12 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
         if (!conversationId || busy || !complete) return;
         const usage = compactionUsage(messages, windowTokens);
         const nowMs = Date.now();
-        const readyPrecompute = backgroundCompactionStore.takeReady(conversationId, Math.max(0, usage.tokens - lastRunTokens.current));
-        if (readyPrecompute && shouldCompact(usage)) {
+        // `takeReady` consumes what it returns, so the trigger is checked first:
+        // a summary that finished early stays held until it is needed.
+        const readyPrecompute = shouldCompact(usage)
+            ? backgroundCompactionStore.takeReady(conversationId, usage.tokens)
+            : null;
+        if (readyPrecompute) {
             lastRunTokens.current = usage.tokens;
             onSummary(readyPrecompute.summaryText, conversationId);
             return;
@@ -86,8 +90,9 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
                     sessionId: conversationId,
                     keepId,
                     ceilingTokens: Math.floor(windowTokens * 0.9),
+                    currentTokens: usage.tokens,
                     summarize: async () => {
-                        const res = await summarizeOnce(conversationId, { messages, windowTokens, complete });
+                        const res = await summarizeOnce(conversationId, { messages, windowTokens, complete, aheadOfTrigger: true });
                         return res?.summary ?? '';
                     },
                 });
@@ -99,6 +104,9 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
                     // A summary that lands after the trader switched conversations
                     // must not be written onto the new one.
                     if (cancelled || !result) return;
+                    // This digest supersedes a held precompute; left behind, the
+                    // older one would overwrite it at the next trigger.
+                    backgroundCompactionStore.clear(conversationId);
                     onSummary(result.summary, conversationId);
                 })
                 .catch(() => { /* silent by contract */ });
