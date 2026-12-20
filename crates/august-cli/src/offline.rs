@@ -13,6 +13,7 @@ use std::path::Path;
 
 use serde_json::{json, Map, Value};
 
+use august_core::market::{compute_trade_math, Direction, Kline, TradeMathInput};
 use august_runtime::quant_wire;
 use august_runtime::store::Store;
 
@@ -81,6 +82,101 @@ pub fn resolve_signal(input: Value) -> Result<Value, String> {
     let drill = input.get("drill").cloned().filter(|d| !d.is_null());
     let now = input.get("now").and_then(Value::as_i64);
     quant_wire::quant_resolve_signal(signal, coarse, drill, now)
+}
+
+fn parse_klines(candles: Option<Value>) -> Result<Vec<Kline>, String> {
+    let Some(val) = candles else {
+        return Ok(Vec::new());
+    };
+    let rows = val.as_array().ok_or("candles: expected a JSON array")?;
+    let mut out = Vec::with_capacity(rows.len());
+    for row in rows {
+        out.push(Kline {
+            time: row.get("time").and_then(Value::as_f64).unwrap_or(0.0),
+            open: row.get("open").and_then(Value::as_f64).unwrap_or(f64::NAN),
+            high: row.get("high").and_then(Value::as_f64).unwrap_or(f64::NAN),
+            low: row.get("low").and_then(Value::as_f64).unwrap_or(f64::NAN),
+            close: row.get("close").and_then(Value::as_f64).unwrap_or(f64::NAN),
+            volume: row.get("volume").and_then(Value::as_f64).unwrap_or(0.0),
+            taker_buy_volume: row.get("takerBuyVolume").and_then(Value::as_f64),
+        });
+    }
+    Ok(out)
+}
+
+/// `august quant trade-math`: offline deterministic R:R, taker fee drag,
+/// break-even win rate, unified O-170 sizing (`riskAmountUsd` or `riskPercent`
+/// of equity), and isolated-margin liquidation estimate via `august_core`.
+#[allow(clippy::too_many_arguments)]
+pub fn trade_math(
+    direction: &str,
+    entry: f64,
+    stop_loss: f64,
+    take_profits: Vec<f64>,
+    equity_usd: Option<f64>,
+    risk_percent: Option<f64>,
+    risk_amount_usd: Option<f64>,
+    leverage: Option<f64>,
+    candles: Option<Value>,
+) -> Result<Value, String> {
+    let dir = match direction.trim().to_ascii_lowercase().as_str() {
+        "long" | "buy" => Direction::Long,
+        "short" | "sell" => Direction::Short,
+        other => return Err(format!("direction must be Long or Short (got \"{other}\")")),
+    };
+    let klines = parse_klines(candles)?;
+    let read = compute_trade_math(
+        &TradeMathInput {
+            direction: dir,
+            entry,
+            stop_loss,
+            take_profits: take_profits.into_iter().map(Some).collect(),
+            equity_usd,
+            risk_percent,
+            risk_amount_usd,
+            leverage,
+            tp_weights: None,
+        },
+        &klines,
+    )
+    .ok_or("trade-math: entry, stop, and targets must be positive finite numbers")?;
+
+    Ok(json!({
+        "ok": true,
+        "gross": {
+            "ratio": read.gross.ratio,
+            "risk": read.gross.risk,
+            "reward": read.gross.reward,
+            "inverted": read.gross.inverted,
+        },
+        "costs": {
+            "costR": read.costs.cost_r,
+            "netRewardR": read.costs.net_reward_r,
+            "breakEvenWinRatePct": read.costs.break_even_win_rate_pct,
+            "slippageModeled": read.costs.slippage_modeled,
+        },
+        "sizing": {
+            "available": read.sizing.available,
+            "reason": read.sizing.reason,
+            "riskUsd": read.sizing.risk_usd,
+            "qty": read.sizing.qty,
+            "notionalUsd": read.sizing.notional_usd,
+            "leverageNeeded": read.sizing.leverage_needed,
+        },
+        "liquidation": read.liquidation.map(|l| json!({
+            "price": l.price,
+            "model": l.model,
+            "distanceAtr": l.distance_atr,
+            "estimate": l.estimate,
+        })),
+        "blendedMultiTp": read.blended_multi_tp.map(|b| json!({
+            "targetsCount": b.targets_count,
+            "weights": b.weights,
+            "grossRatio": b.gross_ratio,
+            "netRewardR": b.net_reward_r,
+        })),
+        "atr": read.atr,
+    }))
 }
 
 // ─── store (read-only) ──────────────────────────────────────────────────────

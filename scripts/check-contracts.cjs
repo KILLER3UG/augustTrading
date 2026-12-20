@@ -2334,23 +2334,14 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         sampleSlots(pool, 1000, mulberry32(7)).length === pool.length);
 })();
 
-// ─── 29. the shipped agent client's relative requires resolve ──────────────
+// ─── 29. the shipped agent skill exists and no duplicated CJS client lingers ─
 (() => {
-    // `require('./storeFs')` looked fine and threw on every packaged boot:
-    // Node's resolver adds only .js/.json/.node, never .cjs. The agent client
-    // (agentClient/*.cjs) ships the same way, so its relative requires are
-    // scanned so that class cannot ship again.
     const dir = path.join(ROOT, 'agentClient');
-    const bad = [];
-    for (const file of fs.readdirSync(dir).filter(n => n.endsWith('.cjs'))) {
-        const src = fs.readFileSync(path.join(dir, file), 'utf8');
-        for (const m of src.matchAll(/require\(['"](\.\/[^'"]+)['"]\)/g)) {
-            const spec = m[1];
-            const hasKnownExt = /\.(cjs|js|json)$/.test(spec);
-            if (!hasKnownExt || !fs.existsSync(path.join(dir, spec))) bad.push(`${file}: ${spec}`);
-        }
-    }
-    ok('agent client: every relative require names a file that exists', bad.length === 0, bad.join(', '));
+    const cjsLeft = fs.readdirSync(dir).filter(n => n.endsWith('.cjs'));
+    const skillOk = fs.existsSync(path.join(dir, 'skills', 'august-signal', 'SKILL.md'));
+    ok('agent client: native Rust only (no duplicated .cjs client) and signal skill present',
+        cjsLeft.length === 0 && skillOk,
+        cjsLeft.length ? `unexpected .cjs: ${cjsLeft.join(', ')}` : 'missing SKILL.md');
 })();
 
 // ─── 30. the tracked position — exit order, gaps, excursions, independence ───

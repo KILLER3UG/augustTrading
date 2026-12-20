@@ -6,7 +6,6 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
 import os from 'node:os';
@@ -24,7 +23,6 @@ const desk = await import('../src/services/analysis/DeskToolsService');
 const ledger = await import('../src/services/trade/autonomyLedger');
 const chartSink = await import('../src/services/infrastructure/agentChartSink');
 const signals = await import('../src/services/signals/signalService');
-const require = createRequire(import.meta.url);
 
 const ALL = desk.DESK_TOOL_DEFINITIONS.map(d => d.function.name);
 const req = (method: string, params: Record<string, unknown> = {}, scope: 'read' | 'full' = 'full') => ({ id: `r-${Math.random()}`, method, params, agent: 'test-agent', scope });
@@ -175,24 +173,53 @@ const standInBridge = async (dir: string) => {
     return { configPath, write, close: () => new Promise<void>((resolve) => server.close(() => resolve())) };
 };
 
-test('clients: the shared client and the MCP server reach the desk through the config file; scope applies per request', async (t) => {
+test('clients: native august-cli and august-mcp reach the desk through the config file; scope applies per request', async (t) => {
     const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'august-bridge-'));
     const bridge = await standInBridge(dir);
     t.after(async () => { await bridge.close(); fs.rmSync(dir, { recursive: true, force: true }); });
     bridge.write(true, 'full');
-    assert.equal(svc.mcpCommand('C:\\Users\\x\\August Trading\\agent\\august-mcp.cjs'), 'node "C:/Users/x/August Trading/agent/august-mcp.cjs"');
+    assert.equal(svc.mcpCommand('C:\\Users\\x\\August Trading\\agent\\august-mcp.exe'), '"C:/Users/x/August Trading/agent/august-mcp.exe"');
 
-    process.env.AUGUST_BRIDGE_CONFIG = bridge.configPath;
-    t.after(() => { delete process.env.AUGUST_BRIDGE_CONFIG; });
-    const client = require('../agentClient/augustBridgeClient.cjs') as { callBridge: (m: string, p?: unknown, o?: unknown) => Promise<{ scope: string }> };
-    assert.equal((await client.callBridge('status', {}, { agent: 'client' })).scope, 'full');
+    const suffix = process.platform === 'win32' ? '.exe' : '';
+    const resolveNative = (bin: 'august-cli' | 'august-mcp'): { cmd: string; args: string[] } => {
+        for (const profile of ['release', 'debug']) {
+            const p = path.join('target', profile, `${bin}${suffix}`);
+            if (fs.existsSync(p)) return { cmd: p, args: [] };
+        }
+        return { cmd: 'cargo', args: ['run', '--quiet', '-p', 'august-cli', '--bin', bin, '--'] };
+    };
+    const cliBin = resolveNative('august-cli');
+    const mcpBin = resolveNative('august-mcp');
+    const runCli = (extraArgs: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> =>
+        new Promise((resolve) => {
+            const child = spawn(cliBin.cmd, [...cliBin.args, ...extraArgs], {
+                env: { ...process.env, AUGUST_BRIDGE_CONFIG: bridge.configPath },
+                stdio: ['ignore', 'pipe', 'pipe'],
+            });
+            let stdout = '';
+            let stderr = '';
+            child.stdout.on('data', d => { stdout += String(d); });
+            child.stderr.on('data', d => { stderr += String(d); });
+            child.on('close', code => resolve({ code, stdout, stderr }));
+        });
+
+    const fullStatus = await runCli(['status']);
+    assert.equal(fullStatus.code, 0, fullStatus.stderr);
+    assert.equal(JSON.parse(fullStatus.stdout).scope, 'full');
 
     // Downgrade: the next request carries the new scope, no restart needed by the agent.
     bridge.write(true, 'read');
-    assert.equal((await client.callBridge('status', {}, { agent: 'client' })).scope, 'read');
-    await assert.rejects(client.callBridge('desk.ask', { message: 'hi' }), /full/);
+    const readStatus = await runCli(['status']);
+    assert.equal(readStatus.code, 0, readStatus.stderr);
+    assert.equal(JSON.parse(readStatus.stdout).scope, 'read');
+    const refusedAsk = await runCli(['ask', 'hi']);
+    assert.notEqual(refusedAsk.code, 0);
+    assert.match(`${refusedAsk.stdout}\n${refusedAsk.stderr}`, /full/);
 
-    const mcp = spawn(process.execPath, [path.join('agentClient', 'august-mcp.cjs')], { env: { ...process.env }, stdio: ['pipe', 'pipe', 'pipe'] });
+    const mcp = spawn(mcpBin.cmd, mcpBin.args, {
+        env: { ...process.env, AUGUST_BRIDGE_CONFIG: bridge.configPath },
+        stdio: ['pipe', 'pipe', 'pipe'],
+    });
     t.after(() => { mcp.kill(); });
     const replies = new Map<number, { result?: { tools?: Array<{ name: string }>; content?: Array<{ text: string }>; isError?: boolean; protocolVersion?: string } }>();
     let buf = '';
@@ -203,7 +230,7 @@ test('clients: the shared client and the MCP server reach the desk through the c
     });
     const rpc = async (id: number, method: string, params: unknown = {}) => {
         mcp.stdin.write(`${JSON.stringify({ jsonrpc: '2.0', id, method, params })}\n`);
-        for (let i = 0; i < 200 && !replies.has(id); i += 1) await new Promise(r => setTimeout(r, 25));
+        for (let i = 0; i < 400 && !replies.has(id); i += 1) await new Promise(r => setTimeout(r, 25));
         return replies.get(id)!;
     };
     const init = await rpc(1, 'initialize', { protocolVersion: '2025-06-18', capabilities: {}, clientInfo: { name: 'test-mcp', version: '0' } });
@@ -217,5 +244,7 @@ test('clients: the shared client and the MCP server reach the desk through the c
 
     // Off: the file says so and the client reports it.
     bridge.write(false, 'read');
-    await assert.rejects(client.callBridge('status'), /off/);
+    const offStatus = await runCli(['status']);
+    assert.notEqual(offStatus.code, 0);
+    assert.match(`${offStatus.stdout}\n${offStatus.stderr}`, /off/);
 });

@@ -1,5 +1,5 @@
 {
-  "_note": "The MCP prompts and the signal lines of the instructions, pinned for BOTH servers: tests/mcpSignalProcedure.test.ts (agentClient/august-mcp.cjs) and crates/august-cli/tests/mcp.rs (the native august-mcp). Change the text in both servers, then here.",
+  "_note": "The MCP prompts and the signal lines of the instructions, pinned for the native Rust MCP server (crates/august-cli/src/mcp.rs, tested by tests/mcpSignalProcedure.test.ts and crates/august-cli/tests/mcp.rs).",
   "instructions": [
     "Signal procedure (prompt signal_procedure): get_market_packet → swing_structure and sr_zones → get_derivatives or derivatives_state → setup_replay or setup_base_rate → trade_math → emit_signal.",
     "emit_signal carries direction, trigger, entry, stop (the invalidation), target and evidence naming the tool result behind each number.",

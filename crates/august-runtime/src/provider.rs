@@ -2341,7 +2341,7 @@ mod tests {
             body["messages"],
             json!([
                 { "role": "user", "content": [{ "type": "text", "text": "hi" }] },
-                { "role": "assistant", "content": [{ "type": "text", "text": "ok" }] },
+                { "role": "assistant", "content": [{ "type": "text", "text": "ok", "cache_control": { "type": "ephemeral" } }] },
             ])
         );
         assert_eq!(

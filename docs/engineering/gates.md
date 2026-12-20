@@ -10,9 +10,9 @@ assertion count). Do not copy those numbers into prose — name the file that ow
 
 | Gate | Command | Proves | Cannot see |
 |---|---|---|---|
-| Renderer types | `npm run typecheck` | the TS/TSX program compiles | `agentClient/*.cjs`, `shared/*.cjs`, `scripts/*.ts` and the Rust crates — different programs |
+| Renderer types | `npm run typecheck` | the TS/TSX program compiles | `shared/*.cjs`, `scripts/*.ts` and the Rust crates — different programs |
 | Script types | `npm run typecheck:scripts` | `scripts/**/*.ts` compiles against the app's real types | runtime behaviour |
-| Shipped CommonJS parses | `npm run typecheck:cjs` | `agentClient/*.cjs` and `shared/*.cjs` are syntactically valid | anything runtime |
+| Shipped CommonJS parses | `npm run typecheck:cjs` | `shared/*.cjs` is syntactically valid | anything runtime |
 | Rust | `cargo test --workspace` | the desktop shell and crates compile; the store, provider wire, SSE parser, agent bridge and MCP host tests pass | the WebView boot — only the packaged smoke covers launch |
 | Lint | `npm run lint` | zero errors, warnings under a ratchet that binds | taste, layout, rendered text |
 | Build | `npm run build` | `tsc --noEmit` + a production Vite bundle | a prod-only runtime boot failure — that is boot-probe |
@@ -89,7 +89,7 @@ tauri:release` refuses locally on purpose.
 | Change | Required |
 |---|---|
 | any TypeScript | `typecheck`, `lint` |
-| `agentClient/*.cjs`, `shared/*.cjs` | `typecheck:cjs` |
+| `shared/*.cjs` | `typecheck:cjs` |
 | `src-tauri/`, `crates/` | `cargo test --workspace`; `installer-smoke` (CI) before a release |
 | `scripts/**` | `typecheck:scripts`; if it is a probe, the guards' parse + lint |
 | UI, rendered text, a surface, a stylesheet | `build`, `render-probe`, and a look in a browser |

@@ -1127,7 +1127,7 @@ An agent on the trader's machine (Claude Code, Codex, Gemini CLI, any MCP client
 uses the desk through one path, and it is the desk's own:
 
 ```
-agent ──MCP stdio──▶ agentClient/august-mcp.cjs (or august-mcp.exe) ──POST /rpc, Bearer──▶ crates/august-runtime/src/agent_bridge.rs
+agent ──MCP stdio──▶ crates/august-cli (august-mcp.exe) ──POST /rpc, Bearer──▶ crates/august-runtime/src/agent_bridge.rs
       ◀────────────────────────────────────────────────────────────────────────── Tauri event agent-bridge:request
 renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentRequest
           tools.call → agentEvidenceHold → beforeCommitHoldFor → recallHoldFor

@@ -36,9 +36,6 @@
       "../public/favicon.ico"
     ],
     "resources": {
-      "../agentClient/august-mcp.cjs": "agentClient/august-mcp.cjs",
-      "../agentClient/august-cli.cjs": "agentClient/august-cli.cjs",
-      "../agentClient/augustBridgeClient.cjs": "agentClient/augustBridgeClient.cjs",
       "../agentClient/skills/august-signal/SKILL.md": "agentClient/skills/august-signal/SKILL.md"
     },
     "licenseFile": "../build/license.txt",

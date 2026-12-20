@@ -102,3 +102,33 @@ fn a_closed_desk_is_a_plain_error_not_a_hang() {
     assert_eq!(doctor.status.code(), Some(1));
     assert_eq!(stdout_json(&doctor)["reachable"], false);
 }
+
+#[test]
+fn quant_trade_math_runs_offline_with_fixed_risk_usd_and_equity_sizing() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = run(
+        CLI,
+        &[
+            "quant", "trade-math",
+            "--direction", "Long",
+            "--entry", "100",
+            "--stop", "95",
+            "--tp", "115,125",
+            "--equity", "10000",
+            "--risk-usd", "75",
+            "--leverage", "10",
+        ],
+        dir.path(),
+        &[],
+        None,
+    );
+    assert!(out.status.success(), "{}", String::from_utf8_lossy(&out.stderr));
+    let read = stdout_json(&out);
+    assert_eq!(read["ok"], true);
+    assert_eq!(read["gross"]["inverted"], false);
+    assert_eq!(read["gross"]["ratio"], 3.0);
+    assert_eq!(read["sizing"]["available"], true);
+    assert_eq!(read["sizing"]["riskUsd"], 75.0);
+    assert_eq!(read["sizing"]["qty"], 15.0);
+    assert_eq!(read["blendedMultiTp"]["targetsCount"], 2);
+}

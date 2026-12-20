@@ -47,7 +47,7 @@ npm run build               # tsc --noEmit && vite build
 npm run preview             # preview the production bundle
 npm run typecheck           # tsc over the app + config TS (not scripts or the shipped .cjs)
 npm run typecheck:scripts   # tsc over scripts/**/*.ts
-npm run typecheck:cjs       # node --check on agentClient/*.cjs + shared/*.cjs
+npm run typecheck:cjs       # node --check on shared/*.cjs
 npm run lint                # eslint with a warning ratchet (cap in package.json)
 npm run lint:loose          # eslint without the cap, for a cleanup pass
 npm run check:contracts     # the pure-logic contracts (node only, no suite)
@@ -79,7 +79,7 @@ npm run tauri:release       # REFUSES locally by design; releases run in CI
 
 | Gate | Proves | Misses |
 |---|---|---|
-| `typecheck` | the TS/TSX program compiles | `agentClient/*.cjs`, `shared/*.cjs`, `scripts/*.ts`, the Rust crates |
+| `typecheck` | the TS/TSX program compiles | `shared/*.cjs`, `scripts/*.ts`, the Rust crates |
 | `typecheck:scripts` | script TS compiles against real app types | runtime behaviour |
 | `typecheck:cjs` | the shipped CommonJS (agent client, shared policy) parses | everything runtime |
 | `lint` | zero errors, warnings under a binding ratchet | layout, rendered text, taste |
@@ -114,7 +114,7 @@ src/
 src-tauri/                        the Tauri desktop shell (commands, updater, bundle config)
 crates/                           august-core (pure logic), august-runtime (store, provider wire,
                                   agent bridge, MCP host), august-cli (august-cli + august-mcp exes)
-agentClient/                      the Node agent client (august-cli/mcp .cjs) — NOT covered by tsc
+agentClient/                      the shipped agent signal skill (`skills/august-signal/SKILL.md`)
 shared/providerRequestPolicy.cjs  the ONE JS wire policy: renderer + Vite proxy (Rust port: august-core › policy)
 scripts/                          gates, probes, dev instruments
 docs/                             the reading path and the plan (see docs/README.md)
@@ -139,7 +139,7 @@ docs/                             the reading path and the plan (see docs/README
 7. **An AI row is claimed by identity (`Message.botId`), never by provider+model.**
 8. **Cite docs by symbol:** `` `src/App.tsx` › `App` ``, never a line number.
 9. **The shipped CommonJS is not type-checked.** Run `npm run typecheck:cjs` after editing
-   `agentClient/*.cjs` or `shared/*.cjs`, and `cargo check` after editing `src-tauri/` or `crates/`.
+   `shared/*.cjs`, and `cargo check` after editing `src-tauri/` or `crates/`.
 10. **A skill is a document, and there is one pen.** A skill is a folder
     (`skills/<slug>/SKILL.md` + `references/ templates/ scripts/ assets/`), written only through
     `writeSkillFile` (`services/learning/SkillFileService.ts`) — by the model's reachable `skill_manage` tool
@@ -185,9 +185,9 @@ clone. Map: system-map › G.11.
 A build with no public key REFUSES to check for, download or install an update. There is no override.
 **Agent access** (Settings → Data, desktop, off by default) lets an agent on this machine use the
 desk: main listens on 127.0.0.1 behind a token written to `<userData>/agent-bridge.json`, and the
-MCP server / CLI (`agentClient/`, copied to `<userData>/agent/`) read it. Register with
-`claude mcp add august -- node "<userData>/agent/august-mcp.cjs"` (Settings shows the exact line;
-when the installer shipped the native `august-mcp.exe`, the line runs it directly, without node).
+MCP server / CLI (native `crates/august-cli`: `august-mcp.exe` + `august-cli.exe`, copied to `<userData>/agent/`) read it. Register with
+`claude mcp add august -- "<userData>/agent/august-mcp.exe"` (Settings shows the exact line;
+`npm run august` / `npm run august:mcp` launch the native Rust binaries).
 The trader picks the scope (read or full); no scope places an exchange order. Under full, an agent
 also draws, arms watches and presents plans on the live chart (`AGENT_CHART_TOOLS`, run by the
 desk panel's sink), and its `emit_signal` / `present_trade` is HELD until its session ran

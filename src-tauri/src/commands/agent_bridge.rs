@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use serde_json::{json, Value};
 use tauri::{Manager, State};
 
-use august_runtime::agent_bridge::{first_native_client, AgentScope, ConfigureOptions};
+use august_runtime::agent_bridge::{first_native_client, AgentScope, ConfigureOptions, SIGNAL_SKILL_FILE};
 
 use crate::state::AppState;
 
@@ -48,16 +48,16 @@ fn native_client_candidates(app: &tauri::AppHandle) -> Vec<PathBuf> {
     }
     if cfg!(debug_assertions) {
         candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/release"));
+        candidates.push(Path::new(env!("CARGO_MANIFEST_DIR")).join("../target/debug"));
     }
     candidates
 }
 
-/// The first candidate holding the MCP server; a directory without it is not a
-/// usable client source.
+/// The first candidate holding the shipped signal skill (or native binaries).
 fn first_client_dir(candidates: impl IntoIterator<Item = PathBuf>) -> Option<PathBuf> {
     candidates
         .into_iter()
-        .find(|dir| dir.join("august-mcp.cjs").is_file())
+        .find(|dir| dir.join(SIGNAL_SKILL_FILE).is_file())
 }
 
 /// Where the bundled agent client (MCP server + CLI) lives. A packaged build
@@ -84,22 +84,12 @@ pub async fn agent_bridge_status(
 ) -> Result<Value, String> {
     let mut status = serde_json::to_value(state.agent_bridge.status().await)
         .map_err(|error| error.to_string())?;
-    // A native client needs no Node.js, so it wins wherever it is found; the
+    // Native Rust clients (`crates/august-cli`) are the single client pair:
     // installed copy under <appData>/agent is checked first because its
     // `../agent-bridge.json` resolves to the live config.
     if let Some((mcp, cli)) = first_native_client(native_client_candidates(&app)) {
         status["mcpPath"] = json!(mcp.display().to_string());
         status["cliPath"] = json!(cli.display().to_string());
-        return Ok(status);
-    }
-    // Otherwise the runtime's installed Node copy, then the bundled scripts
-    // for a client that has never been installed.
-    if let Some(dir) = agent_client_source(&app) {
-        for (key, file) in [("mcpPath", "august-mcp.cjs"), ("cliPath", "august-cli.cjs")] {
-            if status.get(key).map(Value::is_null).unwrap_or(true) {
-                status[key] = json!(dir.join(file).display().to_string());
-            }
-        }
     }
     Ok(status)
 }
@@ -160,10 +150,12 @@ mod tests {
     }
 
     #[test]
-    fn first_candidate_with_the_mcp_server_wins() {
+    fn first_candidate_with_the_signal_skill_wins() {
         let empty = temp_dir("empty");
         let full = temp_dir("full");
-        fs::write(full.join("august-mcp.cjs"), "// mcp").unwrap();
+        let skill = full.join(super::SIGNAL_SKILL_FILE);
+        fs::create_dir_all(skill.parent().unwrap()).unwrap();
+        fs::write(&skill, "---\nname: august-signal\n---\n").unwrap();
         let picked = first_client_dir([empty.clone(), full.clone()]);
         assert_eq!(picked, Some(full.clone()));
         let _ = fs::remove_dir_all(&empty);
@@ -171,7 +163,7 @@ mod tests {
     }
 
     #[test]
-    fn no_candidate_with_the_mcp_server_is_none() {
+    fn no_candidate_with_the_signal_skill_is_none() {
         let empty = temp_dir("none");
         assert_eq!(first_client_dir([empty.clone()]), None);
         let _ = fs::remove_dir_all(&empty);

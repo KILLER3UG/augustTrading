@@ -1,11 +1,9 @@
 /**
  * The signal method outside agents get, pinned.
  *
- *   1. `agentClient/august-mcp.cjs` answers prompts/list, prompts/get and the
- *      signal lines of its instructions with EXACTLY the text in
- *      `tests/fixtures/mcpPrompts.golden.json`. The native server
- *      (`crates/august-cli/tests/mcp.rs`) is held to the same file, so the two
- *      servers cannot drift apart.
+ *   1. The native Rust server (`crates/august-cli` › `august-mcp`) answers
+ *      prompts/list, prompts/get and the signal lines of its instructions with
+ *      EXACTLY the text in `tests/fixtures/mcpPrompts.golden.json`.
  *   2. The shipped skill (`agentClient/skills/august-signal/SKILL.md`) walks the
  *      same tools in the same order, and ships wherever the client ships.
  */
@@ -27,13 +25,24 @@ const golden = JSON.parse(fs.readFileSync(path.join('tests', 'fixtures', 'mcpPro
 type Reply = { id: number; result?: { instructions?: string; prompts?: unknown[]; messages?: Array<{ content: { text: string } }> }; error?: { code: number; message: string } };
 
 const session = (requests: unknown[]): Map<number, Reply> => {
+    const suffix = process.platform === 'win32' ? '.exe' : '';
+    const exe = ['release', 'debug']
+        .map(p => path.join('target', p, `august-mcp${suffix}`))
+        .find(p => fs.existsSync(p));
     // The bridge config points nowhere: prompts need no running desk.
-    const out = spawnSync(process.execPath, [path.join('agentClient', 'august-mcp.cjs')], {
-        input: `${requests.map(r => JSON.stringify(r)).join('\n')}\n`,
-        encoding: 'utf8',
-        env: { ...process.env, AUGUST_BRIDGE_CONFIG: path.join('tests', 'fixtures', 'no-such-bridge.json') },
-        timeout: 20_000,
-    });
+    const out = exe
+        ? spawnSync(exe, [], {
+            input: `${requests.map(r => JSON.stringify(r)).join('\n')}\n`,
+            encoding: 'utf8',
+            env: { ...process.env, AUGUST_BRIDGE_CONFIG: path.join('tests', 'fixtures', 'no-such-bridge.json') },
+            timeout: 20_000,
+        })
+        : spawnSync('cargo', ['run', '--quiet', '-p', 'august-cli', '--bin', 'august-mcp'], {
+            input: `${requests.map(r => JSON.stringify(r)).join('\n')}\n`,
+            encoding: 'utf8',
+            env: { ...process.env, AUGUST_BRIDGE_CONFIG: path.join('tests', 'fixtures', 'no-such-bridge.json') },
+            timeout: 60_000,
+        });
     assert.equal(out.status, 0, out.stderr);
     return new Map(out.stdout.trim().split('\n').map(line => JSON.parse(line) as Reply).map(m => [m.id, m]));
 };
@@ -58,7 +67,7 @@ describe('the MCP signal procedure', () => {
         ...golden.gets.map((g, i) => ({ jsonrpc: '2.0', id: 10 + i, method: 'prompts/get', params: { name: g.name, arguments: g.arguments } })),
     ]);
 
-    it('the Node server lists the golden prompts, signal_procedure first', () => {
+    it('the native Rust server lists the golden prompts, signal_procedure first', () => {
         assert.deepEqual(replies.get(2)?.result?.prompts, golden.prompts);
         assert.equal((golden.prompts[0] as { name: string }).name, 'signal_procedure');
     });

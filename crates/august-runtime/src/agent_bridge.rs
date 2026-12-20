@@ -34,7 +34,6 @@ const MAX_BODY: usize = 1024 * 1024;
 const MAX_IN_FLIGHT: usize = 8;
 const ASK_TIMEOUT: Duration = Duration::from_secs(200);
 const CALL_TIMEOUT: Duration = Duration::from_secs(60);
-const CLIENT_FILES: [&str; 3] = ["augustBridgeClient.cjs", "august-mcp.cjs", "august-cli.cjs"];
 /// The signal skill outside agents load (`agentClient/skills/august-signal`):
 /// installed beside the client so the settings card can point at it.
 pub const SIGNAL_SKILL_FILE: &str = "skills/august-signal/SKILL.md";
@@ -45,17 +44,12 @@ pub fn native_client_files() -> [String; 2] {
     [format!("august-mcp{suffix}"), format!("august-cli{suffix}")]
 }
 
-/// The client a connect command should run from `dir`: the native pair when
-/// both binaries are there (no Node.js needed), else the Node scripts when the
-/// MCP script is there, else nothing. Returns `(mcp, cli)`.
+/// The native client pair a connect command runs from `dir`, when both binaries
+/// are present. Returns `(mcp, cli)`.
 pub fn preferred_client_paths(dir: &Path) -> Option<(PathBuf, PathBuf)> {
     let [mcp, cli] = native_client_files();
     let (native_mcp, native_cli) = (dir.join(mcp), dir.join(cli));
-    if native_mcp.is_file() && native_cli.is_file() {
-        return Some((native_mcp, native_cli));
-    }
-    let script = dir.join("august-mcp.cjs");
-    script.is_file().then(|| (script, dir.join("august-cli.cjs")))
+    (native_mcp.is_file() && native_cli.is_file()).then_some((native_mcp, native_cli))
 }
 
 /// The first directory among `candidates` that holds the NATIVE pair.
@@ -407,18 +401,14 @@ impl AgentBridge {
             return Ok(());
         };
         std::fs::create_dir_all(&self.client_dir)?;
-        for file in CLIENT_FILES {
-            std::fs::copy(source.join(file), self.client_dir.join(file))?;
-        }
-        // After the scripts, so a bundle without the skill still installs a
-        // working client and the error names what is missing.
         let skill = self.client_dir.join(SIGNAL_SKILL_FILE);
         if let Some(parent) = skill.parent() {
             std::fs::create_dir_all(parent)?;
         }
-        std::fs::copy(source.join(SIGNAL_SKILL_FILE), skill)?;
-        // The native binaries are optional: a bundle built without them still
-        // installs the Node scripts, and status falls back to those.
+        let skill_from = source.join(SIGNAL_SKILL_FILE);
+        if skill_from.is_file() {
+            std::fs::copy(skill_from, skill)?;
+        }
         for file in native_client_files() {
             let from = source.join(&file);
             if from.is_file() {
@@ -939,15 +929,12 @@ mod client_path_tests {
     use std::fs;
 
     #[test]
-    fn the_native_pair_wins_over_the_scripts_and_needs_both_binaries() {
+    fn the_native_pair_requires_both_binaries() {
         let dir = tempfile::tempdir().unwrap();
         assert_eq!(preferred_client_paths(dir.path()), None);
-        fs::write(dir.path().join("august-mcp.cjs"), "").unwrap();
-        let (mcp, cli) = preferred_client_paths(dir.path()).unwrap();
-        assert!(mcp.ends_with("august-mcp.cjs") && cli.ends_with("august-cli.cjs"));
         let [native_mcp, native_cli] = native_client_files();
         fs::write(dir.path().join(&native_mcp), "").unwrap();
-        assert!(preferred_client_paths(dir.path()).unwrap().0.ends_with("august-mcp.cjs"), "one binary is not a pair");
+        assert_eq!(preferred_client_paths(dir.path()), None, "one binary is not a pair");
         fs::write(dir.path().join(&native_cli), "").unwrap();
         let (mcp, cli) = preferred_client_paths(dir.path()).unwrap();
         assert!(mcp.ends_with(&native_mcp) && cli.ends_with(&native_cli));
@@ -966,8 +953,8 @@ mod client_path_tests {
     }
 
     #[test]
-    fn installing_the_client_copies_the_scripts_and_the_signal_skill() {
-        use super::{AgentBridge, ChannelHost, CLIENT_FILES, SIGNAL_SKILL_FILE};
+    fn installing_the_client_copies_the_signal_skill_and_native_binaries() {
+        use super::{AgentBridge, ChannelHost, SIGNAL_SKILL_FILE};
         use std::sync::Arc;
         let user_data = tempfile::tempdir().unwrap();
         let (host, _rx) = ChannelHost::new();
@@ -975,9 +962,6 @@ mod client_path_tests {
         let bridge = AgentBridge::new(user_data.path(), Arc::new(host)).with_client_source(source);
         bridge.install_client().unwrap();
         let agent = user_data.path().join("agent");
-        for file in CLIENT_FILES {
-            assert!(agent.join(file).is_file(), "{file}");
-        }
         let skill = fs::read_to_string(agent.join(SIGNAL_SKILL_FILE)).unwrap();
         assert!(skill.contains("name: august-signal") && skill.contains("## Steps"));
     }
