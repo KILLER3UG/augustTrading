@@ -45,7 +45,6 @@ import { useBackupSafety } from './hooks/useBackupSafety';
 import { useSurfaceRouter } from './hooks/useSurfaceRouter';
 import type { AppSurface } from './hooks/useSurface';
 import type { TradeMode } from './components/trade/TradeView';
-import UtilityRail from './components/shell/UtilityRail';
 import ShellRail from './components/shell/ShellRail';
 import TitleBar from './components/shell/TitleBar';
 import { useNavRail } from './components/shell/useNavRail';
@@ -70,6 +69,7 @@ import { useCommandBar } from './hooks/useCommandBar';
 import { useAppEventRoutes } from './hooks/useAppEventRoutes';
 
 const SettingsMenu = React.lazy(() => import('./components/settings/SettingsMenu'));
+const UtilityRail = React.lazy(() => import('./components/shell/UtilityRail'));
 
 /**
  * The app shell: it owns the cross-surface state and wires the hooks that hold
@@ -851,14 +851,19 @@ const App: React.FC = () => {
                     />
                 </main>
                 {/* The right utility rail sits BESIDE the chat/desk stage, not
-                    inside it, so no surface's width geometry changes. */}
-                <UtilityRail
-                    open={utilityRailOpen}
-                    onOpenChange={setUtilityRailOpen}
-                    onOpenChart={() => setSurface('trade')}
-                    onOpenTradeLog={() => openSettingsAt('journal')}
-                    username={activeUsername}
-                />
+                    inside it, so no surface's width geometry changes. Lazy-loaded
+                    because it is collapsed by default at startup. */}
+                {utilityRailOpen && (
+                    <React.Suspense fallback={null}>
+                        <UtilityRail
+                            open={utilityRailOpen}
+                            onOpenChange={setUtilityRailOpen}
+                            onOpenChart={() => setSurface('trade')}
+                            onOpenTradeLog={() => openSettingsAt('journal')}
+                            username={activeUsername}
+                        />
+                    </React.Suspense>
+                )}
             </div>
 
             <RosterDialogs

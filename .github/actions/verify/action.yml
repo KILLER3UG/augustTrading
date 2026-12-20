@@ -34,8 +34,8 @@ runs:
       shell: bash
       run: npm run typecheck:scripts
 
-    # tsc cannot see the CommonJS the app ships (agentClient/*.cjs, shared/*.cjs);
-    # a syntax break there only surfaces when an agent or the Vite proxy loads it.
+    # tsc cannot see the CommonJS the app ships (shared/*.cjs);
+    # a syntax break there only surfaces when the Vite proxy or renderer loads it.
     - name: Shipped CommonJS parses
       shell: bash
       run: npm run typecheck:cjs
@@ -76,7 +76,7 @@ runs:
       shell: bash
       run: |
         set -euo pipefail
-        for f in scripts/*.cjs agentClient/*.cjs shared/*.cjs; do
+        for f in scripts/*.cjs shared/*.cjs; do
           echo "  node --check $f"
           node --check "$f"
         done
@@ -137,12 +137,15 @@ runs:
     # entry chunk shrank to the bootstrapper, and a ceiling that no longer
     # binds is not a gate. Lowered again from 520 to 465 when the learning-loop
     # services and conditionally-rendered surfaces moved behind dynamic import
-    # (scripts/check-bundle.cjs mirrors this step locally).
+    # Lowered again from 520 to 465 when the learning-loop services and
+    # conditionally-rendered surfaces moved behind dynamic import, and from 465
+    # to 435 when UtilityRail and SearchDrawer's session search moved off the
+    # startup graph (scripts/check-bundle.cjs mirrors this step locally).
     - name: Startup chunk stays under the ratchet
       shell: bash
       run: |
         set -euo pipefail
-        CEILING_KB=465
+        CEILING_KB=435
         STALE_FLOOR_KB=$(( CEILING_KB * 90 / 100 ))
         entry=$(ls -S dist/assets/index-*.js | head -1)
         if [ -z "$entry" ]; then

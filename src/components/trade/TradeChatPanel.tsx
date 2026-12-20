@@ -1305,8 +1305,11 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         if (!el || el.clientHeight === 0 || el.offsetParent === null) return;
         const moved = readerMoved();
         if (moved || !stickToBottomRef.current) return;
+        if (isInitialMountSettling()) {
+            scrollToNewest();
+        }
         scheduleScrollToNewest();
-    }, [readerMoved, scheduleScrollToNewest]);
+    }, [isInitialMountSettling, readerMoved, scheduleScrollToNewest, scrollToNewest]);
     /** The newest-message count and session the transcript last followed.
      *  A NEW trader message re-pins the follow even if they had scrolled up
      *  to read — sending is an action, and the answer must not land where
@@ -1353,7 +1356,10 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         }
         if (!repin) return;
         if (newlyMountedOrSwitched && typeof performance !== 'undefined') {
-            initialMountUntilRef.current = performance.now() + 800;
+            // Lazy MarkdownRenderer + Virtuoso initial item measurement can
+            // settle across multiple frames after a reload or session switch.
+            // Cleared immediately on any real user gesture or explicit jump to top.
+            initialMountUntilRef.current = performance.now() + 1800;
         }
         setPinned(true);
         lastScrollTopRef.current = scrollRef.current?.scrollTop ?? 0;
@@ -1391,11 +1397,20 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         const onScroll = (): void => {
             const top = el.scrollTop;
             const height = el.scrollHeight;
-            const wentUp = top < prevTop - 1 && height >= prevHeight;
+            const previousTop = prevTop;
+            const wentUp = top < previousTop - 1 && height >= prevHeight;
             prevTop = top;
             prevHeight = height;
             if (wentUp) {
-                if (isInitialMountSettling()) return;
+                const jumpedToTop = top <= 1 && previousTop > 40;
+                if (isInitialMountSettling() && !jumpedToTop) {
+                    if (stickToBottomRef.current) {
+                        scrollToNewest();
+                        scheduleScrollToNewest();
+                    }
+                    return;
+                }
+                if (jumpedToTop) clearMountGrace();
                 setPinned(false);
                 if (pendingScrollRafRef.current !== null) {
                     cancelAnimationFrame(pendingScrollRafRef.current);
@@ -1445,7 +1460,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             el.removeEventListener('touchstart', clearMountGrace);
             el.removeEventListener('keydown', clearMountGrace);
         };
-    }, [scrollEl, setPinned, isInitialMountSettling]);
+    }, [scrollEl, setPinned, isInitialMountSettling, scrollToNewest, scheduleScrollToNewest]);
 
     // Pause-on-selection & overflow-anchor guard from autoScrollMachine:
     // complements the wheel unpin above so highlighting text mid-stream

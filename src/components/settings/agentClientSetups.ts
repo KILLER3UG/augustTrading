@@ -60,6 +60,7 @@ export const agentClientSetups = (paths: { mcpPath: string | null; cliPath: stri
             // Agent panel → … → MCP Servers → Manage MCP Servers → View raw config.
             { key: 'antigravity', hint: 'MCP Servers → Manage MCP Servers → View raw config, then add to mcp_config.json:',
                 value: JSON.stringify({ mcpServers: { august: mcpServerEntry(paths.mcpPath) } }, null, 2) },
+            { key: 'antigravity-skill', hint: 'For August\'s signal method, copy this folder into ~/.gemini/config/skills/:', value: skillDir },
         ] },
         lmstudio: { id: 'lmstudio', label: 'LM Studio', rows: [
             // LM Studio reads Cursor-style mcp.json: { mcpServers: { name: { command, args } } }.

@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { searchAllSessionsForTool, type UnifiedSessionSearchHit } from '../../services/trade/sessionSearchTool';
+import type { UnifiedSessionSearchHit } from '../../services/trade/sessionSearchTool';
 import type { TurnCitation } from '../../utils/turnCitation';
 
 interface SearchDrawerProps {
@@ -40,7 +40,9 @@ const SearchDrawer: React.FC<SearchDrawerProps> = ({ activeUsername, onOpenTurn 
         }
         let alive = true;
         const timer = window.setTimeout(() => {
-            void searchAllSessionsForTool({ query: searchQuery, limit: 8 }, Date.now(), activeUsername || undefined)
+            void import('../../services/trade/sessionSearchTool')
+                .then(({ searchAllSessionsForTool }) =>
+                    searchAllSessionsForTool({ query: searchQuery, limit: 8 }, Date.now(), activeUsername || undefined))
                 .then(result => {
                     if (!alive) return;
                     setSearchHits(result.hits);

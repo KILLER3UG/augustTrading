@@ -238,6 +238,8 @@ describe('phase 4 — settings, journal, agent access', () => {
         const row = (id: string, key: string): string => setups.find(s => s.id === id)!.rows.find(r => r.key === key)!.value;
         assert.equal(row('claude', 'claude-skill'), 'C:\\Users\\me\\App Data\\agent\\skills\\august-signal');
         assert.match(setups.find(s => s.id === 'claude')!.rows[1].hint, /~\/\.claude\/skills\//);
+        assert.equal(row('antigravity', 'antigravity-skill'), 'C:\\Users\\me\\App Data\\agent\\skills\\august-signal');
+        assert.match(setups.find(s => s.id === 'antigravity')!.rows[1].hint, /~\/\.gemini\/config\/skills\//);
         assert.equal(row('codex', 'codex-skill'), 'C:\\Users\\me\\App Data\\agent\\skills\\august-signal\\SKILL.md');
         assert.match(setups.find(s => s.id === 'codex')!.rows[1].hint, /AGENTS\.md/);
         assert.equal(signalSkillPath('/home/me/.config/August/agent/august-mcp'), '/home/me/.config/August/agent/skills/august-signal/SKILL.md');
