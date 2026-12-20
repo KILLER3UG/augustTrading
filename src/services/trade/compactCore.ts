@@ -9,6 +9,7 @@
  */
 
 import { estimateTokens } from '../../utils/tokenEstimate';
+import { formatDeterministicTradingHandoff } from '../providers/compactionTemplateCore';
 
 export interface CompactEntryInput {
     id: string;
@@ -251,6 +252,14 @@ export const compactConversationEntries = <T extends CompactEntryInput>(
     const keyLevels = extractKeyLevels(olderEntries);
     const symHead = input.activeSymbol ? `${input.activeSymbol}${input.activeInterval ? ` ${input.activeInterval}` : ''}` : 'DESK';
 
+    const handoffSection = formatDeterministicTradingHandoff({
+        symbol: input.activeSymbol,
+        interval: input.activeInterval,
+        thesis: thesisLine,
+        levels: keyLevels,
+        watches: input.armedWatches?.map(w => `${w.symbol}${w.direction ? ` ${w.direction}` : ''}${typeof w.price === 'number' ? ` @ ${w.price}` : ''}`),
+        openQuestions: lastUserInOlder ? [clipLine(lastUserInOlder.text, 140)] : undefined,
+    });
     const lines = [
         `[COMPACTED CONTEXT · ${symHead}${focus ? ` · Focus: ${focus}` : ''}]`,
         `- Thesis / Focus: ${thesisLine}`,
@@ -258,6 +267,8 @@ export const compactConversationEntries = <T extends CompactEntryInput>(
         `- Pinned Drawings: ${formatDrawingsSummary(input.pinnedDrawings)}`,
         `- Open Paper Positions: ${formatPositionsSummary(input.openPaperPositions)}`,
         `- Armed Watches: ${formatWatchesSummary(input.armedWatches)}`,
+        '',
+        handoffSection,
     ];
     const checkpointText = lines.join('\n');
 
