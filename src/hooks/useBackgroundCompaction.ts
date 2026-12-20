@@ -19,6 +19,10 @@ import {
     shouldCompact,
     summarizeOnce,
 } from '../services/trade/contextCompactionJob';
+import {
+    backgroundCompactionStore,
+    shouldStartPrecompute,
+} from '../services/providers/backgroundCompaction';
 
 /** The one small-model call the job needs. Returns '' when nothing is ready —
  *  a session with no configured provider simply never gets a digest. */
@@ -43,11 +47,32 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
     const { conversationId, messages, windowTokens, busy, complete, onSummary } = options;
     const existing = options.existingSummary ?? '';
     const lastRunTokens = useRef(0);
+    const lastResponseAtRef = useRef<number | null>(null);
+
+    useEffect(() => {
+        if (!busy && messages.length > 0) {
+            lastResponseAtRef.current = Date.now();
+        }
+    }, [busy, messages.length]);
 
     useEffect(() => {
         if (!conversationId || busy || !complete) return;
         const usage = compactionUsage(messages, windowTokens);
-        if (!shouldCompact(usage)) return;
+        const nowMs = Date.now();
+        const readyPrecompute = backgroundCompactionStore.takeReady(conversationId, Math.max(0, usage.tokens - lastRunTokens.current));
+        if (readyPrecompute && shouldCompact(usage)) {
+            lastRunTokens.current = usage.tokens;
+            onSummary(readyPrecompute.summaryText, conversationId);
+            return;
+        }
+        const precomputeDue = shouldStartPrecompute({
+            currentTokens: usage.tokens,
+            ceilingTokens: Math.floor(windowTokens * 0.9),
+            lastResponseAtMs: lastResponseAtRef.current,
+            nowMs,
+            failures: backgroundCompactionStore.getFailures(conversationId),
+        });
+        if (!shouldCompact(usage) && !precomputeDue) return;
         // Re-summarizing the same size buys nothing. Require the conversation to
         // have grown by another 10% of the window since the last digest.
         if (existing && usage.tokens - lastRunTokens.current < windowTokens * 0.1) return;
@@ -55,6 +80,19 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
         let cancelled = false;
         const run = (): void => {
             if (cancelled) return;
+            if (!shouldCompact(usage) && precomputeDue) {
+                const keepId = `len-${messages.length}`;
+                backgroundCompactionStore.schedule({
+                    sessionId: conversationId,
+                    keepId,
+                    ceilingTokens: Math.floor(windowTokens * 0.9),
+                    summarize: async () => {
+                        const res = await summarizeOnce(conversationId, { messages, windowTokens, complete });
+                        return res?.summary ?? '';
+                    },
+                });
+                return;
+            }
             lastRunTokens.current = usage.tokens;
             void summarizeOnce(conversationId, { messages, windowTokens, complete })
                 .then(result => {

@@ -81,7 +81,7 @@ const SearchDrawer: React.FC<SearchDrawerProps> = ({ activeUsername, onOpenTurn 
                 aria-label="Search conversations and sessions"
                 placeholder="Search conversations and sessions"
                 data-testid="search-input"
-                className="mt-2 w-full rounded-control border border-white/[0.08] bg-surface-page px-2.5 py-2 text-ui-caption text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-600 focus:outline-none"
+                className="filter-field-quiet mt-2 w-full px-2.5 text-ui-caption text-zinc-100 placeholder:text-zinc-600 focus:outline-none"
             />
             <div className="mt-2 min-h-0 max-h-80 space-y-1 overflow-y-auto custom-scrollbar" data-testid="search-results">
                 {searchMessage && <p className="px-1 text-ui-2xs text-zinc-600" role="status">{searchMessage}</p>}

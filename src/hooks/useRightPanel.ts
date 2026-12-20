@@ -29,6 +29,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useDragResize } from './useDragResize';
 import { clamp } from '../utils/math';
+import { quantizeDragDimension } from '../utils/dragQuantizeCore';
 
 /** Below this viewport width a pushed panel has no room beside the content. */
 const RIGHT_PANEL_FULLSCREEN_BELOW = 768;
@@ -161,8 +162,8 @@ export function useRightPanel(options: UseRightPanelOptions): UseRightPanel {
     // UseRightPanel.isResizing. The panel is on the right, so dragging LEFT
     // grows it.
     const handleDrag = useCallback((deltaX: number, startWidth: number) => {
-        commitWidth(startWidth - deltaX);
-    }, [commitWidth]);
+        commitWidth(quantizeDragDimension(startWidth - deltaX, minWidth, maxWidth, true));
+    }, [commitWidth, minWidth, maxWidth]);
     const { isResizing, startResize } = useDragResize({ width, onDrag: handleDrag });
 
     return useMemo(() => ({

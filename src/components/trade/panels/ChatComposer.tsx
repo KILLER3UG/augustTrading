@@ -32,7 +32,25 @@ import ModelChip from '../../shared/ModelChip';
 import ChatAttachmentStrip from './ChatAttachmentStrip';
 import ComposerWorkspaceRow from './ComposerWorkspaceRow';
 import * as chatStore from '../../../services/trade/chatStore';
+import * as composerInbox from '../../../services/trade/composerInboxStore';
 import { isIncompleteSlashCommand, parseComposerRefs, SLASH_COMMAND_SUGGESTIONS } from '../../../utils/composerRefs';
+import {
+    IDLE_HISTORY_CURSOR,
+    getPromptHistory,
+    recordPromptHistory,
+    removePromptHistory,
+    stepPromptHistory,
+    type PromptHistoryCursor,
+} from '../../../services/trade/promptHistoryStore';
+import type { OutboxFailedItem } from '../../../utils/composerQueueCore';
+import {
+    clearTurnRevert,
+    commitTurnRevert,
+    getStagedTurnRevert,
+    subscribeTurnRevert,
+} from '../../../services/trade/turnRevertStore';
+import ComposerQueueTray from './ComposerQueueTray';
+import QuickChoiceStrip, { type QuickChoiceOption } from './QuickChoiceStrip';
 
 interface ChatComposerProps {
     /** Desk dock vs centered Chat focus view. */
@@ -99,6 +117,10 @@ interface ChatComposerProps {
     onRunContext?: () => void;
     /** Optional override of installed skills for `/` autocomplete. */
     installedSkills?: Array<{ slug: string; name: string; description: string }>;
+    /** Active session id (powers staged turn revert banner). */
+    sessionId?: string;
+    /** Optional inline structured quick-choice strip above the composer. */
+    quickChoice?: { prompt: string; options: readonly QuickChoiceOption[]; onSelect: (opt: QuickChoiceOption) => void; onDismiss?: () => void } | null;
     /** Per-chat memory (`ChatSession.memoryOff`). Absent ⇒ the + menu shows no
      *  Memory row. `globallyOff` hides it like Claude does: there is nothing to
      *  turn off for one chat when Settings already turned it off for all. */
@@ -137,10 +159,39 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
     changeSoloModel, providers, onRefreshModels, attachments, removeAttachment, fileInputRef,
     attachFiles, showAttachMenu, setShowAttachMenu, captureChart, onCaptureChart, composerRef,
     panelCount, pickerOpen, onTogglePicker, botName, contextAt, 
-    contextRing = null, onRunContext, installedSkills, chatMemory,
+    contextRing = null, onRunContext, installedSkills, sessionId = '', quickChoice = null, chatMemory,
 }) => {
     const harness = useSyncExternalStore(subscribeHarnessSettings, getHarnessSettings, getHarnessSettings);
     const queueDefault = harness.sendWhileRunning === 'queue';
+    const [historyCursor, setHistoryCursor] = useState<PromptHistoryCursor>(IDLE_HISTORY_CURSOR);
+    const targetSid = sessionId || undefined;
+    const inboxState = useSyncExternalStore(
+        composerInbox.subscribeComposerInbox,
+        () => composerInbox.getComposerInbox(targetSid),
+        () => composerInbox.getComposerInbox(targetSid),
+    );
+    const [revertTick, setRevertTick] = useState(0);
+    useEffect(() => subscribeTurnRevert(() => setRevertTick(t => t + 1)), []);
+    const stagedRevert = useMemo(() => {
+        void revertTick;
+        return sessionId ? getStagedTurnRevert(sessionId) : null;
+    }, [sessionId, revertTick]);
+
+    const dispatchSend = (raw: string): void => {
+        const trimmed = raw.trim();
+        if (!trimmed) return;
+        if (sessionId) commitTurnRevert(sessionId);
+        recordPromptHistory(trimmed);
+        setHistoryCursor(IDLE_HISTORY_CURSOR);
+        void send(raw).catch(err => {
+            removePromptHistory(trimmed);
+            composerInbox.recordComposerSendFailure(
+                trimmed,
+                err instanceof Error ? err.message : 'Send failed',
+                targetSid,
+            );
+        });
+    };
     // The field is one line at rest and grows with the draft, up to a ceiling;
     // a fixed `min-h-[56px]` gave a one-line "what about now?" two lines of
     // empty card, which is most of what made the composer read as a panel.
@@ -250,6 +301,42 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                 onRemove={removeAttachment}
             />
         )}
+        {quickChoice && (
+            <QuickChoiceStrip
+                prompt={quickChoice.prompt}
+                options={quickChoice.options}
+                onSelect={quickChoice.onSelect}
+                onDismiss={quickChoice.onDismiss}
+            />
+        )}
+        <ComposerQueueTray
+            items={inboxState.items}
+            lastRemoved={inboxState.lastRemoved}
+            failedOutbox={inboxState.failedOutbox}
+            stagedRevert={stagedRevert}
+            onEditItem={item => {
+                setDraft(item.text);
+                composerInbox.removeComposerInbox(item.id, targetSid);
+                composerRef.current?.focus();
+            }}
+            onChangeDelivery={(id, delivery) => composerInbox.setComposerInboxDelivery(id, delivery, targetSid)}
+            onReorder={(id, delta) => composerInbox.reorderComposerInbox(id, delta, targetSid)}
+            onRemove={id => composerInbox.removeComposerInbox(id, targetSid)}
+            onUndoRemove={() => composerInbox.undoRemoveComposerInbox(targetSid)}
+            onRetryFailed={(item: OutboxFailedItem) => {
+                composerInbox.dismissComposerSendFailure(item.id, targetSid);
+                dispatchSend(item.text);
+            }}
+            onRestoreFailed={(item: OutboxFailedItem) => {
+                composerInbox.dismissComposerSendFailure(item.id, targetSid);
+                setDraft(item.text);
+                composerRef.current?.focus();
+            }}
+            onDismissFailed={id => composerInbox.dismissComposerSendFailure(id, targetSid)}
+            onUndoRevert={() => {
+                if (sessionId) clearTurnRevert(sessionId);
+            }}
+        />
         <div className="relative rounded-xl border border-hairline bg-surface-panel/50 px-3.5 pb-2.5 pt-3 transition-colors duration-150 focus-within:border-line">
             {showSlashMenu && (
                 <div
@@ -318,8 +405,33 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                 rows={1}
                 value={draft}
                 disabled={!ready}
-                onChange={ev => setDraft(ev.target.value)}
+                onChange={ev => {
+                    setDraft(ev.target.value);
+                    if (historyCursor.index !== -1) setHistoryCursor(IDLE_HISTORY_CURSOR);
+                }}
                 onKeyDown={ev => {
+                    // Shell-style ↑/↓ prompt history with unsent draft preservation
+                    // when caret sits at the start (↑) or end (↓) and slash menu is closed.
+                    if (!showSlashMenu && !ev.shiftKey && !ev.ctrlKey && !ev.metaKey && !ev.altKey) {
+                        const ta = ev.currentTarget;
+                        if (ev.key === 'ArrowUp' && ta.selectionStart === 0 && ta.selectionEnd === 0) {
+                            const stepped = stepPromptHistory('up', historyCursor, draft, getPromptHistory());
+                            if (stepped) {
+                                ev.preventDefault();
+                                setHistoryCursor(stepped.cursor);
+                                setDraft(stepped.text);
+                                return;
+                            }
+                        } else if (ev.key === 'ArrowDown' && historyCursor.index !== -1 && ta.selectionStart === draft.length && ta.selectionEnd === draft.length) {
+                            const stepped = stepPromptHistory('down', historyCursor, draft, getPromptHistory());
+                            if (stepped) {
+                                ev.preventDefault();
+                                setHistoryCursor(stepped.cursor);
+                                setDraft(stepped.text);
+                                return;
+                            }
+                        }
+                    }
                     // Esc while a run is live aborts it (the keyboard twin of
                     // the Stop control) — and never wipes the draft.
                     if (ev.key === 'Escape' && busy) {
@@ -340,12 +452,14 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                         // Alt+Enter always invokes the opposite action.
                         if (busy && draft.trim()) {
                             const shouldQueue = queueDefault ? !ev.altKey : ev.altKey;
-                            if (shouldQueue) chatStore.queueFollowUp(draft);
-                            else chatStore.queueSteering(draft);
+                            const delivery = shouldQueue ? 'queue' : 'steer';
+                            composerInbox.enqueueComposerInbox(draft, delivery, targetSid);
+                            recordPromptHistory(draft);
+                            setHistoryCursor(IDLE_HISTORY_CURSOR);
                             setDraft('');
                             return;
                         }
-                        void send(draft);
+                        dispatchSend(draft);
                     }
                 }}
                 placeholder={ready ? (isChatFocus ? 'Write a message…' : 'Ask about the chart or a plan…') : isPanel ? 'Add at least 2 panel models above' : 'Configure a provider in Settings first'}
@@ -466,7 +580,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                     <button
                         type="button"
                         onClick={() => {
-                            if (!busy) { void send(draft); return; }
+                            if (!busy) { dispatchSend(draft); return; }
                             onStopRun?.();
                             chatStore.abortActive();
                         }}

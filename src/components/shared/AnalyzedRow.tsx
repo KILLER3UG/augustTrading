@@ -2,6 +2,11 @@ import React, { useEffect, useRef, useState } from 'react';
 import { ChevronRight } from './Icons';
 import { formatElapsed } from './elapsed';
 import { subscribeSharedTicker } from '../../hooks/useSharedTicker';
+import {
+    INITIAL_STEADY_STATUS,
+    stepSteadyStatus,
+    type SteadyStatusState,
+} from '../../utils/steadyStatusCore';
 
 /**
  * The one spelling of the reference work headline — "Thought for 14s".
@@ -38,6 +43,8 @@ export interface AnalyzedRowProps {
     toolCount?: number;
     /** Optional deterministic descriptive 1-line collapsed summary when tools ran. */
     descriptiveSummary?: string | null;
+    /** Optional overflow count for narrowed train-car activity summaries (+N chip). */
+    activityOverflowCount?: number;
     /** Optional testid placed on the `<summary>` element when showing the folded multi-tool roll-up. */
     foldSummaryTestId?: string;
     children: React.ReactNode;
@@ -68,6 +75,7 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
     autoFold = true,
     toolCount,
     descriptiveSummary,
+    activityOverflowCount = 0,
     foldSummaryTestId,
     children,
 }) => {
@@ -133,9 +141,26 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
     const ranTools = workSummary.length > 0;
     const foldedToolCount = typeof toolCount === 'number' ? toolCount : 0;
     const showFoldRollup = !running && autoFold && foldedToolCount >= 2;
-    // The RUNNING label is the ACTIVITY, not the state: "Reading the order
-    // book" says what the desk is doing, "Analyzing" only says it is busy.
-    const runningActivity = (activity ?? '').trim();
+    // Anti-flap steady status line (STATUS_SETTLE 180ms + STATUS_DWELL 450ms):
+    // suppresses 10-30ms back-to-back label flaps while urgent states show immediately.
+    const rawRunningActivity = running ? ((activity ?? '').trim() || 'Analyzing') : null;
+    const steadyRef = useRef<SteadyStatusState>(INITIAL_STEADY_STATUS);
+    const [steadyActivity, setSteadyActivity] = useState<string | null>(rawRunningActivity);
+
+    useEffect(() => {
+        const res = stepSteadyStatus(steadyRef.current, rawRunningActivity, Date.now());
+        steadyRef.current = res.state;
+        setSteadyActivity(res.visible);
+        if (res.nextWakeMs === null) return undefined;
+        const timer = window.setTimeout(() => {
+            const next = stepSteadyStatus(steadyRef.current, rawRunningActivity, Date.now());
+            steadyRef.current = next.state;
+            setSteadyActivity(next.visible);
+        }, res.nextWakeMs);
+        return () => window.clearTimeout(timer);
+    }, [rawRunningActivity]);
+
+    const runningActivity = (steadyActivity ?? rawRunningActivity ?? '').trim();
     const cleanDescriptive = (descriptiveSummary ?? '').trim();
     const useDescriptive = !running && cleanDescriptive.length > 0 && foldedToolCount >= 1;
     const label = running
@@ -180,9 +205,20 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
                         ))}
                     </span>
                 )}
-                <span className={`reasoning-row-label ${running ? 'motion-tool-shimmer font-mono text-ui-xs tabular-nums' : ''}`}>
+                <span
+                    key={running ? `drum-${label}` : 'settled'}
+                    className={`reasoning-row-label ${running ? 'motion-tool-shimmer motion-word-drum font-mono text-ui-xs tabular-nums' : ''}`}
+                >
                     {label}{detail}
                 </span>
+                {!running && activityOverflowCount > 0 && (
+                    <span
+                        className="ml-1 shrink-0 rounded-badge border border-hairline bg-surface-panel/50 px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-400"
+                        data-testid="activity-overflow-chip"
+                    >
+                        +{activityOverflowCount}
+                    </span>
+                )}
                 <ChevronRight
                     className={`reasoning-row-chevron transition-transform duration-200 ease-[var(--ease-out-quart)] ${open ? 'rotate-90 text-zinc-300' : ''}`}
                     aria-hidden="true"

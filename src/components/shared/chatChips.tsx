@@ -100,11 +100,19 @@ const prefersOsReducedMotion = (): boolean => typeof window !== 'undefined'
     && typeof window.matchMedia === 'function'
     && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
-export const FadingText: React.FC<{ text: string; streaming: boolean; className?: string }> = ({ text, streaming, className }) => {
+export const FadingText: React.FC<{
+    text: string;
+    streaming: boolean;
+    className?: string;
+    onRevealProgress?: (revealedLen: number, totalLen: number) => void;
+}> = ({ text, streaming, className, onRevealProgress }) => {
     const [idleMotion, setIdleMotion] = useState<boolean>(getIdleMotionEnabled);
     useEffect(() => subscribeIdleMotion(setIdleMotion), []);
     const motionEnabled = idleMotion && !prefersOsReducedMotion();
     const visible = useLetterReveal(text, streaming);
+    useEffect(() => {
+        onRevealProgress?.(visible.length, text.length);
+    }, [visible.length, text.length, onRevealProgress]);
     const typingRef = useRef<HTMLDivElement>(null);
     const scrollerRef = useRef<HTMLElement | null>(null);
     // The reader's hand wins over the follow (owner, 2026-12-14: "I can't
@@ -197,10 +205,23 @@ export const FadingText: React.FC<{ text: string; streaming: boolean; className?
             }
         }
         const scroller = scrollerRef.current;
-        if (!scroller || detachedRef.current) return;
+        if (!scroller || detachedRef.current || scroller.dataset.followPinned === 'false') return;
         const distance = scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight;
-        if (distance < 64) {
+        // Write ONLY when the answer grew below the fold (distance >= 1). This
+        // effect runs on every revealed frame, and a scrollTop write is an
+        // ABSOLUTE offset: a wheel the compositor has already applied, but
+        // whose wheel/scroll events the main thread has not dispatched yet, is
+        // overwritten by it, so the reader's flick vanished before `onWheel`
+        // could detach (render-probe: "an upward flick mid-stream is not
+        // yanked back", flaky at ~60 no-op writes a second). At the bottom
+        // there is nothing to follow, so there is nothing to write.
+        const ownerPinned = scroller.dataset.followPinned === 'true';
+        if (distance >= 1 && (ownerPinned || distance < 64)) {
             scroller.scrollTop = scroller.scrollHeight;
+            lastPinnedTopRef.current = scroller.scrollTop;
+        } else if (distance < 1) {
+            // Already pinned: record where, so `onScroll` can still tell a
+            // keyboard or scrollbar move up from this resting position.
             lastPinnedTopRef.current = scroller.scrollTop;
         }
     }, [visible, streaming]);

@@ -23,12 +23,15 @@ interface AnswerBodyProps {
     streaming?: boolean;
     /** Extra classes for the wrapper. */
     className?: string;
+    /** Reports live adaptive-drip reveal progress for synchronized turn-end handoff. */
+    onRevealProgress?: (revealedLen: number, totalLen: number) => void;
 }
 
-const AnswerBody: React.FC<AnswerBodyProps> = ({ text, streaming, className }) => (
+const AnswerBody: React.FC<AnswerBodyProps> = ({ text, streaming, className, onRevealProgress }) => (
     <FadingText
         text={text}
         streaming={!!streaming}
+        onRevealProgress={onRevealProgress}
         // The answer is the one surface in the app that is READ rather than
         // operated, so it has its own type ROLE — `font-reading`. The face
         // behind that role is the UI stack: the owner ruled (2026-10-22) that

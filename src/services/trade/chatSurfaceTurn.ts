@@ -86,6 +86,7 @@ import { truncationNotice, withTruncationWindow } from '../../utils/finishReason
 import { plausibilityNotice } from './replyPlausibility';
 import { liveMarkForSymbol, sameSymbol } from './symbolMark';
 import { maybeRunAgentLearningPass, maybeRunMemoryDreamIfDue } from '../learning/learningPassWiring';
+import { prepareStableSystemPrompt } from './systemPrefixCore';
 
 // ─── Pass 5: market grounding on an ordinary Chat turn ──────────────────────
 // A trader can ask for a live scan on a plain Chat line. Tools ARE offered on
@@ -885,6 +886,7 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
                 {
                     call,
                     symbol: req.symbol || call.arguments?.symbol?.toString() || 'BTCUSDT',
+                    interval: req.interval,
                     trades: req.trades,
                     drawnPrice: null,
                     crossCanvas: false,
@@ -1110,7 +1112,19 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
             extraContext.length > EXTRA_CONTEXT_CHAR_CAP ? '\n… (retrieved context truncated)' : ''
         }`
         : '';
-    const systemText = applyGroundingMandate(`${prompt.text}${contextBlock}`, req.requireTools === true);
+    const rawSystemText = applyGroundingMandate(`${prompt.text}${contextBlock}`, req.requireTools === true);
+    const surfaceSplitIdx = rawSystemText.indexOf('\n\n**SKILLS');
+    const surfacePrefixKey = req.sessionId ? `surface:${req.sessionId}` : '';
+    const stableSurface = surfaceSplitIdx > 0
+        ? prepareStableSystemPrompt(surfacePrefixKey, rawSystemText.slice(0, surfaceSplitIdx), [
+            { key: 'dynamic_context', content: rawSystemText.slice(surfaceSplitIdx + 2) },
+        ])
+        : prepareStableSystemPrompt(surfacePrefixKey, rawSystemText, []);
+    const systemText = stableSurface.system;
+    const baseSurfaceMessages = chatSurfaceTurnMessages(req.history, effectivePrompt, req.image, req.config.selectedModel, systemText, req.threadSummary);
+    const surfaceMessages = stableSurface.delta
+        ? [...baseSurfaceMessages.slice(0, -1), { role: 'user' as const, content: stableSurface.delta }, baseSurfaceMessages[baseSurfaceMessages.length - 1]]
+        : baseSurfaceMessages;
     let sawMarketTool = false;
     const tracked: ToolTurnEvents = {
         ...events,
@@ -1132,7 +1146,7 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
     // reset this one's counters (the 2026-10-27 audit L-7).
     const { value: out, summary } = await withTruncationWindow(async (recordFinishReason) => await runToolTurn({
         config: req.config,
-        messages: chatSurfaceTurnMessages(req.history, effectivePrompt, req.image, req.config.selectedModel, systemText, req.threadSummary),
+        messages: surfaceMessages,
         signal: req.signal,
         startedAt: req.startedAt,
         effort: resolveComposerEffort(req.effort, 'tradingDecision'),

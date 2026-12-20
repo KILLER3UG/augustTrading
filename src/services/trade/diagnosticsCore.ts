@@ -6,6 +6,7 @@
 
 import { estimateTokens } from '../../utils/tokenEstimate';
 import { resolveContextWindow, type ContextWindowInput, type ContextWindowSource } from '../../utils/contextWindow';
+import { attributeContextBuckets, type ContextBucketRow } from '../../utils/contextBucketsCore';
 
 export interface ContextDiagnosticInput {
     systemPromptText: string;
@@ -36,6 +37,8 @@ export interface ContextDiagnosticSnapshot {
     autoCompactTriggerTokens: number;
     tokensUntilAutoCompact: number;
     breakdown: ContextDiagnosticBreakdownItem[];
+    /** Content-aware 7-bucket semantic attribution (3.5 dense vs 4.0 prose chars/tok). */
+    semanticBuckets?: readonly ContextBucketRow[];
 }
 
 export type DoctorStatus = 'PASS' | 'WARN' | 'FAIL';
@@ -135,6 +138,15 @@ export const buildContextDiagnostic = (input: ContextDiagnosticInput): ContextDi
         { key: 'tool_results', label: 'Tool results & receipts', tokens: toolsTokens, pctOfWindow: roundPct(toolsTokens, windowTokens) },
     ];
 
+    const syntheticMessages = [
+        ...(systemOnlyText ? [{ role: 'system', content: systemOnlyText }] : []),
+        ...(input.curatedMemoryText ? [{ role: 'user', content: `[HARNESS MEMORY]\n${input.curatedMemoryText}` }] : []),
+        ...input.loadedSkillsTexts.map(t => ({ role: 'tool', content: `<skill_content>${t}</skill_content>` })),
+        ...input.historyTexts.map(t => ({ role: 'user', content: t })),
+        ...input.toolResultsTexts.map(t => ({ role: 'tool', content: t })),
+    ];
+    const semanticBuckets = attributeContextBuckets(syntheticMessages, windowTokens).buckets;
+
     return {
         kind: 'context',
         generatedAt: new Date().toISOString(),
@@ -146,6 +158,7 @@ export const buildContextDiagnostic = (input: ContextDiagnosticInput): ContextDi
         autoCompactTriggerTokens,
         tokensUntilAutoCompact,
         breakdown,
+        semanticBuckets,
     };
 };
 

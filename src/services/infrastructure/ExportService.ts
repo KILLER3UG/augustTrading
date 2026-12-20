@@ -307,6 +307,7 @@ export const EPHEMERAL_LOCAL_STORAGE_KEYS: readonly string[] = [
     'lastPromiseError',
     'lastGlobalError',
     'lastCrashError',
+    'august.composer.promptHistory.v1',
 ];
 
 export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [

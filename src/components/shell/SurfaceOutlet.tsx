@@ -24,15 +24,17 @@
  * still dedupes it to one chunk.
  */
 
-import React from 'react';
+import React, { useSyncExternalStore } from 'react';
 import SidebarToggle from './SidebarToggle';
 import { LayoutMiniToggle } from './LayoutSwitch';
+import * as chatStore from '../../services/trade/chatStore';
 import type { AppSurface } from '../../hooks/useSurface';
 import type { TradeViewProps } from '../trade/TradeView';
 
 import { LoadingFallback } from '../shared/LoadingFallback';
 
 const TradeView = React.lazy(() => import('../trade/TradeView'));
+const NarrowTabsTrigger = React.lazy(() => import('./NarrowTabsTrigger'));
 
 /**
  * Suspense fallback for the SURFACE-level lazy screen (TradeView). With
@@ -63,6 +65,13 @@ const SurfaceOutlet: React.FC<SurfaceOutletProps> = ({
     onToggleNavRail, navRailExpanded, isElectron = false,
     workspace,
 }) => {
+    const chatSnap = useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot, chatStore.getSnapshot);
+    const narrowTabs = chatSnap.sessions.map(s => ({
+        id: s.id,
+        title: s.title || 'New session',
+        busy: Boolean(chatSnap.running[s.id]),
+    }));
+
     // One workspace: whichever of the two desk routes is showing, the same
     // page mounts — the layout pill is the difference, not the route.
     const showWorkspace = surface === 'trade' || surface === 'agents';
@@ -73,6 +82,20 @@ const SurfaceOutlet: React.FC<SurfaceOutletProps> = ({
         >
             <SidebarToggle expanded={false} onToggle={onToggleNavRail} />
             <LayoutMiniToggle />
+            {narrowTabs.length > 0 && (
+                <div className="md:hidden">
+                    <React.Suspense fallback={<span className="inline-block h-7 w-24 rounded-control bg-surface-panel/50" aria-hidden="true" />}>
+                        <NarrowTabsTrigger
+                            tabs={narrowTabs}
+                            activeId={chatSnap.activeId}
+                            onSelectTab={id => chatStore.setActiveId(id)}
+                            onNewSession={() => { chatStore.addSession({ kind: 'solo' }, true); }}
+                            onOpenSearch={() => window.dispatchEvent(new KeyboardEvent('keydown', { key: 'k', ctrlKey: true }))}
+                            onOpenSettings={() => window.dispatchEvent(new CustomEvent('august:open-settings'))}
+                        />
+                    </React.Suspense>
+                </div>
+            )}
         </div>
     ) : undefined;
 

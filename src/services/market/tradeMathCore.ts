@@ -28,6 +28,9 @@ export interface TradeMathInput {
     equityUsd?: number;
     /** Risk as a percent of equity (default 1). */
     riskPercent?: number;
+    /** Optional fixed dollar risk budget — takes precedence over `riskPercent`
+     *  of equity (matching `utils/ticketSize.computeContractSize`, O-170). */
+    riskAmountUsd?: number;
     /** Leverage for the liquidation estimate (default 10). */
     leverage?: number;
     /** Optional per-TP scaling weights (normalized to sum to 1; defaults to equal weights). */
@@ -122,16 +125,21 @@ export const computeTradeMath = (input: TradeMathInput, candles: Kline[]): Trade
 
     const atr = currentAtr(candles);
 
-    // Sizing: risk% of equity over the stop distance.
-    const equity = input.equityUsd;
+    // Sizing: fixed dollar risk budget (when set) or risk% of equity ÷ stop distance.
+    const equity = typeof input.equityUsd === 'number' && Number.isFinite(input.equityUsd) && input.equityUsd > 0
+        ? input.equityUsd
+        : 0;
+    const fixedRisk = typeof input.riskAmountUsd === 'number' && Number.isFinite(input.riskAmountUsd) && input.riskAmountUsd > 0
+        ? input.riskAmountUsd
+        : 0;
     const riskPct = input.riskPercent ?? 1;
     let sizing: TradeMathRead['sizing'];
-    if (typeof equity !== 'number' || !Number.isFinite(equity) || equity <= 0) {
+    if (equity <= 0 && fixedRisk <= 0) {
         sizing = { available: false, reason: 'equity not provided — sizing needs an equity number, never a default' };
     } else if (!(stopDistancePct > 0)) {
         sizing = { available: false, reason: 'stop distance not measurable' };
     } else {
-        const riskUsd = equity * (riskPct / 100);
+        const riskUsd = fixedRisk > 0 ? fixedRisk : equity * (riskPct / 100);
         const qty = riskUsd / Math.abs(entry - stopLoss);
         const notionalUsd = qty * entry;
         sizing = {

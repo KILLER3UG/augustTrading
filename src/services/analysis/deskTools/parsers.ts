@@ -25,7 +25,7 @@ export function parseOpenAIToolCalls(message: unknown): DeskToolCall[] {
         try {
             args = tc.function?.arguments ? JSON.parse(tc.function.arguments) : {};
         } catch {
-            args = { raw: tc.function?.arguments || '' };
+            args = { raw: tc.function?.arguments || '', _invalidJsonRaw: tc.function?.arguments || '' };
         }
         return {
             id: tc.id || `call_${i}`,

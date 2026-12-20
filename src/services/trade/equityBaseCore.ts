@@ -138,3 +138,64 @@ export const formatEquityBasisCaption = (basis: EquityBasis): string =>
 /** Short tag for a tight UI row: the basis name, or the remedy. */
 export const formatEquityBasisTag = (basis: EquityBasis): string =>
     basis.kind === 'unconfigured' ? 'Set equity in Settings' : basis.label;
+
+export interface ProposalSizingInputs {
+    equityBasis: EquityBasis;
+    equityUsd: number;
+    riskPercent: number;
+    riskAmountUsd: number;
+    leverage: number;
+}
+
+/**
+ * ONE sizing-input resolver shared by `present_trade` (`computePresentTradeMath`)
+ * and `TradeProposalCard` (`proposedTicketSize`), closing O-170:
+ *
+ * 1. Configured manual live equity (`live_manual`) wins when set.
+ * 2. Otherwise a simulated/paper ticket (`paperTicket`) uses the paper account
+ *    equity when available (`paper_account`).
+ * 3. Fixed dollar risk (`settingsRiskAmountUsd > 0`) applies consistently to
+ *    BOTH receipt and card (no silent zeroing on paper tickets); otherwise
+ *    `settingsRiskPercent` (falling back to `paperRiskPercent` on a paper
+ *    account, then 1%) governs risk.
+ */
+export const resolveProposalSizingInputs = (input: {
+    paperTicket: boolean;
+    manualEquityUsd?: number | null;
+    paperEquityUsd?: number | null;
+    paperOpenPositions?: readonly PaperOpenPosition[];
+    livePendingTrades?: readonly PendingLiveTrade[];
+    settingsRiskPercent?: number | null;
+    settingsRiskAmountUsd?: number | null;
+    paperRiskPercent?: number | null;
+    leverage?: number | null;
+}): ProposalSizingInputs => {
+    const liveBasis = resolveEquityBasis({
+        mode: 'live',
+        manualEquityUsd: input.manualEquityUsd,
+        paperEquityUsd: input.paperEquityUsd,
+        livePendingTrades: input.livePendingTrades,
+    });
+    const paperBasis = resolveEquityBasis({
+        mode: 'paper',
+        paperEquityUsd: input.paperEquityUsd,
+        paperOpenPositions: input.paperOpenPositions,
+    });
+    const equityBasis = liveBasis.kind === 'live_manual'
+        ? liveBasis
+        : input.paperTicket && paperBasis.kind === 'paper_account'
+            ? paperBasis
+            : liveBasis;
+    const riskPercent = positive(input.settingsRiskPercent)
+        ?? (equityBasis.kind === 'paper_account' ? positive(input.paperRiskPercent) : null)
+        ?? 1;
+    const riskAmountUsd = positive(input.settingsRiskAmountUsd) ?? 0;
+    const leverage = positive(input.leverage) ?? 10;
+    return {
+        equityBasis,
+        equityUsd: equityBasis.equityUsd,
+        riskPercent,
+        riskAmountUsd,
+        leverage,
+    };
+};

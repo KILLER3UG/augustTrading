@@ -78,6 +78,7 @@ import {
 import { generateSessionTitle, modelTitleMayReplace } from './sessionTitle';
 import { saveToolPayload } from './toolPayloadStore';
 import * as chatStore from './chatStore';
+import * as composerInbox from './composerInboxStore';
 import type { LiveEntry, LiveSession } from './chatStore';
 import type { DeskToolCall, DeskToolResult } from '../analysis/deskTools/types';
 import { startEntryMirror, type SoloTurnRow } from './chatTurnMirror';
@@ -95,6 +96,9 @@ import type { Attachment } from '../../hooks/useChatAttachments';
 import { recordToolTurnUsage } from '../../utils/sessionUsage';
 import { noteTraderTurn } from '../learning/featureUsage';
 import { createDeltaCoalescer } from '../../utils/streamCoalescerCore';
+import { prepareStableSystemPrompt } from './systemPrefixCore';
+import { createRunCoordinator } from './runCoordinator';
+import { commitTurnRevert } from './turnRevertStore';
 
 export type { PanelTurnContext };
 
@@ -709,7 +713,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                     // Mid-turn steering: the loop polls the session queue at each
                     // round boundary; the moment it consumes one, the trader's
                     // row is painted so the transcript reads in true order.
-                    takeSteering: () => chatStore.takeSteering(sid),
+                    takeSteering: () => composerInbox.takeSteering(sid),
                     onSteered: text => {
                         deltaCoalescer.flush();
                         events.addToolLine?.('trader steered mid-turn — remaining lookups skipped');
@@ -843,17 +847,20 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                 }, outcome.interrupted ? 'stopped' : 'completed');
             }),
         }));
-        // Two-speed input tail: a follow-up (Alt+Enter) queued while the turn
-        // ran delivers NOW as its own turn. A steering typed during a turn
-        // that never polled (no tool rounds) delivers as the next turn rather
-        // than sitting in the queue forever.
+        // Two-speed input tail via doorbell RunCoordinator: serializes queued
+        // follow-ups and unpolled steers per session without idle/wake races.
         if (!outcome.interrupted) {
-            const followUp = chatStore.takeFollowUp(sid);
-            const unpollutedSteer = outcome.steered ? null : chatStore.takeSteering(sid);
+            const followUp = composerInbox.takeFollowUp(sid);
+            const unpollutedSteer = outcome.steered ? null : composerInbox.takeSteering(sid);
             const next = followUp ?? unpollutedSteer;
             if (next) {
-                if (routeQueuedInput(next) === 'slash' && deps.sendQueued) void deps.sendQueued(next);
-                else void send(next);
+                const coord = createRunCoordinator<string>({
+                    drain: async () => {
+                        if (routeQueuedInput(next) === 'slash' && deps.sendQueued) await deps.sendQueued(next);
+                        else await send(next);
+                    },
+                });
+                coord.wake(sid, followUp ? 'input' : 'steer');
             }
         }
         return outcome.carry;
@@ -1229,7 +1236,23 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             const soloProvider = bot
                 ? (configForSeat(bot.providerId, bot.modelId) ?? provider)
                 : provider;
-            const systemPrompt = systemPromptFor(bot);
+            // If the trader staged a non-destructive rewind, commit it now by
+            // trimming entries at/after the rewind boundary before appending.
+            const committedRevert = commitTurnRevert(sid);
+            if (committedRevert) {
+                mutate(sid, s => {
+                    const cut = s.entries.findIndex(en => en.id === committedRevert.entryId);
+                    return cut >= 0 ? { ...s, entries: s.entries.slice(0, cut) } : s;
+                });
+            }
+            const rawSystemPrompt = systemPromptFor(bot);
+            const dynamicSplitIdx = rawSystemPrompt.indexOf('\n\n**SKILLS');
+            const stablePrepared = dynamicSplitIdx > 0
+                ? prepareStableSystemPrompt(sid, rawSystemPrompt.slice(0, dynamicSplitIdx), [
+                    { key: 'dynamic_context', content: rawSystemPrompt.slice(dynamicSplitIdx + 2) },
+                ])
+                : prepareStableSystemPrompt(sid, rawSystemPrompt, []);
+            const systemPrompt = stablePrepared.system;
             const userContent = userContentWithImage(userText, imageAttachment, soloProvider.selectedModel);
             // Solo answers carry the seat label, so returning to a session
             // shows who said each line (the renderer the panel seats already
@@ -1280,6 +1303,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                         : e.text;
                     return [{ role, content } as ChatMessage];
                 }),
+                ...(stablePrepared.delta ? [{ role: 'user' as const, content: stablePrepared.delta }] : []),
                 { role: 'user', content: userContent },
             ];
             const messages = pruneHistoryImages(rawMessages, DEFAULT_MAX_HISTORY_IMAGES).messages;

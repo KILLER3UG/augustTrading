@@ -14,6 +14,7 @@ installWindowShim();
 const levels = await import('../src/services/trade/tradePlanLevels');
 const watch = await import('../src/services/trade/levelWatchService');
 const chatStore = await import('../src/services/trade/chatStore');
+const proposedTrade = await import('../src/services/trade/proposedTrade');
 
 after(() => { watch.__resetForTests(); });
 
@@ -72,4 +73,37 @@ test('the model reads the deadline while the entry is open, and the fill stats r
     assert.doesNotMatch(after, /valid until/, 'a filled entry has no window to quote');
     const stats = watch.planFillStats();
     assert.equal(stats.fillRate, stats.filled + stats.expired >= 5 ? stats.fillRate : null);
+});
+
+test('O-169: levelWatch.arm and TradeAnalysis.chartInterval share the 24-bar timeframe window', () => {
+    watch.__resetForTests();
+    const t0 = Date.now();
+    watch.arm(plan('p-15m', { armedAt: t0, interval: '15m' }), null);
+    watch.arm(plan('p-4h', { armedAt: t0, interval: '4h' }), null);
+    watch.arm(plan('p-unknown', { armedAt: t0 }), null);
+
+    const p15 = watch.getArmedPlans().find(p => p.planId === 'p-15m')!;
+    const p4h = watch.getArmedPlans().find(p => p.planId === 'p-4h')!;
+    const pUnk = watch.getArmedPlans().find(p => p.planId === 'p-unknown')!;
+
+    assert.equal(p15.validUntil! - p15.armedAt!, 6 * 3_600_000, '15m plan expires after 24 bars (6 h)');
+    assert.equal(p4h.validUntil! - p4h.armedAt!, 96 * 3_600_000, '4h plan expires after 24 bars (96 h)');
+    assert.equal(pUnk.validUntil! - pUnk.armedAt!, 24 * 3_600_000, 'unknown timeframe falls back to 24 h');
+
+    const createdAt = new Date(t0).toISOString();
+    const analysis = proposedTrade.buildProposedTradeAnalysis({
+        symbol: 'ZZZUSDT',
+        direction: 'Long',
+        entry: 100,
+        stopLoss: 95,
+        takeProfits: [110],
+        interval: '15m',
+    }, createdAt);
+    assert.equal(analysis.chartInterval, '15m');
+    const autopilotEndsAt = levels.entryWindowEndsAt(
+        analysis.createdAt,
+        analysis.validityDurationMinutes,
+        analysis.chartInterval,
+    );
+    assert.equal(autopilotEndsAt, t0 + 6 * 3_600_000, 'autopilot and watch agree on the 6 h deadline for a 15m plan');
 });

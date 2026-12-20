@@ -142,3 +142,59 @@ test('O-23/O-24: the risk amount and leverage are stored settings with sane defa
         if (before === null) localStorage.removeItem(key); else localStorage.setItem(key, before);
     }
 });
+
+// ─── O-170: unified sizing between present_trade receipt and proposal card ──
+
+test('O-170: computeTradeMath and proposedTicketSize agree on fixed riskAmountUsd and equity basis', async () => {
+    const { resolveProposalSizingInputs } = await import('../src/services/trade/equityBaseCore');
+    const { computeTradeMath } = await import('../src/services/market/tradeMathCore');
+    const { proposedTicketSize } = await import('../src/services/trade/proposedTrade');
+
+    const resolved = resolveProposalSizingInputs({
+        paperTicket: true,
+        manualEquityUsd: 0,
+        paperEquityUsd: 10_000,
+        settingsRiskPercent: 1,
+        settingsRiskAmountUsd: 75,
+        paperRiskPercent: 2,
+        leverage: 10,
+    });
+    assert.equal(resolved.equityBasis.kind, 'paper_account');
+    assert.equal(resolved.riskAmountUsd, 75, 'fixed dollar risk applies consistently on paper tickets too');
+
+    const math = computeTradeMath({
+        direction: 'Long',
+        entry: 100,
+        stopLoss: 95,
+        takeProfits: [115],
+        equityUsd: resolved.equityUsd,
+        riskPercent: resolved.riskPercent,
+        riskAmountUsd: resolved.riskAmountUsd,
+        leverage: resolved.leverage,
+    }, []);
+    const card = proposedTicketSize(
+        { symbol: 'BTCUSDT', direction: 'Long', entry: 100, stopLoss: 95, takeProfits: [115], simulated: true },
+        resolved.equityUsd,
+        resolved.leverage,
+        resolved.riskPercent,
+        resolved.riskAmountUsd,
+    );
+    assert.equal(math?.sizing.available, true);
+    assert.equal(math?.sizing.riskUsd, card.riskUsd, 'receipt and card quote the same dollar risk');
+    assert.equal(math?.sizing.qty, card.qty, 'receipt and card quote the same contract quantity');
+
+    // Fixed risk works even with equity unset (parity with ticketSize).
+    const noEq = computeTradeMath({
+        direction: 'Long',
+        entry: 100,
+        stopLoss: 95,
+        takeProfits: [115],
+        equityUsd: 0,
+        riskAmountUsd: 50,
+        leverage: 10,
+    }, []);
+    assert.equal(noEq?.sizing.available, true);
+    assert.equal(noEq?.sizing.riskUsd, 50);
+    assert.equal(noEq?.sizing.qty, 10);
+    assert.equal(noEq?.sizing.leverageNeeded, undefined);
+});

@@ -863,10 +863,14 @@ const TradeView: React.FC<TradeViewProps> = ({
         // background turn's plan gets a null anchor (plain first-tick touch
         // test) rather than another coin's price.
         const at = plan.symbol === symbolRef.current ? markPriceRef.current : undefined;
-        // The entry window follows the timeframe the plan was made on (O-26):
+        // The entry window follows the timeframe the plan was made on (O-26 / O-169):
         // an untouched entry expires as a no-fill instead of riding forever.
-        const validUntil = plan.validUntil ?? Date.now() + planValidityMs(intervalRef.current);
-        levelWatch.arm({ ...plan, validUntil, ...(turn?.sid ? { sid: turn.sid } : {}) }, typeof at === 'number' && Number.isFinite(at) ? at : null);
+        const planInterval = plan.interval ?? turn?.interval ?? intervalRef.current;
+        const validUntil = plan.validUntil ?? Date.now() + planValidityMs(planInterval);
+        levelWatch.arm(
+            { ...plan, ...(planInterval ? { interval: planInterval } : {}), validUntil, ...(turn?.sid ? { sid: turn.sid } : {}) },
+            typeof at === 'number' && Number.isFinite(at) ? at : null,
+        );
     }, []);
     // Tick the level-watch AND the model's price watches on every live mark
     // print (~1s while the socket is up; the polled strip value drives it

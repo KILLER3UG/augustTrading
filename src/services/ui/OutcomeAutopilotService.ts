@@ -542,11 +542,16 @@ class OutcomeAutopilotServiceClass {
         }
     }
 
-    /** The ENTRY's window (O-26): the model's stated validity, else the plan
-     *  rule's default. Only the untriggered branch reads it — an open position
-     *  keeps `isExpired`, the explicit window, as before. */
+    /** The ENTRY's window (O-26 / O-169): the model's stated validity, else
+     *  24 bars of the setup's chart timeframe (`planValidityMs(chartInterval)`).
+     *  Only the untriggered branch reads it — an open position keeps
+     *  `isExpired`, the explicit window, as before. */
     private isEntryWindowClosed(analysis: TradeAnalysis, registeredAt: string): boolean {
-        const endsAt = entryWindowEndsAt(analysis.createdAt || registeredAt, analysis.validityDurationMinutes);
+        const endsAt = entryWindowEndsAt(
+            analysis.createdAt || registeredAt,
+            analysis.validityDurationMinutes,
+            analysis.chartInterval,
+        );
         return endsAt !== null && Date.now() > endsAt;
     }
 

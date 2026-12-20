@@ -214,6 +214,79 @@ function anthropicCachedSystem(text) {
 }
 
 /**
+ * Place up to 4 ephemeral cache breakpoints on an Anthropic `/v1/messages`
+ * body: last tool definition, first/last system block, and trailing message.
+ * Preserves any manual `cache_control` markers already present.
+ *
+ * @param {Record<string, unknown>} body
+ * @returns {Record<string, unknown>}
+ */
+function applyAnthropicCachePolicy(body) {
+    if (!body || typeof body !== 'object') return body;
+    const hasCache = (b) => Boolean(b && typeof b === 'object' && b.cache_control !== undefined);
+    const countCaches = (arr) => (Array.isArray(arr) ? arr.reduce((n, b) => n + (hasCache(b) ? 1 : 0), 0) : 0);
+    let existing = countCaches(body.tools) + countCaches(body.system);
+    if (Array.isArray(body.messages)) {
+        for (const m of body.messages) existing += countCaches(m && m.content);
+    }
+    let remaining = Math.max(0, 4 - existing);
+    if (remaining === 0) return body;
+    const next = { ...body };
+    if (Array.isArray(next.tools) && next.tools.length > 0 && remaining > 0) {
+        const lastIdx = next.tools.length - 1;
+        if (!hasCache(next.tools[lastIdx])) {
+            const toolsCopy = next.tools.slice();
+            toolsCopy[lastIdx] = { ...toolsCopy[lastIdx], cache_control: { type: 'ephemeral' } };
+            next.tools = toolsCopy;
+            remaining -= 1;
+        }
+    }
+    if (typeof next.system === 'string' && next.system.length > 0 && remaining > 0) {
+        next.system = [{ type: 'text', text: next.system, cache_control: { type: 'ephemeral' } }];
+        remaining -= 1;
+    } else if (Array.isArray(next.system) && next.system.length > 0 && remaining > 0) {
+        const sysCopy = next.system.slice();
+        const indices = sysCopy.length === 1 ? [0] : [0, sysCopy.length - 1];
+        for (const idx of indices) {
+            if (remaining <= 0) break;
+            if (sysCopy[idx] && typeof sysCopy[idx] === 'object' && !hasCache(sysCopy[idx])) {
+                sysCopy[idx] = { ...sysCopy[idx], cache_control: { type: 'ephemeral' } };
+                remaining -= 1;
+            }
+        }
+        next.system = sysCopy;
+    }
+    if (Array.isArray(next.messages) && next.messages.length > 0 && remaining > 0) {
+        const msgsCopy = next.messages.slice();
+        for (let i = msgsCopy.length - 1; i >= 0 && remaining > 0; i--) {
+            const m = msgsCopy[i];
+            if (!m || typeof m !== 'object') continue;
+            if (typeof m.content === 'string' && m.content.length > 0) {
+                msgsCopy[i] = { ...m, content: [{ type: 'text', text: m.content, cache_control: { type: 'ephemeral' } }] };
+                break;
+            }
+            if (Array.isArray(m.content) && m.content.length > 0) {
+                const cCopy = m.content.slice();
+                let markIdx = -1;
+                for (let j = cCopy.length - 1; j >= 0; j--) {
+                    if (cCopy[j] && typeof cCopy[j] === 'object' && cCopy[j].type !== 'thinking' && cCopy[j].type !== 'redacted_thinking') {
+                        markIdx = j;
+                        break;
+                    }
+                }
+                if (markIdx >= 0 && !hasCache(cCopy[markIdx])) {
+                    cCopy[markIdx] = { ...cCopy[markIdx], cache_control: { type: 'ephemeral' } };
+                    msgsCopy[i] = { ...m, content: cCopy };
+                    break;
+                }
+            }
+        }
+        next.messages = msgsCopy;
+    }
+    return next;
+}
+
+/**
  * The EFFECTIVE temperature per (API format × thinking state). This is the
  * one table the app promises, and the transport tests assert it:
  *
@@ -932,6 +1005,7 @@ if (typeof module !== 'undefined' && module.exports) {
         anthropicShouldSendThinking,
         anthropicThinkingFields,
         anthropicCachedSystem,
+        applyAnthropicCachePolicy,
         effectiveTemperature,
         geminiThinkingParams,
         geminiThinkingBudget,

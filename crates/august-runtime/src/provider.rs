@@ -530,6 +530,7 @@ pub fn provider_request_details(request: &ProviderRequest) -> Result<RequestDeta
                     body.insert("system".to_string(), system);
                 }
             }
+            policy::apply_anthropic_cache_policy(&mut body);
             let thinking = policy::anthropic_thinking_fields(&AnthropicThinkingInput {
                 model_id: Some(&model),
                 display_name: config.name.as_deref(),

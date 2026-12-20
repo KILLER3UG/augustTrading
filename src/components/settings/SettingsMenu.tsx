@@ -642,7 +642,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                 </button>
                             </div>
                             <div className="px-3 pb-1.5 pt-2">
-                                <div className="flex items-center gap-2 rounded-control border border-hairline bg-zinc-800/80 px-2.5 py-1.5 transition-colors focus-within:border-line">
+                                <div className="filter-field-quiet flex items-center gap-2 px-2.5">
                                     <SearchIcon className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
                                     <input
                                         value={navQuery}

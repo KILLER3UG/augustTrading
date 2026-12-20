@@ -4,20 +4,28 @@ import { DESK_TOOL_DEFINITIONS, LOAD_TOOLS_DEFINITION, SILENT_LEGACY_TOOL_ALIASE
 import { resolveEffectivePromptProfile } from '../../constants/prompts/tradingKernel';
 import { DESK_ROUND_MAX_TOKENS, DESK_TURN_BUDGET_MS, DESK_TURN_WRAPUP_AT, MAX_DESK_TOOL_ROUNDS, ToolCallOutcome, appendTurnNotice, compactOutbound, detectConsecutiveToolFailures, detectStalledLoop, withinToolDeadline } from './deskTools/turnBudget';
 import { beforeCommitHoldFor, fencedToolResult, formatToolResultsForModel, recallHoldFor, rejectedResult, seatAllows, seatAllowsMcp, seatIsRestricted } from './deskTools/guards';
-import { executeDeskTools, runStreamingTurn, withDeskToolsSystemPrompt } from './deskTools/executor';
+import { executeDeskTool, executeDeskTools, runStreamingTurn, withDeskToolsSystemPrompt } from './deskTools/executor';
+import {
+    TERMINAL_DECISION_TOOLS,
+    buildInvalidJsonToolResult,
+    buildLastStepToolRejection,
+    classifyStepRecovery,
+    filterToolsForLastStep,
+    invalidToolCallRawJson,
+} from './deskTools/stepRecoveryCore';
 import { looksTruncatedToolCall, malformedToolCallReason, parseTextToolCalls, stripTextToolCalls } from './deskTools/parsers';
-import { TOOL_CACHE_TTL_MS, clearDeskToolCache, isRepeatGatedTool, repeatCallNotice, toolCacheKey } from './deskTools/toolCache';
+import { TOOL_CACHE_TTL_MS, clearDeskToolCache, inFlightPrewarm, isRepeatGatedTool, repeatCallNotice, toolCacheKey } from './deskTools/toolCache';
 import { digestToolResult, isActionableToolResult, toolActionFromResult } from './deskTools/digest';
 /** * Desk tools — live lookups analysts can call before writing the trade brief. * Uses existing market services + a keyless web search (DuckDuckGo). * Confirmed ToolForge tools (model-authored HTTP recipes, services/tools/ * toolForge) merge into the same loop via their own hardened executor. */ import type { ProviderConfig } from '../../types/provider';
 import { getHarnessSettings } from '../../utils/harnessSettings';
-import { isBlockedInPlanMode, toolLabel, UNTRUSTED_RESULT_TOOLS } from '../../utils/toolKinds';
+import { CACHEABLE_TOOLS, isBlockedInPlanMode, toolLabel, UNTRUSTED_RESULT_TOOLS } from '../../utils/toolKinds';
 import { dataUnavailable, findArtifactIdIn, findClipIn, harnessTurn, isDataUnavailable } from '../../utils/harnessMarks';
 import { buildMemoryHints } from '../../utils/memoryHints';
 import { extractTraderQuestion, TRADER_QUESTION_MARKER } from '../trade/tradeChatContext';
 import { executeForgedTool, confirmedForgedToolDefinitions } from '../tools/toolForge';
 import type { ChatMessage, ChatRequestOptions } from '../providers/GenericProviderService';
 import { sendChatTurn, streamChatRequest } from '../providers/GenericProviderService';
-import { carryOverSkillBodies } from '../providers/contextCompact';
+import { carryOverSkillBodies, pruneHistoryImages } from '../providers/contextCompact';
 import { stepEffortDown, type ReasoningEffort } from '../providers/reasoningControls';
 import { CHART_ACTION_TOOL_DEFS, shouldOfferChartImageTool } from './deskToolShared';
 import { canonicalizeArgsForHash, stampAutoRepairBudgetOnRejection } from './toolArgCoercionCore';
@@ -395,6 +403,10 @@ export async function runDeskToolLoop(params: {
         : [];
     const loadableAnySet = new Set([...loadableDeskToolNames, ...loadableExtraNames, ...allExplicitLegacyLoadables]);
 
+    const isLastStep = (r: number): boolean => r === MAX_DESK_TOOL_ROUNDS - 1;
+    let mediaTrimRecovered = false;
+    let signatureRecovered = false;
+
     for (let round = 0; round < MAX_DESK_TOOL_ROUNDS; round++) {
         const forgedDefs = confirmedForgedToolDefinitions().filter(d => !planMode || !isBlockedInPlanMode(d.function.name));
         const deskDefs = canLoadTools
@@ -436,18 +448,65 @@ export async function runDeskToolLoop(params: {
             abort.name = 'AbortError';
             throw abort;
         }
+        const lastStep = isLastStep(round);
+        const offeredTools = forceAnswerRound
+            ? undefined
+            : lastStep
+                ? filterToolsForLastStep(effectiveTools)
+                : effectiveTools;
+        const prewarmedKeys = new Set<string>();
         const roundOptions: import('../providers/GenericProviderService').ChatRequestOptions = {
             ...options,
-            // An answer-only repair takes the tools away: a route that spent
-            // two rounds thinking and produced nothing must not be handed a
-            // third way to spend the round on a lookup.
-            tools: forceAnswerRound ? undefined : effectiveTools,
+            // Mid-stream speculative pre-warm for pure read-only cacheable tools:
+            // starts fetching as soon as a tool block closes while the model is
+            // still streaming sibling calls or prose. Coalesced via inFlightPrewarm.
+            onStreamToolCallReady: streamTurn && !forceAnswerRound ? (call) => {
+                if (!CACHEABLE_TOOLS.has(call.name)) return;
+                if (!seatAllows(allowedTools, call.name)) return;
+                if (planMode && isBlockedInPlanMode(call.name)) return;
+                if (options?.signal?.aborted) return;
+                const key = toolCacheKey(call, defaultSymbol || undefined);
+                if (prewarmedKeys.has(key) || inFlightPrewarm.has(key)) return;
+                prewarmedKeys.add(key);
+                const p = executeDeskTool(call, {
+                    defaultSymbol,
+                    sessionId,
+                    signal: options?.signal,
+                    trades,
+                    chartInterval,
+                    chartLevels,
+                    chartDrawings,
+                    liveMarkPrice,
+                    formingCandle,
+                    getLiveMarkPrice,
+                    getFormingCandle,
+                    getChartSnapshot,
+                    artifactOwner,
+                    allowedTools,
+                    memoryEnabled,
+                    lastUserMessage,
+                    memoryRecipe,
+                    untrustedSeen,
+                    modelName: config.selectedModel,
+                    providerId: config.id,
+                    planMode,
+                });
+                inFlightPrewarm.set(key, p);
+                void p.finally(() => {
+                    if (inFlightPrewarm.get(key) === p) inFlightPrewarm.delete(key);
+                }).catch(() => { /* speculative pre-warm never aborts a live stream */ });
+            } : undefined,
+            // An answer-only repair takes the tools away; on `lastStep` only
+            // terminal decision tools (`emit_signal` / `present_trade` / `decline_trade`)
+            // remain offered so the seat lands a clean verdict instead of burning
+            // its final round on another lookup.
+            tools: offeredTools,
             // The FIRST round can force a tool call so a seat never argues
             // from zero data; later rounds stay 'auto' (the seat may stop).
             toolChoice: forceAnswerRound
                 ? 'none'
                 : nativeTools
-                    ? (round === 0 && requireFirstToolRound && effectiveTools?.length ? 'required' : 'auto')
+                    ? (round === 0 && requireFirstToolRound && offeredTools?.length ? 'required' : 'auto')
                     : undefined,
             // A repair may EXCEED the caller's budget — `Math.min` here was
             // the front half of the empty-thinking bug: a 400-token
@@ -479,10 +538,31 @@ export async function runDeskToolLoop(params: {
         const outboundMessages = carry.messages;
         const turnOptions = { ...roundOptions, maxTokens: outbound.maxTokens };
         const roundStartedAt = Date.now();
-        const turn = await (streamTurn
-            ? runStreamingTurn(streamTurn, config, outboundMessages, turnOptions, onTextDelta, onToken, onStreamReset)
-            : sendTurn(config, outboundMessages, turnOptions)
-        ).finally(() => { modelMs += Date.now() - roundStartedAt; });
+        let turn: import('../providers/GenericProviderService').ChatTurnResult;
+        try {
+            turn = await (streamTurn
+                ? runStreamingTurn(streamTurn, config, outboundMessages, turnOptions, onTextDelta, onToken, onStreamReset)
+                : sendTurn(config, outboundMessages, turnOptions)
+            ).finally(() => { modelMs += Date.now() - roundStartedAt; });
+        } catch (stepErr) {
+            const recovery = classifyStepRecovery(stepErr);
+            if (recovery === 'trim_media' && !mediaTrimRecovered && round < MAX_DESK_TOOL_ROUNDS - 1 && !options?.signal?.aborted) {
+                mediaTrimRecovered = true;
+                const pruned = pruneHistoryImages(messages, 0);
+                messages.splice(0, messages.length, ...pruned.messages);
+                onToolEvent?.('desk recovery · request payload too large — trimmed prior chart images and retrying');
+                onStreamReset?.();
+                continue;
+            }
+            if (recovery === 'require_signature' && !signatureRecovered && round < MAX_DESK_TOOL_ROUNDS - 1 && !options?.signal?.aborted) {
+                signatureRecovered = true;
+                repairEffort = 'off';
+                onToolEvent?.('desk recovery · route rejected unsigned thinking — retrying without thinking block');
+                onStreamReset?.();
+                continue;
+            }
+            throw stepErr;
+        }
         reasoning = [reasoning, turn.reasoning].filter(Boolean).join('\n');
         finalText = turn.text || '';
         // The round right after a continuation request carries the seat's
@@ -807,6 +887,24 @@ export async function runDeskToolLoop(params: {
             ),
         });
         for (const call of calls) {
+            // Self-healing malformed native JSON replay: pair an explicit JSON
+            // syntax error with the call id so the model corrects itself next
+            // round instead of crashing or running with `{ raw }`.
+            const invalidRaw = invalidToolCallRawJson(call);
+            if (invalidRaw !== null) {
+                const invalidReceipt = buildInvalidJsonToolResult(call, invalidRaw);
+                extraResults.push(invalidReceipt);
+                reportToolCompletion(invalidReceipt);
+                continue;
+            }
+            // Last-step cutoff: block non-terminal calls that arrived via text
+            // protocol on the final round while permitting terminal decisions.
+            if (lastStep && !TERMINAL_DECISION_TOOLS.has(call.name)) {
+                const lastStepReceipt = buildLastStepToolRejection(call);
+                extraResults.push(lastStepReceipt);
+                reportToolCompletion(lastStepReceipt);
+                continue;
+            }
             if (planMode && isBlockedInPlanMode(call.name)) {
                 const locked: DeskToolResult = {
                     toolCallId: call.id,

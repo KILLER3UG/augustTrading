@@ -1,0 +1,132 @@
+/**
+ * backgroundCompaction — off-critical-path precomputed compaction controller
+ * ported from OpenCode's `packages/core/src/session/compaction.ts`.
+ *
+ * Starts summarizing in the background once the conversation approaches
+ * `PRECOMPUTE_LEAD_TOKENS` (60k) below the ceiling — ONLY while the provider's
+ * prompt cache is still warm (within TTL minus `CACHE_MARGIN_MS`) — and holds
+ * the summary beside a `keepId` anchor so automatic compaction can swap it in
+ * instantaneously without a 30-60s mid-session freeze.
+ */
+
+export const PRECOMPUTE_LEAD_TOKENS = 60_000;
+export const CACHE_LIFETIME_MS = 5 * 60_000;
+export const CACHE_MARGIN_MS = 30_000;
+export const PRECOMPUTED_TAIL_SHARE = 0.4;
+export const PRECOMPUTE_MAX_FAILURES = 2;
+
+export interface PrecomputeDecisionInput {
+    readonly currentTokens: number;
+    readonly ceilingTokens: number;
+    readonly lastResponseAtMs: number | null;
+    readonly nowMs: number;
+    readonly cacheTtlMs?: number;
+    readonly failures?: number;
+}
+
+/**
+ * Decide whether a background summary should start right now.
+ * Returns false if already too far from ceiling, failed too many times, or
+ * the provider prompt cache has already gone cold (no point burning uncached input).
+ */
+export function shouldStartPrecompute(input: PrecomputeDecisionInput): boolean {
+    if ((input.failures ?? 0) >= PRECOMPUTE_MAX_FAILURES) return false;
+    if (input.ceilingTokens <= 0 || input.currentTokens <= 0) return false;
+    const leadStart = Math.max(0, input.ceilingTokens - PRECOMPUTE_LEAD_TOKENS);
+    if (input.currentTokens < leadStart) return false;
+    if (input.lastResponseAtMs === null) return false;
+    const ttl = input.cacheTtlMs ?? CACHE_LIFETIME_MS;
+    const remainingCacheMs = input.lastResponseAtMs + ttl - input.nowMs;
+    return remainingCacheMs >= CACHE_MARGIN_MS;
+}
+
+export interface PrecomputedSummary {
+    readonly sessionId: string;
+    readonly keepId: string;
+    readonly summaryText: string;
+    readonly createdAt: number;
+    readonly tailLimitTokens: number;
+}
+
+interface PendingEntry {
+    readonly keepId: string;
+    readonly tailLimitTokens: number;
+    readonly promise: Promise<PrecomputedSummary | null>;
+    ready?: PrecomputedSummary;
+    failures: number;
+}
+
+export class BackgroundCompactionStore {
+    private readonly entries = new Map<string, PendingEntry>();
+
+    getFailures(sessionId: string): number {
+        return this.entries.get(sessionId)?.failures ?? 0;
+    }
+
+    /** Kick off a background summary if none is running for `sessionId`. Never awaits. */
+    schedule(params: {
+        sessionId: string;
+        keepId: string;
+        ceilingTokens: number;
+        summarize: () => Promise<string>;
+    }): boolean {
+        const existing = this.entries.get(params.sessionId);
+        if (existing && (existing.ready || existing.failures < PRECOMPUTE_MAX_FAILURES)) {
+            if (existing.keepId === params.keepId) return false;
+        }
+        const prevFailures = existing?.failures ?? 0;
+        const tailLimitTokens = Math.max(4_000, Math.floor(params.ceilingTokens * PRECOMPUTED_TAIL_SHARE));
+
+        const entry: PendingEntry = {
+            keepId: params.keepId,
+            tailLimitTokens,
+            failures: prevFailures,
+            promise: params.summarize()
+                .then(text => {
+                    const clean = text.trim();
+                    if (!clean) {
+                        entry.failures += 1;
+                        return null;
+                    }
+                    const ready: PrecomputedSummary = {
+                        sessionId: params.sessionId,
+                        keepId: params.keepId,
+                        summaryText: clean,
+                        createdAt: Date.now(),
+                        tailLimitTokens,
+                    };
+                    entry.ready = ready;
+                    return ready;
+                })
+                .catch(() => {
+                    entry.failures += 1;
+                    return null;
+                }),
+        };
+        this.entries.set(params.sessionId, entry);
+        return true;
+    }
+
+    /**
+     * Take a ready precomputed summary if the recent tail since `keepId` still
+     * fits within `tailLimitTokens`. Consumes the held entry on hit.
+     */
+    takeReady(sessionId: string, currentTailTokens: number): PrecomputedSummary | null {
+        const entry = this.entries.get(sessionId);
+        if (!entry?.ready) return null;
+        if (currentTailTokens > entry.ready.tailLimitTokens) {
+            this.entries.delete(sessionId);
+            return null;
+        }
+        const result = entry.ready;
+        this.entries.delete(sessionId);
+        return result;
+    }
+
+    clear(sessionId?: string): void {
+        if (!sessionId) this.entries.clear();
+        else this.entries.delete(sessionId);
+    }
+}
+
+export const backgroundCompactionStore = new BackgroundCompactionStore();

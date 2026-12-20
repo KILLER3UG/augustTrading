@@ -856,9 +856,6 @@ const traceHashBySid = new Map<string, string>();
 export const getTraceHash = (sid: string): string | null => traceHashBySid.get(sid) ?? null;
 export const setTraceHash = (sid: string, hash: string): void => { traceHashBySid.set(sid, hash); };
 
-const steeringBySid = new Map<string, string[]>();
-const followUpBySid = new Map<string, string[]>();
-
 /** Update the most recent live `TradeProposal` for `symbol` in session `sid`
  *  (used when dragging an AI plan horizontal line on the chart so
  *  `TradeProposalCard` reflects the adjusted level and recalculated math live). */
@@ -908,43 +905,6 @@ export const overrideAdversary = (planId: string): boolean => {
     });
     if (hit) emit();
     return hit;
-};
-
-export const queueSteering = (text: string, sid?: string): void => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    const target = sid ?? activeId;
-    if (!target) return;
-    steeringBySid.set(target, [...(steeringBySid.get(target) ?? []), trimmed]);
-};
-
-/** One steering message per call — the loop polls it at each round boundary. */
-export const takeSteering = (sid?: string): string | null => {
-    const target = sid ?? activeId;
-    const queue = target ? steeringBySid.get(target) : undefined;
-    if (!queue || queue.length === 0) return null;
-    const [first, ...rest] = queue;
-    if (rest.length > 0) steeringBySid.set(target, rest);
-    else steeringBySid.delete(target);
-    return first;
-};
-
-export const queueFollowUp = (text: string, sid?: string): void => {
-    const trimmed = text.trim();
-    if (!trimmed) return;
-    const target = sid ?? activeId;
-    if (!target) return;
-    followUpBySid.set(target, [...(followUpBySid.get(target) ?? []), trimmed]);
-};
-
-export const takeFollowUp = (sid?: string): string | null => {
-    const target = sid ?? activeId;
-    const queue = target ? followUpBySid.get(target) : undefined;
-    if (!queue || queue.length === 0) return null;
-    const [first, ...rest] = queue;
-    if (rest.length > 0) followUpBySid.set(target, rest);
-    else followUpBySid.delete(target);
-    return first;
 };
 
 export const queueHarnessSignal = (text: string, sid?: string): void => {
@@ -1056,6 +1016,7 @@ export const resetForUserSwitch = (): void => {
     for (const c of conversationControllers.values()) { try { c.abort(); } catch { /* older runtimes */ } }
     conversationControllers.clear();
     planModeBySid.clear();
+    void import('./composerInboxStore').then(m => m.clearComposerInbox()).catch(() => {});
     if (saveTimer) window.clearTimeout(saveTimer);
     saveTimer = 0;
     sessions = [];

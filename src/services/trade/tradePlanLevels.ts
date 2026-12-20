@@ -50,6 +50,10 @@ export interface WatchPlan {
     takeProfits: number[];
     /** Epoch ms the watch was first armed (stamped by levelWatchService.arm). */
     armedAt?: number;
+    /** Chart timeframe the plan was created on (e.g. '15m', '1h', '4h').
+     *  Feeds `planValidityMs(plan.interval)` so watch and autopilot quote the
+     *  same 24-bar entry deadline (O-169). */
+    interval?: string;
     /** Epoch ms after which a plan whose ENTRY never fired is expired as a
      *  no-fill (O-26). A plan whose entry fired is a live position and is
      *  never expired by this window. */

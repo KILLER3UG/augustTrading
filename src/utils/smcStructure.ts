@@ -47,7 +47,39 @@ interface EqualLevels {
 }
 
 /**
- * Equal highs/lows within a tolerance band: 2+ swing extremes whose prices
+ * Half-strict 2-bar liquidity-pool extreme study (owner ruling O-168 Option B).
+ *
+ * Distinct from strict structural swings (`swingStructureCore` › `findSwings`):
+ * allows a 1-bar tie against an adjacent candle when the second neighbour on
+ * each side is strictly lower (high) or higher (low). On tick-rounded crypto
+ * tapes, adjacent equal-wick resistance walls / tweezer tops are prime
+ * buy-side/sell-side stop clusters that a strict `>` rule drops (27% of pools
+ * lost on 300 measured windows), while the strict half-inequality still kills
+ * flat multi-bar shelves.
+ */
+export const equalLevelExtremes = (
+    ks: readonly Kline[],
+): { highs: { i: number; p: number }[]; lows: { i: number; p: number }[] } => {
+    const highs: { i: number; p: number }[] = [];
+    const lows: { i: number; p: number }[] = [];
+    for (let i = 2; i < ks.length - 2; i++) {
+        const k = ks[i];
+        const isHigh = k.high >= ks[i - 1].high && k.high >= ks[i - 2].high
+            && k.high >= ks[i + 1].high && k.high >= ks[i + 2].high
+            && (k.high > ks[i - 1].high || k.high > ks[i - 2].high)
+            && (k.high > ks[i + 1].high || k.high > ks[i + 2].high);
+        const isLow = k.low <= ks[i - 1].low && k.low <= ks[i - 2].low
+            && k.low <= ks[i + 1].low && k.low <= ks[i + 2].low
+            && (k.low < ks[i - 1].low || k.low < ks[i - 2].low)
+            && (k.low < ks[i + 1].low || k.low < ks[i + 2].low);
+        if (isHigh) highs.push({ i, p: k.high });
+        if (isLow) lows.push({ i, p: k.low });
+    }
+    return { highs, lows };
+};
+
+/**
+ * Equal highs/lows within a tolerance band: 2+ `equalLevelExtremes` whose prices
  * differ by ≤ tolPct. These are the resting-liquidity pools sweeps target —
  * buy-side liquidity rests above equal highs, sell-side below equal lows.
  */
@@ -59,24 +91,7 @@ export const detectEqualLevels = (
     const ks = klines.slice(0, -1).slice(-lookback);
     if (ks.length < 10) return { equalHighs: [], equalLows: [], lines: [] };
 
-    // Swing extremes: local max/min against 2 candles each side. The strict
-    // half-inequality on each side is what kills flat runs — an identical-candle
-    // stretch must not register every candle as a swing (ties everywhere).
-    const highs: { i: number; p: number }[] = [];
-    const lows: { i: number; p: number }[] = [];
-    for (let i = 2; i < ks.length - 2; i++) {
-        const k = ks[i];
-        const swingHigh = k.high >= ks[i - 1].high && k.high >= ks[i - 2].high
-            && k.high >= ks[i + 1].high && k.high >= ks[i + 2].high
-            && (k.high > ks[i - 1].high || k.high > ks[i - 2].high)
-            && (k.high > ks[i + 1].high || k.high > ks[i + 2].high);
-        const swingLow = k.low <= ks[i - 1].low && k.low <= ks[i - 2].low
-            && k.low <= ks[i + 1].low && k.low <= ks[i + 2].low
-            && (k.low < ks[i - 1].low || k.low < ks[i - 2].low)
-            && (k.low < ks[i + 1].low || k.low < ks[i + 2].low);
-        if (swingHigh) highs.push({ i, p: k.high });
-        if (swingLow) lows.push({ i, p: k.low });
-    }
+    const { highs, lows } = equalLevelExtremes(ks);
 
     const pool = (extremes: { i: number; p: number }[], kind: 'high' | 'low'): { level: number; touches: number }[] => {
         const out: { level: number; touches: number }[] = [];

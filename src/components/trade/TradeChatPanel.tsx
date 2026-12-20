@@ -58,6 +58,16 @@ import { PAPER_TRADING_PROMPT } from '../../services/analysis/deskToolShared';
 import { activeStrategiesBlock } from '../../services/learning/strategyStore';
 import { WorkspaceGreeting, WorkspaceStarters } from './WorkspaceHome';
 import { setWorkspaceLayout } from '../../utils/workspaceLayout';
+import SelectionQuoteBar from './panels/SelectionQuoteBar';
+import { formatQuotedSelection } from '../../utils/selectionQuoteCore';
+import { useAutoScrollMachine } from '../../hooks/useAutoScrollMachine';
+import {
+    answerUserInput,
+    cancelUserInput,
+    listPendingInput,
+    subscribeUserInput,
+    type AskRequest,
+} from '../../services/analysis/askUserInput';
 import { AUGUST_ASK_EVENT, consumePendingAsk, isAskDelivered, markAskDelivered } from '../settings/TellAugustBar';
 import { deleteSessionDrawings, type ChartDrawing } from '../../services/trade/chartDrawings';
 import type { MessageLevelLines } from '../../services/trade/keyLevels';
@@ -1169,10 +1179,23 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         ro.observe(scrollEl);
         return () => ro.disconnect();
     }, [scrollEl]);
+    const setPinned = useCallback((pinned: boolean): void => {
+        stickToBottomRef.current = pinned;
+        const el = scrollRef.current;
+        if (el) el.dataset.followPinned = pinned ? 'true' : 'false';
+    }, []);
     /** The scroll offset at the last observation — what tells the two reasons
      *  for leaving the bottom apart. A reader who scrolls up MOVES scrollTop;
      *  content that grows underneath leaves it where it was. */
     const lastScrollTopRef = useRef(0);
+    /** Grace window (performance.now() deadline) while Virtuoso settles its
+     *  initial `initialTopMostItemIndex` heights after mount or session switch.
+     *  Height measurement during initial mount can bounce `scrollTop` upward
+     *  without any user input; cleared immediately on any real user gesture
+     *  (wheel / pointerdown / touchstart / keydown). */
+    const initialMountUntilRef = useRef(0);
+    const isInitialMountSettling = useCallback((): boolean =>
+        typeof performance !== 'undefined' && performance.now() < initialMountUntilRef.current, []);
     /** Newest row, now. 'LAST' resolves against the whole conversation, so
      *  this reaches a row that is not mounted — which a DOM query cannot. */
     const scrollToNewest = useCallback((behavior: 'auto' | 'smooth' = 'auto'): void => {
@@ -1190,7 +1213,13 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             // Re-asked at the frame: the reader may have scrolled up between
             // the growth that queued this jump and now.
             if (!stickToBottomRef.current) return;
-            scrollToNewest();
+            const el = scrollRef.current;
+            if (el) {
+                el.scrollTop = el.scrollHeight;
+                lastScrollTopRef.current = el.scrollTop;
+            } else {
+                scrollToNewest();
+            }
         });
     }, [scrollToNewest]);
     useEffect(() => () => {
@@ -1209,19 +1238,34 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
      *  from being yanked back. */
     const readerMoved = useCallback((): boolean => {
         const top = scrollRef.current?.scrollTop ?? 0;
-        const moved = Math.abs(top - lastScrollTopRef.current) > 1;
+        if (isInitialMountSettling()) {
+            lastScrollTopRef.current = top;
+            return false;
+        }
+        // Only upward movement means the reader scrolled away from the bottom;
+        // scrollTop increasing is programmatic follow or the reader returning
+        // to the bottom, and must never unpin the follow.
+        const moved = top < lastScrollTopRef.current - 1;
         lastScrollTopRef.current = top;
         return moved;
-    }, []);
+    }, [isInitialMountSettling]);
     const onAtBottomChange = useCallback((atBottom: boolean): void => {
         // A 0×0 scroller (a mounted-hidden pane) has no meaningful bottom, and
         // Virtuoso's answer there flip-flops between publishes — honouring it
         // is the infinite update the top boundary catches.
-        if (!scrollRef.current || scrollRef.current.clientHeight === 0 || scrollRef.current.offsetParent === null) return;
+        const el = scrollRef.current;
+        if (!el || el.clientHeight === 0 || el.offsetParent === null) return;
         const moved = readerMoved();
         if (atBottom) {
-            stickToBottomRef.current = true;
-            setScrolledAway(prev => (prev ? false : prev));
+            // Virtuoso's `atBottomThreshold` is `JUMP_AWAY_PX` (240px). Never
+            // let a flip inside that 240px band re-pin a reader who flicked up
+            // 80px — only re-attach at the true bottom (<= 4px, matching
+            // `onScroll` and `chatChips.tsx`).
+            const dist = el.scrollHeight - el.scrollTop - el.clientHeight;
+            if (dist <= 4) {
+                setPinned(true);
+                setScrolledAway(prev => (prev ? false : prev));
+            }
             return;
         }
         // Left the bottom while pinned, with the offset untouched: the CONTENT
@@ -1232,20 +1276,17 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             return;
         }
         // The reader scrolled away. Their position wins; the FAB is the way back.
-        stickToBottomRef.current = false;
+        setPinned(false);
         setScrolledAway(prev => (!prev ? true : prev));
-    }, [readerMoved, scheduleScrollToNewest]);
-    /** Virtuoso's own follow, as a VALUE rather than a callback, and that is
-     *  deliberate. Internally Virtuoso arms a "scroll back to the bottom if the
-     *  content just grew" trap whenever `followOutput !== false` — and a
-     *  function is never `false`, so the callback form keeps that trap armed
-     *  even while the reader is scrolled up, which is exactly the yank the
-     *  pinned flag exists to prevent. As a scalar it means what it says: follow
-     *  the newest output while pinned, and while away do not touch the box at
-     *  all. Virtuoso applies its own `isAtBottom` (on JUMP_AWAY_PX) on top, and
-     *  the forced re-pins below are imperative because they must move a box
-     *  that is NOT at the bottom. */
-    const followOutput: FollowOutput = scrolledAway ? false : 'auto';
+    }, [readerMoved, scheduleScrollToNewest, setPinned]);
+    /** Virtuoso's own `followOutput` stays `false`: it is driven by React state
+     *  rather than a synchronous ref, so an upward wheel mid-stream unpins the
+     *  ref immediately while Virtuoso still holds stale `'auto'` until the next
+     *  render and fires `scrollToCallback` on the next chunk resize. This panel
+     *  is the single owner of follow-scroll via `stickToBottomRef` (new rows in
+     *  the entries effect, height growth in `onTotalHeightChanged`, and bottom
+     *  flips in `onAtBottomChange`). */
+    const followOutput: FollowOutput = false;
     /** The third follow path: growth that never crosses JUMP_AWAY_PX. A Key
      *  Levels card mounting, a disclosure opening, markdown and fonts settling
      *  — each adds less than the threshold, so `atBottom` stays true, no state
@@ -1274,14 +1315,32 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
      *  the stale answers first, which changes the length without asking). */
     const prevUserCountRef = useRef(0);
     const prevActiveIdRef = useRef(activeId);
+    const transcriptMounted = Boolean(scrollEl && scrollerVisible && paneVisible && entries.length > 0);
+    const prevTranscriptMountedRef = useRef(false);
     useEffect(() => {
+        // Wait until ChatTranscriptList is actually mounted before consuming
+        // the initial scroll-to-newest — calling scrollToNewest() while
+        // virtuosoRef is still null swallowed the reload jump.
+        if (!transcriptMounted) {
+            prevTranscriptMountedRef.current = false;
+            return;
+        }
         let repin = false;
+        let newlyMountedOrSwitched = false;
+        if (!prevTranscriptMountedRef.current) {
+            prevTranscriptMountedRef.current = true;
+            if (stickToBottomRef.current) {
+                repin = true;
+                newlyMountedOrSwitched = true;
+            }
+        }
         const userCount = entries.reduce((n, e) => n + (e.role === 'user' ? 1 : 0), 0);
         if (userCount > prevUserCountRef.current) repin = true;
         prevUserCountRef.current = userCount;
         if (prevActiveIdRef.current !== activeId) {
             prevActiveIdRef.current = activeId;
             repin = true;
+            newlyMountedOrSwitched = true;
         }
         // A retry re-uses the user's row (so the count above does not move) and
         // then paints a fresh empty AI placeholder after it. That is a new
@@ -1293,22 +1352,25 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             repin = true;
         }
         if (!repin) return;
-        stickToBottomRef.current = true;
+        if (newlyMountedOrSwitched && typeof performance !== 'undefined') {
+            initialMountUntilRef.current = performance.now() + 800;
+        }
+        setPinned(true);
         lastScrollTopRef.current = scrollRef.current?.scrollTop ?? 0;
         setScrolledAway(prev => (prev ? false : prev));
-        // The jump is imperative because Virtuoso evaluates `followOutput`
-        // while publishing the new rows — before this effect can say the
-        // reader's position no longer counts.
+        // The jump is imperative because Virtuoso's followOutput is disabled
+        // and this panel is the single owner of follow-scroll.
         scrollToNewest();
-    }, [entries, activeId, scrollToNewest]);
+        scheduleScrollToNewest();
+    }, [entries, activeId, transcriptMounted, scrollToNewest, scheduleScrollToNewest, setPinned]);
     /** One click returns to the newest row, and re-pins the follow so the next
      *  streamed line keeps arriving where the trader is looking. */
     const jumpToLatest = useCallback((): void => {
-        stickToBottomRef.current = true;
+        setPinned(true);
         lastScrollTopRef.current = scrollRef.current?.scrollTop ?? 0;
         setScrolledAway(prev => (prev ? false : prev));
         scrollToNewest();
-    }, [scrollToNewest]);
+    }, [scrollToNewest, setPinned]);
     /** The reader's own scroll decides, the moment it happens. Comparing
      *  offsets between two Virtuoso callbacks cannot: an upward flick inside
      *  JUMP_AWAY_PX never flips the bottom state, the next height callback
@@ -1320,8 +1382,12 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     useEffect(() => {
         const el = scrollEl;
         if (!el) return;
+        el.dataset.followPinned = stickToBottomRef.current ? 'true' : 'false';
         let prevTop = el.scrollTop;
         let prevHeight = el.scrollHeight;
+        const clearMountGrace = (): void => {
+            initialMountUntilRef.current = 0;
+        };
         const onScroll = (): void => {
             const top = el.scrollTop;
             const height = el.scrollHeight;
@@ -1329,7 +1395,8 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             prevTop = top;
             prevHeight = height;
             if (wentUp) {
-                stickToBottomRef.current = false;
+                if (isInitialMountSettling()) return;
+                setPinned(false);
                 if (pendingScrollRafRef.current !== null) {
                     cancelAnimationFrame(pendingScrollRafRef.current);
                     pendingScrollRafRef.current = null;
@@ -1337,15 +1404,88 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                 setScrolledAway(prev => (prev ? prev : true));
                 return;
             }
-            if (!stickToBottomRef.current && height - top - el.clientHeight <= 2) {
-                stickToBottomRef.current = true;
+            if (!stickToBottomRef.current && height - top - el.clientHeight <= 4) {
+                setPinned(true);
                 lastScrollTopRef.current = top;
                 setScrolledAway(prev => (prev ? false : prev));
             }
         };
+        /** The first upward wheel while the follow is pinned is applied HERE,
+         *  not by the compositor. Every follow writes an ABSOLUTE scrollTop,
+         *  and a write that lands after the compositor applied a wheel but
+         *  before the main thread heard of it overwrites that wheel: the flick
+         *  vanished, no listener ever saw the box go up, and the next token
+         *  kept following. Taking that one wheel on the main thread removes
+         *  the race instead of guarding it: unpin, then scroll, in one step,
+         *  with no compositor scroll in flight. Once unpinned this returns at
+         *  once and the wheel scrolls natively again. */
+        const onWheel = (e: WheelEvent): void => {
+            clearMountGrace();
+            if (e.deltaY >= 0 || e.ctrlKey || !stickToBottomRef.current) return;
+            if (el.scrollHeight <= el.clientHeight + 1) return;
+            e.preventDefault();
+            setPinned(false);
+            if (pendingScrollRafRef.current !== null) {
+                cancelAnimationFrame(pendingScrollRafRef.current);
+                pendingScrollRafRef.current = null;
+            }
+            setScrolledAway(prev => (prev ? prev : true));
+            const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? el.clientHeight : 1;
+            el.scrollBy({ top: e.deltaY * unit });
+        };
         el.addEventListener('scroll', onScroll, { passive: true });
-        return () => el.removeEventListener('scroll', onScroll);
-    }, [scrollEl]);
+        el.addEventListener('wheel', onWheel, { passive: false });
+        el.addEventListener('pointerdown', clearMountGrace, { passive: true });
+        el.addEventListener('touchstart', clearMountGrace, { passive: true });
+        el.addEventListener('keydown', clearMountGrace, { passive: true });
+        return () => {
+            el.removeEventListener('scroll', onScroll);
+            el.removeEventListener('wheel', onWheel);
+            el.removeEventListener('pointerdown', clearMountGrace);
+            el.removeEventListener('touchstart', clearMountGrace);
+            el.removeEventListener('keydown', clearMountGrace);
+        };
+    }, [scrollEl, setPinned, isInitialMountSettling]);
+
+    // Pause-on-selection & overflow-anchor guard from autoScrollMachine:
+    // complements the wheel unpin above so highlighting text mid-stream
+    // immediately freezes auto-scroll without breaking the probe-flick fix.
+    const autoScrollMachine = useAutoScrollMachine({
+        scrollerRef: scrollRef,
+        working: busy,
+        onUserInteracted: useCallback(() => {
+            setPinned(false);
+            if (pendingScrollRafRef.current !== null) {
+                cancelAnimationFrame(pendingScrollRafRef.current);
+                pendingScrollRafRef.current = null;
+            }
+            setScrolledAway(prev => (prev ? prev : true));
+        }, [setPinned]),
+    });
+    useEffect(() => {
+        if (scrollEl) scrollEl.style.overflowAnchor = autoScrollMachine.overflowAnchor;
+    }, [scrollEl, autoScrollMachine.overflowAnchor]);
+
+    // Subscribe to live `ask_user_input` prompts so single-question quick
+    // choices dock directly above the composer as a keyboard-navigable strip.
+    const [pendingAsks, setPendingAsks] = useState<AskRequest[]>(() => listPendingInput());
+    useEffect(() => subscribeUserInput(() => setPendingAsks(listPendingInput())), []);
+    const activeQuickChoice = useMemo(() => {
+        const req = pendingAsks[0];
+        if (!req || req.questions.length !== 1) return null;
+        const q = req.questions[0];
+        if (!q || q.options.length === 0) return null;
+        return {
+            prompt: q.question,
+            options: q.options.map(o => ({ id: o.id, label: o.label })),
+            onSelect: (opt: { id: string; label: string }) => {
+                answerUserInput(req.id, { [q.id]: opt.label });
+            },
+            onDismiss: () => {
+                cancelUserInput(req.id);
+            },
+        };
+    }, [pendingAsks]);
 
     // ── Imperative scroll-to-entry bridge (see registerScrollToMessage) ────
     // The dock owns the only real transcript scroller, so App's affordances
@@ -1711,9 +1851,19 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     }, [contextRingEntriesKey, busy, contextRingTick, provider, boundBot, systemPromptFor]);
 
     const composerNode = (
+        <>
+        <SelectionQuoteBar
+            containerRef={scrollRef}
+            onQuote={selected => {
+                setDraft(prev => formatQuotedSelection(selected, prev));
+                composerRef.current?.focus();
+            }}
+        />
         <ChatComposer
             layoutMode={layoutMode}
             embedded={emptyCentered}
+            sessionId={activeId}
+            quickChoice={activeQuickChoice}
             symbol={symbol}
             symbols={symbols}
             onChangeSymbol={onChangeSymbol}
@@ -1761,6 +1911,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                 onToggle: () => { chatStore.setActiveMemoryOff(activeSession.memoryOff !== true, entries.length > 0); },
             }}
         />
+        </>
     );
 
     const { transcriptViewMode } = useSyncExternalStore(
