@@ -26,7 +26,9 @@ export const READ_PAGE_CHARS = 2000;
 export const toolCache = new Map<string, { at: number; ttl: number; content: string }>();
 /** In-flight speculative pre-warms started mid-stream for pure read-only
  *  `CACHEABLE_TOOLS`. Joining an active promise avoids duplicate HTTP fetches
- *  when the stream closes before the pre-warmed lookup finishes. */
+ *  when the stream closes before the pre-warmed lookup finishes. Keyed by
+ *  `prewarmKey`, so a turn only ever joins a fetch it started itself: another
+ *  turn's fetch dies with that turn's Stop, and waiting on it is a stall. */
 export const inFlightPrewarm = new Map<string, Promise<unknown>>();
 /** The TTL check only skipped STALE reads; it never removed them, so the Map
  *  grew unbounded over a long session (23 tools × symbols × arg variants).
@@ -51,6 +53,15 @@ export const cacheTool = (key: string, content: string, ttl: number = TOOL_CACHE
  *  import the predicate from here. */
 export const toolCacheKey = (call: DeskToolCall, scope?: string): string =>
     `${call.name}@${scope || 'anysymbol'}:${JSON.stringify(call.arguments ?? {}, Object.keys(call.arguments ?? {}).sort())}`;
+
+/** The chart a call's defaults come from. Both halves are needed: a tool called
+ *  with no `interval` reads the chart's, so a 15m dock and a 4h dock on one
+ *  coin would otherwise be handed each other's `divergences` or `scan_setups`. */
+export const chartCacheScope = (symbol?: string | null, interval?: string | null): string | undefined =>
+    symbol || interval ? `${symbol || 'anysymbol'}/${interval || 'anyinterval'}` : undefined;
+
+/** One turn's in-flight fetch of one call. */
+export const prewarmKey = (turnScope: string, cacheKey: string): string => `${turnScope}|${cacheKey}`;
 
 /** Prepended to a cached payload so a replay can never read as a fresh read.
  *  Without it the model has no way to tell "the market has not moved" from
@@ -122,7 +133,8 @@ export const isRepeatGatedTool = (name: string): boolean =>
 
 export const clearDeskToolCache = (): void => {
     toolCache.clear();
-    inFlightPrewarm.clear();
+    // Pre-warms are NOT cleared: each belongs to one turn and removes itself
+    // when it settles. A clear here would orphan a concurrent turn's fetch.
     // Artifacts are NOT cleared here: this runs at the START of a turn, and a
     // concurrent dock/Chat turn would lose the payloads its model is still
     // paging through. Each turn clears only its own owner token when it ends.

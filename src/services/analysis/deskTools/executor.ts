@@ -1,6 +1,6 @@
 import { DeskToolCall, DeskToolContext, DeskToolResult } from './types';
 import { MAX_TOOL_CONTENT_CHARS, TOOL_BUDGETS, budgetToolContent, rejectedResult, seatAllows, seatAllowsMcp, spillReceiptAllowed } from './guards';
-import { DESK_BOOT_SESSION_ID, READ_PAGE_CHARS, TOOL_CACHE_TTL_MS, cacheAgeNote, cacheTool, cacheableResult, inFlightPrewarm, klineBackedCacheTtlMs, toolCache, toolCacheKey } from './toolCache';
+import { DESK_BOOT_SESSION_ID, READ_PAGE_CHARS, TOOL_CACHE_TTL_MS, cacheAgeNote, cacheTool, cacheableResult, chartCacheScope, inFlightPrewarm, klineBackedCacheTtlMs, prewarmKey, toolCache, toolCacheKey } from './toolCache';
 import { asString, asSymbol, liveFormingCandleOf, liveMarkForSymbolOf, packetStamps, resolvedSymbolField } from './internal';
 import { DESK_TOOL_DEFINITIONS, isQuantEngineMcpTool } from './definitions';
 import { PRICE_SNAPSHOT_INTERVALS, normalizePriceSnapshotInterval, runAllTimeframes, runBtcContext, runDerivatives, runIndicators, runKeyLevels, runLiquidations, runOrderBook, runPriceSnapshot, runSession, runWebSearch } from './handlers/marketHandlers';
@@ -131,11 +131,13 @@ export async function executeDeskTool(
     // `get_market_packet` issued on the BTC dock and on the ETH dock used to
     // collide as `get_market_packet:{}` and hand one symbol's tape to the
     // other for the whole TTL — wrong data, not merely stale data.
-    const cacheKey = toolCacheKey(call, context.defaultSymbol || undefined);
+    const cacheKey = toolCacheKey(call, chartCacheScope(context.defaultSymbol, context.chartInterval));
     const cacheable = cacheableResult(call.name);
     const existingCached = cacheable ? toolCache.get(cacheKey) : undefined;
     if (cacheable && (!existingCached || Date.now() - existingCached.at >= existingCached.ttl)) {
-        const pending = inFlightPrewarm.get(cacheKey);
+        const pending = context.prewarmScope
+            ? inFlightPrewarm.get(prewarmKey(context.prewarmScope, cacheKey))
+            : undefined;
         if (pending) {
             try { await pending; } catch { /* fall through to live execution */ }
         }

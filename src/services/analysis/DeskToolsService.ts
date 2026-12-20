@@ -14,7 +14,7 @@ import {
     invalidToolCallRawJson,
 } from './deskTools/stepRecoveryCore';
 import { looksTruncatedToolCall, malformedToolCallReason, parseTextToolCalls, stripTextToolCalls } from './deskTools/parsers';
-import { TOOL_CACHE_TTL_MS, clearDeskToolCache, inFlightPrewarm, isRepeatGatedTool, repeatCallNotice, toolCacheKey } from './deskTools/toolCache';
+import { TOOL_CACHE_TTL_MS, chartCacheScope, clearDeskToolCache, inFlightPrewarm, isRepeatGatedTool, prewarmKey, repeatCallNotice, toolCacheKey } from './deskTools/toolCache';
 import { digestToolResult, isActionableToolResult, toolActionFromResult } from './deskTools/digest';
 /** * Desk tools — live lookups analysts can call before writing the trade brief. * Uses existing market services + a keyless web search (DuckDuckGo). * Confirmed ToolForge tools (model-authored HTTP recipes, services/tools/ * toolForge) merge into the same loop via their own hardened executor. */ import type { ProviderConfig } from '../../types/provider';
 import { getHarnessSettings } from '../../utils/harnessSettings';
@@ -465,7 +465,7 @@ export async function runDeskToolLoop(params: {
                 if (!seatAllows(allowedTools, call.name)) return;
                 if (planMode && isBlockedInPlanMode(call.name)) return;
                 if (options?.signal?.aborted) return;
-                const key = toolCacheKey(call, defaultSymbol || undefined);
+                const key = prewarmKey(turnIntentKey, toolCacheKey(call, chartCacheScope(defaultSymbol, chartInterval)));
                 if (prewarmedKeys.has(key) || inFlightPrewarm.has(key)) return;
                 prewarmedKeys.add(key);
                 const p = executeDeskTool(call, {
@@ -793,7 +793,7 @@ export async function runDeskToolLoop(params: {
         const gateKeyByCallId = new Map<string, string>();
         for (const call of calls) {
             if (!isRepeatGatedTool(call.name)) { fresh.push(call); continue; }
-            const key = toolCacheKey(call, defaultSymbol || undefined);
+            const key = toolCacheKey(call, chartCacheScope(defaultSymbol, chartInterval));
             const answeredAt = answeredThisTurn.get(key);
             // Gate only while the bytes the seat already holds are still the
             // ones the cache would hand it. A debate turn streams for far longer
@@ -1099,6 +1099,7 @@ export async function runDeskToolLoop(params: {
                 // a real update_plan call stored under 'default' and no pill
                 // ever rendered — a grant that existed only on paper.
                 sessionId,
+                prewarmScope: turnIntentKey,
                 signal: options?.signal,
                 trades,
                 chartInterval,
