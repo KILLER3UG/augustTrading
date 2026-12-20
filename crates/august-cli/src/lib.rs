@@ -15,3 +15,4 @@ pub mod http;
 pub mod mcp;
 pub mod offline;
 pub mod rpc;
+pub mod workflows;

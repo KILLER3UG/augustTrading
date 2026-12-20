@@ -132,3 +132,19 @@ fn quant_trade_math_runs_offline_with_fixed_risk_usd_and_equity_sizing() {
     assert_eq!(read["sizing"]["qty"], 15.0);
     assert_eq!(read["blendedMultiTp"]["targetsCount"], 2);
 }
+
+#[test]
+fn market_and_live_quant_validate_inputs_without_network() {
+    let dir = tempfile::tempdir().unwrap();
+    let bad_sym = run(CLI, &["market", "BAD/PAIR"], dir.path(), &[], None);
+    assert_eq!(bad_sym.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad_sym.stderr).contains("invalid symbol"));
+
+    let bad_tf = run(CLI, &["market", "BTCUSDT", "--interval", "7h"], dir.path(), &[], None);
+    assert_eq!(bad_tf.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad_tf.stderr).contains("unsupported interval"));
+
+    let missing_sym = run(CLI, &["quant", "indicators", "--live"], dir.path(), &[], None);
+    assert_eq!(missing_sym.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&missing_sym.stderr).contains("--live needs --symbol"));
+}

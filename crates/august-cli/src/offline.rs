@@ -14,8 +14,17 @@ use std::path::Path;
 use serde_json::{json, Map, Value};
 
 use august_core::market::{compute_trade_math, Direction, Kline, TradeMathInput};
+use august_runtime::market_fetch;
 use august_runtime::quant_wire;
 use august_runtime::store::Store;
+
+// ─── public market fetch (keyless, desk may be closed) ──────────────────────
+
+/// `august market <SYMBOL>`: keyless public Binance USDT-M Futures candles +
+/// mark price + funding rate via `august_runtime::market_fetch`.
+pub fn market(symbol: &str, interval: &str, bars: usize) -> Result<Value, String> {
+    market_fetch::fetch_public_market_blocking(symbol, interval, bars)
+}
 
 // ─── quant ──────────────────────────────────────────────────────────────────
 

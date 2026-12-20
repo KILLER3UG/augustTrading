@@ -19,6 +19,17 @@ impl Desk for Scripted {
             ("tools.list", _) => Ok(json!({ "scope": "read", "tools": [ { "name": "get_key_levels", "kind": "read", "description": "Levels.", "parameters": { "type": "object", "properties": { "symbol": { "type": "string" } } } } ] })),
             ("tools.call", Some("emit_signal")) => Ok(json!({ "ok": false, "held": true, "content": "The trader's standing rule: no longs into funding." })),
             ("tools.call", Some("memory_write")) => Ok(json!({ "ok": false, "content": "refused: read-only access" })),
+            ("tools.call", Some("setup_base_rate")) => Ok(json!({
+                "ok": true,
+                "content": json!({
+                    "data_quality": { "available": true },
+                    "values": { "sample": 9, "win_rate": 55.6 }
+                }).to_string()
+            })),
+            ("tools.call", Some("setup_replay")) => Ok(json!({
+                "ok": true,
+                "content": json!({ "ok": true, "sampleCount": 3 }).to_string()
+            })),
             ("tools.call", _) => Ok(json!({ "ok": true, "content": "levels: 100 / 95" })),
             ("status", _) => Ok(json!({ "scope": "read", "user": "trader" })),
             _ => Err("unexpected".into()),
@@ -57,4 +68,32 @@ fn live_tools_are_listed_after_the_helpers_and_resources_read_the_desk() {
     assert!(reply["result"]["tools"].as_array().unwrap().last().unwrap()["description"].as_str().unwrap().ends_with("[read]"));
     let status = s.handle(&json!({ "jsonrpc": "2.0", "id": 2, "method": "resources/read", "params": { "uri": "august://desk/status" } })).unwrap();
     assert!(status["result"]["contents"][0]["text"].as_str().unwrap().contains("\"scope\": \"read\""));
+}
+
+#[test]
+fn august_analyze_and_signals_gather_concurrently_with_evidence_summary() {
+    let s = server();
+    let analyzed = s.call_tool("august_analyze", &json!({ "symbol": "btcusdt", "interval": "4h" }));
+    assert_eq!(analyzed["isError"], false);
+    let body: Value = serde_json::from_str(text(&analyzed)).unwrap();
+    assert_eq!(body["symbol"], "BTCUSDT");
+    assert_eq!(body["interval"], "4h");
+    assert_eq!(body["summary"]["stepsOk"], 5);
+    assert_eq!(body["summary"]["baseRateSamples"], 9);
+    assert_eq!(body["summary"]["readyForTradeMath"], true);
+    assert_eq!(body["steps"].as_array().unwrap().len(), 5);
+
+    // Passing `setup` routes step 5 to `setup_replay` and warns when sample < 5.
+    let thin = s.call_tool("august_analyze", &json!({ "symbol": "ETHUSDT", "interval": "1h", "setup": "trend_pullback" }));
+    assert_eq!(thin["isError"], false);
+    let thin_body: Value = serde_json::from_str(text(&thin)).unwrap();
+    assert_eq!(thin_body["summary"]["baseRateTool"], "setup_replay");
+    assert_eq!(thin_body["summary"]["baseRateSamples"], 3);
+    assert_eq!(thin_body["summary"]["readyForTradeMath"], false);
+    assert!(!thin_body["summary"]["warnings"].as_array().unwrap().is_empty());
+
+    let sigs = s.call_tool("august_signals", &json!({}));
+    assert_eq!(sigs["isError"], false);
+    let sig_body: Value = serde_json::from_str(text(&sigs)).unwrap();
+    assert_eq!(sig_body["signals"].as_array().unwrap().len(), 2);
 }

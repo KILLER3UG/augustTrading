@@ -39,7 +39,19 @@ fn the_catalogue_answers_with_the_desk_closed() {
     assert!(replies[0]["result"]["capabilities"]["resources"].is_object());
 
     let tools: Vec<&str> = replies[1]["result"]["tools"].as_array().unwrap().iter().map(|t| t["name"].as_str().unwrap()).collect();
-    for name in ["august_status", "august_ask", "august_read", "august_offline_replay", "august_offline_csv_import", "august_offline_indicators"] {
+    for name in [
+        "august_status",
+        "august_ask",
+        "august_read",
+        "august_analyze",
+        "august_signals",
+        "august_offline_replay",
+        "august_offline_csv_import",
+        "august_offline_indicators",
+        "august_offline_trade_math",
+        "august_offline_resolve_signal",
+        "august_offline_market",
+    ] {
         assert!(tools.contains(&name), "{name} in {tools:?}");
     }
     let uris: Vec<&str> = replies[2]["result"]["resources"].as_array().unwrap().iter().map(|r| r["uri"].as_str().unwrap()).collect();
@@ -74,6 +86,42 @@ fn offline_tools_run_while_live_ones_explain_the_closed_desk() {
     assert_eq!(replies[2]["result"]["isError"], true);
     assert!(replies[2]["result"]["content"][0]["text"].as_str().unwrap().contains("not found"));
     assert_eq!(replies[3]["error"]["code"], -32002);
+}
+
+#[test]
+fn offline_trade_math_and_market_validation_work_with_desk_closed() {
+    let replies = session(&[
+        json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": {
+                "name": "august_offline_trade_math",
+                "arguments": {
+                    "direction": "Long",
+                    "entry": 100.0,
+                    "stopLoss": 95.0,
+                    "takeProfits": [115.0, 125.0],
+                    "equityUsd": 10000.0,
+                    "riskAmountUsd": 75.0,
+                    "leverage": 10.0
+                }
+            }
+        }),
+        json!({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": {
+                "name": "august_offline_market",
+                "arguments": { "symbol": "BAD/SYM", "interval": "1h" }
+            }
+        }),
+    ]);
+    assert_eq!(replies[0]["result"]["isError"], false);
+    let math: Value = serde_json::from_str(replies[0]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(math["ok"], true);
+    assert_eq!(math["gross"]["ratio"], 3.0);
+    assert_eq!(math["sizing"]["riskUsd"], 75.0);
+    assert_eq!(math["sizing"]["qty"], 15.0);
+    assert_eq!(replies[1]["result"]["isError"], true);
+    assert!(replies[1]["result"]["content"][0]["text"].as_str().unwrap().contains("invalid symbol"));
 }
 
 /// The prompts the Node server (`agentClient/august-mcp.cjs`) answers with,

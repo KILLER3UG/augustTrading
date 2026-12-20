@@ -10,6 +10,7 @@ use serde_json::{json, Value};
 
 use crate::offline;
 use crate::rpc::Desk;
+use crate::workflows;
 
 pub const SUPPORTED_PROTOCOLS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11-05"];
 
@@ -50,6 +51,14 @@ pub fn helper_tools() -> Vec<Value> {
                 "last": { "type": "number", "description": "How many entries (1–50, default 10)." },
                 "sessionId": { "type": "string", "description": "A thread id from an earlier result; omit for the thread on screen." }
             }, "additionalProperties": false })),
+        tool("august_analyze", "Run August's 5-step read-only analysis gather concurrently in one call (get_market_packet, swing_structure, sr_zones, get_derivatives, and setup_base_rate or setup_replay when setup is given) and return a deterministic Evidence Summary checking the >=5 sample base-rate floor before trade_math / emit_signal.",
+            json!({ "type": "object", "properties": {
+                "symbol": { "type": "string", "description": "Trading pair, e.g. BTCUSDT." },
+                "interval": { "type": "string", "description": "Chart timeframe for structure & S/R (default 1h)." },
+                "setup": { "type": "string", "description": "Optional setup name (e.g. trend_pullback, turtle_soup) to run setup_replay instead of setup_base_rate." }
+            }, "required": ["symbol"], "additionalProperties": false })),
+        tool("august_signals", "Inspect open signals and the graded signal track record concurrently in one call (signal_list + signal_track_record).",
+            json!({ "type": "object", "properties": {}, "additionalProperties": false })),
         tool("august_offline_replay", "Offline (August may be closed): replay a named setup over YOUR candles with zero lookahead and stop-first fills — sample count, win rate with its 95% interval, net expectancy in R. Setups: turtle_soup, trend_pullback, wyckoff_spring, wyckoff_utad, sweep_structure_shift, vwap_reclaim, absorption_reversal.",
             json!({ "type": "object", "properties": {
                 "candles": candles_schema(),
@@ -62,6 +71,31 @@ pub fn helper_tools() -> Vec<Value> {
             json!({ "type": "object", "properties": { "csv": { "type": "string", "description": "The CSV text." } }, "required": ["csv"], "additionalProperties": false })),
         tool("august_offline_indicators", "Offline: the latest SMA/EMA, RSI14, ATR14, Bollinger, MACD, TSI and VWAP over YOUR candles.",
             json!({ "type": "object", "properties": { "candles": candles_schema() }, "required": ["candles"], "additionalProperties": false })),
+        tool("august_offline_trade_math", "Offline (August may be closed): deterministic gross & fee-adjusted net R:R, break-even win rate, unified O-170 position sizing (riskAmountUsd or riskPercent of equityUsd), multi-TP blend, and isolated-margin liquidation estimate.",
+            json!({ "type": "object", "properties": {
+                "direction": { "type": "string", "enum": ["Long", "Short"], "description": "Trade direction (default Long)." },
+                "entry": { "type": "number", "description": "Planned entry price." },
+                "stopLoss": { "type": "number", "description": "Invalidation / stop-loss price." },
+                "takeProfits": { "type": "array", "items": { "type": "number" }, "minItems": 1, "description": "One or more target prices." },
+                "equityUsd": { "type": "number", "description": "Account equity in USD for sizing." },
+                "riskPercent": { "type": "number", "description": "Percent of equity risked (e.g. 1.0)." },
+                "riskAmountUsd": { "type": "number", "description": "Fixed dollar risk (overrides riskPercent when > 0)." },
+                "leverage": { "type": "number", "description": "Optional leverage for liquidation estimate." },
+                "candles": candles_schema()
+            }, "required": ["entry", "stopLoss", "takeProfits"], "additionalProperties": false })),
+        tool("august_offline_resolve_signal", "Offline (August may be closed): deterministically resolve a signal against coarse (and optional drill) candles with stop-first fills.",
+            json!({ "type": "object", "properties": {
+                "signal": { "type": "object", "description": "The signal object to resolve." },
+                "coarse": candles_schema(),
+                "drill": candles_schema(),
+                "now": { "type": "number", "description": "Optional current unix timestamp in ms." }
+            }, "required": ["signal", "coarse"], "additionalProperties": false })),
+        tool("august_offline_market", "Headless public market fetch (August may be closed, no API key): pull live Binance USDT-M Futures OHLCV candles, mark price, and funding rate for a symbol and timeframe.",
+            json!({ "type": "object", "properties": {
+                "symbol": { "type": "string", "description": "Trading pair, e.g. BTCUSDT." },
+                "interval": { "type": "string", "description": "Candle interval (1m..1w, default 1h)." },
+                "bars": { "type": "number", "description": "Number of candles (10–1000, default 200)." }
+            }, "required": ["symbol"], "additionalProperties": false })),
     ]
 }
 
@@ -182,6 +216,38 @@ impl<D: Desk> McpServer<D> {
             ),
             "august_offline_csv_import" => Ok(offline::csv_import(str_arg(args, "csv").ok_or("csv is required")?)),
             "august_offline_indicators" => offline::indicators(args.get("candles").cloned().ok_or("candles is required")?),
+            "august_offline_trade_math" => {
+                let entry = args.get("entry").and_then(Value::as_f64).ok_or("entry is required")?;
+                let stop_loss = args.get("stopLoss").and_then(Value::as_f64).ok_or("stopLoss is required")?;
+                let tps = args
+                    .get("takeProfits")
+                    .and_then(Value::as_array)
+                    .ok_or("takeProfits array is required")?
+                    .iter()
+                    .map(|v| v.as_f64().ok_or_else(|| "takeProfits must contain numbers".to_owned()))
+                    .collect::<Result<Vec<f64>, String>>()?;
+                if tps.is_empty() {
+                    return Err("takeProfits needs at least one target".into());
+                }
+                offline::trade_math(
+                    str_arg(args, "direction").unwrap_or("Long"),
+                    entry,
+                    stop_loss,
+                    tps,
+                    args.get("equityUsd").and_then(Value::as_f64),
+                    args.get("riskPercent").and_then(Value::as_f64),
+                    args.get("riskAmountUsd").and_then(Value::as_f64),
+                    args.get("leverage").and_then(Value::as_f64),
+                    args.get("candles").cloned(),
+                )
+            }
+            "august_offline_resolve_signal" => offline::resolve_signal(args.clone()),
+            "august_offline_market" => {
+                let symbol = str_arg(args, "symbol").ok_or("symbol is required")?;
+                let interval = str_arg(args, "interval").unwrap_or("1h");
+                let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(200) as usize;
+                offline::market(symbol, interval, bars)
+            }
             other => Err(format!("no offline tool \"{other}\"")),
         }
     }
@@ -228,6 +294,31 @@ impl<D: Desk> McpServer<D> {
                     params["sessionId"] = json!(id);
                 }
                 self.desk.call("desk.read", params, QUICK_TIMEOUT_MS).map(|r| text_result(pretty(&r), false))
+            }
+            "august_analyze" => {
+                let symbol = match str_arg(args, "symbol").map(str::trim).filter(|s| !s.is_empty()) {
+                    Some(s) => s.to_ascii_uppercase(),
+                    None => return text_result("august_analyze needs a symbol (e.g. BTCUSDT)", true),
+                };
+                let interval = str_arg(args, "interval").unwrap_or("1h");
+                let setup = str_arg(args, "setup");
+                let (steps, summary, worst) = workflows::run_analyze(&self.desk, &symbol, interval, setup, &self.session, LIVE_TIMEOUT_MS);
+                let payload = json!({
+                    "symbol": symbol,
+                    "interval": interval,
+                    "session": self.session,
+                    "summary": summary.to_json(),
+                    "steps": steps.iter().map(|s| s.to_json()).collect::<Vec<_>>(),
+                });
+                Ok(text_result(pretty(&payload), worst != 0))
+            }
+            "august_signals" => {
+                let (steps, worst) = workflows::run_signals(&self.desk, &self.session, LIVE_TIMEOUT_MS);
+                let payload = json!({
+                    "session": self.session,
+                    "signals": steps.iter().map(|s| s.to_json()).collect::<Vec<_>>(),
+                });
+                Ok(text_result(pretty(&payload), worst != 0))
             }
             _ => self
                 .desk

@@ -2,13 +2,17 @@
 //!
 //! Live (the desktop app open, Agent access on):
 //!   status | where | doctor | tools [name] | call <tool> [json|k=v…]
-//!   batch <file.json|-> [--parallel] | analyze <SYMBOL> [--interval 1h]
+//!   batch <file.json|-> [--parallel] | analyze <SYMBOL> [--interval 1h] [--setup <kind>]
 //!   signals | ask "<message>" | read [n]
+//! Headless public market (the app may be closed, no API key):
+//!   market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]
 //! Offline (the app may be closed):
-//!   quant replay --candles <f> --setup <kind> | quant csv-import <fills.csv>
-//!   quant indicators --candles <f> | quant resolve-signal --input <f>
+//!   quant replay (--candles <f> | --live --symbol <SYM>) --setup <kind>
+//!   quant indicators (--candles <f> | --live --symbol <SYM>)
+//!   quant csv-import <fills.csv> | quant resolve-signal --input <f>
 //!   quant trade-math --entry <p> --stop <p> --tp <p[,p…]> [--direction Long|Short]
-//!                    [--equity <n>] [--risk-pct <n>] [--risk-usd <n>] [--leverage <n>] [--candles <f>]
+//!                    [--equity <n>] [--risk-pct <n>] [--risk-usd <n>] [--leverage <n>]
+//!                    [--candles <f> | --live --symbol <SYM>]
 //!   store list [prefix] | store read <key>   (credential keys are refused)
 //!
 //! Flags: --json, --agent <name>, --session <id>, --symbol <SYM>,
@@ -23,9 +27,10 @@ use serde_json::{json, Map, Value};
 
 use august_cli::discovery::{find_bridge, find_store_root, DiscoveryEnv};
 use august_cli::offline;
-use august_cli::rpc::{call_bridge, DEFAULT_TIMEOUT_MS};
+use august_cli::rpc::{call_bridge, LiveDesk, DEFAULT_TIMEOUT_MS};
+use august_cli::workflows;
 
-const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h]|signals|ask \"<message>\"|read [n]>\n       august-cli quant <replay --candles f --setup kind|csv-import f|indicators --candles f|resolve-signal --input f|trade-math --entry p --stop p --tp p[,p…]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --agent name --session id --symbol SYM --interval tf --session-id id --timeout-ms n";
+const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h] [--setup kind]|signals|ask \"<message>\"|read [n]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|resolve-signal --input f|trade-math --entry p --stop p --tp p[,p…]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --agent name --session id --symbol SYM --interval tf --bars n --out file --session-id id --timeout-ms n";
 
 struct Args {
     positional: Vec<String>,
@@ -34,10 +39,10 @@ struct Args {
 
 impl Args {
     fn parse(raw: Vec<String>) -> Self {
-        const VALUED: [&str; 19] = [
+        const VALUED: [&str; 21] = [
             "agent", "session", "symbol", "session-id", "timeout-ms", "candles", "setup", "input",
             "interval", "direction", "csv", "file", "entry", "stop", "tp", "equity", "risk-pct",
-            "risk-usd", "leverage",
+            "risk-usd", "leverage", "bars", "out",
         ];
         let mut positional = Vec::new();
         let mut flags = Map::new();
@@ -77,6 +82,36 @@ impl Args {
                 .map_err(|_| format!("--{name} expects a number (got \"{raw}\")")),
         }
     }
+
+    fn flag_usize(&self, name: &str) -> Result<Option<usize>, String> {
+        match self.flag(name) {
+            None => Ok(None),
+            Some(raw) => raw
+                .parse::<usize>()
+                .map(Some)
+                .map_err(|_| format!("--{name} expects a positive integer (got \"{raw}\")")),
+        }
+    }
+}
+
+/// Resolve candles from `--candles <file.json>` or `--live --symbol <SYM>`.
+fn load_candles(args: &Args, default_bars: usize, required_hint: &str) -> Result<Value, String> {
+    if let Some(path) = args.flag("candles") {
+        return read_json(path);
+    }
+    if args.has("live") {
+        let symbol = args
+            .flag("symbol")
+            .ok_or("--live needs --symbol <SYM> (e.g. --live --symbol BTCUSDT)")?;
+        let interval = args.flag("interval").unwrap_or("1h");
+        let bars = args.flag_usize("bars")?.unwrap_or(default_bars);
+        let fetched = offline::market(symbol, interval, bars)?;
+        return fetched
+            .get("candles")
+            .cloned()
+            .ok_or_else(|| "live market fetch returned no candles".into());
+    }
+    Err(required_hint.into())
 }
 
 fn print(value: &Value) {
@@ -299,108 +334,92 @@ fn run(args: Args) -> Result<u8, String> {
                 .trim()
                 .to_ascii_uppercase();
             let interval = args.flag("interval").unwrap_or("1h");
-            let bridge = find_bridge(&env)?;
-            let steps: [(&str, Value); 5] = [
-                ("get_market_packet", json!({ "symbol": symbol })),
-                ("swing_structure", json!({ "symbol": symbol, "interval": interval })),
-                ("sr_zones", json!({ "symbol": symbol, "interval": interval })),
-                ("get_derivatives", json!({ "symbol": symbol })),
-                ("setup_base_rate", json!({ "symbol": symbol })),
-            ];
-            let agent_ref = &live.agent;
-            let session_ref = &session;
-            let results: Vec<(String, u8, Value)> = std::thread::scope(|s| {
-                let handles: Vec<_> = steps
-                    .iter()
-                    .map(|(name, arguments)| {
-                        let bridge = bridge.clone();
-                        let name = (*name).to_owned();
-                        let arguments = arguments.clone();
-                        s.spawn(move || {
-                            let read = call_bridge(
-                                &bridge,
-                                "tools.call",
-                                json!({ "name": name, "arguments": arguments, "session": session_ref }),
-                                agent_ref,
-                                DEFAULT_TIMEOUT_MS,
-                            )
-                            .unwrap_or_else(|error| json!({ "ok": false, "content": error }));
-                            let code = tool_exit(&read);
-                            (name, code, read)
-                        })
-                    })
-                    .collect();
-                handles
-                    .into_iter()
-                    .map(|h| h.join().unwrap_or_else(|_| ("unknown".into(), 1, json!({ "ok": false, "content": "worker panicked" }))))
-                    .collect()
-            });
-            let worst = results.iter().map(|(_, c, _)| *c).max().unwrap_or(0);
+            let setup = args.flag("setup");
+            // Verify bridge exists up front for a crisp error before spawning workers.
+            let _ = find_bridge(&env)?;
+            let desk = LiveDesk::new(env.clone(), live.agent.clone());
+            let (results, summary, worst) =
+                workflows::run_analyze(&desk, &symbol, interval, setup, &session, DEFAULT_TIMEOUT_MS);
             if as_json {
-                let items: Vec<Value> = results
-                    .into_iter()
-                    .map(|(name, code, read)| json!({ "name": name, "ok": code == 0, "result": read }))
-                    .collect();
-                print(&json!({ "symbol": symbol, "interval": interval, "session": session, "steps": items }));
+                let items: Vec<Value> = results.iter().map(|s| s.to_json()).collect();
+                print(&json!({
+                    "symbol": symbol,
+                    "interval": interval,
+                    "session": session,
+                    "summary": summary.to_json(),
+                    "steps": items,
+                }));
             } else {
-                println!("August analyze · {symbol} ({interval}) · session={session}");
-                for (name, code, read) in results {
-                    let tag = if code == 0 { "OK" } else { "ERR" };
-                    let content = read.get("content").and_then(Value::as_str).unwrap_or("");
-                    println!("\n=== {name} [{tag}] ===\n{content}");
+                println!("{}", summary.format_header(&symbol, interval, &session));
+                for step in results {
+                    let tag = if step.code == 0 { "OK" } else { "ERR" };
+                    let content = step.result.get("content").and_then(Value::as_str).unwrap_or("");
+                    println!("\n=== {} [{tag}] ===\n{content}", step.name);
                 }
             }
             Ok(worst)
         }
         "signals" => {
-            let bridge = find_bridge(&env)?;
-            let steps: [(&str, Value); 2] = [
-                ("signal_list", json!({})),
-                ("signal_track_record", json!({})),
-            ];
-            let agent_ref = &live.agent;
-            let session_ref = &session;
-            let results: Vec<(String, u8, Value)> = std::thread::scope(|s| {
-                let handles: Vec<_> = steps
-                    .iter()
-                    .map(|(name, arguments)| {
-                        let bridge = bridge.clone();
-                        let name = (*name).to_owned();
-                        let arguments = arguments.clone();
-                        s.spawn(move || {
-                            let read = call_bridge(
-                                &bridge,
-                                "tools.call",
-                                json!({ "name": name, "arguments": arguments, "session": session_ref }),
-                                agent_ref,
-                                DEFAULT_TIMEOUT_MS,
-                            )
-                            .unwrap_or_else(|error| json!({ "ok": false, "content": error }));
-                            let code = tool_exit(&read);
-                            (name, code, read)
-                        })
-                    })
-                    .collect();
-                handles
-                    .into_iter()
-                    .map(|h| h.join().unwrap_or_else(|_| ("unknown".into(), 1, json!({ "ok": false, "content": "worker panicked" }))))
-                    .collect()
-            });
-            let worst = results.iter().map(|(_, c, _)| *c).max().unwrap_or(0);
+            let _ = find_bridge(&env)?;
+            let desk = LiveDesk::new(env.clone(), live.agent.clone());
+            let (results, worst) = workflows::run_signals(&desk, &session, DEFAULT_TIMEOUT_MS);
             if as_json {
-                let items: Vec<Value> = results
-                    .into_iter()
-                    .map(|(name, code, read)| json!({ "name": name, "ok": code == 0, "result": read }))
-                    .collect();
-                print(&json!({ "signals": items }));
+                let items: Vec<Value> = results.iter().map(|s| s.to_json()).collect();
+                print(&json!({ "session": session, "signals": items }));
             } else {
-                for (name, code, read) in results {
-                    let tag = if code == 0 { "OK" } else { "ERR" };
-                    let content = read.get("content").and_then(Value::as_str).unwrap_or("");
-                    println!("=== {name} [{tag}] ===\n{content}\n");
+                for step in results {
+                    let tag = if step.code == 0 { "OK" } else { "ERR" };
+                    let content = step.result.get("content").and_then(Value::as_str).unwrap_or("");
+                    println!("=== {} [{tag}] ===\n{content}\n", step.name);
                 }
             }
             Ok(worst)
+        }
+        "market" => {
+            let symbol = pos.get(1).map(String::as_str).or_else(|| args.flag("symbol"))
+                .ok_or("market needs a symbol (e.g. august-cli market BTCUSDT --interval 1h --bars 200)")?;
+            let interval = args.flag("interval").unwrap_or("1h");
+            let bars = args.flag_usize("bars")?.unwrap_or(200);
+            let read = offline::market(symbol, interval, bars)?;
+            if let Some(out_path) = args.flag("out") {
+                let candles = read.get("candles").ok_or("market: missing candles")?;
+                let text = serde_json::to_string(candles).map_err(|e| e.to_string())?;
+                std::fs::write(out_path, text).map_err(|e| format!("{out_path}: {e}"))?;
+                if as_json {
+                    let mut summary = read.clone();
+                    if let Some(map) = summary.as_object_mut() {
+                        map.remove("candles");
+                        map.insert("writtenTo".into(), json!(out_path));
+                    }
+                    print(&summary);
+                } else {
+                    println!(
+                        "{} ({}) · {} bars · close={} · mark={} · funding={} · saved candles → {}",
+                        read["symbol"].as_str().unwrap_or(symbol),
+                        read["interval"].as_str().unwrap_or(interval),
+                        read["bars"],
+                        read["lastClose"],
+                        read["markPrice"],
+                        read["lastFundingRate"],
+                        out_path
+                    );
+                }
+            } else if as_json {
+                print(&read);
+            } else {
+                println!(
+                    "{} ({}) · {} bars · source={}\n  lastClose:       {}\n  markPrice:       {}\n  indexPrice:      {}\n  lastFundingRate: {}",
+                    read["symbol"].as_str().unwrap_or(symbol),
+                    read["interval"].as_str().unwrap_or(interval),
+                    read["bars"],
+                    read["source"].as_str().unwrap_or("public"),
+                    read["lastClose"],
+                    read["markPrice"],
+                    read["indexPrice"],
+                    read["lastFundingRate"],
+                );
+            }
+            Ok(0)
         }
         "ask" => {
             let message = pos[1..].join(" ").trim().to_owned();
@@ -442,14 +461,16 @@ fn run(args: Args) -> Result<u8, String> {
             let sub = pos.get(1).map(String::as_str).unwrap_or("");
             let read = match sub {
                 "replay" => offline::replay(
-                    read_json(args.flag("candles").ok_or("replay needs --candles <file.json>")?)?,
+                    load_candles(&args, 400, "replay needs --candles <file.json> (or --live --symbol <SYM>)")?,
                     args.flag("setup").ok_or("replay needs --setup <kind>")?,
                     args.flag("symbol").unwrap_or("BTCUSDT"),
                     args.flag("interval").unwrap_or("1h"),
                     args.flag("direction"),
                 )?,
                 "csv-import" => offline::csv_import(&read_input(pos.get(2).map(String::as_str).ok_or("csv-import needs a CSV file")?)?),
-                "indicators" => offline::indicators(read_json(args.flag("candles").ok_or("indicators needs --candles <file.json>")?)?)?,
+                "indicators" => offline::indicators(
+                    load_candles(&args, 200, "indicators needs --candles <file.json> (or --live --symbol <SYM>)")?,
+                )?,
                 "resolve-signal" => offline::resolve_signal(read_json(args.flag("input").ok_or("resolve-signal needs --input <file.json>")?)?)?,
                 "trade-math" => {
                     let entry = args.flag_f64("entry")?.ok_or("trade-math needs --entry <price>")?;
@@ -464,9 +485,10 @@ fn run(args: Args) -> Result<u8, String> {
                     if tps.is_empty() {
                         return Err("trade-math needs at least one --tp price".into());
                     }
-                    let candles = match args.flag("candles") {
-                        Some(path) => Some(read_json(path)?),
-                        None => None,
+                    let candles = if args.flag("candles").is_some() || args.has("live") {
+                        Some(load_candles(&args, 200, "trade-math: invalid candle source")?)
+                    } else {
+                        None
                     };
                     offline::trade_math(
                         args.flag("direction").unwrap_or("Long"),
