@@ -11,10 +11,10 @@
  * prior swings sit within tolerance of each level), which is what makes a
  * fib line more than a formula.
  *
- * `findSwings` (strict, k=2) is THE swing (O-168 D9): the chart data's swing
- * high/low reads it. The 5-bar Williams fractal (`taLibrary` › `williamsFractal`)
- * is a separately named study, and `smcStructure` › `detectEqualLevels` keeps
- * a half-strict rule pending the owner's call (see docs/plan/open-items.md).
+ * `findSwings` (strict, k=2) is THE structural swing (O-168 D9): the chart data's
+ * swing high/low reads it. The 5-bar Williams fractal (`taLibrary` › `williamsFractal`)
+ * and the half-strict liquidity-pool extreme study (`smcStructure` › `equalLevelExtremes`,
+ * owner ruling O-168 Option B) are separately named studies.
  */
 
 import type { Kline } from '../../types/message';

@@ -6240,10 +6240,11 @@ const runCaptureChecks = async () => {
     // recent strict k=2 swing in the same 20 bars, confirmed by two bars after
     // it. Measured at the switch on 300 random 15m windows: 246 reads moved to
     // an earlier, confirmed swing; 1 window in 300 now has no swing high.
-    // (smcStructure › detectEqualLevels keeps its half-strict rule for now: on
-    // tick-rounded prices the strict rule drops 27% of equal-level pools, so
-    // that switch is the owner's call — see O-168.)
+    // (O-168 Option B, owner ruling: smcStructure › equalLevelExtremes is a
+    // separately named half-strict liquidity-pool study so adjacent equal-wick
+    // resistance walls remain visible instead of losing 27% of pools.)
     const sw = loadModule('src/services/market/swingStructureCore.ts');
+    const smc = loadModule('src/utils/smcStructure.ts');
     const ncs = loadModule('src/services/analysis/NumericChartService.ts');
     const levels = ncs.generateNumericChartData(tape, '1h').keyLevels;
     const recent = sw.findSwings(tape, 2).filter(s => s.index >= tape.length - 20);
@@ -6253,6 +6254,13 @@ const runCaptureChecks = async () => {
         JSON.stringify({ levels: { h: levels.swingHigh, l: levels.swingLow }, want: { h: lastOfKind('high'), l: lastOfKind('low') } }));
     ok('O-168 D9: NumericChartService keeps no private one-bar fractal',
         !/sortedKlines\[i - 1\]\.high/.test(readSource('src/services/analysis/NumericChartService.ts')));
+    const tweezerTape = [90, 95, 100, 100, 95, 90, 92, 92, 92, 92, 92, 90].map((h, i) => ({
+        time: t0 + i * 3_600_000, open: h - 2, high: h, low: h - 4, close: h - 1, volume: 100,
+    }));
+    const eqExt = smc.equalLevelExtremes(tweezerTape);
+    ok('O-168 Option B: equalLevelExtremes captures adjacent equal-wick tops while rejecting flat shelves',
+        eqExt.highs.filter(x => x.p === 100).length === 2 && eqExt.highs.filter(x => x.p === 92).length === 0,
+        JSON.stringify(eqExt.highs));
 })();
 
 // ─── 46. chart indicator settings: per-user, defaulted, round-tripped ──────
