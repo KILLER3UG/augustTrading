@@ -16,6 +16,7 @@ import { getHarnessSettings, subscribeHarnessSettings } from '../../../utils/har
 import { computeLineDiff, extractReceiptBeforeAfter } from '../../../utils/lineDiffCore';
 import { TONE } from '../../../utils/runStatus';
 import { buildDescriptiveWorkSummary } from '../../../services/trade/toolVisualCore';
+import { buildActivityTrain } from '../../../utils/activityTrainCore';
 import type { ToolAction } from '../../../types/message';
 import type { WireAuditEntry } from '../../../types/provider';
 import { tipForSeed } from '../../../utils/tradingTips';
@@ -614,14 +615,30 @@ const ChatWorkTimeline: React.FC<ChatWorkTimelineProps> = ({ entry, symbol, inte
     const ranSummary = callCount > 0
         ? `${callCount} tool${callCount === 1 ? '' : 's'}`
         : null;
+    const activityTrain = useMemo(
+        () => buildActivityTrain(entry.tools, 64),
+        [entry.tools],
+    );
     const descriptiveSummary = useMemo(
-        () => buildDescriptiveWorkSummary(pairedCalls, {
+        () => {
+            const base = buildDescriptiveWorkSummary(pairedCalls, {
+                symbol,
+                interval,
+                seconds: typeof entry.workedMs === 'number' ? Math.max(1, Math.round(entry.workedMs / 1000)) : null,
+            });
+            if (base) return base;
+            return activityTrain.visible.length > 0 ? activityTrain.visible.join(' · ') : null;
+        },
+        [pairedCalls, symbol, interval, entry.workedMs, activityTrain],
+    );
+    const activityOverflowCount = useMemo(() => {
+        const base = buildDescriptiveWorkSummary(pairedCalls, {
             symbol,
             interval,
             seconds: typeof entry.workedMs === 'number' ? Math.max(1, Math.round(entry.workedMs / 1000)) : null,
-        }),
-        [pairedCalls, symbol, interval, entry.workedMs],
-    );
+        });
+        return base ? 0 : activityTrain.overflowCount;
+    }, [pairedCalls, symbol, interval, entry.workedMs, activityTrain]);
     // No live "peek" under the card: reasoning lives INSIDE its thinking row
     // (owner, 2026-12-14 — a trace printed below the card read as text that
     // escaped its block). The running line names the activity instead.
@@ -751,6 +768,7 @@ const ChatWorkTimeline: React.FC<ChatWorkTimelineProps> = ({ entry, symbol, inte
                         autoFold={effectiveAutoFold}
                         toolCount={callCount}
                         descriptiveSummary={descriptiveSummary}
+                        activityOverflowCount={activityOverflowCount}
                         foldSummaryTestId={!running && effectiveAutoFold && callCount >= 2 ? 'tool-summary-fold' : undefined}
                     >
                         {nodes}

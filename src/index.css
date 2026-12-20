@@ -817,9 +817,33 @@ body {
   flex-shrink: 0;
   margin-left: 1px;
   color: var(--color-zinc-600);
-  transition: transform var(--motion-fast) var(--motion-ease);
+  opacity: 0;
+  transition: transform var(--motion-fast) var(--motion-ease), opacity var(--motion-fast) var(--motion-ease);
+}
+.reasoning-row-summary:hover .reasoning-row-chevron,
+.reasoning-row-summary:focus-visible .reasoning-row-chevron,
+.reasoning-row.is-open .reasoning-row-chevron,
+.reasoning-row[open] > .reasoning-row-summary .reasoning-row-chevron {
+  opacity: 1;
 }
 .reasoning-row.is-open .reasoning-row-chevron { transform: rotate(90deg); }
+/* Sticky open-group header: keeps expanded work groups collapsible while scrolling. */
+.analyzed-row[open] > .reasoning-row-summary {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  background: var(--color-surface-page);
+  border-bottom: 1px solid var(--color-hairline);
+}
+/* Vertical masked word-drum swap for anti-flap live status transitions (GPU-only). */
+@keyframes motion-word-drum-in {
+  from { opacity: 0; transform: translate3d(0, 6px, 0); }
+  to { opacity: 1; transform: translate3d(0, 0, 0); }
+}
+.motion-word-drum {
+  display: inline-block;
+  animation: motion-word-drum-in var(--motion-fast) var(--motion-ease) both;
+}
 /* The running tip wraps naturally — glyph rides the first text line. */
 .reasoning-row-summary.is-tip { align-items: flex-start; }
 .reasoning-row-summary.is-tip .reasoning-row-glyph { margin-top: 3px; }
@@ -1445,6 +1469,32 @@ body.motion-reduced {
    Data keeps the wide column: this caps the answer, never the evidence. */
 .chat-prose {
   max-width: 48rem;
+  font-feature-settings: "cv05" 1;
+  font-weight: 420;
+  letter-spacing: 0.005em;
+}
+/* User prompt measure (~70 CPL) so long prompts never become wide slabs. */
+.user-bubble-measure {
+  max-width: min(100%, 520px);
+}
+/* Zero-lag hover fill for dense icon/toolbar chrome (OpenCode INSTANT hover). */
+.hover-instant {
+  transition-duration: 0ms;
+}
+/* Borderless-at-rest 28px sidebar filter input: quiet until hovered or focused. */
+.filter-field-quiet {
+  height: 28px;
+  border: 1px solid transparent;
+  background: transparent;
+  border-radius: var(--radius-control);
+  transition: background-color 0ms, border-color 0ms;
+}
+.filter-field-quiet:hover {
+  background: var(--color-zinc-800);
+}
+.filter-field-quiet:focus-within {
+  background: var(--color-zinc-800);
+  border-color: var(--color-line);
 }
 
 /* Quiet identity and depth for the conversation's empty state. The gradients
@@ -2534,7 +2584,7 @@ body[data-settings-open='true'] .toast-stack {
   .motion-fade, .motion-enter-right, .motion-enter-left,
   .motion-toast-in, .motion-toast-out, .motion-highlight, .motion-list > *,
   .motion-press, .motion-lift, .motion-icon,
-  .motion-disclose, .motion-settle, .motion-value, .motion-readout-in,
+  .motion-disclose, .motion-settle, .motion-value, .motion-readout-in, .motion-word-drum,
   details[open] > .disclosure-body, .signal-edge, .step-fill, .motion-skeleton-delay {
     animation: none !important;
     transition: none !important;

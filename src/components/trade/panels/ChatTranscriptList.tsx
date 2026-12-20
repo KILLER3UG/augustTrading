@@ -18,8 +18,15 @@
  * `atBottomStateChange`), driven by the shell — see TradeChatPanel.
  */
 
-import React, { useCallback, useMemo, useRef, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Virtuoso, type FollowOutput, type VirtuosoHandle } from 'react-virtuoso';
+import { useTurnHandoff } from '../../../hooks/useTurnHandoff';
+import {
+    getStagedTurnRevert,
+    isEntryDimmedByRevert,
+    stageTurnRevert,
+    subscribeTurnRevert,
+} from '../../../services/trade/turnRevertStore';
 import { Camera, FileText, Zap } from '../../shared/Icons';
 import { InterruptedRunNotice } from '../../shared/InterruptedRunNotice';
 import type { Message } from '../../../types/message';
@@ -161,13 +168,14 @@ const UserPromptBubble: React.FC<{
     answerStreaming: boolean;
     entryId: string;
     onRetry: (id: string) => void;
-}> = ({ text, answerStreaming, entryId, onRetry }) => {
+    onRewind?: (id: string, text: string) => void;
+}> = ({ text, answerStreaming, entryId, onRetry, onRewind }) => {
     const [expanded, setExpanded] = useState(false);
     const summary = summarizeCollapsiblePrompt(text);
 
     if (summary.collapsible && !expanded) {
         return (
-            <div className="flex max-w-[78%] flex-col items-end">
+            <div className="user-bubble-measure flex max-w-[78%] flex-col items-end">
                 <button
                     type="button"
                     data-testid="collapsed-prompt-pill"
@@ -184,6 +192,17 @@ const UserPromptBubble: React.FC<{
                     <div className="mt-1 flex items-center justify-end gap-0.5 opacity-55 transition-opacity group-hover/user:opacity-100 focus-within:opacity-100">
                         <CopyChip text={text} />
                         <RetryChip onRetry={() => onRetry(entryId)} />
+                        {onRewind && (
+                            <button
+                                type="button"
+                                data-testid="rewind-prompt-btn"
+                                onClick={() => onRewind(entryId, text)}
+                                title="Rewind session to this prompt (undoable)"
+                                className="hover-instant inline-flex h-6 min-w-6 items-center rounded-control px-1.5 text-ui-2xs text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                            >
+                                Rewind
+                            </button>
+                        )}
                     </div>
                 )}
             </div>
@@ -191,7 +210,7 @@ const UserPromptBubble: React.FC<{
     }
 
     return (
-        <div className="flex max-w-[78%] flex-col items-end">
+        <div className="user-bubble-measure flex max-w-[78%] flex-col items-end">
             <p className={`min-w-0 rounded-bubble bg-zinc-800 px-4 py-2.5 text-ui-base leading-relaxed text-zinc-100 ${summary.collapsible ? 'whitespace-pre-wrap' : ''}`}>
                 {text}
             </p>
@@ -211,6 +230,17 @@ const UserPromptBubble: React.FC<{
                         <>
                             <CopyChip text={text} />
                             <RetryChip onRetry={() => onRetry(entryId)} />
+                            {onRewind && (
+                                <button
+                                    type="button"
+                                    data-testid="rewind-prompt-btn"
+                                    onClick={() => onRewind(entryId, text)}
+                                    title="Rewind session to this prompt (undoable)"
+                                    className="hover-instant inline-flex h-6 min-w-6 items-center rounded-control px-1.5 text-ui-2xs text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200"
+                                >
+                                    Rewind
+                                </button>
+                            )}
                         </>
                     )}
                 </div>
@@ -311,6 +341,7 @@ interface TranscriptRowProps {
     hasPinnedSet: boolean;
     awaitingLog: boolean;
     planMode: boolean;
+    dimmedByRevert?: boolean;
     proposalState?: 'logged' | 'dismissed';
     proposalTick: number;
     decisionTick: number;
@@ -334,7 +365,7 @@ const hasRowDecisionCard = (e: LiveEntry): boolean => Boolean(
 const TranscriptRow = React.memo<TranscriptRowProps>(({
     index, isLast, layoutMode, entry: e, prevUserEntry, answerStreaming,
     analysisId, verdict, projected, symbol, interval, sessionId,
-    pinned, hasPinnedSet, awaitingLog, planMode, proposalState,
+    pinned, hasPinnedSet, awaitingLog, planMode, dimmedByRevert = false, proposalState,
     proposalTick, decisionTick, trades, sessionGuard, actionsRef,
 }) => {
     const act = actionsRef.current;
@@ -349,6 +380,19 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
         ? formatSeatLabel(e.speaker.split(':')[1] ?? e.speaker)
         : 'desk';
     const deskSpeaker = !e.speaker || e.speaker.trim().toLowerCase() === 'desk';
+    const [revealProgress, setRevealProgress] = useState<{ revealed: number; total: number }>({
+        revealed: shownText.length,
+        total: shownText.length,
+    });
+    const onRevealProgress = useCallback((revealed: number, total: number) => {
+        setRevealProgress(prev => (prev.revealed === revealed && prev.total === total ? prev : { revealed, total }));
+    }, []);
+    const handoffWorking = useTurnHandoff({
+        runKey: e.role === 'ai' ? e.id : '',
+        streaming: !!e.streaming,
+        revealedLen: revealProgress.revealed,
+        totalLen: shownText.length,
+    });
 
     // The plan card's slot (see `proposalSlotOf`): under the answer once the
     // turn settles, one pending line under the work card while it runs.
@@ -414,10 +458,11 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
 
     return (
         <div
-            className={`chat-fade-in${!isLast ? (layoutMode === 'chat' ? ' pb-8' : ' pb-6') : ''}`}
+            className={`chat-fade-in${!isLast ? (layoutMode === 'chat' ? ' pb-8' : ' pb-6') : ''}${dimmedByRevert ? ' opacity-45 transition-opacity' : ''}`}
             data-entry-id={e.id}
             data-message-id={analysisId ?? e.id}
             data-entry-index={index}
+            data-reverted-preview={dimmedByRevert ? 'true' : undefined}
             data-testid={`chat-entry-${e.role}`}
         >
             {e.role === 'user' ? (
@@ -446,6 +491,10 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                             answerStreaming={answerStreaming}
                             entryId={e.id}
                             onRetry={(id) => void act.send('', id)}
+                            onRewind={sessionId ? (id, prompt) => {
+                                stageTurnRevert(sessionId, id, prompt);
+                                act.setDraftText?.(prompt);
+                            } : undefined}
                         />
                     )}
                 </div>
@@ -515,12 +564,12 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                     )}
                     <div className="max-w-[68ch] text-ui-base leading-relaxed text-zinc-200" data-testid="chat-answer-prose">
                         {shownText
-                            ? <AnswerBody text={shownText} streaming={!!e.streaming} />
+                            ? <AnswerBody text={shownText} streaming={!!e.streaming} onRevealProgress={onRevealProgress} />
                             : null}
                     </div>
                     {proposalCard}
                     {!e.streaming && <DeskScorecard />}
-                    {shownText && !e.streaming && (
+                    {shownText && !e.streaming && !handoffWorking && (
                         <div className="motion-action-bar mt-2 flex flex-wrap items-center gap-1.5 pt-0.5" data-testid="message-action-bar">
                             {deskSpeaker && (
                                 <span
@@ -794,6 +843,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
     && prev.hasPinnedSet === next.hasPinnedSet
     && prev.awaitingLog === next.awaitingLog
     && prev.planMode === next.planMode
+    && prev.dimmedByRevert === next.dimmedByRevert
     && prev.proposalState === next.proposalState
     && prev.prevUserEntry?.id === next.prevUserEntry?.id
     && prev.prevUserEntry?.text === next.prevUserEntry?.text
@@ -1024,12 +1074,20 @@ const ChatTranscriptList: React.FC<ChatTranscriptListProps> = ({
     const actionsRef = useRef<TranscriptRowActions>(rowActions);
     actionsRef.current = rowActions;
 
+    const [revertTick, setRevertTick] = useState(0);
+    useEffect(() => subscribeTurnRevert(() => setRevertTick(t => t + 1)), []);
+    const stagedRevert = useMemo(() => {
+        void revertTick;
+        return sessionId ? getStagedTurnRevert(sessionId) : null;
+    }, [sessionId, revertTick]);
+
     const renderEntry = (i: number, e: LiveEntry): React.ReactNode => {
         const analysisId = resolveVerdictByIdentity && e.role === 'ai' ? e.id : undefined;
         const verdict = e.streaming || e.notice ? undefined
             : (analysisId ? getAnalysisMessage?.(analysisId) : undefined);
         const prev = i > 0 ? entries[i - 1] : undefined;
         const prevUserEntry = prev?.role === 'user' ? { id: prev.id, text: prev.text } : null;
+        const dimmedByRevert = isEntryDimmedByRevert(entries, e.id, stagedRevert);
         return (
             <TranscriptRow
                 index={i}
@@ -1048,6 +1106,7 @@ const ChatTranscriptList: React.FC<ChatTranscriptListProps> = ({
                 hasPinnedSet={!!pinnedMessageIds}
                 awaitingLog={awaitingLogEntryId === e.id}
                 planMode={planMode}
+                dimmedByRevert={dimmedByRevert}
                 proposalState={proposalStateOf(e.id)}
                 proposalTick={proposalTick}
                 decisionTick={decisionTick}
@@ -1068,9 +1127,9 @@ const ChatTranscriptList: React.FC<ChatTranscriptListProps> = ({
     renderEntryRef.current = renderEntry;
     const itemContent = useCallback((index: number, entry: LiveEntry) => renderEntryRef.current(index, entry), []);
     const virtuosoContext = useMemo(() => ({
-        proposalTick, decisionTick, awaitingLogEntryId, pinnedMessageIds, sessionGuard,
+        proposalTick, decisionTick, revertTick, awaitingLogEntryId, pinnedMessageIds, sessionGuard,
         trades, symbol, resolveVerdictByIdentity, answerStreamingFlags, planMode,
-    }), [proposalTick, decisionTick, awaitingLogEntryId, pinnedMessageIds, sessionGuard, trades, symbol, resolveVerdictByIdentity, answerStreamingFlags, planMode]);
+    }), [proposalTick, decisionTick, revertTick, awaitingLogEntryId, pinnedMessageIds, sessionGuard, trades, symbol, resolveVerdictByIdentity, answerStreamingFlags, planMode]);
 
     return (
         <Virtuoso
