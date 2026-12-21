@@ -18,7 +18,7 @@ import { BINANCE_FUTURES_WS } from '../../config/exchangeEndpoints';
 import { ensureKnownSymbol, fetchMarkIndex, fetchOrderBookDepth, fetchFuturesTicker24h } from '../analysis/MarketDataService';
 import { evaluatePlanLocalSync } from '../trade/proposalGate';
 import { fallbackAdversaryVerdict } from '../trade/adversaryReview';
-import { getCachedRegime } from '../trade/scopedRulesRuntime';
+import { getCachedRegime } from '../trade/marketReadCache';
 import {
     getPaperLiveFrame, consumePaperLiveFrame, getAllPaperFundingFrames,
     subscribePaperLiveTicks, registerLivePaperFeed as registerLiveFeedOwner,
