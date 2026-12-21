@@ -24,6 +24,7 @@ import {
     type SessionRange, type StandingTrigger, type TriggerCondition, type TriggerObservation, type TriggerSession,
 } from './triggerCore';
 import { queueHarnessSignal } from './chatStore';
+import { fetchFundingRate } from '../analysis/MarketDataService';
 import { readSignals } from '../signals/signalLedger';
 
 const KEY_PREFIX = 'standing_triggers_v1';
@@ -189,7 +190,7 @@ const defaultIo: TriggerIo = {
         const hit = fundingCache.get(symbol);
         if (hit && Date.now() - hit.at < FUNDING_EVERY_MS) return hit.value;
         let value: number | null;
-        try { value = await (await import('../analysis/MarketDataService')).fetchFundingRate(symbol); } catch { value = null; }
+        try { value = await fetchFundingRate(symbol); } catch { value = null; }
         fundingCache.set(symbol, { at: Date.now(), value });
         return value;
     },

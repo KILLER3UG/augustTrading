@@ -62,6 +62,9 @@ import { recordUsage } from '../../learning/featureUsage';
 import { readDeskRules, retireDeskRule, deskRuleLine } from '../../learning/deskRules';
 import { readDeskReview } from '../../learning/deskReview';
 import { classifyUtcSession } from '../../learning/executionAutopsyCore';
+import { fetchHybridData, generateHybridPromptInjection } from '../HybridIntelligenceService';
+import { fetchKlines, fetchKlinesTagged, spotMirrorSourceNote } from '../KlineService';
+import * as jt from '../journalTools';
 
 export async function executeDeskTool(
     call: DeskToolCall,
@@ -514,7 +517,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         const { trendBias } = await import('../../trade/regime');
                         const closes = chartIsSignalCoin ? (snapAtEmit?.evalCandles ?? []).map(c => c.close) : [];
                         if (closes.length >= 30) marketRegime = trendBias(closes);
-                        const daily = snapAtEmit ? await (await import('../../analysis/KlineService')).fetchKlines(argCoin, '1d', 60) : [];
+                        const daily = snapAtEmit ? await fetchKlines(argCoin, '1d', 60) : [];
                         if (daily.length >= 30) {
                             htfAligned = argDirection === 'Long'
                                 ? trendBias(daily.map(k => k.close)) === 'bull'
@@ -1015,7 +1018,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // desk-tool layer never statically depends on the intelligence
                 // service (same cycle discipline as the eval scheduler).
                 const sym = asSymbol(call.arguments.symbol, fallback);
-                const { fetchHybridData, generateHybridPromptInjection } = await import('.././HybridIntelligenceService');
                 const packet = await fetchHybridData(sym);
                 // ONLY the pre-stamp packet is produced here. The live-mark /
                 // forming-candle stamps are appended per call (see the tail
@@ -1304,9 +1306,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
             case 'risk_state':
             case 'meta_label':
             case 'playbook_attribution': {
-                // Lazy: the journal readers bundle the cluster-stats and
-                // accuracy modules; keep them out of the entry graph too.
-                const jt = await import('.././journalTools');
                 if (call.name === 'setup_base_rate') {
                     const wantCoin = asString(call.arguments.coin) || undefined;
                     const wantDir = String(call.arguments.direction) === 'Long' ? 'Long'
@@ -1489,7 +1488,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // skill library so the model can cite the matching playbooks.
                 const sym = asSymbol(call.arguments.symbol, fallback);
                 const ivl = asString(call.arguments.interval) || context.chartInterval || '15m';
-                const { fetchKlinesTagged, spotMirrorSourceNote } = await import('.././KlineService');
                 const tagged = await fetchKlinesTagged(sym, ivl, 60);
                 const klines = tagged.candles;
                 if (klines.length < 25) {
@@ -1541,7 +1539,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     content = `scan_confluence rejected: ${norm.error}`;
                     break;
                 }
-                const { fetchKlinesTagged } = await import('.././KlineService');
                 const { scanSetups } = await import('../../trade/setupScan');
                 const { trendBias } = await import('../../trade/regime');
                 const pairs = scanPairs(norm.symbols, norm.timeframes);
@@ -1572,7 +1569,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 const ivl = asString(call.arguments.interval) || context.chartInterval || '15m';
                 const rawH = Number(call.arguments.horizon_bars);
                 const horizon = Math.min(Math.max(Number.isFinite(rawH) ? Math.round(rawH) : 24, 1), 96);
-                const { fetchKlinesTagged, spotMirrorSourceNote } = await import('.././KlineService');
                 const tagged = await fetchKlinesTagged(sym, ivl, 300);
                 const klines = tagged.candles;
                 if (klines.length === 0) {

@@ -10,6 +10,8 @@ import { wilsonInterval95 } from '../../../signals/signalAccuracy';
 import { MIN_RATE_SAMPLE } from '../../journalTools';
 import type { RuinRiskResult } from '../../MonteCarloService';
 import { readSignals } from '../../../signals/signalLedger';
+import { fetchFuturesOHLCV } from '../../MarketDataService';
+import { calculateIndicators } from '../../TechnicalAnalysisService';
 
 /**
  * simulationHandlers — run_monte_carlo and get_setup_history_stats.
@@ -56,9 +58,7 @@ export async function runSimulationTool(call: DeskToolCall, context: DeskToolCon
                 // measurement AND the empirical block-bootstrap (≥ 100 closed
                 // bars resample the tape's OWN returns; a shorter tape falls
                 // back to the labeled GBM path).
-                const { fetchFuturesOHLCV } = await import('../../MarketDataService');
                 const { closedCandles } = await importMarketTools();
-                const { calculateIndicators } = await import('../../TechnicalAnalysisService');
                 const tape = await fetchFuturesOHLCV(sym, ivl, 220).catch(() => []);
                 const asofNow = Date.now();
                 const closed = tape.length > 0 ? closedCandles(tape, ivl, asofNow) : [];

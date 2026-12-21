@@ -32,8 +32,7 @@ import { describeLevelAccuracyForModel, levelAccuracy, planValidityMs, scoreDraw
 import type { CaptureSnapshot } from './toolTurn';
 import { pendingSessionPlan } from './sessionPlan';
 import { pendingRuleProposal } from '../learning/candidateRuleLoop';
-
-const hybridService = (): Promise<typeof import('../analysis/HybridIntelligenceService')> => import('../analysis/HybridIntelligenceService');
+import { fetchHybridData } from '../analysis/HybridIntelligenceService';
 
 /** Everything the dock's live-canvas executor needs from the runner. */
 export interface PanelToolDeps {
@@ -566,7 +565,7 @@ Entry window: ${Math.round(planValidityMs(turn.interval) / 3_600_000)} h; untouc
         if (!wanted) return receipt(false, 'draw_detected rejected: "pattern" is required — name a structure from the packet geometry table.');
         let packet: HybridDataPacket | undefined;
         try {
-            packet = await (await hybridService()).fetchHybridData(symbol);
+            packet = await fetchHybridData(symbol);
         } catch (e) {
             return receipt(false, `draw_detected could not reach the detector: ${e instanceof Error ? e.message : 'fetch failed'}. Draw it by hand with draw_on_chart instead.`);
         }

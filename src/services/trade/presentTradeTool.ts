@@ -41,6 +41,7 @@ import { defaultLeverage } from '../../utils/conversationUtils';
 import type { Kline } from '../../types/message';
 import type { WatchPlan } from './tradePlanLevels';
 import { sameSymbol } from './symbolMark';
+import * as mds from '../analysis/MarketDataService';
 
 /**
  * Injectable inputs for the deterministic math gate. Tests stub these;
@@ -114,7 +115,6 @@ const defaultPresentTradeMathDeps: PresentTradeMathDeps = {
     getAccount: () => resolveDefaultPresentAccount(true),
     getFunding: async symbol => {
         try {
-            const mds = await import('../analysis/MarketDataService');
             const [intervalHours, mark] = await Promise.all([
                 withTimeout(mds.fetchFundingInfo(symbol).catch(() => null), null),
                 withTimeout(mds.fetchMarkIndex(symbol).catch(() => null), null as never),

@@ -22,6 +22,7 @@ import { createEmitter } from '../../utils/emitter';
 import { noteWake, recordUsage } from '../learning/featureUsage';
 import { normaliseTriggerSymbol } from './triggerCore';
 import { queueHarnessSignal } from './chatStore';
+import { fetchFundingRate } from '../analysis/MarketDataService';
 
 export type TaskStatus = 'running' | 'done' | 'expired' | 'cancelled';
 
@@ -273,7 +274,6 @@ export const buildTaskSnapshot = async (symbol: string): Promise<string> => {
         }
     } catch { lines.push('5m bars: UNAVAILABLE'); }
     try {
-        const { fetchFundingRate } = await import('../analysis/MarketDataService');
         const f = await fetchFundingRate(symbol);
         lines.push(`funding: ${f === null ? 'UNAVAILABLE' : `${(f * 100).toFixed(4)}%`}`);
     } catch { lines.push('funding: UNAVAILABLE'); }

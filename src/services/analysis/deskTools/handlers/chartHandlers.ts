@@ -5,6 +5,7 @@ import { fullKlineRow } from '../../../../utils/klineRows';
 import { computeAtr14, evaluateChartDrawings } from '../../../trade/chartGeometry';
 import { fetchMarkIndex, fetchOrderBookDepth } from '../../MarketDataService';
 import { formatSpreadPct } from './marketHandlers';
+import { fetchKlinesTagged, spotMirrorSourceNote } from '../../KlineService';
 
 export const runGetChartView = async (
     call: DeskToolCall,
@@ -90,7 +91,6 @@ export const runGetChartView = async (
         }, null, 2);
     }
 
-    const { fetchKlinesTagged, spotMirrorSourceNote } = await import('../../KlineService');
     const [tagged, mi, book] = await Promise.all([
         fetchKlinesTagged(sym, ivl, 60, { noCache: true }),
         fetchMarkIndex(sym),
@@ -160,7 +160,6 @@ export const runGetChartStudies = async (
 ): Promise<string> => {
     const sym = asSymbol(call.arguments.symbol, fallback);
     const ivl = String(call.arguments.interval || context.chartInterval || '15m');
-    const { fetchKlinesTagged, spotMirrorSourceNote } = await import('../../KlineService');
     // 300 bars, not 60: EMA(200) and Bollinger need the deeper
     // window to have warmed up at all, and a study that reads "—"
     // tells the model nothing.

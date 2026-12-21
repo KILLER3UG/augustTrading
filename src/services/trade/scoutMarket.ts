@@ -11,6 +11,7 @@ import type { Kline } from '../../types/message';
 import { regimeRead } from '../market/regimeCore';
 import { detectDivergences } from '../market/divergenceCore';
 import { analyzeSpotVsPerp, type SpotVsPerpRegime } from '../market/spotVsPerpCore';
+import * as mds from '../analysis/MarketDataService';
 
 export const SCOUT_MAX_SYMBOLS = 6;
 export const SCOUT_MAX_INTERVALS = 2;
@@ -68,7 +69,6 @@ const normalizeSym = (raw: string): string => {
 };
 
 const defaultFetchers = async (): Promise<MarketScoutFetchers> => {
-    const mds = await import('../analysis/MarketDataService');
     return {
         fetchPerpKlines: (symbol, interval, limit) => mds.fetchFuturesOHLCV(symbol, interval, limit),
         fetchSpotKlines: (symbol, interval, limit) => mds.fetchSpotOHLCV(symbol, interval, limit),

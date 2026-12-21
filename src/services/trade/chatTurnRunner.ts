@@ -30,9 +30,7 @@ import type { Message } from '../../types/message';
 import type { ProviderConfig } from '../../types/provider';
 import type { ChatMessage } from '../providers/GenericProviderService';
 import { userContentWithImage } from './userContentWithImage';
-// LAZY: the hybrid packet machinery (and its whole market-data subtree)
-// loads on first use, not at boot (O-146). Type-only import stays free.
-const hybridService = (): Promise<typeof import('../analysis/HybridIntelligenceService')> => import('../analysis/HybridIntelligenceService');
+import { fetchHybridData, generateHybridPromptInjection } from '../analysis/HybridIntelligenceService';
 import { DESK_TOOL_NAMES, PLAN_MODE_MANDATE } from '../../utils/toolKinds';
 import { collectLiveMarketContextForSymbol, collectScopedRulesForSymbol } from './scopedRulesRuntime';
 import { evaluateScopedRules, formatLiveTapeHeader, type LiveTapeDrawingDistance } from './scopedRules';
@@ -478,8 +476,8 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             return buildTradeChatContext({ symbol, interval, contextWindowTokens: provider?.contextWindowTokens, packetMarkdown: cached.markdown, fetchedAtMs: cached.atMs, drawingsDescription, onScreenDescription: onScreen, plansDescription: plansBlock, postMortemBrief, liveMarkPrice, formingCandle, currentTradeCount: trades.length });
         }
         try {
-            const packet = await (await hybridService()).fetchHybridData(symbol);
-            const markdown = (await hybridService()).generateHybridPromptInjection(packet, { compact: true });
+            const packet = await fetchHybridData(symbol);
+            const markdown = generateHybridPromptInjection(packet, { compact: true });
             const atMs = Date.now();
             if (!forSid || chatStore.getActiveId() === forSid) {
                 setContextAt(atMs);

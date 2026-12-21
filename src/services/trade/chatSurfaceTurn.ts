@@ -89,6 +89,7 @@ import { maybeRunAgentLearningPass, maybeRunMemoryDreamIfDue } from '../learning
 import { prepareStableSystemPrompt, surfacePrefixKey } from './systemPrefixCore';
 import { pendingSessionPlan } from './sessionPlan';
 import { pendingRuleProposal } from '../learning/candidateRuleLoop';
+import { fetchMarkIndex } from '../analysis/MarketDataService';
 
 // ─── Pass 5: market grounding on an ordinary Chat turn ──────────────────────
 // A trader can ask for a live scan on a plain Chat line. Tools ARE offered on
@@ -359,7 +360,6 @@ export const executeChatSurfaceChartTool = async (
     // on zero (the converters emit "live mark unavailable").
     let drawnPrice: number | null = null;
     try {
-        const { fetchMarkIndex } = await import('../analysis/MarketDataService');
         // Time-boxed: a slow/offline feed must never stall a drawing turn.
         const mark = await Promise.race([
             fetchMarkIndex(symbol),
