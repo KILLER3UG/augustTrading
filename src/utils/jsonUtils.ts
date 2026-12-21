@@ -75,7 +75,7 @@ const repairOutsideStrings = (input: string, fn: (segment: string) => string): s
     return result;
 };
 
-export const robustJsonParse = (jsonString: string): any => {
+export const robustJsonParse = (jsonString: string): unknown => {
     if (!jsonString || typeof jsonString !== 'string') {
         throw new Error('Invalid input to robustJsonParse. Expected a non-empty string.');
     }
@@ -146,7 +146,7 @@ export const robustJsonParse = (jsonString: string): any => {
     }
 };
 
-export const extractAndParseJson = (text: string): any => {
+export const extractAndParseJson = (text: string): unknown => {
     if (!text || typeof text !== 'string') {
         throw new Error("Cannot extract JSON from invalid input.");
     }
@@ -227,7 +227,7 @@ export const extractAndParseJson = (text: string): any => {
     throw new Error("No valid JSON found in the response.");
 };
 
-export const extractLastJson = (text: string): any => {
+export const extractLastJson = (text: string): unknown => {
     if (!text || typeof text !== 'string') {
         throw new Error("Invalid input to extractLastJson.");
     }

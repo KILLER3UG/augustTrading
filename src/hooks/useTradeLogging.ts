@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { Message, MessageRole, TradeOutcome, LoggedTrade, TradeSummary, ImageMetadata, AIProvider, BenchmarkAlpha } from '../types';
+import { Message, MessageRole, TradeOutcome, LoggedTrade, TradeSummary, AIProvider, BenchmarkAlpha } from '../types';
 import { toLeveragedExcursionPct } from '../services/backtesting/outcomeEngine';
 import * as MemoryService from '../services/learning/MemoryService';
 import { insightTextForTrade } from '../utils/tradeInsightBrief';
@@ -138,7 +138,7 @@ interface UseTradeLoggingParams {
     // Market data setters:
     setCurrentHybridData: (v: HybridDataPacket | null) => void;
     // Analysis trigger:
-    handleSendMessage: (text?: string, images?: ImageMetadata[], context?: string, options?: any) => void;
+    handleSendMessage: ReturnType<typeof import('./useAnalysisPipeline').useAnalysisPipeline>['handleSendMessage'];
     // Toast:
     toast: { error: (title: string, msg?: string) => void; success: (title: string, msg?: string) => void };
     // Additional setters needed by handlers:

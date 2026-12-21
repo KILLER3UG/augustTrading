@@ -9,13 +9,24 @@
 
 import type { ChatMessage, ContentPart } from './GenericProviderService';
 
+/** One Anthropic `messages` content block, as this module emits them. */
+export type AnthropicContentBlock =
+    | { type: 'text'; text: string }
+    | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } | { type: 'url'; url: string } };
+
+/** One OpenAI `responses` input item (system rows travel in `instructions`). */
+export interface ResponsesInputItem {
+    role: ChatMessage['role'];
+    content: string | Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string }>;
+}
+
 /** Convert a ChatMessage's content to Anthropic message content blocks. */
-export function toAnthropicContent(content: string | ContentPart[] | null): any[] {
+export function toAnthropicContent(content: string | ContentPart[] | null): AnthropicContentBlock[] {
     if (content == null) return [];
     if (typeof content === 'string') {
         return content ? [{ type: 'text', text: content }] : [];
     }
-    return content.map(part => {
+    return content.map((part): AnthropicContentBlock => {
         if (part.type === 'text') return { type: 'text', text: part.text };
         const url = part.image_url.url;
         const commaIdx = url.indexOf(',');
@@ -49,16 +60,18 @@ export function joinSystemMessages(messages: ChatMessage[]): string {
         .join('\n\n');
 }
 
-export function toResponsesInput(messages: ChatMessage[]): any[] {
+export function toResponsesInput(messages: ChatMessage[]): ResponsesInputItem[] {
     // The Responses API only accepts user/assistant roles in `input` — system
     // content belongs in the top-level `instructions` field (see responsesCall).
     // Passing role:'system' here gets a 400-class rejection.
-    return messages.filter(m => m.role !== 'system').map(m => ({
+    return messages.filter(m => m.role !== 'system').map((m): ResponsesInputItem => ({
         role: m.role,
         content: m.content == null
             ? ''
             : typeof m.content === 'string'
             ? m.content
-            : (m.content as ContentPart[]).map(p => p.type === 'text' ? { type: 'input_text', text: p.text } : { type: 'input_image', image_url: p.image_url.url }),
+            : (m.content as ContentPart[]).map(p => p.type === 'text'
+                ? { type: 'input_text' as const, text: p.text }
+                : { type: 'input_image' as const, image_url: p.image_url.url }),
     }));
 }

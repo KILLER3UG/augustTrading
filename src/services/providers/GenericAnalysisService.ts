@@ -11,6 +11,7 @@
 import { ProviderConfig } from '../../types/provider';
 import { Message, GroundingChunk, TradeAnalysis, GlobalMemory, LoggedTrade, StrategySearchResult, TradeSummary, MessageRole } from '../../types';
 import { extractAndParseJson } from '../../utils/jsonUtils';
+import { isRecord } from '../../utils/isRecord';
 import { sanitizeAIResponse, sanitizeAIResponseLight, sanitizeJSONString } from '../../utils/sanitizers';
 import { sanitizeTradeAnalysis, truncateTextToTokens, formatAnalysisForDisplay, parsePrice } from '../../utils/analysisUtils';
 import { splitThinkingFromOutput, extractAndStripThinkBlocks, createThinkingStreamGate } from '../../utils/thinkingSplit';
@@ -467,11 +468,11 @@ export async function analyzeTradingView(
         const tryFormatJsonPlan = (raw: string): boolean => {
             try {
                 const json = extractAndParseJson(raw);
-                if (!json || typeof json !== 'object') return false;
+                if (!isRecord(json)) return false;
                 const jsonThought = typeof json.thoughtProcess === 'string'
                     ? sanitizeAIResponseLight(json.thoughtProcess)
                     : '';
-                const analysisObj = json.analysis && typeof json.analysis === 'object' ? json.analysis : json;
+                const analysisObj = isRecord(json.analysis) ? json.analysis : json;
                 const isTradePlan = typeof analysisObj.coinName === 'string' || typeof analysisObj.direction === 'string';
                 if (!thoughtProcess && jsonThought) thoughtProcess = jsonThought;
                 if (isTradePlan) {
@@ -868,10 +869,7 @@ export async function discoverStrategies(
     const result = await sendChatRequest(config, [{ role: 'user', content: prompt }], { jsonMode: true, signal });
     if (!result) return [];
     try {
-        const parsed = extractAndParseJson(result) || {};
-        const results = Array.isArray(parsed) ? parsed : (parsed.results || parsed.strategies || []);
-        return results.filter((r: any) =>
-            r.name && typeof r.name === 'string' &&
+        return parseStrategySearchResults(extractAndParseJson(result)).filter((r) =>
             activeFrameworks.some(fw => fw.toLowerCase() === r.name.toLowerCase())
         );
     } catch (e) {

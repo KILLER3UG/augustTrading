@@ -97,7 +97,7 @@ export const parseKline = (frame: unknown): LiveKline | null => {
 };
 
 /** Combined-stream envelope: { stream, data } → the inner payload. */
-export const unwrapCombined = (raw: string): any => {
+export const unwrapCombined = (raw: string): unknown => {
     try {
         const parsed = JSON.parse(raw);
         return parsed && parsed.data !== undefined ? parsed.data : parsed;

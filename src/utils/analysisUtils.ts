@@ -14,6 +14,7 @@ import { plannedRiskReward } from './riskReward';
 import { clipNote } from './harnessMarks';
 import { probabilityToConfidence } from './confidenceLadder';
 import { parsePrice } from './parsePrice';
+import { isRecord } from './isRecord';
 // Re-exported: the call sites that read it from here stay as they are.
 export { parsePrice };
 
@@ -27,7 +28,7 @@ export { cleanPriceField } from './sanitizers';
  * Sanitize and normalize raw AI analysis output into a valid TradeAnalysis.
  * Never throws — total parse failure yields safe defaults.
  */
-export const sanitizeTradeAnalysis = (raw: any): TradeAnalysis => parseTradeAnalysis(raw);
+export const sanitizeTradeAnalysis = (raw: unknown): TradeAnalysis => parseTradeAnalysis(raw);
 
 /**
  * Render an analysis object as an organized markdown trade plan — the
@@ -54,18 +55,18 @@ export const sanitizeTradeAnalysis = (raw: any): TradeAnalysis => parseTradeAnal
  * JSON trade plan instead — the card shows this readable summary rather than
  * the raw JSON blob.
  */
-export const formatAnalysisForDisplay = (analysis: any): string => {
-    if (!analysis || typeof analysis !== 'object') return '';
+export const formatAnalysisForDisplay = (analysis: unknown): string => {
+    if (!isRecord(analysis)) return '';
     const parts: string[] = [];
     if (analysis.coinName) parts.push(`**Coin:** ${analysis.coinName}`);
     if (analysis.direction) parts.push(`**Direction:** ${analysis.direction}`);
     const entries = Array.isArray(analysis.entryPoints)
-        ? analysis.entryPoints.map((e: any) => e?.price).filter(Boolean).join(', ')
+        ? analysis.entryPoints.map((e: unknown) => isRecord(e) ? e.price : undefined).filter(Boolean).join(', ')
         : '';
     if (entries) parts.push(`**Entry:** ${entries}`);
     if (analysis.stopLoss) parts.push(`**Stop Loss:** ${analysis.stopLoss}`);
     const tps = Array.isArray(analysis.takeProfit)
-        ? analysis.takeProfit.map((t: any) => t?.price).filter(Boolean).join(', ')
+        ? analysis.takeProfit.map((t: unknown) => isRecord(t) ? t.price : undefined).filter(Boolean).join(', ')
         : '';
     if (tps) parts.push(`**Take Profit:** ${tps}`);
     if (typeof analysis.probability === 'number' && !isNaN(analysis.probability)) {
@@ -73,9 +74,10 @@ export const formatAnalysisForDisplay = (analysis: any): string => {
     }
     if (analysis.confidence) parts.push(`**Confidence:** ${analysis.confidence}`);
     if (analysis.strategy) parts.push(`**Strategy:** ${analysis.strategy}`);
-    if (analysis.keyLevels && typeof analysis.keyLevels === 'object') {
-        const sup = Array.isArray(analysis.keyLevels.support) ? analysis.keyLevels.support.join(', ') : '';
-        const res = Array.isArray(analysis.keyLevels.resistance) ? analysis.keyLevels.resistance.join(', ') : '';
+    const keyLevels = analysis.keyLevels;
+    if (isRecord(keyLevels)) {
+        const sup = Array.isArray(keyLevels.support) ? keyLevels.support.join(', ') : '';
+        const res = Array.isArray(keyLevels.resistance) ? keyLevels.resistance.join(', ') : '';
         if (sup || res) parts.push(`**Key Levels:** Support ${sup || '—'} | Resistance ${res || '—'}`);
     }
     return parts.join('\n');
@@ -179,7 +181,7 @@ export const recalculateAnalysisMetrics = (analysis: TradeAnalysis, leverage: nu
         const validTakeProfits: number[] = [];
 
         if (Array.isArray(newAnalysis.takeProfit)) {
-            newAnalysis.takeProfit = newAnalysis.takeProfit.map((tp: any) => {
+            newAnalysis.takeProfit = newAnalysis.takeProfit.map((tp) => {
                 const newTp = { ...tp };
                 const tpPrice = parsePrice(newTp.price);
 

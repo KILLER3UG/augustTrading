@@ -1480,7 +1480,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             }
             // End of the try — the run completed. Success.
             return { ok: true };
-        } catch (error: any) {
+        } catch (error: unknown) {
             // Runs for BOTH errors and user cancels. Previously the
             // `!isCurrentRequest()` early-return skipped this cleanup on abort,
             // leaving a streaming bubble stuck with a permanent

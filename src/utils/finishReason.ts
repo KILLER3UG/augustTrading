@@ -14,6 +14,8 @@
  *     A run brackets itself with beginTruncationWindow()/consumeTruncations().
  */
 
+import { isRecord } from './isRecord';
+
 /** The closed set every format's stop signal normalizes onto. */
 export type FinishReason =
     | 'stop'
@@ -66,10 +68,16 @@ export const normalizeFinishReason = (raw: unknown): FinishReason => {
     return 'unknown';
 };
 
-type Body = Record<string, any>;
+type Body = Record<string, unknown>;
 
 const read = (value: unknown): string | undefined =>
     typeof value === 'string' ? value : undefined;
+
+/** `value[0][key]` when value is an array of records, else undefined. */
+const firstField = (value: unknown, key: string): unknown => {
+    const first: unknown = Array.isArray(value) ? value[0] : undefined;
+    return isRecord(first) ? first[key] : undefined;
+};
 
 /**
  * Pull the stop signal out of any of the four response shapes. Returns
@@ -82,7 +90,7 @@ export const extractFinishReason = (data: unknown): FinishReason | undefined => 
     const body = data as Body;
 
     // chat_completions: choices[].finish_reason
-    const chat = read(body.choices?.[0]?.finish_reason);
+    const chat = read(firstField(body.choices, 'finish_reason'));
     if (chat) return normalizeFinishReason(chat);
 
     // Anthropic messages: stop_reason (absent on content_start-only bodies)
@@ -94,7 +102,7 @@ export const extractFinishReason = (data: unknown): FinishReason | undefined => 
     const status = read(body.status);
     if (status) {
         if (status.toLowerCase() === 'incomplete') {
-            const why = read(body.incomplete_details?.reason);
+            const why = read(isRecord(body.incomplete_details) ? body.incomplete_details.reason : undefined);
             return why ? normalizeFinishReason(why) : 'length';
         }
         if (status.toLowerCase() === 'failed') return 'error';
@@ -103,7 +111,7 @@ export const extractFinishReason = (data: unknown): FinishReason | undefined => 
     }
 
     // Google generateContent: candidates[].finishReason
-    const gemini = read(body.candidates?.[0]?.finishReason);
+    const gemini = read(firstField(body.candidates, 'finishReason'));
     if (gemini) return normalizeFinishReason(gemini);
 
     return undefined;

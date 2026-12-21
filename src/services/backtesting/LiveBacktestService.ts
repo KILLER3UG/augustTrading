@@ -10,7 +10,6 @@
  */
 
 import { LoggedTrade, TradeAnalysis } from '../../types';
-import { MarketRegime } from '../analysis/TechnicalAnalysisService';
 import { parsePrice } from '../../utils/analysisUtils';
 import { nearestTargetPrice } from '../../utils/riskReward';
 import { baseOf } from '../../utils/symbol';
@@ -156,7 +155,7 @@ const getSessionFromTimestamp = (timestamp: string): TradingSession => {
 const calculateSimilarity = (
     current: TradeAnalysis,
     historical: LoggedTrade,
-    currentRegime?: MarketRegime
+    currentRegime?: string
 ): number => {
     let score = 0;
     // How many INDEPENDENT dimensions matched — same-coin ALONE must not
@@ -313,7 +312,8 @@ const summarizeRows = (
 export const backtestSimilarSetups = (
     currentAnalysis: TradeAnalysis,
     tradeLog: LoggedTrade[],
-    currentRegime?: MarketRegime,
+    /** Free text is fine: it is matched through normalizeRegime. */
+    currentRegime?: string,
     options?: { asOfMs?: number }
 ): LiveBacktestResult => {
     const asOfMs = options?.asOfMs;

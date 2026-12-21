@@ -22,11 +22,11 @@ import { devLog } from '../../utils/devLog';
  * interrupted native write) must not abort the entire profile load — the row
  * is skipped with a warning instead of throwing (which previously also broke
  * every subsequent save, since saves read the profile first).
- * Returns `any` to mirror the original `JSON.parse(...)` inference at the
- * call sites (fallbacks of `{}`/`[]`/`undefined` would otherwise narrow the
- * generic and break LoggedTrade/Conversation assignability).
+ * Each call site names the row type it expects (`safeParseJson<T>`): the
+ * fallbacks `{}`/`[]`/`undefined` would otherwise infer a useless `T`. The
+ * stored JSON is not validated here — the type is the column's contract.
  */
-const safeParseJson = (json: string | null | undefined, fallback: any): any => {
+const safeParseJson = <T>(json: string | null | undefined, fallback: T): T => {
     if (!json) return fallback;
     try {
         return JSON.parse(json);
@@ -352,7 +352,7 @@ export const sqliteGetUserProfile = async (username: string): Promise<UserProfil
         [username]
     );
     const trades: LoggedTrade[] = (tradesResult.values || []).map(row => {
-        const meta = safeParseJson(row.meta, {});
+        const meta = safeParseJson<Partial<LoggedTrade>>(row.meta, {});
         // Ensure tradeType is restored cleanly if missing
         const tradeType = row.tradeType || meta.tradeType || undefined;
 
@@ -360,12 +360,12 @@ export const sqliteGetUserProfile = async (username: string): Promise<UserProfil
             id: row.id,
             timestamp: row.timestamp,
             outcome: row.outcome,
-            analysis: safeParseJson(row.analysis, undefined),
+            analysis: safeParseJson<LoggedTrade['analysis'] | undefined>(row.analysis, undefined) as LoggedTrade['analysis'], // corrupt cell → undefined
             postMortem: row.postMortem,
             pnlAmount: row.pnlAmount,
             investmentAmount: row.investmentAmount,
             leverage: row.leverage,
-            slOptimizationData: safeParseJson(row.slOptimizationData, undefined),
+            slOptimizationData: safeParseJson<LoggedTrade['slOptimizationData']>(row.slOptimizationData, undefined),
             tradeType,
             ...meta // Spread metadata to restore extended fields
         });
@@ -377,13 +377,13 @@ export const sqliteGetUserProfile = async (username: string): Promise<UserProfil
         [username]
     );
     const conversations: Conversation[] = (convResult.values || []).map(row => {
-        const settings = safeParseJson(row.settings, {});
+        const settings = safeParseJson<Partial<Conversation> & { moderatorProvider?: string }>(row.settings, {});
 
         return {
             id: row.id,
             title: row.title,
             timestamp: new Date(row.createdAt).getTime(),
-            messages: safeParseJson(row.messages, []),
+            messages: safeParseJson<Conversation['messages']>(row.messages, []),
             // Defaults for current Conversation fields; saved settings override.
             ocrModel: '',
             moderatorProviderId: settings.moderatorProvider || '', // legacy column name compat
@@ -410,10 +410,10 @@ export const sqliteGetUserProfile = async (username: string): Promise<UserProfil
         username: userData.username,
         createdAt: userData.createdAt,
         updatedAt: userData.updatedAt,
-        globalMemory: safeParseJson(userData.globalMemory, undefined),
-        settings: safeParseJson(userData.settings, { activeFrameworks: [] }),
+        globalMemory: safeParseJson<UserProfile['globalMemory']>(userData.globalMemory, undefined),
+        settings: safeParseJson<UserProfile['settings']>(userData.settings, { activeFrameworks: [] }),
         finalTradeSummary: userData.finalTradeSummary,
-        learningRules: safeParseJson(userData.learningRules, undefined),
+        learningRules: safeParseJson<UserProfile['learningRules']>(userData.learningRules, undefined),
         lastActiveConversationId: userData.lastActiveConversationId, // Restore state
         tradeLog: trades,
         conversations,

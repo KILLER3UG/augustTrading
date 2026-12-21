@@ -42,6 +42,7 @@ import { recordProviderSuccess, recordProviderError } from '../infrastructure/Pr
 import { applyReasoningToChatParams, buildReasoningPatch, detectWireCapabilities } from './reasoningControls';
 import { resolveModelOverride, retryAttemptsForPolicy } from './modelCatalogCore';
 import { joinSystemMessages, toAnthropicContent, toResponsesInput } from './providerRequestMappers';
+import type { WireBody, WireChatChoice, WireChatMessage, WireStreamChunk } from './providerWireShapes';
 import { applyAnthropicCacheBreakpoints, applyGatewayChatCompletionsCache, resolveCacheTargets } from './cachePolicyCore';
 // Side-effect import: harnessLessons registers the wire-route pin checker
 // into reasoningControls at module init (harness-lesson read path). Importing here (the
@@ -391,15 +392,7 @@ export function splitChatContent(content: unknown): { text: string; reasoning: s
     };
 }
 
-function deltaReasoning(delta: {
-    reasoning_content?: unknown;
-    reasoning?: unknown;
-    reasoning_text?: unknown;
-    thinking?: unknown;
-    thought?: unknown;
-    reasoning_details?: unknown;
-    content?: unknown;
-}): string {
+function deltaReasoning(delta: WireChatMessage | undefined): string {
     const fromField = extractReasoningFields(delta);
     if (!Array.isArray(delta?.content)) return fromField;
     let fromParts = '';
@@ -417,7 +410,7 @@ function deltaReasoning(delta: {
     return `${fromField}${fromParts}`;
 }
 
-function deltaVisibleText(delta: { content?: unknown }): string {
+function deltaVisibleText(delta: { content?: unknown } | undefined): string {
     if (typeof delta?.content === 'string') return delta.content;
     if (!Array.isArray(delta?.content)) return '';
     let out = '';
@@ -503,7 +496,7 @@ export function extractResponsesReasoning(output: unknown): string {
  */
 export const readWireBody = (
     format: ProviderConfig['apiFormat'],
-    data: any,
+    data: WireBody,
     statedReasoning?: string,
 ): { text: string; reasoning: string } => {
     const stated = statedReasoning || '';
@@ -849,7 +842,7 @@ async function chatCompletionsTurn(
         }
     }
     if (!response) throw refusal ?? new Error('Provider request failed');
-    const message = response.choices[0]?.message as any;
+    const message = response.choices[0]?.message as WireChatMessage | undefined;
     const splitContent = splitChatContent(message?.content);
     const nativeReasoning = extractReasoningFields(message ?? {});
     const reasoning = mergeReasoningParts([nativeReasoning, splitContent.reasoning], '\n');
@@ -875,7 +868,7 @@ async function chatCompletionsTurn(
     const assistantMessage: ChatMessage = {
         role: 'assistant',
         content: typeof content === 'string' ? content : (content ?? ''),
-        ...(message?.tool_calls?.length ? { tool_calls: message.tool_calls } : {}),
+        ...(message?.tool_calls?.length ? { tool_calls: message.tool_calls as ChatMessage['tool_calls'] } : {}), // echoed verbatim
     };
     const finish = observeFinishReason(config, response, options);
     return {
@@ -983,7 +976,7 @@ async function* chatCompletionsStream(
         reportUsage(config, chunk, options, messages);
         const chunkReason = normalizeFinishReason(chunk.choices?.[0]?.finish_reason);
         if (chunk.choices?.[0]?.finish_reason) streamFinish = chunkReason;
-        const choice = chunk.choices?.[0] as any;
+        const choice = chunk.choices?.[0] as WireChatChoice | undefined;
         const delta = choice?.delta;
         const bufferedMessage = choice?.message;
         if (bufferedMessage && !delta) {
@@ -1677,7 +1670,7 @@ async function sendChatRequestOnce(
                         // chat_completions; the shared reader falls back to a
                         // per-format parse so messages/responses thinking
                         // survives the proxy too.
-                        const { text, reasoning } = readWireBody(effectiveConfig.apiFormat, data, result.reasoning);
+                        const { text, reasoning } = readWireBody(effectiveConfig.apiFormat, data as WireBody, result.reasoning);
                         if (reasoning.trim()) options?.onReasoning?.(reasoning.trim());
                         reportUsage(effectiveConfig, data, options, messages);
                         // The proxy hands back the raw provider body, so the
@@ -2419,7 +2412,7 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
     const toolBuf = new StreamToolCallBuffer();
     let droppedEvents = 0;
 
-    const toChunkError = (chunk: any): Error | null => {
+    const toChunkError = (chunk: WireStreamChunk | null): Error | null => {
         if (!chunk || typeof chunk !== 'object') return null;
         const errObj = chunk.error && typeof chunk.error === 'object' ? chunk.error : null;
         const isErrEvent = chunk.type === 'error' || chunk.type === 'response.failed';
@@ -2451,7 +2444,7 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
         if (gated.visible.length > 0) batch.textDeltas.push(gated.visible);
     };
 
-    const handleChunk = (chunk: any, batch: BrowserSseParsedBatch): void => {
+    const handleChunk = (chunk: WireStreamChunk, batch: BrowserSseParsedBatch): void => {
         const err = toChunkError(chunk);
         if (err) {
             batch.error = err;
@@ -2467,7 +2460,7 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
                     name: chunk.content_block.name || '',
                 });
             } else if (chunk?.type === 'content_block_delta') {
-                const d = chunk.delta || {};
+                const d = typeof chunk.delta === 'object' ? chunk.delta : {};
                 if (d.type === 'text_delta' && typeof d.text === 'string' && d.text.length > 0) {
                     routeVisible(d.text, batch);
                 } else if (d.type === 'thinking_delta' || d.type === 'reasoning_delta') {
@@ -2484,7 +2477,7 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
                 }
             } else if (chunk?.type === 'message_delta') {
                 if (chunk.usage) batch.usagePayload = chunk;
-                if (chunk.delta?.stop_reason) batch.finishReason = normalizeFinishReason(chunk.delta.stop_reason);
+                if (typeof chunk.delta === 'object' && chunk.delta.stop_reason) batch.finishReason = normalizeFinishReason(chunk.delta.stop_reason);
             } else if (chunk?.type === 'message_stop') {
                 batch.done = true;
             }
@@ -2571,7 +2564,7 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
             batch.done = true;
             return;
         }
-        let chunk: any;
+        let chunk: WireStreamChunk;
         try {
             chunk = JSON.parse(data);
         } catch {
@@ -2782,7 +2775,7 @@ async function* streamViaProxy(
 export async function getQuickResponse(
     config: ProviderConfig,
     prompt: string,
-    historyOrSystem?: string | any[],
+    historyOrSystem?: string | readonly unknown[],
     options?: ChatRequestOptions
 ): Promise<string> {
     const chatMessages: ChatMessage[] = [];
@@ -2799,7 +2792,7 @@ export async function getQuickResponse(
                             : 'assistant';
                     chatMessages.push({
                         role,
-                        content: msg.text || ''
+                        content: typeof msg.text === 'string' ? msg.text : ''
                     });
                 } else if ('role' in msg && 'content' in msg) {
                     chatMessages.push(msg as ChatMessage);

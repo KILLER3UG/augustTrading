@@ -58,8 +58,11 @@ const WEIGHTS = {
  * Uses a weighted scoring system to objectively classify trade setups into families.
  * Replaces hallucinated/random pattern names from LLMs.
  */
+/** The packet fields the classifier reads: it runs before the full packet exists. */
+export type ClassifierInput = Pick<HybridDataPacket, 'indicators' | 'regime' | 'advancedVolume' | 'momentum'>;
+
 export const classifyPattern = (
-    data: HybridDataPacket,
+    data: ClassifierInput,
     analysis?: TradeAnalysis // Optional: use AI's proposed direction to help context
 ): ClassificationResult => {
 

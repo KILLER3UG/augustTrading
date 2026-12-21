@@ -5,7 +5,7 @@
  */
 
 // Simple in-memory cache with eviction
-const cache: Map<string, { data: any; timestamp: number }> = new Map();
+const cache: Map<string, { data: unknown; timestamp: number }> = new Map();
 const CACHE_TTL = 30000; // 30 seconds
 const MAX_CACHE_SIZE = 100; // Maximum number of cached entries
 // In-flight dedupe: concurrent identical requests share one promise instead of
@@ -23,7 +23,7 @@ export const getCached = <T>(key: string, ttlMs: number = CACHE_TTL): T | null =
     return null;
 };
 
-export const setCache = (key: string, data: any): void => {
+export const setCache = (key: string, data: unknown): void => {
     // Evict expired entries first
     if (cache.size >= MAX_CACHE_SIZE) {
         const now = Date.now();

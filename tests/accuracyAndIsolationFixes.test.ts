@@ -201,12 +201,12 @@ describe('A1 - unavailable measurements, never neutral fabrications', () => {
 
 describe('A4 - one confidence ladder', () => {
     it('applySemanticFixups uses the harness contract thresholds', () => {
-        const base: any = createDefaultTradeAnalysis();
+        const base = createDefaultTradeAnalysis();
         const at = (probability: number) => applySemanticFixups({
             ...base, probability, confidence: 'Medium', direction: 'Long',
             strategy: 'x', entryPoints: [{ price: '100', description: 'test entry' }], stopLoss: '99',
             takeProfit: [{ price: '102', percentage: '2', originalPercentage: '2' }],
-        });
+        } as Parameters<typeof applySemanticFixups>[0]);
         assert.equal(at(72).confidence, 'High');
         assert.equal(at(58).confidence, 'Medium');
         assert.equal(at(45).confidence, 'Low');

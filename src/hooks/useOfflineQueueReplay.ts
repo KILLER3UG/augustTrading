@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import type { useAnalysisPipeline } from './useAnalysisPipeline';
 import { offlineQueue } from '../services/infrastructure/OfflineQueueService';
 import { devLog } from '../utils/devLog';
+import { isRecord } from '../utils/isRecord';
 
 /**
  * Rebuilds a File from a data URL so persisted chart images can be
@@ -64,12 +65,16 @@ export function useOfflineQueueReplay(
                     // would still dequeue that dead run. Throw on ok:false so
                     // the existing retryCount / exponential-backoff / MAX_RETRIES
                     // path applies instead of silently losing the work.
-                    const images = (payload?.images || []).map((url: string, i: number) => ({
+                    const queued = isRecord(payload) ? payload : {};
+                    const urls = Array.isArray(queued.images)
+                        ? queued.images.filter((url): url is string => typeof url === 'string')
+                        : [];
+                    const images = urls.map((url, i) => ({
                         file: dataUrlToFile(url, `chart-${i + 1}.png`),
                         dataURL: url,
                         isLoading: false,
                     }));
-                    const outcome = await handleSendMessage(payload?.prompt || '', images);
+                    const outcome = await handleSendMessage(typeof queued.prompt === 'string' ? queued.prompt : '', images);
                     if (outcome && outcome.ok === false) {
                         throw new Error('Queued analysis replay failed — deferring to the retry/backoff path.');
                     }

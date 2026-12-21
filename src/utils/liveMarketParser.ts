@@ -7,12 +7,23 @@ interface ParsedMarketData {
     keyZones: { support: string[]; resistance: string[] };
 }
 
+/** The JSON block the live-market prompt asks for. Model output: any field may be missing. */
+interface LiveMarketPattern { name: string; type: string; confidence?: number | string; description?: string }
+interface LiveMarketTimeframe {
+    price?: number | string | null;
+    structural_analysis?: {
+        detected_patterns?: LiveMarketPattern[];
+        key_zones?: { support?: unknown; resistance?: unknown };
+    };
+}
+interface LiveMarketJson { timeframes?: Record<string, LiveMarketTimeframe> }
+
 export const parseLiveMarketData = (text: string): ParsedMarketData | null => {
     // 1. Try JSON Extraction (High Fidelity)
     const jsonMatch = text.match(/```json\s*([\s\S]*?)\s*```/);
     if (jsonMatch) {
         try {
-            const data = robustJsonParse(jsonMatch[1]);
+            const data = robustJsonParse(jsonMatch[1]) as LiveMarketJson;
             
             // Check if this is the expected Live Market structure
             if (data.timeframes) {
@@ -22,7 +33,7 @@ export const parseLiveMarketData = (text: string): ParsedMarketData | null => {
                 const resistances: Set<string> = new Set();
 
                 // Flatten the nested timeframe structure
-                Object.entries(data.timeframes).forEach(([tf, tfData]: [string, any]) => {
+                Object.entries(data.timeframes).forEach(([tf, tfData]) => {
                     // Extract Price
                     if (tfData.price !== undefined && tfData.price !== null) {
                         prices[tf] = String(tfData.price);
@@ -30,7 +41,7 @@ export const parseLiveMarketData = (text: string): ParsedMarketData | null => {
                     
                     // Extract Patterns
                     if (tfData.structural_analysis?.detected_patterns) {
-                        tfData.structural_analysis.detected_patterns.forEach((p: any) => {
+                        tfData.structural_analysis.detected_patterns.forEach((p) => {
                             patterns.push({
                                 name: p.name,
                                 type: p.type,
