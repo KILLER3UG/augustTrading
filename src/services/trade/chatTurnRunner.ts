@@ -28,7 +28,8 @@
 import type { LoggedTrade } from '../../types';
 import type { Message } from '../../types/message';
 import type { ProviderConfig } from '../../types/provider';
-import type { ChatMessage, ContentPart } from '../providers/GenericProviderService';
+import type { ChatMessage } from '../providers/GenericProviderService';
+import { userContentWithImage } from './userContentWithImage';
 // LAZY: the hybrid packet machinery (and its whole market-data subtree)
 // loads on first use, not at boot (O-146). Type-only import stays free.
 const hybridService = (): Promise<typeof import('../analysis/HybridIntelligenceService')> => import('../analysis/HybridIntelligenceService');
@@ -89,7 +90,6 @@ import { createPanelMailbox, formatDmEventLine } from '../analysis/PanelMailbox'
 import type { ChartSnapshot } from '../../components/trade/TradingChart';
 import type { AgentBot } from '../agents/agentRoster';
 import { formatModelDisplayName } from '../../utils/providerUtils';
-import { isVisionModel } from '../../utils/modelUtils';
 import { TASK_BUDGETS } from '../providers/taskBudgets';
 import { resolveComposerEffort, type ReasoningEffort } from '../providers/reasoningControls';
 import type { Attachment } from '../../hooks/useChatAttachments';
@@ -121,41 +121,6 @@ const TRADE_TOOLS: string[] = [
     ...DESK_TOOL_NAMES,
     ...CHART_ACTION_TOOL_DEFS.map(d => d.function.name),
 ];
-
-/** An image the composer attached to this turn, in the shape the runner needs. */
-type ScreenshotAttachment = { kind: string; payload: string };
-
-/**
- * Attach a screenshot to a turn — or say plainly that this seat cannot see it.
- *
- * This lives in ONE place because the two callers used to disagree, and the
- * disagreement was invisible from the outside. The solo path built a real
- * `image_url` part. The panel path built a plain string and dropped the
- * attachment entirely, while offering the user the same camera button. So in a
- * multi-seat panel — the app's headline mode — the user clicked the camera,
- * saw the screenshot in their own bubble, and every seat answered blind. No
- * error, no notice, and every measurement you would naturally take (button
- * enabled, bubble renders, model replies) is identical across both states.
- *
- * The fallback is not decoration either: a seat that cannot see images must
- * be told, or it invents a confident read of a chart it never received. A
- * panel can mix vision and text-only seats, so this is decided PER SEAT.
- */
-export const userContentWithImage = (
-    text: string,
-    attachment: ScreenshotAttachment | undefined,
-    selectedModel: string,
-): string | ContentPart[] => {
-    if (!attachment) return text;
-    if (isVisionModel(selectedModel)) {
-        return [
-            { type: 'text', text },
-            { type: 'image_url', image_url: { url: attachment.payload } },
-        ];
-    }
-    return `${text}\n\n[The user attached a chart screenshot but this model cannot see images.]`;
-};
-
 
 /** Cap on attached text file bulk handed to the prompt. */
 const MAX_FILE_CHARS = 200_000;

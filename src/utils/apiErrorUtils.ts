@@ -7,6 +7,7 @@
  * `withStreamOpenRetry` for the open of a streaming generator) on top of it.
  */
 
+import { isRecord } from './isRecord';
 import {
     RetryAttemptInfo,
     classifyTransientProviderError,
@@ -31,9 +32,12 @@ interface ParsedAPIError {
  * Message mapping ONLY — retry decisions and delays live in
  * `utils/retryPolicyCore.ts`; do not branch retry logic off this shape.
  */
-export const parseAPIError = (error: any, provider: ProviderName): ParsedAPIError => {
-    const errorMessage = error?.message?.toLowerCase() || '';
-    const errorStatus = error?.status || error?.response?.status;
+export const parseAPIError = (error: unknown, provider: ProviderName): ParsedAPIError => {
+    const err = isRecord(error) ? error : {};
+    const response = isRecord(err.response) ? err.response : {};
+    const errorMessage = typeof err.message === 'string' ? err.message.toLowerCase() : '';
+    // Number(): SDKs send the status as a number, some gateways as a string.
+    const errorStatus = Number(err.status || response.status);
 
     // Rate Limit (429)
     if (errorStatus === 429 || errorMessage.includes('rate limit') || errorMessage.includes('too many requests')) {
@@ -41,9 +45,11 @@ export const parseAPIError = (error: any, provider: ProviderName): ParsedAPIErro
         // Headers object (no array access), and a missing/NaN value used to
         // fall back to 30s — stalling the pipeline for 30s per attempt. Use a
         // short 1s default so transient bursts recover quickly.
-        const headers = error?.headers;
-        const headerRaw = headers?.get ? headers.get('retry-after') : headers?.['retry-after'];
-        const headerParsed = parseInt(headerRaw, 10);
+        const headers = err.headers;
+        const headerRaw = !isRecord(headers) ? undefined
+            : typeof headers.get === 'function' ? (headers as { get(name: string): unknown }).get('retry-after')
+            : headers['retry-after'];
+        const headerParsed = parseInt(String(headerRaw), 10);
         const retryAfterSeconds = Number.isFinite(headerParsed) && headerParsed >= 0 ? headerParsed : 1;
         return {
             type: 'rate_limit',
@@ -76,7 +82,7 @@ export const parseAPIError = (error: any, provider: ProviderName): ParsedAPIErro
     // extends the stall. Previously these were classified 'network' and
     // retried 3× at 300s each → a ~15-minute hang on desktop.
     if (
-        error?.name === 'TimeoutError'
+        err.name === 'TimeoutError'
         || errorMessage.includes('timed out')
         || errorMessage.includes('timeout')
         || errorMessage.includes('the operation was aborted') // Electron main-side abort of a hung request

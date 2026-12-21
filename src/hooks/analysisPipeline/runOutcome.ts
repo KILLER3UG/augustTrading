@@ -16,6 +16,7 @@ import { ProviderConfig } from '../../types/provider';
 import { isQuotaError } from '../../utils/errorUtils';
 import { buildModelIdToName } from '../../utils/providerUtils';
 import { settleMessageRow } from '../../utils/rowSettlement';
+import { isRecord } from '../../utils/isRecord';
 
 /**
  * Map the conversation through a run's cancel/error: a live-streaming casual
@@ -45,13 +46,20 @@ export const mapRunFailureMessages = (prev: Message[], ctx: {
 /** How the catch path treats a run failure, after the cancel check. */
 type RunFailureKind = 'rate-limit' | 'quota' | 'generic';
 
+/** A thrown value can be anything (`throw 'x'`, null): read only what is there. */
+const thrownFields = (error: unknown): { status?: unknown; message: string; model?: unknown } => {
+    if (!isRecord(error)) return { message: typeof error === 'string' ? error : '' };
+    return { status: error.status, message: typeof error.message === 'string' ? error.message : '', model: error.model };
+};
+
 /**
  * Classify a caught run error. Rate limits are checked FIRST —
  * isQuotaError also claims status === 429, so the dedicated rate-limit
  * path below was previously unreachable.
  */
-export const classifyRunFailure = (error: { status?: number; message?: string }): RunFailureKind => {
-    if (error.status === 429 || (error.message && error.message.includes('Too Many Requests'))) return 'rate-limit';
+export const classifyRunFailure = (thrown: unknown): RunFailureKind => {
+    const error = thrownFields(thrown);
+    if (error.status === 429 || error.message.includes('Too Many Requests')) return 'rate-limit';
     if (isQuotaError(error)) return 'quota';
     return 'generic';
 };
@@ -62,10 +70,11 @@ export const classifyRunFailure = (error: { status?: number; message?: string })
  * its model id, and surface the human model name.
  */
 export const resolveQuotaFlaggedModel = (
-    error: { message: string; model?: string },
+    thrown: unknown,
     providerConfigs: ProviderConfig[],
     enabledProviders: ReadonlyArray<{ name: string; model: string }>,
 ): string => {
+    const error = thrownFields(thrown);
     const quotaModelNames = buildModelIdToName(providerConfigs);
     let flaggedModel = '';
     enabledProviders.forEach(p => {

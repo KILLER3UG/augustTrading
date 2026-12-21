@@ -1,5 +1,5 @@
 import { useState, useCallback, useEffect, useRef } from 'react';
-import { Message, MessageRole, TradeOutcome, LoggedTrade, TradeSummary, ImageMetadata, AIProvider, BenchmarkAlpha } from '../types';
+import { Message, MessageRole, TradeOutcome, LoggedTrade, TradeSummary, AIProvider, BenchmarkAlpha } from '../types';
 import { toLeveragedExcursionPct } from '../services/backtesting/outcomeEngine';
 import * as MemoryService from '../services/learning/MemoryService';
 import { insightTextForTrade } from '../utils/tradeInsightBrief';
@@ -51,6 +51,7 @@ import { netRiskReward, roundTripCostR, stopDistancePercent } from '../utils/net
 import { modelStatedSize } from '../services/trade/proposedTrade';
 import { buildTradeResolutionRecord, mergePendingJournalRow, trackedPositionFromJournalTrade } from '../services/tracking/journalTracking';
 import { registerJournalOutcomeBridge } from '../services/tracking/journalOutcomeBridge';
+import { captureOutcomeComparison } from '../services/ui/AutoCaptureService';
 
 // Maximum number of trade summaries (Recent Insights) to keep - enforces FIFO when limit reached
 export const MAX_TRADE_SUMMARIES = 100;
@@ -138,7 +139,7 @@ interface UseTradeLoggingParams {
     // Market data setters:
     setCurrentHybridData: (v: HybridDataPacket | null) => void;
     // Analysis trigger:
-    handleSendMessage: (text?: string, images?: ImageMetadata[], context?: string, options?: any) => void;
+    handleSendMessage: ReturnType<typeof import('./useAnalysisPipeline').useAnalysisPipeline>['handleSendMessage'];
     // Toast:
     toast: { error: (title: string, msg?: string) => void; success: (title: string, msg?: string) => void };
     // Additional setters needed by handlers:
@@ -876,7 +877,6 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
 
         try {
             // Pass analysis timestamp and selected entry indices for historical TP/SL verification
-            const { captureOutcomeComparison } = await import('../services/ui/AutoCaptureService');
             const result = await captureOutcomeComparison(
                 dataCaptureCandidate.message.analysis,
                 dataCaptureCandidate.message.createdAt, // Original analysis timestamp
@@ -1118,7 +1118,6 @@ export const useTradeLogging = (params: UseTradeLoggingParams) => {
         setIsHybridLoading(true);
 
         try {
-            const { captureOutcomeComparison } = await import('../services/ui/AutoCaptureService');
             const result = await captureOutcomeComparison(
                 entryNotHitCandidate.message.analysis,
                 entryNotHitCandidate.message.createdAt

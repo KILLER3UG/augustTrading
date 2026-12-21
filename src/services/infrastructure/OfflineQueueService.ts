@@ -24,7 +24,8 @@ const MAX_DELAY_MS = 300000; // 5 minutes max
 interface QueuedRequest {
     id: string;
     type: 'analysis' | 'summary' | 'strategySearch';
-    payload: any;
+    /** Read back from storage, so untrusted: each handler narrows its own payload. */
+    payload: unknown;
     /** Profile that enqueued the item. Populated at enqueue time (callers
      *  may omit it); items written before user-scoping have no field and
      *  are treated as belonging to whoever is active on first processing. */
@@ -195,9 +196,9 @@ export const clearQueueForUser = async (username: string): Promise<number> => {
 };
 
 interface QueueProcessingHandlers {
-    onAnalysis?: (payload: any) => Promise<void>;
-    onSummary?: (payload: any) => Promise<void>;
-    onStrategySearch?: (payload: any) => Promise<void>;
+    onAnalysis?: (payload: unknown) => Promise<void>;
+    onSummary?: (payload: unknown) => Promise<void>;
+    onStrategySearch?: (payload: unknown) => Promise<void>;
     onItemProcessed?: (id: string, success: boolean) => void;
     onQueueEmpty?: () => void;
 }

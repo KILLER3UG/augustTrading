@@ -18,7 +18,7 @@ import { BINANCE_FUTURES_WS } from '../../config/exchangeEndpoints';
 import { ensureKnownSymbol, fetchMarkIndex, fetchOrderBookDepth, fetchFuturesTicker24h } from '../analysis/MarketDataService';
 import { evaluatePlanLocalSync } from '../trade/proposalGate';
 import { fallbackAdversaryVerdict } from '../trade/adversaryReview';
-import { getCachedRegime } from '../trade/scopedRulesRuntime';
+import { getCachedRegime } from '../trade/marketReadCache';
 import {
     getPaperLiveFrame, consumePaperLiveFrame, getAllPaperFundingFrames,
     subscribePaperLiveTicks, registerLivePaperFeed as registerLiveFeedOwner,
@@ -151,7 +151,7 @@ const normalizeStoredAccount = async (
     const fresh = createPaperAccount(config, nowMs);
 
     const positions: PaperAccount['positions'] = [];
-    for (const p of (Array.isArray(parsed.positions) ? parsed.positions : []) as any[]) {
+    for (const p of (Array.isArray(parsed.positions) ? parsed.positions : []) as unknown as Array<Record<string, unknown> | null>) {
         if (!p || typeof p.id !== 'string' || !p.id || typeof p.symbol !== 'string' || !p.symbol
             || (p.side !== 'long' && p.side !== 'short')
             || !isFiniteNum(p.qty) || p.qty <= 0
@@ -191,7 +191,7 @@ const normalizeStoredAccount = async (
     }
 
     const pendingOrders: PaperAccount['pendingOrders'] = [];
-    for (const o of (Array.isArray(parsed.pendingOrders) ? parsed.pendingOrders : []) as any[]) {
+    for (const o of (Array.isArray(parsed.pendingOrders) ? parsed.pendingOrders : []) as unknown as Array<Record<string, unknown> | null>) {
         if (!o || typeof o.id !== 'string' || !o.id || typeof o.symbol !== 'string' || !o.symbol
             || (o.side !== 'long' && o.side !== 'short')
             || !isFiniteNum(o.limitPrice) || o.limitPrice <= 0
@@ -215,17 +215,17 @@ const normalizeStoredAccount = async (
     // The closed ledger is authoritative and append-only: never fabricate a
     // settlement row. A row missing any field used downstream is refused.
     const closedTrades: PaperAccount['closedTrades'] = [];
-    for (const t of (Array.isArray(parsed.closedTrades) ? parsed.closedTrades : []) as any[]) {
+    for (const t of (Array.isArray(parsed.closedTrades) ? parsed.closedTrades : []) as unknown as Array<Record<string, unknown> | null>) {
         const ok = t && typeof t.positionId === 'string' && typeof t.symbol === 'string'
             && (t.side === 'long' || t.side === 'short')
             && [t.qty, t.entryPrice, t.exitPrice, t.grossPnlUsd, t.feesUsd, t.fundingPaidUsd,
                 t.netPnlUsd, t.rMultiple, t.openedAt, t.closedAt, t.leverage].every(isFiniteNum)
-            && ['sl', 'tp', 'manual_close', 'liquidation'].includes(t.exitReason);
+            && ['sl', 'tp', 'manual_close', 'liquidation'].includes(String(t.exitReason));
         if (!ok) { issues.push('a closed settlement failed validation and was dropped'); continue; }
         closedTrades.push({
-            ...t,
-            closedQty: numOr(t.closedQty, t.qty, 0),
-            takeProfits: tpList(t.takeProfits, issues, `settlement ${t.positionId} takeProfits`),
+            ...(t as unknown as PaperAccount['closedTrades'][number]), // validated field by field above
+            closedQty: numOr(t.closedQty, t.qty as number, 0),
+            takeProfits: tpList(t.takeProfits, issues, `settlement ${String(t.positionId)} takeProfits`),
         });
     }
 

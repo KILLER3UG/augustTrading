@@ -217,7 +217,7 @@ export interface IchimokuData {
     chikouSpan: number;     // Lagging Span
     cloudTop: number;
     cloudBottom: number;
-    cloudColor: 'bullish' | 'bearish';
+    cloudColor: 'bullish' | 'bearish' | 'neutral'; // 'neutral' only on the insufficient-data fallback
     priceVsCloud: 'above' | 'inside' | 'below';
     tkCross: 'bullish' | 'bearish' | 'none';
     signal: 'strong_bullish' | 'bullish' | 'neutral' | 'bearish' | 'strong_bearish';
@@ -1341,7 +1341,7 @@ export const calculateIchimoku = (klines: Kline[]): IchimokuData => {
             chikouSpan: price,
             cloudTop: price,
             cloudBottom: price,
-            cloudColor: 'neutral' as any,
+            cloudColor: 'neutral',
             priceVsCloud: 'inside',
             tkCross: 'none',
             signal: 'neutral'

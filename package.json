@@ -22,7 +22,7 @@
     "probe:chip": "node scripts/chip-shot.cjs",
     "probe:census": "node scripts/surface-census.cjs",
     "probe:surfaces": "node scripts/surface-shots.cjs",
-    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint --max-warnings 63",
+    "lint": "eslint . --cache --cache-location node_modules/.cache/eslint --max-warnings 0",
     "lint:loose": "eslint .",
     "typecheck": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck.tsbuildinfo",
     "typecheck:scripts": "tsc --noEmit --incremental --tsBuildInfoFile node_modules/.cache/typecheck-scripts.tsbuildinfo -p tsconfig.scripts.json",

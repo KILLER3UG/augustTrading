@@ -8,7 +8,7 @@
  */
 
 import { SQLiteDBConnection } from '@capacitor-community/sqlite';
-import { isNativePlatform } from './SqliteService';
+import { isNativePlatform } from './runtimePlatform';
 
 // This is set by SqliteService when it initializes the connection.
 // We use a module-level variable that both modules can access.

@@ -19,7 +19,6 @@ import { UserProfile } from '../../types';
 import { Capacitor } from '@capacitor/core';
 import {
   initSqlite,
-  isNativePlatform,
   sqliteGetAllUsernames,
   sqliteGetUserProfile,
   sqliteSaveUserProfile,
@@ -27,7 +26,7 @@ import {
   migrateFromIndexedDB
 } from './SqliteService';
 import { putMessageImages, getConversationImages, deleteMessageImagesForConversations } from './messageImageStore';
-import { isDesktopShell } from './runtimePlatform';
+import { isDesktopShell, isNativePlatform } from './runtimePlatform';
 import { readStore, writeStore, removeStore, listStoreKeys, readStoreByFileKey } from './storeBackend';
 import { runExclusiveWrite } from './SqliteServiceHelpers';
 import {

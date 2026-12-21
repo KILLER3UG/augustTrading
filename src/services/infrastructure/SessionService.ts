@@ -183,7 +183,7 @@ const checkKillZone = (hour: number, sessions: typeof SESSIONS): { isKillZone: b
 /**
  * Get the next trading session
  */
-const getNextSession = (currentSession: TradingSession, hour: number, sessions: typeof SESSIONS): { session: TradingSession; minutesUntil: number } => {
+const getNextSession = (_currentSession: TradingSession, hour: number, sessions: typeof SESSIONS): { session: TradingSession; minutesUntil: number } => {
     try {
         const currentMinutes = hour * 60 + getCurrentUTCMinute();
 

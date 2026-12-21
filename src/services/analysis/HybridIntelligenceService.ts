@@ -49,6 +49,7 @@ import {
 import {
     classifyPattern,
     ClassificationResult,
+    type ClassifierInput,
 } from './PatternClassificationService';
 
 import {
@@ -313,7 +314,7 @@ interface CandleHistory {
 // Exported for direct unit testing (tests/hybridDataIntegrity.test.ts) — the
 // doji-neutrality regression below must not silently regress on the producer
 // the LLM tables are built from.
-export const analyzeCandleHistory = (klines: any[], candleCount: number = 30): CandleHistory => {
+export const analyzeCandleHistory = (klines: readonly Pick<Kline, 'open' | 'close'>[], candleCount: number = 30): CandleHistory => {
     // Safety check: if insufficient data, return empty analysis
     if (!klines || klines.length < 2) {
         return {
@@ -338,8 +339,8 @@ export const analyzeCandleHistory = (klines: any[], candleCount: number = 30): C
     const sequence: ('🟢' | '🔴' | '⚪')[] = [];
 
     for (const candle of completedCandles) {
-        const open = parseFloat(candle.open);
-        const close = parseFloat(candle.close);
+        const open = Number(candle.open);
+        const close = Number(candle.close);
 
         if (close > open) {
             sequence.push('🟢');
@@ -572,12 +573,9 @@ export const fetchHybridData = async (symbol: string): Promise<HybridDataPacket>
         { currentPrice: priceNow },
     );
 
-    // Create partial packet for classification (circular dependency workaround)
-    const partialData: any = {
-        symbol: snapshot.marketData.symbol,
-        marketData: snapshot.marketData,
+    // The classifier runs before the packet exists, so it takes only the fields it reads.
+    const partialData: ClassifierInput = {
         indicators: { '15m': indicators15m, '1h': indicators1h, '4h': indicators4h, '1d': indicators1d },
-        dataTimestamp: new Date().toISOString(),
         regime,
         advancedVolume,
         momentum: { '1h': momentum1h, '4h': momentum4h }

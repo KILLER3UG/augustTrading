@@ -69,6 +69,9 @@ export { noteProviderError } from './autonomySettings';
 export { noteProviderSuccess } from './autonomySettings';
 
 import {
+    markSkillRevision, parseSkillRevisionState, shouldReviseSkillBucket, skillRevisionDue, skillRevisionStateKey,
+} from '../learning/skillRevisionCore';
+import {
     MAX_ACTIVE_AGENT_DRAWINGS,
     MAINTENANCE_KEY_PREFIX,
     type BackgroundSeat,
@@ -650,9 +653,6 @@ export const refineOneSkill = async (
         if (rows.length === 0) return null;
         const { readSignals } = await import('../signals/signalLedger');
         const { getPreferenceObject, setPreferenceObject } = await import('../infrastructure/PreferencesService');
-        const {
-            markSkillRevision, parseSkillRevisionState, shouldReviseSkillBucket, skillRevisionDue, skillRevisionStateKey,
-        } = await import('../learning/skillRevisionCore');
         const stateKey = skillRevisionStateKey(username);
         const state = parseSkillRevisionState(await getPreferenceObject<unknown>(stateKey).catch(() => null));
         // Gates 2 and 3. Buckets arrive heaviest-first, so the first due one is

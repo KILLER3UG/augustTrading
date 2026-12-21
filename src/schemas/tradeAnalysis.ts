@@ -15,13 +15,8 @@ import { cleanPriceField, sanitizeJSONString } from '../utils/sanitizers';
 import { classifyStrategyFamily } from '../utils/strategyFamily';
 import { sanitizeLevelOrdering } from '../utils/levelOrder';
 import { CONFIDENCE_LADDER } from '../utils/confidenceLadder';
-// DELIBERATE CYCLE: utils/analysisUtils imports THIS file (parseTradeAnalysis).
-// The cycle is safe because `analysisUtils.parsePrice` is only touched at CALL
-// time inside `parseLevelPrice` (below) — never during module evaluation — so
-// both import orders resolve in ESM, vite-node and the Rollup bundle. The
-// namespace import keeps that lookup lazy by construction; parsePrice cannot
-// be hoisted to a leaf module (30+ call sites import it from analysisUtils).
-import * as analysisUtils from '../utils/analysisUtils';
+import { parsePrice } from '../utils/parsePrice';
+import { isRecord, oneOf, type UnknownRecord } from '../utils/isRecord';
 import { STRATEGY_FAMILIES, normalizeStrategyFamily } from '../types/strategy';
 import type { TradeAnalysis, MarketConditions, LevelProbabilities, ProbabilityReasoning } from '../types';
 
@@ -570,22 +565,23 @@ const DEFAULT_PROBABILITY_REASONING: ProbabilityReasoning = {
  * tp1/tp2/tp3 fields with the tpProbabilities array in both directions.
  * Returns undefined when the input is not a usable object.
  */
-const normalizeLevelProbabilities = (rawLp: unknown): LevelProbabilities | undefined => {
-  if (!rawLp || typeof rawLp !== 'object') return undefined;
-  const lp = rawLp as Record<string, any>;
+const normalizeLevelProbabilities = (lp: unknown): LevelProbabilities | undefined => {
+  if (!isRecord(lp)) return undefined;
+  const reasoningOf = (v: unknown) => (isRecord(v) ? (v as unknown as ProbabilityReasoning) : undefined); // objects only
+  const lr = isRecord(lp.reasoning) ? lp.reasoning : undefined;
   // Level probabilities must live on the 0-100 scale — a model emitting
   // 150 or -5 previously passed through unclamped into the UI/calibration.
   const clampProb = (n: number): number => (Number.isFinite(n) ? Math.max(0, Math.min(100, n)) : 0);
   const tpProbabilities: LevelProbabilities['tpProbabilities'] = Array.isArray(lp.tpProbabilities)
-    ? lp.tpProbabilities.map((p: any) => ({
+    ? lp.tpProbabilities.map((item: unknown) => (isRecord(item) ? item : {})).map((p: UnknownRecord) => ({
         level: typeof p.level === 'number' ? p.level : 0,
         probability: clampProb(typeof p.probability === 'number' ? p.probability : 0),
-        reasoning: p.reasoning || { ...DEFAULT_PROBABILITY_REASONING },
+        reasoning: reasoningOf(p.reasoning) || { ...DEFAULT_PROBABILITY_REASONING },
       }))
     : [];
   return {
     slProbability: clampProb(typeof lp.slProbability === 'number' ? lp.slProbability : 0),
-    slReasoning: lp.slReasoning || lp.reasoning?.sl || { ...DEFAULT_PROBABILITY_REASONING },
+    slReasoning: reasoningOf(lp.slReasoning) || reasoningOf(lr?.sl) || { ...DEFAULT_PROBABILITY_REASONING },
     tpProbabilities,
     // Legacy fields for backward compatibility
     tp1Probability: typeof lp.tp1Probability === 'number' ? clampProb(lp.tp1Probability)
@@ -594,13 +590,13 @@ const normalizeLevelProbabilities = (rawLp: unknown): LevelProbabilities | undef
       : (typeof tpProbabilities[1]?.probability === 'number' ? tpProbabilities[1].probability : undefined),
     tp3Probability: typeof lp.tp3Probability === 'number' ? clampProb(lp.tp3Probability)
       : (typeof tpProbabilities[2]?.probability === 'number' ? tpProbabilities[2].probability : undefined),
-    reasoning: lp.reasoning && typeof lp.reasoning === 'object' ? {
-      sl: lp.reasoning.sl || lp.slReasoning || { ...DEFAULT_PROBABILITY_REASONING },
-      tp1: lp.reasoning.tp1 || tpProbabilities[0]?.reasoning || { ...DEFAULT_PROBABILITY_REASONING },
-      tp2: lp.reasoning.tp2 || tpProbabilities[1]?.reasoning || undefined,
-      tp3: lp.reasoning.tp3 || tpProbabilities[2]?.reasoning || undefined,
+    reasoning: lr ? {
+      sl: reasoningOf(lr.sl) || reasoningOf(lp.slReasoning) || { ...DEFAULT_PROBABILITY_REASONING },
+      tp1: reasoningOf(lr.tp1) || tpProbabilities[0]?.reasoning || { ...DEFAULT_PROBABILITY_REASONING },
+      tp2: reasoningOf(lr.tp2) || tpProbabilities[1]?.reasoning || undefined,
+      tp3: reasoningOf(lr.tp3) || tpProbabilities[2]?.reasoning || undefined,
     } : {
-      sl: lp.slReasoning || { ...DEFAULT_PROBABILITY_REASONING },
+      sl: reasoningOf(lp.slReasoning) || { ...DEFAULT_PROBABILITY_REASONING },
       tp1: tpProbabilities[0]?.reasoning || { ...DEFAULT_PROBABILITY_REASONING },
     },
   };
@@ -613,7 +609,7 @@ const normalizeLevelProbabilities = (rawLp: unknown): LevelProbabilities | undef
  */
 
 /** Parse a sanitizer price string via the CANONICAL desk parser
- *  (`parsePrice` in utils/analysisUtils) so the ordering gate below sees the
+ *  (`parsePrice` in utils/parsePrice) so the ordering gate below sees the
  *  SAME number every other consumer derives: "95000", "94,500" and "$95.5"
  *  parse as before, an annotated level ("94500 4h", "94500 - 4h") parses as
  *  94500 — the old digit-strip glued the annotation onto the number
@@ -624,7 +620,7 @@ const normalizeLevelProbabilities = (rawLp: unknown): LevelProbabilities | undef
 function parseLevelPrice(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string' || value.trim() === '') return null;
-  const n = analysisUtils.parsePrice(value);
+  const n = parsePrice(value);
   return Number.isFinite(n) ? n : null;
 }
 
@@ -791,17 +787,14 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
   }
 
   // ── Dual scenario analysis (previously dropped silently by the sanitizer) ──
-  if (raw.dualScenarioAnalysis && typeof raw.dualScenarioAnalysis === 'object') {
-    const dsa = raw.dualScenarioAnalysis as Record<string, any>;
-    const cleanScenario = (s: any) => {
-      if (!s || typeof s !== 'object') return undefined;
-      return {
-        trigger: coerceToString(s.trigger),
-        confirmation: coerceToString(s.confirmation),
-        target: coerceToString(s.target),
-        invalidation: coerceToString(s.invalidation),
-      };
-    };
+  if (isRecord(raw.dualScenarioAnalysis)) {
+    const dsa = raw.dualScenarioAnalysis;
+    const cleanScenario = (s: unknown) => (!isRecord(s) ? undefined : {
+      trigger: coerceToString(s.trigger),
+      confirmation: coerceToString(s.confirmation),
+      target: coerceToString(s.target),
+      invalidation: coerceToString(s.invalidation),
+    });
     const bullish = cleanScenario(dsa.bullish);
     const bearish = cleanScenario(dsa.bearish);
     if (bullish && bearish) {
@@ -811,7 +804,7 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
         // Unrecognized selections coerce to 'neutral' — fabricating 'bullish'
         // made a garbage string a directional call that flowed into cards and
         // calibration (financial-tier fix, deep-dive 2026-09-15).
-        selectedScenario: ['bullish', 'bearish', 'neutral'].includes(dsa.selectedScenario) ? dsa.selectedScenario : 'neutral',
+        selectedScenario: oneOf(['bullish', 'bearish', 'neutral'] as const, dsa.selectedScenario) ?? 'neutral',
         selectionReasoning: coerceToString(dsa.selectionReasoning),
         confidenceInSelection: typeof dsa.confidenceInSelection === 'number'
           ? Math.max(0, Math.min(100, dsa.confidenceInSelection))
@@ -822,16 +815,16 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
 
   // ── Evidence-bound claims: caps + state coercion ──
   if (Array.isArray(raw.evidence)) {
-    const VALID_STATES = ['observed', 'partial', 'unobserved'];
+    const VALID_STATES = ['observed', 'partial', 'unobserved'] as const;
     const claims: NonNullable<TradeAnalysis['evidence']> = [];
-    for (const item of (raw.evidence as any[]).slice(0, 8)) {
-      if (!item || typeof item !== 'object' || typeof item.claim !== 'string') continue;
+    for (const item of (raw.evidence as unknown[]).slice(0, 8)) {
+      if (!isRecord(item) || typeof item.claim !== 'string') continue;
       const claim = sanitizeJSONString(item.claim).slice(0, 300);
       if (!claim) continue;
       const sources = Array.isArray(item.sources)
         ? item.sources.filter((s: unknown) => typeof s === 'string').map((s: string) => sanitizeJSONString(s).slice(0, 120)).slice(0, 6)
         : [];
-      const state = VALID_STATES.includes(item.state) ? item.state : (sources.length > 0 ? 'partial' : 'unobserved');
+      const state = oneOf(VALID_STATES, item.state) ?? (sources.length > 0 ? 'partial' : 'unobserved');
       const note = typeof item.note === 'string' ? sanitizeJSONString(item.note).slice(0, 200) : undefined;
       claims.push({ claim, sources, state, ...(note ? { note } : {}) });
     }
@@ -840,15 +833,15 @@ export const applySemanticFixups = (raw: CoercedTradeAnalysis): SanitizedTradeAn
 
   // ── Invalidation contract: caps + category coercion ──
   if (Array.isArray(raw.invalidationCriteria)) {
-    const VALID_CATEGORIES = ['price', 'time', 'structure', 'signal'];
+    const VALID_CATEGORIES = ['price', 'time', 'structure', 'signal'] as const;
     const criteria: NonNullable<TradeAnalysis['invalidationCriteria']> = [];
-    for (const item of (raw.invalidationCriteria as any[]).slice(0, 5)) {
-      if (!item || typeof item !== 'object') continue;
+    for (const item of (raw.invalidationCriteria as unknown[]).slice(0, 5)) {
+      if (!isRecord(item)) continue;
       const level = typeof item.level === 'string' ? sanitizeJSONString(item.level).slice(0, 60)
         : (typeof item.level === 'number' ? String(item.level) : '');
       const condition = typeof item.condition === 'string' ? sanitizeJSONString(item.condition).slice(0, 200) : '';
       if (!level || !condition) continue;
-      const category = VALID_CATEGORIES.includes(item.category) ? item.category : undefined;
+      const category = oneOf(VALID_CATEGORIES, item.category);
       const note = typeof item.note === 'string' ? sanitizeJSONString(item.note).slice(0, 200) : undefined;
       criteria.push({ level, condition, ...(category ? { category } : {}), ...(note ? { note } : {}) });
     }

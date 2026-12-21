@@ -149,7 +149,7 @@ write('signals.json', [
     { name: 'empty-tape-after-expiry', input: { coarse: [] }, expected: sig.resolveSignal(bracket(), [], [], T0 + 4 * BAR) },
     { name: 'wilson', input: [5, 10], expected: acc.wilsonInterval95(5, 10) },
     { name: 'wilson-empty', input: [0, 0], expected: acc.wilsonInterval95(0, 0) },
-    { name: 'compare-thin', input: { pairs: 5 }, expected: acc.compareToRule(Array.from({ length: 5 }, (_, i) => ({ outcomeR: 1, base: { ruleExpectancyR: 0 } }) as any)) },
+    { name: 'compare-thin', input: { pairs: 5 }, expected: acc.compareToRule(Array.from({ length: 5 }, () => ({ outcomeR: 1, base: { ruleExpectancyR: 0 } }) as any)) },
     { name: 'compare-beats', input: { n: 30 }, expected: acc.compareToRule(Array.from({ length: 30 }, (_, i) => ({ outcomeR: i % 3 === 0 ? -1 : 1.5, base: { ruleExpectancyR: 0.1 } }) as any)) },
     { name: 'base-rate-next-open', input: { candles: coarse([[100, 200, 99.5, 100], [100, 100.1, 99.9, 100], [100, 100.1, 99.9, 100], [100, 100.1, 99.9, 100]]) }, expected: acc.baseRateFor(bracket(), coarse([[100, 200, 99.5, 100], [100, 100.1, 99.9, 100], [100, 100.1, 99.9, 100], [100, 100.1, 99.9, 100]])) },
     { name: 'momentum-lane', input: { candles: 600, entries }, expected: { entries, lane: lane.momentumBaselineFor(tape600), outcomeRs: lane.resolveLongLane(lane.momentumBaselineFor(tape600)!.rule, tape600, entries).outcomeRs } },
@@ -206,7 +206,6 @@ write('market_replay.json', [
 ]);
 
 // ─── paper & CSV ─────────────────────────────────────────────────────────
-const papers = paper.createPaperAccount({ startingBalanceUsd: 10_000 }, T0);
 const kill = paper.createPaperAccount({ startingBalanceUsd: 10_000, dailyDrawdownKillSwitchPct: 3 }, T0);
 const killAfter: any = { ...kill, cashBalanceUsd: 9_700, dayStartEquityUsd: 10_000, dayKey: paper.utcDayKey(T0) };
 const killOutcome = paper.evaluatePaperTick(killAfter, { symbol: 'BTCUSDT', timestamp: T0, price: 100, markPrices: { BTCUSDT: 100 } });

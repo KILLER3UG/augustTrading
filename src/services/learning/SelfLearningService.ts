@@ -5,7 +5,7 @@
  * learning dashboard and the desk agents.
  */
 
-import { LoggedTrade, TradeOutcome } from '../../types';
+import { LoggedTrade, TradeAnalysis, TradeOutcome } from '../../types';
 
 /**
  * Personalized learning profile computed from trade history
@@ -45,7 +45,7 @@ const extractCoinName = (trade: LoggedTrade): string => {
     }
 
     // Fallback 1: Check for coin or asset fields (some AI responses use these)
-    const anyAnalysis = analysis as any;
+    const anyAnalysis = analysis as TradeAnalysis & { coin?: unknown; asset?: unknown; symbol?: unknown };
     if (anyAnalysis.coin) {
         return String(anyAnalysis.coin).toUpperCase().replace(/USDT?$/, '');
     }
@@ -94,7 +94,7 @@ const extractPatternFamily = (trade: LoggedTrade): string => {
     }
 
     // Fallback 1: Check for patternFamily field
-    const anyAnalysis = analysis as any;
+    const anyAnalysis = analysis as TradeAnalysis & { patternFamily?: unknown };
     if (anyAnalysis.patternFamily) {
         return String(anyAnalysis.patternFamily);
     }
@@ -227,18 +227,22 @@ export const computeLearningProfile = (trades: LoggedTrade[]): PersonalizedLearn
     const overallWinRate = Math.round((wins / relevantTrades.length) * 100);
 
     // Sort and filter for significance
-    const sortByWinRate = (a: any, b: any) => b.winRate - a.winRate;
-    const filterSignificant = (stats: any[]) => stats.filter(s => s.count >= MIN_TRADES_FOR_STATS);
+    type Stat = ReturnType<typeof aggregateStats>[number];
+    const sortByWinRate = (a: Stat, b: Stat) => b.winRate - a.winRate;
+    const filterSignificant = (stats: Stat[]) => stats.filter(s => s.count >= MIN_TRADES_FOR_STATS);
+    // aggregateStats names each row `name`; the profile cards read the row by
+    // its kind (`coin`, `pattern`, …). Untyped, the rows rendered with no label.
+    const ranked = (stats: Stat[]) => filterSignificant(stats).sort(sortByWinRate);
 
     // Find worst setups (combinations that consistently lose)
     const worstSetups = findWorstSetups(relevantTrades);
 
     return {
-        bestCoins: filterSignificant(coinStats).sort(sortByWinRate).slice(0, 5),
-        bestPatterns: filterSignificant(patternStats).sort(sortByWinRate).slice(0, 5),
+        bestCoins: ranked(coinStats).slice(0, 5).map(({ name, winRate, count }) => ({ coin: name, winRate, count })),
+        bestPatterns: ranked(patternStats).slice(0, 5).map(({ name, winRate, count }) => ({ pattern: name, winRate, count })),
         bestTimeframes: [], // Timeframe not always tracked in current schema
-        bestDirections: filterSignificant(directionStats).sort(sortByWinRate),
-        bestRegimes: filterSignificant(regimeStats).sort(sortByWinRate),
+        bestDirections: ranked(directionStats).map(({ name, winRate, count }) => ({ direction: name, winRate, count })),
+        bestRegimes: ranked(regimeStats).map(({ name, winRate, count }) => ({ regime: name, winRate, count })),
         worstSetups: worstSetups.slice(0, 5),
 
         totalAnalyzedTrades: relevantTrades.length,

@@ -48,8 +48,8 @@ export const buildGlobalMemoryIndex = (globalMemory: GlobalMemory): string => {
 };
 
 export const constructOptimizedContext = (
-    recentMessages: Message[],
-    threadSummary: string | undefined,
+    _recentMessages: Message[],
+    _threadSummary: string | undefined,
     globalMemory: GlobalMemory | undefined
 ): string => {
     let context = "";

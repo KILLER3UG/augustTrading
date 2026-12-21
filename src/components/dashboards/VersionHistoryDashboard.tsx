@@ -37,7 +37,7 @@ export const VersionHistoryDashboard: React.FC = () => {
     // is left is real, measured data, stacked in one scroll.
     const [signals, setSignals] = useState<ReinforcementSignal[]>([]);
     const [calibration, setCalibration] = useState<ConfidenceCalibration | undefined>(undefined);
-    const [insights, setInsights] = useState<any[]>([]);
+    const [insights, setInsights] = useState<ReturnType<typeof getAttributedInsightsSummary>['topInsights']>([]);
     const [providerStats, setProviderStats] = useState<Record<string, { count: number; avgQuality: number }>>({});
 
     // Real-time System Stats
@@ -106,7 +106,16 @@ export const VersionHistoryDashboard: React.FC = () => {
     const highConfidenceWinRate = calibration ? getCalibrationSummary(calibration).high.winRate : null;
 
     // -- Modern Card Component --
-    const ModernCard = ({ title, value, subtitle, icon, accent = "zinc", large = false, children }: any) => {
+    interface ModernCardProps {
+        title: string;
+        value?: React.ReactNode;
+        subtitle?: string;
+        icon: React.ReactNode;
+        accent?: string;
+        large?: boolean;
+        children?: React.ReactNode;
+    }
+    const ModernCard = ({ title, value, subtitle, icon, accent = "zinc", large = false, children }: ModernCardProps) => {
         const iconTones: Record<string, string> = {
             rose: toneClass('negative'),
             zinc: "text-zinc-300",

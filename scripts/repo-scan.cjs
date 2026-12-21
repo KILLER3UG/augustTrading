@@ -40,7 +40,13 @@ const walk = (dir, { skipDirs = [], accept = () => true } = {}) => {
 };
 
 /**
- * Resolve a relative specifier to a repo-relative POSIX path, or null.
+ * Path aliases, mirrored from tsconfig.json `paths` and vite.config.ts
+ * `resolve.alias`: a specifier with this prefix resolves from the root folder.
+ */
+const PATH_ALIASES = [['@/', 'src/']];
+
+/**
+ * Resolve a relative or `@/` specifier to a repo-relative POSIX path, or null.
  * `fromFile` may be absolute or repo-relative. The caller owns the extension
  * lists, because each gate resolves exactly what its own runtime would.
  *
@@ -55,9 +61,13 @@ const resolveSpecifier = (root, fromFile, rawSpec, {
     containWithinRoot = false,
 } = {}) => {
     const clean = rawSpec.split(/[?#]/)[0];
-    if (!clean || !clean.startsWith('.')) return null;
+    if (!clean) return null;
+    const alias = PATH_ALIASES.find(([prefix]) => clean.startsWith(prefix));
+    if (!alias && !clean.startsWith('.')) return null;
     const fromAbs = path.isAbsolute(fromFile) ? fromFile : path.join(root, fromFile);
-    const base = path.resolve(path.dirname(fromAbs), clean);
+    const base = alias
+        ? path.resolve(root, alias[1], clean.slice(alias[0].length))
+        : path.resolve(path.dirname(fromAbs), clean);
     const relBase = toPosix(path.relative(root, base));
     if (containWithinRoot && (relBase.startsWith('..') || path.isAbsolute(relBase))) return null;
     if (isFile(base)) return relBase;
@@ -77,4 +87,4 @@ const resolveSpecifier = (root, fromFile, rawSpec, {
     return null;
 };
 
-module.exports = { walk, resolveSpecifier };
+module.exports = { walk, resolveSpecifier, PATH_ALIASES };

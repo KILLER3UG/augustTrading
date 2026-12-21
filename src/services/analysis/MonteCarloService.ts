@@ -854,7 +854,7 @@ const workerPool: Worker[] = [];
 let poolCursor = 0;
 let requestId = 0;
 const pendingRequests = new Map<string, {
-    resolve: (v: any) => void;
+    resolve: (v: unknown) => void; // each caller's wrapper narrows the worker's result
     reject: (e: Error) => void;
     /** The worker this request was dispatched to — needed so a timed-out
      *  request can eject ITS worker from the pool (see ejectWorker). */
@@ -976,7 +976,7 @@ export const runSimulationAsync = (config: SimulationConfig): Promise<MonteCarlo
     const id = `mc-${++requestId}`;
     const worker = getWorker();
     const workerPromise = new Promise<MonteCarloResult>((resolve, reject) => {
-        pendingRequests.set(id, { resolve, reject, worker });
+        pendingRequests.set(id, { resolve: (v) => resolve(v as MonteCarloResult), reject, worker });
         worker.postMessage({ type: 'runSimulation', id, config });
     });
     return withWorkerTimeout(workerPromise, id, () => runSimulation(config));
@@ -1002,7 +1002,7 @@ export const calculateRuinRiskAsync = (
     const id = `mc-${++requestId}`;
     const worker = getWorker();
     const workerPromise = new Promise<RuinRiskResult>((resolve, reject) => {
-        pendingRequests.set(id, { resolve, reject, worker });
+        pendingRequests.set(id, { resolve: (v) => resolve(v as RuinRiskResult), reject, worker });
         worker.postMessage({ type: 'calculateRuinRisk', id, accountBalance, positionSize, leverage, monteCarloResult, seed });
     });
     return withWorkerTimeout(workerPromise, id, () =>

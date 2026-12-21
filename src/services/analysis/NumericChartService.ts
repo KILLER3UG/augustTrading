@@ -384,9 +384,9 @@ const detectMarketRegime = (bars: ChartBar[]): ChartState['marketRegime'] => {
  * Detect state changes from previous analysis
  */
 const detectStateShift = (
-    currentTrend: ChartState['trend'],
+    _currentTrend: ChartState['trend'],
     currentMomentum: ChartState['momentum'],
-    currentVolatility: ChartState['volatility'],
+    _currentVolatility: ChartState['volatility'],
     bars: ChartBar[]
 ): ChartState['stateShift'] => {
     if (bars.length < 5) return 'none';

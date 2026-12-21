@@ -97,7 +97,7 @@ async function main(): Promise<void> {
         { placePaperOrder, createPaperAccount },
         { runChatSurfaceTurn, groundingNotice, clearChatSurfacePromptCache, surfacePromptWith, CHAT_SURFACE_TOOLS },
         chatStore,
-        { executeDeskTool, INITIAL_CHART_ACTION_NAMES, INITIAL_DESK_TOOL_NAMES, SILENT_LEGACY_TOOL_ALIASES, loadableDeskToolNamesFor, runDeskToolLoop },
+        { executeDeskTool, INITIAL_CHART_ACTION_NAMES, INITIAL_DESK_TOOL_NAMES, SILENT_LEGACY_TOOL_ALIASES, loadableDeskToolNamesFor },
         { CHART_ACTION_TOOL_DEFS, deskToolsMandateFor, PAPER_TRADING_PROMPT },
         { TRADE_CHAT_SYSTEM_PROMPT },
         { CHAT_SURFACE_SYSTEM_PROMPT },

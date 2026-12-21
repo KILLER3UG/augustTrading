@@ -176,7 +176,7 @@ const cellPicker = (headers: readonly string[], cells: readonly string[]) => {
 
 const buildRow = (
     format: CsvVenue,
-    line: number,
+    _line: number,
     headers: readonly string[],
     cells: readonly string[],
 ): { trade?: LoggedTrade; skipOpening?: boolean; error?: string } => {

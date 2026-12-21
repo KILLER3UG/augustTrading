@@ -23,6 +23,7 @@ import { sendChatRequest, type ChatMessage } from '../providers/GenericProviderS
 import { TASK_BUDGETS } from '../providers/taskBudgets';
 import { effortForTask } from '../providers/reasoningControls';
 import { extractAndParseJson } from '../../utils/jsonUtils';
+import { isRecord } from '../../utils/isRecord';
 import { z } from 'zod';
 import { getActiveUsername } from '../../utils/activeUser';
 import {
@@ -127,7 +128,7 @@ export const runTraderLearner = async (
             { maxTokens: TASK_BUDGETS.chat, temperature: 0.2, reasoningEffort: effortForTask('postMortem') },
         );
         const parsed = extractAndParseJson(raw);
-        const arr = Array.isArray(parsed) ? parsed : (parsed?.facts ?? []);
+        const arr = Array.isArray(parsed) ? parsed : isRecord(parsed) ? (parsed.facts ?? []) : [];
         if (!Array.isArray(arr)) return 0;
         const known = new Set(listProfileMemories(username).map(e => `${e.slug}|${e.description.toLowerCase()}`));
         let written = 0;

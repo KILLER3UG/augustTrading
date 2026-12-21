@@ -46,6 +46,7 @@ import type { Conversation, LoggedTrade, CustomInstruction, CustomInstructionsMa
 import type { AutopilotResolution } from '../services/ui/OutcomeAutopilotService';
 import type { ProviderConfig } from '../types/provider';
 import { devLog } from '../utils/devLog';
+import { PriceAlertService } from '../services/ui/PriceAlertService';
 
 interface UseUserProfileLoaderArgs {
     handleCancelAnalysis: () => void;
@@ -305,7 +306,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         // (watchService/levelWatchService scope themselves per user.)
         const { OutcomeAutopilotService } = await import('../services/ui/OutcomeAutopilotService');
         const { resetTracker } = await import('../services/tracking/trackerService');
-        const { PriceAlertService } = await import('../services/ui/PriceAlertService');
         OutcomeAutopilotService.reset();
         resetTracker();
         PriceAlertService.reset();

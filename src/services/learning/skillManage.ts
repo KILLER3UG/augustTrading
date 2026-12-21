@@ -149,7 +149,7 @@ export const getSkillMeta = async (
 /** The metadata a skill that has never been touched by this module carries.
  *  Bundled skills are seeded by bundledSkills; everything found in the
  *  notebook without a meta row is treated as trader-authored. */
-export const defaultMetaFor = (slug: string, origin: SkillOrigin = 'user', nowMs = Date.now()): SkillMeta => ({
+export const defaultMetaFor = (_slug: string, origin: SkillOrigin = 'user', nowMs = Date.now()): SkillMeta => ({
     createdBy: origin,
     status: origin === 'bundled' ? 'verified' : 'probation',
     createdAt: new Date(nowMs).toISOString(),

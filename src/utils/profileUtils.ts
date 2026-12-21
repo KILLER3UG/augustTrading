@@ -1,38 +1,28 @@
-
 import { UserProfile } from '../types';
+import { isRecord } from './isRecord';
 
-export const isValidUserProfile = (obj: any): obj is UserProfile => {
-    if (!obj || typeof obj !== 'object') return false;
+export const isValidUserProfile = (obj: unknown): obj is UserProfile => {
+    if (!isRecord(obj)) return false;
+    const { username, conversations, tradeLog, settings } = obj;
+    if (typeof username !== 'string' || !Array.isArray(conversations) || !Array.isArray(tradeLog)) return false;
+    if (!isRecord(settings) || !Array.isArray(settings.activeFrameworks)) return false;
 
-    const hasBasicFields =
-        typeof obj.username === 'string' &&
-        Array.isArray(obj.conversations) &&
-        Array.isArray(obj.tradeLog) &&
-        typeof obj.settings === 'object' &&
-        obj.settings !== null &&
-        Array.isArray(obj.settings.activeFrameworks);
-
-    if (!hasBasicFields) return false;
-
-    if (obj.conversations.length > 0) {
-        const firstConv = obj.conversations[0];
-        if (!firstConv || typeof firstConv.id !== 'string' || !Array.isArray(firstConv.messages)) {
+    if (conversations.length > 0) {
+        const firstConv: unknown = conversations[0];
+        if (!isRecord(firstConv) || typeof firstConv.id !== 'string' || !Array.isArray(firstConv.messages)) {
             return false;
         }
     }
 
-    if (obj.tradeLog.length > 0) {
-        // Every row, not just the first: one poisoned row is enough to break the
-        // CSV export, and a validator that samples cannot promise the shape the
-        // readers depend on. And `typeof x === 'object'` is TRUE for `null`, which
-        // is how an imported profile with `analysis: null` passed and then threw at
-        // `t.analysis.coinName` in reportExport (the 2026-10-27 audit A-7).
-        for (const trade of obj.tradeLog) {
-            if (!trade || typeof trade.id !== 'string' || typeof trade.outcome !== 'string') return false;
-            if (!trade.analysis || typeof trade.analysis !== 'object') return false;
-        }
+    // Every row, not just the first: one poisoned row is enough to break the
+    // CSV export, and a validator that samples cannot promise the shape the
+    // readers depend on. And `typeof x === 'object'` is TRUE for `null`, which
+    // is how an imported profile with `analysis: null` passed and then threw at
+    // `t.analysis.coinName` in reportExport (the 2026-10-27 audit A-7).
+    for (const trade of tradeLog as unknown[]) {
+        if (!isRecord(trade) || typeof trade.id !== 'string' || typeof trade.outcome !== 'string') return false;
+        if (!isRecord(trade.analysis)) return false;
     }
-
 
     return true;
 };

@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import dns from 'dns';
+import { fileURLToPath } from 'url';
 import * as process from 'process';
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import {
@@ -234,7 +235,7 @@ function devProviderProxy() {
               .map((message: WireMessage) => contentToText(message.content))
               .filter((text: string) => text.length > 0)
               .join('\n\n');
-            body = { model: config.selectedModel, max_tokens: request.maxTokens ?? 4096, messages: messages.filter((message: any) => message?.role !== 'system').map((message: any) => ({ role: message.role, content: toAnthropicContent(message.content) })) };
+            body = { model: config.selectedModel, max_tokens: request.maxTokens ?? 4096, messages: messages.filter((message: WireMessage) => message?.role !== 'system').map((message: WireMessage) => ({ role: message.role, content: toAnthropicContent(message.content) })) };
             // Cache breakpoint on the stable system block (shared policy, O-58).
             // EVERY system row is joined, the same rule as the renderer and main:
             // keeping the first dropped the compaction digest / quick prefix.
@@ -261,10 +262,10 @@ function devProviderProxy() {
           } else if (config.apiFormat === 'responses') {
             url = `${baseUrl}/responses`;
             if (apiKey) headers.Authorization = `Bearer ${apiKey}`;
-            const responsesMessages = messages.filter((message: any) => message?.role !== 'system');
+            const responsesMessages = messages.filter((message: WireMessage) => message?.role !== 'system');
             const responsesSystemText = messages
-              .filter((message: any) => message?.role === 'system')
-              .map((message: any) => contentToText(message.content))
+              .filter((message: WireMessage) => message?.role === 'system')
+              .map((message: WireMessage) => contentToText(message.content))
               .filter((text: string) => text.length > 0)
               .join('\n\n');
             body = {
@@ -612,7 +613,9 @@ export default defineConfig(() => {
     plugins: [sharedProviderPolicyEsmInterop(), react(), tailwindcss(), devProviderProxy()],
     resolve: {
       alias: {
-        '@': `${process.cwd()}/src`,
+        // Mirrors tsconfig.json `paths` and scripts/repo-scan.cjs › PATH_ALIASES.
+        // From this file, not the cwd, so a build run from another folder still resolves.
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
     server: {

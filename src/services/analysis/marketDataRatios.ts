@@ -20,15 +20,15 @@ const accountRatioSentiment = (ratio: number): AccountRatioSentiment => {
 
 /** The one-row account-ratio payload shared by LSR and TTR (same fields,
  *  same sentiment ladder). */
-const parseAccountRatio = (latest: any): {
+const parseAccountRatio = (latest: Record<string, unknown>): {
     longAccount: number;
     shortAccount: number;
     ratio: number;
     sentiment: AccountRatioSentiment;
 } => {
-    const longAccount = parseFloat(latest.longAccount) * 100;
-    const shortAccount = parseFloat(latest.shortAccount) * 100;
-    const ratio = parseFloat(latest.longShortRatio);
+    const longAccount = parseFloat(String(latest.longAccount)) * 100;
+    const shortAccount = parseFloat(String(latest.shortAccount)) * 100;
+    const ratio = parseFloat(String(latest.longShortRatio));
     return { longAccount, shortAccount, ratio, sentiment: accountRatioSentiment(ratio) };
 };
 
@@ -39,7 +39,7 @@ const fetchFuturesDataRatio = async <T>(
     normalizedSymbol: string,
     cacheKey: string,
     apiPath: string,
-    parse: (latest: any) => T,
+    parse: (latest: Record<string, unknown>) => T,
     label: string,
 ): Promise<T | null> => {
     const cached = getCached<T>(cacheKey);
@@ -126,9 +126,9 @@ export const fetchTakerBuySellRatio = async (symbol: string): Promise<{
         `tbs_${normalizedSymbol}`,
         `/futures/data/takerlongshortRatio?symbol=${normalizedSymbol}&period=5m&limit=1`,
         (latest) => {
-            const buyVolume = parseFloat(latest.buyVol) || 0;
-            const sellVolume = parseFloat(latest.sellVol) || 0;
-            const ratio = parseFloat(latest.buySellRatio) || 1;
+            const buyVolume = parseFloat(String(latest.buyVol)) || 0;
+            const sellVolume = parseFloat(String(latest.sellVol)) || 0;
+            const ratio = parseFloat(String(latest.buySellRatio)) || 1;
 
             let pressure: 'strong_buying' | 'buying' | 'neutral' | 'selling' | 'strong_selling';
             if (ratio > 1.5) pressure = 'strong_buying';

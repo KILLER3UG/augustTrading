@@ -28,7 +28,7 @@ import {
     type ProviderRetryPolicy,
 } from '../../types/provider';
 import { testConnection } from '../../services/providers/GenericProviderService';
-import { probeAndLearn } from '../../services/learning/harnessLessons';
+import { probeAndLearn } from '../../services/learning/harnessLessonProbe';
 import { discoverProviderModelCatalog } from '../../services/infrastructure/ProviderConfigService';
 import {
     DEFAULT_REASONING_LEVELS,

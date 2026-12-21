@@ -87,7 +87,7 @@ export const summarizeSimilarSetups = (
     const closed = trades.filter(t => (t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS) && knownBy(t));
     if (closed.length < 3 || !setup.coinName) return null;
     try {
-        const result = backtestSimilarSetups(setup as TradeAnalysis, trades, currentRegime as any, { asOfMs });
+        const result = backtestSimilarSetups(setup as TradeAnalysis, trades, currentRegime, { asOfMs });
         if (result.totalMatches === 0) return null;
 
         const recent = [...result.matchedTrades]
