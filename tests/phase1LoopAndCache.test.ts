@@ -12,6 +12,7 @@ import {
     hasFrozenSystemPrompt,
     prepareStableSystemPrompt,
     resetStableSystemPrompt,
+    shouldRefreeze,
 } from '../src/services/trade/systemPrefixCore';
 import * as chatStore from '../src/services/trade/chatStore';
 import { commitTurnRevert, stageTurnRevert } from '../src/services/trade/turnRevertStore';
@@ -155,6 +156,42 @@ describe('Phase 1 — systemPrefixCore', () => {
         prepareStableSystemPrompt(sid, 'BASE', []);
         chatStore.removeSession(sid);
         assert.equal(hasFrozenSystemPrompt(sid), false);
+    });
+
+    it('refreezes only once a repeated delta has cost as much as the prompt and history it re-reads', () => {
+        // One turn, however large, never refreezes; nor does a second.
+        assert.equal(shouldRefreeze({ frozenChars: 100, deltaChars: 10_000, sameDeltaTurns: 1 }), false);
+        assert.equal(shouldRefreeze({ frozenChars: 100, deltaChars: 10_000, sameDeltaTurns: 2 }), false);
+        // Break-even: 3 × 400 = 1200 against a 1000 + 200 re-read.
+        assert.equal(shouldRefreeze({ frozenChars: 1000, deltaChars: 400, sameDeltaTurns: 3, historyChars: 200 }), true);
+        assert.equal(shouldRefreeze({ frozenChars: 1000, deltaChars: 400, sameDeltaTurns: 3, historyChars: 201 }), false);
+    });
+
+    it('freezes the lasting context into a new prefix, and leaves context that moves every turn as a delta', () => {
+        resetStableSystemPrompt('sess-5');
+        const base = 'B'.repeat(200);
+        const frozen = prepareStableSystemPrompt('sess-5', base, [{ key: 'ctx', content: 'BTC 1h' }]);
+        const moved = [{ key: 'ctx', content: `ETH 4h ${'x'.repeat(200)}` }];
+        assert.ok(prepareStableSystemPrompt('sess-5', base, moved).delta);
+        assert.ok(prepareStableSystemPrompt('sess-5', base, moved).delta);
+        const third = prepareStableSystemPrompt('sess-5', base, moved);
+        assert.equal(third.delta, null);
+        assert.notEqual(third.system, frozen.system);
+        assert.ok(third.system.includes('ETH 4h'));
+        assert.equal(prepareStableSystemPrompt('sess-5', base, moved).system, third.system);
+
+        // The same turns behind a long history stay a delta: the re-read costs more.
+        resetStableSystemPrompt('sess-5');
+        prepareStableSystemPrompt('sess-5', base, [{ key: 'ctx', content: 'BTC 1h' }], 50_000);
+        for (let i = 0; i < 5; i++) assert.ok(prepareStableSystemPrompt('sess-5', base, moved, 50_000).delta);
+
+        // A delta that differs every turn never counts past one.
+        resetStableSystemPrompt('sess-5');
+        prepareStableSystemPrompt('sess-5', base, [{ key: 'ctx', content: 'BTC 1h' }]);
+        for (let i = 0; i < 6; i++) {
+            assert.ok(prepareStableSystemPrompt('sess-5', base, [{ key: 'ctx', content: `tick ${i} ${'x'.repeat(400)}` }]).delta);
+        }
+        resetStableSystemPrompt('sess-5');
     });
 });
 

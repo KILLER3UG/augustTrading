@@ -1247,11 +1247,13 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             }
             const rawSystemPrompt = systemPromptFor(bot);
             const dynamicSplitIdx = rawSystemPrompt.indexOf('\n\n**SKILLS');
+            // The rows the request below re-sends behind the prefix (its last ten).
+            const sentHistoryChars = history.slice(-10).reduce((n, e) => n + e.text.length, 0);
             const stablePrepared = dynamicSplitIdx > 0
                 ? prepareStableSystemPrompt(sid, rawSystemPrompt.slice(0, dynamicSplitIdx), [
                     { key: 'dynamic_context', content: rawSystemPrompt.slice(dynamicSplitIdx + 2) },
-                ])
-                : prepareStableSystemPrompt(sid, rawSystemPrompt, []);
+                ], sentHistoryChars)
+                : prepareStableSystemPrompt(sid, rawSystemPrompt, [], sentHistoryChars);
             const systemPrompt = stablePrepared.system;
             const userContent = userContentWithImage(userText, imageAttachment, soloProvider.selectedModel);
             // Solo answers carry the seat label, so returning to a session

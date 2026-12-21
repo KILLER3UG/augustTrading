@@ -27,6 +27,9 @@ interface SessionPrefixState {
     readonly frozenSystem: string;
     /** Content per dynamic section key AS FROZEN in `frozenSystem`. */
     readonly sections: ReadonlyMap<string, string>;
+    /** The delta last prepared, and how many turns in a row it was the same. */
+    lastDelta: string | null;
+    sameDeltaTurns: number;
 }
 
 const MAX_TRACKED_SESSIONS = 128;
@@ -39,6 +42,39 @@ const touch = (sessionId: string, state: SessionPrefixState): void => {
         const oldest = sessionPrefixes.keys().next().value;
         if (oldest !== undefined) sessionPrefixes.delete(oldest);
     }
+};
+
+export interface RefreezeInput {
+    /** Size of the frozen prefix, which the provider serves from its cache. */
+    readonly frozenChars: number;
+    /** Size of the delta, sent uncached every turn until the prefix is refrozen. */
+    readonly deltaChars: number;
+    /** Turns in a row this exact delta was needed, this one included. 1 means it
+     *  just changed; context that moves every turn never gets past 1. */
+    readonly sameDeltaTurns: number;
+    /** Size of the history sent behind the prefix. A new prefix makes the
+     *  provider re-read it uncached too. 0 when the caller does not know it. */
+    readonly historyChars?: number;
+}
+
+/** A delta must survive this many turns before a refreeze is considered, so a
+ *  one-off change, however large, never pays for a re-read on its own. */
+const MIN_SAME_DELTA_TURNS = 3;
+
+/**
+ * Whether to freeze a new prefix now instead of sending the same delta again.
+ * Refreezing stops the repeat, but the provider re-reads the system prompt AND
+ * the whole history behind it once, uncached.
+ *
+ * The break-even rule: keep paying the delta until what it has cost so far
+ * equals one refreeze, then refreeze. Nobody knows how long a delta will last,
+ * and this rule never pays more than about twice the best choice made with
+ * hindsight. Characters stand in for tokens, and cache price weights are left
+ * out (they differ by provider and are within ~1.3× of each other here).
+ */
+export const shouldRefreeze = ({ frozenChars, deltaChars, sameDeltaTurns, historyChars = 0 }: RefreezeInput): boolean => {
+    if (sameDeltaTurns < MIN_SAME_DELTA_TURNS) return false;
+    return sameDeltaTurns * deltaChars >= frozenChars + historyChars;
 };
 
 export interface PreparedSystemPrompt {
@@ -57,12 +93,16 @@ export interface PreparedSystemPrompt {
  *  - Turns 2..N: returns the exact frozen system prefix byte-for-byte, plus a
  *    compact `<system-update>` block containing ONLY sections whose content
  *    differs from the frozen prefix (or `null` when none does). The block
- *    repeats every turn until the prefix is frozen again.
+ *    repeats every turn until the prefix is frozen again, or until repeating it
+ *    has cost more than a refreeze would (`shouldRefreeze`).
  */
 export function prepareStableSystemPrompt(
     sessionId: string,
     staticBase: string,
     dynamicSections: readonly SystemSection[],
+    /** Characters of history the request carries behind the prefix: the cost
+     *  of a refreeze beyond the prompt itself. */
+    historyChars = 0,
 ): PreparedSystemPrompt {
     const cleanKey = sessionId.trim();
     const nonEmpty = dynamicSections
@@ -76,13 +116,15 @@ export function prepareStableSystemPrompt(
         return { system: fullNow, delta: null, changedKeys: [] };
     }
 
-    const existing = sessionPrefixes.get(cleanKey);
-    if (!existing || existing.staticBase !== staticBase) {
+    const freeze = (): PreparedSystemPrompt => {
         const sections = new Map<string, string>();
         for (const s of nonEmpty) sections.set(s.key, s.content);
-        touch(cleanKey, { staticBase, frozenSystem: fullNow, sections });
+        touch(cleanKey, { staticBase, frozenSystem: fullNow, sections, lastDelta: null, sameDeltaTurns: 0 });
         return { system: fullNow, delta: null, changedKeys: [] };
-    }
+    };
+
+    const existing = sessionPrefixes.get(cleanKey);
+    if (!existing || existing.staticBase !== staticBase) return freeze();
 
     const nextMap = new Map<string, string>();
     for (const s of nonEmpty) nextMap.set(s.key, s.content);
@@ -106,10 +148,20 @@ export function prepareStableSystemPrompt(
     touch(cleanKey, existing);
 
     if (changedParts.length === 0) {
+        existing.lastDelta = null;
+        existing.sameDeltaTurns = 0;
         return { system: existing.frozenSystem, delta: null, changedKeys: [] };
     }
 
     const delta = `<system-update>\n${changedParts.join('\n')}\n</system-update>`;
+    existing.sameDeltaTurns = existing.lastDelta === delta ? existing.sameDeltaTurns + 1 : 1;
+    existing.lastDelta = delta;
+    if (shouldRefreeze({
+        frozenChars: existing.frozenSystem.length,
+        deltaChars: delta.length,
+        sameDeltaTurns: existing.sameDeltaTurns,
+        historyChars,
+    })) return freeze();
     return {
         system: existing.frozenSystem,
         delta,

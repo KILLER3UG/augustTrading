@@ -1115,11 +1115,13 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
     const rawSystemText = applyGroundingMandate(`${prompt.text}${contextBlock}`, req.requireTools === true);
     const surfaceSplitIdx = rawSystemText.indexOf('\n\n**SKILLS');
     const prefixKey = surfacePrefixKey(req.sessionId);
+    const sentHistoryChars = (req.history ?? []).reduce((n, m) => n + m.text.length, 0)
+        + (req.threadSummary ?? '').length;
     const stableSurface = surfaceSplitIdx > 0
         ? prepareStableSystemPrompt(prefixKey, rawSystemText.slice(0, surfaceSplitIdx), [
             { key: 'dynamic_context', content: rawSystemText.slice(surfaceSplitIdx + 2) },
-        ])
-        : prepareStableSystemPrompt(prefixKey, rawSystemText, []);
+        ], sentHistoryChars)
+        : prepareStableSystemPrompt(prefixKey, rawSystemText, [], sentHistoryChars);
     const systemText = stableSurface.system;
     const baseSurfaceMessages = chatSurfaceTurnMessages(req.history, effectivePrompt, req.image, req.config.selectedModel, systemText, req.threadSummary);
     const surfaceMessages = stableSurface.delta
