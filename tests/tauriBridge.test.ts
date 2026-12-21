@@ -36,6 +36,8 @@ const internals: Internals = {
         if (cmd === 'mcp_call_tool') return { ok: true, result: { echoed: true } };
         if (cmd === 'update_check') return { status: 'idle', progress: 0, version: null, error: null };
         if (cmd === 'local_models_cancel') return true;
+        if (cmd === 'agent_clients_detect') return { clients: [{ id: 'antigravity', label: 'Antigravity', installed: true, connected: false, configPath: '~/.gemini/config/mcp_config.json', format: 'json' }] };
+        if (cmd === 'agent_client_connect') return { ok: true, clientId: args.clientId, label: 'Antigravity', configPath: '~/.gemini/config/mcp_config.json', message: 'Connected' };
         return null;
     },
     transformCallback: (callback) => {
@@ -112,6 +114,17 @@ test('commands carry the preload payloads under their Tauri names', async () => 
     const localModels = api().localModels as { cancel: (requestId: string) => Promise<boolean> };
     assert.equal(await localModels.cancel('r1'), true);
     assert.deepEqual(lastCall('local_models_cancel').args, { requestId: 'r1' });
+
+    const agentBridge = api().agentBridge as {
+        detectClients: () => Promise<{ clients: Array<{ id: string }> }>;
+        connectClient: (clientId: string) => Promise<{ ok: boolean; clientId: string }>;
+    };
+    const detected = await agentBridge.detectClients();
+    assert.equal(detected.clients[0].id, 'antigravity');
+    assert.deepEqual(lastCall('agent_clients_detect').args, {});
+    const connected = await agentBridge.connectClient('antigravity');
+    assert.equal(connected.ok, true);
+    assert.deepEqual(lastCall('agent_client_connect').args, { clientId: 'antigravity' });
 });
 
 test('event subscriptions forward the payload and unlisten synchronously', async () => {

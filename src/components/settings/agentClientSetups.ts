@@ -7,7 +7,7 @@
  */
 import { clientCommand, isScriptClient, mcpCommand } from '../../services/infrastructure/agentBridgeService';
 
-export type AgentClientId = 'claude' | 'codex' | 'gemini' | 'antigravity' | 'lmstudio' | 'shell';
+export type AgentClientId = 'claude' | 'claude_desktop' | 'antigravity' | 'codex' | 'cursor' | 'gemini' | 'lmstudio' | 'shell';
 
 interface AgentClientRow {
     /** Copy key + testid suffix (`agent-access-copy-<key>`). */
@@ -22,7 +22,7 @@ interface AgentClientSetup {
     rows: AgentClientRow[];
 }
 
-export const AGENT_CLIENT_ORDER: readonly AgentClientId[] = ['claude', 'codex', 'gemini', 'antigravity', 'lmstudio', 'shell'];
+export const AGENT_CLIENT_ORDER: readonly AgentClientId[] = ['claude', 'claude_desktop', 'antigravity', 'codex', 'cursor', 'gemini', 'lmstudio', 'shell'];
 
 /** The `{ command, args }` entry a JSON-configured client (Antigravity, LM
  *  Studio) runs: the same server `mcpCommand` names, unquoted, split. */
@@ -46,25 +46,33 @@ export const agentClientSetups = (paths: { mcpPath: string | null; cliPath: stri
     const skillDir = skill.slice(0, -'SKILL.md'.length - 1);
     const setups: Record<AgentClientId, AgentClientSetup> = {
         claude: { id: 'claude', label: 'Claude Code', rows: [
-            { key: 'claude', hint: 'Run once in a terminal:', value: `claude mcp add august -- ${command}` },
+            { key: 'claude', hint: 'Run once in a terminal (or click Connect above):', value: `claude mcp add august -- ${command}` },
             { key: 'claude-skill', hint: 'For August\'s signal method, copy this folder into ~/.claude/skills/:', value: skillDir },
         ] },
+        claude_desktop: { id: 'claude_desktop', label: 'Claude Desktop', rows: [
+            { key: 'claude_desktop', hint: 'Add to claude_desktop_config.json (or click Connect above):',
+                value: JSON.stringify({ mcpServers: { august: mcpServerEntry(paths.mcpPath) } }, null, 2) },
+        ] },
         codex: { id: 'codex', label: 'Codex CLI', rows: [
-            { key: 'codex', hint: 'Run once in a terminal:', value: `codex mcp add august -- ${command}` },
+            { key: 'codex', hint: 'Run once in a terminal (or click Connect above):', value: `codex mcp add august -- ${command}` },
             { key: 'codex-skill', hint: 'For August\'s signal method, add this file\'s Steps to your AGENTS.md:', value: skill },
         ] },
+        cursor: { id: 'cursor', label: 'Cursor', rows: [
+            { key: 'cursor', hint: 'Add to ~/.cursor/mcp.json (or click Connect above):',
+                value: JSON.stringify({ mcpServers: { august: mcpServerEntry(paths.mcpPath) } }, null, 2) },
+        ] },
         gemini: { id: 'gemini', label: 'Gemini CLI', rows: [
-            { key: 'gemini', hint: 'Run once in a terminal:', value: `gemini mcp add august ${command}` },
+            { key: 'gemini', hint: 'Run once in a terminal (or click Connect above):', value: `gemini mcp add august ${command}` },
         ] },
         antigravity: { id: 'antigravity', label: 'Antigravity', rows: [
             // Agent panel → … → MCP Servers → Manage MCP Servers → View raw config.
-            { key: 'antigravity', hint: 'MCP Servers → Manage MCP Servers → View raw config, then add to mcp_config.json:',
+            { key: 'antigravity', hint: 'MCP Servers → Manage MCP Servers → View raw config (or click Connect above):',
                 value: JSON.stringify({ mcpServers: { august: mcpServerEntry(paths.mcpPath) } }, null, 2) },
             { key: 'antigravity-skill', hint: 'For August\'s signal method, copy this folder into ~/.gemini/config/skills/:', value: skillDir },
         ] },
         lmstudio: { id: 'lmstudio', label: 'LM Studio', rows: [
             // LM Studio reads Cursor-style mcp.json: { mcpServers: { name: { command, args } } }.
-            { key: 'lmstudio', hint: 'Program → Install → Edit mcp.json, so a local model can use the desk:',
+            { key: 'lmstudio', hint: 'Program → Install → Edit mcp.json (or click Connect above):',
                 value: JSON.stringify({ mcpServers: { august: mcpServerEntry(paths.mcpPath) } }, null, 2) },
         ] },
         shell: { id: 'shell', label: 'Shell CLI', rows: [

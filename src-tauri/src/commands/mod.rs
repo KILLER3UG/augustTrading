@@ -13,6 +13,7 @@ pub mod app;
 pub mod crypto;
 pub mod local_models;
 pub mod mcp;
+pub mod mcp_connect;
 pub mod provider;
 pub mod quant;
 pub mod repo;

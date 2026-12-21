@@ -35,7 +35,7 @@ pub fn agent_bridge_response(state: State<'_, AppState>, res: Value) {
 /// Where a NATIVE client (`crates/august-cli`) may sit: the installed copy
 /// under `<appData>/agent`, beside the app's own executable, then the bundled
 /// resources. A dev checkout also offers `target/release`.
-fn native_client_candidates(app: &tauri::AppHandle) -> Vec<PathBuf> {
+pub(crate) fn native_client_candidates(app: &tauri::AppHandle) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(data) = app.path().app_data_dir() {
         candidates.push(data.join("agent"));

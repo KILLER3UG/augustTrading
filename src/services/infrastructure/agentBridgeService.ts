@@ -276,6 +276,30 @@ interface BridgeIpc {
     configure: (opts: { enabled?: boolean; scope?: AgentScope; rotate?: boolean }) => Promise<AgentBridgeStatus | null>;
     autostartStatus?: () => Promise<AgentAutostart | null>;
     autostartSet?: (enabled: boolean) => Promise<AgentAutostart | null>;
+    detectClients?: () => Promise<{ clients: DetectedAgentClient[] } | null>;
+    connectClient?: (clientId: string) => Promise<ConnectAgentClientResult | null>;
+}
+
+/** Auto-detected external AI client capable of connecting to `august-mcp`. */
+export interface DetectedAgentClient {
+    id: string;
+    label: string;
+    installed: boolean;
+    connected: boolean;
+    configPath: string;
+    format: 'json' | 'toml';
+}
+
+export interface ConnectAgentClientResult {
+    ok: boolean;
+    clientId: string;
+    label: string;
+    configPath: string;
+    backupPath?: string | null;
+    alreadyConnected?: boolean;
+    bridgeEnabled?: boolean;
+    bridgeListening?: boolean;
+    message: string;
 }
 
 /** Start at login, hidden in the tray (desktop release builds on Windows). */
@@ -297,6 +321,10 @@ export const getAgentAutostart = async (): Promise<AgentAutostart | null> =>
 /** Throws the shell's reason when it refuses (a dev build, a registry error). */
 export const setAgentAutostart = async (enabled: boolean): Promise<AgentAutostart | null> =>
     (await bridgeIpc()?.autostartSet?.(enabled)) ?? null;
+export const detectAgentClients = async (): Promise<DetectedAgentClient[]> =>
+    (await bridgeIpc()?.detectClients?.())?.clients ?? [];
+export const connectAgentClient = async (clientId: string): Promise<ConnectAgentClientResult | null> =>
+    (await bridgeIpc()?.connectClient?.(clientId)) ?? null;
 
 let stop: (() => void) | null = null;
 

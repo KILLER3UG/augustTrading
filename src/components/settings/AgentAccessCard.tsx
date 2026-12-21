@@ -7,8 +7,9 @@
  */
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    agentBridgeAvailable, configureAgentBridge, getAgentAutostart, getAgentBridgeStatus, setAgentAutostart,
-    type AgentAutostart, type AgentBridgeStatus,
+    agentBridgeAvailable, configureAgentBridge, connectAgentClient, detectAgentClients,
+    getAgentAutostart, getAgentBridgeStatus, setAgentAutostart,
+    type AgentAutostart, type AgentBridgeStatus, type DetectedAgentClient,
 } from '../../services/infrastructure/agentBridgeService';
 import { agentClientSetups, agentListeningLabel, type AgentClientId } from './agentClientSetups';
 import type { AgentScope } from '../../services/infrastructure/agentBridgeCore';
@@ -50,14 +51,52 @@ export const AgentAccessCard: React.FC = () => {
     const [client, setClient] = useState<AgentClientId>('claude');
     const [autostart, setAutostart] = useState<AgentAutostart | null>(null);
     const [autostartError, setAutostartError] = useState<string | null>(null);
+    const [detectedClients, setDetectedClients] = useState<DetectedAgentClient[]>([]);
+    const [connectingId, setConnectingId] = useState<string | null>(null);
+    const [connectNotice, setConnectNotice] = useState<{ ok: boolean; text: string } | null>(null);
+
+    const refreshClients = useCallback(async () => {
+        try {
+            const list = await detectAgentClients();
+            setDetectedClients(list);
+        } catch { /* detection is best-effort on non-Tauri builds */ }
+    }, []);
 
     useEffect(() => {
         if (!available) return undefined;
         let alive = true;
         void getAgentBridgeStatus().then((s) => { if (alive) setStatus(s); });
         void getAgentAutostart().then((a) => { if (alive) setAutostart(a); }).catch(() => undefined);
+        void detectAgentClients().then((list) => { if (alive) setDetectedClients(list); }).catch(() => undefined);
         return () => { alive = false; };
     }, [available]);
+
+    const handleOneClickConnect = useCallback(async (clientId: string) => {
+        setConnectingId(clientId);
+        setConnectNotice(null);
+        try {
+            const res = await connectAgentClient(clientId);
+            if (!res) {
+                setConnectNotice({ ok: false, text: 'One-click connect requires the native desktop build.' });
+                return;
+            }
+            const nextStatus = await getAgentBridgeStatus();
+            if (nextStatus) setStatus(nextStatus);
+            await refreshClients();
+            const bakNote = res.backupPath ? ` (backup saved)` : '';
+            const listeningOk = res.bridgeListening !== false;
+            setConnectNotice({ ok: res.ok && listeningOk, text: `${res.message}${bakNote}` });
+            if (clientId in { claude: 1, claude_desktop: 1, antigravity: 1, codex: 1, cursor: 1, gemini: 1, lmstudio: 1 }) {
+                setClient(clientId as AgentClientId);
+            }
+        } catch (e) {
+            setConnectNotice({ ok: false, text: e instanceof Error ? e.message : String(e) });
+            void getAgentBridgeStatus().then((s) => { if (s) setStatus(s); }).catch(() => undefined);
+            void refreshClients();
+        } finally {
+            setConnectingId(null);
+        }
+    }, [refreshClients]);
 
     const toggleAutostart = useCallback(async (next: boolean) => {
         setBusy(true);
@@ -111,7 +150,7 @@ export const AgentAccessCard: React.FC = () => {
                     checked={enabled}
                     onChange={() => { void apply({ enabled: !enabled }); }}
                     label="Agent access"
-                    disabled={!available || busy || !status}
+                    disabled={!available || busy || connectingId !== null || !status}
                     testId="agent-access-toggle"
                 />
             </div>
@@ -129,7 +168,7 @@ export const AgentAccessCard: React.FC = () => {
                                 type="button"
                                 aria-pressed={scope === s.id}
                                 data-testid={`agent-access-scope-${s.id}`}
-                                disabled={busy || !status}
+                                disabled={busy || connectingId !== null || !status}
                                 onClick={() => { if (scope !== s.id) void apply({ scope: s.id }); }}
                                 className={`${BUTTON} ${scope === s.id ? 'bg-zinc-100 text-zinc-950 border-zinc-100' : 'bg-surface-panel text-zinc-300 hover:border-line hover:bg-zinc-800'}`}
                             >
@@ -156,7 +195,7 @@ export const AgentAccessCard: React.FC = () => {
                                 checked={autostart.enabled}
                                 onChange={() => { void toggleAutostart(!autostart.enabled); }}
                                 label="Start at login"
-                                disabled={!autostart.supported || busy}
+                                disabled={!autostart.supported || busy || connectingId !== null}
                                 testId="agent-autostart-toggle"
                             />
                         </div>
@@ -168,11 +207,65 @@ export const AgentAccessCard: React.FC = () => {
                             : status.error
                                 ? <span className={TONE.negative.text}>{status.error}</span>
                                 : !status.enabled
-                                    ? 'Off: no agent can connect.'
+                                    ? 'Off: click Connect on any AI client below to start MCP automatically.'
                                     : status.listening
                                         ? `${listening ?? `Listening · ${status.url}`} · ${status.scope === 'full' ? 'full' : 'read-only'} access`
                                         : 'On, but not listening. Switch it off and on again.'}
                     </p>
+
+                    {detectedClients.length > 0 && (
+                        <div className="mt-3 space-y-2 rounded-control border border-hairline bg-surface-page/70 p-2.5" data-testid="agent-mcp-hub">
+                            <div className="flex items-center justify-between gap-2">
+                                <span className="text-ui-xs font-semibold text-zinc-200">One-click MCP connect</span>
+                                <span className="text-ui-2xs text-zinc-500">Starts bridge &amp; merges safely with .bak backup</span>
+                            </div>
+                            <div className="grid grid-cols-1 gap-1.5 sm:grid-cols-2">
+                                {detectedClients.map(dc => {
+                                    const isConnecting = connectingId === dc.id;
+                                    return (
+                                        <div
+                                            key={dc.id}
+                                            data-testid={`agent-hub-client-${dc.id}`}
+                                            className="flex items-center justify-between gap-2 rounded-control border border-hairline bg-surface-panel/60 px-2.5 py-1.5"
+                                        >
+                                            <div className="min-w-0">
+                                                <div className="flex items-center gap-1.5">
+                                                    <span className="truncate text-ui-xs font-medium text-zinc-200">{dc.label}</span>
+                                                    {dc.connected ? (
+                                                        <span className={`rounded-badge px-1.5 py-0.5 text-ui-2xs font-medium ${TONE.positive.surface} ${TONE.positive.softText}`}>
+                                                            Connected
+                                                        </span>
+                                                    ) : dc.installed ? (
+                                                        <span className="rounded-badge bg-zinc-800 px-1.5 py-0.5 text-ui-2xs text-zinc-300">
+                                                            Detected
+                                                        </span>
+                                                    ) : null}
+                                                </div>
+                                            </div>
+                                            <button
+                                                type="button"
+                                                disabled={busy || connectingId !== null || !status}
+                                                onClick={() => { void handleOneClickConnect(dc.id); }}
+                                                data-testid={`agent-hub-connect-${dc.id}`}
+                                                className={`${BUTTON} shrink-0 ${dc.connected ? 'bg-surface-panel text-zinc-300 hover:bg-zinc-800' : 'border-zinc-100 bg-zinc-100 text-zinc-950 hover:bg-white'}`}
+                                            >
+                                                {isConnecting ? 'Connecting…' : dc.connected ? (enabled ? 'Reconnect' : 'Start & Reconnect') : enabled ? 'Connect' : 'Start & Connect'}
+                                            </button>
+                                        </div>
+                                    );
+                                })}
+                            </div>
+                            {connectNotice && (
+                                <p
+                                    role="status"
+                                    data-testid="agent-hub-notice"
+                                    className={`text-ui-xs leading-4 ${connectNotice.ok ? TONE.positive.softText : TONE.negative.text}`}
+                                >
+                                    {connectNotice.text}
+                                </p>
+                            )}
+                        </div>
+                    )}
 
                     {enabled && activeSetup && (
                         <div className="mt-3 space-y-2" data-testid="agent-access-connect">
@@ -204,7 +297,7 @@ export const AgentAccessCard: React.FC = () => {
                             </p>
                             <button
                                 type="button"
-                                disabled={busy}
+                                disabled={busy || connectingId !== null}
                                 onClick={() => { void apply({ rotate: true }); }}
                                 className={`${BUTTON} bg-surface-panel text-zinc-200 hover:border-line hover:bg-zinc-800`}
                                 data-testid="agent-access-rotate"

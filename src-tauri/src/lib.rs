@@ -225,6 +225,8 @@ pub fn run() {
             commands::agent_bridge::agent_bridge_ready,
             commands::agent_bridge::agent_autostart_status,
             commands::agent_bridge::agent_autostart_set,
+            commands::mcp_connect::agent_clients_detect,
+            commands::mcp_connect::agent_client_connect,
             commands::mcp::mcp_connect,
             commands::mcp::mcp_disconnect,
             commands::mcp::mcp_list_tools,

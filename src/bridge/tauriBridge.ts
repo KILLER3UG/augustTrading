@@ -45,6 +45,8 @@ export const TAURI_COMMANDS = {
     'agent-bridge:ready': 'agent_bridge_ready',
     'agent-bridge:autostart-status': 'agent_autostart_status',
     'agent-bridge:autostart-set': 'agent_autostart_set',
+    'agent-bridge:clients-detect': 'agent_clients_detect',
+    'agent-bridge:client-connect': 'agent_client_connect',
     'mcp:connect': 'mcp_connect',
     'mcp:disconnect': 'mcp_disconnect',
     'mcp:listTools': 'mcp_list_tools',
@@ -135,6 +137,8 @@ export interface TauriAgentBridge {
     configure: (opts: { enabled?: boolean; scope?: string; rotate?: boolean }) => Promise<unknown>;
     autostartStatus: () => Promise<unknown>;
     autostartSet: (enabled: boolean) => Promise<unknown>;
+    detectClients: () => Promise<unknown>;
+    connectClient: (clientId: string) => Promise<unknown>;
 }
 
 export interface TauriMcpBridge {
@@ -338,6 +342,8 @@ const createAdapter = ({ invoke, listen }: TauriApis): TauriBridgeAdapter => {
             configure: (opts) => command(TAURI_COMMANDS['agent-bridge:configure'], { opts }),
             autostartStatus: () => command(TAURI_COMMANDS['agent-bridge:autostart-status']),
             autostartSet: (enabled) => command(TAURI_COMMANDS['agent-bridge:autostart-set'], { enabled }),
+            detectClients: () => command(TAURI_COMMANDS['agent-bridge:clients-detect']),
+            connectClient: (clientId) => command(TAURI_COMMANDS['agent-bridge:client-connect'], { clientId }),
         },
 
         mcp: {
