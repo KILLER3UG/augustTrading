@@ -8,7 +8,7 @@
 | [docs/product/goal.md](docs/product/goal.md) | what this is, who it's for, the loop, the non-goals |
 | [docs/product/ux/](docs/product/ux/) | what the trader sees: [charter](docs/product/ux/charter.md), [surfaces](docs/product/ux/surfaces.md), [voice](docs/product/ux/voice.md) |
 | [DESIGN.md](DESIGN.md) | the visual law: matte-monochrome surface ladder, hairlines, concentric radii, hit targets, GPU-only motion, anti-patterns |
-| [docs/engineering/gates.md](docs/engineering/gates.md) | what proves a change, and what each gate cannot see |
+| [docs/engineering/gates.md](docs/engineering/gates.md) | what proves a change, what each gate cannot see, and the definition of done (the five rules) |
 | [docs/engineering/benchmarks.md](docs/engineering/benchmarks.md) | whether each learning/harness feature earns its place: metric and keep/cut line |
 | [docs/engineering/conventions.md](docs/engineering/conventions.md) | code style and the canonical single-source modules |
 | [docs/engineering/feature-map.md](docs/engineering/feature-map.md) | each feature, how to reach it, its testids: for driving the running app |
@@ -81,7 +81,7 @@ npm run tauri:release       # REFUSES locally by design; releases run in CI
 |---|---|---|
 | `typecheck` | the TS/TSX program compiles | `shared/*.cjs`, `scripts/*.ts`, the Rust crates |
 | `typecheck:scripts` | script TS compiles against real app types | runtime behaviour |
-| `typecheck:cjs` | the shipped CommonJS (agent client, shared policy) parses | everything runtime |
+| `typecheck:cjs` | the shipped CommonJS (`shared/providerRequestPolicy.cjs`) parses | everything runtime |
 | `lint` | zero errors, warnings under a binding ratchet | layout, rendered text, taste |
 | `build` | a production bundle is produced | a prod-only boot failure |
 | `check:contracts` | the pure-logic contracts hold | anything needing a DOM, a store or a network |
@@ -199,7 +199,7 @@ evidence is thin — as the `signal_procedure` MCP prompt (which `analyze_symbol
 form in the server `instructions`, and the skill `agentClient/skills/august-signal/SKILL.md`
 (installed beside the client; Settings shows where Claude Code and Codex take it, and Antigravity's
 `mcp_config.json` entry).
-Both servers' prompt text is pinned to `tests/fixtures/mcpPrompts.golden.json`.
+The native MCP server's prompt text is pinned to `tests/fixtures/mcpPrompts.golden.json`.
 While Agent access is on, closing the window **hides it to the tray** (Open August / Quit) so
 agents keep the desk; with it off, closing quits. `"August Trading.exe" --background` starts it
 hidden in the tray (never under `AUGUST_SMOKE_TEST`). One August runs per Windows session: a second

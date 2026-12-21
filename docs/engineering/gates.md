@@ -84,6 +84,47 @@ tauri:release` refuses locally on purpose.
 7. **Do not add another contract without saying why the existing ones cannot reach it.** The list
    is deliberately small; it is not a test suite waiting to grow.
 
+## Definition of done
+
+The gates above say what can be proven. These five rules say when a change may be called done.
+They are the repo's copy of the `prove-it` skill, applied to the tools this repo has.
+
+1. **Done means proven.** "Done", "fixed" or "works" comes with evidence: the gate output for the
+   change type (table below), and for anything rendered, the running app (`npm run control`, or the
+   browser preview) with a screenshot. End the report with what is proven and what no gate covered
+   ([What has no gate](#what-has-no-gate) lists the usual gaps).
+2. **Use it like the trader would.** Types, lint and contracts prove the code agrees with itself.
+   The last check drives the app through [feature-map.md](feature-map.md) testids; a hand-check
+   sequence that worked belongs in `render-probe` or a contract so it reruns.
+3. **The builder does not grade itself.** Before a change is called done, a fresh context reviews
+   it: `/code-review`, or a subagent given only the diff and the goal. Rule 4 of the list above is
+   its mechanical half: a check that measures the same in two states is not a check.
+4. **One-way doors get the owner or a hard block.** Everything else rides the gates.
+   - Pushing or merging to `main`, and pushing any branch another session made.
+   - A `v*` tag: it starts the release (`npm run tauri:release` refuses locally for this reason).
+   - Raising any ceiling (lint cap, bundle ratchet, file-size ceilings, palette ceiling).
+   - Order placement or exchange keys: no change adds them without an owner ruling.
+   - The desk's own permanent actions. Each already has a gate in code; a change may not weaken it,
+     and an agent driving the desk does not take one without the trader's yes:
+     deleting a skill (`src/services/learning/SkillFileService.ts` › `deleteSkillFile`, a confirm
+     that says it cannot be undone), deleting a notebook file
+     (`src/services/learning/MemoryFilesService.ts` › `deleteMemoryFile`, a destructive confirm),
+     resetting every prompt (`src/services/infrastructure/PromptOverrideService.ts` ›
+     `resetAllPromptOverrides`, hold to confirm), and a journal bulk delete once its 60-second undo
+     has closed (`bulk-delete-gate-card`: review, reason, arm, confirm).
+   - Not one-way, so the gates carry them: a backup restore
+     (`src/services/infrastructure/BackupService.ts` › `restoreBackup` takes a safety backup of the
+     current profile first), a model's skill change (`skill_manage` keeps an undo snapshot), and the
+     Start at login switch.
+   - Granting Agent access **full** scope is the trader's decision, every time. Its hard block is
+     `src/services/infrastructure/agentBridgeCore.ts` › `agentEvidenceHold`: an outside agent's
+     signal is held until its session ran `trade_math` and a base rate.
+5. **Every correction becomes a check.** When a correction repeats, the fix is a gate, not another
+   prose rule: a pattern for `check:palette` or `check:boundaries`, a pure function for
+   `check:contracts` (say why the existing ones cannot reach it, Rule 7 above), a testid row for
+   `check:docs`, a phase for `render-probe`. Watch it fail on the broken state before trusting it.
+   Prose goes into the Traps list in [AGENTS.md](../../AGENTS.md) only when no check can express it.
+
 ## Which gate does my change need?
 
 | Change | Required |
