@@ -3,6 +3,7 @@ import * as dbService from '../services/infrastructure/dbService';
 import { isValidUserProfile } from '../utils/profileUtils';
 import { clearQueueForUser } from '../services/infrastructure/OfflineQueueService';
 import { phtDayKey } from '../utils/timezone';
+import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';
 
 interface UseUserProfilesParams {
     resetAppState: (usernameToSave?: string | null) => Promise<void>;
@@ -99,7 +100,6 @@ export const useUserProfiles = (params: UseUserProfilesParams) => {
                 // must stop kline-verifying the deleted user's registrations,
                 // and the insights cache / last_active_user must not point at
                 // a deleted profile until the next user loads.
-                const { OutcomeAutopilotService } = await import('../services/ui/OutcomeAutopilotService');
                 OutcomeAutopilotService.reset();
                 const { resetTracker } = await import('../services/tracking/trackerService');
                 resetTracker();

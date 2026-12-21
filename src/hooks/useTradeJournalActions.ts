@@ -12,6 +12,7 @@ import { TradeOutcome } from '../types';
 import type { LoggedTrade, TradeSummary } from '../types';
 import type { ProviderConfig } from '../types/provider';
 import { devLog } from '../utils/devLog';
+import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';
 
 interface UseTradeJournalActionsArgs {
     loggedTrades: LoggedTrade[];
@@ -144,11 +145,7 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
         const removed = nextTrades.length !== loggedTrades.length;
         if (removed) void recordIntentionalTradeCount(username, nextTrades.length);
         const deletedTrades = loggedTrades.filter(t => idSet.has(t.id));
-        void import('../services/ui/OutcomeAutopilotService').then(({ OutcomeAutopilotService }) => {
-            deletedTrades.forEach(t => {
-                OutcomeAutopilotService.unregister(t.id);
-            });
-        });
+        deletedTrades.forEach(t => OutcomeAutopilotService.unregister(t.id));
     };
 
     /**
@@ -216,11 +213,7 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
             // their artifacts must survive until the delete is final.
             window.setTimeout(() => {
                 if (restored || prevTrades.length === 0) return;
-                void import('../services/ui/OutcomeAutopilotService').then(({ OutcomeAutopilotService }) => {
-                    prevTrades.forEach(t => {
-                        OutcomeAutopilotService.unregister(t.id);
-                    });
-                });
+                prevTrades.forEach(t => OutcomeAutopilotService.unregister(t.id));
             }, 5500);
         }
     };

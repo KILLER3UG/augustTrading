@@ -65,6 +65,11 @@ import { classifyUtcSession } from '../../learning/executionAutopsyCore';
 import { fetchHybridData, generateHybridPromptInjection } from '../HybridIntelligenceService';
 import { fetchKlines, fetchKlinesTagged, spotMirrorSourceNote } from '../KlineService';
 import * as jt from '../journalTools';
+import { requestUserInput } from '../askUserInput';
+import { proposeForgedTool } from '../../tools/toolForge';
+import { normalizePlanSteps, setTurnPlan } from '../../trade/turnPlan';
+import { rankBestSetups, bestSetupsToMarkdown } from '../../trade/bestSetups';
+import { CHART_INDICATOR_IDS, CHART_INDICATOR_LABELS, readChartIndicatorSettings, writeChartIndicatorSettings } from '../../trade/chartIndicatorSettings';
 
 export async function executeDeskTool(
     call: DeskToolCall,
@@ -182,7 +187,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // deadline — a human cannot answer in 20 seconds — so the batch
                 // call site exempts it and this waits on the turn signal plus its
                 // own window (services/analysis/askUserInput.ts).
-                const { requestUserInput } = await import('.././askUserInput');
                 const rawQuestions = Array.isArray(call.arguments.questions) ? call.arguments.questions : [];
                 const questions = rawQuestions.slice(0, 3).map((q, i) => {
                     const item = q as Record<string, unknown>;
@@ -300,7 +304,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // never touches the network; approval is a human action.
                 try {
                     const parsed = JSON.parse(String(call.arguments.parameters_json ?? '{}')) as Record<string, string>;
-                    const { proposeForgedTool } = await import('../../tools/toolForge');
                     const tool = proposeForgedTool({
                         name: String(call.arguments.name ?? ''),
                         description: String(call.arguments.description ?? ''),
@@ -755,7 +758,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // Ephemeral, turn-scoped. The receipt is deliberately small:
                 // the pill renders from turnPlan's live store, not from this
                 // text, so a clipped receipt can never desync the UI.
-                const { normalizePlanSteps, setTurnPlan } = await import('../../trade/turnPlan');
                 const verdict = normalizePlanSteps(call.arguments);
                 if (!verdict.ok) {
                     return rejectedResult(call, `update_plan rejected: ${verdict.error}`);
@@ -1630,7 +1632,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 const side: 'any' | 'long' | 'short' = sideArg === 'long' || sideArg === 'short' ? sideArg : 'any';
                 const interval = '15m';
                 const { runScreenerWithStatus } = await import('../../trade/screener');
-                const { rankBestSetups, bestSetupsToMarkdown } = await import('../../trade/bestSetups');
                 const scan = await runScreenerWithStatus({
                     limit: top, interval, trades: context.trades || [], signal: context.signal,
                 });
@@ -1709,9 +1710,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // visibility only, series still come from chartIndicators.
                 const id = asString(call.arguments.id).trim();
                 const enabled = call.arguments.enabled;
-                const { CHART_INDICATOR_IDS: ids, CHART_INDICATOR_LABELS: labels, readChartIndicatorSettings: read, writeChartIndicatorSettings: write } =
-                    await import('../../trade/chartIndicatorSettings');
-                const knownIds = ids as readonly string[];
+                const knownIds = CHART_INDICATOR_IDS as readonly string[];
                 if (!knownIds.includes(id)) {
                     return rejectedResult(call, `toggle_chart_study rejected: "${id}" is not a study this chart can draw. Choose one of: ${knownIds.join(', ')}.`);
                 }
@@ -1719,16 +1718,16 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     return rejectedResult(call, 'toggle_chart_study rejected: enabled must be true or false.');
                 }
                 const user = getActiveUsername() || 'default';
-                const current = read(user);
+                const current = readChartIndicatorSettings(user);
                 if (current.visible[id as keyof typeof current.visible] === enabled) {
                     const state = enabled ? 'already on' : 'already off';
-                    content = `${labels[id as keyof typeof labels]} is ${state}. Nothing changed.`;
+                    content = `${CHART_INDICATOR_LABELS[id as keyof typeof CHART_INDICATOR_LABELS]} is ${state}. Nothing changed.`;
                     break;
                 }
                 const next = { visible: { ...current.visible, [id]: enabled } };
-                write(user, next);
+                writeChartIndicatorSettings(user, next);
                 content = [
-                    `${labels[id as keyof typeof labels]} ${enabled ? 'ON' : 'OFF'} on the chart.`,
+                    `${CHART_INDICATOR_LABELS[id as keyof typeof CHART_INDICATOR_LABELS]} ${enabled ? 'ON' : 'OFF'} on the chart.`,
                     enabled
                         ? 'Its series compute from the shared series module, so the line and the values you read are the same numbers. Read it with get_chart_studies when you need them.'
                         : 'Its series are cleared, so a later on starts a fresh read rather than reviving a stale value. This changed what is DRAWN, not any price.',

@@ -11,6 +11,7 @@ import { getActiveUsername } from '../../utils/activeUser';
 import { createEmitter } from '../../utils/emitter';
 import { activeModelPair } from '../../services/infrastructure/ActiveModelConfig';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
+import { loadProviderConfigs, getReadyProviders } from '../infrastructure/ProviderConfigService';
 
 // ── Guardrail constants ──────────────────────────────────────────────────────
 
@@ -246,10 +247,7 @@ export interface BackgroundSeat {
  */
 export const resolveBackgroundSeat = async (username: string = getActiveUsername(), role?: AutonomyRole): Promise<BackgroundSeat | null> => {
     try {
-        const [{ loadProviderConfigs, getReadyProviders }, { getQuickResponse }] = await Promise.all([
-            import('../infrastructure/ProviderConfigService'),
-            import('../providers/GenericProviderService'),
-        ]);
+        const { getQuickResponse } = await import('../providers/GenericProviderService');
         const configs = await loadProviderConfigs();
         const ready = getReadyProviders(configs);
         const settings = await readSettings(username);

@@ -14,6 +14,7 @@
  * selector.
  */
 import type { ProviderConfig } from '../../types/provider';
+import { loadProviderConfigs, getReadyProviders } from './ProviderConfigService';
 
 /** The composer's pick, as `providerId::modelId` ('' when none). */
 export const activeModelPair = (): string => {
@@ -32,7 +33,6 @@ export const pickActiveModelConfig = async (): Promise<ProviderConfig | null> =>
     const modelId = modelParts.join('::');
     if (!providerId) return null;
     try {
-        const { loadProviderConfigs, getReadyProviders } = await import('./ProviderConfigService');
         const ready = getReadyProviders(await loadProviderConfigs());
         const found = ready.find(c => c.id === providerId);
         if (!found) return null;

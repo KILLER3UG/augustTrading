@@ -2,6 +2,7 @@ import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolResult } from
 import { rejectedResult, seatAllows } from '../guards';
 import { asString, goalArrayArg, goalToolPolicyArg } from '../internal';
 import type { GoalPatch, GoalRef, GoalTrigger } from '../../../../schemas/goal';
+import { listSelfChanges } from '../../../selfMod/SelfChangeLedger';
 
 /**
  * goalHandlers — the goal and self-change tools: list_goals, open_goal, create_goal, update_goal, restore_goal, list_self_changes, propose_self_change, revert_self_change.
@@ -149,7 +150,6 @@ export async function runGoalTool(call: DeskToolCall, context: DeskToolContext, 
             }
             case 'list_self_changes': {
                 try {
-                    const { listSelfChanges } = await import('../../../selfMod/SelfChangeLedger');
                     const { getSelfModMode } = await import('../../../selfMod/SelfModificationService');
                     const rows = listSelfChanges();
                     const shown = rows.slice(0, 8);
