@@ -21,6 +21,7 @@
 import { getActiveUsername } from '../../utils/activeUser';
 import { createEmitter } from '../../utils/emitter';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
+import { writeSkillFile, skillLibraryVersion, listSkillFiles, contentVersion, getSkill } from '../learning/SkillFileService';
 
 /** `agent`: an external agent's write through the agent bridge (services/infrastructure/agentBridgeService). */
 export type AutonomySubsystem = 'memory' | 'skill' | 'chart' | 'watch' | 'sentinel' | 'learning' | 'agent';
@@ -166,7 +167,6 @@ export const undoAutonomyRecord = async (
             break;
         }
         case 'skill-restore': {
-            const { writeSkillFile, skillLibraryVersion, listSkillFiles, contentVersion, getSkill } = await import('../learning/SkillFileService');
             // The ONE pen (writeSkillFile), same gates as a model write: the
             // restore must read the CURRENT bytes and pass their version, or
             // the stale-index refusal fires — undoing an edit the engine no

@@ -3,6 +3,7 @@ import { rejectedResult } from '../guards';
 import { asString } from '../internal';
 import { getActiveUsername } from '../../../../utils/activeUser';
 import { proposeSessionPlan } from '../../../trade/sessionPlan';
+import { evaluatePostTradeReview, readActiveRules, proposeRuleChange } from '../../../learning/candidateRuleLoop';
 
 /**
  * journalHandlers — the journal write and proposal tools: correct_trade_outcome, update_trade, close_trade, run_review, the propose_* tools and refresh_journal_review.
@@ -115,11 +116,9 @@ export async function runJournalTool(call: DeskToolCall, context: DeskToolContex
                     const tradeId = asString(call.arguments.tradeId);
                     const row = rows.find(t => t.id === tradeId);
                     if (!row) return rejectedResult(call, `run_review rejected: no journal row "${tradeId}" among this turn's ${rows.length} rows. Call get_trade_log for the ids.`);
-                    const { evaluatePostTradeReview } = await import('../../../learning/candidateRuleLoop');
                     const review = evaluatePostTradeReview(row, rows, { username: getActiveUsername() });
                     // A rule is never promoted by a review. N=1 stays a CANDIDATE;
                     // this receipt says so in the model's own language.
-                    const { readActiveRules } = await import('../../../learning/candidateRuleLoop');
                     const activeRules = readActiveRules(getActiveUsername(), rows.length);
                     content = JSON.stringify({
                         tool: 'run_review', scope: 'trade', tradeId,
@@ -267,7 +266,6 @@ export async function runJournalTool(call: DeskToolCall, context: DeskToolContex
                 // Promotion is gated TWICE: N >= 2 distinct trades, and only
                 // facts knowable at entry. Both refusals come from the one
                 // pure checker so the tool, the card and the contract agree.
-                const { proposeRuleChange } = await import('../../../learning/candidateRuleLoop');
                 // The N >= 2 gate counts EVIDENCE, not model words: an id that
                 // is not in this turn's journal cannot support a rule. This is
                 // the same existence gate run_review already applies.

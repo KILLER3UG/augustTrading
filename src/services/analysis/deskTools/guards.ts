@@ -19,6 +19,8 @@ import { clipNote, clipReceipt, harnessNoteLegend, MINIMAL_CLIP_NOTE } from '../
 import { RECEIPT_CHARS, isReadBackTool, storeToolArtifact } from '.././toolArtifactStore';
 import { type SeatToolGrant } from '../../../utils/toolKinds';
 import * as cb from '../../learning/caseBook';
+import { classifyUtcSession } from '../../learning/executionAutopsyCore';
+import { adoptedRulesFor, deskRuleLine } from '../../learning/deskRules';
 
 export const MAX_TOOL_CONTENT_CHARS = 12_000;
 
@@ -468,7 +470,6 @@ export const recallHoldFor = async (
             const closes = sameCoin ? (getChartSnapshot?.()?.evalCandles ?? []).map(c => c.close) : [];
             if (closes.length >= 30) regime = cb.normaliseRegime((await import('../../trade/regime')).trendBias(closes));
         } catch { regime = undefined; }
-        const { classifyUtcSession } = await import('../../learning/executionAutopsyCore');
         const playbook = typeof args.skillSlug === 'string' ? args.skillSlug
             : typeof args.skill_slug === 'string' ? args.skill_slug
                 : viewedSkills[viewedSkills.length - 1];
@@ -478,7 +479,6 @@ export const recallHoldFor = async (
             situation: { regime, session: classifyUtcSession(Date.now()), ...(playbook ? { playbook } : {}) },
         };
         const summary = cb.similarCases(await cb.readAllCases(), query);
-        const { adoptedRulesFor, deskRuleLine } = await import('../../learning/deskRules');
         const rules = adoptedRulesFor({ dir: query.dir, situation: query.situation });
         // A matched adopted rule is the trader's own decision and holds at any
         // bucket size. A raw similar-case hold needs evidence: the floor AND a

@@ -15,7 +15,7 @@
 import { MemoryFile } from '../../types/learning';
 import { bytesOf } from '../../utils/memoryBudget';
 import { SKILL_FOLDER } from './SkillFileService';
-import { clearMemoryWriteFailure, findFolderByName, isHarnessRegeneratedTarget, recordMemoryWriteFailure, uid } from './MemoryFilesService';
+import { clearMemoryWriteFailure, findFolderByName, isHarnessRegeneratedTarget, recordMemoryWriteFailure, uid, getMemoryFiles, updateMemoryFileUnlocked, withNotebookWriteLock } from './MemoryFilesService';
 
 export interface MemoryAmendment {
     id: string;
@@ -177,7 +177,6 @@ export const applyAmendmentContent = async (
     a: MemoryAmendment,
     username: string,
 ): Promise<{ ok: boolean; error?: string }> => {
-    const { getMemoryFiles, updateMemoryFileUnlocked, withNotebookWriteLock } = await import('./MemoryFilesService');
     // Read the note INSIDE the notebook queue: a read outside it can carry a
     // body that an attribution write replaced before this correction lands,
     // and the next append would silently clobber that write.
@@ -258,7 +257,6 @@ export const undoAmendment = async (
     if (!a || a.status !== 'approved' || typeof a.previousContent !== 'string') {
         return { ok: false, error: 'that correction is not undoable' };
     }
-    const { getMemoryFiles, updateMemoryFileUnlocked, withNotebookWriteLock } = await import('./MemoryFilesService');
     return withNotebookWriteLock(async () => {
         const file = getMemoryFiles().files.find(f => f.id === a.fileId);
         if (!file) return { ok: false, error: 'the note no longer exists' };

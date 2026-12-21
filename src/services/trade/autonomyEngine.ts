@@ -92,6 +92,8 @@ import { skillFormatIssues } from '../../utils/skillFrontmatter';
 import { getUserProfile } from '../infrastructure/dbService';
 import { readSignals } from '../signals/signalLedger';
 import { readAllCases, caseSituationKey } from '../learning/caseBook';
+import { checkProfileBiasPromotionEligibility, MIN_PROFILE_BIAS_EVIDENCE, MIN_PROFILE_BIAS_SESSIONS } from '../learning/candidateRuleLoop';
+import { skillIndexRows, usableSkillRows, getSkill, writeSkillFile, skillLibraryVersion, contentVersion, composeSkillMarkdown } from '../learning/SkillFileService';
 
 // ── Memory gate ──────────────────────────────────────────────────────────────
 
@@ -372,7 +374,6 @@ const lessonPool: Map<string, DiagnosisLessonInput[]> = new Map();
 export const notePostMortemLesson = async (diagnosis: DiagnosisLessonInput): Promise<void> => {
     try {
         if (!(await isMemoryWriteAllowed())) return;
-        const { checkProfileBiasPromotionEligibility, MIN_PROFILE_BIAS_EVIDENCE, MIN_PROFILE_BIAS_SESSIONS } = await import('../learning/candidateRuleLoop');
         const text = `${diagnosis.lesson}\n${diagnosis.when}\n${diagnosis.action}`;
         const patternKey = `pm:${diagnosis.source}:${diagnosis.when.slice(0, 60).toLowerCase().replace(/\s+/g, ' ').trim()}`;
         const pool = lessonPool.get(patternKey) ?? [];
@@ -581,7 +582,6 @@ export const runMaintenancePass = async (username: string = getActiveUsername(),
         // retirement is the trader's call (Skills library), the bench only
         // makes the evidence visible in the feed.
         try {
-            const { skillIndexRows, usableSkillRows } = await import('../learning/SkillFileService');
             const { calibrateByDimensions } = await import('../signals/signalCalibration');
             const known = new Set(usableSkillRows(skillIndexRows()).map(r => r.slug));
             const buckets = calibrateByDimensions(readSignals(username));
@@ -648,7 +648,6 @@ export const refineOneSkill = async (
         const memoryEnabled = opts.memoryEnabled ?? await isMemoryWriteAllowed(username);
         if (!memoryEnabled) return null;
         const now = opts.now ?? Date.now();
-        const { skillIndexRows, usableSkillRows, getSkill, writeSkillFile, skillLibraryVersion, contentVersion } = await import('../learning/SkillFileService');
         const { calibrateByDimensions } = await import('../signals/signalCalibration');
         const rows = usableSkillRows(skillIndexRows());
         if (rows.length === 0) return null;
@@ -705,7 +704,6 @@ export const refineOneSkill = async (
         // Validate the COMPOSED document (frontmatter + body) against the same
         // format gate every writer passes — the pen stores body-only and wraps
         // it in generated frontmatter itself.
-        const { composeSkillMarkdown } = await import('../learning/SkillFileService');
         const composed = composeSkillMarkdown(skill.name, skill.description, revisedBody);
         if (skillFormatIssues(composed).length > 0) return null;
 

@@ -88,6 +88,7 @@ import { liveMarkForSymbol, sameSymbol } from './symbolMark';
 import { maybeRunAgentLearningPass, maybeRunMemoryDreamIfDue } from '../learning/learningPassWiring';
 import { prepareStableSystemPrompt, surfacePrefixKey } from './systemPrefixCore';
 import { pendingSessionPlan } from './sessionPlan';
+import { pendingRuleProposal } from '../learning/candidateRuleLoop';
 
 // ─── Pass 5: market grounding on an ordinary Chat turn ──────────────────────
 // A trader can ask for a live scan on a plain Chat line. Tools ARE offered on
@@ -846,7 +847,6 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
                         const proposal = pendingSessionPlan(key) ?? pendingSessionPlan();
                         if (proposal) req.patch(m => ({ ...m, sessionPlan: proposal }));
                     } else if (call.name === 'propose_rule_change') {
-                        const { pendingRuleProposal } = await import('../learning/candidateRuleLoop');
                         // Key the lookup on the SAME pattern the tool just
                         // proposed — an unkeyed read returned the oldest
                         // pending rule and attached a stale card to the new row.

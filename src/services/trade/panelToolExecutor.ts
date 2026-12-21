@@ -31,6 +31,7 @@ import { drawToolLevelsFromCall } from './drawToolLevels';
 import { describeLevelAccuracyForModel, levelAccuracy, planValidityMs, scoreDrawnShape, type WatchPlan } from './tradePlanLevels';
 import type { CaptureSnapshot } from './toolTurn';
 import { pendingSessionPlan } from './sessionPlan';
+import { pendingRuleProposal } from '../learning/candidateRuleLoop';
 
 const hybridService = (): Promise<typeof import('../analysis/HybridIntelligenceService')> => import('../analysis/HybridIntelligenceService');
 
@@ -300,7 +301,6 @@ export const executePanelTool = async (call: DeskToolCall, turn: PanelTurnContex
                     }));
                 }
             } else if (name === 'propose_rule_change') {
-                const { pendingRuleProposal } = await import('../learning/candidateRuleLoop');
                 // Key on the proposed pattern, not the oldest pending map
                 // slot — a second proposal for another pattern must attach
                 // ITS OWN card to this turn's entry.

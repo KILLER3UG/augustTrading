@@ -43,6 +43,7 @@ import type { ChartSnapshot } from '../../components/trade/TradingChart';
 import { PANEL_MAIL_TOOLS } from './PanelMailbox';
 import { intersectGoalPolicy, type SeatToolGrant } from '../../utils/toolKinds';
 import { recordUsage, sameCommitArgs } from '../learning/featureUsage';
+import { usableSkillRows, skillIndexRows } from '../learning/SkillFileService';
 
 // ── The public surface, re-exported from its new homes ─────────────────────
 export { DATA_UNAVAILABLE_PREFIX, isDataUnavailable } from '../../utils/harnessMarks';
@@ -1375,7 +1376,6 @@ export async function* streamChatWithDeskTools(
     if (options?.memoryEnabled !== false) {
         try {
             const { listProfileMemories } = await import('../learning/profileMemory');
-            const { usableSkillRows, skillIndexRows } = await import('../learning/SkillFileService');
             const last = messages[messages.length - 1];
             const lastText = typeof last?.content === 'string'
                 ? last.content

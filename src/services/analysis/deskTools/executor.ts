@@ -56,6 +56,12 @@ import { clusterRows, regimeIdMatches, regimeIdOf } from '../../learning/setupCl
 import { searchAllSessionsForTool, formatUnifiedSessionSearchDigest } from '../../trade/sessionSearchTool';
 import { getActiveSession, mutate, setActiveSymbol } from '../../trade/chatStore';
 import { searchChatHistory, formatChatHitsDigest } from '../../infrastructure/sessionSearch';
+import { getMemoryFiles, writeModelNote, buildNotebookMapMarkdown } from '../../learning/MemoryFilesService';
+import { getSkill, skillPathOf, skillIndexRows, skillLibraryVersion, writeSkillFile, skillWriteRejection, listSkillFiles } from '../../learning/SkillFileService';
+import { recordUsage } from '../../learning/featureUsage';
+import { readDeskRules, retireDeskRule, deskRuleLine } from '../../learning/deskRules';
+import { readDeskReview } from '../../learning/deskReview';
+import { classifyUtcSession } from '../../learning/executionAutopsyCore';
 
 export async function executeDeskTool(
     call: DeskToolCall,
@@ -224,7 +230,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // Direct correction (owner ruling 2026-10-29: no approval gate).
                 // The amendment row is the activity log; Undo restores the bytes.
                 try {
-                    const { getMemoryFiles } = await import('../../learning/MemoryFilesService');
                     const { applyAmendmentNow } = await import('../../learning/memoryAmendments');
                     const { filterMemoryWrite, isInstructionFolder, verifyMemoryProvenance, untrustedFactIsProvable } = await import('../../../utils/memoryWriteFilters');
                     const fileName = String(call.arguments.file_name ?? '').replace(/\.md$/i, '');
@@ -314,7 +319,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // asked. Everything inferred lands in reflections/ as
                 // [observed n=N] — context, never a rule, never evidence.
                 try {
-                    const { writeModelNote, getMemoryFiles } = await import('../../learning/MemoryFilesService');
                     const {
                         filterMemoryWrite, observedReflection, verifyMemoryProvenance, untrustedFactIsProvable,
                     } = await import('../../../utils/memoryWriteFilters');
@@ -393,7 +397,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 break;
             }
             case 'get_notebook_map': {
-                const { buildNotebookMapMarkdown } = await import('../../learning/MemoryFilesService');
                 content = buildNotebookMapMarkdown();
                 break;
             }
@@ -416,7 +419,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     const received = Object.keys(call.arguments ?? {}).join(', ') || 'no arguments';
                     return rejectedResult(call, `skill_view rejected: pass {"skill":"<slug>"} — the slug exactly as skill_index lists it (got ${received}).`);
                 }
-                const { getSkill, skillPathOf } = await import('../../learning/SkillFileService');
                 const skill = getSkill(wanted);
                 if (!skill) return rejectedResult(call, `skill_view rejected: no skill named "${wanted}" in the index`);
                 // The inactivity Curator's usage stamp: every skill_view is a
@@ -646,7 +648,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 content = formatUnifiedSessionSearchDigest(result, TOOL_BUDGETS.session_search ?? 3000);
                 // The synonym lexicon's keep/cut evidence (benchmarks.md).
                 try {
-                    const { recordUsage } = await import('../../learning/featureUsage');
                     recordUsage('search.query');
                     if (result.hits.some(h => h.viaSynonym)) recordUsage('search.synonym_hit');
                 } catch { /* a lost count never breaks the search */ }
@@ -720,8 +721,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // The desk's self-taught rules (learning/deskRules) and review
                 // record (learning/deskReview). Read, or a veto on the
                 // trader's word — never an adoption: evidence adopts.
-                const { readDeskRules, retireDeskRule, deskRuleLine } = await import('../../learning/deskRules');
-                const { readDeskReview } = await import('../../learning/deskReview');
                 const action = asString(call.arguments.action) || 'list';
                 if (action === 'retire') {
                     const id = asString(call.arguments.id);
@@ -890,7 +889,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 break;
             }
             case 'skill_index': {
-                const { skillIndexRows, skillLibraryVersion } = await import('../../learning/SkillFileService');
                 const rows = skillIndexRows();
                 const version = skillLibraryVersion();
                 content = JSON.stringify({
@@ -906,7 +904,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     return rejectedResult(call, 'skill_write rejected: call skill_index and review the whole library in an earlier round before writing.');
                 }
                 try {
-                    const { writeSkillFile, skillWriteRejection } = await import('../../learning/SkillFileService');
                     const raw = call.arguments.supersedes;
                     const supersedes = Array.isArray(raw)
                         ? raw.map(String)
@@ -1508,7 +1505,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 const setups = scanSetups(klines.map(k => ({ time: k.time, open: k.open, high: k.high, low: k.low, close: k.close, volume: k.volume })));
                 let skillIndex: Array<{ slug: string; description?: string; enabled: boolean }> = [];
                 try {
-                    const { listSkillFiles } = await import('../../learning/SkillFileService');
                     skillIndex = listSkillFiles()
                         .filter(s => s.file.enabled)
                         // The same gate as the catalogue and recall: this line is
@@ -1807,7 +1803,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         const closes = sameCoin ? (context.getChartSnapshot?.()?.evalCandles ?? []).map(c => c.close) : [];
                         if (closes.length >= 30) declineRegime = (await import('../../trade/regime')).trendBias(closes);
                     } catch { /* an unread regime stays unset, never guessed */ }
-                    const { classifyUtcSession } = await import('../../learning/executionAutopsyCore');
                     const declineSkill = context.skillSlugsRead && context.skillSlugsRead.length > 0
                         ? context.skillSlugsRead[context.skillSlugsRead.length - 1]
                         : undefined;

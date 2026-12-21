@@ -29,6 +29,7 @@ import {
 } from './agentBridgeCore';
 import { getAgentChartSink } from './agentChartSink';
 import * as cs from '../trade/chatStore';
+import { noteAgentRequest } from '../learning/featureUsage';
 
 interface AgentSession {
     /** Tools that returned ok in this agent session — a before_commit rule
@@ -86,7 +87,6 @@ const logAgentCall = async (agent: string, name: string, ok: boolean, detail: st
  *  access by. Never sent anywhere; a lost count never fails the request. */
 const countAgent = async (kind: 'call' | 'ask', outcome: { ok: boolean; write?: boolean }): Promise<void> => {
     try {
-        const { noteAgentRequest } = await import('../learning/featureUsage');
         noteAgentRequest(kind, outcome);
     } catch { /* counting never blocks the call it counts */ }
 };

@@ -17,6 +17,7 @@
 
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { readSignals } from '../signals/signalLedger';
+import { buildExecutionAutopsy, formatAutopsyForPrompt } from './executionAutopsyCore';
 import { getActiveUsername } from '../../utils/activeUser';
 import {
     BACKGROUND_REVIEW_ALLOWED_TOOLS,
@@ -140,12 +141,11 @@ export const maybeRunAgentLearningPass = async (
 ): Promise<BackgroundReviewReceipt | null> => {
     const settings = getHarnessSettings();
     if (!settings.backgroundReviewEnabled) return null;
-    let autopsy: Awaited<ReturnType<typeof import('./executionAutopsyCore').buildExecutionAutopsy>> | undefined;
+    let autopsy: Awaited<ReturnType<typeof buildExecutionAutopsy>> | undefined;
     try {
         const username = getActiveUsername() || 'default';
-        const [{ getPaperAccount }, { buildExecutionAutopsy, formatAutopsyForPrompt }, { getCachedCuratedMemorySnapshot, getCuratedMemoryText }, { isRejectedFingerprint }] = await Promise.all([
+        const [{ getPaperAccount }, { getCachedCuratedMemorySnapshot, getCuratedMemoryText }, { isRejectedFingerprint }] = await Promise.all([
             import('../paper/PaperBrokerService'),
-            import('./executionAutopsyCore'),
             import('./curatedMemory'),
             import('./rejectedFingerprints'),
         ]);

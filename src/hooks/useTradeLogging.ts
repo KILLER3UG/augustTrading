@@ -35,14 +35,12 @@ const syncClosedTradeToNotebook = async (
     username: string,
     _origin?: { botId: string; botName?: string },
 ): Promise<void> => {
-    const { appendDiaryEntry, syncRecurringMistakes } = await import('../services/learning/MemoryFilesService');
     await appendDiaryEntry(trade, username);
     await syncRecurringMistakes(allTrades, username);
     // Meta-RAM OFFLOAD on resolution: the coin's MARKET_SCHEMA refreshes its
     // measurable facts and re-derives its learned traps from the real rows.
     // Fire-and-forget — the diary and registry above are the critical record;
     // a slow market reader must never delay the settlement chain.
-    const { offloadOnTradeResolution } = await import('../services/learning/memoryOffload');
     void offloadOnTradeResolution(trade, allTrades, username)
         .catch(e => console.warn('[MemoryOffload] resolution pass failed:', e instanceof Error ? e.message : e));
 };
@@ -52,6 +50,8 @@ import { modelStatedSize } from '../services/trade/proposedTrade';
 import { buildTradeResolutionRecord, mergePendingJournalRow, trackedPositionFromJournalTrade } from '../services/tracking/journalTracking';
 import { registerJournalOutcomeBridge } from '../services/tracking/journalOutcomeBridge';
 import { captureOutcomeComparison } from '../services/ui/AutoCaptureService';
+import { appendDiaryEntry, syncRecurringMistakes } from '../services/learning/MemoryFilesService';
+import { offloadOnTradeResolution } from '../services/learning/memoryOffload';
 
 // Maximum number of trade summaries (Recent Insights) to keep - enforces FIFO when limit reached
 export const MAX_TRADE_SUMMARIES = 100;
