@@ -39,6 +39,7 @@ import type { SignalRow } from '../../types/signal';
 import type { PaperSettledTrade } from '../paper/paperCore';
 import { isRejectedFingerprint, recordRejectedFingerprint } from './rejectedFingerprints';
 import { demoteSkillToStale, undoSkillMetaSnapshot, type SkillMeta, type SkillStatus } from './skillManage';
+import { getUserProfile } from '../infrastructure/dbService';
 
 export const skillDemotionFingerprintParts = (slug: string): { kind: string; target: string; content: string } => {
     const clean = slug.trim().toLowerCase();
@@ -447,7 +448,6 @@ const defaultGather = async (username: string, sinceMs: number): Promise<{ newSe
         // The Chat surface stores its turns on the profile, not in chatSessions.
         // Count those conversations too, excluding ones already represented by
         // a bound dock session so one dialogue is never counted twice.
-        const { getUserProfile } = await import('../infrastructure/dbService');
         const profile = await getUserProfile(username);
         newSessions += (profile?.conversations ?? [])
             .filter(c => c.timestamp > sinceMs && !boundIds.has(c.id)).length;

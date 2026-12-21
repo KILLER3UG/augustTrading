@@ -23,6 +23,7 @@ import {
     sessionRangeFrom, stepTrigger,
     type SessionRange, type StandingTrigger, type TriggerCondition, type TriggerObservation, type TriggerSession,
 } from './triggerCore';
+import { queueHarnessSignal } from './chatStore';
 
 const KEY_PREFIX = 'standing_triggers_v1';
 export const TRIGGER_TICK_MS = 15_000;
@@ -221,7 +222,7 @@ const defaultIo: TriggerIo = {
             .sort((a, b) => a.at - b.at);
     },
     wake: (text, sid) => {
-        void import('./chatStore').then(cs => cs.queueHarnessSignal(text, sid)).catch(() => { /* a lost wake is a missed alert, never a crash */ });
+        try { queueHarnessSignal(text, sid); } catch { /* a lost wake is a missed alert, never a crash */ }
     },
 };
 

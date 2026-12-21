@@ -32,7 +32,11 @@ import {
     endConversationRunOwned,
     abortConversationRun,
     isConversationMemoryOff,
+    getActiveSession,
+    getPlanMode,
 } from '../services/trade/chatStore';
+import { getPaperAccount } from '../services/paper/PaperBrokerService';
+import { getArmedPlans } from '../services/trade/levelWatchService';
 import type { ToolTurnOutcome } from '../services/trade/toolTurn';
 import { devLog } from '../utils/devLog';
 
@@ -608,12 +612,10 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         if (/^\/context\b/i.test(trimmedCmd)) {
             const [
                 { collectContextDiagnostic },
-                chatStore,
                 { pickActiveModelConfig, orderReadyByActiveModel },
                 { chatSurfaceSystemPrompt },
             ] = await Promise.all([
                 import('../services/trade/diagnosticsRuntime'),
-                import('../services/trade/chatStore'),
                 import('../services/infrastructure/ActiveModelConfig'),
                 import('../services/trade/chatSurfaceTurn'),
             ]);
@@ -622,10 +624,10 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 ?? (await orderReadyByActiveModel(readyConfigs))[0]
                 ?? readyConfigs[0]
                 ?? null;
-            const activeSess = chatStore.getActiveSession();
+            const activeSess = getActiveSession();
             const sysPrompt = chatSurfaceSystemPrompt({
                 sessionKey: activeConversationId ?? undefined,
-                memoryEnabled: isGlobalMemoryEnabled && !chatStore.isConversationMemoryOff(activeConversationId),
+                memoryEnabled: isGlobalMemoryEnabled && !isConversationMemoryOff(activeConversationId),
                 strategiesEnabled: isStrategiesEnabled,
             }).text;
             const snapshot = collectContextDiagnostic({
@@ -655,14 +657,10 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 { compactConversationEntries },
                 { saveCompactUndo },
                 { readToolPayload },
-                { getPaperAccount },
-                levelWatch,
             ] = await Promise.all([
                 import('../services/trade/compactCore'),
                 import('../services/trade/compactUndoStore'),
                 import('../services/trade/toolPayloadStore'),
-                import('../services/paper/PaperBrokerService'),
-                import('../services/trade/levelWatchService'),
             ]);
             const priorMessages = [...messagesRef.current];
             const compactInput = priorMessages.map(m => ({
@@ -674,7 +672,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 at: Date.parse(m.createdAt || '') || undefined,
             }));
             const paperAcct = await getPaperAccount().catch(() => null);
-            const armedWatches = levelWatch.getArmedPlans().map(p => ({
+            const armedWatches = getArmedPlans().map(p => ({
                 symbol: p.symbol,
                 direction: p.direction,
                 price: p.entry,
@@ -722,12 +720,10 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         if (/^\/doctor\b/i.test(trimmedCmd)) {
             const [
                 { collectDoctorDiagnostic },
-                chatStore,
                 { pickActiveModelConfig, orderReadyByActiveModel },
                 { DEFAULT_SYMBOL },
             ] = await Promise.all([
                 import('../services/trade/diagnosticsRuntime'),
-                import('../services/trade/chatStore'),
                 import('../services/infrastructure/ActiveModelConfig'),
                 import('../config/exchangeEndpoints'),
             ]);
@@ -736,7 +732,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 ?? (await orderReadyByActiveModel(readyConfigs))[0]
                 ?? readyConfigs[0]
                 ?? null;
-            const activeSess = chatStore.getActiveSession();
+            const activeSess = getActiveSession();
             const sid = activeSess?.id ?? '';
             const snapshot = await collectDoctorDiagnostic({
                 provider: activeProvider,
@@ -744,7 +740,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                 symbol: activeSess?.symbol ?? DEFAULT_SYMBOL,
                 interval: activeSess?.interval ?? '15m',
                 sessionId: sid,
-                planMode: chatStore.getPlanMode(sid) || chatStore.getPlanMode(),
+                planMode: getPlanMode(sid) || getPlanMode(),
             });
             const passCount = snapshot.checks.filter(c => c.status === 'PASS').length;
             setInput('');

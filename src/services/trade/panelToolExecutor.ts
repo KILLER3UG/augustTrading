@@ -30,6 +30,7 @@ import {
 import { drawToolLevelsFromCall } from './drawToolLevels';
 import { describeLevelAccuracyForModel, levelAccuracy, planValidityMs, scoreDrawnShape, type WatchPlan } from './tradePlanLevels';
 import type { CaptureSnapshot } from './toolTurn';
+import { pendingSessionPlan } from './sessionPlan';
 
 const hybridService = (): Promise<typeof import('../analysis/HybridIntelligenceService')> => import('../analysis/HybridIntelligenceService');
 
@@ -291,7 +292,6 @@ export const executePanelTool = async (call: DeskToolCall, turn: PanelTurnContex
                     }));
                 }
             } else if (name === 'propose_session_plan') {
-                const { pendingSessionPlan } = await import('./sessionPlan');
                 const proposal = pendingSessionPlan();
                 if (proposal) {
                     chatStore.mutate(turn.sid, s => ({

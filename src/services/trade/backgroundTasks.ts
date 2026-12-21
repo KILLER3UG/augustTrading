@@ -21,6 +21,7 @@ import { getActiveUsername } from '../../utils/activeUser';
 import { createEmitter } from '../../utils/emitter';
 import { noteWake, recordUsage } from '../learning/featureUsage';
 import { normaliseTriggerSymbol } from './triggerCore';
+import { queueHarnessSignal } from './chatStore';
 
 export type TaskStatus = 'running' | 'done' | 'expired' | 'cancelled';
 
@@ -296,7 +297,7 @@ const defaultDeps = (user: string): TaskDeps => ({
     },
     snapshot: buildTaskSnapshot,
     wake: (text, sid) => {
-        void import('./chatStore').then(cs => cs.queueHarnessSignal(text, sid)).catch(() => { /* a lost wake is a missed report */ });
+        try { queueHarnessSignal(text, sid); } catch { /* a lost wake is a missed report */ }
     },
 });
 

@@ -2,6 +2,7 @@ import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolResult } from
 import { rejectedResult } from '../guards';
 import { asString } from '../internal';
 import { getActiveUsername } from '../../../../utils/activeUser';
+import { proposeSessionPlan } from '../../../trade/sessionPlan';
 
 /**
  * journalHandlers — the journal write and proposal tools: correct_trade_outcome, update_trade, close_trade, run_review, the propose_* tools and refresh_journal_review.
@@ -243,7 +244,6 @@ export async function runJournalTool(call: DeskToolCall, context: DeskToolContex
                 // The desk may SEE that a session needs bounds and SAY so; it
                 // may never activate a plan by itself. The card's confirm is
                 // the only writer, through the sessionPlan persist path.
-                const { proposeSessionPlan } = await import('../../../trade/sessionPlan');
                 const checked = proposeSessionPlan({
                     focusPairs: call.arguments?.focusPairs,
                     sessionBias: call.arguments?.sessionBias,

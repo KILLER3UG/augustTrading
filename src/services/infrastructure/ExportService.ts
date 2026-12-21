@@ -199,6 +199,7 @@ import { validateProviderUrl } from '../../utils/providerUrlValidation';
 import { redactMcpServersForExport } from '../../utils/mcpClientCore';
 import { saveProviderConfigs } from './ProviderConfigService';
 import { CASE_ARCHIVE_KEY_PREFIX } from '../learning/caseBookArchiveCore';
+import { resetForUserSwitch } from '../trade/chatStore';
 
 /** The one transform every exported value passes through. It is allowed to make
  *  a backup SMALLER or LESS REVEALING than the live store — never to change what
@@ -1305,13 +1306,12 @@ export const importPreferencesData = async (
         || k.startsWith('trade_session_model_v1_'));
     if (restoredSessionStores && report.keysWritten > 0) {
         try {
-            const [{ primeChatSessions }, chatStore, { resetDrawingsCache }] = await Promise.all([
+            const [{ primeChatSessions }, { resetDrawingsCache }] = await Promise.all([
                 import('../trade/chatSessions'),
-                import('../trade/chatStore'),
                 import('../trade/chartDrawings'),
             ]);
             await primeChatSessions(getActiveUsername());
-            chatStore.resetForUserSwitch();
+            resetForUserSwitch();
             resetDrawingsCache();
         } catch (e) {
             console.warn('[ExportService] Post-restore session cache refresh failed:', e);

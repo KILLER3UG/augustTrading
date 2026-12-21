@@ -50,6 +50,9 @@ import { formatSkillUri, isSafeSkillRelativePath, parseSkillUri, SKILL_FILES_SAM
 import type { DiagnosisBrief } from '../../tracking/diagnosisBrief';
 import { getActiveUsername } from '../../../utils/activeUser';
 import { plannedRiskReward } from '../../../utils/riskReward';
+import { searchAllSessionsForTool, formatUnifiedSessionSearchDigest } from '../../trade/sessionSearchTool';
+import { getActiveSession, mutate, setActiveSymbol } from '../../trade/chatStore';
+import { searchChatHistory, formatChatHitsDigest } from '../../infrastructure/sessionSearch';
 
 export async function executeDeskTool(
     call: DeskToolCall,
@@ -633,7 +636,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // Unified episodic recall: canonical Chat conversations AND
                 // the dock's chat sessions, tagged by surface. Same 3000-char
                 // budget (TOOL_BUDGETS), one ranking formula, no silent cap.
-                const { searchAllSessionsForTool, formatUnifiedSessionSearchDigest } = await import('../../trade/sessionSearchTool');
                 const result = await searchAllSessionsForTool({
                     query: asString(call.arguments.query),
                     ...(typeof call.arguments.limit === 'number' ? { limit: call.arguments.limit } : {}),
@@ -1476,7 +1478,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 break;
             case 'recall_chat': case 'memory_search_sessions': {
                 // Search past analysis sessions (stored conversations).
-                const { searchChatHistory, formatChatHitsDigest } = await import('../../infrastructure/sessionSearch');
                 const query = asString(call.arguments.query);
                 if (!query) {
                     content = JSON.stringify({ error: 'query is required' });
@@ -1699,7 +1700,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 if (!known.includes(raw)) {
                     return rejectedResult(call, `set_chart_timeframe rejected: "${raw}" is not a timeframe this chart draws. Choose one of: ${known.join(', ')}.`);
                 }
-                const { getActiveSession, mutate } = await import('../../trade/chatStore');
                 const session = getActiveSession();
                 if (!session) {
                     return rejectedResult(call, 'set_chart_timeframe rejected: no active chat session carries the chart.');
@@ -1775,7 +1775,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     return rejectedResult(call, `switch_chart_symbol rejected: ${next} is not a TRADING USDT perpetual in the live universe. Call run_screener or find_best_setups for real symbols.`);
                 }
                 if (universeVerdict === 'verified') verification = 'verified against the live USDT-perp universe';
-                const { getActiveSession, setActiveSymbol } = await import('../../trade/chatStore');
                 if (!getActiveSession()) {
                     return rejectedResult(call, 'switch_chart_symbol rejected: no active chat session carries the instrument.');
                 }

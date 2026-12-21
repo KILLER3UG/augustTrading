@@ -87,6 +87,7 @@ import { plausibilityNotice } from './replyPlausibility';
 import { liveMarkForSymbol, sameSymbol } from './symbolMark';
 import { maybeRunAgentLearningPass, maybeRunMemoryDreamIfDue } from '../learning/learningPassWiring';
 import { prepareStableSystemPrompt, surfacePrefixKey } from './systemPrefixCore';
+import { pendingSessionPlan } from './sessionPlan';
 
 // ─── Pass 5: market grounding on an ordinary Chat turn ──────────────────────
 // A trader can ask for a live scan on a plain Chat line. Tools ARE offered on
@@ -841,7 +842,6 @@ export const runChatSurfaceTurn = async (req: ChatSurfaceTurnRequest): Promise<T
                         const proposal = pendingAiSettingChange(target as never);
                         if (proposal) req.patch(m => ({ ...m, aiSettingChange: proposal }));
                     } else if (call.name === 'propose_session_plan') {
-                        const { pendingSessionPlan } = await import('./sessionPlan');
                         const key = typeof call.arguments?.dateKey === 'string' ? call.arguments.dateKey : undefined;
                         const proposal = pendingSessionPlan(key) ?? pendingSessionPlan();
                         if (proposal) req.patch(m => ({ ...m, sessionPlan: proposal }));

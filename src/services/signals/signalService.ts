@@ -51,6 +51,7 @@ import type { GateInput } from '../validation/GateKeeperService';
 import { filterTradesBySimulationMode } from '../tracking/paperExecution';
 // The Rust quant cores inside Tauri, the identical TypeScript cores everywhere else.
 import { resolveSignal as resolveSignalViaRust } from '../trade/rustQuantBridge';
+import { getUserProfile } from '../infrastructure/dbService';
 
 /** Bump when the emit_signal description or parameter semantics change. The
  *  value is stored on every emission, so a later accuracy comparison can tell
@@ -268,7 +269,6 @@ export const shadowGrounding = (refs: readonly string[], at: number = Date.now()
 
 const loadLiveGateHistory = async (user: string): Promise<LoggedTrade[]> => {
     try {
-        const { getUserProfile } = await import('../infrastructure/dbService');
         const profile = await getUserProfile(user);
         // The shadow gate grades the same real population as present_trade;
         // simulated paper rows are not pattern-memory evidence.

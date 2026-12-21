@@ -26,6 +26,7 @@ import { getHarnessSettings } from '../../utils/harnessSettings';
 import { getActiveUsername } from '../../utils/activeUser';
 import { harnessTurn } from '../../utils/harnessMarks';
 import { createProposalLifecycle } from './proposalStoreFactory';
+import { getUserProfile } from '../infrastructure/dbService';
 
 export type AiSettingTarget = 'hybridIntelligence' | 'deskToolsEnabled';
 
@@ -73,7 +74,6 @@ export const currentHybridIntelligenceEnabled = async (): Promise<boolean> => {
     try {
         const username = getActiveUsername();
         if (username) {
-            const { getUserProfile } = await import('../infrastructure/dbService');
             const profile = await getUserProfile(username);
             const flag = (profile?.settings as { isHybridIntelligenceEnabled?: boolean } | undefined)?.isHybridIntelligenceEnabled;
             if (typeof flag === 'boolean') return flag;

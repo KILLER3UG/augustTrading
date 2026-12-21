@@ -89,6 +89,7 @@ import {
     resetAutonomySettingsForTests,
 } from './autonomySettings';
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
+import { getUserProfile } from '../infrastructure/dbService';
 
 // ── Memory gate ──────────────────────────────────────────────────────────────
 
@@ -96,7 +97,6 @@ import { skillFormatIssues } from '../../utils/skillFrontmatter';
  *  every notebook writer off — the engine included. */
 export const isMemoryWriteAllowed = async (username: string = getActiveUsername()): Promise<boolean> => {
     try {
-        const { getUserProfile } = await import('../infrastructure/dbService');
         const profile = await getUserProfile(username);
         return profile?.settings?.isGlobalMemoryEnabled !== false;
     } catch {

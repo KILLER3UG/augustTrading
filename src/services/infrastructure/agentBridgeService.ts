@@ -28,6 +28,7 @@ import {
     type AgentScope, type BridgeRequest, type BridgeResponse,
 } from './agentBridgeCore';
 import { getAgentChartSink } from './agentChartSink';
+import * as cs from '../trade/chatStore';
 
 interface AgentSession {
     /** Tools that returned ok in this agent session — a before_commit rule
@@ -57,7 +58,6 @@ const sessionFor = (key: string, now: number): AgentSession => {
 
 const activeSymbol = async (): Promise<string | undefined> => {
     try {
-        const cs = await import('../trade/chatStore');
         return cs.getActiveSession()?.symbol || undefined;
     } catch {
         return undefined;
@@ -157,7 +157,6 @@ const entryView = (e: { id: string; role: string; text: string; notice?: boolean
 });
 
 const deskRead = async (req: BridgeRequest): Promise<unknown> => {
-    const cs = await import('../trade/chatStore');
     const snap = cs.getSnapshot();
     const sid = typeof req.params.sessionId === 'string' && req.params.sessionId ? req.params.sessionId : snap.activeId;
     const s = snap.sessions.find(x => x.id === sid);
@@ -172,7 +171,6 @@ const deskRead = async (req: BridgeRequest): Promise<unknown> => {
 const deskAsk = async (req: BridgeRequest): Promise<unknown> => {
     const message = String(req.params.message ?? '').trim();
     if (!message) throw new Error('message is required');
-    const cs = await import('../trade/chatStore');
     const start = cs.getSnapshot();
     const sid = start.activeId;
     const session = start.sessions.find(x => x.id === sid);
