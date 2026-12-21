@@ -166,9 +166,12 @@ const summarizeIfNeeded = async (input: {
     windowTokens: number;
     complete: (prompt: string) => Promise<string>;
     keepRecent?: number;
+    /** A precompute runs BEFORE the trigger by definition; without this the
+     *  gate below answers null every time and each attempt counts as a failure. */
+    aheadOfTrigger?: boolean;
 }): Promise<SummarizeResult | null> => {
     const usage = compactionUsage(input.messages, input.windowTokens);
-    if (!shouldCompact(usage)) return null;
+    if (!input.aheadOfTrigger && !shouldCompact(usage)) return null;
     const { older } = summarizableSlice(input.messages, input.keepRecent ?? COMPACTION_KEEP_RECENT);
     if (older.length < 4) return null;
     let raw: string;

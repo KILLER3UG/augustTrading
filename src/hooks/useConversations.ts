@@ -3,11 +3,14 @@ import { Conversation, Message, MessageRole } from '../types';
 import { messageTraceText } from '../utils/traceText';
 import { MANUAL_TITLE_MAX_CHARS } from '../utils/conversationTitle';
 import { generateSessionTitle, modelTitleMayReplace } from '../services/trade/sessionTitle';
+import { resetStableSystemPrompt, surfacePrefixKey } from '../services/trade/systemPrefixCore';
 import {
     activeIndex,
     hasVersions,
     mergeParked,
+    parkById,
     popParked,
+    unparkById,
     pushEdit,
     splitAt,
     stepIndex,
@@ -240,8 +243,9 @@ export function useConversations() {
             moved = parked.rows.length;
             return { ...conv, messages: keep, parked: [...(conv.parked ?? []), parked] };
         });
+        resetStableSystemPrompt(surfacePrefixKey(activeConversationId));
         return moved;
-    }, [updateActiveConversation]);
+    }, [updateActiveConversation, activeConversationId]);
 
     /** Put the most recently parked tail back. A turn that has been re-run in
      *  the meantime is not duplicated — `mergeParked` drops the id it already
@@ -257,6 +261,31 @@ export function useConversations() {
         });
         return back;
     }, [updateActiveConversation]);
+
+    /** The Chart AI dock's committed rewind, on the conversation it reads.
+     *  Parks exactly the rows the dock dimmed (by id: a bot's thread is a
+     *  subset of the conversation, not a suffix of it) and returns the undo —
+     *  the dock calls it when the replacement turn never reaches the model, so
+     *  a stopped send puts the turns back instead of losing them.
+     *
+     *  Keyed by conversation id, not "active": the dock's turn names the thread
+     *  it speaks into, and the Agents surface may be showing another by then. */
+    const parkConversationRows = useCallback((conversationId: string, ids: readonly string[]): (() => void) => {
+        const idSet = new Set(ids);
+        if (!conversationId || idSet.size === 0) return () => {};
+        setConversationHistory(prev => prev.map(c => {
+            if (c.id !== conversationId) return c;
+            const { keep, parked } = parkById(c.messages, idSet);
+            return parked ? { ...c, messages: keep, parked: [...(c.parked ?? []), parked] } : c;
+        }));
+        return () => {
+            setConversationHistory(prev => prev.map(c => {
+                if (c.id !== conversationId) return c;
+                const back = unparkById(c.messages, c.parked, idSet);
+                return back.live === c.messages ? c : { ...c, messages: back.live, parked: back.parked };
+            }));
+        };
+    }, []);
 
     /** Edit a prompt the trader already sent. The words they first sent are kept
      *  on the row, and the answer that grew from them becomes a generation of
@@ -288,8 +317,9 @@ export function useConversations() {
                 parked: parked ? [...(conv.parked ?? []), parked] : conv.parked,
             };
         });
+        resetStableSystemPrompt(surfacePrefixKey(activeConversationId));
         return out;
-    }, [updateActiveConversation]);
+    }, [updateActiveConversation, activeConversationId]);
 
     /** Step the answer shown between the versions this row holds. */
     const stepMessageGeneration = useCallback((messageId: string, delta: number): void => {
@@ -335,6 +365,7 @@ export function useConversations() {
         handleSetSelectedOcrModel,
         revertToMessage,
         restoreParkedTurns,
+        parkConversationRows,
         editMessageText,
         stepMessageGeneration,
         versionInfo,

@@ -32,6 +32,7 @@ g.IS_REACT_ACT_ENVIRONMENT = true;
 
 const { createRoot } = await import('react-dom/client');
 const { useConversations } = await import('../src/hooks/useConversations');
+const { useBackgroundCompaction } = await import('../src/hooks/useBackgroundCompaction');
 const { useConversationCompaction } = await import('../src/hooks/useConversationCompaction');
 const { MessageRole } = await import('../src/types');
 type Conversation = import('../src/types').Conversation;
@@ -107,5 +108,39 @@ describe('background compaction wiring', () => {
         assert.ok(conv.threadSummary && conv.threadSummary.includes('BTC long thesis'),
             `the digest is stored on conv-1 (threadSummary=${JSON.stringify(conv.threadSummary)})`);
         assert.equal(latest.length, 1, 'no phantom conversation was written');
+    });
+
+    it('holds a digest computed below the trigger and uses it at the trigger without a second model call', async () => {
+        const turns = (n: number) => Array.from({ length: n }, (_, i) => ({
+            role: i % 2 === 0 ? 'user' as const : 'assistant' as const,
+            content: `turn ${i} `.padEnd(200, 'x'),
+        }));
+        let calls = 0;
+        const complete = async (): Promise<string> => { calls += 1; return DIGEST; };
+        const landed: string[] = [];
+        const onSummary = (summary: string): void => { landed.push(summary); };
+        const Probe: React.FC<{ messages: ReturnType<typeof turns> }> = ({ messages }) => {
+            useBackgroundCompaction({
+                conversationId: 'conv-pre', messages, windowTokens: 1_000, busy: false, complete, onSummary,
+            });
+            return null;
+        };
+        const root = createRoot(dom.window.document.createElement('div'));
+        const settle = async (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
+
+        await act(async () => { root.render(React.createElement(Probe, { messages: turns(12) })); });
+        await settle(1_700);
+        assert.equal(calls, 1, 'the precompute reaches the model below the 90% trigger');
+        assert.equal(landed.length, 0, 'nothing is applied before the trigger');
+
+        // Another turn still below the trigger must neither drop nor repeat it.
+        await act(async () => { root.render(React.createElement(Probe, { messages: turns(14) })); });
+        await settle(1_700);
+        assert.equal(calls, 1);
+
+        await act(async () => { root.render(React.createElement(Probe, { messages: turns(24) })); });
+        act(() => { root.unmount(); });
+        assert.deepEqual(landed, [DIGEST]);
+        assert.equal(calls, 1, 'crossing the trigger spends no second call');
     });
 });

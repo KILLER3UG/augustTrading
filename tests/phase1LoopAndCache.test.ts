@@ -12,7 +12,10 @@ import {
     hasFrozenSystemPrompt,
     prepareStableSystemPrompt,
     resetStableSystemPrompt,
+    shouldRefreeze,
 } from '../src/services/trade/systemPrefixCore';
+import * as chatStore from '../src/services/trade/chatStore';
+import { commitTurnRevert, stageTurnRevert } from '../src/services/trade/turnRevertStore';
 import { createRunCoordinator } from '../src/services/trade/runCoordinator';
 import {
     TERMINAL_DECISION_TOOLS,
@@ -22,7 +25,11 @@ import {
     filterToolsForLastStep,
     invalidToolCallRawJson,
 } from '../src/services/analysis/deskTools/stepRecoveryCore';
+import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
 import { createBrowserSseParser } from '../src/services/providers/GenericProviderService';
+
+installStorageShim();
+installWindowShim();
 
 describe('Phase 1 — cachePolicyCore', () => {
     it('routes Anthropic, Qwen, and Gemini to the right explicit cache targets', () => {
@@ -64,6 +71,24 @@ describe('Phase 1 — cachePolicyCore', () => {
         assert.ok(Array.isArray(cached[0].content));
         assert.ok(Array.isArray(cached[1].content));
     });
+
+    it('counts markers already on gateway messages toward the 4-breakpoint budget, as the Anthropic path does', () => {
+        const marked = (n: number) => ({
+            role: 'user',
+            content: Array.from({ length: n }, (_, i) => ({ type: 'text', text: `p${i}`, cache_control: { type: 'ephemeral' } })),
+        });
+        const countAll = (msgs: ReadonlyArray<{ content: unknown }>): number => msgs
+            .flatMap(m => (Array.isArray(m.content) ? m.content as Array<{ cache_control?: unknown }> : []))
+            .filter(part => part.cache_control !== undefined).length;
+        const withPrior = (n: number) => [{ role: 'system', content: 'sys' }, marked(n), { role: 'user', content: 'hi' }];
+
+        const full = withPrior(4);
+        assert.equal(applyGatewayChatCompletionsCache(full, ANTHROPIC_EXPLICIT_CACHE), full);
+        assert.equal(countAll(applyGatewayChatCompletionsCache(withPrior(3), ANTHROPIC_EXPLICIT_CACHE)), 4);
+        assert.equal(countAll(applyGatewayChatCompletionsCache(withPrior(1), ANTHROPIC_EXPLICIT_CACHE)), 3);
+        const anthropic = applyAnthropicCacheBreakpoints({ messages: withPrior(3).slice(1) }, ANTHROPIC_EXPLICIT_CACHE);
+        assert.equal(countAll(anthropic.messages as Array<{ content: unknown }>), 4);
+    });
 });
 
 describe('Phase 1 — systemPrefixCore', () => {
@@ -92,6 +117,81 @@ describe('Phase 1 — systemPrefixCore', () => {
         assert.ok(t3.delta?.includes('<system-update>'));
         assert.ok(t3.delta?.includes('skill A + B'));
         resetStableSystemPrompt('sess-1');
+    });
+
+    it('repeats the delta while the prefix is stale: an aborted turn loses nothing, nor does the turn after a good one', () => {
+        resetStableSystemPrompt('sess-2');
+        const before = [{ key: 'skills', content: 'skill A' }, { key: 'memory', content: 'mem 1' }];
+        const after = [{ key: 'skills', content: 'skill A + B' }];
+        const t1 = prepareStableSystemPrompt('sess-2', 'BASE', before);
+        const sent = prepareStableSystemPrompt('sess-2', 'BASE', after);
+        const next = prepareStableSystemPrompt('sess-2', 'BASE', after);
+        assert.deepEqual(sent.changedKeys, ['skills', 'memory']);
+        assert.ok(sent.delta?.includes('<section name="memory" removed="true" />'));
+        assert.equal(next.system, t1.system);
+        assert.equal(next.delta, sent.delta);
+        // Back to the frozen text: the prefix is right again, so nothing rides.
+        assert.equal(prepareStableSystemPrompt('sess-2', 'BASE', before).delta, null);
+        resetStableSystemPrompt('sess-2');
+    });
+
+    it('freezes a new prefix when the standing instructions change inside a session', () => {
+        resetStableSystemPrompt('sess-3');
+        const sections = [{ key: 'skills', content: 'skill A' }];
+        prepareStableSystemPrompt('sess-3', 'RISK 1%', sections);
+        const switched = prepareStableSystemPrompt('sess-3', 'RISK 0.5%', sections);
+        assert.equal(switched.system, 'RISK 0.5%\n\nskill A');
+        assert.equal(switched.delta, null);
+        assert.equal(prepareStableSystemPrompt('sess-3', 'RISK 0.5%', sections).system, switched.system);
+        resetStableSystemPrompt('sess-3');
+    });
+
+    it('drops the frozen prefix when a rewind commits and when the session is deleted', () => {
+        prepareStableSystemPrompt('sess-4', 'BASE', []);
+        stageTurnRevert('sess-4', 'e1', 'old prompt');
+        commitTurnRevert('sess-4');
+        assert.equal(hasFrozenSystemPrompt('sess-4'), false);
+
+        const sid = chatStore.addSession({}, false);
+        prepareStableSystemPrompt(sid, 'BASE', []);
+        chatStore.removeSession(sid);
+        assert.equal(hasFrozenSystemPrompt(sid), false);
+    });
+
+    it('refreezes only once a repeated delta has cost as much as the prompt and history it re-reads', () => {
+        // One turn, however large, never refreezes; nor does a second.
+        assert.equal(shouldRefreeze({ frozenChars: 100, deltaChars: 10_000, sameDeltaTurns: 1 }), false);
+        assert.equal(shouldRefreeze({ frozenChars: 100, deltaChars: 10_000, sameDeltaTurns: 2 }), false);
+        // Break-even: 3 × 400 = 1200 against a 1000 + 200 re-read.
+        assert.equal(shouldRefreeze({ frozenChars: 1000, deltaChars: 400, sameDeltaTurns: 3, historyChars: 200 }), true);
+        assert.equal(shouldRefreeze({ frozenChars: 1000, deltaChars: 400, sameDeltaTurns: 3, historyChars: 201 }), false);
+    });
+
+    it('freezes the lasting context into a new prefix, and leaves context that moves every turn as a delta', () => {
+        resetStableSystemPrompt('sess-5');
+        const base = 'B'.repeat(200);
+        const frozen = prepareStableSystemPrompt('sess-5', base, [{ key: 'ctx', content: 'BTC 1h' }]);
+        const moved = [{ key: 'ctx', content: `ETH 4h ${'x'.repeat(200)}` }];
+        assert.ok(prepareStableSystemPrompt('sess-5', base, moved).delta);
+        assert.ok(prepareStableSystemPrompt('sess-5', base, moved).delta);
+        const third = prepareStableSystemPrompt('sess-5', base, moved);
+        assert.equal(third.delta, null);
+        assert.notEqual(third.system, frozen.system);
+        assert.ok(third.system.includes('ETH 4h'));
+        assert.equal(prepareStableSystemPrompt('sess-5', base, moved).system, third.system);
+
+        // The same turns behind a long history stay a delta: the re-read costs more.
+        resetStableSystemPrompt('sess-5');
+        prepareStableSystemPrompt('sess-5', base, [{ key: 'ctx', content: 'BTC 1h' }], 50_000);
+        for (let i = 0; i < 5; i++) assert.ok(prepareStableSystemPrompt('sess-5', base, moved, 50_000).delta);
+
+        // A delta that differs every turn never counts past one.
+        resetStableSystemPrompt('sess-5');
+        prepareStableSystemPrompt('sess-5', base, [{ key: 'ctx', content: 'BTC 1h' }]);
+        for (let i = 0; i < 6; i++) {
+            assert.ok(prepareStableSystemPrompt('sess-5', base, [{ key: 'ctx', content: `tick ${i} ${'x'.repeat(400)}` }]).delta);
+        }
+        resetStableSystemPrompt('sess-5');
     });
 });
 

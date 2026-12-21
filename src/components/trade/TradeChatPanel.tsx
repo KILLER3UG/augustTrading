@@ -311,6 +311,9 @@ interface TradeChatPanelProps {
      *  screen had no thread at all, so nothing said here could ever appear
      *  there — the two homes were two transcripts wearing one app. */
     onSyncConversation?: ChatTurnRunnerDeps['onSyncConversation'];
+    /** Park the turns a committed "Rewind to here" dropped in the conversation
+     *  this dock merges with. See `ChatTurnRunnerDeps.onParkConversationRows`. */
+    onParkConversationRows?: ChatTurnRunnerDeps['onParkConversationRows'];
     /** Jump straight to the Agents surface from the dock header. Routed
      *  through App's surface select so the directional enter animation
      *  (Chat arrives from the left) fires like every other Chat hop. */
@@ -423,6 +426,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     onNewGroup, botThreadRows, conversationRows, activeConversationId, onNewChat, onBotTurnCommit,
     onSoloTurnCommit,
     onSyncConversation,
+    onParkConversationRows,
     onToggleWatch, pinnedMessageIds, onToggleUtilityRail, utilityRailOpen,
     onConfirmSettlementCorrection, onDismissSettlementCorrection, onVoidSettlementCorrection,
     onConfirmTradeAction, onDismissTradeAction,
@@ -851,10 +855,11 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         onBotTurnCommit,
         onSoloTurnCommit,
         onSyncConversation,
+        onParkConversationRows,
         onRunAnalysis,
         onAnalysisError,
         sendQueued,
-    }), [symbol, interval, memoryEnabled, effort, selectedChatModel, chartLevels, allDrawings, trades, getChartSnapshot, onCaptureChart, provider, configForSeat, systemPromptFor, getIndexDeltaNote, bots, activeId, draft, sessions, botThreadRows, conversationRows, activeConversationId, attachments, attachedImages, clearAttachments, setDraft, setContextAt, addModelDrawings, clearModelDrawings, clearAllDrawings, onPlanPresented, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onRunAnalysis, onAnalysisError, sendQueued]);
+    }), [symbol, interval, memoryEnabled, effort, selectedChatModel, chartLevels, allDrawings, trades, getChartSnapshot, onCaptureChart, provider, configForSeat, systemPromptFor, getIndexDeltaNote, bots, activeId, draft, sessions, botThreadRows, conversationRows, activeConversationId, attachments, attachedImages, clearAttachments, setDraft, setContextAt, addModelDrawings, clearModelDrawings, clearAllDrawings, onPlanPresented, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onParkConversationRows, onRunAnalysis, onAnalysisError, sendQueued]);
     const { send: runnerSend, runFullAnalysis, runHarnessTurn } = runner;
     // The agent bridge reaches the live chart through this panel: an external
     // agent's draw / watch / plan-card call runs in the thread on screen with

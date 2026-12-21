@@ -28,6 +28,7 @@ import {
 } from './chatSessions';
 import { getActiveUsername, LAST_ACTIVE_USER_KEY } from '../../utils/activeUser';
 import { readConversationPins } from './conversationPins';
+import { resetStableSystemPrompt } from './systemPrefixCore';
 import { readActiveSessionCache, writeActiveSessionCache } from './activeConversationPointer';
 import type { TradeProposal } from './proposedTrade';
 import type { ReasoningEffort } from '../providers/reasoningControls';
@@ -638,6 +639,7 @@ export const removeSession = (id: string): string => {
     controllers.get(id)?.abort();
     controllers.delete(id);
     planModeBySid.delete(id);
+    resetStableSystemPrompt(id);
     // Queued harness signals bound to a deleted session can never drain (the
     // dock's drain only takes signals for a LIVE session) — they sat until
     // cap eviction, carrying records the seat was promised. Drop them.

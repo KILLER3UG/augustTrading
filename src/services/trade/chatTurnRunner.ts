@@ -98,7 +98,7 @@ import { noteTraderTurn } from '../learning/featureUsage';
 import { createDeltaCoalescer } from '../../utils/streamCoalescerCore';
 import { prepareStableSystemPrompt } from './systemPrefixCore';
 import { createRunCoordinator } from './runCoordinator';
-import { commitTurnRevert } from './turnRevertStore';
+import { commitTurnRevert, splitAtRevert, stageTurnRevert } from './turnRevertStore';
 
 export type { PanelTurnContext };
 
@@ -294,6 +294,11 @@ export interface ChatTurnRunnerDeps {
      *  the turn then stays dock-local rather than writing into a thread that
      *  does not exist. */
     onSyncConversation?: (conversationId?: string) => string | null;
+    /** Park the rows a committed "Rewind to here" dropped, in the conversation
+     *  the dock merges with (`entriesForSession`), and return the undo. Without
+     *  it the dock trims its own session and the canonical rows bring the
+     *  rewound turns straight back through the merge. Absent: dock-only. */
+    onParkConversationRows?: (conversationId: string, rowIds: readonly string[]) => (() => void);
     /** Launches the FULL ensemble pipeline from this chat. It writes its rows
      *  into the ACTIVE conversation — the same thread the Agents surface renders —
      *  so this resolves when the run ends and carries no answer text. */
@@ -354,7 +359,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         getChartSnapshot, captureChartPng, provider, configForSeat, systemPromptFor, bots, activeId, draft,
         sessions, botThreadRows, conversationRows, activeConversationId, attachments, attachedImages,
         clearAttachments, setDraft, setContextAt, addModelDrawings,
-        clearModelDrawings, clearAllDrawings, onPlanPresented, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onRunAnalysis, onAnalysisError,
+        clearModelDrawings, clearAllDrawings, onPlanPresented, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onParkConversationRows, onRunAnalysis, onAnalysisError,
     } = deps;
 
     /** The tier every turn in this runner resolves to. ONE resolution, read by
@@ -1153,8 +1158,47 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                 ? botThreadRows
                 : (canUseCanonicalRows ? conversationRows : undefined),
         );
-        const retryIdx = retryEntry ? conversation.findIndex(e => e.id === retryEntry.id) : -1;
-        const history = retryIdx >= 0 ? conversation.slice(0, retryIdx) : conversation;
+        // "REWIND TO HERE" COMMITS HERE — once, for every session kind, past
+        // every refusal above (a refused send leaves the rewind staged) and
+        // BEFORE the history is cut and the optimistic rows are painted. The
+        // split runs over the merged thread the transcript dimmed, so the rows
+        // the trader saw dimmed are the rows that leave: from the dock session,
+        // from the conversation it merges with (parked, never deleted — or the
+        // merge would put them back), and from this request. A retry is its own
+        // branch point and leaves a staged rewind for the trader to send or undo.
+        const committedRevert = retryEntry ? null : commitTurnRevert(sid);
+        const { kept: liveConversation, rewound } = committedRevert
+            ? splitAtRevert(conversation, committedRevert.entryId)
+            : { kept: conversation, rewound: [] };
+        const rewoundIds = new Set(rewound.map(e => e.id));
+        const rewoundLocal = session.entries.filter(e => rewoundIds.has(e.id));
+        let unparkRewound: (() => void) | null = null;
+        if (rewoundIds.size > 0) {
+            mutate(sid, s => ({ ...s, updatedAt: Date.now(), entries: s.entries.filter(e => !rewoundIds.has(e.id)) }));
+            // A bot session reads its thread out of App's ACTIVE conversation;
+            // any other session merges with the one it is bound to (a solo
+            // turn just synced it). An unbound panel room has none, so only its
+            // own rows move.
+            const parkIn = session.botId ? activeConversationId : turnConversationId;
+            if (parkIn && onParkConversationRows) unparkRewound = onParkConversationRows(parkIn, [...rewoundIds]);
+        }
+        /** The replacement never reached the model (stopped during the context
+         *  fetch): put the rewound turns back, re-stage the rewind and return
+         *  the trader's words to the composer — as if send had not been hit. */
+        const rollBackRewind = (): void => {
+            if (!committedRevert) return;
+            if (rewoundLocal.length > 0) {
+                mutate(sid, s => {
+                    const have = new Set(s.entries.map(e => e.id));
+                    return { ...s, entries: [...s.entries, ...rewoundLocal.filter(e => !have.has(e.id))] };
+                });
+            }
+            unparkRewound?.();
+            stageTurnRevert(sid, committedRevert.entryId, committedRevert.promptText);
+            setDraft(raw);
+        };
+        const retryIdx = retryEntry ? liveConversation.findIndex(e => e.id === retryEntry.id) : -1;
+        const history = retryIdx >= 0 ? liveConversation.slice(0, retryIdx) : liveConversation;
         const imageAttachment = sentAttachments.find(a => a.kind === 'image');
         const fileBlocks = sentAttachments.filter(a => a.kind === 'file')
             .map(a => `\n\n[ATTACHED FILE — ${a.name}]\n${a.payload.slice(0, MAX_FILE_CHARS)}`)
@@ -1212,6 +1256,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             // Stopped during the fetch — undo the optimistic bubbles (a
             // retried user bubble stays; only the fresh answer is removed).
             mutate(sid, s => ({ ...s, entries: s.entries.filter(e => e.id !== soloAiEntry.id && (retryEntry || e.id !== userEntry.id)) }));
+            rollBackRewind();
             endRunOwned(sid, controller);
             // And release the CONVERSATION registration armed above, or this
             // thread stays busy forever: the run is over, but every home still
@@ -1236,22 +1281,15 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             const soloProvider = bot
                 ? (configForSeat(bot.providerId, bot.modelId) ?? provider)
                 : provider;
-            // If the trader staged a non-destructive rewind, commit it now by
-            // trimming entries at/after the rewind boundary before appending.
-            const committedRevert = commitTurnRevert(sid);
-            if (committedRevert) {
-                mutate(sid, s => {
-                    const cut = s.entries.findIndex(en => en.id === committedRevert.entryId);
-                    return cut >= 0 ? { ...s, entries: s.entries.slice(0, cut) } : s;
-                });
-            }
             const rawSystemPrompt = systemPromptFor(bot);
             const dynamicSplitIdx = rawSystemPrompt.indexOf('\n\n**SKILLS');
+            // The rows the request below re-sends behind the prefix (its last ten).
+            const sentHistoryChars = history.slice(-10).reduce((n, e) => n + e.text.length, 0);
             const stablePrepared = dynamicSplitIdx > 0
                 ? prepareStableSystemPrompt(sid, rawSystemPrompt.slice(0, dynamicSplitIdx), [
                     { key: 'dynamic_context', content: rawSystemPrompt.slice(dynamicSplitIdx + 2) },
-                ])
-                : prepareStableSystemPrompt(sid, rawSystemPrompt, []);
+                ], sentHistoryChars)
+                : prepareStableSystemPrompt(sid, rawSystemPrompt, [], sentHistoryChars);
             const systemPrompt = stablePrepared.system;
             const userContent = userContentWithImage(userText, imageAttachment, soloProvider.selectedModel);
             // Solo answers carry the seat label, so returning to a session
@@ -1429,7 +1467,13 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             // Say it out loud — a bare return left the user staring at their
             // own message (and leaked the run controller armed above). The
             // user bubble is already painted (optimistic), so just append the
-            // notice.
+            // notice. A rewind this send committed is undone first: nothing
+            // was asked, so nothing may be dropped — the bubble leaves, the
+            // turns come back, and the words return to the composer.
+            if (committedRevert) {
+                mutate(sid, s => ({ ...s, entries: s.entries.filter(e => e.id !== userEntry.id) }));
+                rollBackRewind();
+            }
             mutate(sid, s => ({
                 ...s,
                 entries: [...s.entries, {

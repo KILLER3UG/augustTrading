@@ -51,6 +51,11 @@ export interface PrecomputedSummary {
 interface PendingEntry {
     readonly keepId: string;
     readonly tailLimitTokens: number;
+    /** Conversation size when the summary started: the tail a ready summary
+     *  does NOT cover is whatever the conversation has grown by since. */
+    readonly startedAtTokens: number;
+    /** True until `summarize` settles, so a second run never overlaps it. */
+    running: boolean;
     readonly promise: Promise<PrecomputedSummary | null>;
     ready?: PrecomputedSummary;
     failures: number;
@@ -63,16 +68,23 @@ export class BackgroundCompactionStore {
         return this.entries.get(sessionId)?.failures ?? 0;
     }
 
-    /** Kick off a background summary if none is running for `sessionId`. Never awaits. */
+    /**
+     * Kick off a background summary. Never awaits. Refuses (returns false) when
+     * the session has used up its failures, a run is still in flight, or the
+     * held summary still covers the conversation closely enough to be used.
+     */
     schedule(params: {
         sessionId: string;
         keepId: string;
         ceilingTokens: number;
+        currentTokens: number;
         summarize: () => Promise<string>;
     }): boolean {
         const existing = this.entries.get(params.sessionId);
-        if (existing && (existing.ready || existing.failures < PRECOMPUTE_MAX_FAILURES)) {
-            if (existing.keepId === params.keepId) return false;
+        if (existing) {
+            if (existing.failures >= PRECOMPUTE_MAX_FAILURES) return false;
+            if (existing.running) return false;
+            if (existing.ready && !this.isStale(existing, params.currentTokens)) return false;
         }
         const prevFailures = existing?.failures ?? 0;
         const tailLimitTokens = Math.max(4_000, Math.floor(params.ceilingTokens * PRECOMPUTED_TAIL_SHARE));
@@ -80,9 +92,12 @@ export class BackgroundCompactionStore {
         const entry: PendingEntry = {
             keepId: params.keepId,
             tailLimitTokens,
+            startedAtTokens: params.currentTokens,
+            running: true,
             failures: prevFailures,
             promise: params.summarize()
                 .then(text => {
+                    entry.running = false;
                     const clean = text.trim();
                     if (!clean) {
                         entry.failures += 1;
@@ -99,6 +114,7 @@ export class BackgroundCompactionStore {
                     return ready;
                 })
                 .catch(() => {
+                    entry.running = false;
                     entry.failures += 1;
                     return null;
                 }),
@@ -107,14 +123,19 @@ export class BackgroundCompactionStore {
         return true;
     }
 
+    private isStale(entry: PendingEntry, currentTokens: number): boolean {
+        return currentTokens - entry.startedAtTokens > entry.tailLimitTokens;
+    }
+
     /**
-     * Take a ready precomputed summary if the recent tail since `keepId` still
-     * fits within `tailLimitTokens`. Consumes the held entry on hit.
+     * Take a ready precomputed summary if the conversation has not outgrown it
+     * by more than `tailLimitTokens`. CONSUMES the held entry, hit or stale, so
+     * call it only when the summary will be used (`shouldCompact` is true).
      */
-    takeReady(sessionId: string, currentTailTokens: number): PrecomputedSummary | null {
+    takeReady(sessionId: string, currentTokens: number): PrecomputedSummary | null {
         const entry = this.entries.get(sessionId);
         if (!entry?.ready) return null;
-        if (currentTailTokens > entry.ready.tailLimitTokens) {
+        if (this.isStale(entry, currentTokens)) {
             this.entries.delete(sessionId);
             return null;
         }

@@ -2,6 +2,7 @@ import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
     BackgroundCompactionStore,
+    PRECOMPUTE_MAX_FAILURES,
     shouldStartPrecompute,
 } from '../src/services/providers/backgroundCompaction';
 import {
@@ -33,12 +34,43 @@ describe('Phase 4 — backgroundCompaction', () => {
             sessionId: 's1',
             keepId: 'm10',
             ceilingTokens: 100_000,
+            currentTokens: 60_000,
             summarize: async () => '## Active Thesis\n- BTCUSDT long above 94.2k',
         });
         await new Promise(r => setTimeout(r, 10));
-        const ready = store.takeReady('s1', 12_000);
+        const ready = store.takeReady('s1', 72_000);
         assert.ok(ready?.summaryText.includes('BTCUSDT'));
-        assert.equal(store.takeReady('s1', 12_000), null);
+        assert.equal(store.takeReady('s1', 72_000), null);
+    });
+
+    it('stops scheduling for good once a session reaches the failure cap', async () => {
+        const store = new BackgroundCompactionStore();
+        let calls = 0;
+        const attempt = (n: number): boolean => store.schedule({
+            sessionId: 's1', keepId: `len-${n}`, ceilingTokens: 100_000, currentTokens: 60_000 + n,
+            summarize: async () => { calls += 1; return ''; },
+        });
+        for (let n = 0; n < 5; n += 1) {
+            attempt(n);
+            await new Promise(r => setTimeout(r, 0));
+        }
+        assert.equal(calls, PRECOMPUTE_MAX_FAILURES);
+        assert.equal(store.getFailures('s1'), PRECOMPUTE_MAX_FAILURES);
+    });
+
+    it('does not pay for a second summary while one is running or still usable', async () => {
+        const store = new BackgroundCompactionStore();
+        let calls = 0;
+        const attempt = (keepId: string, currentTokens: number): boolean => store.schedule({
+            sessionId: 's1', keepId, ceilingTokens: 100_000, currentTokens,
+            summarize: async () => { calls += 1; return 'digest'; },
+        });
+        assert.equal(attempt('len-10', 50_000), true);
+        assert.equal(attempt('len-12', 52_000), false, 'one is in flight');
+        await new Promise(r => setTimeout(r, 0));
+        assert.equal(attempt('len-14', 80_000), false, 'the held one still covers it');
+        assert.equal(attempt('len-40', 91_000), true, 'outgrown by more than the 40% tail');
+        assert.equal(calls, 2);
     });
 });
 

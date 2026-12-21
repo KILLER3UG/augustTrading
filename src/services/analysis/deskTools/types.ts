@@ -138,6 +138,9 @@ export interface DeskToolContext {
      *  substitutes inside skill bodies. Absent (older callers, probes) reads
      *  as a stable per-boot id rather than an empty promise. */
     sessionId?: string | null;
+    /** The turn whose in-flight pre-warms this call may join (`prewarmKey`).
+     *  Absent = join nothing and fetch. */
+    prewarmScope?: string;
     signal?: AbortSignal;
     /** Fires ONCE per call that outlives SLOW_CALL_NOTICE_MS, so a lookup that
      *  takes ten seconds says so on the row instead of looking hung (Phase 4:
