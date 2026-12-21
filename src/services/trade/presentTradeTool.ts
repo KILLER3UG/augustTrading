@@ -22,6 +22,7 @@ import type { LoggedTrade } from '../../types';
 import type { DeskToolCall, DeskToolResult } from '../analysis/DeskToolsService';
 import type { ProposalGate, PresentTradeMath } from './proposedTrade';
 import { parseTradeProposal, mintPlanId, buildTradePlan, type TradeProposal } from './proposedTrade';
+import { evaluateProposalCsmf } from './csmfGateCore';
 import { formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../tracking/paperExecution';
 import { beginGateScan, cancelGateScan, evaluatePlanLocalSync, gateReceiptLine } from './proposalGate';
 import { drawingsFromLevelTool, type ChartDrawing } from './chartDrawings';
@@ -359,9 +360,6 @@ export const runPresentTrade = async (
         );
     }
 
-    // Synchronous plan-local shape + min-edge check BEFORE drawing or arming:
-    // an inverted plan is refused immediately (never hits the chart or card),
-    // while R:R and expectancy warnings ride onto the initial receipt.
     const localCheck = evaluatePlanLocalSync(proposal);
     if (localCheck.inverted) {
         return receipt(
@@ -381,6 +379,8 @@ export const runPresentTrade = async (
             }),
         );
     }
+    const csmf = evaluateProposalCsmf(proposal);
+    if (csmf && !csmf.ok) return receipt(call, name, false, formatTypedRepairRejection({ tool: 'present_trade', errorCode: csmf.errorCode ?? 'csmf_neutral_gate', field: 'csmfSignal/hedgeLeg', expectedConstraint: csmf.repairHint ?? 'CSMF gate blocked proposal.', repairHint: csmf.repairHint ?? 'Align with causal CSMF signal and opposing hedge.', autoRepairRemaining, message: `present_trade rejected: ${csmf.repairHint ?? csmf.errorCode}` }));
 
     // DETERMINISTIC MATH GATE — zero mental arithmetic. The harness computes
     // the plan's own numbers (gross R:R, fee/funding-adjusted net R:R,

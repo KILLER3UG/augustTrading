@@ -2,12 +2,13 @@
 //!
 //! A thin translator, like the Node server it replaces: each live tool call is
 //! one bridge request, run by the desk's own executor under the scope the
-//! TRADER chose. Three offline quant tools run through `august-core` even with
-//! August closed, and read-only resources and workflow prompts describe the
-//! desk to the client.
+//! TRADER chose. Offline quant and market tools run through `august-core` /
+//! `august-runtime` even with August closed, and read-only resources and
+//! workflow prompts describe the desk to the client.
 
 use serde_json::{json, Value};
 
+use crate::csmf_gate;
 use crate::offline;
 use crate::rpc::Desk;
 use crate::workflows;
@@ -96,6 +97,17 @@ pub fn helper_tools() -> Vec<Value> {
                 "interval": { "type": "string", "description": "Candle interval (1m..1w, default 1h)." },
                 "bars": { "type": "number", "description": "Number of candles (10–1000, default 200)." }
             }, "required": ["symbol"], "additionalProperties": false })),
+        tool("august_offline_csmf_gate", "Offline deterministic K2-CSMF-v2 trade gate: blocks DECLINE_NEUTRAL overrides, enforces direction alignment and mandatory market-neutral hedge pairing (structured hedgeLeg or rationale citation), and applies a Look-Before-You-Leap hold on declines against positive-EV signals unless a hard catalyst is cited.",
+            json!({ "type": "object", "properties": {
+                "action": { "type": "string", "enum": ["present_trade", "decline_trade"], "description": "Trade action being gated." },
+                "direction": { "type": "string", "enum": ["Long", "Short"], "description": "Proposed trade direction (required for present_trade)." },
+                "rationale": { "type": "string", "description": "Trade rationale text." },
+                "hedgeLeg": { "type": "object", "properties": { "symbol": { "type": "string" }, "direction": { "type": "string" } }, "description": "Structured market-neutral hedge leg." },
+                "heldOnce": { "type": "boolean", "description": "True on a second decline_trade after reviewing a Look-Before-You-Leap hold." },
+                "vetoCategory": { "type": "string", "enum": ["EXPLOIT_HACK", "DELISTING_NOTICE", "REGULATORY_ACTION", "CHAIN_HALT", "COLLATERAL_OR_MARGIN_CUT", "TOKEN_MIGRATION_HALT"], "description": "Hard-catalyst veto category." },
+                "catalystReason": { "type": "string", "description": "Factual hard-catalyst explanation (>= 12 chars)." },
+                "csmf": { "type": "object", "description": "Causal K2-CSMF signal object ({ signal, rankInTop30, recommendedHedgeSymbol })." }
+            }, "required": ["action", "csmf"], "additionalProperties": false })),
     ]
 }
 
@@ -248,6 +260,7 @@ impl<D: Desk> McpServer<D> {
                 let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(200) as usize;
                 offline::market(symbol, interval, bars)
             }
+            "august_offline_csmf_gate" => csmf_gate::evaluate_csmf_gate(args),
             other => Err(format!("no offline tool \"{other}\"")),
         }
     }

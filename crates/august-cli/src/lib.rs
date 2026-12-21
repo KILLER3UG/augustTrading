@@ -10,6 +10,7 @@
 //! What an agent may do on the live desk is the trader's scope, enforced by
 //! the bridge inside the app; nothing here widens it.
 
+pub mod csmf_gate;
 pub mod discovery;
 pub mod http;
 pub mod mcp;

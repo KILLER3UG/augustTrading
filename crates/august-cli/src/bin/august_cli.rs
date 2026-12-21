@@ -9,7 +9,7 @@
 //! Offline (the app may be closed):
 //!   quant replay (--candles <f> | --live --symbol <SYM>) --setup <kind>
 //!   quant indicators (--candles <f> | --live --symbol <SYM>)
-//!   quant csv-import <fills.csv> | quant resolve-signal --input <f>
+//!   quant csv-import <fills.csv> | quant resolve-signal --input <f> | quant csmf-gate --input <f|->
 //!   quant trade-math --entry <p> --stop <p> --tp <p[,p…]> [--direction Long|Short]
 //!                    [--equity <n>] [--risk-pct <n>] [--risk-usd <n>] [--leverage <n>]
 //!                    [--candles <f> | --live --symbol <SYM>]
@@ -25,12 +25,13 @@ use std::time::Instant;
 
 use serde_json::{json, Map, Value};
 
+use august_cli::csmf_gate;
 use august_cli::discovery::{find_bridge, find_store_root, DiscoveryEnv};
 use august_cli::offline;
 use august_cli::rpc::{call_bridge, LiveDesk, DEFAULT_TIMEOUT_MS};
 use august_cli::workflows;
 
-const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h] [--setup kind]|signals|ask \"<message>\"|read [n]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|resolve-signal --input f|trade-math --entry p --stop p --tp p[,p…]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --agent name --session id --symbol SYM --interval tf --bars n --out file --session-id id --timeout-ms n";
+const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h] [--setup kind]|signals|ask \"<message>\"|read [n]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|resolve-signal --input f|csmf-gate --input f|trade-math --entry p --stop p --tp p[,p…]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --agent name --session id --symbol SYM --interval tf --bars n --out file --session-id id --timeout-ms n";
 
 struct Args {
     positional: Vec<String>,
@@ -472,6 +473,7 @@ fn run(args: Args) -> Result<u8, String> {
                     load_candles(&args, 200, "indicators needs --candles <file.json> (or --live --symbol <SYM>)")?,
                 )?,
                 "resolve-signal" => offline::resolve_signal(read_json(args.flag("input").ok_or("resolve-signal needs --input <file.json>")?)?)?,
+                "csmf-gate" => csmf_gate::evaluate_csmf_gate(&read_json(args.flag("input").ok_or("csmf-gate needs --input <file.json|->")?)?)?,
                 "trade-math" => {
                     let entry = args.flag_f64("entry")?.ok_or("trade-math needs --entry <price>")?;
                     let stop = args.flag_f64("stop")?.ok_or("trade-math needs --stop <price>")?;
@@ -505,7 +507,13 @@ fn run(args: Args) -> Result<u8, String> {
                 _ => return Err(format!("unknown quant command \"{sub}\"\n{USAGE}")),
             };
             print(&read);
-            Ok(if read.get("ok").and_then(Value::as_bool) == Some(false) { 1 } else { 0 })
+            Ok(if read.get("held").and_then(Value::as_bool) == Some(true) {
+                2
+            } else if read.get("ok").and_then(Value::as_bool) == Some(false) {
+                1
+            } else {
+                0
+            })
         }
         "store" => {
             let root = find_store_root(&env).ok_or("no August store found (set AUGUST_STORE_DIR)")?;

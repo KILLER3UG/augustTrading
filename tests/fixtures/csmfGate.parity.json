@@ -1,0 +1,233 @@
+[
+  {
+    "name": "blocks present_trade on DECLINE_NEUTRAL",
+    "input": {
+      "action": "present_trade",
+      "direction": "Long",
+      "rationale": "RSI oversold bounce",
+      "csmf": { "signal": "DECLINE_NEUTRAL" }
+    },
+    "expected": {
+      "ok": false,
+      "held": true,
+      "errorCode": "csmf_neutral_gate",
+      "signal": "DECLINE_NEUTRAL",
+      "repairHint": "Blocked: causal K2-CSMF signal is DECLINE_NEUTRAL (no positive-EV entry edge). Call decline_trade instead."
+    }
+  },
+  {
+    "name": "blocks direction mismatch on LONG_ENTRY",
+    "input": {
+      "action": "present_trade",
+      "direction": "Short",
+      "rationale": "Hedge BTCUSDT",
+      "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "BTCUSDT" }
+    },
+    "expected": {
+      "ok": false,
+      "held": true,
+      "errorCode": "csmf_direction_mismatch",
+      "signal": "LONG_ENTRY",
+      "direction": "Short",
+      "expectedDirection": "Long",
+      "repairHint": "Blocked: causal K2-CSMF signal is LONG_ENTRY (Long), not Short. Align direction and re-run trade_math."
+    }
+  },
+  {
+    "name": "blocks missing direction on present_trade",
+    "input": {
+      "action": "present_trade",
+      "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "ETHUSDT" }
+    },
+    "expected": {
+      "ok": false,
+      "held": true,
+      "errorCode": "csmf_direction_mismatch",
+      "signal": "LONG_ENTRY",
+      "expectedDirection": "Long",
+      "repairHint": "Blocked: causal K2-CSMF signal is LONG_ENTRY (Long), not unset. Align direction and re-run trade_math."
+    }
+  },
+  {
+    "name": "blocks missing hedge when rationale only has substring POPUSDT",
+    "input": {
+      "action": "present_trade",
+      "direction": "LONG",
+      "rationale": "Watching POPUSDT breakout",
+      "csmf": { "signal": "LONG_ENTRY", "recommended_hedge": { "symbol": "OPUSDT" } }
+    },
+    "expected": {
+      "ok": false,
+      "held": true,
+      "errorCode": "csmf_missing_hedge",
+      "signal": "LONG_ENTRY",
+      "direction": "Long",
+      "expectedDirection": "Long",
+      "requiredHedgeSymbol": "OPUSDT",
+      "repairHint": "Market-neutral pair hedge required: attach opposing Short hedgeLeg.symbol=\"OPUSDT\" (or cite OPUSDT in rationale)."
+    }
+  },
+  {
+    "name": "blocks structured hedgeLeg with omitted direction",
+    "input": {
+      "action": "present_trade",
+      "direction": "Long",
+      "hedgeLeg": { "symbol": "ETHUSDT" },
+      "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "ETHUSDT" }
+    },
+    "expected": {
+      "ok": false,
+      "held": true,
+      "errorCode": "csmf_missing_hedge",
+      "signal": "LONG_ENTRY",
+      "direction": "Long",
+      "expectedDirection": "Long",
+      "requiredHedgeSymbol": "ETHUSDT",
+      "repairHint": "Invalid hedgeLeg direction \"unset\": a Long trade requires an opposing Short hedge leg."
+    }
+  },
+  {
+    "name": "blocks structured hedgeLeg with same direction",
+    "input": {
+      "action": "present_trade",
+      "direction": "LONG",
+      "hedgeLeg": { "symbol": "OPUSDT", "direction": "LONG" },
+      "csmf": { "signal": "LONG_ENTRY", "recommended_hedge": { "symbol": "OPUSDT" } }
+    },
+    "expected": {
+      "ok": false,
+      "held": true,
+      "errorCode": "csmf_missing_hedge",
+      "signal": "LONG_ENTRY",
+      "direction": "Long",
+      "expectedDirection": "Long",
+      "requiredHedgeSymbol": "OPUSDT",
+      "repairHint": "Invalid hedgeLeg direction \"LONG\": a Long trade requires an opposing Short hedge leg."
+    }
+  },
+  {
+    "name": "accepts opposing structured hedgeLeg with snake_case null fallback",
+    "input": {
+      "action": " present_trade ",
+      "direction": "LONG",
+      "rationale": "Strong carry",
+      "hedgeLeg": { "symbol": "ethusdt", "direction": "Short" },
+      "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": null, "recommended_hedge": { "symbol": "ETHUSDT" } }
+    },
+    "expected": {
+      "ok": true,
+      "held": false,
+      "gateStatus": "ALIGNED",
+      "signal": "LONG_ENTRY",
+      "direction": "Long",
+      "expectedDirection": "Long",
+      "requiredHedgeSymbol": "ETHUSDT",
+      "hedgeSymbol": "ETHUSDT",
+      "hedgeStructured": true
+    }
+  },
+  {
+    "name": "uses recommended hedgeSymbol when rationale matches despite mismatched hedgeLeg symbol",
+    "input": {
+      "action": "present_trade",
+      "direction": "Long",
+      "rationale": "Paired against ETHUSDT short",
+      "hedgeLeg": { "symbol": "DOGEUSDT", "direction": "Short" },
+      "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "ETHUSDT" }
+    },
+    "expected": {
+      "ok": true,
+      "held": false,
+      "gateStatus": "ALIGNED",
+      "signal": "LONG_ENTRY",
+      "direction": "Long",
+      "expectedDirection": "Long",
+      "requiredHedgeSymbol": "ETHUSDT",
+      "hedgeSymbol": "ETHUSDT",
+      "hedgeStructured": false
+    }
+  },
+  {
+    "name": "holds first decline_trade on positive-EV signal with rankInTop30 and allowedVetoCategories",
+    "input": {
+      "action": "decline_trade",
+      "csmf": { "signal": "SHORT_ENTRY", "rankInTop30": null, "rank_in_top30": 29, "recommendedHedgeSymbol": "SOLUSDT" }
+    },
+    "expected": {
+      "ok": false,
+      "held": true,
+      "errorCode": "csmf_positive_ev_hold",
+      "signal": "SHORT_ENTRY",
+      "expectedDirection": "Short",
+      "rankInTop30": 29,
+      "requiredHedgeSymbol": "SOLUSDT",
+      "allowedVetoCategories": [
+        "EXPLOIT_HACK",
+        "DELISTING_NOTICE",
+        "REGULATORY_ACTION",
+        "CHAIN_HALT",
+        "COLLATERAL_OR_MARGIN_CUT",
+        "TOKEN_MIGRATION_HALT"
+      ],
+      "repairHint": "Look-Before-You-Leap hold: causal K2-CSMF signal is SHORT_ENTRY (Short). Present the paired trade citing SOLUSDT unless a verified hard catalyst invalidates it."
+    }
+  },
+  {
+    "name": "allows hard catalyst veto with >= 12 Unicode chars",
+    "input": {
+      "action": "decline_trade",
+      "vetoCategory": "DELISTING_NOTICE",
+      "catalystReason": "Binance posted official perpetual delisting notice.",
+      "csmf": { "signal": "SHORT_ENTRY", "recommendedHedgeSymbol": "SOLUSDT" }
+    },
+    "expected": {
+      "ok": true,
+      "held": false,
+      "gateStatus": "HARD_CATALYST_VETO",
+      "signal": "SHORT_ENTRY",
+      "expectedDirection": "Short",
+      "vetoCategory": "DELISTING_NOTICE"
+    }
+  },
+  {
+    "name": "rejects short multi-byte catalystReason with fewer than 12 Unicode chars",
+    "input": {
+      "action": "decline_trade",
+      "vetoCategory": "EXPLOIT_HACK",
+      "catalystReason": "漏洞被黑客攻击了",
+      "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "BTCUSDT" }
+    },
+    "expected": {
+      "ok": false,
+      "held": true,
+      "errorCode": "csmf_positive_ev_hold",
+      "signal": "LONG_ENTRY",
+      "expectedDirection": "Long",
+      "rankInTop30": null,
+      "requiredHedgeSymbol": "BTCUSDT",
+      "allowedVetoCategories": [
+        "EXPLOIT_HACK",
+        "DELISTING_NOTICE",
+        "REGULATORY_ACTION",
+        "CHAIN_HALT",
+        "COLLATERAL_OR_MARGIN_CUT",
+        "TOKEN_MIGRATION_HALT"
+      ],
+      "repairHint": "Look-Before-You-Leap hold: causal K2-CSMF signal is LONG_ENTRY (Long). Present the paired trade citing BTCUSDT unless a verified hard catalyst invalidates it."
+    }
+  },
+  {
+    "name": "returns invalid_action for unknown action",
+    "input": {
+      "action": "unknown_action",
+      "csmf": { "signal": "DECLINE_NEUTRAL" }
+    },
+    "expected": {
+      "ok": false,
+      "held": false,
+      "errorCode": "invalid_action",
+      "signal": "DECLINE_NEUTRAL",
+      "repairHint": "Unknown action \"unknown_action\" (expected \"present_trade\" or \"decline_trade\")."
+    }
+  }
+]

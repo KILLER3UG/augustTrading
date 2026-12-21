@@ -48,6 +48,8 @@ import {
 import { formatProposalR } from '../../../utils/proposalFormatCore';
 import { fmtPrice } from '../../../utils/formatters';
 import { PaperExecuteButton, PaperReceiptLine, usePaperExecution } from './TradeProposalPaperExecution';
+import { csmfRefusalReason, evaluateProposalCsmf } from '../../../services/trade/csmfGateCore';
+import { TradeProposalCsmfPair } from './TradeProposalCsmfPair';
 
 export { buildPaperOrderFromProposal } from './TradeProposalPaperExecution';
 
@@ -172,7 +174,9 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         leverage: lev,
     });
     const equityBasis = sizingInputs.equityBasis;
-    const refused = proposal.gate?.refusal;
+    const csmfVerdict = evaluateProposalCsmf(proposal);
+    const csmfRefusal = csmfRefusalReason(csmfVerdict);
+    const refused = proposal.gate?.refusal ?? csmfRefusal;
     // The gate's plan-shape bands (E-57 §5). These never disable the Log button:
     // a stop distance is the trader's judgement, so the app PROPOSES a caution
     // and the journal row keeps it. Only `refused` — the trader's own edge floor
@@ -472,6 +476,14 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             </p>
         )}
         {proposal.rationale && <p className="mt-1.5 text-ui-dense leading-relaxed text-zinc-400">{proposal.rationale}</p>}
+        <TradeProposalCsmfPair
+            symbol={proposal.symbol}
+            direction={proposal.direction}
+            hedgeLeg={proposal.hedgeLeg}
+            csmfSignal={proposal.csmfSignal}
+            csmfVerdict={csmfVerdict}
+            hintShownInBlockers={Boolean(csmfRefusal && !proposal.gate?.refusal)}
+        />
         {cautionLines.length > 0 && (
             // ONE disclosure for every caution on the plan — the gate's shape
             // bands, the session's budget lines and a stopped run's note. The
@@ -676,34 +688,6 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
     );
 };
 
-/** The settled counterpart: a plan the trader already approved, left in the
- *  transcript so it can never be clicked twice — shown once the undo window
- *  has lapsed. */
-export const TradeProposalLoggedRow: React.FC = () => (
-    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-ui-xs font-semibold uppercase tracking-wider text-zinc-300"
-        data-testid="proposal-logged-row">
-        <CheckCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
-        <span
-            data-testid="simulated-badge"
-            className="rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
-        >
-            Simulated
-        </span>
-        <span>✓ Approved — tracking this simulated trade; nothing executed on any exchange.</span>
-    </p>
-);
-
-/** The running turn's stand-in for its plan card: one quiet line under the
- *  work card. The card itself mounts under the answer once the turn settles
- *  (`proposalSlotOf`), so it never lands between steps the model is still
- *  taking — and the trader still knows a plan is coming. */
-export const TradeProposalPendingRow: React.FC<{ proposal: Pick<TradeProposal, 'symbol' | 'direction'> }> = ({ proposal }) => (
-    <p className="flex items-center gap-1.5 text-ui-dense leading-5 text-zinc-500" data-testid="proposal-pending-row">
-        <CheckCircle className="h-3 w-3 shrink-0 text-zinc-600" aria-hidden="true" />
-        <span className="min-w-0 truncate">
-            Plan ready · <span className="font-mono text-zinc-400">{proposal.symbol}</span> {proposal.direction} — shown under the answer when the turn finishes
-        </span>
-    </p>
-);
+export { TradeProposalLoggedRow, TradeProposalPendingRow } from './TradeProposalCsmfPair';
 
 export default TradeProposalCard;

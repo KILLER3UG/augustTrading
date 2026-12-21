@@ -148,3 +148,37 @@ fn market_and_live_quant_validate_inputs_without_network() {
     assert_eq!(missing_sym.status.code(), Some(1));
     assert!(String::from_utf8_lossy(&missing_sym.stderr).contains("--live needs --symbol"));
 }
+
+#[test]
+fn quant_csmf_gate_reads_stdin_and_returns_exit_codes_0_2_and_1() {
+    let dir = tempfile::tempdir().unwrap();
+    let aligned = run(
+        CLI,
+        &["quant", "csmf-gate", "--input", "-"],
+        dir.path(),
+        &[],
+        Some(r#"{"action":"present_trade","direction":"Long","hedgeLeg":{"symbol":"ETHUSDT","direction":"Short"},"csmf":{"signal":"LONG_ENTRY","recommendedHedgeSymbol":"ETHUSDT"}}"#),
+    );
+    assert_eq!(aligned.status.code(), Some(0), "{}", String::from_utf8_lossy(&aligned.stderr));
+    assert_eq!(stdout_json(&aligned)["gateStatus"], "ALIGNED");
+
+    let held = run(
+        CLI,
+        &["quant", "csmf-gate", "--input", "-"],
+        dir.path(),
+        &[],
+        Some(r#"{"action":"present_trade","direction":"Long","csmf":{"signal":"DECLINE_NEUTRAL"}}"#),
+    );
+    assert_eq!(held.status.code(), Some(2));
+    assert_eq!(stdout_json(&held)["errorCode"], "csmf_neutral_gate");
+
+    let bad = run(
+        CLI,
+        &["quant", "csmf-gate", "--input", "-"],
+        dir.path(),
+        &[],
+        Some(r#"{"action":"bogus","csmf":{"signal":"DECLINE_NEUTRAL"}}"#),
+    );
+    assert_eq!(bad.status.code(), Some(1));
+    assert_eq!(stdout_json(&bad)["errorCode"], "invalid_action");
+}

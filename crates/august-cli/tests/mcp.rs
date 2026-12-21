@@ -51,6 +51,7 @@ fn the_catalogue_answers_with_the_desk_closed() {
         "august_offline_trade_math",
         "august_offline_resolve_signal",
         "august_offline_market",
+        "august_offline_csmf_gate",
     ] {
         assert!(tools.contains(&name), "{name} in {tools:?}");
     }
@@ -76,6 +77,8 @@ fn offline_tools_run_while_live_ones_explain_the_closed_desk() {
         json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/call", "params": { "name": "august_offline_replay", "arguments": { "candles": tape(400), "setup": "trend_pullback" } } }),
         json!({ "jsonrpc": "2.0", "id": 3, "method": "tools/call", "params": { "name": "august_status", "arguments": {} } }),
         json!({ "jsonrpc": "2.0", "id": 4, "method": "resources/read", "params": { "uri": "august://desk/status" } }),
+        json!({ "jsonrpc": "2.0", "id": 5, "method": "tools/call", "params": { "name": "august_offline_csmf_gate", "arguments": { "action": "present_trade", "direction": "Long", "hedgeLeg": { "symbol": "ETHUSDT", "direction": "Short" }, "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "ETHUSDT" } } } }),
+        json!({ "jsonrpc": "2.0", "id": 6, "method": "tools/call", "params": { "name": "august_offline_csmf_gate", "arguments": { "action": "present_trade", "direction": "Long", "rationale": "Watching POPUSDT", "csmf": { "signal": "LONG_ENTRY", "recommendedHedgeSymbol": "OPUSDT" } } } }),
     ]);
     assert_eq!(replies[0]["result"]["isError"], false);
     let indicators: Value = serde_json::from_str(replies[0]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
@@ -86,6 +89,14 @@ fn offline_tools_run_while_live_ones_explain_the_closed_desk() {
     assert_eq!(replies[2]["result"]["isError"], true);
     assert!(replies[2]["result"]["content"][0]["text"].as_str().unwrap().contains("not found"));
     assert_eq!(replies[3]["error"]["code"], -32002);
+    assert_eq!(replies[4]["result"]["isError"], false);
+    let gate: Value = serde_json::from_str(replies[4]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(gate["ok"], true);
+    assert_eq!(gate["gateStatus"], "ALIGNED");
+    assert_eq!(replies[5]["result"]["isError"], true);
+    let blocked: Value = serde_json::from_str(replies[5]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(blocked["held"], true);
+    assert_eq!(blocked["errorCode"], "csmf_missing_hedge");
 }
 
 #[test]

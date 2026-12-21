@@ -22,6 +22,8 @@ import { baseOf, quoteOf } from '../../utils/symbol';
 import { coerceToolArguments, recordCoercionAudit } from '../analysis/toolArgCoercionCore';
 import type { ProposalConflictFlag } from './proposalConflictSensorCore';
 export type { ProposalConflictFlag };
+import { csmfRefusalReason, evaluateProposalCsmf, parseCsmfProposalFields, type CsmfSignalContext, type TradeProposalHedge } from './csmfGateCore';
+export type { CsmfSignalContext, TradeProposalHedge };
 import { plannedRiskReward } from '../../utils/riskReward';
 import { clampProbabilityToGate, downgradeConfidenceForProbability } from '../../utils/analysisUtils';
 import { computeContractSize, type ContractSize } from '../../utils/ticketSize';
@@ -111,6 +113,8 @@ export interface TradeProposal {
      * figures beside them when it volunteered any.
      */
     math?: PresentTradeMath;
+    hedgeLeg?: TradeProposalHedge;
+    csmfSignal?: CsmfSignalContext;
 }
 
 /** Flattened, JSON-safe trade math stamped by `present_trade`
@@ -269,16 +273,9 @@ export const buildTradePlan = (p: TradeProposal): TradePlan => {
     } else {
         warnings.push('Gate never ran for this plan — logged UNCAPPED');
     }
-    if (p.gate?.refusal) {
-        // A refusal is either the min-edge floor or an inverted plan, and the
-        // sentence riding with it already names which. The prefix therefore says
-        // only "the gate": calling an inverted plan a min-edge refusal would
-        // claim an edge was measured on arithmetic that points the wrong way.
-        warnings.push(`REFUSED by the gate: ${p.gate.refusal}`);
-    }
-    // The plan-shape bands, in the gate's own words, so the row quotes the same
-    // sentence the card showed (E-57 §5). They WARN — the Log button stayed live
-    // and the trader decided — so they belong on the record, not in a refusal.
+    const csmfRefusal = csmfRefusalReason(evaluateProposalCsmf(p));
+    if (p.gate?.refusal) warnings.push(`REFUSED by the gate: ${p.gate.refusal}`);
+    if (csmfRefusal && csmfRefusal !== p.gate?.refusal) warnings.push(`REFUSED by the gate: ${csmfRefusal}`);
     for (const w of p.gate?.warnings ?? []) warnings.push(w);
 
     const cost = roundTripCostR({ stopDistancePct });
@@ -381,6 +378,7 @@ export const parseTradeProposal = (rawArgs: Record<string, unknown>): { proposal
             // present_trade's receipt names the dropped value to the model.
             playbookId: asPlaybookId(args.playbook) ?? undefined,
             ...(rawSkillSlug ? { skillSlug: rawSkillSlug.slice(0, 80) } : {}),
+            ...parseCsmfProposalFields(args),
             simulated: args.simulated === false ? false : true,
             fillAssumptions: normalizePaperFillAssumptions(
                 args.fillAssumptions && typeof args.fillAssumptions === 'object'
