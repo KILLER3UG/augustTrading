@@ -10,8 +10,8 @@
  * Binary assets are not supported: the notebook stores text only.
  */
 
-import { importSkillToLibrary } from './SkillFileService';
-import { scanSkillText, skillSupportRefs, resolveSiblingUrl, SKILL_SUPPORT_REF_MAX } from '../../utils/skillFrontmatter';
+import { deleteSkillFile, importSkillToLibrary } from './SkillFileService';
+import { scanSkillText, skillSupportRefs, resolveSiblingUrl, SKILL_SUPPORT_REF_MAX, SKILL_SUPPORT_ROLES } from '../../utils/skillFrontmatter';
 import { getActiveUsername } from '../../utils/activeUser';
 import { slugifyName } from './MemoryFilesService';
 import { fetchFollowingSafeRedirects } from '../../../shared/providerRequestPolicy.cjs';
@@ -362,6 +362,16 @@ const fetchPackText = async (fetchImpl: typeof fetch, url: string, origin: strin
 
 const packFailure = (err: unknown): string => fetchFailure(err, 'the fetch timed out');
 
+/** A pack companion must land where the library keeps support files: under a
+ *  role folder, and never a second SKILL.md (that would split off a skill of
+ *  its own). Checked before any fetch, so a bad path costs no request. */
+const packCompanionPathOk = (rel: string): boolean => {
+    const segs = rel.split('/');
+    return segs.length >= 2
+        && (SKILL_SUPPORT_ROLES as readonly string[]).includes(segs[0])
+        && segs[segs.length - 1].toLowerCase() !== 'skill.md';
+};
+
 /**
  * Pull a remote skill pack from an `index.json` endpoint using `validateRemoteSkillIndex`
  * (strict same-origin + traversal-safe relative paths + required `SKILL.md`) and import
@@ -409,7 +419,7 @@ export const importRemoteSkillPack = async (
         result.failed.push({ name: indexUrl, reason: `the pack names ${plans.length} skills and only the first ${PACK_MAX_SKILLS} are fetched` });
     }
 
-    const fetched: Array<SkillFileRead & { content: string }> = [];
+    const fetched: Array<{ name: string; files: Array<SkillFileRead & { content: string }> }> = [];
     const seen = new Set<string>();
     let room = PACK_MAX_CHARS;
     for (const plan of plans.slice(0, PACK_MAX_SKILLS)) {
@@ -421,6 +431,14 @@ export const importRemoteSkillPack = async (
         seen.add(slug);
         if (plan.files.length > PACK_MAX_FILES_PER_SKILL) {
             result.failed.push({ name: plan.name, reason: `skill skipped: ${plan.files.length} files is over the ${PACK_MAX_FILES_PER_SKILL}-file cap` });
+            continue;
+        }
+        const misplaced = plan.files.find(f => f.relativePath !== 'SKILL.md' && !packCompanionPathOk(f.relativePath));
+        if (misplaced) {
+            result.failed.push({
+                name: plan.name,
+                reason: `skill skipped: ${misplaced.relativePath} is not a companion file; companions sit under ${SKILL_SUPPORT_ROLES.join('/, ')}/`,
+            });
             continue;
         }
         const files: Array<SkillFileRead & { content: string }> = [];
@@ -443,14 +461,28 @@ export const importRemoteSkillPack = async (
             continue;
         }
         room = left;
-        fetched.push(...files);
+        fetched.push({ name: plan.name, files });
     }
 
-    if (fetched.length === 0) return result;
-    const imported = await importSkillFiles(fetched);
-    return {
-        imported: imported.imported,
-        skipped: imported.skipped,
-        failed: [...result.failed, ...imported.failed],
-    };
+    // One skill at a time, so a companion that fails AFTER its head was
+    // written takes the whole skill back out of the library.
+    for (const { name, files } of fetched) {
+        const imported = await importSkillFiles(files);
+        result.skipped.push(...imported.skipped);
+        if (imported.imported.length > 0 && imported.failed.length > 0) {
+            const slug = imported.imported[0].split('/')[0];
+            const undo = await deleteSkillFile(slug);
+            const reasons = imported.failed.map(f => f.reason).join('; ');
+            result.failed.push({
+                name,
+                reason: undo.error
+                    ? `skill half-imported as "${slug}" and could not be removed (${undo.error}): ${reasons}`
+                    : `skill rolled back: ${reasons}`,
+            });
+            continue;
+        }
+        result.imported.push(...imported.imported);
+        result.failed.push(...imported.failed.map(f => ({ name, reason: f.reason })));
+    }
+    return result;
 };

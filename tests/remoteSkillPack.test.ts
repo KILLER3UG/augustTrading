@@ -92,6 +92,39 @@ describe('importRemoteSkillPack', () => {
         assert.deepEqual(out.failed, [{ name: 'sweep-entry', reason: 'skill skipped: references/gone.md: HTTP 404' }]);
     });
 
+    it('skips a whole skill whose companion sits outside the support folders, before fetching it', async () => {
+        const { fetchImpl, asked } = serve({
+            'index.json': index([
+                { name: 'sweep-entry', files: ['SKILL.md', 'notes.md'] },
+                { name: 'funding-fade', files: ['SKILL.md', 'references/SKILL.md'] },
+                { name: 'clean', files: ['SKILL.md'] },
+            ]),
+            'sweep-entry/SKILL.md': SWEEP,
+            'sweep-entry/notes.md': 'Loose note.',
+            'funding-fade/SKILL.md': FUNDING,
+            'funding-fade/references/SKILL.md': 'A second head.',
+            'clean/SKILL.md': skill('clean', 'Use when open interest drops while price holds a range high'),
+        });
+        const out = await importRemoteSkillPack(BASE, fetchImpl);
+        assert.deepEqual(slugs(), ['clean']);
+        assert.deepEqual(out.failed.map(f => f.name).sort(), ['funding-fade', 'sweep-entry']);
+        assert.ok(!asked.some(u => u.endsWith('/notes.md')), 'an unusable companion is not fetched');
+    });
+
+    it('rolls a skill back when a companion fails to import after its head was written', async () => {
+        const { fetchImpl } = serve({
+            // The same companion twice: the library refuses the second copy
+            // only after SKILL.md and the first copy are written.
+            'index.json': index([{ name: 'sweep-entry', files: ['SKILL.md', 'references/levels.md', 'references/levels.md'] }]),
+            'sweep-entry/SKILL.md': SWEEP,
+            'sweep-entry/references/levels.md': 'Mark the session low first.',
+        });
+        const out = await importRemoteSkillPack(BASE, fetchImpl);
+        assert.deepEqual(slugs(), []);
+        assert.deepEqual(out.imported, []);
+        assert.match(out.failed.find(f => f.name === 'sweep-entry')?.reason ?? '', /rolled back: .*duplicate support path/);
+    });
+
     it('holds the per-file, per-skill, per-pack and text-only limits', async () => {
         const many = Array.from({ length: PACK_MAX_FILES_PER_SKILL }, (_, i) => `references/r${i}.md`);
         const { fetchImpl, asked } = serve({
