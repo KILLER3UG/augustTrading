@@ -15,13 +15,7 @@ import { cleanPriceField, sanitizeJSONString } from '../utils/sanitizers';
 import { classifyStrategyFamily } from '../utils/strategyFamily';
 import { sanitizeLevelOrdering } from '../utils/levelOrder';
 import { CONFIDENCE_LADDER } from '../utils/confidenceLadder';
-// DELIBERATE CYCLE: utils/analysisUtils imports THIS file (parseTradeAnalysis).
-// The cycle is safe because `analysisUtils.parsePrice` is only touched at CALL
-// time inside `parseLevelPrice` (below) — never during module evaluation — so
-// both import orders resolve in ESM, vite-node and the Rollup bundle. The
-// namespace import keeps that lookup lazy by construction; parsePrice cannot
-// be hoisted to a leaf module (30+ call sites import it from analysisUtils).
-import * as analysisUtils from '../utils/analysisUtils';
+import { parsePrice } from '../utils/parsePrice';
 import { STRATEGY_FAMILIES, normalizeStrategyFamily } from '../types/strategy';
 import type { TradeAnalysis, MarketConditions, LevelProbabilities, ProbabilityReasoning } from '../types';
 
@@ -613,7 +607,7 @@ const normalizeLevelProbabilities = (rawLp: unknown): LevelProbabilities | undef
  */
 
 /** Parse a sanitizer price string via the CANONICAL desk parser
- *  (`parsePrice` in utils/analysisUtils) so the ordering gate below sees the
+ *  (`parsePrice` in utils/parsePrice) so the ordering gate below sees the
  *  SAME number every other consumer derives: "95000", "94,500" and "$95.5"
  *  parse as before, an annotated level ("94500 4h", "94500 - 4h") parses as
  *  94500 — the old digit-strip glued the annotation onto the number
@@ -624,7 +618,7 @@ const normalizeLevelProbabilities = (rawLp: unknown): LevelProbabilities | undef
 function parseLevelPrice(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null;
   if (typeof value !== 'string' || value.trim() === '') return null;
-  const n = analysisUtils.parsePrice(value);
+  const n = parsePrice(value);
   return Number.isFinite(n) ? n : null;
 }
 
