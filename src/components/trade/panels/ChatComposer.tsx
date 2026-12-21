@@ -45,7 +45,6 @@ import {
 import type { OutboxFailedItem } from '../../../utils/composerQueueCore';
 import {
     clearTurnRevert,
-    commitTurnRevert,
     getStagedTurnRevert,
     subscribeTurnRevert,
 } from '../../../services/trade/turnRevertStore';
@@ -180,7 +179,11 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
     const dispatchSend = (raw: string): void => {
         const trimmed = raw.trim();
         if (!trimmed) return;
-        if (sessionId) commitTurnRevert(sessionId);
+        // A staged rewind is NOT committed here. The turn runner's send is its
+        // one consumer (turnRevertStore): committing here consumed the staged
+        // row first, so the runner's trim never ran and the rewound turns stayed
+        // in the transcript and in the model's history. A slash command or a
+        // refused send that never reaches the runner leaves the rewind staged.
         recordPromptHistory(trimmed);
         setHistoryCursor(IDLE_HISTORY_CURSOR);
         void send(raw).catch(err => {

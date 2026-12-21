@@ -114,6 +114,10 @@ export interface TradeViewProps {
      *  the Agents surface at it. Absent ⇒ a session with no thread stays invisible
      *  to the other home, which is the split this closes. */
     onSyncConversation?: (conversationId?: string) => string | null;
+    /** Park the turns a committed dock rewind dropped in the conversation the
+     *  dock merges with; returns the undo (see `useConversations` ›
+     *  `parkConversationRows`). Absent ⇒ the rewind trims the dock only. */
+    onParkConversationRows?: (conversationId: string, rowIds: readonly string[]) => (() => void);
     /** The App conversation the dock's bound session stands in for, so the chart
      *  and the Agents surface show ONE thread rather than two transcripts.
      *  Read through `entriesForSession`; absent ⇒ the dock is its own chat. */
@@ -370,7 +374,7 @@ const ChartFooterClock: React.FC = () => {
 };
 
 const TradeView: React.FC<TradeViewProps> = ({
-    memoryEnabled, strategiesEnabled, providers, selectedChatModel, onSelectChatModel, onRefreshModels, verdict, bots = [], trades = [], onRunAnalysis, onAnalysisError, onStopRun, botThreadRows, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, conversationRows, activeConversationId, onNewChat, onNewGroup, getAnalysisMessage, decisionCards, renderGroupSurface, groups = [], registerScrollToMessage, modeRequest, activeUsername, onTradeModeChange,    onToggleWatch, onOpenWatchList, watchOpenCount = 0, pinnedMessageIds, onToggleUtilityRail, utilityRailOpen,
+    memoryEnabled, strategiesEnabled, providers, selectedChatModel, onSelectChatModel, onRefreshModels, verdict, bots = [], trades = [], onRunAnalysis, onAnalysisError, onStopRun, botThreadRows, onBotTurnCommit, onSoloTurnCommit, onSyncConversation, onParkConversationRows, conversationRows, activeConversationId, onNewChat, onNewGroup, getAnalysisMessage, decisionCards, renderGroupSurface, groups = [], registerScrollToMessage, modeRequest, activeUsername, onTradeModeChange,    onToggleWatch, onOpenWatchList, watchOpenCount = 0, pinnedMessageIds, onToggleUtilityRail, utilityRailOpen,
     leadingChrome }) => {
     // The chart opens on the coin the SHARED chat session carries. Adopting only
     // from an effect is not enough: the dock mounts in the same commit, a child's
@@ -1536,6 +1540,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                         onBotTurnCommit={onBotTurnCommit}
                         onSoloTurnCommit={onSoloTurnCommit}
                         onSyncConversation={onSyncConversation}
+                        onParkConversationRows={onParkConversationRows}
                         conversationRows={conversationRows}
                         activeConversationId={activeConversationId}
                         onNewChat={onNewChat}

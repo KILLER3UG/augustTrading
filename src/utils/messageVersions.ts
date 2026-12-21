@@ -162,6 +162,41 @@ export const mergeParked = <T extends { id: string }>(live: T[], parkedRows: T[]
     return [...live, ...parkedRows.filter(r => !have.has(r.id))];
 };
 
+/** Park exactly the rows named by `ids` — the Chart AI dock's rewind, which
+ *  knows the turns it dimmed by id rather than as a suffix of this thread (a
+ *  bot's thread is a subset of the conversation, interleaved with other
+ *  seats). `afterId` is the live row just before the first parked one, or ''
+ *  when the cut starts at the top. No matching id parks nothing. */
+export const parkById = <T extends { id: string }>(
+    rows: T[],
+    ids: ReadonlySet<string>,
+    at: number = Date.now(),
+): { keep: T[]; parked: ParkedTail<T> | null } => {
+    const first = rows.findIndex(r => ids.has(r.id));
+    if (first < 0) return { keep: rows, parked: null };
+    return {
+        keep: rows.filter(r => !ids.has(r.id)),
+        parked: { afterId: first > 0 ? rows[first - 1].id : '', at, rows: rows.filter(r => ids.has(r.id)) },
+    };
+};
+
+/** Undo one `parkById`: take the NEWEST tail holding any of `ids` back off the
+ *  shelf and re-attach it. Other tails stay parked. */
+export const unparkById = <T extends { id: string }>(
+    live: T[],
+    parked: ParkedTail<T>[] | undefined,
+    ids: ReadonlySet<string>,
+): { live: T[]; parked: ParkedTail<T>[] | undefined } => {
+    const list = parked ?? [];
+    let idx = -1;
+    for (let i = list.length - 1; i >= 0; i--) {
+        if (list[i].rows.some(r => ids.has(r.id))) { idx = i; break; }
+    }
+    if (idx < 0) return { live, parked };
+    const rest = list.filter((_, i) => i !== idx);
+    return { live: mergeParked(live, list[idx].rows), parked: rest.length ? rest : undefined };
+};
+
 /** How many side effects a parked tail produced, for the honest notice. This
  *  module does NOT undo them — reverting the transcript is one thing; silently
  *  reversing a logged trade or a notebook write is another, and the owner ruled
