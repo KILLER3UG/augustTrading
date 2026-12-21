@@ -260,7 +260,7 @@ export interface ChatTurnResult {
  *  global listener bus here — the tally and the callback are the two readers,
  *  and a third (a subscriber list nothing ever subscribed to) is how this file
  *  grew write-only code once before. */
-function reportFinishReason(config: ProviderConfig, reason: FinishReason, options?: ChatRequestOptions): void {
+function reportFinishReason(_config: ProviderConfig, reason: FinishReason, options?: ChatRequestOptions): void {
     // The per-run sink wins: a run must only ever count its OWN requests. The
     // global tally stays as the fallback for a transport nobody bracketed
     // (the 2026-10-27 audit L-7).
@@ -299,7 +299,7 @@ function messageTextLength(messages: ChatMessage[]): number {
 }
 
 function reportUsage(
-    config: ProviderConfig,
+    _config: ProviderConfig,
     data: unknown,
     options?: ChatRequestOptions,
     messages?: ChatMessage[],
@@ -317,7 +317,7 @@ function reportUsage(
 }
 
 function reportUsageDirect(
-    config: ProviderConfig,
+    _config: ProviderConfig,
     usage: TokenUsage | undefined,
     options?: ChatRequestOptions,
     /** Every Electron chat call takes the bridge and lands here, so without

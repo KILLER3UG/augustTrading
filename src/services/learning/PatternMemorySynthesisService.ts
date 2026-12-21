@@ -794,7 +794,7 @@ export interface PatternMemoryGate {
  * filter on it here without polluting the general insight store.
  */
 function buildSeverityMandatoryQuestion(
-    setup: SetupContext,
+    _setup: SetupContext,
     attributedInsights: AttributedInsight[]
 ): string | null {
     const severityMatches = attributedInsights.filter(

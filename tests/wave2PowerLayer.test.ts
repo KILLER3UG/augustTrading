@@ -347,7 +347,7 @@ describe('Wave 2 Power Layer', () => {
 
         // Non-overlapping trades + winning fee drag proof:
         // Trigger at bar 40, open holds smoothly for 5 bars before hitting TP; trigger another at bar 41 (must be skipped!)
-        const holdCandles = makeFlatRangeCandles(90, 100).map((c, i) => makeKline(i, 100, 101, 95, 100));
+        const holdCandles = makeFlatRangeCandles(90, 100).map((_c, i) => makeKline(i, 100, 101, 95, 100));
         holdCandles[39] = makeKline(39, 98, 99, 93, 94);
         holdCandles[40] = makeKline(40, 94, 97, 93.5, 96);
         holdCandles[41] = makeKline(41, 96, 97.5, 95.5, 97); // also closes back inside, but trade is ALREADY open!

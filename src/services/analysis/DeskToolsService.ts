@@ -23,7 +23,7 @@ import { dataUnavailable, findArtifactIdIn, findClipIn, harnessTurn, isDataUnava
 import { buildMemoryHints } from '../../utils/memoryHints';
 import { extractTraderQuestion, TRADER_QUESTION_MARKER } from '../trade/tradeChatContext';
 import { executeForgedTool, confirmedForgedToolDefinitions } from '../tools/toolForge';
-import type { ChatMessage, ChatRequestOptions } from '../providers/GenericProviderService';
+import type { ChatMessage } from '../providers/GenericProviderService';
 import { sendChatTurn, streamChatRequest } from '../providers/GenericProviderService';
 import { carryOverSkillBodies, pruneHistoryImages } from '../providers/contextCompact';
 import { stepEffortDown, type ReasoningEffort } from '../providers/reasoningControls';

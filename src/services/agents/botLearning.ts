@@ -198,7 +198,7 @@ export interface BotIdentity {
  */
 export const recordBotTurnOutcome = async (
     bot: BotIdentity,
-    prompt: string,
+    _prompt: string,
     reply: string,
     opts: { username: string; trades: LoggedTrade[] },
 ): Promise<void> => {

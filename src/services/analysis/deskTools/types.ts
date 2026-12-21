@@ -5,7 +5,6 @@
  * toolForge) merge into the same loop via their own hardened executor.
  */
 
-import type { ProviderConfig } from '../../../types/provider';
 import type { SkillWriteReview } from '../../learning/SkillFileService';
 import type { ChatMessage, ChatRequestOptions } from '../../providers/GenericProviderService';
 // The moved vocabulary is re-exported for the lazy consumers and the
