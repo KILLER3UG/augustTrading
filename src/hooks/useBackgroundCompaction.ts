@@ -15,6 +15,7 @@
 import { useEffect, useRef } from 'react';
 import type { ChatMessage } from '../services/providers/GenericProviderService';
 import {
+    canSummarize,
     compactionUsage,
     shouldCompact,
     summarizeOnce,
@@ -62,14 +63,16 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
         // `takeReady` consumes what it returns, so the trigger is checked first:
         // a summary that finished early stays held until it is needed.
         const readyPrecompute = shouldCompact(usage)
-            ? backgroundCompactionStore.takeReady(conversationId, usage.tokens)
+            ? backgroundCompactionStore.takeReady(conversationId, usage.tokens, messages)
             : null;
         if (readyPrecompute) {
             lastRunTokens.current = usage.tokens;
             onSummary(readyPrecompute.summaryText, conversationId);
             return;
         }
-        const precomputeDue = shouldStartPrecompute({
+        // A thread too short to summarize is not a failed precompute: skip it,
+        // or a few long messages would use up the failure budget for good.
+        const precomputeDue = canSummarize(messages) && shouldStartPrecompute({
             currentTokens: usage.tokens,
             ceilingTokens: Math.floor(windowTokens * 0.9),
             lastResponseAtMs: lastResponseAtRef.current,
@@ -91,6 +94,7 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
                     keepId,
                     ceilingTokens: Math.floor(windowTokens * 0.9),
                     currentTokens: usage.tokens,
+                    covered: messages,
                     summarize: async () => {
                         const res = await summarizeOnce(conversationId, { messages, windowTokens, complete, aheadOfTrigger: true });
                         return res?.summary ?? '';

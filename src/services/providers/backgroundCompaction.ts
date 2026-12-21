@@ -48,8 +48,39 @@ export interface PrecomputedSummary {
     readonly tailLimitTokens: number;
 }
 
+/** The part of a transcript row a summary is built from. */
+export interface CoverableMessage {
+    readonly role: string;
+    readonly content: unknown;
+}
+
+/** FNV-1a over role + text of every row: a cheap fingerprint of the exact
+ *  rows a summary was made from, so a rewind or an edit is detectable without
+ *  row ids. */
+export function fingerprintRows(rows: readonly CoverableMessage[]): string {
+    let h = 0x811c9dc5;
+    const feed = (text: string): void => {
+        for (let i = 0; i < text.length; i += 1) {
+            h ^= text.charCodeAt(i);
+            h = Math.imul(h, 0x01000193) >>> 0;
+        }
+    };
+    for (const row of rows) {
+        feed(row.role);
+        feed('\u0000');
+        feed(typeof row.content === 'string' ? row.content : JSON.stringify(row.content ?? ''));
+        feed('\u0001');
+    }
+    return `${rows.length}:${h.toString(16)}`;
+}
+
 interface PendingEntry {
     readonly keepId: string;
+    /** How many rows the summary was made from, and their fingerprint. The
+     *  summary is only valid while the conversation still starts with exactly
+     *  these rows: a rewind, an edit or a delete changes them. */
+    readonly coveredCount: number;
+    readonly coveredPrint: string;
     readonly tailLimitTokens: number;
     /** Conversation size when the summary started: the tail a ready summary
      *  does NOT cover is whatever the conversation has grown by since. */
@@ -78,19 +109,23 @@ export class BackgroundCompactionStore {
         keepId: string;
         ceilingTokens: number;
         currentTokens: number;
+        /** The conversation as it stands now: the rows the summary is made from. */
+        covered: readonly CoverableMessage[];
         summarize: () => Promise<string>;
     }): boolean {
         const existing = this.entries.get(params.sessionId);
         if (existing) {
             if (existing.failures >= PRECOMPUTE_MAX_FAILURES) return false;
             if (existing.running) return false;
-            if (existing.ready && !this.isStale(existing, params.currentTokens)) return false;
+            if (existing.ready && !this.isStale(existing, params.currentTokens, params.covered)) return false;
         }
         const prevFailures = existing?.failures ?? 0;
         const tailLimitTokens = Math.max(4_000, Math.floor(params.ceilingTokens * PRECOMPUTED_TAIL_SHARE));
 
         const entry: PendingEntry = {
             keepId: params.keepId,
+            coveredCount: params.covered.length,
+            coveredPrint: fingerprintRows(params.covered),
             tailLimitTokens,
             startedAtTokens: params.currentTokens,
             running: true,
@@ -123,19 +158,22 @@ export class BackgroundCompactionStore {
         return true;
     }
 
-    private isStale(entry: PendingEntry, currentTokens: number): boolean {
-        return currentTokens - entry.startedAtTokens > entry.tailLimitTokens;
+    private isStale(entry: PendingEntry, currentTokens: number, messages: readonly CoverableMessage[]): boolean {
+        if (currentTokens - entry.startedAtTokens > entry.tailLimitTokens) return true;
+        if (messages.length < entry.coveredCount) return true;
+        return fingerprintRows(messages.slice(0, entry.coveredCount)) !== entry.coveredPrint;
     }
 
     /**
-     * Take a ready precomputed summary if the conversation has not outgrown it
-     * by more than `tailLimitTokens`. CONSUMES the held entry, hit or stale, so
-     * call it only when the summary will be used (`shouldCompact` is true).
+     * Take a ready precomputed summary if the conversation still starts with
+     * the rows it was made from and has not outgrown it by more than
+     * `tailLimitTokens`. CONSUMES the held entry, hit or stale, so call it only
+     * when the summary will be used (`shouldCompact` is true).
      */
-    takeReady(sessionId: string, currentTokens: number): PrecomputedSummary | null {
+    takeReady(sessionId: string, currentTokens: number, messages: readonly CoverableMessage[]): PrecomputedSummary | null {
         const entry = this.entries.get(sessionId);
         if (!entry?.ready) return null;
-        if (this.isStale(entry, currentTokens)) {
+        if (this.isStale(entry, currentTokens, messages)) {
             this.entries.delete(sessionId);
             return null;
         }
