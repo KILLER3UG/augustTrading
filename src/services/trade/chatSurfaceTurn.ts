@@ -78,7 +78,7 @@ import { drawingsControl } from './drawingsControl';
 import { drawingFromChartTool, drawingsFromLevelTool } from './chartDrawings';
 import { drawToolLevelsFromCall } from './drawToolLevels';
 import { intervalSeconds } from '../../utils/chartIntervals';
-import { userContentWithImage } from './chatTurnRunner';
+import { userContentWithImage } from './userContentWithImage';
 import { saveToolPayload } from './toolPayloadStore';
 import { appendToolActions } from '../../utils/toolActions';
 import { recordToolTurnUsage } from '../../utils/sessionUsage';
