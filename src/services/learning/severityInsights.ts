@@ -12,12 +12,8 @@
 
 import { LoggedTrade, AttributedInsight } from '../../types';
 import { AIProvider } from '../../types/enums';
-import {
-    addAttributedInsight,
-    upsertAttributedInsight,
-    loadAttributedInsights,
-    SetupContext,
-} from './PatternMemorySynthesisService';
+import { addAttributedInsight, loadAttributedInsights, upsertAttributedInsight } from './attributedInsightStore';
+import type { SetupContext } from './PatternMemorySynthesisService';
 
 /** Minimum insight text length to be considered valuable */
 
