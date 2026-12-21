@@ -129,7 +129,7 @@ const App: React.FC = () => {
         conversationHistory, setConversationHistory,
         activeConversationId, setActiveConversationId,
         activeConversation, messages, messagesRef,
-        updateMessages, setThreadSummary,
+        updateMessages, setThreadSummary, parkConversationRows,
         selectedOcrModel,
         moderatorProviderId, moderatorModel,
     } = useConversations();
@@ -825,6 +825,7 @@ const App: React.FC = () => {
                             onBotTurnCommit: commitDockBotTurn,
                             onSoloTurnCommit: commitSoloChatTurn,
                             onSyncConversation: ensureDockTurnConversation,
+                            onParkConversationRows: parkConversationRows,
                             conversationRows: messages,
                             activeConversationId,
                             onNewChat: startDockNewChat,

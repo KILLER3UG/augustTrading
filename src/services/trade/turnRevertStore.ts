@@ -7,6 +7,15 @@
  *  - The target user prompt loads back into the composer for refinement.
  *  - Clicking "Undo rewind" clears the staged revert with zero history loss.
  *  - Sending a replacement prompt commits the rewind cleanly.
+ *
+ * ONE consumer commits: the turn runner's `send`, after its refusal guards and
+ * BEFORE it builds the model's history or paints the optimistic rows. The
+ * composer only stages and clears. A second consumer is how the rewind used to
+ * vanish — whoever committed first got the row, and the trim never ran.
+ *
+ * What the runner drops is `splitAtRevert` over the SAME merged thread the
+ * transcript dims (`isEntryDimmedByRevert`): what the trader saw dimmed is
+ * exactly what leaves the transcript, both homes, and the request.
  */
 
 export interface StagedTurnRevert {
@@ -72,4 +81,17 @@ export function isEntryDimmedByRevert(
     if (boundary < 0) return false;
     const idx = entries.findIndex(e => e.id === entryId);
     return idx >= boundary;
+}
+
+/** Pure helper: split a thread at the rewind target. The target prompt and
+ *  everything after it are `rewound` (the prompt goes back to the composer, so
+ *  it is replaced, not kept). A target the thread no longer holds rewinds
+ *  NOTHING — a stale id must never truncate a transcript. */
+export function splitAtRevert<T extends { id: string }>(
+    entries: readonly T[],
+    entryId: string,
+): { kept: T[]; rewound: T[] } {
+    const boundary = entries.findIndex(e => e.id === entryId);
+    if (boundary < 0) return { kept: [...entries], rewound: [] };
+    return { kept: entries.slice(0, boundary), rewound: entries.slice(boundary) };
 }
