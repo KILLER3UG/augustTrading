@@ -230,6 +230,53 @@ const cycleReachControl = () => {
     return { ok: found.join(' ') === 'a>b>c d', detail: found.join(' ') || 'none' };
 };
 
+/** A new file may be at most this many lines. */
+const FILE_LINE_CAP = 450;
+/** Files already over the cap, each with the line count it may not exceed. */
+const CEILINGS_PATH = path.join(__dirname, 'file-size-ceilings.json');
+
+/** Lines as `wc -l` counts them, plus a last line with no newline. */
+const countLines = (text) => {
+    if (text.length === 0) return 0;
+    const breaks = (text.match(/\n/g) || []).length;
+    return text.endsWith('\n') ? breaks : breaks + 1;
+};
+
+/**
+ * The file-size ratchet's verdict on one file. `ceiling` is its entry in
+ * file-size-ceilings.json, or undefined when it has none (a new or small
+ * file). Returns null when the file is fine, or one sentence saying what is
+ * wrong and what to do, printed after the file's name.
+ */
+const judgeFileSize = ({ lines, ceiling, cap }) => {
+    if (ceiling === undefined) {
+        return lines > cap ? `over the ${cap}-line cap — split it.` : null;
+    }
+    if (lines > ceiling) return `grew past its ceiling of ${ceiling} — split it, never raise the ceiling.`;
+    if (lines <= cap) return `now at or under the ${cap}-line cap — remove its entry from file-size-ceilings.json.`;
+    // The same 10% stale band check:bundle uses: a ceiling far above the file stops ratcheting.
+    if (lines < ceiling * 0.9) return `shrank well below its ceiling of ${ceiling} — lower the ceiling to ${lines}.`;
+    return null;
+};
+
+/** Reach control for the ratchet: a judge that always says null passes every
+ *  tree. Each fixture row must get the verdict kind it names. */
+const fileSizeControl = () => {
+    const cases = [
+        [{ lines: 451, ceiling: undefined, cap: 450 }, 'split'],
+        [{ lines: 450, ceiling: undefined, cap: 450 }, null],
+        [{ lines: 601, ceiling: 600, cap: 450 }, 'split'],
+        [{ lines: 600, ceiling: 600, cap: 450 }, null],
+        [{ lines: 440, ceiling: 600, cap: 450 }, 'remove'],
+        [{ lines: 500, ceiling: 600, cap: 450 }, 'lower'],
+    ];
+    const wrong = cases.filter(([input, want]) => {
+        const got = judgeFileSize(input);
+        return want === null ? got !== null : !(got && got.includes(want));
+    });
+    return { ok: wrong.length === 0, detail: wrong.map(([i]) => JSON.stringify(i)).join(' ') };
+};
+
 const rulesFor = (file) => RULES.filter(rule => file === rule.from || file.startsWith(`${rule.from}/`));
 
 const matchesTarget = (resolved, target) => resolved === target || resolved.startsWith(`${target}/`);
@@ -245,6 +292,12 @@ const main = () => {
     if (!cycleReach.ok) {
         console.error(`check-boundaries: CYCLE REACH CONTROL FAILED — the fixture gave ${cycleReach.detail}, expected a>b>c d`);
         console.error('The gate is broken, not the tree. Fix findCycles before trusting a green run.');
+        process.exit(1);
+    }
+    const sizeReach = fileSizeControl();
+    if (!sizeReach.ok) {
+        console.error(`check-boundaries: FILE-SIZE CONTROL FAILED — wrong verdict for ${sizeReach.detail}`);
+        console.error('The gate is broken, not the tree. Fix judgeFileSize before trusting a green run.');
         process.exit(1);
     }
 
@@ -267,6 +320,12 @@ const main = () => {
     const graph = new Map();
     /** `from>to` → the line of that import, to name it in a cycle report. */
     const edgeLines = new Map();
+    const ceilings = JSON.parse(fs.readFileSync(CEILINGS_PATH, 'utf8'));
+    const sizeProblems = [];
+    const scanned = new Set(files.map(rel));
+    for (const listed of Object.keys(ceilings)) {
+        if (!scanned.has(listed)) sizeProblems.push(`${listed}: listed in file-size-ceilings.json but not found — remove its entry.`);
+    }
     for (const file of files) {
         const fileRel = rel(file);
         const rules = rulesFor(fileRel);
@@ -274,6 +333,9 @@ const main = () => {
         graph.set(fileRel, eager);
         const scriptKind = TS_EXT.test(file) ? ts.ScriptKind.TSX : ts.ScriptKind.JS;
         const source = fs.readFileSync(file, 'utf8');
+        const lines = countLines(source);
+        const sizeProblem = judgeFileSize({ lines, ceiling: ceilings[fileRel], cap: FILE_LINE_CAP });
+        if (sizeProblem) sizeProblems.push(`${fileRel} (${lines} lines): ${sizeProblem}`);
         for (const edge of collectImports(file, source, scriptKind)) {
             const resolved = resolveSpecifier(ROOT, file, edge.spec, {
                 // ?raw / ?worker / ?url are Vite suffixes, stripped by the resolver.
@@ -325,8 +387,13 @@ const main = () => {
         console.error(`\ncheck-boundaries: ${cycles.length} import cycle(s). Break each: move what both sides need into a`);
         console.error('module neither imports, make a type-only import `import type`, or load one side lazily with import().');
     }
-    if (violations.length > 0 || cycles.length > 0) process.exit(1);
-    console.log('check-boundaries: OK — every rule holds, and no eager import cycle exists.');
+    if (sizeProblems.length > 0) {
+        for (const problem of sizeProblems) console.error(`  ${problem}`);
+        console.error(`\ncheck-boundaries: ${sizeProblems.length} file-size problem(s). New files stay at or under ${FILE_LINE_CAP} lines;`);
+        console.error('a listed file may shrink but never grow past its ceiling in scripts/file-size-ceilings.json.');
+    }
+    if (violations.length > 0 || cycles.length > 0 || sizeProblems.length > 0) process.exit(1);
+    console.log(`check-boundaries: OK — every rule holds, no eager import cycle exists, and every file is inside its size ratchet (${Object.keys(ceilings).length} listed, cap ${FILE_LINE_CAP}).`);
 };
 
 main();
