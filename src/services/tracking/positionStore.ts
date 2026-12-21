@@ -39,7 +39,7 @@ import {
     writeJson,
     type JsonStoreKey,
 } from '../infrastructure/jsonStore';
-import { isNativePlatform } from '../infrastructure/SqliteService';
+import { isNativePlatform } from '../infrastructure/runtimePlatform';
 import { getSqliteDb, runExclusiveWrite } from '../infrastructure/SqliteServiceHelpers';
 import { getPreference, removePreference } from '../infrastructure/PreferencesService';
 

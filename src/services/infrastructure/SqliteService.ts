@@ -8,7 +8,7 @@
  * This ensures data survives cache clears and is never deleted by the OS.
  */
 
-import { Capacitor } from '@capacitor/core';
+import { isNativePlatform } from './runtimePlatform';
 import { CapacitorSQLite, SQLiteConnection, SQLiteDBConnection } from '@capacitor-community/sqlite';
 import { LoggedTrade, UserProfile, Conversation, TradeSummary, Message } from '../../types';
 import { setSqliteDb, runExclusiveWrite, WritePermit } from './SqliteServiceHelpers';
@@ -71,12 +71,6 @@ interface SectionFingerprints {
 
 const lastSavedSections = new Map<string, SectionFingerprints>();
 
-/**
- * Check if running on native platform (Android/iOS)
- */
-export const isNativePlatform = (): boolean => {
-    return Capacitor.isNativePlatform();
-};
 
 /**
  * Initialize SQLite database
