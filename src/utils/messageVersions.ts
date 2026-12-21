@@ -122,6 +122,10 @@ export interface ParkedTail<T> {
     afterId: string;
     at: number;
     rows: T[];
+    /** For a tail parked by id (`parkById`): the id of the row that sat just
+     *  before each parked row, so a restore puts every row back where it was
+     *  instead of at the end. Absent on suffix tails and older saved data. */
+    anchors?: string[];
 }
 
 /** Cut a thread at `afterId`. Returns the rows to keep AND the rows removed;
@@ -174,10 +178,40 @@ export const parkById = <T extends { id: string }>(
 ): { keep: T[]; parked: ParkedTail<T> | null } => {
     const first = rows.findIndex(r => ids.has(r.id));
     if (first < 0) return { keep: rows, parked: null };
+    const parkedRows: T[] = [];
+    const anchors: string[] = [];
+    rows.forEach((r, i) => {
+        if (!ids.has(r.id)) return;
+        parkedRows.push(r);
+        anchors.push(i > 0 ? rows[i - 1].id : '');
+    });
     return {
         keep: rows.filter(r => !ids.has(r.id)),
-        parked: { afterId: first > 0 ? rows[first - 1].id : '', at, rows: rows.filter(r => ids.has(r.id)) },
+        parked: { afterId: first > 0 ? rows[first - 1].id : '', at, rows: parkedRows, anchors },
     };
+};
+
+/** Put rows parked by id back where they were: each after the row that
+ *  preceded it, and never before the parked row restored just before it, so
+ *  the parked rows keep their own order. A row whose anchor is gone goes
+ *  after the previous restored row, or at the end. Ids already live are not
+ *  duplicated. */
+const restoreAnchored = <T extends { id: string }>(live: T[], tail: ParkedTail<T>): T[] => {
+    const anchors = tail.anchors;
+    if (!anchors || anchors.length !== tail.rows.length) return mergeParked(live, tail.rows);
+    const out = [...live];
+    const have = new Set(live.map(r => r.id));
+    let prev = -1;
+    tail.rows.forEach((row, i) => {
+        if (have.has(row.id)) return;
+        const anchor = anchors[i];
+        const at = anchor === '' ? -1 : out.findIndex(r => r.id === anchor);
+        const after = anchor === '' ? Math.max(-1, prev) : at >= 0 ? Math.max(at, prev) : (prev >= 0 ? prev : out.length - 1);
+        out.splice(after + 1, 0, row);
+        have.add(row.id);
+        prev = after + 1;
+    });
+    return out;
 };
 
 /** Undo one `parkById`: take the NEWEST tail holding any of `ids` back off the
@@ -194,7 +228,7 @@ export const unparkById = <T extends { id: string }>(
     }
     if (idx < 0) return { live, parked };
     const rest = list.filter((_, i) => i !== idx);
-    return { live: mergeParked(live, list[idx].rows), parked: rest.length ? rest : undefined };
+    return { live: restoreAnchored(live, list[idx]), parked: rest.length ? rest : undefined };
 };
 
 /** How many side effects a parked tail produced, for the honest notice. This
