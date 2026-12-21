@@ -24,6 +24,7 @@ import {
     type SessionRange, type StandingTrigger, type TriggerCondition, type TriggerObservation, type TriggerSession,
 } from './triggerCore';
 import { queueHarnessSignal } from './chatStore';
+import { readSignals } from '../signals/signalLedger';
 
 const KEY_PREFIX = 'standing_triggers_v1';
 export const TRIGGER_TICK_MS = 15_000;
@@ -210,7 +211,6 @@ const defaultIo: TriggerIo = {
         return range;
     },
     resolutions: async (user) => {
-        const { readSignals } = await import('../signals/signalLedger');
         return readSignals(user)
             .filter(r => r.resolution && r.resolution.status !== 'never_triggered')
             .map(r => ({

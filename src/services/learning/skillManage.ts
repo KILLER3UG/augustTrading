@@ -44,6 +44,7 @@ import { getActiveUsername } from '../../utils/activeUser';
 import { MIN_HOLDOUT_SAMPLE } from '../selfMod/harnessOptimization';
 import { skillFormatIssues, missingSkillSections } from '../../utils/skillFrontmatter';
 import { resolveProvenance, type Provenance, type ProvenanceInput } from './rejectedFingerprints';
+import { readSignals } from '../signals/signalLedger';
 
 export type SkillManageAction = 'create' | 'patch' | 'archive' | 'unarchive';
 export type SkillStatus = 'probation' | 'verified' | 'stale' | 'archived';
@@ -636,7 +637,6 @@ export const promoteSkillToVerified = async (
     let nEffective = evidence?.nEffective;
     if (typeof nEffective !== 'number') {
         try {
-            const { readSignals } = await import('../signals/signalLedger');
             const { computeNEffective } = await import('../analysis/journalTools');
             const rows = readSignals(username).filter(r => r.resolution && r.signal.source === 'signal');
             nEffective = computeNEffective(rows.map(r => ({ emittedAt: r.signal.emittedAt, resolvedAt: r.resolution!.at }))).nEffective;

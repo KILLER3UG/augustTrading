@@ -50,6 +50,9 @@ import { formatSkillUri, isSafeSkillRelativePath, parseSkillUri, SKILL_FILES_SAM
 import type { DiagnosisBrief } from '../../tracking/diagnosisBrief';
 import { getActiveUsername } from '../../../utils/activeUser';
 import { plannedRiskReward } from '../../../utils/riskReward';
+import { readDiagnoses, readTrackedPositions } from '../../tracking/positionStore';
+import { readSignals } from '../../signals/signalLedger';
+import { clusterRows, regimeIdMatches, regimeIdOf } from '../../learning/setupClusterStats';
 import { searchAllSessionsForTool, formatUnifiedSessionSearchDigest } from '../../trade/sessionSearchTool';
 import { getActiveSession, mutate, setActiveSymbol } from '../../trade/chatStore';
 import { searchChatHistory, formatChatHitsDigest } from '../../infrastructure/sessionSearch';
@@ -562,10 +565,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     let previousDiagnosis: DiagnosisBrief | null = null;
                     try {
                         const user = getActiveUsername();
-                        const [{ readDiagnoses, readTrackedPositions }, { latestDiagnosisBrief }] = await Promise.all([
-                            import('../../tracking/positionStore'),
-                            import('../../tracking/diagnosisBrief'),
-                        ]);
+                        const { latestDiagnosisBrief } = await import('../../tracking/diagnosisBrief');
                         const [diagRead, posRead] = await Promise.all([readDiagnoses(user), readTrackedPositions(user)]);
                         previousDiagnosis = diagRead.ok && posRead.ok
                             ? latestDiagnosisBrief(diagRead.value, posRead.value, s.coin)
@@ -1324,16 +1324,12 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     let signalWindows: Array<{ emittedAt: number; resolvedAt: number }> | undefined;
                     let entryReturns: number[] | undefined;
                     try {
-                        const [{ readSignals }, scs] = await Promise.all([
-                            import('../../signals/signalLedger'),
-                            import('../../learning/setupClusterStats'),
-                        ]);
                         const journalMatchedCount = wantFamily || wantPlaybook
                             ? -1
-                            : scs.clusterRows(context.trades ?? [], { coin: wantCoin, direction: wantDir }).filter(t => {
+                            : clusterRows(context.trades ?? [], { coin: wantCoin, direction: wantDir }).filter(t => {
                                 if (!wantRegime) return true;
-                                const rec = scs.regimeIdOf(t);
-                                return rec !== null && scs.regimeIdMatches(rec, jt.normaliseRegimeQuery(wantRegime));
+                                const rec = regimeIdOf(t);
+                                return rec !== null && regimeIdMatches(rec, jt.normaliseRegimeQuery(wantRegime));
                             }).length;
                         const normRegime = wantRegime ? jt.normaliseRegimeQuery(wantRegime) : undefined;
                         const settled = readSignals().filter(r => {
@@ -1342,7 +1338,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                             if (wantDir && r.signal.direction !== wantDir.toLowerCase()) return false;
                             if (normRegime) {
                                 const sigRegime = r.signal.marketRegime?.trim().toLowerCase();
-                                if (!sigRegime || !scs.regimeIdMatches(sigRegime, normRegime)) return false;
+                                if (!sigRegime || !regimeIdMatches(sigRegime, normRegime)) return false;
                             }
                             return true;
                         });

@@ -9,6 +9,7 @@ import { computeSetupClusterStats } from '../../../learning/setupClusterStats';
 import { wilsonInterval95 } from '../../../signals/signalAccuracy';
 import { MIN_RATE_SAMPLE } from '../../journalTools';
 import type { RuinRiskResult } from '../../MonteCarloService';
+import { readSignals } from '../../../signals/signalLedger';
 
 /**
  * simulationHandlers — run_monte_carlo and get_setup_history_stats.
@@ -110,7 +111,6 @@ export async function runSimulationTool(call: DeskToolCall, context: DeskToolCon
                         .filter(t => t.source !== 'signal' && (t.outcome === 'WIN' || t.outcome === 'LOSS'))
                         .map(t => t.netR ?? t.realizedR ?? t.rMultiple)
                         .filter((r): r is number => typeof r === 'number' && Number.isFinite(r));
-                    const { readSignals } = await import('../../../signals/signalLedger');
                     const signalRows = readSignals();
                     const signalRs = signalRows
                         .filter(row => row.resolution && row.resolution.status !== 'never_triggered' && Number.isFinite(row.resolution.outcomeR))

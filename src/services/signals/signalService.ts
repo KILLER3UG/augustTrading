@@ -52,6 +52,7 @@ import { filterTradesBySimulationMode } from '../tracking/paperExecution';
 // The Rust quant cores inside Tauri, the identical TypeScript cores everywhere else.
 import { resolveSignal as resolveSignalViaRust } from '../trade/rustQuantBridge';
 import { getUserProfile } from '../infrastructure/dbService';
+import { syncCaseArchive } from '../learning/caseBook';
 
 /** Bump when the emit_signal description or parameter semantics change. The
  *  value is stored on every emission, so a later accuracy comparison can tell
@@ -475,9 +476,7 @@ export const settleDueSignals = async (
     // before the display ledger's cap can prune the signal it came from. The
     // archive is a best-effort sidecar and never fails a settle pass.
     if (out.resolved > 0) {
-        try {
-            await (await import('../learning/caseBook')).syncCaseArchive(user);
-        } catch { /* the archive is a copy; the ledger already holds the resolution */ }
+        try { await syncCaseArchive(user); } catch { /* the archive is a copy; the ledger already holds the resolution */ }
     }
     return out;
 };

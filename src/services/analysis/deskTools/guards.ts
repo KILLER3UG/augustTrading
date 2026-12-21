@@ -18,6 +18,7 @@ import { clipNote, clipReceipt, harnessNoteLegend, MINIMAL_CLIP_NOTE } from '../
 /** The one lazy door to the market-structure tool adapters. */
 import { RECEIPT_CHARS, isReadBackTool, storeToolArtifact } from '.././toolArtifactStore';
 import { type SeatToolGrant } from '../../../utils/toolKinds';
+import * as cb from '../../learning/caseBook';
 
 export const MAX_TOOL_CONTENT_CHARS = 12_000;
 
@@ -458,7 +459,6 @@ export const recallHoldFor = async (
         if (rawDir !== 'long' && rawDir !== 'short') return null;
         const symbol = String((call.name === 'emit_signal' ? args.coin : args.symbol) || defaultSymbol || '');
         if (!symbol) return null;
-        const cb = await import('../../learning/caseBook');
         const key = `${cb.coinOf(symbol)}:${rawDir}`;
         if (shown.has(key)) return null;
         shown.add(key);

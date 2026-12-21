@@ -90,6 +90,8 @@ import {
 } from './autonomySettings';
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
 import { getUserProfile } from '../infrastructure/dbService';
+import { readSignals } from '../signals/signalLedger';
+import { readAllCases, caseSituationKey } from '../learning/caseBook';
 
 // ── Memory gate ──────────────────────────────────────────────────────────────
 
@@ -458,7 +460,6 @@ const writeMaintenanceStamp = async (username: string, stamp: MaintenanceStamp):
 /** How many resolved-signal rows landed after `since` (the trigger metric). */
 const countResolutionsSince = async (since: number): Promise<number> => {
     try {
-        const { readSignals } = await import('../signals/signalLedger');
         return readSignals().filter(r => r.resolution && r.resolution.at > since).length;
     } catch {
         return 0;
@@ -582,7 +583,6 @@ export const runMaintenancePass = async (username: string = getActiveUsername(),
         try {
             const { skillIndexRows, usableSkillRows } = await import('../learning/SkillFileService');
             const { calibrateByDimensions } = await import('../signals/signalCalibration');
-            const { readSignals } = await import('../signals/signalLedger');
             const known = new Set(usableSkillRows(skillIndexRows()).map(r => r.slug));
             const buckets = calibrateByDimensions(readSignals(username));
             for (const b of buckets) {
@@ -652,7 +652,6 @@ export const refineOneSkill = async (
         const { calibrateByDimensions } = await import('../signals/signalCalibration');
         const rows = usableSkillRows(skillIndexRows());
         if (rows.length === 0) return null;
-        const { readSignals } = await import('../signals/signalLedger');
         const { getPreferenceObject, setPreferenceObject } = await import('../infrastructure/PreferencesService');
         const stateKey = skillRevisionStateKey(username);
         const state = parseSkillRevisionState(await getPreferenceObject<unknown>(stateKey).catch(() => null));
@@ -676,7 +675,6 @@ export const refineOneSkill = async (
             const next = markSkillRevision(state, worst!.key, version, worst!.fills, now);
             try { await setPreferenceObject(stateKey, next); } catch { /* the cooldown is an optimisation, not a gate */ }
         };
-        const { readAllCases, caseSituationKey } = await import('../learning/caseBook');
         const failed = (await readAllCases(username))
             .filter(c => c.situation.playbook === skill.slug && c.worked === false && c.kind !== 'decline')
             .slice(0, 8)

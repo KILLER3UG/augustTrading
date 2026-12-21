@@ -200,6 +200,7 @@ import { redactMcpServersForExport } from '../../utils/mcpClientCore';
 import { saveProviderConfigs } from './ProviderConfigService';
 import { CASE_ARCHIVE_KEY_PREFIX } from '../learning/caseBookArchiveCore';
 import { resetForUserSwitch } from '../trade/chatStore';
+import { readTrackingSnapshot } from '../tracking/positionStore';
 
 /** The one transform every exported value passes through. It is allowed to make
  *  a backup SMALLER or LESS REVEALING than the live store — never to change what
@@ -837,7 +838,6 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
     // cannot see.
     try {
         const user = getActiveUsername();
-        const { readTrackingSnapshot } = await import('../tracking/positionStore');
         const snapshot = await readTrackingSnapshot(user);
         if (!snapshot.ok) {
             console.warn('[ExportService] Tracker-store read failed:', snapshot.error);

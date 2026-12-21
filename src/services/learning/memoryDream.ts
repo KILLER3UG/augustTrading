@@ -40,6 +40,7 @@ import type { PaperSettledTrade } from '../paper/paperCore';
 import { isRejectedFingerprint, recordRejectedFingerprint } from './rejectedFingerprints';
 import { demoteSkillToStale, undoSkillMetaSnapshot, type SkillMeta, type SkillStatus } from './skillManage';
 import { getUserProfile } from '../infrastructure/dbService';
+import { readSignals } from '../signals/signalLedger';
 
 export const skillDemotionFingerprintParts = (slug: string): { kind: string; target: string; content: string } => {
     const clean = slug.trim().toLowerCase();
@@ -456,7 +457,6 @@ const defaultGather = async (username: string, sinceMs: number): Promise<{ newSe
     let signalRows: SignalRow[] = [];
     let paperTrades: PaperSettledTrade[] = [];
     try {
-        const { readSignals } = await import('../signals/signalLedger');
         signalRows = readSignals(username).filter(r => r.resolution && r.resolution.status !== 'never_triggered');
         const rows = signalRows.filter(r => r.resolution && (r.resolution.status === 'won' || r.resolution.status === 'lost'));
         const byKey = new Map<string, LedgerSummaryRow>();
