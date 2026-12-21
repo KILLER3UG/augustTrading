@@ -1,4 +1,4 @@
-import { DeskToolDefinition } from './DeskToolsService';
+import type { DeskToolDefinition } from './deskTools/types';
 
 /**
  * Panel mailbox — inter-seat DIRECT MESSAGING over real tool
