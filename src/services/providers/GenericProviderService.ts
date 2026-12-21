@@ -46,9 +46,8 @@ import { applyAnthropicCacheBreakpoints, applyGatewayChatCompletionsCache, resol
 // Side-effect import: harnessLessons registers the wire-route pin checker
 // into reasoningControls at module init (harness-lesson read path). Importing here (the
 // transport) guarantees the registration happens before any reasoning patch
-// is built — harnessLessons imports buildReasoningPatch from
-// reasoningControls, so the checker flows in through this module instead of
-// a static cycle.
+// is built. The store never imports the transport back: the probe that sends
+// requests lives in harnessLessonProbe.
 import '../learning/harnessLessons';
 import { extractFinishReason, FinishReason, normalizeFinishReason, recordFinishReason, truncatesOutput } from '../../utils/finishReason';
 import { compactForWire } from './contextCompact';
