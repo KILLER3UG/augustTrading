@@ -13,7 +13,7 @@ installWindowShim({ localStorage: shim.storage });
 
 const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
 const { listSkillFiles } = await import('../src/services/learning/SkillFileService');
-const { importRemoteSkillPack, PACK_MAX_FILES_PER_SKILL, PACK_MAX_SKILLS } = await import('../src/services/learning/SkillImportService');
+const { importRemoteSkillPack, PACK_MAX_FILES_PER_SKILL, PACK_MAX_SKILLS } = await import('../src/services/learning/remoteSkillPack');
 
 const BASE = 'https://skills.example.com/pack/';
 const skill = (name: string, trigger: string): string =>
