@@ -31,7 +31,7 @@ import { CHART_ACTION_TOOL_DEFS, shouldOfferChartImageTool } from './deskToolSha
 import { canonicalizeArgsForHash, stampAutoRepairBudgetOnRejection } from './toolArgCoercionCore';
 import { checkTurnIdempotency, recordTurnIdempotency } from './turnIdempotencyCore';
 // The moved vocabulary is re-exported for the lazy consumers and the // contract suite: one definition, two addresses. export { deskToolsMandateFor, DESK_TOOLS_PROMPT, TEXT_TOOL_FALLBACK_PROMPT, resolveDefaultSymbol, isMarketReadTool } from './deskToolShared';
-// The market-structure tools ride in LAZY, like the hybrid packet: the cores // and their adapter stay out of the entry graph until a seat actually calls // one (O-146 — the entry chunk is over its ratchet; a static import here // grows it for every boot). Types are erased, so they may import statically. import type { ProfileAnchor } from './marketTools';
+// The market-structure tools ride in LAZY: the cores // and their adapter stay out of the entry graph until a seat actually calls // one (O-146 — the entry chunk is over its ratchet; a static import here // grows it for every boot). Types are erased, so they may import statically. import type { ProfileAnchor } from './marketTools';
 import { type FormingCandle } from '../trade/tradeChatContext';
 import type { SignalMemoryRecipe } from '../../types/signal';
 import { clearToolArtifacts } from './toolArtifactStore';

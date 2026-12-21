@@ -35,7 +35,7 @@ import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } 
 // contract suite: one definition, two addresses.
 import { fetchMarkIndex, normalizeSymbol, verifySymbolAgainstUniverse } from '.././MarketDataService';
 import { sameSymbol } from '../../trade/symbolMark';
-// The market-structure tools ride in LAZY, like the hybrid packet: the cores
+// The market-structure tools ride in LAZY: the cores
 // and their adapter stay out of the entry graph until a seat actually calls
 // one (O-146 — the entry chunk is over its ratchet; a static import here
 // grows it for every boot). Types are erased, so they may import statically.
@@ -1016,9 +1016,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 content = await runBtcContext(asSymbol(call.arguments.symbol, fallback));
                 break;
             case 'get_market_packet': {
-                // The whole hybrid packet in one call — lazy-imported so the
-                // desk-tool layer never statically depends on the intelligence
-                // service (same cycle discipline as the eval scheduler).
+                // The whole hybrid packet in one call.
                 const sym = asSymbol(call.arguments.symbol, fallback);
                 const packet = await fetchHybridData(sym);
                 // ONLY the pre-stamp packet is produced here. The live-mark /
