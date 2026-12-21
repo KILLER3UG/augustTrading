@@ -4,7 +4,7 @@
  * Split out of SkillImportService so that file stays under its size ceiling;
  * the single library gate is still `importSkillFiles`.
  */
-import { deleteSkillFile } from './SkillFileService';
+import { deleteSkillFile, getSkill } from './SkillFileService';
 import { SKILL_SUPPORT_REF_MAX, SKILL_SUPPORT_ROLES } from '../../utils/skillFrontmatter';
 import { fetchFollowingSafeRedirects } from '../../../shared/providerRequestPolicy.cjs';
 import { validateRemoteSkillIndex, type RemoteSkillIndexEntry } from './skillUriCore';
@@ -160,7 +160,10 @@ export const importRemoteSkillPack = async (
         result.skipped.push(...imported.skipped);
         if (imported.imported.length > 0 && imported.failed.length > 0) {
             const slug = imported.imported[0].split('/')[0];
-            const undo = await deleteSkillFile(slug);
+            // getSkill also matches a name: delete only the exact slug just written.
+            const undo = getSkill(slug)?.slug === slug
+                ? await deleteSkillFile(slug)
+                : { removed: [], error: 'another skill answers to that name' };
             const reasons = imported.failed.map(f => f.reason).join('; ');
             result.failed.push({
                 name,
