@@ -2460,7 +2460,7 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
                     name: chunk.content_block.name || '',
                 });
             } else if (chunk?.type === 'content_block_delta') {
-                const d = typeof chunk.delta === 'object' ? chunk.delta : {};
+                const d = chunk.delta && typeof chunk.delta === 'object' ? chunk.delta : {};
                 if (d.type === 'text_delta' && typeof d.text === 'string' && d.text.length > 0) {
                     routeVisible(d.text, batch);
                 } else if (d.type === 'thinking_delta' || d.type === 'reasoning_delta') {
@@ -2477,7 +2477,7 @@ export const createBrowserSseParser = (apiFormat: ProviderConfig['apiFormat']) =
                 }
             } else if (chunk?.type === 'message_delta') {
                 if (chunk.usage) batch.usagePayload = chunk;
-                if (typeof chunk.delta === 'object' && chunk.delta.stop_reason) batch.finishReason = normalizeFinishReason(chunk.delta.stop_reason);
+                if (chunk.delta && typeof chunk.delta === 'object' && chunk.delta.stop_reason) batch.finishReason = normalizeFinishReason(chunk.delta.stop_reason);
             } else if (chunk?.type === 'message_stop') {
                 batch.done = true;
             }

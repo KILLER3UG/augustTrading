@@ -39,6 +39,8 @@ export const COMPACTION_TRIGGER_RATIO = 0.9;
 /** Older turns this many messages back are never summarized away: they are what
  *  the next reply is most likely to be about. */
 const COMPACTION_KEEP_RECENT = 8;
+/** Fewer older rows than this is not worth a model call. */
+const MIN_SUMMARIZABLE_ROWS = 4;
 
 /** The digest is a few hundred tokens by design — it replaces far more. */
 export const COMPACTION_SUMMARY_MAX_CHARS = 2_400;
@@ -71,6 +73,12 @@ export const summarizableSlice = (
         recent: messages.slice(cut),
     };
 };
+
+/** Whether the thread has enough older rows to be worth summarizing: the
+ *  same rule `summarizeIfNeeded` applies, so a precompute is never scheduled
+ *  just to be declined. */
+export const canSummarize = (messages: readonly ChatMessage[]): boolean =>
+    summarizableSlice(messages, COMPACTION_KEEP_RECENT).older.length >= MIN_SUMMARIZABLE_ROWS;
 
 const roleLabel = (role: string): string =>
     role === 'user' ? 'Trader' : role === 'assistant' ? 'Desk' : role === 'tool' ? 'Tool' : 'System';
@@ -174,7 +182,7 @@ const summarizeIfNeeded = async (input: {
     const usage = compactionUsage(input.messages, input.windowTokens);
     if (!input.aheadOfTrigger && !shouldCompact(usage)) return null;
     const { older } = summarizableSlice(input.messages, input.keepRecent ?? COMPACTION_KEEP_RECENT);
-    if (older.length < 4) return null;
+    if (older.length < MIN_SUMMARIZABLE_ROWS) return null;
     let raw: string;
     try {
         raw = await input.complete(buildCompactionPrompt(older));

@@ -14,6 +14,11 @@ import {
     formatCompactTokens,
 } from '../src/utils/contextBucketsCore';
 
+const ROWS = [
+    { role: 'user', content: 'BTC long above 94.2k?' },
+    { role: 'assistant', content: 'Holds while 93.8k holds.' },
+];
+
 describe('Phase 4 — backgroundCompaction', () => {
     it('triggers precompute only near ceiling while prompt cache is warm, and swaps ready summaries', async () => {
         const now = 1_000_000;
@@ -35,19 +40,37 @@ describe('Phase 4 — backgroundCompaction', () => {
             keepId: 'm10',
             ceilingTokens: 100_000,
             currentTokens: 60_000,
+            covered: ROWS,
             summarize: async () => '## Active Thesis\n- BTCUSDT long above 94.2k',
         });
         await new Promise(r => setTimeout(r, 10));
-        const ready = store.takeReady('s1', 72_000);
+        const ready = store.takeReady('s1', 72_000, ROWS);
         assert.ok(ready?.summaryText.includes('BTCUSDT'));
-        assert.equal(store.takeReady('s1', 72_000), null);
+        assert.equal(store.takeReady('s1', 72_000, ROWS), null);
+    });
+
+    it('drops a held summary when a covered row was edited or removed, keeps it when the thread only grew', async () => {
+        const hold = async (): Promise<BackgroundCompactionStore> => {
+            const store = new BackgroundCompactionStore();
+            store.schedule({
+                sessionId: 's1', keepId: 'len-2', ceilingTokens: 100_000, currentTokens: 60_000, covered: ROWS,
+                summarize: async () => 'digest',
+            });
+            await new Promise(r => setTimeout(r, 0));
+            return store;
+        };
+        const edited = [ROWS[0], { role: 'assistant', content: 'Holds while 93.5k holds.' }];
+        assert.equal((await hold()).takeReady('s1', 61_000, edited), null, 'an edited row');
+        assert.equal((await hold()).takeReady('s1', 61_000, [ROWS[0]]), null, 'a removed row');
+        const grown = [...ROWS, { role: 'user', content: 'And ETH?' }];
+        assert.equal((await hold()).takeReady('s1', 61_000, grown)?.summaryText, 'digest', 'new rows after the covered ones');
     });
 
     it('stops scheduling for good once a session reaches the failure cap', async () => {
         const store = new BackgroundCompactionStore();
         let calls = 0;
         const attempt = (n: number): boolean => store.schedule({
-            sessionId: 's1', keepId: `len-${n}`, ceilingTokens: 100_000, currentTokens: 60_000 + n,
+            sessionId: 's1', keepId: `len-${n}`, ceilingTokens: 100_000, currentTokens: 60_000 + n, covered: ROWS,
             summarize: async () => { calls += 1; return ''; },
         });
         for (let n = 0; n < 5; n += 1) {
@@ -62,7 +85,7 @@ describe('Phase 4 — backgroundCompaction', () => {
         const store = new BackgroundCompactionStore();
         let calls = 0;
         const attempt = (keepId: string, currentTokens: number): boolean => store.schedule({
-            sessionId: 's1', keepId, ceilingTokens: 100_000, currentTokens,
+            sessionId: 's1', keepId, ceilingTokens: 100_000, currentTokens, covered: ROWS,
             summarize: async () => { calls += 1; return 'digest'; },
         });
         assert.equal(attempt('len-10', 50_000), true);

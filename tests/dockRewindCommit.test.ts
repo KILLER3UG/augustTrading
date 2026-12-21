@@ -260,12 +260,20 @@ describe('dock rewind — pure pieces', () => {
         const older = { afterId: 'z', at: 1, rows: [{ id: 'old' }] };
         const parked = parkById(live, new Set(['u2', 'a2']), 5);
         assert.deepEqual(parked.keep.map(r => r.id), ['u1', 'x', 'y']);
-        assert.deepEqual(parked.parked, { afterId: 'x', at: 5, rows: [{ id: 'u2' }, { id: 'a2' }] });
+        assert.deepEqual(parked.parked?.rows, [{ id: 'u2' }, { id: 'a2' }]);
+        assert.equal(parked.parked?.afterId, 'x');
         assert.equal(parkById(live, new Set(['nope'])).parked, null);
 
         const back = unparkById(parked.keep, [older, parked.parked!], new Set(['u2', 'a2']));
-        assert.deepEqual(back.live.map(r => r.id), ['u1', 'x', 'y', 'u2', 'a2']);
+        assert.deepEqual(back.live.map(r => r.id), ['u1', 'x', 'u2', 'y', 'a2'], 'each row returns to where it was');
         assert.deepEqual(back.parked, [older], 'an older parked tail stays parked');
+
+        // A row that arrived after the park stays after the restored ones; an
+        // anchor deleted in the meantime falls back to the end.
+        const grown = unparkById([...parked.keep, { id: 'z2' }], [parked.parked!], new Set(['u2']));
+        assert.deepEqual(grown.live.map(r => r.id), ['u1', 'x', 'u2', 'y', 'a2', 'z2']);
+        const lost = unparkById(parked.keep.filter(r => r.id !== 'x'), [parked.parked!], new Set(['u2']));
+        assert.deepEqual(lost.live.map(r => r.id), ['u1', 'y', 'u2', 'a2'], 'parked rows keep their own order');
     });
 });
 
