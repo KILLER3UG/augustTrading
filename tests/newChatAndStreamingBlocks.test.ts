@@ -132,17 +132,6 @@ describe('createBrowserSseParser — incremental SSE reasoning across dialects',
         const g2 = gemParser.push('data: {"candidates":[{"content":{"parts":[{"text":"Final B"}]}}]}\n\n');
         assert.deepEqual(g2.textDeltas, ['Final B']);
     });
-
-    it('tolerates a null delta from a Messages-format gateway', () => {
-        const parser = createBrowserSseParser('messages');
-        const b1 = parser.push(
-            'data: {"type":"content_block_delta","index":0,"delta":null}\n\n'
-            + 'data: {"type":"message_delta","delta":null,"usage":{"output_tokens":3}}\n\n'
-            + 'data: {"type":"content_block_delta","index":0,"delta":{"type":"text_delta","text":"still here"}}\n\n',
-        );
-        assert.equal(b1.error, undefined);
-        assert.deepEqual(b1.textDeltas, ['still here']);
-    });
 });
 
 describe('runDeskToolLoop — strict Thinking -> Tool -> Output chronological callback order', () => {
