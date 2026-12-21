@@ -27,8 +27,8 @@ import { baseOf } from '../../../utils/symbol';
 import { RECENT_TRADES_WINDOW, buildRecentTradesBrief, selectRecentTrades, tallyLine } from '../../../utils/recentTradesBrief';
 import { dataUnavailable, isDataUnavailable } from '../../../utils/harnessMarks';
 import { filterTradesBySimulationMode, countSimulatedTrades, isSimulatedTrade, type SimulationStatsMode } from '../../tracking/paperExecution';
-import { paperAccountSnapshot, submitPaperOrder } from '../../paper/PaperBrokerService';
-import type { PaperOrderAction, PaperSide } from '../../paper/paperCore';
+import { getPaperAccount, paperAccountSnapshot, submitPaperOrder } from '../../paper/PaperBrokerService';
+import { paperEquity, type PaperOrderAction, type PaperSide } from '../../paper/paperCore';
 import { CHART_ACTION_TOOL_DEFS } from '.././deskToolShared';
 import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } from '.././toolArgCoercionCore';
 // The moved vocabulary is re-exported for the lazy consumers and the
@@ -1354,10 +1354,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         entryReturns,
                     });
                 } else if (call.name === 'risk_state') {
-                    const [{ getPaperAccount }, { paperEquity }] = await Promise.all([
-                        import('../../paper/PaperBrokerService'),
-                        import('../../paper/paperCore'),
-                    ]);
                     const paperAcct = await getPaperAccount().catch(() => null);
                     const paperEq = paperAcct ? paperEquity(paperAcct, {}) : undefined;
                     content = jt.runRiskStateTool(context.trades ?? [], Date.now(), {

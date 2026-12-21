@@ -34,7 +34,7 @@ import {
     getCachedReplayStats,
     getCachedSpotVsPerp,
 } from './scopedRulesRuntime';
-import { getCachedPaperAccountView } from '../paper/PaperBrokerService';
+import { getCachedPaperAccountView, getPaperAccount } from '../paper/PaperBrokerService';
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { plannedRiskUsdOf, resolveEquityBasis, resolveProposalSizingInputs, type PendingLiveTrade } from './equityBaseCore';
 import { defaultLeverage } from '../../utils/conversationUtils';
@@ -83,7 +83,6 @@ const resolveDefaultPresentAccount = async (
     let paperRiskPercent: number | null = null;
     let paperLeverage: number | null = null;
     try {
-        const { getPaperAccount } = await import('../paper/PaperBrokerService');
         const account = await withTimeout(getPaperAccount(), null as never);
         if (account) {
             paperEquityUsd = account.cashBalanceUsd > 0 ? account.cashBalanceUsd : account.config.startingBalanceUsd;

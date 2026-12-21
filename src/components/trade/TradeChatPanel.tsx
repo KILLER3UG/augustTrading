@@ -139,6 +139,7 @@ import ModelPicker from '../shared/ModelPicker';
 import NewBotDialog from '../chat/NewBotDialog';
 import TurnPlanPill, { useClearTurnPlanOnSettle } from './TurnPlanPill';
 import { getActiveUsername } from '../../utils/activeUser';
+import { getPaperAccount } from '../../services/paper/PaperBrokerService';
 
 /** The running-turn identity moved beside the orchestrator that mints it
  *  (services/trade/chatTurnRunner); re-exported so the canvas owner
@@ -920,12 +921,10 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                 { compactConversationEntries },
                 { saveCompactUndo },
                 { readToolPayload },
-                { getPaperAccount },
             ] = await Promise.all([
                 import('../../services/trade/compactCore'),
                 import('../../services/trade/compactUndoStore'),
                 import('../../services/trade/toolPayloadStore'),
-                import('../../services/paper/PaperBrokerService'),
             ]);
             const sid = activeSession.id;
             const priorLocalEntries = [...(activeSession.entries ?? [])];

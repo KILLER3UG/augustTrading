@@ -41,6 +41,7 @@ import { isRejectedFingerprint, recordRejectedFingerprint } from './rejectedFing
 import { demoteSkillToStale, undoSkillMetaSnapshot, type SkillMeta, type SkillStatus } from './skillManage';
 import { getUserProfile } from '../infrastructure/dbService';
 import { readSignals } from '../signals/signalLedger';
+import { getPaperAccount } from '../paper/PaperBrokerService';
 
 export const skillDemotionFingerprintParts = (slug: string): { kind: string; target: string; content: string } => {
     const clean = slug.trim().toLowerCase();
@@ -471,7 +472,6 @@ const defaultGather = async (username: string, sinceMs: number): Promise<{ newSe
         ledger.push(...byKey.values());
     } catch { /* ledger unavailable — the dream still consolidates */ }
     try {
-        const { getPaperAccount } = await import('../paper/PaperBrokerService');
         const paper = await getPaperAccount(username);
         paperTrades = Array.isArray(paper?.closedTrades) ? paper.closedTrades : [];
     } catch { /* paper store unavailable — the dream still consolidates */ }
