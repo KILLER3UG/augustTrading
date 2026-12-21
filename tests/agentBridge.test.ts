@@ -13,6 +13,7 @@ import path from 'node:path';
 import http from 'node:http';
 
 import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
+import { resolveFreshNativeBinary } from './helpers/nativeBinary';
 
 installStorageShim();
 installWindowShim();
@@ -180,16 +181,8 @@ test('clients: native august-cli and august-mcp reach the desk through the confi
     bridge.write(true, 'full');
     assert.equal(svc.mcpCommand('C:\\Users\\x\\August Trading\\agent\\august-mcp.exe'), '"C:/Users/x/August Trading/agent/august-mcp.exe"');
 
-    const suffix = process.platform === 'win32' ? '.exe' : '';
-    const resolveNative = (bin: 'august-cli' | 'august-mcp'): { cmd: string; args: string[] } => {
-        for (const profile of ['release', 'debug']) {
-            const p = path.join('target', profile, `${bin}${suffix}`);
-            if (fs.existsSync(p)) return { cmd: p, args: [] };
-        }
-        return { cmd: 'cargo', args: ['run', '--quiet', '-p', 'august-cli', '--bin', bin, '--'] };
-    };
-    const cliBin = resolveNative('august-cli');
-    const mcpBin = resolveNative('august-mcp');
+    const cliBin = resolveFreshNativeBinary('august-cli');
+    const mcpBin = resolveFreshNativeBinary('august-mcp');
     const runCli = (extraArgs: string[]): Promise<{ code: number | null; stdout: string; stderr: string }> =>
         new Promise((resolve) => {
             const child = spawn(cliBin.cmd, [...cliBin.args, ...extraArgs], {

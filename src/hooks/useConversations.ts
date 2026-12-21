@@ -241,7 +241,7 @@ export function useConversations() {
             const { keep, parked } = splitAt(conv.messages, messageId);
             if (!parked) return conv;
             moved = parked.rows.length;
-            return { ...conv, messages: keep, parked: [...(conv.parked ?? []), parked] };
+            return { ...conv, messages: keep, parked: [...(conv.parked ?? []), parked], threadSummary: undefined };
         });
         resetStableSystemPrompt(surfacePrefixKey(activeConversationId));
         return moved;
@@ -259,8 +259,9 @@ export function useConversations() {
             back = merged.length - conv.messages.length;
             return { ...conv, messages: merged, parked: popped.rest.length ? popped.rest : undefined };
         });
+        resetStableSystemPrompt(surfacePrefixKey(activeConversationId));
         return back;
-    }, [updateActiveConversation]);
+    }, [updateActiveConversation, activeConversationId]);
 
     /** The Chart AI dock's committed rewind, on the conversation it reads.
      *  Parks exactly the rows the dock dimmed (by id: a bot's thread is a
@@ -273,17 +274,24 @@ export function useConversations() {
     const parkConversationRows = useCallback((conversationId: string, ids: readonly string[]): (() => void) => {
         const idSet = new Set(ids);
         if (!conversationId || idSet.size === 0) return () => {};
+        let prevSummary: string | undefined;
         setConversationHistory(prev => prev.map(c => {
             if (c.id !== conversationId) return c;
             const { keep, parked } = parkById(c.messages, idSet);
-            return parked ? { ...c, messages: keep, parked: [...(c.parked ?? []), parked] } : c;
+            if (!parked) return c;
+            prevSummary = c.threadSummary;
+            return { ...c, messages: keep, parked: [...(c.parked ?? []), parked], threadSummary: undefined };
         }));
+        resetStableSystemPrompt(surfacePrefixKey(conversationId));
         return () => {
             setConversationHistory(prev => prev.map(c => {
                 if (c.id !== conversationId) return c;
                 const back = unparkById(c.messages, c.parked, idSet);
-                return back.live === c.messages ? c : { ...c, messages: back.live, parked: back.parked };
+                return back.live === c.messages
+                    ? c
+                    : { ...c, messages: back.live, parked: back.parked, ...(prevSummary !== undefined ? { threadSummary: prevSummary } : {}) };
             }));
+            resetStableSystemPrompt(surfacePrefixKey(conversationId));
         };
     }, []);
 
@@ -315,6 +323,7 @@ export function useConversations() {
                 ...conv,
                 messages: keep,
                 parked: parked ? [...(conv.parked ?? []), parked] : conv.parked,
+                threadSummary: undefined,
             };
         });
         resetStableSystemPrompt(surfacePrefixKey(activeConversationId));

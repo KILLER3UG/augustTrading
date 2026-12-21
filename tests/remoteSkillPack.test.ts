@@ -125,6 +125,23 @@ describe('importRemoteSkillPack', () => {
         assert.match(out.failed.find(f => f.name === 'sweep-entry')?.reason ?? '', /rolled back: .*duplicate support path/);
     });
 
+    it('never deletes a pre-existing skill when a distinct pack skill rolls back after writing SKILL.md', async () => {
+        const { fetchImpl } = serve({
+            'index.json': index([
+                { name: 'sweep-entry', files: ['SKILL.md'] },
+                { name: 'funding-fade', files: ['SKILL.md', 'references/a.md', 'references/a.md'] },
+            ]),
+            'sweep-entry/SKILL.md': SWEEP,
+            'funding-fade/SKILL.md': FUNDING,
+            'funding-fade/references/a.md': 'First copy.',
+        });
+        const out = await importRemoteSkillPack(BASE, fetchImpl);
+        assert.deepEqual(slugs(), ['sweep-entry']);
+        assert.deepEqual(out.imported, ['sweep-entry/SKILL.md']);
+        assert.equal(out.failed.length, 1);
+        assert.match(out.failed[0].reason, /rolled back: .*duplicate support path/);
+    });
+
     it('holds the per-file, per-skill, per-pack and text-only limits', async () => {
         const many = Array.from({ length: PACK_MAX_FILES_PER_SKILL }, (_, i) => `references/r${i}.md`);
         const { fetchImpl, asked } = serve({

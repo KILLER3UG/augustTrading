@@ -19,6 +19,7 @@
  */
 
 import { resetStableSystemPrompt } from './systemPrefixCore';
+import { createEmitter } from '../../utils/emitter';
 
 export interface StagedTurnRevert {
     readonly sessionId: string;
@@ -28,18 +29,9 @@ export interface StagedTurnRevert {
 }
 
 const stagedBySession = new Map<string, StagedTurnRevert>();
-const listeners = new Set<() => void>();
+const changes = createEmitter();
 
-const emit = (): void => {
-    for (const fn of listeners) {
-        try { fn(); } catch { /* subscriber failure is local */ }
-    }
-};
-
-export function subscribeTurnRevert(listener: () => void): () => void {
-    listeners.add(listener);
-    return () => { listeners.delete(listener); };
-}
+export const subscribeTurnRevert = changes.subscribe;
 
 export function getStagedTurnRevert(sessionId: string): StagedTurnRevert | null {
     return stagedBySession.get(sessionId) ?? null;
@@ -53,14 +45,14 @@ export function stageTurnRevert(sessionId: string, entryId: string, promptText: 
         stagedAt: Date.now(),
     };
     stagedBySession.set(sessionId, staged);
-    emit();
+    changes.emit();
     return staged;
 }
 
 export function clearTurnRevert(sessionId: string): boolean {
     if (!stagedBySession.has(sessionId)) return false;
     stagedBySession.delete(sessionId);
-    emit();
+    changes.emit();
     return true;
 }
 
@@ -68,10 +60,10 @@ export function commitTurnRevert(sessionId: string): StagedTurnRevert | null {
     const current = stagedBySession.get(sessionId) ?? null;
     if (!current) return null;
     stagedBySession.delete(sessionId);
-    // Reset HERE, not at a call site: the composer and the turn runner both
-    // commit, and only the first of them sees the staged row.
+    // Reset here as part of the single commit path so the next request
+    // never reuses a frozen prefix built for rewound history.
     resetStableSystemPrompt(sessionId);
-    emit();
+    changes.emit();
     return current;
 }
 

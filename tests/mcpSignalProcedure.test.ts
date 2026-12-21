@@ -13,6 +13,7 @@ import assert from 'node:assert/strict';
 import { spawnSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
+import { resolveFreshNativeBinary } from './helpers/nativeBinary';
 
 interface Golden {
     instructions: string[];
@@ -25,24 +26,14 @@ const golden = JSON.parse(fs.readFileSync(path.join('tests', 'fixtures', 'mcpPro
 type Reply = { id: number; result?: { instructions?: string; prompts?: unknown[]; messages?: Array<{ content: { text: string } }> }; error?: { code: number; message: string } };
 
 const session = (requests: unknown[]): Map<number, Reply> => {
-    const suffix = process.platform === 'win32' ? '.exe' : '';
-    const exe = ['release', 'debug']
-        .map(p => path.join('target', p, `august-mcp${suffix}`))
-        .find(p => fs.existsSync(p));
+    const resolved = resolveFreshNativeBinary('august-mcp');
     // The bridge config points nowhere: prompts need no running desk.
-    const out = exe
-        ? spawnSync(exe, [], {
-            input: `${requests.map(r => JSON.stringify(r)).join('\n')}\n`,
-            encoding: 'utf8',
-            env: { ...process.env, AUGUST_BRIDGE_CONFIG: path.join('tests', 'fixtures', 'no-such-bridge.json') },
-            timeout: 20_000,
-        })
-        : spawnSync('cargo', ['run', '--quiet', '-p', 'august-cli', '--bin', 'august-mcp'], {
-            input: `${requests.map(r => JSON.stringify(r)).join('\n')}\n`,
-            encoding: 'utf8',
-            env: { ...process.env, AUGUST_BRIDGE_CONFIG: path.join('tests', 'fixtures', 'no-such-bridge.json') },
-            timeout: 60_000,
-        });
+    const out = spawnSync(resolved.cmd, resolved.args, {
+        input: `${requests.map(r => JSON.stringify(r)).join('\n')}\n`,
+        encoding: 'utf8',
+        env: { ...process.env, AUGUST_BRIDGE_CONFIG: path.join('tests', 'fixtures', 'no-such-bridge.json') },
+        timeout: resolved.isCargoRun ? 60_000 : 20_000,
+    });
     assert.equal(out.status, 0, out.stderr);
     return new Map(out.stdout.trim().split('\n').map(line => JSON.parse(line) as Reply).map(m => [m.id, m]));
 };

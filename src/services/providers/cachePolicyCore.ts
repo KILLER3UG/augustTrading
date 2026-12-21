@@ -225,15 +225,20 @@ export function applyGatewayChatCompletionsCache<T extends { role: string; conte
         }
         if (Array.isArray(msg.content) && msg.content.length > 0) {
             const parts = msg.content.slice();
+            let markIdx = -1;
             for (let j = parts.length - 1; j >= 0; j--) {
-                const part = parts[j];
-                if (part && typeof part === 'object' && !hasCache(part)) {
-                    parts[j] = { ...(part as Record<string, unknown>), cache_control: { ...EPHEMERAL_CACHE_CONTROL } };
-                    out[idx] = { ...msg, content: parts };
-                    remaining -= 1;
-                    changed = true;
-                    return true;
+                const part = parts[j] as { type?: unknown } | null;
+                if (part && typeof part === 'object' && part.type !== 'thinking' && part.type !== 'redacted_thinking') {
+                    markIdx = j;
+                    break;
                 }
+            }
+            if (markIdx >= 0 && !hasCache(parts[markIdx])) {
+                parts[markIdx] = { ...(parts[markIdx] as Record<string, unknown>), cache_control: { ...EPHEMERAL_CACHE_CONTROL } };
+                out[idx] = { ...msg, content: parts };
+                remaining -= 1;
+                changed = true;
+                return true;
             }
         }
         return false;

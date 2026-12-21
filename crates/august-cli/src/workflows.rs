@@ -122,12 +122,19 @@ fn inspect_base_rate(step: Option<&StepOutcome>) -> (bool, Option<u64>, Option<S
         return (false, None, Some(msg));
     }
 
-    // The desk wraps tool JSON payloads as a JSON-encoded string inside `content`.
+    // The desk wraps tool JSON payloads as a JSON-encoded string inside `content`,
+    // and cached desk tools (`setup_replay`, etc.) prepend a `[DESK CACHE — ...]\n`
+    // note before the JSON object. Strip any non-JSON preamble before parsing.
     let parsed_content: Option<Value> = step
         .result
         .get("content")
         .and_then(Value::as_str)
-        .and_then(|s| serde_json::from_str::<Value>(s).ok());
+        .and_then(|s| {
+            serde_json::from_str::<Value>(s).ok().or_else(|| {
+                let start = s.find('{')?;
+                serde_json::from_str::<Value>(&s[start..]).ok()
+            })
+        });
     let payload = parsed_content.as_ref().unwrap_or(&step.result);
 
     // 1. Journal envelope (`setup_base_rate`): `{ data_quality: { available, reason }, values: { sample } }`
@@ -373,5 +380,31 @@ mod tests {
         let summary = summarize_evidence(&steps, "setup_replay");
         assert!(summary.ready_for_trade_math);
         assert_eq!(summary.base_rate_samples, Some(8));
+    }
+
+    #[test]
+    fn summary_parses_cached_market_tool_envelope_for_setup_replay() {
+        let cached_content = format!(
+            "[DESK CACHE — this payload was fetched 14s ago]\n{}",
+            json!({
+                "data_quality": { "available": true },
+                "values": { "ok": true, "sampleCount": 9 }
+            })
+        );
+        let steps = vec![
+            ok_step("get_market_packet", json!({})),
+            ok_step("swing_structure", json!({})),
+            ok_step("sr_zones", json!({})),
+            ok_step("get_derivatives", json!({})),
+            StepOutcome {
+                name: "setup_replay".into(),
+                code: 0,
+                result: json!({ "ok": true, "content": cached_content }),
+            },
+        ];
+        let summary = summarize_evidence(&steps, "setup_replay");
+        assert!(summary.ready_for_trade_math, "warnings: {:?}", summary.warnings);
+        assert_eq!(summary.base_rate_samples, Some(9));
+        assert!(summary.warnings.is_empty());
     }
 }

@@ -89,6 +89,23 @@ describe('Phase 1 — cachePolicyCore', () => {
         const anthropic = applyAnthropicCacheBreakpoints({ messages: withPrior(3).slice(1) }, ANTHROPIC_EXPLICIT_CACHE);
         assert.equal(countAll(anthropic.messages as Array<{ content: unknown }>), 4);
     });
+
+    it('never double-marks a multipart gateway message whose trailing non-thinking part is already cached', () => {
+        const msgs = [
+            {
+                role: 'user',
+                content: [
+                    { type: 'text', text: 'part 1' },
+                    { type: 'text', text: 'part 2', cache_control: { type: 'ephemeral' } },
+                    { type: 'thinking', text: 'internal' },
+                ],
+            },
+        ];
+        const out = applyGatewayChatCompletionsCache(msgs, ANTHROPIC_EXPLICIT_CACHE);
+        assert.equal(out, msgs);
+        assert.equal((out[0].content[0] as { cache_control?: unknown }).cache_control, undefined);
+        assert.equal((out[0].content[2] as { cache_control?: unknown }).cache_control, undefined);
+    });
 });
 
 describe('Phase 1 — systemPrefixCore', () => {

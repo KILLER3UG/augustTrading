@@ -132,7 +132,13 @@ pub async fn fetch_public_market_async(
             format!("https://{host}/fapi/v1/klines?symbol={symbol}&interval={interval}&limit={limit}");
         match fetch_json(&client, &klines_url).await {
             Ok(raw_klines) => {
-                let candles = parse_binance_klines(&raw_klines)?;
+                let candles = match parse_binance_klines(&raw_klines) {
+                    Ok(c) => c,
+                    Err(err) => {
+                        last_err = format!("{host}: {err}");
+                        continue;
+                    }
+                };
                 let last_close = candles
                     .last()
                     .and_then(|c| c.get("close"))

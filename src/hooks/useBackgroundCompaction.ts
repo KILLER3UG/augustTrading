@@ -52,6 +52,16 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
     const lastResponseAtRef = useRef<number | null>(null);
 
     useEffect(() => {
+        // Switching threads or clearing a summary (e.g. on rewind) resets the
+        // 10% growth floor so the new or rewound branch can compact normally.
+        lastRunTokens.current = 0;
+    }, [conversationId]);
+
+    useEffect(() => {
+        if (!existing) lastRunTokens.current = 0;
+    }, [existing]);
+
+    useEffect(() => {
         if (!busy && messages.length > 0) {
             lastResponseAtRef.current = Date.now();
         }
