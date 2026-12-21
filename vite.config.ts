@@ -3,6 +3,7 @@ import type { IncomingMessage, ServerResponse } from 'http';
 import react from '@vitejs/plugin-react';
 import tailwindcss from '@tailwindcss/vite';
 import dns from 'dns';
+import { fileURLToPath } from 'url';
 import * as process from 'process';
 import { existsSync, readdirSync, readFileSync } from 'fs';
 import {
@@ -612,7 +613,9 @@ export default defineConfig(() => {
     plugins: [sharedProviderPolicyEsmInterop(), react(), tailwindcss(), devProviderProxy()],
     resolve: {
       alias: {
-        '@': `${process.cwd()}/src`,
+        // Mirrors tsconfig.json `paths` and scripts/repo-scan.cjs › PATH_ALIASES.
+        // From this file, not the cwd, so a build run from another folder still resolves.
+        '@': fileURLToPath(new URL('./src', import.meta.url)),
       },
     },
     server: {

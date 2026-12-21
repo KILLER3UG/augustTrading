@@ -366,7 +366,7 @@ const main = () => {
 
     const cycles = findCycles(graph);
 
-    console.log(`check-boundaries: reach control ${reach.detail}; cycle reach ${cycleReach.detail}; ${files.length} files, ${edges} relative edges, ${RULES.length} rules.`);
+    console.log(`check-boundaries: reach control ${reach.detail}; cycle reach ${cycleReach.detail}; ${files.length} files, ${edges} relative and @/ edges, ${RULES.length} rules.`);
     if (violations.length > 0) {
         for (const v of violations) {
             console.error(`  ${v.file}:${v.line} ${v.kind} import ${v.spec} -> ${v.resolved}`);

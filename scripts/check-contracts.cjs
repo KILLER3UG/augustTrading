@@ -8934,10 +8934,11 @@ function checkTrackedRelativeImports() {
         containWithinRoot: true,
     });
 
+    // Relative and `@/`-aliased specifiers; bare package names are not ours to check.
     const SPEC_PATTERNS = [
-        /(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"](\.[^'"]+)['"]/g,
-        /\bimport\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g,
-        /\brequire\s*\(\s*['"](\.[^'"]+)['"]\s*\)/g,
+        /(?:^|[;\n])\s*(?:import|export)\s+(?:type\s+)?(?:[\s\S]*?\s+from\s+)?['"]((?:\.|@\/)[^'"]+)['"]/g,
+        /\bimport\s*\(\s*['"]((?:\.|@\/)[^'"]+)['"]\s*\)/g,
+        /\brequire\s*\(\s*['"]((?:\.|@\/)[^'"]+)['"]\s*\)/g,
     ];
     const broken = [];
     for (const fileRel of sourceFiles) {
