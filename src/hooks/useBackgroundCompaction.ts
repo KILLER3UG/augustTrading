@@ -18,6 +18,7 @@ import {
     canSummarize,
     compactionUsage,
     shouldCompact,
+    summarizableSlice,
     summarizeOnce,
 } from '../services/trade/contextCompactionJob';
 import {
@@ -63,7 +64,7 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
         // `takeReady` consumes what it returns, so the trigger is checked first:
         // a summary that finished early stays held until it is needed.
         const readyPrecompute = shouldCompact(usage)
-            ? backgroundCompactionStore.takeReady(conversationId, usage.tokens, messages)
+            ? backgroundCompactionStore.takeReady(conversationId, usage.tokens, summarizableSlice(messages).older)
             : null;
         if (readyPrecompute) {
             lastRunTokens.current = usage.tokens;
@@ -94,9 +95,14 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
                     keepId,
                     ceilingTokens: Math.floor(windowTokens * 0.9),
                     currentTokens: usage.tokens,
-                    covered: messages,
+                    // Only the rows the summary is made from: a later edit of a
+                    // recent turn leaves it valid.
+                    covered: summarizableSlice(messages).older,
                     summarize: async () => {
-                        const res = await summarizeOnce(conversationId, { messages, windowTokens, complete, aheadOfTrigger: true });
+                        // Its own dedupe key: sharing the conversation's would hand
+                        // this run, made from rows a rewind may since have removed,
+                        // to the trigger path below.
+                        const res = await summarizeOnce(`${conversationId}::precompute`, { messages, windowTokens, complete, aheadOfTrigger: true });
                         return res?.summary ?? '';
                     },
                 });

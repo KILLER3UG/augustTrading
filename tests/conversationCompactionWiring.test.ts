@@ -177,6 +177,69 @@ describe('background compaction wiring', () => {
         assert.ok(summarized[1].includes('branch 2'), 'the fresh digest covers the new branch');
     });
 
+    it('keeps a held digest when only a recent turn it does not cover was edited', async () => {
+        const turns = (n: number) => Array.from({ length: n }, (_, i) => ({
+            role: i % 2 === 0 ? 'user' as const : 'assistant' as const,
+            content: `turn ${i} `.padEnd(200, 'x'),
+        }));
+        let calls = 0;
+        const complete = async (): Promise<string> => { calls += 1; return DIGEST; };
+        const Probe: React.FC<{ messages: ReturnType<typeof turns> }> = ({ messages }) => {
+            useBackgroundCompaction({
+                conversationId: 'conv-recent-edit', messages, windowTokens: 1_000, busy: false, complete, onSummary: () => {},
+            });
+            return null;
+        };
+        const root = createRoot(dom.window.document.createElement('div'));
+        const settle = async (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
+        await act(async () => { root.render(React.createElement(Probe, { messages: turns(12) })); });
+        await settle(1_700);
+        assert.equal(calls, 1);
+        // Turn 10 was in the kept-recent tail, not in the digest; regenerating it
+        // does not make the digest wrong.
+        const edited = turns(24).map((m, i) => (i === 10 ? { ...m, content: 'regenerated '.padEnd(200, 'y') } : m));
+        await act(async () => { root.render(React.createElement(Probe, { messages: edited })); });
+        await settle(1_700);
+        act(() => { root.unmount(); });
+        assert.equal(calls, 1, 'the held digest is used; no second call');
+    });
+
+    it('does not hand a still-running precompute of rewound rows to the trigger', async () => {
+        const row = (tag: string, i: number) => ({
+            role: i % 2 === 0 ? 'user' as const : 'assistant' as const,
+            content: `${tag} ${i} `.padEnd(200, 'x'),
+        });
+        const turns = (n: number) => Array.from({ length: n }, (_, i) => row('turn', i));
+        const OLD = DIGEST.replace('BTC long thesis', 'OLD branch thesis');
+        let calls = 0;
+        // The precompute is slow: it is still waiting on the model when the
+        // trader rewinds and crosses the trigger.
+        const complete = async (): Promise<string> => {
+            calls += 1;
+            if (calls === 1) { await new Promise(r => setTimeout(r, 2_500)); return OLD; }
+            return DIGEST;
+        };
+        const landed: string[] = [];
+        const Probe: React.FC<{ messages: ReturnType<typeof turns> }> = ({ messages }) => {
+            useBackgroundCompaction({
+                conversationId: 'conv-inflight', messages, windowTokens: 1_000, busy: false, complete,
+                onSummary: (s: string) => { landed.push(s); },
+            });
+            return null;
+        };
+        const root = createRoot(dom.window.document.createElement('div'));
+        const settle = async (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
+
+        await act(async () => { root.render(React.createElement(Probe, { messages: turns(12) })); });
+        await settle(1_700);
+        assert.equal(calls, 1, 'the precompute is running');
+        const branched = [...turns(2), ...Array.from({ length: 22 }, (_, i) => row('branch', i + 2))];
+        await act(async () => { root.render(React.createElement(Probe, { messages: branched })); });
+        await settle(4_000);
+        act(() => { root.unmount(); });
+        assert.deepEqual(landed, [DIGEST], 'only the digest of the current rows lands');
+    });
+
     it('does not spend its failure budget on a thread too short to summarize', async () => {
         const turns = (n: number) => Array.from({ length: n }, (_, i) => ({
             role: i % 2 === 0 ? 'user' as const : 'assistant' as const,
