@@ -16,8 +16,8 @@
  * the app does not keep. The catalogue says what the switch turns on.
  */
 import React, { useMemo } from 'react';
-import { DESK_TOOL_DEFINITIONS, SILENT_LEGACY_TOOL_ALIASES, toolLabel } from '../../../services/analysis/DeskToolsService';
-import { KIND_ORDER, toolKindLabel, toolKindOf, type ToolKind } from '../../../utils/toolKinds';
+import { DESK_TOOL_DEFINITIONS, SILENT_LEGACY_TOOL_ALIASES } from '../../../services/analysis/deskTools/definitions';
+import { KIND_ORDER, toolKindLabel, toolKindOf, toolLabel, type ToolKind } from '../../../utils/toolKinds';
 import { KIND_GLYPH } from '../../shared/toolKindIcons';
 import Disclosure from '../../shared/Disclosure';
 
