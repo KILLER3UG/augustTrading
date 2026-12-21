@@ -34,6 +34,7 @@ import { rememberWithConsolidation } from './profileMemoryConsolidation';
 import { memoryEntryLabel } from './memoryTopics';
 import { getUserProfile } from '../infrastructure/dbService';
 import { checkProfileBiasPromotionEligibility } from './candidateRuleLoop';
+import { getHarnessSettings } from '../../utils/harnessSettings';
 
 const COUNTER_KEY = 'trader_learner_counter_v1';
 const TOGGLE_KEY = 'trader_learning_v1';
@@ -147,7 +148,6 @@ export const runTraderLearner = async (
             // sensitive one is stored FLAGGED, and only when the trader allows
             // sensitive memory at all.
             const { filterMemoryWrite } = await import('../../utils/memoryWriteFilters');
-            const { getHarnessSettings } = await import('../../utils/harnessSettings');
             const verdict = filterMemoryWrite(`${fact.data.description}
 ${fact.data.body}`);
             if (verdict.refused) continue;

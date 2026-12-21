@@ -32,6 +32,7 @@ import type { DeclineRecord } from '../trade/declineLog';
 import type { CandidateRow } from '../signals/candidateLog';
 import { wilsonInterval95 } from '../signals/signalAccuracy';
 import { mergeCaseArchive, caseArchiveDiffers } from './caseBookArchiveCore';
+import { readSignals } from '../signals/signalLedger';
 
 export type CaseKind = 'signal' | 'decline' | 'candidate';
 export type CaseRegime = 'up' | 'down' | 'range';
@@ -175,8 +176,7 @@ export const casesFromCandidates = (rows: readonly CandidateRow[]): TradeCase[] 
 /** Every graded case from the LIVE stores, newest first. The display ledger
  *  prunes its oldest rows, so this alone is a shrinking record. */
 const readLiveCases = async (user: string): Promise<TradeCase[]> => {
-    const [{ readSignals }, { listDeclines }, { readCandidates }] = await Promise.all([
-        import('../signals/signalLedger'),
+    const [{ listDeclines }, { readCandidates }] = await Promise.all([
         import('../trade/declineLog'),
         import('../signals/candidateLog'),
     ]);

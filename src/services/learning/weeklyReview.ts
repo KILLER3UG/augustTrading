@@ -90,6 +90,7 @@ export interface WeeklyReviewDigest {
 }
 
 import { filterTradesBySimulationMode, countSimulatedTrades, type SimulationStatsMode } from '../tracking/paperExecution';
+import { fetchKlines } from '../analysis/KlineService';
 
 const keyFor = (username: string): string =>
     `${KEY_PREFIX}${(username || 'default').trim() || 'default'}`;
@@ -302,7 +303,6 @@ export const runWeeklyReviewIfDue = async (
             // longer drafts skills.
             void (async () => {
                 const { runPassMiningSweep } = await import('./passMining');
-                const { fetchKlines } = await import('../analysis/KlineService');
                 return runPassMiningSweep(trades, username, fetchKlines);
             })()
                 .then(res => {

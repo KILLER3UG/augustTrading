@@ -27,15 +27,15 @@ import { baseOf } from '../../../utils/symbol';
 import { RECENT_TRADES_WINDOW, buildRecentTradesBrief, selectRecentTrades, tallyLine } from '../../../utils/recentTradesBrief';
 import { dataUnavailable, isDataUnavailable } from '../../../utils/harnessMarks';
 import { filterTradesBySimulationMode, countSimulatedTrades, isSimulatedTrade, type SimulationStatsMode } from '../../tracking/paperExecution';
-import { paperAccountSnapshot, submitPaperOrder } from '../../paper/PaperBrokerService';
-import type { PaperOrderAction, PaperSide } from '../../paper/paperCore';
+import { getPaperAccount, paperAccountSnapshot, submitPaperOrder } from '../../paper/PaperBrokerService';
+import { paperEquity, type PaperOrderAction, type PaperSide } from '../../paper/paperCore';
 import { CHART_ACTION_TOOL_DEFS } from '.././deskToolShared';
 import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } from '.././toolArgCoercionCore';
 // The moved vocabulary is re-exported for the lazy consumers and the
 // contract suite: one definition, two addresses.
 import { fetchMarkIndex, normalizeSymbol, verifySymbolAgainstUniverse } from '.././MarketDataService';
 import { sameSymbol } from '../../trade/symbolMark';
-// The market-structure tools ride in LAZY, like the hybrid packet: the cores
+// The market-structure tools ride in LAZY: the cores
 // and their adapter stay out of the entry graph until a seat actually calls
 // one (O-146 — the entry chunk is over its ratchet; a static import here
 // grows it for every boot). Types are erased, so they may import statically.
@@ -48,6 +48,28 @@ import { handleRecallTool } from '../../learning/MemoryRetrievalService';
 import { readToolArtifact } from '.././toolArtifactStore';
 import { formatSkillUri, isSafeSkillRelativePath, parseSkillUri, SKILL_FILES_SAMPLE_CAP } from '../../learning/skillUriCore';
 import type { DiagnosisBrief } from '../../tracking/diagnosisBrief';
+import { getActiveUsername } from '../../../utils/activeUser';
+import { plannedRiskReward } from '../../../utils/riskReward';
+import { readDiagnoses, readTrackedPositions } from '../../tracking/positionStore';
+import { readSignals } from '../../signals/signalLedger';
+import { clusterRows, regimeIdMatches, regimeIdOf } from '../../learning/setupClusterStats';
+import { searchAllSessionsForTool, formatUnifiedSessionSearchDigest } from '../../trade/sessionSearchTool';
+import { getActiveSession, mutate, setActiveSymbol } from '../../trade/chatStore';
+import { searchChatHistory, formatChatHitsDigest } from '../../infrastructure/sessionSearch';
+import { getMemoryFiles, writeModelNote, buildNotebookMapMarkdown } from '../../learning/MemoryFilesService';
+import { getSkill, skillPathOf, skillIndexRows, skillLibraryVersion, writeSkillFile, skillWriteRejection, listSkillFiles } from '../../learning/SkillFileService';
+import { recordUsage } from '../../learning/featureUsage';
+import { readDeskRules, retireDeskRule, deskRuleLine } from '../../learning/deskRules';
+import { readDeskReview } from '../../learning/deskReview';
+import { classifyUtcSession } from '../../learning/executionAutopsyCore';
+import { fetchHybridData, generateHybridPromptInjection } from '../HybridIntelligenceService';
+import { fetchKlines, fetchKlinesTagged, spotMirrorSourceNote } from '../KlineService';
+import * as jt from '../journalTools';
+import { requestUserInput } from '../askUserInput';
+import { proposeForgedTool } from '../../tools/toolForge';
+import { normalizePlanSteps, setTurnPlan } from '../../trade/turnPlan';
+import { rankBestSetups, bestSetupsToMarkdown } from '../../trade/bestSetups';
+import { CHART_INDICATOR_IDS, CHART_INDICATOR_LABELS, readChartIndicatorSettings, writeChartIndicatorSettings } from '../../trade/chartIndicatorSettings';
 
 export async function executeDeskTool(
     call: DeskToolCall,
@@ -165,7 +187,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // deadline — a human cannot answer in 20 seconds — so the batch
                 // call site exempts it and this waits on the turn signal plus its
                 // own window (services/analysis/askUserInput.ts).
-                const { requestUserInput } = await import('.././askUserInput');
                 const rawQuestions = Array.isArray(call.arguments.questions) ? call.arguments.questions : [];
                 const questions = rawQuestions.slice(0, 3).map((q, i) => {
                     const item = q as Record<string, unknown>;
@@ -216,9 +237,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // Direct correction (owner ruling 2026-10-29: no approval gate).
                 // The amendment row is the activity log; Undo restores the bytes.
                 try {
-                    const { getMemoryFiles } = await import('../../learning/MemoryFilesService');
                     const { applyAmendmentNow } = await import('../../learning/memoryAmendments');
-                    const { getActiveUsername } = await import('../../../utils/activeUser');
                     const { filterMemoryWrite, isInstructionFolder, verifyMemoryProvenance, untrustedFactIsProvable } = await import('../../../utils/memoryWriteFilters');
                     const fileName = String(call.arguments.file_name ?? '').replace(/\.md$/i, '');
                     const files = getMemoryFiles();
@@ -285,7 +304,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // never touches the network; approval is a human action.
                 try {
                     const parsed = JSON.parse(String(call.arguments.parameters_json ?? '{}')) as Record<string, string>;
-                    const { proposeForgedTool } = await import('../../tools/toolForge');
                     const tool = proposeForgedTool({
                         name: String(call.arguments.name ?? ''),
                         description: String(call.arguments.description ?? ''),
@@ -307,8 +325,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // asked. Everything inferred lands in reflections/ as
                 // [observed n=N] — context, never a rule, never evidence.
                 try {
-                    const { writeModelNote, getMemoryFiles } = await import('../../learning/MemoryFilesService');
-                    const { getActiveUsername } = await import('../../../utils/activeUser');
                     const {
                         filterMemoryWrite, observedReflection, verifyMemoryProvenance, untrustedFactIsProvable,
                     } = await import('../../../utils/memoryWriteFilters');
@@ -387,7 +403,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 break;
             }
             case 'get_notebook_map': {
-                const { buildNotebookMapMarkdown } = await import('../../learning/MemoryFilesService');
                 content = buildNotebookMapMarkdown();
                 break;
             }
@@ -410,7 +425,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     const received = Object.keys(call.arguments ?? {}).join(', ') || 'no arguments';
                     return rejectedResult(call, `skill_view rejected: pass {"skill":"<slug>"} — the slug exactly as skill_index lists it (got ${received}).`);
                 }
-                const { getSkill, skillPathOf } = await import('../../learning/SkillFileService');
                 const skill = getSkill(wanted);
                 if (!skill) return rejectedResult(call, `skill_view rejected: no skill named "${wanted}" in the index`);
                 // The inactivity Curator's usage stamp: every skill_view is a
@@ -506,7 +520,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         const { trendBias } = await import('../../trade/regime');
                         const closes = chartIsSignalCoin ? (snapAtEmit?.evalCandles ?? []).map(c => c.close) : [];
                         if (closes.length >= 30) marketRegime = trendBias(closes);
-                        const daily = snapAtEmit ? await (await import('../../analysis/KlineService')).fetchKlines(argCoin, '1d', 60) : [];
+                        const daily = snapAtEmit ? await fetchKlines(argCoin, '1d', 60) : [];
                         if (daily.length >= 30) {
                             htfAligned = argDirection === 'Long'
                                 ? trendBias(daily.map(k => k.close)) === 'bull'
@@ -552,19 +566,14 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     // E3: the receipt's R:R is the CANONICAL number —
                     // utils/riskReward owns the arithmetic, so the receipt and
                     // the card can never quote two different ratios.
-                    const { plannedRiskReward } = await import('../../../utils/riskReward');
                     const rr = plannedRiskReward({ entry: s.entry, stopLoss: s.stop, takeProfits: [s.target] });
                     // E7: the coin's last stored diagnosis, forward-fed as
                     // REFERENCE for this read. Absent is absent — a read
                     // failure here never fabricates a lesson.
                     let previousDiagnosis: DiagnosisBrief | null = null;
                     try {
-                        const { getActiveUsername } = await import('../../../utils/activeUser');
                         const user = getActiveUsername();
-                        const [{ readDiagnoses, readTrackedPositions }, { latestDiagnosisBrief }] = await Promise.all([
-                            import('../../tracking/positionStore'),
-                            import('../../tracking/diagnosisBrief'),
-                        ]);
+                        const { latestDiagnosisBrief } = await import('../../tracking/diagnosisBrief');
                         const [diagRead, posRead] = await Promise.all([readDiagnoses(user), readTrackedPositions(user)]);
                         previousDiagnosis = diagRead.ok && posRead.ok
                             ? latestDiagnosisBrief(diagRead.value, posRead.value, s.coin)
@@ -635,7 +644,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // Unified episodic recall: canonical Chat conversations AND
                 // the dock's chat sessions, tagged by surface. Same 3000-char
                 // budget (TOOL_BUDGETS), one ranking formula, no silent cap.
-                const { searchAllSessionsForTool, formatUnifiedSessionSearchDigest } = await import('../../trade/sessionSearchTool');
                 const result = await searchAllSessionsForTool({
                     query: asString(call.arguments.query),
                     ...(typeof call.arguments.limit === 'number' ? { limit: call.arguments.limit } : {}),
@@ -646,7 +654,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 content = formatUnifiedSessionSearchDigest(result, TOOL_BUDGETS.session_search ?? 3000);
                 // The synonym lexicon's keep/cut evidence (benchmarks.md).
                 try {
-                    const { recordUsage } = await import('../../learning/featureUsage');
                     recordUsage('search.query');
                     if (result.hits.some(h => h.viaSynonym)) recordUsage('search.synonym_hit');
                 } catch { /* a lost count never breaks the search */ }
@@ -720,8 +727,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // The desk's self-taught rules (learning/deskRules) and review
                 // record (learning/deskReview). Read, or a veto on the
                 // trader's word — never an adoption: evidence adopts.
-                const { readDeskRules, retireDeskRule, deskRuleLine } = await import('../../learning/deskRules');
-                const { readDeskReview } = await import('../../learning/deskReview');
                 const action = asString(call.arguments.action) || 'list';
                 if (action === 'retire') {
                     const id = asString(call.arguments.id);
@@ -753,7 +758,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // Ephemeral, turn-scoped. The receipt is deliberately small:
                 // the pill renders from turnPlan's live store, not from this
                 // text, so a clipped receipt can never desync the UI.
-                const { normalizePlanSteps, setTurnPlan } = await import('../../trade/turnPlan');
                 const verdict = normalizePlanSteps(call.arguments);
                 if (!verdict.ok) {
                     return rejectedResult(call, `update_plan rejected: ${verdict.error}`);
@@ -890,7 +894,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 break;
             }
             case 'skill_index': {
-                const { skillIndexRows, skillLibraryVersion } = await import('../../learning/SkillFileService');
                 const rows = skillIndexRows();
                 const version = skillLibraryVersion();
                 content = JSON.stringify({
@@ -906,7 +909,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     return rejectedResult(call, 'skill_write rejected: call skill_index and review the whole library in an earlier round before writing.');
                 }
                 try {
-                    const { writeSkillFile, skillWriteRejection } = await import('../../learning/SkillFileService');
                     const raw = call.arguments.supersedes;
                     const supersedes = Array.isArray(raw)
                         ? raw.map(String)
@@ -1014,11 +1016,8 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 content = await runBtcContext(asSymbol(call.arguments.symbol, fallback));
                 break;
             case 'get_market_packet': {
-                // The whole hybrid packet in one call — lazy-imported so the
-                // desk-tool layer never statically depends on the intelligence
-                // service (same cycle discipline as the eval scheduler).
+                // The whole hybrid packet in one call.
                 const sym = asSymbol(call.arguments.symbol, fallback);
-                const { fetchHybridData, generateHybridPromptInjection } = await import('.././HybridIntelligenceService');
                 const packet = await fetchHybridData(sym);
                 // ONLY the pre-stamp packet is produced here. The live-mark /
                 // forming-candle stamps are appended per call (see the tail
@@ -1167,7 +1166,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // Settings (equity, risk %, leverage) — their number, never an
                 // invented one. No equity in either place → sizing stays
                 // unavailable, as the core says.
-                const { getHarnessSettings } = await import('../../../utils/harnessSettings');
                 const hs = getHarnessSettings();
                 const argNum = (v: unknown): number | undefined => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : undefined);
                 const equityArg = argNum(tmArgs.equity_usd);
@@ -1308,9 +1306,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
             case 'risk_state':
             case 'meta_label':
             case 'playbook_attribution': {
-                // Lazy: the journal readers bundle the cluster-stats and
-                // accuracy modules; keep them out of the entry graph too.
-                const jt = await import('.././journalTools');
                 if (call.name === 'setup_base_rate') {
                     const wantCoin = asString(call.arguments.coin) || undefined;
                     const wantDir = String(call.arguments.direction) === 'Long' ? 'Long'
@@ -1325,16 +1320,12 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     let signalWindows: Array<{ emittedAt: number; resolvedAt: number }> | undefined;
                     let entryReturns: number[] | undefined;
                     try {
-                        const [{ readSignals }, scs] = await Promise.all([
-                            import('../../signals/signalLedger'),
-                            import('../../learning/setupClusterStats'),
-                        ]);
                         const journalMatchedCount = wantFamily || wantPlaybook
                             ? -1
-                            : scs.clusterRows(context.trades ?? [], { coin: wantCoin, direction: wantDir }).filter(t => {
+                            : clusterRows(context.trades ?? [], { coin: wantCoin, direction: wantDir }).filter(t => {
                                 if (!wantRegime) return true;
-                                const rec = scs.regimeIdOf(t);
-                                return rec !== null && scs.regimeIdMatches(rec, jt.normaliseRegimeQuery(wantRegime));
+                                const rec = regimeIdOf(t);
+                                return rec !== null && regimeIdMatches(rec, jt.normaliseRegimeQuery(wantRegime));
                             }).length;
                         const normRegime = wantRegime ? jt.normaliseRegimeQuery(wantRegime) : undefined;
                         const settled = readSignals().filter(r => {
@@ -1343,7 +1334,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                             if (wantDir && r.signal.direction !== wantDir.toLowerCase()) return false;
                             if (normRegime) {
                                 const sigRegime = r.signal.marketRegime?.trim().toLowerCase();
-                                if (!sigRegime || !scs.regimeIdMatches(sigRegime, normRegime)) return false;
+                                if (!sigRegime || !regimeIdMatches(sigRegime, normRegime)) return false;
                             }
                             return true;
                         });
@@ -1362,10 +1353,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         entryReturns,
                     });
                 } else if (call.name === 'risk_state') {
-                    const [{ getPaperAccount }, { paperEquity }] = await Promise.all([
-                        import('../../paper/PaperBrokerService'),
-                        import('../../paper/paperCore'),
-                    ]);
                     const paperAcct = await getPaperAccount().catch(() => null);
                     const paperEq = paperAcct ? paperEquity(paperAcct, {}) : undefined;
                     content = jt.runRiskStateTool(context.trades ?? [], Date.now(), {
@@ -1479,7 +1466,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 break;
             case 'recall_chat': case 'memory_search_sessions': {
                 // Search past analysis sessions (stored conversations).
-                const { searchChatHistory, formatChatHitsDigest } = await import('../../infrastructure/sessionSearch');
                 const query = asString(call.arguments.query);
                 if (!query) {
                     content = JSON.stringify({ error: 'query is required' });
@@ -1502,7 +1488,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // skill library so the model can cite the matching playbooks.
                 const sym = asSymbol(call.arguments.symbol, fallback);
                 const ivl = asString(call.arguments.interval) || context.chartInterval || '15m';
-                const { fetchKlinesTagged, spotMirrorSourceNote } = await import('.././KlineService');
                 const tagged = await fetchKlinesTagged(sym, ivl, 60);
                 const klines = tagged.candles;
                 if (klines.length < 25) {
@@ -1514,8 +1499,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 const setups = scanSetups(klines.map(k => ({ time: k.time, open: k.open, high: k.high, low: k.low, close: k.close, volume: k.volume })));
                 let skillIndex: Array<{ slug: string; description?: string; enabled: boolean }> = [];
                 try {
-                    const { listSkillFiles } = await import('../../learning/SkillFileService');
-                    const { skillFormatIssues } = await import('../../../utils/skillFrontmatter');
                     skillIndex = listSkillFiles()
                         .filter(s => s.file.enabled)
                         // The same gate as the catalogue and recall: this line is
@@ -1556,7 +1539,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     content = `scan_confluence rejected: ${norm.error}`;
                     break;
                 }
-                const { fetchKlinesTagged } = await import('.././KlineService');
                 const { scanSetups } = await import('../../trade/setupScan');
                 const { trendBias } = await import('../../trade/regime');
                 const pairs = scanPairs(norm.symbols, norm.timeframes);
@@ -1587,7 +1569,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 const ivl = asString(call.arguments.interval) || context.chartInterval || '15m';
                 const rawH = Number(call.arguments.horizon_bars);
                 const horizon = Math.min(Math.max(Number.isFinite(rawH) ? Math.round(rawH) : 24, 1), 96);
-                const { fetchKlinesTagged, spotMirrorSourceNote } = await import('.././KlineService');
                 const tagged = await fetchKlinesTagged(sym, ivl, 300);
                 const klines = tagged.candles;
                 if (klines.length === 0) {
@@ -1649,7 +1630,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 const side: 'any' | 'long' | 'short' = sideArg === 'long' || sideArg === 'short' ? sideArg : 'any';
                 const interval = '15m';
                 const { runScreenerWithStatus } = await import('../../trade/screener');
-                const { rankBestSetups, bestSetupsToMarkdown } = await import('../../trade/bestSetups');
                 const scan = await runScreenerWithStatus({
                     limit: top, interval, trades: context.trades || [], signal: context.signal,
                 });
@@ -1703,7 +1683,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 if (!known.includes(raw)) {
                     return rejectedResult(call, `set_chart_timeframe rejected: "${raw}" is not a timeframe this chart draws. Choose one of: ${known.join(', ')}.`);
                 }
-                const { getActiveSession, mutate } = await import('../../trade/chatStore');
                 const session = getActiveSession();
                 if (!session) {
                     return rejectedResult(call, 'set_chart_timeframe rejected: no active chat session carries the chart.');
@@ -1729,27 +1708,24 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // visibility only, series still come from chartIndicators.
                 const id = asString(call.arguments.id).trim();
                 const enabled = call.arguments.enabled;
-                const { CHART_INDICATOR_IDS: ids, CHART_INDICATOR_LABELS: labels, readChartIndicatorSettings: read, writeChartIndicatorSettings: write } =
-                    await import('../../trade/chartIndicatorSettings');
-                const knownIds = ids as readonly string[];
+                const knownIds = CHART_INDICATOR_IDS as readonly string[];
                 if (!knownIds.includes(id)) {
                     return rejectedResult(call, `toggle_chart_study rejected: "${id}" is not a study this chart can draw. Choose one of: ${knownIds.join(', ')}.`);
                 }
                 if (typeof enabled !== 'boolean') {
                     return rejectedResult(call, 'toggle_chart_study rejected: enabled must be true or false.');
                 }
-                const { getActiveUsername } = await import('../../../utils/activeUser');
                 const user = getActiveUsername() || 'default';
-                const current = read(user);
+                const current = readChartIndicatorSettings(user);
                 if (current.visible[id as keyof typeof current.visible] === enabled) {
                     const state = enabled ? 'already on' : 'already off';
-                    content = `${labels[id as keyof typeof labels]} is ${state}. Nothing changed.`;
+                    content = `${CHART_INDICATOR_LABELS[id as keyof typeof CHART_INDICATOR_LABELS]} is ${state}. Nothing changed.`;
                     break;
                 }
                 const next = { visible: { ...current.visible, [id]: enabled } };
-                write(user, next);
+                writeChartIndicatorSettings(user, next);
                 content = [
-                    `${labels[id as keyof typeof labels]} ${enabled ? 'ON' : 'OFF'} on the chart.`,
+                    `${CHART_INDICATOR_LABELS[id as keyof typeof CHART_INDICATOR_LABELS]} ${enabled ? 'ON' : 'OFF'} on the chart.`,
                     enabled
                         ? 'Its series compute from the shared series module, so the line and the values you read are the same numbers. Read it with get_chart_studies when you need them.'
                         : 'Its series are cleared, so a later on starts a fresh read rather than reviving a stale value. This changed what is DRAWN, not any price.',
@@ -1780,7 +1756,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     return rejectedResult(call, `switch_chart_symbol rejected: ${next} is not a TRADING USDT perpetual in the live universe. Call run_screener or find_best_setups for real symbols.`);
                 }
                 if (universeVerdict === 'verified') verification = 'verified against the live USDT-perp universe';
-                const { getActiveSession, setActiveSymbol } = await import('../../trade/chatStore');
                 if (!getActiveSession()) {
                     return rejectedResult(call, 'switch_chart_symbol rejected: no active chat session carries the instrument.');
                 }
@@ -1817,7 +1792,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         const closes = sameCoin ? (context.getChartSnapshot?.()?.evalCandles ?? []).map(c => c.close) : [];
                         if (closes.length >= 30) declineRegime = (await import('../../trade/regime')).trendBias(closes);
                     } catch { /* an unread regime stays unset, never guessed */ }
-                    const { classifyUtcSession } = await import('../../learning/executionAutopsyCore');
                     const declineSkill = context.skillSlugsRead && context.skillSlugsRead.length > 0
                         ? context.skillSlugsRead[context.skillSlugsRead.length - 1]
                         : undefined;

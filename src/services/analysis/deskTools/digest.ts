@@ -11,7 +11,7 @@ import { ACTIONABLE_TOOL_META, ACTIONABLE_TOOLS, TOOL_LABELS, toolLabel } from '
 import { findClipIn, isDataUnavailable } from '../../../utils/harnessMarks';
 // The moved vocabulary is re-exported for the lazy consumers and the
 // contract suite: one definition, two addresses.
-// The market-structure tools ride in LAZY, like the hybrid packet: the cores
+// The market-structure tools ride in LAZY: the cores
 // and their adapter stay out of the entry graph until a seat actually calls
 // one (O-146 — the entry chunk is over its ratchet; a static import here
 // grows it for every boot). Types are erased, so they may import statically.

@@ -29,6 +29,7 @@
 import type { ChatMessage } from '../providers/GenericProviderService';
 import { getActiveUsername } from '../../utils/activeUser';
 import { estimateMessagesTokens } from '../providers/contextCompact';
+import { loadProviderConfigs, getReadyProviders } from '../infrastructure/ProviderConfigService';
 
 /** Start summarizing at this share of the window — 90%, the same trigger the
  *  wire compactor uses (`utils/contextWindow.COMPACTION_TRIGGER_RATIO`), so
@@ -220,8 +221,7 @@ export const summarizeOnce = (
  */
 export const resolveCompactionComplete = async (): Promise<((prompt: string) => Promise<string>) | null> => {
     try {
-        const [{ loadProviderConfigs, getReadyProviders }, { getQuickResponse }, engine] = await Promise.all([
-            import('../infrastructure/ProviderConfigService'),
+        const [{ getQuickResponse }, engine] = await Promise.all([
             import('../providers/GenericProviderService'),
             import('./../trade/autonomyEngine'),
         ]);

@@ -1,6 +1,8 @@
 import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolResult } from '../types';
 import { rejectedResult, seatAllows } from '../guards';
 import { asString } from '../internal';
+import { getActiveUsername } from '../../../../utils/activeUser';
+import { getHarnessSettings } from '../../../../utils/harnessSettings';
 
 /**
  * memoryWriteHandlers — the notebook memory tools: remember, read_memory, memory_update, forget, memory.
@@ -22,7 +24,6 @@ export async function runMemoryWriteTool(call: DeskToolCall, context: DeskToolCo
                 // already sees what exists before choosing slug vs new.
                 try {
                     const { normalizeKind, normalizeSubject, slugify, flushProfileMemoryWrites } = await import('../../../learning/profileMemory');
-                    const { getActiveUsername } = await import('../../../../utils/activeUser');
                     const kind = normalizeKind(call.arguments.kind);
                     if (!kind) {
                         return rejectedResult(call, 'remember rejected: kind must be user | feedback | project | reference');
@@ -106,7 +107,6 @@ ${body}`);
                     if (verdict.refused) {
                         return rejectedResult(call, `remember rejected: ${verdict.refused}`);
                     }
-                    const { getHarnessSettings } = await import('../../../../utils/harnessSettings');
                     const sensitiveAllowed = getHarnessSettings().sensitiveMemoryEnabled === true;
                     if (verdict.sensitive && !sensitiveAllowed) {
                         return rejectedResult(call, 'remember rejected: this is a sensitive-category fact (health/finances/identity) and the sensitive-memory setting is off');
@@ -258,7 +258,6 @@ ${body}`);
             }
             case 'memory_update': {
                 const { updateProfileMemory, flushProfileMemoryWrites } = await import('../../../learning/profileMemory');
-                const { getActiveUsername } = await import('../../../../utils/activeUser');
                 const slug = asString(call.arguments.slug).trim();
                 const modeRaw = asString(call.arguments.mode).trim();
                 const mode = (['replace', 'append', 'patch'] as const).find(m => m === modeRaw);
@@ -333,7 +332,6 @@ ${body}`);
             case 'forget': case 'memory_delete': {
                 const { forgetProfileMemory, getProfileMemory, flushProfileMemoryWrites } = await import('../../../learning/profileMemory');
                 const { explicitlyRequestedDelete } = await import('../../../../utils/memoryWriteFilters');
-                const { getActiveUsername } = await import('../../../../utils/activeUser');
                 const slug = asString(call.arguments.slug);
                 const entry = slug ? getProfileMemory(slug, getActiveUsername()) : undefined;
                 if (!entry) {
@@ -407,7 +405,6 @@ ${body}`);
                 // safeguard overrides and (unless opted in) sensitive personal
                 // categories never land there just because the tool is new.
                 const { filterMemoryWrite } = await import('../../../../utils/memoryWriteFilters');
-                const { getHarnessSettings } = await import('../../../../utils/harnessSettings');
                 const sensitiveAllowed = getHarnessSettings().sensitiveMemoryEnabled === true;
                 for (const [index, op] of operations.entries()) {
                     const verdict = filterMemoryWrite(`${op.old_text ?? ''}\n${op.content ?? ''}`);

@@ -23,6 +23,9 @@ import {
     sessionRangeFrom, stepTrigger,
     type SessionRange, type StandingTrigger, type TriggerCondition, type TriggerObservation, type TriggerSession,
 } from './triggerCore';
+import { queueHarnessSignal } from './chatStore';
+import { fetchFundingRate } from '../analysis/MarketDataService';
+import { readSignals } from '../signals/signalLedger';
 
 const KEY_PREFIX = 'standing_triggers_v1';
 export const TRIGGER_TICK_MS = 15_000;
@@ -187,7 +190,7 @@ const defaultIo: TriggerIo = {
         const hit = fundingCache.get(symbol);
         if (hit && Date.now() - hit.at < FUNDING_EVERY_MS) return hit.value;
         let value: number | null;
-        try { value = await (await import('../analysis/MarketDataService')).fetchFundingRate(symbol); } catch { value = null; }
+        try { value = await fetchFundingRate(symbol); } catch { value = null; }
         fundingCache.set(symbol, { at: Date.now(), value });
         return value;
     },
@@ -209,7 +212,6 @@ const defaultIo: TriggerIo = {
         return range;
     },
     resolutions: async (user) => {
-        const { readSignals } = await import('../signals/signalLedger');
         return readSignals(user)
             .filter(r => r.resolution && r.resolution.status !== 'never_triggered')
             .map(r => ({
@@ -221,7 +223,7 @@ const defaultIo: TriggerIo = {
             .sort((a, b) => a.at - b.at);
     },
     wake: (text, sid) => {
-        void import('./chatStore').then(cs => cs.queueHarnessSignal(text, sid)).catch(() => { /* a lost wake is a missed alert, never a crash */ });
+        try { queueHarnessSignal(text, sid); } catch { /* a lost wake is a missed alert, never a crash */ }
     },
 };
 

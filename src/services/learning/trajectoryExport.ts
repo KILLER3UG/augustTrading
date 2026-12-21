@@ -16,6 +16,8 @@
 import { readSignals } from '../signals/signalLedger';
 import type { SignalRow } from '../../types/signal';
 import { getActiveUsername } from '../../utils/activeUser';
+import { plannedRiskReward } from '../../utils/riskReward';
+import { readDiagnoses } from '../tracking/positionStore';
 
 export interface TrajectoryRecord {
     known_at_decision_time: {
@@ -114,7 +116,6 @@ export const exportTrajectoryJsonl = async (
     // refused: …" / noLesson) marks the record instead of shipping clean.
     let diagnoses: Map<string, { hindsightRefused: boolean }> = new Map();
     try {
-        const { readDiagnoses } = await import('../tracking/positionStore');
         const diagRead = await readDiagnoses(user);
         if (diagRead.ok) {
             for (const d of diagRead.value) {
@@ -127,7 +128,6 @@ export const exportTrajectoryJsonl = async (
     } catch {
         diagnoses = new Map();
     }
-    const { plannedRiskReward } = await import('../../utils/riskReward');
     const lines: string[] = [];
     let openCount = 0;
     for (const row of rows) {

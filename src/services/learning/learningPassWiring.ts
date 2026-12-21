@@ -16,6 +16,9 @@
  */
 
 import { getHarnessSettings } from '../../utils/harnessSettings';
+import { readSignals } from '../signals/signalLedger';
+import { buildExecutionAutopsy, formatAutopsyForPrompt } from './executionAutopsyCore';
+import { getPaperAccount } from '../paper/PaperBrokerService';
 import { getActiveUsername } from '../../utils/activeUser';
 import {
     BACKGROUND_REVIEW_ALLOWED_TOOLS,
@@ -82,7 +85,6 @@ const emit = async (emission: BackgroundReviewEmission): Promise<{ ok: boolean; 
     // quotes the trader's raw words into these entries, so filtering here is
     // the only place the sensitive-memory opt-out can be honoured.
     const { filterMemoryWrite } = await import('../../utils/memoryWriteFilters');
-    const { getHarnessSettings } = await import('../../utils/harnessSettings');
     const rawOps = emission.tool === 'memory' ? emission.args.operations : undefined;
     const fields = emission.tool === 'memory'
         ? (Array.isArray(rawOps) ? rawOps : []).flatMap(op => {
@@ -140,13 +142,10 @@ export const maybeRunAgentLearningPass = async (
 ): Promise<BackgroundReviewReceipt | null> => {
     const settings = getHarnessSettings();
     if (!settings.backgroundReviewEnabled) return null;
-    let autopsy: Awaited<ReturnType<typeof import('./executionAutopsyCore').buildExecutionAutopsy>> | undefined;
+    let autopsy: Awaited<ReturnType<typeof buildExecutionAutopsy>> | undefined;
     try {
         const username = getActiveUsername() || 'default';
-        const [{ readSignals }, { getPaperAccount }, { buildExecutionAutopsy, formatAutopsyForPrompt }, { getCachedCuratedMemorySnapshot, getCuratedMemoryText }, { isRejectedFingerprint }] = await Promise.all([
-            import('../signals/signalLedger'),
-            import('../paper/PaperBrokerService'),
-            import('./executionAutopsyCore'),
+        const [{ getCachedCuratedMemorySnapshot, getCuratedMemoryText }, { isRejectedFingerprint }] = await Promise.all([
             import('./curatedMemory'),
             import('./rejectedFingerprints'),
         ]);

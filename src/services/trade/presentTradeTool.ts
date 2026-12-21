@@ -34,13 +34,14 @@ import {
     getCachedReplayStats,
     getCachedSpotVsPerp,
 } from './scopedRulesRuntime';
-import { getCachedPaperAccountView } from '../paper/PaperBrokerService';
+import { getCachedPaperAccountView, getPaperAccount } from '../paper/PaperBrokerService';
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { plannedRiskUsdOf, resolveEquityBasis, resolveProposalSizingInputs, type PendingLiveTrade } from './equityBaseCore';
 import { defaultLeverage } from '../../utils/conversationUtils';
 import type { Kline } from '../../types/message';
 import type { WatchPlan } from './tradePlanLevels';
 import { sameSymbol } from './symbolMark';
+import * as mds from '../analysis/MarketDataService';
 
 /**
  * Injectable inputs for the deterministic math gate. Tests stub these;
@@ -83,7 +84,6 @@ const resolveDefaultPresentAccount = async (
     let paperRiskPercent: number | null = null;
     let paperLeverage: number | null = null;
     try {
-        const { getPaperAccount } = await import('../paper/PaperBrokerService');
         const account = await withTimeout(getPaperAccount(), null as never);
         if (account) {
             paperEquityUsd = account.cashBalanceUsd > 0 ? account.cashBalanceUsd : account.config.startingBalanceUsd;
@@ -115,7 +115,6 @@ const defaultPresentTradeMathDeps: PresentTradeMathDeps = {
     getAccount: () => resolveDefaultPresentAccount(true),
     getFunding: async symbol => {
         try {
-            const mds = await import('../analysis/MarketDataService');
             const [intervalHours, mark] = await Promise.all([
                 withTimeout(mds.fetchFundingInfo(symbol).catch(() => null), null),
                 withTimeout(mds.fetchMarkIndex(symbol).catch(() => null), null as never),

@@ -14,7 +14,7 @@ import { calculateCorrelationRisk } from '../.././CorrelationRiskService';
 // The moved vocabulary is re-exported for the lazy consumers and the
 // contract suite: one definition, two addresses.
 import { fetchDerivativesData, fetchFundingRate, fetchFuturesOHLCV, fetchFuturesTicker24h, fetchMarkIndex, fetchOrderBookDepth, fetchRecentLiquidations, verifySymbolAgainstUniverse, estimateBookSlippage, fetchDeribitOptionsContext } from '../.././MarketDataService';
-// The market-structure tools ride in LAZY, like the hybrid packet: the cores
+// The market-structure tools ride in LAZY: the cores
 // and their adapter stay out of the entry graph until a seat actually calls
 // one (O-146 — the entry chunk is over its ratchet; a static import here
 // grows it for every boot). Types are erased, so they may import statically.
@@ -22,6 +22,9 @@ import { fetchDerivativesData, fetchFundingRate, fetchFuturesOHLCV, fetchFutures
 /** The one lazy door to the market-structure tool adapters. */
 const importMarketTools = (): Promise<typeof import('../.././marketTools')> => import('../.././marketTools');
 import { getSessionContext } from '../../../infrastructure/SessionService';
+import { fetchKlinesTagged, spotMirrorSourceNote } from '../../KlineService';
+import { calculateAdvancedVolume, calculateEnhancedKeyLevels, calculateIchimoku, calculateIndicators, calculateMomentum, calculateRegime, calculateVWAP } from '../../TechnicalAnalysisService';
+import { TA_STUDIES } from '../../taLibrary';
 
 const stripHtml = (html: string): string =>
     html.replace(/<[^>]+>/g, ' ').replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'").replace(/\s+/g, ' ').trim();
@@ -317,7 +320,7 @@ const INDICATOR_GROUPS = {
 type IndicatorGroup = keyof typeof INDICATOR_GROUPS;
 
 /** The taLibrary catalogue groups, mapped onto the tool's `ta*` ids. */
-const TA_GROUP_TO_KEYS: Record<string, keyof typeof import('../.././taLibrary').TA_STUDIES> = {
+const TA_GROUP_TO_KEYS: Record<string, keyof typeof TA_STUDIES> = {
     taAverages: 'averages',
     taBands: 'bands',
     taOscillators: 'oscillators',
@@ -353,9 +356,8 @@ export async function runKeyLevels(symbol: string, interval: string): Promise<st
             error: `not enough candles (${klines?.length ?? 0}) to compute key levels — the feed returned too little history; retry once, or grade without the levels rather than inferring them`,
         });
     }
-    const T = await import('../.././TechnicalAnalysisService');
-    const enhanced = T.calculateEnhancedKeyLevels(klines, tf);
-    const vwap = T.calculateVWAP(klines);
+    const enhanced = calculateEnhancedKeyLevels(klines, tf);
+    const vwap = calculateVWAP(klines);
     const mark = klines[klines.length - 1].close;
     const rp = (n: number): number => Number(n.toFixed(Math.abs(n) >= 100 ? 2 : 6));
     const distancePct = (price: number): number => Number((((price - mark) / mark) * 100).toFixed(2));
@@ -479,7 +481,6 @@ export async function runIndicators(symbol: string, interval: string, groups: st
     if (!klines || klines.length < 30) {
         return JSON.stringify({ symbol, interval: tf, error: `not enough candles (${klines?.length ?? 0}) to compute these studies` });
     }
-    const T = await import('../.././TechnicalAnalysisService');
     const out: Record<string, unknown> = {
         symbol,
         interval: tf,
@@ -494,22 +495,22 @@ export async function runIndicators(symbol: string, interval: string, groups: st
     for (const group of asked) {
         switch (group) {
             case 'core':
-                out.core = T.calculateIndicators(klines);
+                out.core = calculateIndicators(klines);
                 break;
             case 'momentum':
-                out.momentum = T.calculateMomentum(klines);
+                out.momentum = calculateMomentum(klines);
                 break;
             case 'regime':
-                out.regime = T.calculateRegime(klines);
+                out.regime = calculateRegime(klines);
                 break;
             case 'volume':
-                out.volume = T.calculateAdvancedVolume(klines);
+                out.volume = calculateAdvancedVolume(klines);
                 break;
             case 'vwap':
-                out.vwap = T.calculateVWAP(klines);
+                out.vwap = calculateVWAP(klines);
                 break;
             case 'ichimoku':
-                out.ichimoku = T.calculateIchimoku(klines);
+                out.ichimoku = calculateIchimoku(klines);
                 break;
             case 'structure': {
                 // calculateConfluenceScore is deliberately absent: it compares
@@ -523,7 +524,7 @@ export async function runIndicators(symbol: string, interval: string, groups: st
                 // again as siblings was both duplication and what pushed this
                 // study past the result budget. It returns the nearest few per
                 // side, which is the whole decision surface.
-                const enhanced = T.calculateEnhancedKeyLevels(klines, tf);
+                const enhanced = calculateEnhancedKeyLevels(klines, tf);
                 const lastClose = klines[klines.length - 1].close;
                 // One line per level: "price (source, strength, N touches)".
                 // The raw objects carry a type/timeframe/touchCount per level
@@ -551,7 +552,6 @@ export async function runIndicators(symbol: string, interval: string, groups: st
                 // The taLibrary catalogue groups (taAverages, taBands, ...).
                 const taKey = TA_GROUP_TO_KEYS[group];
                 if (!taKey) break;
-                const { TA_STUDIES } = await import('../.././taLibrary');
                 const result = TA_STUDIES[taKey].run(klines);
                 // Historical volatility is ANNUALISED, so the same factor applied to 5m bars
                 // and to daily bars is not a small error — it is a meaningless
@@ -599,8 +599,6 @@ export async function runAllTimeframes(
         skipMicrostructure?: boolean;
     },
 ): Promise<string> {
-    const { fetchKlinesTagged, spotMirrorSourceNote } = await import('../.././KlineService');
-    const { calculateIndicators } = await import('../.././TechnicalAnalysisService');
     const { detectCandleFormations, describeMarketStructure } = await import('../../../trade/candleFormations');
 
     const nowMs = Date.now();

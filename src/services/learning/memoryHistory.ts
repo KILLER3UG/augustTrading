@@ -25,6 +25,7 @@
  */
 
 import type { DreamCoreResult } from './memoryDream';
+import { getMemoryFiles, createMemoryFileUnlocked, updateMemoryFileUnlocked, withSilentMemoryPersist } from './MemoryFilesService';
 
 export const MEMORY_HISTORY_FILE_NAME = 'memory-history.md';
 /** About 40 runs of a busy Dream. A notebook blob has a byte ceiling; history
@@ -95,9 +96,6 @@ export const appendMemoryHistory = async (
 ): Promise<{ ok: true } | { ok: false; error: string }> => {
     if (!section.trim()) return { ok: true };
     try {
-        const {
-            getMemoryFiles, createMemoryFileUnlocked, updateMemoryFileUnlocked, withSilentMemoryPersist,
-        } = await import('./MemoryFilesService');
         const folder = getMemoryFiles().folders.find(f => f.name === 'profile');
         if (!folder) return { ok: false, error: 'the notebook has no profile folder' };
         // Silent: writing history must not wake the notebook review that

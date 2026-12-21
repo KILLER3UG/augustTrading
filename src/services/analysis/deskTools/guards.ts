@@ -10,7 +10,7 @@ import { fenceUntrusted } from '../../../utils/untrusted';
 import { clipNote, clipReceipt, harnessNoteLegend, MINIMAL_CLIP_NOTE } from '../../../utils/harnessMarks';
 // The moved vocabulary is re-exported for the lazy consumers and the
 // contract suite: one definition, two addresses.
-// The market-structure tools ride in LAZY, like the hybrid packet: the cores
+// The market-structure tools ride in LAZY: the cores
 // and their adapter stay out of the entry graph until a seat actually calls
 // one (O-146 — the entry chunk is over its ratchet; a static import here
 // grows it for every boot). Types are erased, so they may import statically.
@@ -18,6 +18,9 @@ import { clipNote, clipReceipt, harnessNoteLegend, MINIMAL_CLIP_NOTE } from '../
 /** The one lazy door to the market-structure tool adapters. */
 import { RECEIPT_CHARS, isReadBackTool, storeToolArtifact } from '.././toolArtifactStore';
 import { type SeatToolGrant } from '../../../utils/toolKinds';
+import * as cb from '../../learning/caseBook';
+import { classifyUtcSession } from '../../learning/executionAutopsyCore';
+import { adoptedRulesFor, deskRuleLine } from '../../learning/deskRules';
 
 export const MAX_TOOL_CONTENT_CHARS = 12_000;
 
@@ -458,7 +461,6 @@ export const recallHoldFor = async (
         if (rawDir !== 'long' && rawDir !== 'short') return null;
         const symbol = String((call.name === 'emit_signal' ? args.coin : args.symbol) || defaultSymbol || '');
         if (!symbol) return null;
-        const cb = await import('../../learning/caseBook');
         const key = `${cb.coinOf(symbol)}:${rawDir}`;
         if (shown.has(key)) return null;
         shown.add(key);
@@ -468,7 +470,6 @@ export const recallHoldFor = async (
             const closes = sameCoin ? (getChartSnapshot?.()?.evalCandles ?? []).map(c => c.close) : [];
             if (closes.length >= 30) regime = cb.normaliseRegime((await import('../../trade/regime')).trendBias(closes));
         } catch { regime = undefined; }
-        const { classifyUtcSession } = await import('../../learning/executionAutopsyCore');
         const playbook = typeof args.skillSlug === 'string' ? args.skillSlug
             : typeof args.skill_slug === 'string' ? args.skill_slug
                 : viewedSkills[viewedSkills.length - 1];
@@ -478,7 +479,6 @@ export const recallHoldFor = async (
             situation: { regime, session: classifyUtcSession(Date.now()), ...(playbook ? { playbook } : {}) },
         };
         const summary = cb.similarCases(await cb.readAllCases(), query);
-        const { adoptedRulesFor, deskRuleLine } = await import('../../learning/deskRules');
         const rules = adoptedRulesFor({ dir: query.dir, situation: query.situation });
         // A matched adopted rule is the trader's own decision and holds at any
         // bucket size. A raw similar-case hold needs evidence: the floor AND a

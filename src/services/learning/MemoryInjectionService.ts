@@ -1,5 +1,6 @@
 import { getPreferenceArray, setPreferenceObject } from '../infrastructure/PreferencesService';
 import { withSerializedPref } from '../infrastructure/serializedPrefs';
+import { getActiveUsername } from '../../utils/activeUser';
 
 export interface InjectedSource {
     path: string;
@@ -79,7 +80,6 @@ export const recordSeatInjections = (
     if (sources.length === 0) return;
     void (async () => {
         try {
-            const { getActiveUsername } = await import('../../utils/activeUser');
             await recordMemoryInjection(getActiveUsername(), {
                 stage: 'seat-prompt',
                 audience: 'seat',

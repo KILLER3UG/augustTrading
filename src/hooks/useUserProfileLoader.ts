@@ -47,6 +47,7 @@ import type { AutopilotResolution } from '../services/ui/OutcomeAutopilotService
 import type { ProviderConfig } from '../types/provider';
 import { devLog } from '../utils/devLog';
 import { PriceAlertService } from '../services/ui/PriceAlertService';
+import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';
 
 interface UseUserProfileLoaderArgs {
     handleCancelAnalysis: () => void;
@@ -304,7 +305,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         // keep resolving/monitoring the previous user's trades, and the
         // offline queue must stop replaying the previous user's requests.
         // (watchService/levelWatchService scope themselves per user.)
-        const { OutcomeAutopilotService } = await import('../services/ui/OutcomeAutopilotService');
         const { resetTracker } = await import('../services/tracking/trackerService');
         OutcomeAutopilotService.reset();
         resetTracker();

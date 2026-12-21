@@ -140,12 +140,14 @@ runs:
     # Lowered again from 520 to 465 when the learning-loop services and
     # conditionally-rendered surfaces moved behind dynamic import, and from 465
     # to 435 when UtilityRail and SearchDrawer's session search moved off the
-    # startup graph (scripts/check-bundle.cjs mirrors this step locally).
+    # startup graph, and from 435 to 400 when the mixed static/dynamic imports
+    # went static: what services/analysis imports now rides the desk-engine
+    # manual chunk (scripts/check-bundle.cjs mirrors this step locally).
     - name: Startup chunk stays under the ratchet
       shell: bash
       run: |
         set -euo pipefail
-        CEILING_KB=435
+        CEILING_KB=400
         STALE_FLOOR_KB=$(( CEILING_KB * 90 / 100 ))
         entry=$(ls -S dist/assets/index-*.js | head -1)
         if [ -z "$entry" ]; then

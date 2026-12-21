@@ -14,6 +14,8 @@
 import React from 'react';
 import type { TradeProposal } from '../../../services/trade/proposedTrade';
 import { toneClass } from '../../../utils/runStatus';
+import { arm } from '../../../services/trade/levelWatchService';
+import { overrideAdversary } from '../../../services/trade/chatStore';
 
 type Adversary = NonNullable<TradeProposal['adversary']>;
 
@@ -57,12 +59,12 @@ export const AdversaryReview: React.FC<{ adversary: Adversary }> = ({ adversary 
                     onClick={() => {
                         const plan = adversary.plan;
                         if (!plan) return;
-                        void import('../../../services/trade/levelWatchService').then(lw => lw.arm({
+                        arm({
                             planId: plan.planId, symbol: plan.symbol, direction: plan.direction,
                             entry: plan.entry, stopLoss: plan.stopLoss, takeProfits: plan.takeProfits,
                             ...(plan.interval ? { interval: plan.interval } : {}),
-                        }, null));
-                        void import('../../../services/trade/chatStore').then(cs => cs.overrideAdversary(plan.planId));
+                        }, null);
+                        overrideAdversary(plan.planId);
                     }}
                     className="mt-1.5 inline-flex h-6 items-center rounded-control border border-hairline px-2 text-ui-2xs text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                 >

@@ -39,6 +39,9 @@ import type { SignalRow } from '../../types/signal';
 import type { PaperSettledTrade } from '../paper/paperCore';
 import { isRejectedFingerprint, recordRejectedFingerprint } from './rejectedFingerprints';
 import { demoteSkillToStale, undoSkillMetaSnapshot, type SkillMeta, type SkillStatus } from './skillManage';
+import { getUserProfile } from '../infrastructure/dbService';
+import { readSignals } from '../signals/signalLedger';
+import { getPaperAccount } from '../paper/PaperBrokerService';
 
 export const skillDemotionFingerprintParts = (slug: string): { kind: string; target: string; content: string } => {
     const clean = slug.trim().toLowerCase();
@@ -447,7 +450,6 @@ const defaultGather = async (username: string, sinceMs: number): Promise<{ newSe
         // The Chat surface stores its turns on the profile, not in chatSessions.
         // Count those conversations too, excluding ones already represented by
         // a bound dock session so one dialogue is never counted twice.
-        const { getUserProfile } = await import('../infrastructure/dbService');
         const profile = await getUserProfile(username);
         newSessions += (profile?.conversations ?? [])
             .filter(c => c.timestamp > sinceMs && !boundIds.has(c.id)).length;
@@ -456,7 +458,6 @@ const defaultGather = async (username: string, sinceMs: number): Promise<{ newSe
     let signalRows: SignalRow[] = [];
     let paperTrades: PaperSettledTrade[] = [];
     try {
-        const { readSignals } = await import('../signals/signalLedger');
         signalRows = readSignals(username).filter(r => r.resolution && r.resolution.status !== 'never_triggered');
         const rows = signalRows.filter(r => r.resolution && (r.resolution.status === 'won' || r.resolution.status === 'lost'));
         const byKey = new Map<string, LedgerSummaryRow>();
@@ -471,7 +472,6 @@ const defaultGather = async (username: string, sinceMs: number): Promise<{ newSe
         ledger.push(...byKey.values());
     } catch { /* ledger unavailable — the dream still consolidates */ }
     try {
-        const { getPaperAccount } = await import('../paper/PaperBrokerService');
         const paper = await getPaperAccount(username);
         paperTrades = Array.isArray(paper?.closedTrades) ? paper.closedTrades : [];
     } catch { /* paper store unavailable — the dream still consolidates */ }

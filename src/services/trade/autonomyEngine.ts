@@ -88,6 +88,12 @@ import {
     setMaintenanceStamp,
     resetAutonomySettingsForTests,
 } from './autonomySettings';
+import { skillFormatIssues } from '../../utils/skillFrontmatter';
+import { getUserProfile } from '../infrastructure/dbService';
+import { readSignals } from '../signals/signalLedger';
+import { readAllCases, caseSituationKey } from '../learning/caseBook';
+import { checkProfileBiasPromotionEligibility, MIN_PROFILE_BIAS_EVIDENCE, MIN_PROFILE_BIAS_SESSIONS } from '../learning/candidateRuleLoop';
+import { skillIndexRows, usableSkillRows, getSkill, writeSkillFile, skillLibraryVersion, contentVersion, composeSkillMarkdown } from '../learning/SkillFileService';
 
 // ── Memory gate ──────────────────────────────────────────────────────────────
 
@@ -95,7 +101,6 @@ import {
  *  every notebook writer off — the engine included. */
 export const isMemoryWriteAllowed = async (username: string = getActiveUsername()): Promise<boolean> => {
     try {
-        const { getUserProfile } = await import('../infrastructure/dbService');
         const profile = await getUserProfile(username);
         return profile?.settings?.isGlobalMemoryEnabled !== false;
     } catch {
@@ -369,7 +374,6 @@ const lessonPool: Map<string, DiagnosisLessonInput[]> = new Map();
 export const notePostMortemLesson = async (diagnosis: DiagnosisLessonInput): Promise<void> => {
     try {
         if (!(await isMemoryWriteAllowed())) return;
-        const { checkProfileBiasPromotionEligibility, MIN_PROFILE_BIAS_EVIDENCE, MIN_PROFILE_BIAS_SESSIONS } = await import('../learning/candidateRuleLoop');
         const text = `${diagnosis.lesson}\n${diagnosis.when}\n${diagnosis.action}`;
         const patternKey = `pm:${diagnosis.source}:${diagnosis.when.slice(0, 60).toLowerCase().replace(/\s+/g, ' ').trim()}`;
         const pool = lessonPool.get(patternKey) ?? [];
@@ -457,7 +461,6 @@ const writeMaintenanceStamp = async (username: string, stamp: MaintenanceStamp):
 /** How many resolved-signal rows landed after `since` (the trigger metric). */
 const countResolutionsSince = async (since: number): Promise<number> => {
     try {
-        const { readSignals } = await import('../signals/signalLedger');
         return readSignals().filter(r => r.resolution && r.resolution.at > since).length;
     } catch {
         return 0;
@@ -579,9 +582,7 @@ export const runMaintenancePass = async (username: string = getActiveUsername(),
         // retirement is the trader's call (Skills library), the bench only
         // makes the evidence visible in the feed.
         try {
-            const { skillIndexRows, usableSkillRows } = await import('../learning/SkillFileService');
             const { calibrateByDimensions } = await import('../signals/signalCalibration');
-            const { readSignals } = await import('../signals/signalLedger');
             const known = new Set(usableSkillRows(skillIndexRows()).map(r => r.slug));
             const buckets = calibrateByDimensions(readSignals(username));
             for (const b of buckets) {
@@ -647,11 +648,9 @@ export const refineOneSkill = async (
         const memoryEnabled = opts.memoryEnabled ?? await isMemoryWriteAllowed(username);
         if (!memoryEnabled) return null;
         const now = opts.now ?? Date.now();
-        const { skillIndexRows, usableSkillRows, getSkill, writeSkillFile, skillLibraryVersion, contentVersion } = await import('../learning/SkillFileService');
         const { calibrateByDimensions } = await import('../signals/signalCalibration');
         const rows = usableSkillRows(skillIndexRows());
         if (rows.length === 0) return null;
-        const { readSignals } = await import('../signals/signalLedger');
         const { getPreferenceObject, setPreferenceObject } = await import('../infrastructure/PreferencesService');
         const stateKey = skillRevisionStateKey(username);
         const state = parseSkillRevisionState(await getPreferenceObject<unknown>(stateKey).catch(() => null));
@@ -675,7 +674,6 @@ export const refineOneSkill = async (
             const next = markSkillRevision(state, worst!.key, version, worst!.fills, now);
             try { await setPreferenceObject(stateKey, next); } catch { /* the cooldown is an optimisation, not a gate */ }
         };
-        const { readAllCases, caseSituationKey } = await import('../learning/caseBook');
         const failed = (await readAllCases(username))
             .filter(c => c.situation.playbook === skill.slug && c.worked === false && c.kind !== 'decline')
             .slice(0, 8)
@@ -706,9 +704,7 @@ export const refineOneSkill = async (
         // Validate the COMPOSED document (frontmatter + body) against the same
         // format gate every writer passes — the pen stores body-only and wraps
         // it in generated frontmatter itself.
-        const { composeSkillMarkdown } = await import('../learning/SkillFileService');
         const composed = composeSkillMarkdown(skill.name, skill.description, revisedBody);
-        const { skillFormatIssues } = await import('../../utils/skillFrontmatter');
         if (skillFormatIssues(composed).length > 0) return null;
 
         const result = await writeSkillFile({

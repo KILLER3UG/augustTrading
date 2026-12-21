@@ -306,21 +306,18 @@ export const useDecisionCardHandlers = ({
         if (proposal.correctedEntry !== undefined) handleUpdateTradeEntry(proposal.tradeId, proposal.correctedEntry);
     }, [handleUpdateTradeOutcome, handleUpdateTradePnL, handleUpdateTradeEntry]);
     const applyTradeAction = useCallback((proposal: TradeActionProposal): void => {
-        void (async () => {
-            const { arm, disarm, getArmedPlans } = await import('../services/trade/levelWatchService');
-            if (proposal.kind === 'close') {
-                disarm(proposal.planId);
-                return;
-            }
-            const plan = getArmedPlans().find(p => p.planId === proposal.planId);
-            if (!plan) return;
-            arm({
-                ...plan,
-                ...(proposal.entry !== undefined ? { entry: proposal.entry } : {}),
-                ...(proposal.stopLoss !== undefined ? { stopLoss: proposal.stopLoss } : {}),
-                ...(proposal.takeProfits !== undefined ? { takeProfits: proposal.takeProfits } : {}),
-            }, null);
-        })();
+        if (proposal.kind === 'close') {
+            levelWatch.disarm(proposal.planId);
+            return;
+        }
+        const plan = levelWatch.getArmedPlans().find(p => p.planId === proposal.planId);
+        if (!plan) return;
+        levelWatch.arm({
+            ...plan,
+            ...(proposal.entry !== undefined ? { entry: proposal.entry } : {}),
+            ...(proposal.stopLoss !== undefined ? { stopLoss: proposal.stopLoss } : {}),
+            ...(proposal.takeProfits !== undefined ? { takeProfits: proposal.takeProfits } : {}),
+        }, null);
     }, []);
     /** The DOCK's confirm: settle the store's proposal, then apply. */
     const confirmDockSettlementCorrection = useCallback((proposal: SettlementCorrectionProposal): void => {

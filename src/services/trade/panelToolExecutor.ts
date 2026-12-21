@@ -30,8 +30,9 @@ import {
 import { drawToolLevelsFromCall } from './drawToolLevels';
 import { describeLevelAccuracyForModel, levelAccuracy, planValidityMs, scoreDrawnShape, type WatchPlan } from './tradePlanLevels';
 import type { CaptureSnapshot } from './toolTurn';
-
-const hybridService = (): Promise<typeof import('../analysis/HybridIntelligenceService')> => import('../analysis/HybridIntelligenceService');
+import { pendingSessionPlan } from './sessionPlan';
+import { pendingRuleProposal } from '../learning/candidateRuleLoop';
+import { fetchHybridData } from '../analysis/HybridIntelligenceService';
 
 /** Everything the dock's live-canvas executor needs from the runner. */
 export interface PanelToolDeps {
@@ -291,7 +292,6 @@ export const executePanelTool = async (call: DeskToolCall, turn: PanelTurnContex
                     }));
                 }
             } else if (name === 'propose_session_plan') {
-                const { pendingSessionPlan } = await import('./sessionPlan');
                 const proposal = pendingSessionPlan();
                 if (proposal) {
                     chatStore.mutate(turn.sid, s => ({
@@ -300,7 +300,6 @@ export const executePanelTool = async (call: DeskToolCall, turn: PanelTurnContex
                     }));
                 }
             } else if (name === 'propose_rule_change') {
-                const { pendingRuleProposal } = await import('../learning/candidateRuleLoop');
                 // Key on the proposed pattern, not the oldest pending map
                 // slot — a second proposal for another pattern must attach
                 // ITS OWN card to this turn's entry.
@@ -566,7 +565,7 @@ Entry window: ${Math.round(planValidityMs(turn.interval) / 3_600_000)} h; untouc
         if (!wanted) return receipt(false, 'draw_detected rejected: "pattern" is required — name a structure from the packet geometry table.');
         let packet: HybridDataPacket | undefined;
         try {
-            packet = await (await hybridService()).fetchHybridData(symbol);
+            packet = await fetchHybridData(symbol);
         } catch (e) {
             return receipt(false, `draw_detected could not reach the detector: ${e instanceof Error ? e.message : 'fetch failed'}. Draw it by hand with draw_on_chart instead.`);
         }

@@ -25,6 +25,7 @@
 
 import { getPreference, setPreference } from '../infrastructure/PreferencesService';
 import { getActiveUsername } from '../../utils/activeUser';
+import { getMemoryFiles, upsertHarnessFileUnlocked, withNotebookWriteLock, findFolderByName } from './MemoryFilesService';
 
 export const USER_MD_MAX_CHARS = 1_500;
 export const MEMORY_MD_MAX_CHARS = 2_500;
@@ -674,8 +675,6 @@ export const migrateLegacyNotebookToCuratedMemory = async (
     if (await getPreference(marker)) {
         return { migrated: false, archivedTo: 'none', archivedChars: 0, detail: 'Migration already ran for this profile.' };
     }
-    const { getMemoryFiles, upsertHarnessFileUnlocked, withNotebookWriteLock, findFolderByName } =
-        await import('./MemoryFilesService');
     const day = isoDayStamp();
     // Read AND write under the notebook lock: an init/user-switch must not
     // swap the cache between the scan and the archive write.

@@ -1,6 +1,7 @@
 import type { Conversation } from '../../types/trade';
 import { MessageRole } from '../../types/enums';
 import { expandSearchTerms, scoreWeightedTerms } from '../../utils/searchSynonyms';
+import { getUserProfile } from './dbService';
 
 /**
  * SessionSearch: unified FTS-style search over the user's
@@ -138,7 +139,6 @@ export const searchChatHistory = async (
     if (typed.length === 0) return [];
     // Same lexicon as the dock's index: one meaning, one expansion.
     const terms = expandSearchTerms(typed);
-    const { getUserProfile } = await import('./dbService');
     const user = username
         || (typeof localStorage !== 'undefined' ? localStorage.getItem('last_active_user') || undefined : undefined)
         || 'default';

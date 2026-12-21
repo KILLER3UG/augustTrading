@@ -29,7 +29,8 @@
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
-import type { RankedSetup } from '../trade/bestSetups';
+import { rankBestSetups, type RankedSetup } from '../trade/bestSetups';
+import { fetchKlines } from '../analysis/KlineService';
 
 export const CANDIDATE_LOG_KEY = 'candidate_log_v1';
 /** How often the clock scans. Four hours: six reads a day is enough to grade
@@ -285,13 +286,11 @@ export const runCandidateCycle = async (deps: CandidateScanDeps, user: string = 
 };
 
 /** The production wiring: the screener + bestSetups ranking, 1h klines for
- *  grading, and the autonomy switch. Loaded lazily so the pure half stays
- *  importable from the contracts. */
+ *  grading, and the autonomy switch. The screener and the autonomy switch load
+ *  lazily so the pure half stays importable from the contracts. */
 export const runCandidateScanIfDue = async (user: string = getActiveUsername(), trades: unknown[] = []): Promise<CandidateRunResult> => {
-    const [{ runScreenerWithStatus }, { rankBestSetups }, { fetchKlines }, { getAutonomyMode }] = await Promise.all([
+    const [{ runScreenerWithStatus }, { getAutonomyMode }] = await Promise.all([
         import('../trade/screener'),
-        import('../trade/bestSetups'),
-        import('../analysis/KlineService'),
         import('../trade/autonomySettings'),
     ]);
     return runCandidateCycle({
