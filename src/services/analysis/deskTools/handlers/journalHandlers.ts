@@ -1,6 +1,7 @@
 import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolResult } from '../types';
 import { rejectedResult } from '../guards';
 import { asString } from '../internal';
+import { getActiveUsername } from '../../../../utils/activeUser';
 
 /**
  * journalHandlers — the journal write and proposal tools: correct_trade_outcome, update_trade, close_trade, run_review, the propose_* tools and refresh_journal_review.
@@ -114,7 +115,6 @@ export async function runJournalTool(call: DeskToolCall, context: DeskToolContex
                     const row = rows.find(t => t.id === tradeId);
                     if (!row) return rejectedResult(call, `run_review rejected: no journal row "${tradeId}" among this turn's ${rows.length} rows. Call get_trade_log for the ids.`);
                     const { evaluatePostTradeReview } = await import('../../../learning/candidateRuleLoop');
-                    const { getActiveUsername } = await import('../../../../utils/activeUser');
                     const review = evaluatePostTradeReview(row, rows, { username: getActiveUsername() });
                     // A rule is never promoted by a review. N=1 stays a CANDIDATE;
                     // this receipt says so in the model's own language.

@@ -40,6 +40,7 @@ import { contentWords, isSkillFile, jaccard, listSkillFiles, type SkillFile } fr
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
 import { type MemoryRetrievalQuery } from './MemoryGraph';
 import { charsForTokens, windowBudgetTokens } from '../../utils/tokenEstimate';
+import { getActiveUsername } from '../../utils/activeUser';
 
 export type { MemoryRetrievalQuery };
 
@@ -488,7 +489,6 @@ export function getMemoryFilesContext(
         void (async () => {
             try {
                 const { recordMemoryInjection } = await import('./MemoryInjectionService');
-                const { getActiveUsername } = await import('../../utils/activeUser');
                 await recordMemoryInjection(getActiveUsername(), {
                     stage: 'opening',
                     audience,

@@ -82,7 +82,6 @@ const emit = async (emission: BackgroundReviewEmission): Promise<{ ok: boolean; 
     // quotes the trader's raw words into these entries, so filtering here is
     // the only place the sensitive-memory opt-out can be honoured.
     const { filterMemoryWrite } = await import('../../utils/memoryWriteFilters');
-    const { getHarnessSettings } = await import('../../utils/harnessSettings');
     const rawOps = emission.tool === 'memory' ? emission.args.operations : undefined;
     const fields = emission.tool === 'memory'
         ? (Array.isArray(rawOps) ? rawOps : []).flatMap(op => {

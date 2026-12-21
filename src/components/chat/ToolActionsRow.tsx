@@ -21,6 +21,7 @@ import type { ToolAction } from '../../types/message';
 import { ACTIONABLE_TOOL_META } from '../../utils/toolKinds';
 import { toneClass, TONE } from '../../utils/runStatus';
 import { openSkillsHome } from './skillDeepLink';
+import { getActiveUsername } from '../../utils/activeUser';
 
 interface ToolActionsRowProps {
     actions: ToolAction[];
@@ -121,7 +122,6 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
         void (async () => {
             try {
                 const { forgetProfileMemory, flushProfileMemoryWrites } = await import('../../services/learning/profileMemory');
-                const { getActiveUsername } = await import('../../utils/activeUser');
                 const removed = forgetProfileMemory(slug, getActiveUsername()).gone;
                 if (removed && (await flushProfileMemoryWrites()).ok) {
                     window.dispatchEvent(new Event('august-profile-memory'));

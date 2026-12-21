@@ -22,6 +22,7 @@
  */
 
 import type { TrackedDiagnosis, TrackedPosition } from '../../types/tracking';
+import { getActiveUsername } from '../../utils/activeUser';
 
 export interface DiagnosisBrief {
     outcome: TrackedDiagnosis['outcome'];
@@ -66,7 +67,6 @@ export const diagnosisBriefBlock = async (symbol: string): Promise<string> => {
     const sym = (symbol || '').trim().toUpperCase();
     if (!sym) return '';
     try {
-        const { getActiveUsername } = await import('../../utils/activeUser');
         const { readDiagnoses, readTrackedPositions } = await import('./positionStore');
         const user = getActiveUsername();
         const [diagRead, posRead] = await Promise.all([readDiagnoses(user), readTrackedPositions(user)]);

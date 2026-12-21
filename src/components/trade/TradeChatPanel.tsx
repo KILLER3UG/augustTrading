@@ -138,6 +138,7 @@ import {
 import ModelPicker from '../shared/ModelPicker';
 import NewBotDialog from '../chat/NewBotDialog';
 import TurnPlanPill, { useClearTurnPlanOnSettle } from './TurnPlanPill';
+import { getActiveUsername } from '../../utils/activeUser';
 
 /** The running-turn identity moved beside the orchestrator that mints it
  *  (services/trade/chatTurnRunner); re-exported so the canvas owner
@@ -1050,7 +1051,6 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             setDraft('');
             const { runMemoryDream, formatDreamResultSummary, buildDreamUndoPayload } = await import('../../services/learning/memoryDream');
             const { saveToolPayload } = await import('../../services/trade/toolPayloadStore');
-            const { getActiveUsername } = await import('../../utils/activeUser');
             const user = getActiveUsername() || 'default';
             const result = await runMemoryDream({ manual: true, username: user });
             window.dispatchEvent(new Event('august-memory-refresh'));

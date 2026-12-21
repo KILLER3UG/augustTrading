@@ -778,7 +778,6 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         if (/^\/dream\b/i.test(effectiveInput.trim())) {
             const { runMemoryDream, formatDreamResultSummary, buildDreamUndoPayload } = await import('../services/learning/memoryDream');
             const { saveToolPayload } = await import('../services/trade/toolPayloadStore');
-            const { getActiveUsername } = await import('../utils/activeUser');
             const user = getActiveUsername() || 'default';
             const result = await runMemoryDream({ manual: true, username: user });
             const summary = formatDreamResultSummary(result);

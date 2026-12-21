@@ -88,6 +88,7 @@ import {
     setMaintenanceStamp,
     resetAutonomySettingsForTests,
 } from './autonomySettings';
+import { skillFormatIssues } from '../../utils/skillFrontmatter';
 
 // ── Memory gate ──────────────────────────────────────────────────────────────
 
@@ -708,7 +709,6 @@ export const refineOneSkill = async (
         // it in generated frontmatter itself.
         const { composeSkillMarkdown } = await import('../learning/SkillFileService');
         const composed = composeSkillMarkdown(skill.name, skill.description, revisedBody);
-        const { skillFormatIssues } = await import('../../utils/skillFrontmatter');
         if (skillFormatIssues(composed).length > 0) return null;
 
         const result = await writeSkillFile({

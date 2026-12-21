@@ -48,6 +48,8 @@ import { handleRecallTool } from '../../learning/MemoryRetrievalService';
 import { readToolArtifact } from '.././toolArtifactStore';
 import { formatSkillUri, isSafeSkillRelativePath, parseSkillUri, SKILL_FILES_SAMPLE_CAP } from '../../learning/skillUriCore';
 import type { DiagnosisBrief } from '../../tracking/diagnosisBrief';
+import { getActiveUsername } from '../../../utils/activeUser';
+import { plannedRiskReward } from '../../../utils/riskReward';
 
 export async function executeDeskTool(
     call: DeskToolCall,
@@ -218,7 +220,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 try {
                     const { getMemoryFiles } = await import('../../learning/MemoryFilesService');
                     const { applyAmendmentNow } = await import('../../learning/memoryAmendments');
-                    const { getActiveUsername } = await import('../../../utils/activeUser');
                     const { filterMemoryWrite, isInstructionFolder, verifyMemoryProvenance, untrustedFactIsProvable } = await import('../../../utils/memoryWriteFilters');
                     const fileName = String(call.arguments.file_name ?? '').replace(/\.md$/i, '');
                     const files = getMemoryFiles();
@@ -308,7 +309,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // [observed n=N] — context, never a rule, never evidence.
                 try {
                     const { writeModelNote, getMemoryFiles } = await import('../../learning/MemoryFilesService');
-                    const { getActiveUsername } = await import('../../../utils/activeUser');
                     const {
                         filterMemoryWrite, observedReflection, verifyMemoryProvenance, untrustedFactIsProvable,
                     } = await import('../../../utils/memoryWriteFilters');
@@ -552,14 +552,12 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     // E3: the receipt's R:R is the CANONICAL number —
                     // utils/riskReward owns the arithmetic, so the receipt and
                     // the card can never quote two different ratios.
-                    const { plannedRiskReward } = await import('../../../utils/riskReward');
                     const rr = plannedRiskReward({ entry: s.entry, stopLoss: s.stop, takeProfits: [s.target] });
                     // E7: the coin's last stored diagnosis, forward-fed as
                     // REFERENCE for this read. Absent is absent — a read
                     // failure here never fabricates a lesson.
                     let previousDiagnosis: DiagnosisBrief | null = null;
                     try {
-                        const { getActiveUsername } = await import('../../../utils/activeUser');
                         const user = getActiveUsername();
                         const [{ readDiagnoses, readTrackedPositions }, { latestDiagnosisBrief }] = await Promise.all([
                             import('../../tracking/positionStore'),
@@ -1167,7 +1165,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // Settings (equity, risk %, leverage) — their number, never an
                 // invented one. No equity in either place → sizing stays
                 // unavailable, as the core says.
-                const { getHarnessSettings } = await import('../../../utils/harnessSettings');
                 const hs = getHarnessSettings();
                 const argNum = (v: unknown): number | undefined => (Number.isFinite(Number(v)) && v !== null && v !== '' ? Number(v) : undefined);
                 const equityArg = argNum(tmArgs.equity_usd);
@@ -1515,7 +1512,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 let skillIndex: Array<{ slug: string; description?: string; enabled: boolean }> = [];
                 try {
                     const { listSkillFiles } = await import('../../learning/SkillFileService');
-                    const { skillFormatIssues } = await import('../../../utils/skillFrontmatter');
                     skillIndex = listSkillFiles()
                         .filter(s => s.file.enabled)
                         // The same gate as the catalogue and recall: this line is
@@ -1738,7 +1734,6 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 if (typeof enabled !== 'boolean') {
                     return rejectedResult(call, 'toggle_chart_study rejected: enabled must be true or false.');
                 }
-                const { getActiveUsername } = await import('../../../utils/activeUser');
                 const user = getActiveUsername() || 'default';
                 const current = read(user);
                 if (current.visible[id as keyof typeof current.visible] === enabled) {

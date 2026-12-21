@@ -16,6 +16,7 @@
 import { readSignals } from '../signals/signalLedger';
 import type { SignalRow } from '../../types/signal';
 import { getActiveUsername } from '../../utils/activeUser';
+import { plannedRiskReward } from '../../utils/riskReward';
 
 export interface TrajectoryRecord {
     known_at_decision_time: {
@@ -127,7 +128,6 @@ export const exportTrajectoryJsonl = async (
     } catch {
         diagnoses = new Map();
     }
-    const { plannedRiskReward } = await import('../../utils/riskReward');
     const lines: string[] = [];
     let openCount = 0;
     for (const row of rows) {
