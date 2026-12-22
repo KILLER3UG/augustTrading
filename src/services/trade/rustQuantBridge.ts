@@ -44,6 +44,7 @@ const QUANT_COMMANDS = {
     resolveSignal: 'quant_resolve_signal',
     baseRate: 'quant_base_rate',
     volumeProfile: 'quant_volume_profile',
+    amtSnapshot: 'quant_amt_snapshot',
 } as const;
 
 type InvokeFn = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -177,3 +178,29 @@ export const buildVolumeProfile = async (
 ): Promise<VolumeProfileRead | null> =>
     withTsFallback(QUANT_COMMANDS.volumeProfile, { candles, bins: options.bins },
         () => buildVolumeProfileTs(candles as Kline[], options));
+
+/** The candles one AMT read needs, closed bars only. */
+export interface AmtSnapshotInput {
+    symbol: string;
+    tfSetup: string;
+    tfTrigger: string;
+    consecutiveWins: number;
+    consecutiveLosses: number;
+    asofMs: number;
+    candles: Record<'setup' | 'trigger' | 'four_hour' | 'btc_setup' | 'btc_trigger' | 'btc_four_hour', readonly Kline[]>;
+}
+
+export type AmtSnapshotRead = { ok: true; snapshot: unknown } | { ok: false; reason: string };
+
+/** The AMT detector. Rust only: there is no TypeScript core to fall back to, so
+ *  a missing runtime or a failed call is a reason the caller must show. */
+export const runAmtSnapshot = async (input: AmtSnapshotInput): Promise<AmtSnapshotRead> => {
+    const invoke = await loadInvoke();
+    if (!invoke) return { ok: false, reason: 'the AMT read runs in the August desktop app only' };
+    try {
+        return { ok: true, snapshot: await invoke<unknown>(QUANT_COMMANDS.amtSnapshot, { input }) };
+    } catch (error) {
+        recordRustQuantFailure(QUANT_COMMANDS.amtSnapshot, error);
+        return { ok: false, reason: describeError(error) };
+    }
+};

@@ -44,6 +44,12 @@ pub fn quant_volume_profile(candles: Value, bins: Option<usize>) -> Result<Value
     quant_wire::quant_volume_profile(candles, bins)
 }
 
+/// `runAmtSnapshot(input)`: the AMT auction snapshot over fetched candles.
+#[tauri::command]
+pub fn quant_amt_snapshot(input: Value) -> Result<Value, String> {
+    quant_wire::quant_amt_snapshot(input)
+}
+
 /// One entry point for the chart indicator set.
 #[tauri::command]
 pub fn quant_indicators(kind: String, input: Value) -> Result<Value, String> {

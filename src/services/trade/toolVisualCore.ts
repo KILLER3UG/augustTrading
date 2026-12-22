@@ -9,6 +9,9 @@
  * Zero React, DOM, `window`, `localStorage`, or network imports (`check:boundaries`).
  */
 
+import { isAmtToolPayloadName, parseAmtVisual } from './amtVisualCore';
+import type { AmtVisualModel } from './amtVisualCore';
+
 interface ScoutVisualRow {
     symbol: string;
     score: number;
@@ -71,10 +74,7 @@ export interface SetupReplayVisualModel {
     rawText: string;
 }
 
-export type ToolVisualModel =
-    | ScoutVisualModel
-    | SpotVsPerpVisualModel
-    | SetupReplayVisualModel;
+export type ToolVisualModel = ScoutVisualModel | SpotVsPerpVisualModel | SetupReplayVisualModel | AmtVisualModel;
 
 const numOrNull = (v: unknown): number | null =>
     typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -294,22 +294,19 @@ const parseSetupReplayVisual = (toolCallId: string, rawText: string): SetupRepla
     };
 };
 
+const VISUAL_PARSERS = new Map<string, (id: string, text: string) => ToolVisualModel | null>([
+    ['scout_market', parseScoutVisual], ['spot_vs_perp', parseSpotVsPerpVisual], ['setup_replay', parseSetupReplayVisual],
+    ['amt_auction_snapshot', parseAmtVisual], ['august_offline_amt_snapshot', parseAmtVisual],
+]);
+
 export const parseToolVisualsFromPayloads = (
     payloads: ReadonlyArray<{ toolCallId: string; name: string; text: string }>,
 ): ToolVisualModel[] => {
     const out: ToolVisualModel[] = [];
     for (const p of payloads) {
-        if (!p.text) continue;
-        if (p.name === 'scout_market') {
-            const v = parseScoutVisual(p.toolCallId, p.text);
-            if (v) out.push(v);
-        } else if (p.name === 'spot_vs_perp') {
-            const v = parseSpotVsPerpVisual(p.toolCallId, p.text);
-            if (v) out.push(v);
-        } else if (p.name === 'setup_replay') {
-            const v = parseSetupReplayVisual(p.toolCallId, p.text);
-            if (v) out.push(v);
-        }
+        const parse = VISUAL_PARSERS.get(p.name) ?? (isAmtToolPayloadName(p.name) ? parseAmtVisual : undefined);
+        const v = p.text && parse ? parse(p.toolCallId, p.text) : null;
+        if (v) out.push(v);
     }
     return out;
 };

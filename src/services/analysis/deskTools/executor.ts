@@ -1263,6 +1263,15 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 );
                 break;
             }
+            case 'amt_auction_snapshot': {
+                const { runAmtSnapshotTool } = await import('../../trade/amtSnapshotTool');
+                content = await runAmtSnapshotTool(asSymbol(call.arguments.symbol, fallback), {
+                    tfSetup: asString(call.arguments.tf_setup) || undefined,
+                    tfTrigger: asString(call.arguments.tf_trigger) || undefined,
+                    trades: context.trades,
+                });
+                break;
+            }
             case 'scout_market': {
                 const { formatScoutToolPayload, runMarketScout } = await import('../../trade/scoutMarket');
                 const syms = Array.isArray(call.arguments.symbols)

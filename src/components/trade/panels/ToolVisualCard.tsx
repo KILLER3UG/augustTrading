@@ -1,7 +1,7 @@
 /**
  * ToolVisualCard — deterministic, matte-monochrome inline interactive visualizers
  * rendered inside `ChatTranscriptList` from stored `toolPayloadStore` payloads
- * (`scout_market`, `spot_vs_perp`, `setup_replay`).
+ * (`scout_market`, `spot_vs_perp`, `setup_replay`, `amt_auction_snapshot`).
  *
  * Strictly zero LLM calls, zero raw SVG generation, zero forbidden hues, zero
  * backdrop blur, and every interactive control is `>= 24px`.
@@ -16,6 +16,7 @@ import type {
     ToolVisualModel,
 } from '../../../services/trade/toolVisualCore';
 import { toneClass } from '../../../utils/runStatus';
+import AmtAuditVisualBody from './AmtAuditCard';
 
 import { rovingKeyDown, focusFirstMenuItem } from '../../shared/rovingKeys';
 interface ToolVisualCardProps {
@@ -358,7 +359,9 @@ export const ToolVisualCard: React.FC<ToolVisualCardProps> = ({ visual, onJumpTo
         ? visual.title
         : visual.kind === 'spot_vs_perp'
             ? `Spot vs. Perp · ${visual.symbol} ${visual.interval}`
-            : `Setup Replay · ${visual.symbol} ${visual.interval}`;
+            : visual.kind === 'amt_snapshot'
+                ? `AMT Audit · ${visual.symbol}`
+                : `Setup Replay · ${visual.symbol} ${visual.interval}`;
 
     return (
         <div
@@ -388,6 +391,8 @@ export const ToolVisualCard: React.FC<ToolVisualCardProps> = ({ visual, onJumpTo
                 <ScoutVisualBody visual={visual} onJumpToSymbol={onJumpToSymbol} />
             ) : visual.kind === 'spot_vs_perp' ? (
                 <SpotVsPerpVisualBody visual={visual} onJumpToSymbol={onJumpToSymbol} />
+            ) : visual.kind === 'amt_snapshot' ? (
+                <AmtAuditVisualBody visual={visual} />
             ) : (
                 <SetupReplayVisualBody visual={visual} />
             )}

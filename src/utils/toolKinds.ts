@@ -202,6 +202,10 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
         deskGrant: true, cacheable: true, marketTool: true, marketRead: true,
     },
     {
+        name: 'amt_auction_snapshot', label: 'AMT snapshot', kind: 'compute', activity: 'Reading the auction',
+        deskGrant: true, cacheable: true, marketTool: true, marketRead: true,
+    },
+    {
         name: 'scout_market', label: 'market scout', kind: 'search', activity: 'Scouting multi-symbol tape',
         deskGrant: true, cacheable: true, marketTool: true, marketRead: true,
     },
@@ -597,29 +601,22 @@ export const TOOL_LABELS: Record<string, string> = (() => {
 
 export const toolLabel = (name: string): string => TOOL_LABELS[name] ?? name.replace(/_/g, ' ');
 
-export const CACHEABLE_TOOLS: ReadonlySet<string> = new Set(
-    TOOL_REGISTRY.filter(t => t.cacheable).map(t => t.name),
-);
+const namesWhere = (keep: (t: ToolRegistryEntry) => boolean | undefined | object): ReadonlySet<string> =>
+    new Set(TOOL_REGISTRY.filter(keep).map(t => t.name));
 
-export const STAMPED_TOOLS: ReadonlySet<string> = new Set(
-    TOOL_REGISTRY.filter(t => t.stamped).map(t => t.name),
-);
+export const CACHEABLE_TOOLS: ReadonlySet<string> = namesWhere(t => t.cacheable);
+
+export const STAMPED_TOOLS: ReadonlySet<string> = namesWhere(t => t.stamped);
 
 export const MEMORY_OFF_TOOLS: ReadonlySet<string> = new Set(
     TOOL_REGISTRY.filter(t => t.memoryGated).flatMap(t => [t.name, ...(t.aliases ?? [])]),
 );
 
-export const UNTRUSTED_RESULT_TOOLS: ReadonlySet<string> = new Set(
-    TOOL_REGISTRY.filter(t => t.untrusted).map(t => t.name),
-);
+export const UNTRUSTED_RESULT_TOOLS: ReadonlySet<string> = namesWhere(t => t.untrusted);
 
-export const STATEFUL_DESK_TOOLS: ReadonlySet<string> = new Set(
-    TOOL_REGISTRY.filter(t => t.stateful).map(t => t.name),
-);
+export const STATEFUL_DESK_TOOLS: ReadonlySet<string> = namesWhere(t => t.stateful);
 
-export const ACTIONABLE_TOOLS: ReadonlySet<string> = new Set(
-    TOOL_REGISTRY.filter(t => t.actionable).map(t => t.name),
-);
+export const ACTIONABLE_TOOLS: ReadonlySet<string> = namesWhere(t => t.actionable);
 
 export const ACTIONABLE_TOOL_META: Readonly<Record<string, { verb: string; failNoun?: string }>> = (() => {
     const map: Record<string, { verb: string; failNoun?: string }> = {};

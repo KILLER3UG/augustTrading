@@ -214,7 +214,7 @@ export const CHAT_SURFACE_TOOLS = [
     // Market tape — the reason this surface needed a tool turn at all.
     'get_price_snapshot', 'get_order_book', 'get_derivatives',
     'get_liquidations', 'get_session_context', 'get_market_packet', 'get_all_timeframes',
-    'get_btc_context', 'get_indicators', 'project_future_price',
+    'get_btc_context', 'get_indicators', 'project_future_price', 'amt_auction_snapshot',
     // The P0 market-structure family (docs/plans/tools-upgrade.md): the desk
     // reads computed levels/flow/regime instead of estimating them.
     'get_key_levels', 'volume_profile', 'naked_pocs', 'vwap', 'order_flow',

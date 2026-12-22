@@ -1,5 +1,5 @@
 import { DeskToolDefinition } from '../types';
-import { KLINE_INTERVALS_15M_TO_4H, KLINE_INTERVALS_5M_TO_4H, KLINE_INTERVALS_5M_TO_1D } from '../../../../utils/chartIntervals';
+import { AMT_SETUP_TIMEFRAMES, AMT_TRIGGER_TIMEFRAMES, KLINE_INTERVALS_15M_TO_4H, KLINE_INTERVALS_5M_TO_4H, KLINE_INTERVALS_5M_TO_1D } from '../../../../utils/chartIntervals';
 import { PLAYBOOK_IDS, REPLAY_SUPPORTED_SETUPS } from '../../../../types/playbook';
 
 export const ANALYSIS_TOOL_DEFINITIONS: DeskToolDefinition[] = [
@@ -276,6 +276,23 @@ export const ANALYSIS_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                     symbol: { type: 'string', description: 'Any USDT-M perp symbol (default: the chart\'s current symbol).' },
                     interval: { type: 'string', enum: KLINE_INTERVALS_5M_TO_1D, description: 'Closed-bar comparison interval (default: active chart interval or 15m).' },
                     limit: { type: 'number', description: 'Number of aligned bars to inspect (20..200, default 60).' },
+                },
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
+            name: 'amt_auction_snapshot',
+            description:
+                'One closed-bar Auction Market Theory read: value area (VAL/POC/VAH), HVN/LVN, effort vs result, the 2-step entry gate (anomaly at location, then aggressive confirmation), BTC state and the journal 3-streak pause. LONG_SETUP / SHORT_SETUP means the rule\'s conditions are met, NOT a positive expected return: the rule was REJECTED on 2020-2024 after costs (measured with a 30m confirming bar), so say that when you report one. Null fields have no feed; never fill them in. Desktop app only.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    symbol: { type: 'string', description: 'Any USDT-M perp symbol (default: the chart\'s current symbol).' },
+                    tf_setup: { type: 'string', enum: AMT_SETUP_TIMEFRAMES, description: 'Timeframe of the value area and the anomaly bar (default 30m, the one that was backtested).' },
+                    tf_trigger: { type: 'string', enum: AMT_TRIGGER_TIMEFRAMES, description: 'Timeframe of the confirming bar, not longer than tf_setup (default 15m).' },
                 },
                 additionalProperties: false,
             },

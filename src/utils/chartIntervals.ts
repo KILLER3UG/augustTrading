@@ -26,6 +26,8 @@ export const KLINE_INTERVALS_15M_TO_4H: readonly string[] = ['15m', '1h', '4h'];
 export const KLINE_INTERVALS_15M_TO_1D: readonly string[] = ['15m', '1h', '4h', '1d'];
 export const KLINE_INTERVALS_5M_TO_4H: readonly string[] = ['5m', '15m', '1h', '4h'];
 export const KLINE_INTERVALS_5M_TO_1D: readonly string[] = ['5m', '15m', '1h', '4h', '1d'];
+export const AMT_SETUP_TIMEFRAMES: readonly string[] = ['15m', '30m', '1h', '4h'];
+export const AMT_TRIGGER_TIMEFRAMES: readonly string[] = ['5m', '15m', '30m', '1h'];
 export const KLINE_INTERVALS_ALL_INTRADAY_1D: readonly string[] = ['1m', '3m', '5m', '15m', '30m', '1h', '2h', '4h', '6h', '12h', '1d'];
 
 /** KlineService/Binance interval strings for each supported timeframe. */

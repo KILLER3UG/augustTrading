@@ -106,8 +106,8 @@ export const TOOL_BUDGETS: Record<string, number> = {
     divergences: 3200,
     spot_vs_perp: 2600,
     scout_market: 1800,
-    // The meta-label read: a verdict with its reasons — the reasons ARE the
-    // payload; a clip that cut them would leave a naked verdict.
+    amt_auction_snapshot: 3600,
+    // The meta-label read's reasons ARE the payload: a clip would leave a naked verdict.
     meta_label: 2800,
     // The review payloads: a weekly/monthly report and the per-trade record.
     // Unlisted tools ran under the 12k default; 4000 holds a report whole

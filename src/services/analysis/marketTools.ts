@@ -213,7 +213,7 @@ const envelope = <T,>(
 
 /** The one refusal shape: no values, no distances, no summary, and the reason
  *  carried in `data_quality` (the one-line summary falls back to it). */
-const refusalEnvelope = (
+export const refusalEnvelope = (
     args: {
         tool: string;
         asof: number;
