@@ -32,15 +32,21 @@ type LevelKind = 'entry' | 'stop' | 'target';
 type LevelCitationState = 'cited' | 'uncited';
 
 /**
- * The vocabulary the model actually uses for each level. Kept here, beside the
- * matcher, so the two cannot drift: an alias nobody matches is dead weight, and
- * an alias the matcher cannot reach is a silent miss.
+ * The words the model uses for each level, whole words only: "sl" is not inside
+ * "slope". The FIRST one in a label decides, so "SL below entry" is the stop.
+ * "Stop entry" is an order type, so it is tried as an entry before a stop.
  */
-const LEVEL_KIND_ALIASES: Record<LevelKind, readonly string[]> = {
-    entry: ['entry', 'entryprice', 'entrylevel', 'limitentry', 'longentry', 'shortentry', 'fill'],
-    stop: ['stop', 'sl', 'stoploss', 'stoplosslevel', 'invalidation', 'invalid', 'stopprice'],
-    target: ['target', 'tp', 'takeprofit', 'takeprofitlevel', 'profit', 'reward'],
-};
+const LEVEL_NAME = new RegExp(
+    '(?<![a-z])(?:'
+    + '(?<entry>(?:stop (?:limit )?)?entr(?:y|ies)|fills?)'
+    + '|(?<stop>sl|stop(?:s| ?loss)?|invalid(?:ation|ated)?)'
+    + '|(?<target>tps?|(?:profit |reward )?targets?|take ?profits?|profit|reward)'
+    + ')(?![a-z])',
+);
+/** "Second target", "2nd TP": the words just before the level's name. */
+const LATER_BEFORE = /(?:second(?:ary)?|third|fourth|final|last|[2-9] ?(?:nd|rd|th)) (?:price )?$/;
+/** "TP2", "Target 2", "Entry level 2". Not "Entry 84", "Entry 2.15" or "Entry 4h". */
+const INDEX_AFTER = /^(?:(\d{1,2})| (?:(?:price|level|points?|zone) )?(\d))(?![a-z%]|[\d.,]*\d)/;
 
 /** The mark a level carries once it has been graded against the citations. */
 export interface LevelCitationMark {
@@ -54,24 +60,34 @@ export interface LevelCitationMark {
     citedBy: string | null;
 }
 
-/** Normalizes a label for comparison: case and punctuation are not identity. */
-const norm = (value: string): string => value.toLowerCase().replace(/[^a-z0-9]+/g, '');
+/** Lower-case words: "stopLoss" and "stop_loss" read alike, and the zero-based
+ *  "takeProfit[1]" reads as the second target it is. A bracket or colon stays as
+ *  ";", so "Stop (entry invalidated)" is not read as a "stop entry" order. */
+const words = (label: string): string => label
+    .replace(/\[(\d+)\]/g, (_, index: string) => ` ${Number(index) + 1} `)
+    .replace(/([a-z])([A-Z])/g, '$1 $2')
+    .toLowerCase()
+    .replace(/[():;/|]+/g, ' ; ')
+    .replace(/[^a-z0-9.,%;]+/g, ' ')
+    .trim();
 
 /**
- * `sl` / `tp` are the one abbreviation the model shortens further ("TP2"), so
- * they are matched as a prefix of a trailing digit rather than by containment:
- * a containment rule would let "stop" claim "stopped out of the target".
+ * The ONE level a citation names, or null. Read from the citation's side so a
+ * source can never be credited twice: asking each level in turn "does any
+ * citation fit you?" once marked all three levels sourced by a single citation.
+ *
+ * The card draws the first entry and the first target, so a label for a later
+ * one credits nothing. A plan has one stop, so a number beside it ("SL 2 ATR")
+ * is never an index.
  */
-const SHORT_WITH_INDEX = /^(sl|tp)\d{1,2}$/;
-
-const matches = (label: string, alias: string): boolean => {
-    if (!label || !alias) return false;
-    if (label === alias) return true;
-    if (SHORT_WITH_INDEX.test(label) && label.startsWith(alias)) return true;
-    // Below three characters, containment is noise: "sl" is not inside "close",
-    // and an exact match has already been tried.
-    if (Math.min(label.length, alias.length) < 3) return false;
-    return label.startsWith(alias) || label.endsWith(alias) || alias.startsWith(label);
+const levelNamedBy = (label: string): LevelKind | null => {
+    const text = words(label);
+    const found = LEVEL_NAME.exec(text);
+    if (!found) return null;
+    if (found.groups?.stop) return 'stop';
+    const index = INDEX_AFTER.exec(text.slice(found.index + found[0].length));
+    if (Number(index?.[1] ?? index?.[2] ?? 1) > 1 || LATER_BEFORE.test(text.slice(0, found.index))) return null;
+    return found.groups?.entry ? 'entry' : 'target';
 };
 
 /**
@@ -85,11 +101,7 @@ const citationForLevel = (
     label: string,
     citations: readonly LevelCitation[] | undefined,
 ): LevelCitationMark => {
-    const target = norm(label);
-    const hit = (citations ?? []).find((c) => {
-        if (!c || typeof c.label !== 'string') return false;
-        return LEVEL_KIND_ALIASES[kind].some((alias) => matches(target, alias) || matches(norm(c.label), alias));
-    });
+    const hit = (citations ?? []).find((c) => typeof c?.label === 'string' && levelNamedBy(c.label) === kind);
     return hit
         ? { kind, label, state: 'cited', sourceId: hit.sourceId ?? null, citedBy: hit.label ?? null }
         : { kind, label, state: 'uncited', sourceId: null, citedBy: null };
