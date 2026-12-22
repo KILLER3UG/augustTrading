@@ -52,6 +52,17 @@ test('an indicator named earlier in the sentence does not hide the price', () =>
     assert.equal(fires('Long', '0.0068', 'Funding flips negative + close below 0.0065', 0.0064), true);
 });
 
+test('a number close to the entry is the level, whatever the words around it', () => {
+    for (const level of ['Below 93 daily closes', 'Below 93 b/c range low fails', 'RSI breakdown confirmed by close below 93', 'VIX spike - close under 93', 'BTC loses 82,000 and SOL loses 93', 'Dec 20 low 93']) {
+        assert.equal(fires('Long', '95', level, 92), true, level);
+        assert.equal(fires('Long', '95', level, 93.5), false, level);
+    }
+    assert.equal(fires('Long', '1.08', 'Loses 1.065 fib support', 1.06), true);
+    assert.equal(fires('Short', '1.08', '0.786 fib (1.12)', 1.1), false);
+    assert.equal(fires('Short', '1.08', '0.786 fib (1.12)', 1.13), true);
+    assert.equal(fires('Long', '0.0068', 'Funding flips negative below 0.0065', 0.0064), true);
+});
+
 test('an arrow to the next level leaves the first one in force', () => {
     assert.equal(fires('Long', '84,200', 'Close below 83,000 → 80,000 next', 82500), true);
     assert.equal(fires('Long', '84,200', 'Loses 83,000 → 85,000 range', 83900), false);

@@ -1,5 +1,5 @@
 import { TradeAnalysis } from '../types';
-import { parsePrice, readPrice } from './parsePrice';
+import { parsePriceNear, readPrice } from './parsePrice';
 import { formatLevel } from './verdictLevels';
 
 /** Whether two prices can belong to one coin. "BTC loses 82,000" on a SOL plan
@@ -14,8 +14,10 @@ export const describeWatchTick = (
     if (!Number.isFinite(price) || price <= 0) return null;
     const px = formatLevel(price);
     const entry = readPrice(analysis.entryPoints?.[0]?.price || '');
+    // The entry, unless its own text was misread.
+    const anchor = entry && sameCoin(entry.value, price) ? entry.value : price;
     const invalidationHit = (analysis.invalidationCriteria || []).some(c => {
-        const level = parsePrice(c.level || '');
+        const level = parsePriceNear(c.level || '', anchor);
         // Near either one: price may have crashed since the entry, and the
         // entry's own text may have been misread.
         const zone = entry && sameCoin(level, entry.value) ? entry : null;

@@ -89,14 +89,18 @@ const LOOK_BACK = 80;
 
 interface PriceToken { value: number; thousands: boolean; start: number; end: number; reading: Reading }
 
-const priceTokens = (text: string): PriceToken[] => {
-    const tokens = [...text.matchAll(NUMBER)].map((found): PriceToken => {
+/** Every number in the text, each with what it looks like on its own. */
+const numberTokens = (text: string): PriceToken[] =>
+    [...text.matchAll(NUMBER)].map((found): PriceToken => {
         const digits = found[0].replace(/,/g, '');
         const end = found.index + found[0].length;
         const thousands = THOUSANDS.test(text.slice(end));
         const value = parseFloat(digits) * (thousands ? 1000 : 1);
         return { value, thousands, start: found.index, end: end + (thousands ? 1 : 0), reading: readingOf(text.slice(Math.max(0, found.index - LOOK_BACK), found.index), digits, value, text.slice(end)) };
     });
+
+const priceTokens = (text: string): PriceToken[] => {
+    const tokens = numberTokens(text);
     const prices = tokens.filter((token) => token.reading === 'price');
     // "138 candle close, 137.5 wick" is one coin's prices, so 138 is a price
     // too. "52 week low 84,200" is not: 52 is nowhere near it.
@@ -114,14 +118,16 @@ const isZone = (from: number, to: number): boolean => from > 0 && (to >= from ? 
 /** Drops float noise: 84.2 * 1000 is 84200.00000000001 on some inputs. */
 const clean = (value: number): number => Number(value.toPrecision(15));
 
+/** Blanked, not removed, so a position is the same in both texts. */
+const blankNonPrices = (raw: string): string => raw.replace(NOT_PRICE_TEXT, (word) => ' '.repeat(word.length));
+
 /** The price a text names (with both ends, when it is a zone) and the part of
  *  the text that reads back as that price, or null. */
 export const readPrice = (level: string): { value: number; low: number; high: number; text: string } | null => {
     if (!level) return null;
     // An old saved row can hold a number where the type says text.
     const raw = String(level);
-    // Blanked, not removed, so a position here is the same position in `raw`.
-    const text = raw.replace(NOT_PRICE_TEXT, (word) => ' '.repeat(word.length));
+    const text = blankNonPrices(raw);
     const [first, second] = priceTokens(text);
     if (!first) return null;
     if (second) {
@@ -140,6 +146,22 @@ export const readPrice = (level: string): { value: number; low: number; high: nu
     const negative = /^[\s(]*-$/.test(text.slice(0, first.start));
     const value = clean(negative ? -first.value : first.value);
     return { value, low: value, high: value, text: raw.slice(first.start - (negative ? 1 : 0), first.end) };
+};
+
+/** How close to the anchor a number must be to be a price on sight. */
+const NEAR_SHARE = 0.1;
+
+/**
+ * The price a text names, read with a price of the same coin at hand. In "Below
+ * 93 daily closes" the words say 93 is a count; next to an entry of 95 it is
+ * the level. NaN when the text names no price either way.
+ */
+export const parsePriceNear = (level: string, anchor: number): number => {
+    const distance = (value: number): number => Math.abs(value - anchor) / anchor;
+    const read = parsePrice(level);
+    if (!level || !(anchor > 0) || distance(read) <= NEAR_SHARE) return read;
+    const near = numberTokens(blankNonPrices(String(level))).filter((token) => distance(token.value) <= NEAR_SHARE);
+    return near[0] ? clean(near[0].value) : read;
 };
 
 export const parsePrice = (priceStr: string): number => readPrice(priceStr)?.value ?? NaN;
