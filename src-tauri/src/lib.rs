@@ -251,6 +251,7 @@ pub fn run() {
             commands::quant::quant_volume_profile,
             commands::quant::quant_indicators,
             commands::quant::quant_amt_snapshot,
+            commands::paper_desk::paper_desk_status,
         ])
         .build(context)
         .expect("error while building the August Trading Tauri app");

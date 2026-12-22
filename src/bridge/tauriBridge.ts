@@ -70,6 +70,7 @@ export const TAURI_COMMANDS = {
     'quant:base-rate': 'quant_base_rate',
     'quant:volume-profile': 'quant_volume_profile',
     'quant:indicators': 'quant_indicators',
+    'paper-desk:status': 'paper_desk_status',
 } as const;
 
 /** Electron IPC event channel → Tauri event name. Names are identical on
@@ -92,6 +93,12 @@ export interface TauriQuantBridge {
     baseRate: (signal: unknown, candles: unknown) => Promise<unknown>;
     volumeProfile: (candles: unknown, bins?: number) => Promise<unknown>;
     indicators: (kind: string, input: unknown) => Promise<unknown>;
+}
+
+/** The paper desk card's single read (`src-tauri/src/commands/paper_desk.rs`).
+ *  It reads a JSON file the quant desk writes; the app never runs Python. */
+export interface TauriPaperDeskBridge {
+    status: () => Promise<unknown>;
 }
 
 type InvokeFn = <T>(command: string, args?: Record<string, unknown>) => Promise<T>;
@@ -211,6 +218,8 @@ export interface TauriBridgeAdapter {
     localModels: TauriLocalModelsBridge;
     /** Optional fast-path compute; callers must feature-detect it. */
     quant?: TauriQuantBridge;
+    /** Read-only paper desk status file reader. */
+    paperDesk: TauriPaperDeskBridge;
     onProviderChunk: (callback: (chunk: { requestId: string; type: 'text' | 'reasoning'; delta: string }) => void) => TauriUnsubscribe;
     onUpdateStatus: (callback: (status: ElectronUpdateStatus) => void) => TauriUnsubscribe;
 }
@@ -382,6 +391,10 @@ const createAdapter = ({ invoke, listen }: TauriApis): TauriBridgeAdapter => {
             baseRate: (signal, candles) => command(TAURI_COMMANDS['quant:base-rate'], { signal, candles }),
             volumeProfile: (candles, bins) => command(TAURI_COMMANDS['quant:volume-profile'], { candles, bins }),
             indicators: (kind, input) => command(TAURI_COMMANDS['quant:indicators'], { kind, input }),
+        },
+
+        paperDesk: {
+            status: () => command(TAURI_COMMANDS['paper-desk:status']),
         },
 
         onProviderChunk: (callback) => subscribe(TAURI_EVENTS['provider:chunk'], callback),

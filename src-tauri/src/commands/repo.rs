@@ -78,7 +78,7 @@ fn env_repo() -> Option<PathBuf> {
 
 /// The active checkout: `AUGUSTTRADING_REPO`, else the recorded self-hosted
 /// clone (installed app only).
-fn repo_root(host: &SelfHost) -> Option<PathBuf> {
+pub(crate) fn repo_root(host: &SelfHost) -> Option<PathBuf> {
     selfhost::resolve_checkout(env_repo(), tauri::is_dev(), Some(&host.data_dir))
 }
 

@@ -13,6 +13,7 @@ import { HarnessControls } from '../SessionUsagePanel';
 import { SettingsGroup, SettingsPageHeader, SettingsRow } from './shared';
 import Disclosure from '../../shared/Disclosure';
 import DeskToolCatalogue from './DeskToolCatalogue';
+import PaperDeskCard from '../PaperDeskCard';
 import { McpServersCard } from '../McpServersCard';
 import { setIdleMotionEnabled } from '../../../services/desk/idleMotion';
 import { getHarnessSettings, saveHarnessSettings, subscribeHarnessSettings } from '../../../utils/harnessSettings';
@@ -126,6 +127,9 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                         />
                     }
                 />
+                {/* Read-only paper desk status: only while the quant engine is on and a
+                    status file exists (the card itself returns null otherwise). */}
+                {harness.quantEngineEnabled && <PaperDeskCard enabled={harness.quantEngineEnabled} framed={false} />}
                 <SettingsRow
                     icon={<Server className="h-4 w-4" aria-hidden="true" />}
                     title="Market data venue"
