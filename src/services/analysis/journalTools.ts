@@ -27,6 +27,7 @@ import {
 import { PLAYBOOK_IDS, asPlaybookId } from '../../types/playbook';
 import { wilsonInterval95 } from '../signals/signalAccuracy';
 import { plannedRiskReward, plannedRiskRewardSigned, type PlannedRiskDirection } from '../../utils/riskReward';
+import { parsePrice } from '../../utils/parsePrice';
 import { roundTripCostR, breakEvenWinRate } from '../../utils/netRiskReward';
 import { readRiskState, MIN_TRADES_FOR_KELLY_FLOOR, type RiskStateRead } from '../market/riskStateCore';
 import {
@@ -544,9 +545,8 @@ export const runRiskStateTool = (
             ...read.open,
             rows: read.open.rows.map(r => {
                 const t = rows.find(x => x.id === r.id);
-                const tps = (t?.analysis.takeProfit ?? []).map(tp => parseFloat(tp.price)).filter(n => Number.isFinite(n));
-                const entry = r.entry;
-                const stop = r.stop;
+                const tps = (t?.analysis.takeProfit ?? []).map(tp => parsePrice(tp.price)).filter(n => Number.isFinite(n));
+                const { entry, stop } = r;
                 return {
                     ...r,
                     planned_rr: entry !== null && stop !== null

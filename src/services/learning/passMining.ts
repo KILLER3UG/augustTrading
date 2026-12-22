@@ -25,6 +25,7 @@ import type { LoggedTrade } from '../../types';
 import { TradeOutcome } from '../../types/enums';
 import { getPreferenceArray, setPreferenceObject } from '../infrastructure/PreferencesService';
 import { scanTradeOutcome, resolveOutcomeFromScan } from '../backtesting/outcomeEngine';
+import { parsePrice } from '../../utils/parsePrice';
 import { nearestTargetPrice } from '../../utils/riskReward';
 import type { Kline } from '../../types/message';
 
@@ -118,7 +119,7 @@ export const correctPassCount = (records: PassRecord[]): number =>
 const planOf = (t: LoggedTrade): { entry: number; sl: number; tp: number; isLong: boolean } | null => {
     const a = t.analysis;
     if (!a) return null;
-    const num = (v: unknown): number => parseFloat(String(v ?? '').replace(/[^0-9.]/g, '')) || 0;
+    const num = (v: unknown): number => parsePrice(String(v ?? '')) || 0;
     const entry = num(a.entryPoints?.[0]?.price) || num(t.correctedEntry);
     const sl = num(a.stopLoss);
     // The target the trader was shown is the NEAREST one, not the first the

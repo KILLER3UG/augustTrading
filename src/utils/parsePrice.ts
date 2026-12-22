@@ -1,32 +1,128 @@
 /**
- * Extract a numeric price from a string. Range entries ("3210 - 3220",
- * "3000 to 3050", and the en or em dash a model likes to write) resolve to their midpoint so entry-relative SL/zone math
- * uses one consistent value — range-unaware copies elsewhere used to differ
- * by import site, silently skewing SL-distance math. Whitespace is preserved
- * so a trailing annotation ("94500 4h") can't glue its digits onto the number
- * (→ 945004).
+ * THE one price parser: the price a level string names, or NaN when it names
+ * none. A zone ("3210 - 3220", "84,200 to 84,300 USDT") resolves to its
+ * midpoint so entry-relative math uses one value everywhere.
  *
- * THE one price parser. A leaf with no imports, so the trade-analysis schema
- * can use it without importing analysisUtils (which imports the schema).
- * analysisUtils re-exports it for the call sites that read it from there.
+ * It finds every whole number first, then decides what each one is. One pattern
+ * over the whole string could cut a number short to make itself fit: "84200 -
+ * 84300 USDT" came out as 46315, the midpoint of 84200 and 8430.
+ *
+ * The word beside a number is not enough to rule it out. "2 closes" is a count,
+ * but "83,000 candle close" is a price, so the size of the number counts too. A
+ * number that could be either is used only when the text has nothing better.
+ *
+ * A leaf with no imports, so the trade-analysis schema can use it without
+ * importing analysisUtils (which imports the schema and re-exports this).
  */
-export const parsePrice = (priceStr: string): number => {
-    if (!priceStr) return NaN;
-    // Remove commas (e.g. 69,000 -> 69000); whitespace stays intact.
-    const cleanStr = priceStr.replace(/,/g, '');
-    // The trailing lookahead stops a timeframe-annotated price with a dash
-    // ("94500 - 4h") from matching as a range — greedy matching turned it
-    // into the midpoint of 94500 and 4.
-    const range = cleanStr.match(/(\d+(?:\.\d+)?)\s*(?:[-–—]|to)\s*(\d+(?:\.\d+)?)(?!\s*[a-zA-Z])/i);
-    if (range) {
-        return (parseFloat(range[1]) + parseFloat(range[2])) / 2;
-    }
-    // Optional leading minus: a signed value like "-100" must parse as -100,
-    // not 100 (the old pattern dropped the sign). The minus only binds when
-    // it immediately precedes the digits.
-    const match = cleanStr.match(/(-?\d+(?:\.\d+)?)/);
-    if (match) {
-        return parseFloat(match[0]);
-    }
-    return NaN;
+const NUMBER = /(?<![a-z\d.])\.\d+(?:e[+-]?\d+(?![a-z\d]))?|(?<!\d)(?<!\d[.,])\d+(?:,\d{2,3}(?!\d))*(?:\.\d+)?(?:e[+-]?\d+(?![a-z\d]))?/gi;
+const CURRENCY = /usd[tc]?|[$₮€£]/gi;
+const THOUSANDS = /^k(?![a-z\d])/i;
+
+const PERCENT = /^\s?%/;
+/** "4h", "15m", "1D", glued to the number. */
+const TIMEFRAME = /^(?:mo|[mhdw])(?![a-z\d&])/i;
+/** "2R", "1.5x", "2 ATR". Not "15 R:R 2", where 15 is the price. */
+const MULTIPLE = /^(?:[x×](?![a-z\d])|\s?(?:[x×]\s?)?atrs?(?![a-z\d])|\s?r(?![a-z\d:&/]))/i;
+const MAX_MULTIPLE = 20;
+/** "4-hour", "15 min", "2 closes", "3-day". */
+const COUNT = /^(?:[\s-]?(?:hours?|hrs?|h|minutes?|mins?|days|weeks|months|bars|candles|closes|touches|retests|sessions|consecutive|straight|successive)|-(?:day|week|month|bar|candle))(?![a-z\d&])/i;
+/** "200 EMA", "21 day MA": the usual periods name an average, not a price. */
+const COMMON_PERIODS = new Set([5, 7, 8, 9, 10, 12, 13, 14, 20, 21, 25, 26, 30, 34, 50, 55, 89, 99, 100, 144, 150, 200, 233, 250, 365]);
+const PERIOD = /^\s?(?:(?:day|week|hour)\s)?(?:[esw]?ma|rsi)(?![a-z\d])/i;
+/** "52 week low 84,200", but also a coin at 95 and its "95 day low". */
+const MAYBE_COUNT = /^\s?(?:day|week|month|bar|candle)(?![a-z\d])/i;
+/** "2025 high 109,000", but also ETH at 2025. */
+const MAYBE_YEAR = /^\s(?:ath|atl|cycle|high|low|open|close)(?![a-z])/i;
+/** "Target 2 at 95", but also "Target 6" for a coin at 5.80. */
+const LIST_LABEL = /(?:tp|profit|target|entry|limit|leg|wave|phase|day|step|part)\s?#?$/i;
+/** "1000PEPE", "1INCH", "2nd": the number belongs to the word it is glued to. */
+const PART_OF_WORD = /^(?:[a-z]{3,}|st|nd|rd|th)/i;
+/** "0.618 fib", "fib 0.618". */
+const FIB = /^\s?(?:fib|retrace)/i;
+const FIB_BEFORE = /(?:fib|retrace)[a-z]*[\s(:]*$/i;
+/** "R:R 2.5", "risk reward 1:3": the number is the ratio. */
+const RATIO_BEFORE = /(?:(?<![a-z])r\s?:?\s?r|risk.{0,4}reward)[\s:]*(?:\d+(?:\.\d+)?\s?:\s?)?$/i;
+const RATIO = /^:\d{1,2}(?:\.\d+)?(?![\d.,]*\d)/;
+const RATIO_END = /(?:^|[^a-z\d.,])\d{1,2}:$/i;
+/** "TP 1: 88000", "1) 88000", "1. $88,000". */
+const LIST_NUMBER = /^(?:\s?[:)]\s*|\.\s+)\d/;
+/** "EMA 200", "RSI 30". In "200 EMA (138)" the period is given, so 138 is the price. */
+const INDICATOR_BEFORE = /(?<!\d\s?[a-z]{0,2})(?:ma|rsi|adx|atr)[\s(]*$/i;
+/** "RSI closes above 70", "Funding flips > 0.01": only words of movement or time
+ *  may stand between, so "volume node at 83,000" and "RSI divergence and a close
+ *  below 83,000" still name a price. */
+const READING_BEFORE = /(?<![a-z])(?:rsi|mfi|adx|macd|cvd|stoch(?:astic)?|funding|oi|open interest|volume|dominance|btc\.?d|dxy|vix)(?:\s?\(\d+\))?(?:\s+(?:rate|rsi|closes?|closing|crosses|rises|drops|falls|flips|turns|moves|goes|gets|is|stays|holds|prints|breaks|back|on|the|at|to|\d+[mhdw]|above|below|over|under|past))*\s*(?:[<>=≥≤]+\s*)?$/i;
+const TIMEFRAME_BEFORE = /(?:^|[^a-z])[mhdw]$/i;
+
+/** 'maybe' is a price unless the text also has one of another size. */
+type Reading = 'price' | 'maybe' | 'no';
+
+const readingOf = (before: string, digits: string, value: number, after: string): Reading => {
+    if (PERCENT.test(after) || TIMEFRAME.test(after) || RATIO_BEFORE.test(before) || READING_BEFORE.test(before) || PART_OF_WORD.test(after)) return 'no';
+    if (value <= MAX_MULTIPLE && (MULTIPLE.test(after) || FIB.test(after) || FIB_BEFORE.test(before) || RATIO.test(after) || RATIO_END.test(before))) return 'no';
+    if (/^20[0-3]\d$/.test(digits) && MAYBE_YEAR.test(after)) return 'maybe';
+    if (!/^\d{1,3}$/.test(digits)) return 'price';
+    // From here on, a whole number of one to three digits.
+    const single = digits.length === 1;
+    if (COUNT.test(after) || INDICATOR_BEFORE.test(before) || (single && LIST_NUMBER.test(after))) return 'no';
+    if (/[a-z]$/i.test(before)) return single || (digits.length === 2 && TIMEFRAME_BEFORE.test(before)) ? 'no' : 'maybe';
+    if (PERIOD.test(after)) return COMMON_PERIODS.has(value) ? 'no' : 'price';
+    if (value === 52 && /^[\s-]?w(?:ee)?k/i.test(after)) return 'no';
+    return MAYBE_COUNT.test(after) || (single && LIST_LABEL.test(before)) ? 'maybe' : 'price';
 };
+
+interface PriceToken { value: number; thousands: boolean; start: number; end: number; reading: Reading }
+
+const priceTokens = (text: string): PriceToken[] => {
+    const tokens = [...text.matchAll(NUMBER)].map((found): PriceToken => {
+        const digits = found[0].replace(/,/g, '');
+        const end = found.index + found[0].length;
+        const thousands = THOUSANDS.test(text.slice(end));
+        const value = parseFloat(digits) * (thousands ? 1000 : 1);
+        return { value, thousands, start: found.index, end: end + (thousands ? 1 : 0), reading: readingOf(text.slice(0, found.index), digits, value, text.slice(end)) };
+    });
+    const prices = tokens.filter((token) => token.reading === 'price');
+    // "138 candle close, 137.5 wick" is one coin's prices, so 138 is a price
+    // too. "52 week low 84,200" is not: 52 is nowhere near it.
+    const maybe = tokens.find((token) => token.reading === 'maybe');
+    if (maybe && (!prices[0] || (maybe.start < prices[0].start && isZone(maybe.value, prices[0].value)))) return [maybe, ...prices];
+    return prices;
+};
+
+/** Bold marks and "about" signs may sit around the dash. */
+const ZONE_JOIN = /^[\s*_`]*(?:->|[-‐‑‒–—−~→]|(?:up )?to)[\s*_`~≈]*$/i;
+const LIST_JOIN = /^[\s*_`]*(?:[/,&]|and|or)[\s*_`]*$/i;
+const BETWEEN_JOIN = /^[\s*_`]*and[\s*_`]*$/i;
+/** Whether two ends make one zone. "84200-300" is a shortened end, not a fall to 300. */
+const isZone = (from: number, to: number): boolean => from > 0 && (to >= from ? to <= from * 3 : from <= to * 1.5);
+/** Drops float noise: 84.2 * 1000 is 84200.00000000001 on some inputs. */
+const clean = (value: number): number => Number(value.toPrecision(15));
+
+/** The price a text names, and the part of the text that reads back as that
+ *  price, or null. */
+export const readPrice = (level: string): { value: number; text: string } | null => {
+    if (!level) return null;
+    // An old saved row can hold a number where the type says text.
+    const raw = String(level);
+    // Blanked, not removed, so a position here is the same position in `raw`.
+    const text = raw.replace(CURRENCY, (word) => ' '.repeat(word.length));
+    const [first, second] = priceTokens(text);
+    if (!first) return null;
+    if (second) {
+        const join = text.slice(first.end, second.start);
+        const between = BETWEEN_JOIN.test(join) ? text.search(/between/i) : -1;
+        // "93,800 / 94,200" is a zone; two prices further apart are two levels.
+        const listedZone = LIST_JOIN.test(join) && Math.abs(second.value - first.value) <= first.value * 0.01;
+        if (ZONE_JOIN.test(join) || listedZone || (between >= 0 && between < first.start)) {
+            // "84.2 - 84.4k": the k belongs to both ends.
+            const from = !first.thousands && second.thousands && !isZone(first.value, second.value) ? first.value * 1000 : first.value;
+            if (isZone(from, second.value)) return { value: clean((from + second.value) / 2), text: raw.slice(between >= 0 ? between : first.start, second.end) };
+        }
+    }
+    // A minus is a sign only when it starts the text and touches the number:
+    // "-100" is negative, "SL -83,000" is not.
+    const negative = /^[\s(]*-$/.test(text.slice(0, first.start));
+    return { value: clean(negative ? -first.value : first.value), text: raw.slice(first.start - (negative ? 1 : 0), first.end) };
+};
+
+export const parsePrice = (priceStr: string): number => readPrice(priceStr)?.value ?? NaN;

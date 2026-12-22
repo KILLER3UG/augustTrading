@@ -20,6 +20,7 @@ import type { LoggedTrade, TradeResolutionRecord } from '../../types/trade';
 import { TradeOutcome } from '../../types/enums';
 import { getActiveUsername } from '../../utils/activeUser';
 import { harnessTurn } from '../../utils/harnessMarks';
+import { parsePrice } from '../../utils/parsePrice';
 import { buildTradeResolutionRecord } from '../tracking/journalTracking';
 
 export type ReviewQuadrant =
@@ -123,12 +124,8 @@ const normalizePatternKey = (key: string): string =>
     (typeof key === 'string' ? key : '').trim().toLowerCase().replace(/\s+/g, '-');
 
 const parseNumber = (value: unknown): number | undefined => {
-    if (typeof value === 'number') return Number.isFinite(value) ? value : undefined;
-    if (typeof value !== 'string') return undefined;
-    const cleaned = value.replace(/[$,\s%]/g, '');
-    if (!cleaned) return undefined;
-    const n = Number(cleaned);
-    return Number.isFinite(n) ? n : undefined;
+    const n = typeof value === 'string' ? parsePrice(value) : value;
+    return typeof n === 'number' && Number.isFinite(n) ? n : undefined;
 };
 
 /** Planned R:R from the FIRST entry / stop / target when no ratio was stamped.

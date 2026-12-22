@@ -39,6 +39,7 @@ import { getCachedPaperAccountView, getPaperAccount } from '../paper/PaperBroker
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { plannedRiskUsdOf, resolveEquityBasis, resolveProposalSizingInputs, type PendingLiveTrade } from './equityBaseCore';
 import { defaultLeverage } from '../../utils/conversationUtils';
+import { parsePrice } from '../../utils/parsePrice';
 import type { Kline } from '../../types/message';
 import type { WatchPlan } from './tradePlanLevels';
 import { sameSymbol } from './symbolMark';
@@ -425,8 +426,8 @@ export const runPresentTrade = async (
             simulated: t.simulated,
             suggestedRiskUsd: t.suggestedRiskUsd,
             investmentAmount: t.investmentAmount,
-            entry: Number.parseFloat(t.analysis?.entryPoints?.[0]?.price ?? ''),
-            stopLoss: Number.parseFloat(t.analysis?.stopLoss ?? ''),
+            entry: parsePrice(t.analysis?.entryPoints?.[0]?.price ?? ''),
+            stopLoss: parsePrice(t.analysis?.stopLoss ?? ''),
         }));
         const liveBasis = resolveEquityBasis({
             mode: 'live',
@@ -450,8 +451,8 @@ export const runPresentTrade = async (
                 simulated: t.simulated,
                 suggestedRiskUsd: t.suggestedRiskUsd,
                 investmentAmount: t.investmentAmount,
-                entry: Number.parseFloat(t.analysis?.entryPoints?.[0]?.price ?? ''),
-                stopLoss: Number.parseFloat(t.analysis?.stopLoss ?? ''),
+                entry: parsePrice(t.analysis?.entryPoints?.[0]?.price ?? ''),
+                stopLoss: parsePrice(t.analysis?.stopLoss ?? ''),
             }),
         }));
         const openPositions = basis.kind === 'live_manual'

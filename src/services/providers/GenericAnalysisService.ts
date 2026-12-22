@@ -14,6 +14,7 @@ import { extractAndParseJson } from '../../utils/jsonUtils';
 import { isRecord } from '../../utils/isRecord';
 import { sanitizeAIResponse, sanitizeAIResponseLight, sanitizeJSONString } from '../../utils/sanitizers';
 import { sanitizeTradeAnalysis, truncateTextToTokens, formatAnalysisForDisplay, parsePrice } from '../../utils/analysisUtils';
+import { readPrice } from '../../utils/parsePrice';
 import { splitThinkingFromOutput, extractAndStripThinkBlocks, createThinkingStreamGate } from '../../utils/thinkingSplit';
 import { CASUAL_CHAT_SYSTEM_PROMPT } from '../../constants/prompts/chatPrompts';
 import { buildTradeInsightBrief, compactInsightForPatternMemory } from '../../utils/tradeInsightBrief';
@@ -73,11 +74,8 @@ export interface ParsedTradePlan {
     confidence?: 'High' | 'Medium' | 'Low' | 'Avoid';
 }
 
-/** Price tokens out of a labeled line: "94,500 – 94,800 (limit)" → ["94,500","94,800"]. */
-const priceTokens = (line: string): string[] =>
-    (line.match(/\d[\d,]*(?:\.\d+)?/g) || []).filter(t => t !== '');
-
-const firstPriceToken = (line: string): string | undefined => priceTokens(line)[0];
+/** The price words of a labeled line: "94,500 – 94,800 (4H demand)" → "94,500 – 94,800". */
+const priceWords = (line: string): string | undefined => readPrice(line)?.text;
 
 /**
  * Value after a labeled line: the inline capture, or the NEXT line when the
@@ -140,10 +138,8 @@ export const extractStructuredPlanFromProse = (text: string): ParsedTradePlan =>
     if (entryLine) {
         const entryRaw = labeledValue(text, entryLine);
         if (entryRaw && !/N\/?A/i.test(entryRaw)) {
-            const tokens = priceTokens(entryRaw);
-            if (tokens.length > 0) {
-                plan.entryPoints = [tokens.length > 1 ? `${tokens[0]} - ${tokens[tokens.length - 1]}` : tokens[0]];
-            }
+            const entry = priceWords(entryRaw);
+            if (entry) plan.entryPoints = [entry];
         }
     }
 
@@ -153,7 +149,7 @@ export const extractStructuredPlanFromProse = (text: string): ParsedTradePlan =>
     if (slLine) {
         const slRaw = labeledValue(text, slLine);
         if (slRaw && !/N\/?A/i.test(slRaw)) {
-            const sl = firstPriceToken(slRaw);
+            const sl = priceWords(slRaw);
             if (sl) plan.stopLoss = sl;
         }
     }
@@ -164,7 +160,7 @@ export const extractStructuredPlanFromProse = (text: string): ParsedTradePlan =>
         plan.takeProfit = tpLines
             .map(m => {
                 const raw = labeledValue(text, m, 2);
-                return raw && !/N\/?A/i.test(raw) ? firstPriceToken(raw) : undefined;
+                return raw && !/N\/?A/i.test(raw) ? priceWords(raw) : undefined;
             })
             .filter((t): t is string => !!t);
     }

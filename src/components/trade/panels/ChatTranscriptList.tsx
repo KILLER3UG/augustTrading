@@ -50,9 +50,7 @@ import { strategyActivationStateOf, strategyRevertOf, type StrategyActivationPro
 import StrategyActivationCard from './StrategyActivationCard';
 import SessionPlanCard from './SessionPlanCard';
 import RuleProposalCard from './RuleProposalCard';
-import {
-    sessionPlanStateOf, sessionPlanRevertOf, type SessionPlanProposal,
-} from '../../../services/trade/sessionPlan';
+import { sessionPlanStateOf, sessionPlanRevertOf, type SessionPlanProposal } from '../../../services/trade/sessionPlan';
 import {
     ruleProposalStateOf, ruleProposalRevertOf, type RuleProposal,
 } from '../../../services/learning/candidateRuleLoop';
@@ -72,6 +70,7 @@ import NextStepStrip from './NextStepStrip';
 import SignalCard, { DeskScorecard, signalIdFromActions, signalRowById } from '../SignalCard';
 import Disclosure from '../../shared/Disclosure';
 import { JUMP_AWAY_PX } from '../../shared/JumpToLatestFab';
+import { parsePrice } from '../../../utils/parsePrice';
 import { ageMinutes } from '../../../utils/relativeTime';
 import { formatAssistantFooterMeta, summarizeCollapsiblePrompt } from '../../../utils/uiFormatting';
 import { harnessNoticeDisplay, stripInternalContextMarks } from '../../../utils/chatDisplay';
@@ -648,7 +647,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                         return (
                             <SettlementCorrectionCard
                                 proposal={p}
-                                current={row ? { outcome: row.outcome, pnlAmount: row.pnlAmount, pnlPercent: row.pnlPercent, entry: row.analysis?.entryPoints?.[0]?.price ? Number(row.analysis.entryPoints[0].price) : undefined } : undefined}
+                                current={row ? { outcome: row.outcome, pnlAmount: row.pnlAmount, pnlPercent: row.pnlPercent, entry: parsePrice(row.analysis?.entryPoints?.[0]?.price ?? '') || undefined } : undefined}
                                 onConfirm={() => { act.onConfirmSettlementCorrection?.(p); act.bumpDecisionTick(); }}
                                 onDismiss={() => { act.onDismissSettlementCorrection?.(p); act.bumpDecisionTick(); }}
                                 onVoid={() => { act.onVoidSettlementCorrection?.(p); act.bumpDecisionTick(); }}
