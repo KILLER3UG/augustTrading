@@ -8,6 +8,10 @@
 
 use serde_json::{json, Value};
 
+use august_core::amt::StreakState;
+use august_runtime::quant_wire;
+
+use crate::amt_snapshot;
 use crate::csmf_gate;
 use crate::offline;
 use crate::rpc::Desk;
@@ -108,6 +112,16 @@ pub fn helper_tools() -> Vec<Value> {
                 "catalystReason": { "type": "string", "description": "Factual hard-catalyst explanation (>= 12 chars)." },
                 "csmf": { "type": "object", "description": "Causal K2-CSMF signal object ({ signal, rankInTop30, recommendedHedgeSymbol })." }
             }, "required": ["action", "csmf"], "additionalProperties": false })),
+        tool("august_offline_amt_snapshot", "Offline deterministic AMT (Auction Market Theory) auction snapshot: over the prior 48 setup-TF bars it builds the 70% value area (VAL/POC/VAH, 48 bins) and its overlap with the prior value area, reads HVN/LVN nodes, the volume tier / effort-vs-result (exhaustion | absorption | continuation | neutral) with real taker delta (2*taker_buy - volume), the 2-step confirmation gate (step 1 = location + anomaly on the setup bar, step 2 = volume + solid body + confirming delta on the trigger bar), distance from VAL in ATR14, session (UTC), BTC state and coin/BTC relative strength, and the 3-streak circuit breaker. Feeds with no source (btc_dominance_pct, btc_dominance_trend, total_mcap_trend, liquidation_imbalance) are always null and always listed in missing_feeds. Works with August closed and no API key; never places an order.",
+            json!({ "type": "object", "properties": {
+                "symbol": { "type": "string", "description": "Trading pair, e.g. SOLUSDT." },
+                "tf_setup": { "type": "string", "description": "Setup timeframe (default 30m)." },
+                "tf_trigger": { "type": "string", "description": "Trigger timeframe (default 15m)." },
+                "consecutive_wins": { "type": "integer", "description": "Journal consecutive wins (3 or more forces action PAUSE_TRADING)." },
+                "consecutive_losses": { "type": "integer", "description": "Journal consecutive losses (3 or more forces action PAUSE_TRADING)." },
+                "candles": { "type": "object", "description": "Optional pre-fetched candle JSON for an offline run: { setup, trigger?, four_hour?, btc_setup?, btc_trigger?, btc_four_hour? }, each an array of {time, open, high, low, close, volume, takerBuyVolume}." },
+                "asof_ms": { "type": "number", "description": "As-of time in unix milliseconds (default: now). Bars closing after it are ignored; candles that ended long before it are refused, so pass the time of saved candles." }
+            }, "required": ["symbol"], "additionalProperties": false })),
     ]
 }
 
@@ -177,6 +191,41 @@ fn pretty(value: &Value) -> String {
 
 fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
     args.get(key).and_then(Value::as_str)
+}
+
+/// `august_offline_amt_snapshot`: either the live fetch (symbol + timeframes) or,
+/// when a `candles` object is given, the pure detector over the caller's own
+/// candle JSON.
+fn call_amt_snapshot(args: &Value) -> Result<Value, String> {
+    let symbol = str_arg(args, "symbol")
+        .map(str::trim)
+        .filter(|s| !s.is_empty())
+        .ok_or("symbol is required")?;
+    let tf_setup = str_arg(args, "tf_setup").map(str::trim).filter(|s| !s.is_empty()).unwrap_or(amt_snapshot::DEFAULT_TF_SETUP);
+    let tf_trigger = str_arg(args, "tf_trigger").map(str::trim).filter(|s| !s.is_empty()).unwrap_or(amt_snapshot::DEFAULT_TF_TRIGGER);
+    let count = |key: &str| -> Result<u32, String> {
+        match args.get(key) {
+            None | Some(Value::Null) => Ok(0),
+            Some(v) => v
+                .as_u64()
+                .and_then(|n| u32::try_from(n).ok())
+                .ok_or_else(|| format!("{key} must be a whole number of 0 or more")),
+        }
+    };
+    let streak = StreakState { consecutive_wins: count("consecutive_wins")?, consecutive_losses: count("consecutive_losses")? };
+    match args.get("candles") {
+        Some(candles) if candles.is_object() => {
+            let asof_ms = match args.get("asof_ms") {
+                // The caller's last bar may still be open: read it against the clock.
+                None | Some(Value::Null) => amt_snapshot::now_ms(),
+                Some(v) => v.as_i64().ok_or("asof_ms must be an integer (unix ms)")?,
+            };
+            let snapshot = quant_wire::amt_snapshot_from_candles(symbol, tf_setup, tf_trigger, streak, candles.clone(), Some(asof_ms))?;
+            quant_wire::amt_snapshot_json(&snapshot)
+        }
+        Some(_) => Err("candles must be an object: { setup, trigger?, four_hour?, btc_setup?, btc_trigger?, btc_four_hour? }".into()),
+        None => amt_snapshot::snapshot_live(symbol, tf_setup, tf_trigger, streak),
+    }
 }
 
 pub struct McpServer<D: Desk> {
@@ -261,6 +310,7 @@ impl<D: Desk> McpServer<D> {
                 offline::market(symbol, interval, bars)
             }
             "august_offline_csmf_gate" => csmf_gate::evaluate_csmf_gate(args),
+            "august_offline_amt_snapshot" => call_amt_snapshot(args),
             other => Err(format!("no offline tool \"{other}\"")),
         }
     }

@@ -15,6 +15,7 @@ use std::collections::HashSet;
 use serde::Deserialize;
 use serde_json::{json, Value};
 
+use august_core::amt::{self, AmtInput, AmtSnapshot, StreakState};
 use august_core::csv_import;
 use august_core::indicators::{self, VwapCandle};
 use august_core::market::{self, Kline};
@@ -32,7 +33,7 @@ struct WireKline {
     close: f64,
     #[serde(default)]
     volume: f64,
-    #[serde(rename = "takerBuyVolume", default)]
+    #[serde(rename = "takerBuyVolume", alias = "taker_buy_volume", default)]
     taker_buy_volume: Option<f64>,
 }
 
@@ -50,7 +51,7 @@ impl From<WireKline> for Kline {
     }
 }
 
-fn klines(value: Value) -> Result<Vec<Kline>, String> {
+pub fn klines(value: Value) -> Result<Vec<Kline>, String> {
     let wire: Vec<WireKline> =
         serde_json::from_value(value).map_err(|error| format!("candles: {error}"))?;
     Ok(wire.into_iter().map(Kline::from).collect())
@@ -451,12 +452,120 @@ pub fn quant_indicators(kind: String, input: Value) -> Result<Value, String> {
     }
 }
 
+/// The candle series of one AMT read. Only `setup` is required; the detector
+/// names every series that is missing.
+#[derive(Debug, Default, Deserialize)]
+#[serde(default)]
+struct AmtCandles {
+    setup: Value,
+    trigger: Value,
+    four_hour: Value,
+    btc_setup: Value,
+    btc_trigger: Value,
+    btc_four_hour: Value,
+}
+
+/// The AMT detector over candles the caller already fetched (closed bars only).
+pub fn amt_snapshot_from_candles(
+    symbol: &str,
+    tf_setup: &str,
+    tf_trigger: &str,
+    streak: StreakState,
+    candles: Value,
+    asof_ms: Option<i64>,
+) -> Result<AmtSnapshot, String> {
+    let wire: AmtCandles = serde_json::from_value(candles).map_err(|error| format!("candles: {error}"))?;
+    let series = |key: &str, value: Value| -> Result<Vec<Kline>, String> {
+        if value.is_null() {
+            return Ok(Vec::new());
+        }
+        klines(value).map_err(|error| format!("candles.{key}: {error}"))
+    };
+    let setup = series("setup", wire.setup)?;
+    if setup.is_empty() {
+        return Err("candles.setup: the setup timeframe series is required".into());
+    }
+    let mut input = AmtInput::new(symbol, setup, series("trigger", wire.trigger)?, series("four_hour", wire.four_hour)?)
+        .with_btc(
+            series("btc_setup", wire.btc_setup)?,
+            series("btc_trigger", wire.btc_trigger)?,
+            series("btc_four_hour", wire.btc_four_hour)?,
+        )
+        .with_streak(streak.consecutive_wins, streak.consecutive_losses);
+    input.tf_setup = tf_setup.to_string();
+    input.tf_trigger = tf_trigger.to_string();
+    if let Some(asof) = asof_ms {
+        input = input.with_asof(asof);
+    }
+    amt::detect(&input)
+}
+
+/// The snapshot as every caller emits it: the HANDOFF D1 fields plus `ok: true`.
+pub fn amt_snapshot_json(snapshot: &AmtSnapshot) -> Result<Value, String> {
+    let mut value = serde_json::to_value(snapshot).map_err(|error| format!("snapshot: {error}"))?;
+    if let Some(map) = value.as_object_mut() {
+        map.insert("ok".into(), json!(true));
+    }
+    Ok(value)
+}
+
+#[derive(Debug, Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct AmtRequest {
+    symbol: String,
+    tf_setup: String,
+    tf_trigger: String,
+    #[serde(default)]
+    consecutive_wins: u32,
+    #[serde(default)]
+    consecutive_losses: u32,
+    #[serde(default)]
+    asof_ms: Option<i64>,
+    candles: Value,
+}
+
+/// `runAmtSnapshot(input)`: the deterministic AMT auction snapshot.
+pub fn quant_amt_snapshot(input: Value) -> Result<Value, String> {
+    let request: AmtRequest = serde_json::from_value(input).map_err(|error| format!("input: {error}"))?;
+    let streak = StreakState {
+        consecutive_wins: request.consecutive_wins,
+        consecutive_losses: request.consecutive_losses,
+    };
+    let snapshot = amt_snapshot_from_candles(
+        &request.symbol,
+        &request.tf_setup,
+        &request.tf_trigger,
+        streak,
+        request.candles,
+        request.asof_ms,
+    )?;
+    amt_snapshot_json(&snapshot)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn candle(time: i64, open: f64, high: f64, low: f64, close: f64) -> Value {
         json!({ "time": time, "open": open, "high": high, "low": low, "close": close })
+    }
+
+    #[test]
+    fn quant_amt_snapshot_reads_camel_case_input_and_names_a_bad_series() {
+        let bars: Vec<Value> = (0..60)
+            .map(|i| json!({ "time": 1_700_000_000_000_i64 + i * 1_800_000, "open": 100.0, "high": 100.5, "low": 99.5, "close": 100.0, "volume": 10.0, "takerBuyVolume": 5.0 }))
+            .collect();
+        let request = |candles: Value| {
+            json!({ "symbol": "SOLUSDT", "tfSetup": "30m", "tfTrigger": "15m", "consecutiveLosses": 3, "candles": candles })
+        };
+        let read = quant_amt_snapshot(request(json!({ "setup": bars }))).unwrap();
+        assert_eq!(read["asset"], "SOLUSDT");
+        assert_eq!(read["action"], "PAUSE_TRADING", "the journal streak reaches the detector");
+        assert_eq!(read["ok"], true);
+        let missing = quant_amt_snapshot(request(json!({}))).unwrap_err();
+        assert!(missing.contains("candles.setup"), "{missing}");
+        let bad = quant_amt_snapshot(request(json!({ "setup": bars, "trigger": [{ "open": 1 }] }))).unwrap_err();
+        assert!(bad.contains("candles.trigger"), "{bad}");
     }
 
     #[test]

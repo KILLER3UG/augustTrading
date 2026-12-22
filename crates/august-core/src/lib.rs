@@ -6,6 +6,7 @@
 
 mod excursion;
 
+pub mod amt;
 pub mod context_window;
 pub mod csv_import;
 pub mod indicators;

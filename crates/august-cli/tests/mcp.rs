@@ -52,6 +52,7 @@ fn the_catalogue_answers_with_the_desk_closed() {
         "august_offline_resolve_signal",
         "august_offline_market",
         "august_offline_csmf_gate",
+        "august_offline_amt_snapshot",
     ] {
         assert!(tools.contains(&name), "{name} in {tools:?}");
     }
@@ -138,6 +139,85 @@ fn offline_trade_math_and_market_validation_work_with_desk_closed() {
 /// The prompts the Node server (`agentClient/august-mcp.cjs`) answers with,
 /// pinned by `tests/mcpSignalProcedure.test.ts` to the same file.
 const GOLDEN: &str = include_str!("../../../tests/fixtures/mcpPrompts.golden.json");
+
+/// `tape`, moved so its last 30m bar opened `open_for_ms` ago.
+fn tape_ending_now(bars: usize, open_for_ms: i64) -> Value {
+    let now = std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis() as i64;
+    let mut candles = tape(bars);
+    for (i, candle) in candles.as_array_mut().unwrap().iter_mut().enumerate() {
+        candle["time"] = json!(now - open_for_ms - (bars - 1 - i) as i64 * 1_800_000);
+    }
+    candles
+}
+
+#[test]
+fn offline_amt_snapshot_ignores_a_bar_that_is_still_open_and_refuses_an_old_series() {
+    let call = |id: u64, setup: Value| {
+        json!({
+            "jsonrpc": "2.0", "id": id, "method": "tools/call",
+            "params": { "name": "august_offline_amt_snapshot", "arguments": { "symbol": "SOLUSDT", "candles": { "setup": setup } } }
+        })
+    };
+    // The last bar opened 3 minutes ago; a wild price in it must not be read.
+    let mut open_bar = tape_ending_now(80, 180_000);
+    let closed_price = open_bar[78]["close"].as_f64().unwrap();
+    open_bar[79]["close"] = json!(closed_price * 5.0);
+    open_bar[79]["high"] = json!(closed_price * 5.0);
+    let replies = session(&[call(1, open_bar), call(2, tape(80))]);
+    let snap: Value = serde_json::from_str(replies[0]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(snap["price"].as_f64(), Some(closed_price), "the open bar is not a close");
+    assert_eq!(replies[1]["result"]["isError"], true);
+    assert!(replies[1]["result"]["content"][0]["text"].as_str().unwrap().contains("stale"));
+}
+
+#[test]
+fn offline_amt_snapshot_runs_on_caller_candles_and_names_missing_feeds() {
+    let replies = session(&[
+        json!({
+            "jsonrpc": "2.0", "id": 1, "method": "tools/call",
+            "params": { "name": "august_offline_amt_snapshot", "arguments": { "symbol": "SOLUSDT", "candles": { "setup": tape_ending_now(80, 1_860_000) } } }
+        }),
+        json!({
+            "jsonrpc": "2.0", "id": 2, "method": "tools/call",
+            "params": { "name": "august_offline_amt_snapshot", "arguments": { "symbol": "SOLUSDT", "consecutive_losses": 3, "candles": { "setup": tape_ending_now(80, 1_860_000) } } }
+        }),
+        json!({
+            "jsonrpc": "2.0", "id": 3, "method": "tools/call",
+            "params": { "name": "august_offline_amt_snapshot", "arguments": { "candles": { "setup": tape_ending_now(80, 1_860_000) } } }
+        }),
+    ]);
+    assert_eq!(replies[0]["result"]["isError"], false);
+    let snap: Value = serde_json::from_str(replies[0]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(snap["ok"], true);
+    assert_eq!(snap["asset"], "SOLUSDT");
+    assert_eq!(snap["market_cap_tier"], "large_cap");
+    assert_eq!(snap["timeframe_pair"], "30m_setup_15m_trigger");
+    for key in [
+        "session", "htf_structure", "prior_trend", "va_overlap_pct", "price", "levels", "zone",
+        "next_lvn_zone", "next_hvn_level", "event", "vsa_tier", "delta_sign", "effort_result",
+        "move_classification", "entry_gate_step1_anomaly", "entry_gate_step2_confirm",
+        "distance_from_val_atr", "btc_state", "coin_vs_btc_rs", "btc_dominance_pct",
+        "btc_dominance_trend", "total_mcap_trend", "liquidation_imbalance", "streak_state",
+        "action", "bias", "missing_feeds", "asof_ms",
+    ] {
+        assert!(snap.get(key).is_some(), "snapshot lacks {key}: {snap}");
+    }
+    assert!(snap["btc_dominance_pct"].is_null());
+    assert!(snap["btc_dominance_trend"].is_null());
+    assert!(snap["total_mcap_trend"].is_null());
+    assert!(snap["liquidation_imbalance"].is_null());
+    let feeds: Vec<&str> = snap["missing_feeds"].as_array().unwrap().iter().filter_map(Value::as_str).collect();
+    for feed in ["btc_dominance_pct", "btc_dominance_trend", "total_mcap_trend", "liquidation_imbalance"] {
+        assert!(feeds.contains(&feed), "{feed} in {feeds:?}");
+    }
+
+    assert_eq!(replies[1]["result"]["isError"], false);
+    let paused: Value = serde_json::from_str(replies[1]["result"]["content"][0]["text"].as_str().unwrap()).unwrap();
+    assert_eq!(paused["action"], "PAUSE_TRADING");
+    assert_eq!(paused["streak_state"]["consecutive_losses"], 3);
+
+    assert_eq!(replies[2]["result"]["isError"], true, "a symbol is required");
+}
 
 #[test]
 fn the_prompts_match_the_node_server_word_for_word() {

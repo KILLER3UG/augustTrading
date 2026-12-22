@@ -10,6 +10,8 @@
 //!   quant replay (--candles <f> | --live --symbol <SYM>) --setup <kind>
 //!   quant indicators (--candles <f> | --live --symbol <SYM>)
 //!   quant csv-import <fills.csv> | quant resolve-signal --input <f> | quant csmf-gate --input <f|->
+//!   quant amt-snapshot --symbol <SYM> [--tf-setup 30m] [--tf-trigger 15m]
+//!                       [--streak-wins n] [--streak-losses n] [--json]
 //!   quant trade-math --entry <p> --stop <p> --tp <p[,p…]> [--direction Long|Short]
 //!                    [--equity <n>] [--risk-pct <n>] [--risk-usd <n>] [--leverage <n>]
 //!                    [--candles <f> | --live --symbol <SYM>]
@@ -25,13 +27,14 @@ use std::time::Instant;
 
 use serde_json::{json, Map, Value};
 
+use august_cli::amt_snapshot;
 use august_cli::csmf_gate;
 use august_cli::discovery::{find_bridge, find_store_root, DiscoveryEnv};
 use august_cli::offline;
 use august_cli::rpc::{call_bridge, LiveDesk, DEFAULT_TIMEOUT_MS};
 use august_cli::workflows;
 
-const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h] [--setup kind]|signals|ask \"<message>\"|read [n]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|resolve-signal --input f|csmf-gate --input f|trade-math --entry p --stop p --tp p[,p…]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --agent name --session id --symbol SYM --interval tf --bars n --out file --session-id id --timeout-ms n";
+const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h] [--setup kind]|signals|ask \"<message>\"|read [n]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|resolve-signal --input f|csmf-gate --input f|trade-math --entry p --stop p --tp p[,p…]|amt-snapshot --symbol SYM [--tf-setup 30m] [--tf-trigger 15m] [--streak-wins n] [--streak-losses n]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --agent name --session id --symbol SYM --interval tf --bars n --out file --session-id id --timeout-ms n --tf-setup tf --tf-trigger tf --streak-wins n --streak-losses n";
 
 struct Args {
     positional: Vec<String>,
@@ -40,10 +43,11 @@ struct Args {
 
 impl Args {
     fn parse(raw: Vec<String>) -> Self {
-        const VALUED: [&str; 21] = [
+        const VALUED: [&str; 25] = [
             "agent", "session", "symbol", "session-id", "timeout-ms", "candles", "setup", "input",
             "interval", "direction", "csv", "file", "entry", "stop", "tp", "equity", "risk-pct",
-            "risk-usd", "leverage", "bars", "out",
+            "risk-usd", "leverage", "bars", "out", "tf-setup", "tf-trigger", "streak-wins",
+            "streak-losses",
         ];
         let mut positional = Vec::new();
         let mut flags = Map::new();
@@ -91,6 +95,16 @@ impl Args {
                 .parse::<usize>()
                 .map(Some)
                 .map_err(|_| format!("--{name} expects a positive integer (got \"{raw}\")")),
+        }
+    }
+
+    fn flag_u32(&self, name: &str) -> Result<Option<u32>, String> {
+        match self.flag(name) {
+            None => Ok(None),
+            Some(raw) => raw
+                .parse::<u32>()
+                .map(Some)
+                .map_err(|_| format!("--{name} expects a non-negative integer (got \"{raw}\")")),
         }
     }
 }
@@ -474,6 +488,20 @@ fn run(args: Args) -> Result<u8, String> {
                 )?,
                 "resolve-signal" => offline::resolve_signal(read_json(args.flag("input").ok_or("resolve-signal needs --input <file.json>")?)?)?,
                 "csmf-gate" => csmf_gate::evaluate_csmf_gate(&read_json(args.flag("input").ok_or("csmf-gate needs --input <file.json|->")?)?)?,
+                "amt-snapshot" => {
+                    let symbol = args
+                        .flag("symbol")
+                        .ok_or("amt-snapshot needs --symbol <SYM> (e.g. --symbol SOLUSDT)")?
+                        .trim()
+                        .to_ascii_uppercase();
+                    let tf_setup = args.flag("tf-setup").unwrap_or(amt_snapshot::DEFAULT_TF_SETUP);
+                    let tf_trigger = args.flag("tf-trigger").unwrap_or(amt_snapshot::DEFAULT_TF_TRIGGER);
+                    let streak = august_core::amt::StreakState {
+                        consecutive_wins: args.flag_u32("streak-wins")?.unwrap_or(0),
+                        consecutive_losses: args.flag_u32("streak-losses")?.unwrap_or(0),
+                    };
+                    amt_snapshot::snapshot_live(&symbol, tf_setup, tf_trigger, streak)?
+                }
                 "trade-math" => {
                     let entry = args.flag_f64("entry")?.ok_or("trade-math needs --entry <price>")?;
                     let stop = args.flag_f64("stop")?.ok_or("trade-math needs --stop <price>")?;

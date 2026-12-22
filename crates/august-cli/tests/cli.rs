@@ -182,3 +182,28 @@ fn quant_csmf_gate_reads_stdin_and_returns_exit_codes_0_2_and_1() {
     assert_eq!(bad.status.code(), Some(1));
     assert_eq!(stdout_json(&bad)["errorCode"], "invalid_action");
 }
+
+#[test]
+fn quant_amt_snapshot_validates_its_arguments_before_any_network_call() {
+    let dir = tempfile::tempdir().unwrap();
+
+    let no_symbol = run(CLI, &["quant", "amt-snapshot"], dir.path(), &[], None);
+    assert_eq!(no_symbol.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&no_symbol.stderr).contains("--symbol"));
+
+    let bad_symbol = run(CLI, &["quant", "amt-snapshot", "--symbol", "BAD/PAIR"], dir.path(), &[], None);
+    assert_eq!(bad_symbol.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad_symbol.stderr).contains("invalid symbol"));
+
+    let bad_tf = run(CLI, &["quant", "amt-snapshot", "--symbol", "SOLUSDT", "--tf-setup", "7x"], dir.path(), &[], None);
+    assert_eq!(bad_tf.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad_tf.stderr).contains("unsupported interval"));
+
+    let bad_streak = run(CLI, &["quant", "amt-snapshot", "--symbol", "SOLUSDT", "--streak-wins", "abc"], dir.path(), &[], None);
+    assert_eq!(bad_streak.status.code(), Some(1));
+    assert!(String::from_utf8_lossy(&bad_streak.stderr).contains("--streak-wins expects"));
+
+    let usage = run(CLI, &["help"], dir.path(), &[], None);
+    assert!(usage.status.success(), "{}", String::from_utf8_lossy(&usage.stderr));
+    assert!(String::from_utf8_lossy(&usage.stdout).contains("amt-snapshot"), "the usage names the amt-snapshot subcommand");
+}
