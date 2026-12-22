@@ -141,7 +141,7 @@ const InlineVerdict: React.FC<{
                     <VerdictReviewPill reason={a.verdictReview.reason} data-testid="verdict-review" />
                 )}
                 <span className="truncate text-ui-caption font-semibold text-zinc-100" title={a.coinName ?? 'setup'}>{a.coinName ?? 'setup'}</span>
-                {a.rrRatio && (
+                {a.rrRatio !== undefined && a.rrRatio > 0 && (
                     <span className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-figure text-ui-xs font-medium text-zinc-300">
                         {fmtRiskReward(a.rrRatio, 1)} R:R
                     </span>
