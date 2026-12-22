@@ -88,13 +88,13 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                 role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                 aria-label={`Chart actions at ${priceLabel}`}
                 style={{ left, top }}
-                className="motion-popover-in absolute z-flyout w-[248px] rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
+                className="motion-popover-in absolute z-flyout w-[248px] rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated"
             >
                 <div className="flex items-center justify-between border-b border-hairline px-2 py-1">
-                    <span className="font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
+                    <span className="font-figure text-ui-2xs first-letter:uppercase text-zinc-500">
                         {symbol.replace(/USDT$/i, '')}
                     </span>
-                    <span className="font-mono text-ui-2xs tabular-nums text-zinc-300">
+                    <span className="font-figure text-ui-2xs tabular-nums text-zinc-300">
                         ${priceLabel}
                     </span>
                 </div>
@@ -142,7 +142,7 @@ export const ChartContextMenu: React.FC<ChartContextMenuProps> = ({
                         <span className="truncate">Stage Paper Limit {sideLabel} @ ${priceLabel}</span>
                     </span>
                     {planMode && (
-                        <span className="shrink-0 font-mono text-[9px] uppercase text-zinc-500">Plan</span>
+                        <span className="shrink-0 font-figure text-[9px] text-zinc-500">Plan</span>
                     )}
                 </button>
 

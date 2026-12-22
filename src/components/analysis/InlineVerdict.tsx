@@ -24,8 +24,12 @@ import {
 import { fmtPercent } from '../../utils/formatters';
 import { fmtRiskReward } from '../../utils/riskReward';
 import { shouldSuppressStandAsideLevels } from '../../utils/uiFormatting';
+import { parsePrice } from '../../utils/parsePrice';
+import { planRuler } from '../../utils/planRuler';
+import { describeLevelDistance, formatLevel } from '../../utils/verdictLevels';
 import { ChevronDown } from '../shared/Icons';
 import StatusPill, { VerdictReviewPill } from '../ui/StatusPill';
+import PlanRulerBar from './PlanRulerBar';
 import VerdictAudit, { verdictNeedsAudit } from './VerdictAudit';
 
 /**
@@ -40,7 +44,7 @@ const LevelTag: React.FC<{ mark: LevelCitationMark }> = ({ mark }) => {
     const cited = mark.state === 'cited';
     return (
         <span
-            className={`max-w-[8rem] shrink-0 truncate font-mono text-ui-2xs uppercase tracking-wider ${cited ? 'text-zinc-500' : 'text-zinc-600'}`}
+            className={`max-w-[8rem] shrink-0 truncate font-figure text-ui-2xs first-letter:uppercase ${cited ? 'text-zinc-500' : 'text-zinc-600'}`}
             title={citationTagText(mark)}
             data-testid={cited ? 'level-source-cited' : 'level-source-uncited'}
         >
@@ -53,16 +57,38 @@ const VerdictLine: React.FC<{
     label: string;
     value: React.ReactNode;
     mark?: LevelCitationMark;
-}> = ({ label, value, mark }) => (
+    /** The level's distance from entry, when the plan supports one. */
+    distance?: string | null;
+}> = ({ label, value, mark, distance }) => (
     <div className="flex items-baseline justify-between gap-3">
-        <span className="font-mono text-ui-xs uppercase tracking-wider text-zinc-500">{label}</span>
-        <span className="flex min-w-0 items-baseline gap-1.5 font-mono text-ui-dense font-medium tabular-nums text-zinc-100">
+        <span className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">{label}</span>
+        <span className="flex min-w-0 items-baseline gap-1.5 font-figure text-ui-dense font-medium tabular-nums text-zinc-100">
             {/* Keyed by value: a cell the moderator fills or revises
                 crossfades. No count-up — an intermediate number is a price
                 that never existed. */}
             <span key={typeof value === 'string' || typeof value === 'number' ? String(value) : undefined} className="motion-value truncate">{value}</span>
+            {distance && <span className="shrink-0 text-ui-xs font-normal text-zinc-500" data-testid="level-distance">{distance}</span>}
             {mark && <LevelTag mark={mark} />}
         </span>
+    </div>
+);
+
+/** The first level hugs the axis's left end, the last its right. */
+const ALIGN = ['items-start text-left', 'items-center text-center', 'items-end text-right'] as const;
+
+/** One level under the ruler, in the axis's own order. */
+const LevelColumn: React.FC<{
+    label: 'entry' | 'stop' | 'target';
+    align: string;
+    value: string;
+    mark?: LevelCitationMark;
+    distance?: string | null;
+}> = ({ label, align, value, mark, distance }) => (
+    <div className={`flex min-w-0 flex-col ${align}`}>
+        <span className={`text-ui-xs first-letter:uppercase ${label === 'entry' ? 'text-august' : 'text-zinc-500'}`}>{label}</span>
+        <span key={value} className="motion-value max-w-full truncate font-figure text-ui-caption font-medium text-zinc-100" title={value}>{value}</span>
+        {distance && <span className="text-ui-xs text-zinc-500" data-testid="level-distance">{distance}</span>}
+        {mark && <LevelTag mark={mark} />}
     </div>
 );
 
@@ -83,8 +109,23 @@ const InlineVerdict: React.FC<{
         ],
         a.levelCitations,
     );
+    // With no source named at all, the same tag on all three levels is one fact
+    // said three times over the numbers; the line under the grid says it once.
+    const noneCited = citations.cited === 0;
+    const tagFor = (kind: 'entry' | 'stop' | 'target'): LevelCitationMark | undefined =>
+        noneCited ? undefined : citations.byKind[kind];
+    const distanceTo = (level: string | undefined, kind: 'stop' | 'target'): string | null =>
+        describeLevelDistance(a.direction, parsePrice(a.entryPoints?.[0]?.price ?? ''), parsePrice(level ?? ''), kind);
+    const stop = a.stopLoss;
+    const target = a.takeProfit?.[0]?.price;
+    const ruler = planRuler(a.direction, parsePrice(a.entryPoints?.[0]?.price ?? ''), parsePrice(stop ?? ''), parsePrice(target ?? ''));
+    const levels = {
+        entry: { value: formatLevel(a.entryPoints?.[0]?.price), distance: null },
+        stop: { value: formatLevel(stop), distance: distanceTo(stop, 'stop') },
+        target: { value: formatLevel(target), distance: distanceTo(target, 'target') },
+    };
     return (
-        <div className="mt-2.5 w-full max-w-lg border-t border-zinc-800/80 pt-2.5"
+        <div className="mt-3 w-full max-w-lg"
             data-testid="inline-verdict">
             <div className="mb-2 flex items-center gap-2">
                 <StatusPill tone={up ? 'up' : down ? 'down' : 'neutral'} kicker>
@@ -101,7 +142,7 @@ const InlineVerdict: React.FC<{
                 )}
                 <span className="truncate text-ui-caption font-semibold text-zinc-100" title={a.coinName ?? 'setup'}>{a.coinName ?? 'setup'}</span>
                 {a.rrRatio && (
-                    <span className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-mono text-ui-xs font-medium text-zinc-300">
+                    <span className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-figure text-ui-xs font-medium text-zinc-300">
                         {fmtRiskReward(a.rrRatio, 1)} R:R
                     </span>
                 )}
@@ -110,8 +151,8 @@ const InlineVerdict: React.FC<{
                     that says nothing about what it is. */}
                 {a.confidence && (
                     <span className="ml-auto flex items-baseline gap-1.5">
-                        <span className="font-mono text-ui-xs uppercase tracking-wider text-zinc-500">confidence</span>
-                        <span className="font-mono text-ui-dense font-medium tabular-nums text-zinc-100">{a.confidence}</span>
+                        <span className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">confidence</span>
+                        <span className="font-figure text-ui-dense font-medium tabular-nums text-zinc-100">{a.confidence}</span>
                     </span>
                 )}
             </div>
@@ -122,30 +163,46 @@ const InlineVerdict: React.FC<{
                 >
                     <span>Standing aside — no entry levels set</span>
                     {typeof a.probability === 'number' && (
-                        <span className="shrink-0 font-mono text-ui-xs tabular-nums text-zinc-500">
+                        <span className="shrink-0 font-figure text-ui-xs tabular-nums text-zinc-500">
                             {fmtPercent(a.probability, 0)}
                         </span>
                     )}
                 </div>
             ) : (
                 <>
-                    <div className="grid grid-cols-2 gap-x-4 gap-y-1.5 rounded-control border border-hairline bg-white/[0.02] p-2.5">
-                        <VerdictLine label="entry" value={a.entryPoints?.[0]?.price ?? '—'} mark={citations.byKind.entry} />
-                        <VerdictLine label="stop" value={a.stopLoss ?? '—'} mark={citations.byKind.stop} />
-                        <VerdictLine label="target" value={a.takeProfit?.[0]?.price ?? '—'} mark={citations.byKind.target} />
-                        {typeof a.probability === 'number' && <VerdictLine label="probability" value={fmtPercent(a.probability, 0)} />}
+                    <div className="rounded-card border border-hairline bg-surface-panel p-3.5">
+                        {ruler ? (
+                            <>
+                                <PlanRulerBar ruler={ruler} label={`${a.direction} plan to scale${a.rrRatio ? `, ${fmtRiskReward(a.rrRatio, 1)} reward to risk` : ''}`} />
+                                <div className="mt-2 grid grid-cols-3 gap-3">
+                                    {ruler.order.map((kind, at) => (
+                                        <LevelColumn key={kind} label={kind} align={ALIGN[at]} mark={tagFor(kind)} {...levels[kind]} />
+                                    ))}
+                                </div>
+                            </>
+                        ) : (
+                            // One level per line: in two columns a tag or
+                            // "wrong side" squeezed the price until it was cut.
+                            <div className="grid gap-y-1.5" data-testid="verdict-levels-list">
+                                <VerdictLine label="entry" mark={tagFor('entry')} {...levels.entry} />
+                                <VerdictLine label="stop" mark={tagFor('stop')} {...levels.stop} />
+                                <VerdictLine label="target" mark={tagFor('target')} {...levels.target} />
+                            </div>
+                        )}
+                        {typeof a.probability === 'number' && (
+                            <div className="mt-2.5 border-t border-hairline pt-2">
+                                <VerdictLine label="probability" value={fmtPercent(a.probability, 0)} />
+                            </div>
+                        )}
                     </div>
-                    {/* The rate, not just the rows: three tags say this plan is unsourced,
-                        the count says HOW OFTEN that happens. Rendered only when the model
-                        declared at least one citation — with none declared, the three tags
-                        already carry the whole message, and a second "0 of 3" would be
-                        the same measurement drawn twice. */}
-                    {citations.declared > 0 && (
-                        <p className="mt-1 font-mono text-ui-2xs text-zinc-600" data-testid="level-citation-count">
-                            sources named for {citations.cited} of {citations.total} levels
-                            {citations.uncited > 0 ? ` · ${citations.uncited} uncited` : ''}
-                        </p>
-                    )}
+                    {/* The evidence line. Always present, so an unsourced plan can
+                        never look like a sourced one: with no source it says so in
+                        words, with some it gives the count beside the tags. */}
+                    <p className="mt-1.5 text-ui-xs text-zinc-500" data-testid={noneCited ? 'level-source-uncited' : 'level-citation-count'}>
+                        {noneCited
+                            ? 'No source named for these levels. Check them on the chart.'
+                            : `Sources named for ${citations.cited} of ${citations.total} levels`}
+                    </p>
                 </>
             )}
             {/* Progressive disclosure for the audit — rendered ONLY when the
@@ -158,7 +215,7 @@ const InlineVerdict: React.FC<{
                         <ChevronDown className="h-3 w-3 transition-transform group-open/audit:rotate-180" aria-hidden="true" />
                         <span>Inspect evidence & gate</span>
                     </summary>
-                    <div className="mt-1.5 border-t border-zinc-800/60 pt-1.5">
+                    <div className="mt-1.5 border-t border-hairline pt-1.5">
                         <VerdictAudit
                             analysis={a}
                             className="mt-1"

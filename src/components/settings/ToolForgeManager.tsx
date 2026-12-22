@@ -17,7 +17,7 @@ const StatusBadge: React.FC<{ tool: ForgedTool }> = ({ tool }) => {
         retired: 'bg-surface-panel text-zinc-600 line-through',
     };
     return (
-        <span className={`rounded-control px-1.5 py-0.5 text-ui-xs font-bold uppercase tracking-wider ${map[tool.status]}`}>
+        <span className={`rounded-control px-1.5 py-0.5 text-ui-xs font-bold first-letter:uppercase ${map[tool.status]}`}>
             {tool.status}
         </span>
     );

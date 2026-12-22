@@ -49,14 +49,14 @@ const PatternMemoryCard: React.FC<PatternMemoryCardProps> = ({ trades, finalSumm
 
     return (
         <section
-            className="rounded-control border border-zinc-800/80 bg-surface-panel/60"
+            className="rounded-control border border-hairline bg-surface-panel/60"
             data-testid="pattern-memory-card"
         >
             <div className="flex items-center justify-between gap-2 border-b border-hairline px-4 py-3">
                 <div className="flex min-w-0 items-center gap-2">
                     <FileTextIcon className="h-4 w-4 shrink-0 text-zinc-500" aria-hidden="true" />
                     <h3 className="truncate text-ui-sm font-semibold text-zinc-100" title="Pattern memory">Pattern memory</h3>
-                    <span className="hidden shrink-0 font-mono text-ui-2xs text-zinc-600 sm:inline">pattern-memory.md</span>
+                    <span className="hidden shrink-0 font-figure text-ui-2xs text-zinc-600 sm:inline">pattern-memory.md</span>
                 </div>
                 {onRegenerate && (
                     <button
@@ -77,7 +77,7 @@ const PatternMemoryCard: React.FC<PatternMemoryCardProps> = ({ trades, finalSumm
                     Rewritten by the Memory model when the journal updates — the lessons
                     and recurring patterns it found across your logged trades.
                 </p>
-                <div className="rounded-control border border-zinc-800 bg-surface-page px-4 py-4 lg:px-6 lg:py-5">
+                <div className="rounded-control border border-hairline bg-surface-page px-4 py-4 lg:px-6 lg:py-5">
                     <MarkdownContent content={markdown} className="text-ui-base text-zinc-200 leading-7" />
                 </div>
             </div>

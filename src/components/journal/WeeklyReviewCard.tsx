@@ -39,7 +39,7 @@ export const WeeklyReviewCard: React.FC<{ username: string; trades?: LoggedTrade
     return (
         <div data-testid="weekly-review-card" className="rounded-bubble border border-hairline bg-surface-panel/60 p-4">
             <div className="flex items-baseline justify-between">
-                <p className="text-ui-xs font-bold uppercase tracking-widest text-zinc-500">
+                <p className="text-ui-xs font-bold text-zinc-500">
                     Weekly review · {state.digest.generatedAt.slice(0, 10)}
                 </p>
                 <span className="text-ui-2xs text-zinc-600">via {state.digest.providerName}</span>
@@ -74,7 +74,7 @@ const attemptSentence = (attempt: WeeklyReviewAttempt): string => {
 
 const WeeklyReviewAttemptRow: React.FC<{ attempt: WeeklyReviewAttempt }> = ({ attempt }) => (
     <div data-testid="weekly-review-attempt" data-outcome={attempt.outcome} className="rounded-lg border border-hairline bg-surface-panel/50 p-4">
-        <p className="text-ui-xs font-medium uppercase tracking-widest text-zinc-500">
+        <p className="text-ui-xs font-medium text-zinc-500">
             Weekly review · {attempt.outcome === 'no_model' ? 'no model' : 'failed'}
         </p>
         <p className="mt-2 text-ui-sm text-zinc-400">{attemptSentence(attempt)}</p>
@@ -87,8 +87,8 @@ const WeeklyReviewProgressRow: React.FC<{ trades: LoggedTrade[] }> = ({ trades }
     return (
         <div data-testid="weekly-review-progress" className="rounded-lg border border-hairline bg-surface-panel/50 p-4">
             <div className="flex items-baseline justify-between gap-3">
-                <p className="text-ui-xs font-medium uppercase tracking-widest text-zinc-500">Weekly review</p>
-                <span className="font-mono text-ui-xs tabular-nums text-zinc-400">{p.closed} of {p.needed}</span>
+                <p className="text-ui-xs font-medium text-zinc-500">Weekly review</p>
+                <span className="font-figure text-ui-xs tabular-nums text-zinc-400">{p.closed} of {p.needed}</span>
             </div>
             <div
                 className="mt-2 h-1.5 overflow-hidden rounded-full bg-zinc-800"

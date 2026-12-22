@@ -86,6 +86,23 @@ export const TONE = {
         focusBorder: 'focus:border-rose-400/50',
     },
 } as const;
+/**
+ * "It worked": copied, connected, saved, approved, selected. Ink, never green,
+ * because green is the market's and a green tick beside a price reads as a
+ * gain. The word or the icon beside it says what happened.
+ */
+export const DONE = {
+    text: 'text-zinc-200',
+    softText: 'text-zinc-200',
+    ink: 'text-zinc-100',
+    surface: 'bg-white/[0.06]',
+    strongSurface: 'bg-white/[0.1]',
+    faintSurface: 'bg-white/[0.06]',
+    hoverStrongSurface: 'hover:bg-white/[0.1]',
+    border: 'border-hairline',
+    strongBorder: 'border-line',
+    dot: 'bg-zinc-200',
+} as const;
 type Tone = keyof typeof TONE;
 type ToneRole = keyof typeof TONE.positive;
 export const toneClass = (tone: Tone, role: ToneRole = 'text'): string => TONE[tone][role];

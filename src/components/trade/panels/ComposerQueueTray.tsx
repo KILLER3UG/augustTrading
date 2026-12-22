@@ -58,7 +58,7 @@ const ComposerQueueTray: React.FC<ComposerQueueTrayProps> = ({
                         type="button"
                         onClick={() => onUndoRevert?.()}
                         data-testid="undo-staged-revert"
-                        className="h-6 min-w-6 shrink-0 rounded-control border border-hairline bg-zinc-800 px-2 font-mono text-ui-2xs text-zinc-100 transition-colors hover:border-line"
+                        className="h-6 min-w-6 shrink-0 rounded-control border border-hairline bg-zinc-800 px-2 font-figure text-ui-2xs text-zinc-100 transition-colors hover:border-line"
                     >
                         Undo rewind
                     </button>
@@ -71,7 +71,7 @@ const ComposerQueueTray: React.FC<ComposerQueueTrayProps> = ({
                     data-testid="outbox-failed-row"
                     className="flex items-center gap-2 rounded-control border border-line bg-surface-panel/50 px-2.5 py-1.5 text-ui-xs text-zinc-300"
                 >
-                    <span className="shrink-0 rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-200">
+                    <span className="shrink-0 rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-200">
                         Not sent
                     </span>
                     <span className="min-w-0 flex-1 truncate text-zinc-300" title={`${item.reason}: ${item.text}`}>
@@ -82,7 +82,7 @@ const ComposerQueueTray: React.FC<ComposerQueueTrayProps> = ({
                             <button
                                 type="button"
                                 onClick={() => onRetryFailed(item)}
-                                className="h-6 min-w-6 rounded-control bg-zinc-800 px-2 font-mono text-ui-2xs text-zinc-100 transition-colors hover:bg-zinc-700"
+                                className="h-6 min-w-6 rounded-control bg-zinc-800 px-2 font-figure text-ui-2xs text-zinc-100 transition-colors hover:bg-zinc-700"
                             >
                                 Retry
                             </button>
@@ -91,7 +91,7 @@ const ComposerQueueTray: React.FC<ComposerQueueTrayProps> = ({
                             <button
                                 type="button"
                                 onClick={() => onRestoreFailed(item)}
-                                className="h-6 min-w-6 rounded-control px-2 font-mono text-ui-2xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                                className="h-6 min-w-6 rounded-control px-2 font-figure text-ui-2xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                             >
                                 Edit
                             </button>
@@ -101,7 +101,7 @@ const ComposerQueueTray: React.FC<ComposerQueueTrayProps> = ({
                                 type="button"
                                 onClick={() => onDismissFailed(item.id)}
                                 aria-label="Dismiss failed message"
-                                className="h-6 min-w-6 rounded-control px-1.5 font-mono text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                                className="h-6 min-w-6 rounded-control px-1.5 font-figure text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                             >
                                 ×
                             </button>
@@ -118,7 +118,7 @@ const ComposerQueueTray: React.FC<ComposerQueueTrayProps> = ({
                             data-testid={`queue-tray-row-${item.delivery}`}
                             className="flex items-center gap-1.5 rounded-control px-2 py-1 text-ui-xs text-zinc-300 transition-colors hover:bg-zinc-800/60"
                         >
-                            <span className="shrink-0 rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-2xs uppercase text-zinc-300">
+                            <span className="shrink-0 rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-figure text-ui-2xs first-letter:uppercase text-zinc-300">
                                 {item.delivery === 'steer' ? 'Steer' : 'Queued'}
                             </span>
                             <button
@@ -135,7 +135,7 @@ const ComposerQueueTray: React.FC<ComposerQueueTrayProps> = ({
                                         type="button"
                                         onClick={() => onChangeDelivery(item.id, item.delivery === 'steer' ? 'queue' : 'steer')}
                                         title={item.delivery === 'steer' ? 'Move to queue' : 'Promote to steer'}
-                                        className="h-6 min-w-6 rounded-control px-1.5 font-mono text-ui-2xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                                        className="h-6 min-w-6 rounded-control px-1.5 font-figure text-ui-2xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                                     >
                                         {item.delivery === 'steer' ? 'Queue' : 'Steer'}
                                     </button>
@@ -145,7 +145,7 @@ const ComposerQueueTray: React.FC<ComposerQueueTrayProps> = ({
                                         type="button"
                                         onClick={() => onReorder(item.id, -1)}
                                         aria-label="Move queued prompt up"
-                                        className="h-6 min-w-6 rounded-control px-1 font-mono text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                                        className="h-6 min-w-6 rounded-control px-1 font-figure text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                                     >
                                         ↑
                                     </button>
@@ -155,7 +155,7 @@ const ComposerQueueTray: React.FC<ComposerQueueTrayProps> = ({
                                         type="button"
                                         onClick={() => onRemove(item.id)}
                                         aria-label="Remove queued prompt"
-                                        className="h-6 min-w-6 rounded-control px-1.5 font-mono text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                                        className="h-6 min-w-6 rounded-control px-1.5 font-figure text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
                                     >
                                         ×
                                     </button>
@@ -172,7 +172,7 @@ const ComposerQueueTray: React.FC<ComposerQueueTrayProps> = ({
                     <button
                         type="button"
                         onClick={onUndoRemove}
-                        className="h-6 min-w-6 shrink-0 rounded-control px-2 font-mono text-zinc-200 transition-colors hover:bg-zinc-800"
+                        className="h-6 min-w-6 shrink-0 rounded-control px-2 font-figure text-zinc-200 transition-colors hover:bg-zinc-800"
                     >
                         Undo
                     </button>

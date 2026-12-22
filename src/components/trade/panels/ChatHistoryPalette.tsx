@@ -78,7 +78,7 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
     // Portaled to body: a full-viewport overlay must not be clipped by <main>.
     const palette = (
         <div className="motion-backdrop-in fixed inset-0 z-40 flex items-start justify-center bg-black/70 px-6 pt-20" data-testid="chat-history-backdrop" onClick={onClose}>
-        <div className="motion-dialog-in w-full max-w-md overflow-hidden rounded-xl border border-hairline bg-surface-page shadow-elevated" data-testid="chat-history" onClick={e => e.stopPropagation()}>
+        <div className="motion-dialog-in w-full max-w-md overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated" data-testid="chat-history" onClick={e => e.stopPropagation()}>
             <input
                 autoFocus
                 value={query}
@@ -91,7 +91,7 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
                 }}
                 placeholder="Search conversations…"
                 aria-label="Search all conversations"
-                className="w-full border-b border-white/[0.07] bg-transparent px-4 py-3 text-ui-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
+                className="w-full border-b border-hairline bg-transparent px-4 py-3 text-ui-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
             />
             <div className="max-h-72 overflow-y-auto custom-scrollbar px-1 pb-1">
                 <p className="px-3 py-1 text-ui-xs text-zinc-600">Recent</p>
@@ -128,7 +128,7 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
                                         return badge ? (
                                             <span
                                                 data-testid="history-symbol-badge"
-                                                className="shrink-0 rounded-control border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs leading-none text-zinc-500"
+                                                className="shrink-0 rounded-control border border-hairline px-1.5 py-0.5 font-figure text-ui-2xs leading-none text-zinc-500"
                                             >
                                                 {badge}
                                             </span>
@@ -175,7 +175,7 @@ const ChatHistoryPalette: React.FC<ChatHistoryPaletteProps> = ({
                     </button>
                 )}
             </div>
-            <div className="flex items-center justify-between border-t border-white/[0.06] px-4 py-2 text-ui-xs text-zinc-600">
+            <div className="flex items-center justify-between border-t border-hairline px-4 py-2 text-ui-xs text-zinc-600">
                 <span>↑↓ to navigate</span>
                 <span>↵ to select</span>
             </div>

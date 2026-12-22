@@ -65,7 +65,7 @@ export const EntryNotHitCaptureModal: React.FC<EntryNotHitCaptureModalProps> = (
 
                 {/* Data Capture Options */}
                 <div className="p-5 space-y-3">
-                    <p className="text-ui-sm text-zinc-500 uppercase tracking-widest font-bold mb-3">
+                    <p className="text-ui-sm text-zinc-500 font-bold mb-3">
                         Choose how to capture current market data
                     </p>
 
@@ -84,7 +84,7 @@ export const EntryNotHitCaptureModal: React.FC<EntryNotHitCaptureModalProps> = (
                                 <div className="font-bold text-zinc-300 group-hover:text-zinc-300 transition-colors flex items-center gap-2">
                                     {isCapturing ? 'Capturing...' : 'Auto-Capture'}
                                     {!isCapturing && (
-                                        <span className="text-ui-2xs bg-zinc-500/20 text-zinc-400 px-1.5 py-0.5 rounded-control uppercase tracking-wider font-bold">
+                                        <span className="text-ui-2xs bg-zinc-500/20 text-zinc-400 px-1.5 py-0.5 rounded-control font-bold">
                                             Recommended
                                         </span>
                                     )}

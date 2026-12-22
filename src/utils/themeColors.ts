@@ -86,3 +86,8 @@ export const chartColor = (token: string, fallback: string): string => {
     // chart can parse rather than a string that throws inside its draw loop.
     return toRgba(resolved) ?? (isPlainColor(fallback) ? fallback : toRgba(fallback) ?? '#888888');
 };
+
+/** Text painted on a canvas, in the same face as the rest of the app. A canvas
+ *  cannot read a CSS variable, so the family is spelled here once. */
+export const chartFont = (px: number, weight = 500): string =>
+    `${weight} ${px}px "Geist Variable", Inter, system-ui, sans-serif`;

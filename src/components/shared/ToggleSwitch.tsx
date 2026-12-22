@@ -22,7 +22,7 @@ export const ToggleSwitch: React.FC<ToggleSwitchProps> = ({ checked, onChange, l
         aria-label={label}
         disabled={disabled}
         data-testid={testId}
-        className={`w-11 h-6 flex items-center rounded-full p-1 transition-colors duration-[150ms] ease-[var(--ease-snappy)] ${
+        className={`w-11 h-6 shrink-0 flex items-center rounded-full p-1 transition-colors duration-[150ms] ease-[var(--ease-snappy)] ${
             disabled ? 'opacity-50 cursor-not-allowed' : ''
         } ${checked ? 'bg-zinc-100' : 'bg-zinc-700'}`}
     >

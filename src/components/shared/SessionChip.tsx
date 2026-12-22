@@ -125,7 +125,6 @@ const SessionChip: React.FC = () => {
                 aria-haspopup="dialog"
                 title={sessionContext.sessionName}
             >
-                <span aria-hidden="true" className="h-3.5 w-px shrink-0 bg-white/10" />
                 <span aria-hidden="true" className={`h-1.5 w-1.5 rounded-full ${sessionContext.currentSession === 'off_hours' ? 'bg-zinc-600' : 'bg-zinc-300'}`} />
                 <span className="flex items-baseline gap-1">
                     <span className="font-medium">{SESSION_CHIP_LABEL[sessionContext.currentSession]}</span>
@@ -138,9 +137,9 @@ const SessionChip: React.FC = () => {
             </button>
 
             {isSessionModalOpen && (
-                <div id="session-details-popover" role="dialog" aria-label="Session details" className="motion-popover-down absolute top-full right-0 mr-2 mt-2 w-80 max-w-[calc(100vw-1rem)] max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(env(safe-area-inset-top,0px)+4.25rem)] max-sm:mt-0 max-sm:w-auto bg-surface-panel border border-white/[0.08] rounded-xl shadow-elevated overflow-hidden z-drawer">
+                <div id="session-details-popover" role="dialog" aria-label="Session details" className="motion-popover-down absolute top-full right-0 mr-2 mt-2 w-80 max-w-[calc(100vw-1rem)] max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(env(safe-area-inset-top,0px)+4.25rem)] max-sm:mt-0 max-sm:w-auto bg-surface-panel border border-hairline rounded-xl shadow-elevated overflow-hidden z-drawer">
                     <div className="p-3 bg-surface-panel">
-                        <div className="text-ui-xs font-bold text-zinc-500 uppercase tracking-wider mb-2">Sessions</div>
+                        <div className="text-ui-xs font-bold text-zinc-500 mb-2">Sessions</div>
                         <div className="space-y-2">
                             {allSessions.map(session => (
                                 <div key={session.id} className="flex items-center justify-between text-ui-sm py-0.5">
@@ -154,11 +153,11 @@ const SessionChip: React.FC = () => {
                                         </span>
                                         <div className="text-right w-28 whitespace-nowrap relative">
                                             {session.isOpen ? (
-                                                <span className="text-ui-xs text-zinc-300 font-mono">
+                                                <span className="text-ui-xs text-zinc-300 font-figure">
                                                     Closes in {formatDuration(session.closesInMinutes)}
                                                 </span>
                                             ) : (
-                                                <span className="text-ui-xs text-zinc-500 font-mono">
+                                                <span className="text-ui-xs text-zinc-500 font-figure">
                                                     Opens in {formatDuration(session.opensInMinutes)}
                                                 </span>
                                             )}

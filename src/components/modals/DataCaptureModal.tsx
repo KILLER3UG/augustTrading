@@ -162,7 +162,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                             <h3 className={`text-ui-lg font-bold ${colors.text}`}>
                                 {content.title}
                             </h3>
-                            <p className="text-ui-sm text-zinc-400 mt-0.5 font-mono">
+                            <p className="text-ui-sm text-zinc-400 mt-0.5 font-figure">
                                 <span className="text-white font-semibold">{coinName}</span>
                             </p>
                         </div>
@@ -178,14 +178,14 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                                 {content.pnlLabel} <span className={TONE.negative.text}>*</span>
                             </label>
                             <div className="relative">
-                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 font-mono">$</span>
+                                <span className="absolute left-3 top-1/2 -translate-y-1/2 text-zinc-500 font-figure">$</span>
                                 <input
                                     type="number"
                                     id="pnl-amount"
                                     value={pnl}
                                     onChange={e => setPnl(e.target.value)}
                                     placeholder="250"
-                                    className="w-full bg-zinc-800 border border-hairline rounded-control pl-8 pr-4 py-3 text-white font-mono text-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus:border-accent/50 transition-colors duration-[150ms] ease-[var(--ease-snappy)]"
+                                    className="w-full bg-zinc-800 border border-hairline rounded-control pl-8 pr-4 py-3 text-white font-figure text-lg focus:outline-none focus-visible:ring-2 focus-visible:ring-accent/50 focus:border-accent/50 transition-colors duration-[150ms] ease-[var(--ease-snappy)]"
                                     autoFocus
                                 />
                             </div>
@@ -220,7 +220,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                                             />
                                             <span className="ml-3 text-ui-base font-medium text-zinc-400 group-hover:text-zinc-300 transition-colors">
                                                 <span className="text-zinc-500">Entry {idx + 1}:</span>{' '}
-                                                <span className="font-mono text-white">${entry.price}</span>
+                                                <span className="font-figure text-white">${entry.price}</span>
                                                 {entry.description && (
                                                     <span className="text-zinc-500 text-ui-sm ml-2">({entry.description})</span>
                                                 )}
@@ -271,7 +271,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
 
                 {/* Data Capture Options - only enabled when P/L is valid */}
                 <div className={`p-5 space-y-3 ${!isPnlValid ? 'opacity-50 pointer-events-none' : ''}`}>
-                    <p className="text-ui-sm text-zinc-500 uppercase tracking-widest font-bold mb-3">
+                    <p className="text-ui-sm text-zinc-500 font-bold mb-3">
                         Choose how to capture trade data
                     </p>
 
@@ -290,7 +290,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                                 <div className="font-bold text-zinc-300 group-hover:text-zinc-300 transition-colors flex items-center gap-2">
                                     {isCapturing ? 'Capturing...' : 'Auto-Capture & Log'}
                                     {!isCapturing && (
-                                        <span className="text-ui-2xs bg-zinc-500/20 text-zinc-400 px-1.5 py-0.5 rounded-control uppercase tracking-wider font-bold">
+                                        <span className="text-ui-2xs bg-zinc-500/20 text-zinc-400 px-1.5 py-0.5 rounded-control font-bold">
                                             Recommended
                                         </span>
                                     )}
@@ -319,7 +319,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                     {/* Discipline quick-tags (Batch 5): optional — everything
                         here feeds the adherence/mistake-cost analytics. */}
                     <div className="rounded-control border border-hairline bg-surface-panel/60 px-3 py-2.5">
-                        <div className="text-ui-2xs font-bold uppercase tracking-widest text-zinc-500 mb-1.5">Tags (optional)</div>
+                        <div className="text-ui-2xs font-bold text-zinc-500 mb-1.5">Tags (optional)</div>
                         <div className="flex flex-wrap gap-1.5">
                             {MISTAKE_TAGS.map(t => (
                                 <button
@@ -336,7 +336,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                                 </button>
                             ))}
                         </div>
-                        <div className="text-ui-2xs font-bold uppercase tracking-widest text-zinc-500 mt-2 mb-1.5">State at entry</div>
+                        <div className="text-ui-2xs font-bold text-zinc-500 mt-2 mb-1.5">State at entry</div>
                         <div className="flex flex-wrap gap-1.5">
                             {EMOTIONAL_STATES.map(s => (
                                 <button
@@ -353,7 +353,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                                 </button>
                             ))}
                         </div>
-                        <div className="text-ui-2xs font-bold uppercase tracking-widest text-zinc-500 mt-2 mb-1.5">Followed the plan?</div>
+                        <div className="text-ui-2xs font-bold text-zinc-500 mt-2 mb-1.5">Followed the plan?</div>
                         <div className="flex flex-wrap gap-1.5">
                             {[true, false].map(v => (
                                 <button
@@ -374,7 +374,7 @@ export const DataCaptureModal: React.FC<DataCaptureModalProps> = ({
                             enabled in Settings; completion rides onto the trade. */}
                         {checklistCfg.enabled && (
                             <>
-                                <div className="text-ui-2xs font-bold uppercase tracking-widest text-zinc-500 mt-2 mb-1.5">
+                                <div className="text-ui-2xs font-bold text-zinc-500 mt-2 mb-1.5">
                                     Checklist ({checklistChecked.size}/{checklistCfg.items.length})
                                 </div>
                                 <div className="flex flex-col gap-1">

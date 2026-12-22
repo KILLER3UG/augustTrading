@@ -31,7 +31,6 @@ import { activeModelPair } from '../../../services/infrastructure/ActiveModelCon
 import { listTriggers, removeTrigger, subscribeTriggers } from '../../../services/trade/triggerService';
 import { describeTriggerCondition, type StandingTrigger } from '../../../services/trade/triggerCore';
 import { cancelTask, readTasks, subscribeTasks, type BackgroundTask } from '../../../services/trade/backgroundTasks';
-import { toneClass } from '../../../utils/runStatus';
 import { ageMinutes, floorShortAgeLabel } from '../../../utils/relativeTime';
 
 const timeAgo = (at: number): string => floorShortAgeLabel(ageMinutes(at));
@@ -70,7 +69,7 @@ const StandingWork: React.FC = () => {
                 {items.triggers.map(t => (
                     <li key={t.id} className="flex items-start justify-between gap-2 rounded-control bg-surface-page/60 px-2 py-1.5" data-testid="standing-trigger-row">
                         <div className="min-w-0 flex-1">
-                            <p className="text-ui-2xs text-zinc-500"><span className="font-mono">WHENEVER</span> · fired {t.fires}×</p>
+                            <p className="text-ui-2xs text-zinc-500"><span className="font-figure">Whenever</span> · fired {t.fires}×</p>
                             <p className="text-ui-dense leading-4 text-zinc-300">{describeTriggerCondition(t.condition)} → {t.instruction}</p>
                         </div>
                         <button type="button" className={rowBtn} data-testid={`standing-trigger-remove-${t.id}`} onClick={() => { removeTrigger(t.id); }}>
@@ -81,7 +80,7 @@ const StandingWork: React.FC = () => {
                 {items.tasks.map(t => (
                     <li key={t.id} className="flex items-start justify-between gap-2 rounded-control bg-surface-page/60 px-2 py-1.5" data-testid="background-task-row">
                         <div className="min-w-0 flex-1">
-                            <p className="text-ui-2xs text-zinc-500"><span className="font-mono">TASK</span> · {t.symbol} · {Math.max(0, Math.round((t.untilAt - Date.now()) / 60_000))}m left</p>
+                            <p className="text-ui-2xs text-zinc-500"><span className="font-figure">Task</span> · {t.symbol} · {Math.max(0, Math.round((t.untilAt - Date.now()) / 60_000))}m left</p>
                             <p className="text-ui-dense leading-4 text-zinc-300">{t.title}</p>
                         </div>
                         <button type="button" className={rowBtn} data-testid={`background-task-cancel-${t.id}`} onClick={() => { cancelTask(t.id); }}>
@@ -132,9 +131,9 @@ export const AutonomyDrawer: React.FC<{
                 data-testid="autonomy-drawer"
                 role="dialog"
                 aria-label="Autonomy activity"
-                className="motion-popover-down absolute right-0 top-9 z-shield w-80 overflow-hidden rounded-xl border border-white/[0.08] bg-surface-panel shadow-elevated"
+                className="motion-popover-down absolute right-0 top-9 z-shield w-80 overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated"
             >
-                <div className="flex items-center justify-between border-b border-white/[0.05] px-3 py-2">
+                <div className="flex items-center justify-between border-b border-hairline px-3 py-2">
                     <span className="text-ui-dense font-medium text-zinc-200">Desk autonomy</span>
                     <button
                         type="button"
@@ -149,7 +148,7 @@ export const AutonomyDrawer: React.FC<{
                 <div className="space-y-2 px-3 py-2 text-ui-dense text-zinc-400">
                     <div className="flex items-center justify-between gap-2 rounded-control border border-hairline bg-surface-page/60 px-2 py-1 text-ui-2xs" data-testid="autonomy-active-model">
                         <span className="text-zinc-500">Active model</span>
-                        <span className="truncate font-mono text-zinc-300">
+                        <span className="truncate font-figure text-zinc-300">
                             {activeProvider ? `${activeProvider.name} · ${activeModelLabel}` : activeModelLabel}
                         </span>
                     </div>
@@ -172,7 +171,7 @@ export const AutonomyDrawer: React.FC<{
                                 <div className="flex items-start justify-between gap-2">
                                     <div className="min-w-0 flex-1">
                                         <p className="text-ui-2xs text-zinc-500">
-                                            <span className="font-mono">{SUBSYSTEM_TAG[r.subsystem]}</span>
+                                            <span className="font-figure">{SUBSYSTEM_TAG[r.subsystem]}</span>
                                             {' · '}{timeAgo(r.at)} ago{r.undoneAt ? ' · undone' : ''}
                                         </p>
                                         <p className={`text-ui-dense leading-4 ${r.undoneAt ? 'text-zinc-600 line-through' : 'text-zinc-300'}`}>{r.summary}</p>
@@ -216,12 +215,12 @@ export const AutonomyControl: React.FC<{ providers: ProviderConfig[] }> = ({ pro
                 title={autonomous
                     ? 'Background automation (watches, memory, and scheduled checks) — click to configure or pause'
                     : 'Background automation paused — click to resume'}
-                className={`hit-target flex items-center gap-1 rounded-control px-1.5 py-1 text-ui-2xs font-mono transition-colors ${
+                className={`hit-target flex items-center gap-1 rounded-control px-1.5 py-1 text-ui-2xs font-figure transition-colors ${
                     autonomous ? 'text-zinc-300 hover:bg-white/[0.06]' : 'text-zinc-500 hover:bg-white/[0.06]'
                 }`}
             >
-                <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${autonomous ? toneClass('positive', 'dot') : 'bg-zinc-600'}`} />
-                {autonomous ? 'AUTO' : 'PAUSED'}
+                <span aria-hidden className={`h-1.5 w-1.5 rounded-full ${autonomous ? 'bg-august' : 'bg-zinc-600'}`} />
+                {autonomous ? 'Auto' : 'Paused'}
             </button>
             <AutonomyDrawer providers={providers} open={open} onClose={() => setOpen(false)} />
         </div>

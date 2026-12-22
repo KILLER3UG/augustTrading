@@ -37,7 +37,7 @@ import { rewriteSkillWithModel } from '../../services/learning/SkillFormatServic
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
 import { getCachedSkillMetaMap, primeSkillMetaCache, type SkillMeta } from '../../services/learning/skillManage';
 import { humanizeSkillTitle } from '../../utils/uiFormatting';
-import { TONE } from '../../utils/runStatus';
+import { DONE, TONE } from '../../utils/runStatus';
 
 import type { ProviderConfig } from '../../types/provider';
 import { ArrowLeft, CodeIcon, Download, Eye, FileText, Layers, Pencil, Plus, Search, Trash2, Upload, Wrench } from '../shared/Icons';
@@ -420,7 +420,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
 
             <div className="flex items-center gap-2 pt-1">
                 <h3 className="text-ui-sm text-zinc-500">Your skills</h3>
-                <span className="font-mono text-ui-2xs text-zinc-600">{filtered.length} of {skills.length}</span>
+                <span className="font-figure text-ui-2xs text-zinc-600">{filtered.length} of {skills.length}</span>
             </div>
 
             <div
@@ -653,7 +653,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                 </div>
                 <div className="min-h-0 flex-1 overflow-auto custom-scrollbar p-3" data-testid="skill-file-viewer">
                     {raw ? (
-                        <div className="font-mono text-ui-dense leading-relaxed">
+                        <div className="font-figure text-ui-dense leading-relaxed">
                             {activeFile.content.split('\n').map((line, i) => (
                                 <div key={i} className="flex">
                                     <span className="w-8 shrink-0 select-none pr-3 text-right text-zinc-600">{i + 1}</span>
@@ -675,7 +675,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                                     </tr>
                                     <tr className="border-b border-hairline">
                                         <td className="w-36 py-1.5 align-top text-zinc-500">Revision</td>
-                                        <td className="break-all py-1.5 font-mono text-zinc-300">{current.version}</td>
+                                        <td className="break-all py-1.5 font-figure text-zinc-300">{current.version}</td>
                                     </tr>
                                     <tr className="border-b border-hairline">
                                         <td className="w-36 py-1.5 align-top text-zinc-500">Support files</td>
@@ -733,7 +733,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                 </h3>
                 <div className="flex shrink-0 gap-2">
                     <button type="button" onClick={() => { setDraft(null); setConflict(null); setNote(null); }} className="rounded-control border border-hairline px-2 py-1 text-ui-dense text-zinc-300 hover:bg-white/5">Cancel</button>
-                    <button type="button" disabled={conflict !== null} onClick={() => void save()} className={`rounded-control border ${TONE.positive.border} ${TONE.positive.surface} px-2 py-1 text-ui-dense font-bold uppercase tracking-wider ${TONE.positive.ink} ${TONE.positive.hoverStrongSurface} disabled:opacity-40`}>Save</button>
+                    <button type="button" disabled={conflict !== null} onClick={() => void save()} className={`rounded-control border ${DONE.border} ${DONE.surface} px-2 py-1 text-ui-dense font-bold ${DONE.ink} ${DONE.hoverStrongSurface} disabled:opacity-40`}>Save</button>
                 </div>
             </div>
 
@@ -765,7 +765,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                                 type="button"
                                 aria-pressed={!preview}
                                 onClick={() => setPreview(false)}
-                                className={`rounded-control border px-2 py-0.5 text-ui-2xs uppercase tracking-wider ${preview ? 'border-hairline text-zinc-500 hover:bg-white/5' : 'border-line bg-zinc-800 text-zinc-200'}`}
+                                className={`rounded-control border px-2 py-0.5 text-ui-2xs ${preview ? 'border-hairline text-zinc-500 hover:bg-white/5' : 'border-line bg-zinc-800 text-zinc-200'}`}
                             >
                                 Write
                             </button>
@@ -773,7 +773,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                                 type="button"
                                 aria-pressed={preview}
                                 onClick={() => setPreview(true)}
-                                className={`rounded-control border px-2 py-0.5 text-ui-2xs uppercase tracking-wider ${preview ? 'border-line bg-zinc-800 text-zinc-200' : 'border-hairline text-zinc-500 hover:bg-white/5'}`}
+                                className={`rounded-control border px-2 py-0.5 text-ui-2xs ${preview ? 'border-line bg-zinc-800 text-zinc-200' : 'border-hairline text-zinc-500 hover:bg-white/5'}`}
                             >
                                 Preview
                             </button>
@@ -791,7 +791,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                             value={draft.body}
                             onChange={e => setDraft({ ...draft, body: e.target.value })}
                             placeholder={'## When to use\n\n## Steps\n\n1. …\n\n## Pitfalls\n\n## Verification'}
-                            className="mt-1 min-h-[24vh] flex-1 resize-y rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-mono text-ui-dense text-zinc-100 focus:border-line focus:outline-none"
+                            className="mt-1 min-h-[24vh] flex-1 resize-y rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-figure text-ui-dense text-zinc-100 focus:border-line focus:outline-none"
                         />
                     )}
                 </div>
@@ -809,7 +809,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                 </p>
                 {conflict && (
                     <section className="space-y-2 border-t border-hairline pt-3" aria-label="Current saved version">
-                        <h4 className="text-ui-dense font-bold uppercase tracking-wider text-zinc-400">Current saved version · {conflict.version}</h4>
+                        <h4 className="text-ui-dense font-bold text-zinc-400">Current saved version · {conflict.version}</h4>
                         <p className="text-ui-dense text-zinc-400">Your draft above is unchanged. Reconcile it with the saved content below, then use the current version before saving.</p>
                         <p className="text-ui-base text-zinc-200">Title: {conflict.name || '(no title)'}</p>
                         <p className="whitespace-pre-wrap text-ui-dense text-zinc-400">Description: {conflict.description || '(no description)'}</p>
@@ -840,7 +840,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
             {note && (
                 <p
                     role={note.kind === 'error' ? 'alert' : 'status'}
-                    className={`shrink-0 rounded-control border px-3 py-2 text-ui-dense ${note.kind === 'error' ? `${TONE.negative.border} ${TONE.negative.surface} ${TONE.negative.ink}` : `${TONE.positive.border} ${TONE.positive.surface} ${TONE.positive.ink}`}`}
+                    className={`shrink-0 rounded-control border px-3 py-2 text-ui-dense ${note.kind === 'error' ? `${TONE.negative.border} ${TONE.negative.surface} ${TONE.negative.ink}` : `${DONE.border} ${DONE.surface} ${DONE.ink}`}`}
                 >
                     {note.text}
                 </p>

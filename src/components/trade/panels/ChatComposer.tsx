@@ -13,7 +13,7 @@
 
 import type { RefreshModelsFn } from '../../../types/provider';
 import React, { useEffect, useLayoutEffect, useMemo, useState, useSyncExternalStore } from 'react';
-import {Brain, Camera, FileText, Plus, TriangleAlert, SendIcon, StopIcon, ChartBarIcon} from '../../shared/Icons';
+import {ArrowUpIcon, Brain, Camera, FileText, Plus, TriangleAlert, StopIcon, ChartBarIcon} from '../../shared/Icons';
 import type { ProviderConfig } from '../../../types/provider';
 import type { SymbolMeta } from '../../../services/analysis/MarketDataService';
 import type { ChartInterval } from '../../../utils/chartIntervals';
@@ -49,6 +49,7 @@ import {
     subscribeTurnRevert,
 } from '../../../services/trade/turnRevertStore';
 import ComposerQueueTray from './ComposerQueueTray';
+import ConnectModelButton from './ConnectModelButton';
 import QuickChoiceStrip, { type QuickChoiceOption } from './QuickChoiceStrip';
 
 interface ChatComposerProps {
@@ -284,20 +285,6 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
     return (
     <div className={isChatFocus ? (embedded ? 'mx-auto w-full max-w-[740px] shrink-0 pb-5 pt-2' : 'mx-auto w-full max-w-[740px] shrink-0 px-6 pb-5 pt-2') : 'shrink-0 px-4 pb-3.5 pt-2'}>
         <ModelFallbackBanner modelIssue={modelIssue} provider={provider} />
-        <ComposerWorkspaceRow
-            symbol={symbol}
-            symbols={symbols}
-            onChangeSymbol={onChangeSymbol}
-            interval={interval}
-            onChangeInterval={onChangeInterval}
-            isPanel={isPanel}
-            panelCount={panelCount}
-            pickerOpen={pickerOpen}
-            onTogglePicker={onTogglePicker}
-            botName={botName}
-            contextAt={contextAt}
-            marketChips={isChatFocus}
-        />
         {attachments.length > 0 && (
             <ChatAttachmentStrip
                 attachments={attachments}
@@ -340,17 +327,17 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                 if (sessionId) clearTurnRevert(sessionId);
             }}
         />
-        <div className="relative rounded-xl border border-hairline bg-surface-panel/50 px-3.5 pb-2.5 pt-3 transition-colors duration-150 focus-within:border-line">
+        <div className="relative rounded-composer border border-hairline bg-surface-panel px-2 pb-2 pt-2.5 transition-colors duration-150 focus-within:border-line">
             {showSlashMenu && (
                 <div
                     data-testid="slash-autocomplete-menu"
                     role="listbox"
                     aria-label="Slash commands and skills"
-                    className="absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-64 overflow-y-auto custom-scrollbar rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
+                    className="absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-64 overflow-y-auto custom-scrollbar rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated"
                 >
                     {slashMatches.length > 0 && (
                         <div>
-                            <div className="px-2.5 py-1 text-ui-2xs font-semibold uppercase tracking-wider text-zinc-500">
+                            <div className="px-2.5 py-1 text-ui-2xs font-semibold text-zinc-500">
                                 Commands
                             </div>
                             {slashMatches.map(item => (
@@ -366,7 +353,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                                     }}
                                     className="flex w-full items-center justify-between gap-3 rounded-control px-2.5 py-1.5 text-left text-ui-dense transition-colors hover:bg-zinc-800"
                                 >
-                                    <span className="shrink-0 whitespace-nowrap font-mono font-medium text-zinc-100">{item.usage}</span>
+                                    <span className="shrink-0 whitespace-nowrap font-figure font-medium text-zinc-100">{item.usage}</span>
                                     <span className="truncate text-ui-2xs text-zinc-500">{item.description}</span>
                                 </button>
                             ))}
@@ -374,7 +361,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                     )}
                     {skillMatches.length > 0 && (
                         <div className={slashMatches.length > 0 ? 'mt-1 border-t border-hairline pt-1' : undefined}>
-                            <div className="px-2.5 py-1 text-ui-2xs font-semibold uppercase tracking-wider text-zinc-500">
+                            <div className="px-2.5 py-1 text-ui-2xs font-semibold text-zinc-500">
                                 Skills
                             </div>
                             {skillMatches.map(skill => (
@@ -405,7 +392,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
             <textarea
                 ref={composerRef}
                 data-testid="composer-input"
-                rows={1}
+                rows={1} aria-label="Message August"
                 value={draft}
                 disabled={!ready}
                 onChange={ev => {
@@ -465,24 +452,24 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                         dispatchSend(draft);
                     }
                 }}
-                placeholder={ready ? (isChatFocus ? 'Write a message…' : 'Ask about the chart or a plan…') : isPanel ? 'Add at least 2 panel models above' : 'Configure a provider in Settings first'}
-                className="max-h-40 min-h-[38px] w-full resize-none overflow-y-auto bg-transparent px-1 py-0.5 text-ui-base leading-7 text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:opacity-50"
+                placeholder={ready ? (isChatFocus ? 'Write a message…' : 'Ask about the chart or a plan…') : isPanel ? 'Add at least 2 panel models above' : 'Connect a model to start asking'}
+                className="max-h-40 min-h-[38px] w-full resize-none overflow-y-auto bg-transparent px-2.5 py-0.5 text-ui-base leading-7 text-zinc-100 placeholder:text-zinc-500 focus:outline-none disabled:opacity-50"
             />
             {refChips.length > 0 && (
-                <div data-testid="composer-ref-chips" className="mt-1 flex flex-wrap items-center gap-1 px-1">
+                <div data-testid="composer-ref-chips" className="mt-1 flex flex-wrap items-center gap-1 px-2.5">
                     {refChips.map(chip => (
-                        <span key={chip} className="rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
+                        <span key={chip} className="rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300">
                             @{chip}
                         </span>
                     ))}
                 </div>
             )}
             {busy && (
-                <p data-testid="steering-hint" className="mt-0.5 px-1 text-ui-2xs text-zinc-600">
+                <p data-testid="steering-hint" className="mt-0.5 px-2.5 text-ui-xs text-zinc-600">
                     {queueDefault ? 'Enter: queue · Alt+Enter: steer' : 'Enter: steer · Alt+Enter: queue'}
                 </p>
             )}
-            <div className="mt-2 flex flex-nowrap items-center gap-1.5">
+            <div className="mt-1 flex flex-nowrap items-center gap-1">
                 <input type="file" multiple accept="image/*,.md,.txt,.csv,.json" ref={fileInputRef} className="hidden"
                     onChange={ev => { attachFiles(ev.target.files); ev.target.value = ''; }} />
                 <div className="relative">
@@ -500,7 +487,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                                 rung for every click-outside backdrop — see
                                 index.css --z-shield. */}
                             <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setShowAttachMenu(false)} />
-                            <div className="motion-popover-in absolute bottom-10 left-0 z-shield w-52 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated" data-testid="attach-menu">
+                            <div className="motion-popover-in absolute bottom-10 left-0 z-shield w-52 rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated" data-testid="attach-menu">
                                 <button type="button" onClick={() => { setShowAttachMenu(false); fileInputRef.current?.click(); }}
                                     className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100">
                                     <FileText className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" /> Upload files &amp; images
@@ -524,7 +511,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                                         className="flex w-full items-center gap-2.5 rounded-control px-2.5 py-2 text-left text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:opacity-40">
                                         <Brain className="h-3.5 w-3.5 text-zinc-500" aria-hidden="true" />
                                         <span className="flex-1">Memory</span>
-                                        <span className="font-mono text-ui-2xs text-zinc-500">{chatMemory.off ? 'off' : 'on'}</span>
+                                        <span className="font-figure text-ui-2xs text-zinc-500">{chatMemory.off ? 'off' : 'on'}</span>
                                     </button>
                                 )}
                                 <div aria-hidden="true" className="my-1 border-t border-hairline" />
@@ -544,12 +531,26 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                 {chatMemory?.off && !chatMemory.globallyOff && (
                     <span data-testid="composer-memory-off-pill"
                         title="Memory is off for this chat: nothing is read from or saved to memory, and past chats are not searched."
-                        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-hairline px-2.5 font-mono text-ui-2xs text-zinc-400">
+                        className="inline-flex h-7 shrink-0 items-center gap-1.5 rounded-full border border-hairline px-2.5 font-figure text-ui-2xs text-zinc-400">
                         <Brain className="h-3 w-3" aria-hidden="true" /><span className="line-through">memory</span>
                     </span>
                 )}
-                <div className="ml-auto flex min-w-0 flex-1 items-center justify-end gap-1.5" data-testid="composer-model-and-send">
-                    {contextRing && (
+                <ComposerWorkspaceRow
+                    symbol={symbol}
+                    symbols={symbols}
+                    onChangeSymbol={onChangeSymbol}
+                    interval={interval}
+                    onChangeInterval={onChangeInterval}
+                    isPanel={isPanel}
+                    panelCount={panelCount}
+                    pickerOpen={pickerOpen}
+                    onTogglePicker={onTogglePicker}
+                    botName={botName}
+                    contextAt={contextAt}
+                    marketChips={isChatFocus}
+                />
+                <div className="ml-auto flex min-w-0 shrink items-center justify-end gap-1" data-testid="composer-model-and-send">
+                    {contextRing && contextRing.pctUsed >= 5 && (
                         <button
                             type="button"
                             onClick={() => onRunContext?.()}
@@ -576,10 +577,9 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                         </button>
                     )}
                     {!isPanel && (
-                        <ModelChip providers={providers} value={selectedChatModel} onChange={changeSoloModel}
-                            onRefreshModels={onRefreshModels} issue={modelIssue} fallbackLabel={provider?.name}
-                            effort={effort} onEffortChange={changeEffort} compact={!isChatFocus} />
-                    )}
+                        provider ? <ModelChip providers={providers} value={selectedChatModel} onChange={changeSoloModel}
+                            onRefreshModels={onRefreshModels} issue={modelIssue} fallbackLabel={provider.name}
+                            effort={effort} onEffortChange={changeEffort} compact={!isChatFocus} /> : <ConnectModelButton />)}
                     <button
                         type="button"
                         onClick={() => {
@@ -591,13 +591,13 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                         aria-label={busy ? 'Stop' : 'Send'}
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-35 ${
                             busy
-                                ? 'border border-line bg-zinc-800 text-zinc-100 hover:bg-surface-page'
+                                ? 'bg-zinc-100 text-zinc-950 hover:bg-white'
                                 : ready && hasContent
                                     ? 'bg-zinc-100 text-zinc-950 hover:bg-white'
-                                    : 'bg-zinc-800 text-zinc-400 hover:text-zinc-100'
+                                    : 'bg-zinc-700 text-zinc-400'
                         }`}
                     >
-                        {busy ? <StopIcon className="h-3 w-3" fill="currentColor" /> : <SendIcon className="h-4 w-4" aria-hidden="true" />}
+                        {busy ? <StopIcon className="h-3 w-3" fill="currentColor" /> : <ArrowUpIcon className="h-4 w-4" strokeWidth={2.25} aria-hidden="true" />}
                     </button>
                 </div>
             </div>

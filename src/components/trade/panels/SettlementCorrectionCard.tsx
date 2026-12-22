@@ -61,20 +61,20 @@ export const SettlementCorrectionCard: React.FC<SettlementCorrectionCardProps> =
                 </span>
                 <span
                     data-testid="simulated-badge"
-                    className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
+                    className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300"
                 >
                     Simulated
                 </span>
-                <span className="font-mono text-ui-xs uppercase tracking-wider text-zinc-500">
+                <span className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">
                     proposed settlement fix
                 </span>
             </div>
 
             <p className="mt-2 text-ui-sm text-zinc-300">{proposal.reason}</p>
 
-            <div className="mt-2 grid grid-cols-2 gap-2 rounded-control border border-hairline bg-white/[0.02] p-2 font-mono text-ui-dense tabular-nums">
+            <div className="mt-2 grid grid-cols-2 gap-2 rounded-control border border-hairline bg-white/[0.02] p-2 font-figure text-ui-dense tabular-nums">
                 <div>
-                    <div className="font-mono text-ui-xs uppercase text-zinc-500">Outcome</div>
+                    <div className="font-figure text-ui-xs text-zinc-500">Outcome</div>
                     <div className={outcomeChanges ? 'font-semibold text-zinc-200' : 'text-zinc-400'}>
                         {outcomeChanges
                             ? `${describeOutcome(current?.outcome)} → ${describeOutcome(proposal.outcome)}`
@@ -82,7 +82,7 @@ export const SettlementCorrectionCard: React.FC<SettlementCorrectionCardProps> =
                     </div>
                 </div>
                 <div>
-                    <div className="font-mono text-ui-xs uppercase text-zinc-500">P&amp;L</div>
+                    <div className="font-figure text-ui-xs text-zinc-500">P&amp;L</div>
                     {proposal.correctedEntry !== undefined && (
                         <div className={entryChanges ? 'font-semibold text-zinc-200' : 'text-zinc-400'}>
                             Entry: {fmt(current?.entry)} → {fmt(proposal.correctedEntry)}
@@ -111,7 +111,7 @@ export const SettlementCorrectionCard: React.FC<SettlementCorrectionCardProps> =
                         Void row
                     </Button>
                 )}
-                <span className="ml-auto font-mono text-ui-xs text-zinc-600">
+                <span className="ml-auto font-figure text-ui-xs text-zinc-600">
                     nothing changes until you tap
                 </span>
             </div>

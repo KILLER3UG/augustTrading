@@ -209,7 +209,7 @@ const MemoryTab: React.FC<{ tab: MemoryTabProps }> = ({ tab: props }) => {
                                     type="button"
                                     onClick={openNotebook}
                                     data-testid={`memory-folder-open-${f.id}`}
-                                    className="shrink-0 rounded-control border border-zinc-800 px-2.5 py-1 text-ui-xs font-medium text-zinc-300 transition-colors hover:border-line hover:text-zinc-100"
+                                    className="shrink-0 rounded-control border border-hairline px-2.5 py-1 text-ui-xs font-medium text-zinc-300 transition-colors hover:border-line hover:text-zinc-100"
                                 >
                                     Open
                                 </button>

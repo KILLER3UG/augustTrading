@@ -70,7 +70,7 @@ const NumberRow: React.FC<{
                     const n = Number(e.target.value);
                     if (Number.isFinite(n)) onChange(n);
                 }}
-                className="w-24 rounded-control border border-hairline bg-surface-page px-2 py-1 text-right font-mono text-ui-sm text-zinc-100 outline-none focus:border-line"
+                className="w-24 rounded-control border border-hairline bg-surface-page px-2 py-1 text-right font-figure text-ui-sm text-zinc-100 outline-none focus:border-line"
             />
         }
     />

@@ -1,0 +1,148 @@
+/**
+ * TradeLogRow — one journal entry as a scan line: what was traded and how it
+ * ended on the left, the plan it was traded on at the right. Clicking it
+ * NAVIGATES to the full trade detail (with its own Back button).
+ *
+ * The row used to leave its right half empty, so comparing two plans meant
+ * opening both. Entry, stop and target now sit in fixed columns, so they read
+ * down the list. A trade with no levels shows none rather than three dashes.
+ */
+import React from 'react';
+import { LoggedTrade, TradeOutcome } from '../../types';
+import { ChevronRightIcon } from '../shared/Icons';
+import StatusPill, { VerdictReviewPill, type PillTone } from '../ui/StatusPill';
+import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
+import { tradeTaughtLesson } from '../../utils/journalProvenance';
+import { fmtRiskReward } from '../../utils/riskReward';
+import { phtDayYear } from '../../utils/timezone';
+import { formatLevel } from '../../utils/verdictLevels';
+import { isSimulatedTrade } from '../../services/tracking/paperExecution';
+
+const OUTCOME_PILL: { [key in TradeOutcome]?: { tone: PillTone; text: string } } = {
+    [TradeOutcome.WIN]: { tone: 'up', text: 'Win' },
+    [TradeOutcome.LOSS]: { tone: 'down', text: 'Loss' },
+    [TradeOutcome.PENDING]: { tone: 'info', text: 'Open' },
+    [TradeOutcome.ENTRY_NOT_HIT]: { tone: 'neutral', text: 'No entry' },
+    [TradeOutcome.SKIPPED]: { tone: 'neutral', text: 'Skipped' },
+};
+
+export const OutcomeBadge: React.FC<{ outcome: TradeOutcome }> = ({ outcome }) => {
+    const pill = OUTCOME_PILL[outcome];
+    return pill ? <StatusPill tone={pill.tone} kicker>{pill.text}</StatusPill> : null;
+};
+
+const signed = (n: number, text: string): string => `${n >= 0 ? '+' : ''}${text}`;
+
+const PlanColumn: React.FC<{ label: string; value: string }> = ({ label, value }) => (
+    <span className="flex w-24 flex-col items-end">
+        <span className="text-ui-2xs text-zinc-600">{label}</span>
+        <span className="max-w-full truncate font-figure text-ui-dense tabular-nums text-zinc-300" title={value}>{value}</span>
+    </span>
+);
+
+const TradeLogRowImpl: React.FC<{
+    trade: LoggedTrade;
+    onOpenDetail: (id: string) => void;
+    isSelected: boolean;
+    onSelect: (id: string) => void;
+    isInsight: boolean;
+}> = ({ trade, onOpenDetail, isSelected, onSelect, isInsight }) => {
+    const { analysis, outcome, timestamp, pnlPercent, pnlAmount } = trade;
+    const coinName = analysis?.coinName || 'Unknown';
+    const direction = analysis?.direction || 'Neutral';
+    // The class the type filter sorts on, shown so the filter can be checked
+    // by eye. Same glyph the chips use, one vocabulary.
+    const tradeType = trade.tradeType || analysis?.tradeType;
+    const rawStrategy = (analysis?.activeStrategies || [])[0] || analysis?.strategy || '';
+    const strategy = rawStrategy && !/\*\*|FINAL TRADE PLAN|#\s/.test(rawStrategy)
+        ? rawStrategy
+        : (analysis?.detectedPatternFamily || '');
+    const pnlLabel = pnlAmount !== undefined
+        ? signed(pnlAmount, pnlAmount.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }))
+        : pnlPercent !== undefined
+            ? signed(pnlPercent, `${pnlPercent.toLocaleString('en-US', { maximumFractionDigits: 1 })}%`)
+            : null;
+    // Skill vs tide: alpha against holding the benchmark over the same window.
+    // Only rendered when the settle actually produced a number.
+    const alphaLabel = trade.benchmark && Number.isFinite(trade.benchmark.alphaPct)
+        ? `α ${signed(trade.benchmark.alphaPct, `${trade.benchmark.alphaPct.toFixed(1)}%`)}`
+        : null;
+    // How much of the move was kept; only once a measured excursion exists.
+    const capture = captureEfficiencyPct(trade);
+    const meta = [
+        direction,
+        tradeType ? `${tradeType === 'scalp' ? '◆' : '◇'} ${tradeType}` : null,
+        strategy || null,
+        phtDayYear(timestamp),
+        pnlLabel,
+        alphaLabel,
+        capture !== null ? `cap ${capture.toFixed(0)}%` : null,
+    ].filter(Boolean).join(' · ');
+
+    const entry = analysis?.entryPoints?.[0]?.price;
+    const stop = analysis?.stopLoss;
+    const target = analysis?.takeProfit?.[0]?.price;
+    const hasPlan = Boolean(entry || stop || target);
+
+    return (
+        <div className={`flex items-center gap-3 px-5 py-3 transition-colors hover:bg-zinc-800/80 ${isSelected ? 'bg-zinc-800' : ''}`}>
+            <input
+                type="checkbox"
+                checked={isSelected}
+                onChange={() => onSelect(trade.id)}
+                aria-label={`Select ${coinName} ${direction}, ${phtDayYear(timestamp)}`}
+                className="form-checkbox hit-target cursor-pointer rounded-badge border border-zinc-600 bg-surface-page text-zinc-300 hover:border-zinc-400 focus-visible:ring-zinc-500"
+            />
+            <button type="button" onClick={() => onOpenDetail(trade.id)} className="flex min-w-0 flex-1 items-center gap-4 text-left">
+                <span className="min-w-0 flex-1">
+                    <span className="flex min-w-0 items-center gap-2">
+                        <span className="truncate text-ui-base font-medium text-zinc-100" title={coinName}>{coinName}</span>
+                        <OutcomeBadge outcome={outcome} />
+                        {isSimulatedTrade(trade) && (
+                            <span
+                                data-testid="trade-log-simulated-badge"
+                                className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300"
+                            >
+                                Simulated
+                            </span>
+                        )}
+                        {analysis?.verdictReview && <VerdictReviewPill reason={analysis.verdictReview.reason} />}
+                        {isInsight && <span className="text-ui-xs first-letter:uppercase text-zinc-500">memory</span>}
+                    </span>
+                    <span className="mt-0.5 block truncate text-ui-sm tabular-nums text-zinc-500" title={meta}>{meta}</span>
+                </span>
+                {hasPlan && (
+                    <span data-testid="trade-log-plan" className="hidden shrink-0 items-center gap-3 md:flex">
+                        <PlanColumn label="Entry" value={formatLevel(entry)} />
+                        <PlanColumn label="Stop" value={formatLevel(stop)} />
+                        <PlanColumn label="Target" value={formatLevel(target)} />
+                        <span className="flex w-12 flex-col items-end">
+                            <span className="text-ui-2xs text-zinc-600">R:R</span>
+                            <span className="font-figure text-ui-dense tabular-nums text-zinc-300">
+                                {analysis?.rrRatio ? fmtRiskReward(analysis.rrRatio, 1) : '—'}
+                            </span>
+                        </span>
+                    </span>
+                )}
+                <ChevronRightIcon className="h-4 w-4 shrink-0 text-zinc-600" aria-hidden="true" />
+            </button>
+            {tradeTaughtLesson(trade) && (
+                // O-77: a settled trade that wrote a post-mortem says so, and
+                // the link lands on the detail view where the lesson is read.
+                <button
+                    type="button"
+                    data-testid="trade-log-lesson-link"
+                    onClick={() => onOpenDetail(trade.id)}
+                    title="Open the lesson this trade's settlement wrote"
+                    className="inline-flex h-6 min-w-6 shrink-0 items-center rounded-control px-2 text-ui-xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
+                >
+                    Lesson →
+                </button>
+            )}
+        </div>
+    );
+};
+
+/** Memoized: the journal can hold hundreds of rows and the list re-renders on
+ *  every selection and filter change. */
+export const TradeLogRow = React.memo(TradeLogRowImpl);

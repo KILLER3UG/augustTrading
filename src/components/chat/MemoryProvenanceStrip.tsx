@@ -26,7 +26,7 @@ import { Check, ChevronDown, Flag } from '../shared/Icons';
 import { getRecentMemoryInjections, type MemoryInjectionRecord } from '../../services/learning/MemoryInjectionService';
 import { recordHarnessLesson } from '../../services/learning/harnessLessons';
 import { getActiveUsername } from '../../utils/activeUser';
-import { toneClass } from '../../utils/runStatus';
+import { DONE } from '../../utils/runStatus';
 import { openSkillCard } from './skillDeepLink';
 
 interface MemoryProvenanceStripProps {
@@ -124,10 +124,10 @@ const MemoryProvenanceStrip: React.FC<MemoryProvenanceStripProps> = ({
     }
 
     return (
-        <div className="border-t border-zinc-800/80 pt-1" data-testid="memory-provenance-strip">
+        <div className="border-t border-hairline pt-1" data-testid="memory-provenance-strip">
             <button type="button" onClick={() => setOpen(v => !v)} aria-expanded={open}
                 className="hit-target flex w-full items-center gap-1.5 py-0.5 text-left">
-                <span className="shrink-0 font-mono text-ui-2xs uppercase tracking-widest text-zinc-600">memory</span>
+                <span className="shrink-0 font-figure text-ui-2xs first-letter:uppercase text-zinc-600">memory</span>
                 <span className="min-w-0 flex-1 truncate text-ui-xs text-zinc-500" title={parts.join(' · ')}>{parts.join(' · ')}</span>
                 <ChevronDown className={`h-3 w-3 shrink-0 text-zinc-600 transition-transform duration-[120ms] ease-[var(--ease-snappy)] ${open ? 'rotate-180' : ''}`} />
             </button>
@@ -135,7 +135,7 @@ const MemoryProvenanceStrip: React.FC<MemoryProvenanceStripProps> = ({
                 <div className="mt-0.5 mb-1 space-y-0.5 pl-1">
                     {grouped.skills.map(slug => (
                         <div key={slug} className="flex items-center gap-1.5">
-                            <span className="w-9 shrink-0 font-mono text-ui-2xs uppercase tracking-wider text-zinc-400">skill</span>
+                            <span className="w-9 shrink-0 font-figure text-ui-2xs first-letter:uppercase text-zinc-400">skill</span>
                             <button type="button" onClick={() => openSkillCard(slug)}
                                 className="min-w-0 flex-1 truncate text-left font-mono text-ui-xs text-zinc-300 hover:underline" title={`/${slug}`}>
                                 /{slug}
@@ -144,13 +144,13 @@ const MemoryProvenanceStrip: React.FC<MemoryProvenanceStripProps> = ({
                                 aria-label={`Flag ${slug} as wrong in this answer`}
                                 title="This rule was wrong here — record the negative evidence"
                                 className="shrink-0 rounded-control p-0.5 text-zinc-600 transition-colors hover:bg-white/[0.06] hover:text-zinc-200">
-                                {flagged.has(slug) ? <Check className={`h-3 w-3 ${toneClass('positive')}`} aria-hidden="true" /> : <Flag className="h-3 w-3" aria-hidden="true" />}
+                                {flagged.has(slug) ? <Check className={`h-3 w-3 ${DONE.text}`} aria-hidden="true" /> : <Flag className="h-3 w-3" aria-hidden="true" />}
                             </button>
                         </div>
                     ))}
                     {grouped.others.map(({ kind, path }) => (
                         <div key={`${kind}:${path}`} className="flex items-center gap-1.5">
-                            <span className="w-9 shrink-0 truncate font-mono text-ui-2xs uppercase tracking-wider text-zinc-600" title={(KIND_LABEL[kind] ?? kind).split(' ')[0]}>
+                            <span className="w-9 shrink-0 truncate font-figure text-ui-2xs first-letter:uppercase text-zinc-600" title={(KIND_LABEL[kind] ?? kind).split(' ')[0]}>
                                 {(KIND_LABEL[kind] ?? kind).split(' ')[0]}
                             </span>
                             <span className="min-w-0 flex-1 truncate font-mono text-ui-xs text-zinc-500" title={path}>{path}</span>

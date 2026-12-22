@@ -65,7 +65,7 @@ const SegmentedMeter: React.FC<SegmentedMeterProps> = ({
                         />
                     ))}
                 </span>
-                <span className="font-mono text-ui-2xs tabular-nums text-zinc-400">
+                <span className="font-figure text-ui-2xs tabular-nums text-zinc-400">
                     {clamped}%
                 </span>
             </button>
@@ -74,17 +74,17 @@ const SegmentedMeter: React.FC<SegmentedMeterProps> = ({
                 <div
                     role="tooltip"
                     data-testid={`${testId}-popover`}
-                    className="motion-popover-in pointer-events-none absolute bottom-full right-0 z-shield mb-1.5 w-64 rounded-lg border border-hairline bg-surface-page p-2.5 shadow-elevated"
+                    className="motion-popover-in pointer-events-none absolute bottom-full right-0 z-shield mb-1.5 w-64 rounded-card border border-hairline bg-surface-panel p-2.5 shadow-elevated"
                 >
                     <div className="mb-1.5 flex items-center justify-between gap-2 border-b border-hairline pb-1">
                         <span className="text-ui-2xs font-medium text-zinc-200">{label}</span>
-                        <span className="font-mono text-ui-2xs tabular-nums text-zinc-400">{clamped}%</span>
+                        <span className="font-figure text-ui-2xs tabular-nums text-zinc-400">{clamped}%</span>
                     </div>
                     <div className="space-y-1">
                         {rows.map(row => (
                             <div key={row.id} className="flex items-center justify-between gap-2 text-ui-2xs">
                                 <span className="truncate text-zinc-400">{row.label}</span>
-                                <span className="shrink-0 font-mono tabular-nums text-zinc-200">{row.valueText}</span>
+                                <span className="shrink-0 font-figure tabular-nums text-zinc-200">{row.valueText}</span>
                             </div>
                         ))}
                     </div>

@@ -53,7 +53,7 @@ const NarrowTabsTrigger: React.FC<NarrowTabsTriggerProps> = ({
                     <span className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-zinc-200 motion-reduce:animate-none" aria-hidden="true" />
                 )}
                 <span className="min-w-0 flex-1 truncate">{title}</span>
-                <span className="shrink-0 rounded-badge border border-hairline px-1 font-mono text-ui-2xs tabular-nums text-zinc-400">
+                <span className="shrink-0 rounded-badge border border-hairline px-1 font-figure text-ui-2xs tabular-nums text-zinc-400">
                     {tabs.length}
                 </span>
             </button>
@@ -63,7 +63,7 @@ const NarrowTabsTrigger: React.FC<NarrowTabsTriggerProps> = ({
                     <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setOpen(false)} />
                     <div
                         data-testid="narrow-tabs-sheet"
-                        className="motion-popover-down absolute left-0 top-full z-shield mt-1.5 w-64 rounded-xl border border-hairline bg-surface-page p-1.5 shadow-elevated"
+                        className="motion-popover-down absolute left-0 top-full z-shield mt-1.5 w-64 rounded-card border border-hairline bg-surface-panel p-1.5 shadow-elevated"
                     >
                         <div className="max-h-56 space-y-0.5 overflow-y-auto custom-scrollbar">
                             {tabs.map(tab => (

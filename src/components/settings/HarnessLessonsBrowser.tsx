@@ -21,15 +21,15 @@ export const HarnessLessonsBrowser: React.FC = () => {
         refresh();
     };
     return (
-        <div className="rounded-bubble border border-zinc-800 bg-surface-panel p-4">
+        <div className="rounded-bubble border border-hairline bg-surface-panel p-4">
             <div className="flex items-baseline justify-between">
-                <p className="text-ui-dense font-semibold uppercase tracking-widest text-zinc-500">
+                <p className="text-ui-dense font-semibold text-zinc-500">
                     Harness lessons ({lessons.length})
                 </p>
                 <button
                     type="button"
                     onClick={refresh}
-                    className="inline-flex min-h-6 items-center px-2 text-ui-xs uppercase tracking-widest text-zinc-500 hover:text-zinc-300"
+                    className="inline-flex min-h-6 items-center px-2 text-ui-xs text-zinc-500 hover:text-zinc-300"
                 >
                     Refresh
                 </button>
@@ -44,9 +44,9 @@ export const HarnessLessonsBrowser: React.FC = () => {
             ) : (
                 <ul className="mt-2 space-y-1.5">
                     {lessons.map(l => (
-                        <li key={l.id} className="flex items-start justify-between gap-3 rounded-control border border-zinc-800/80 bg-surface-page/50 px-3 py-2">
+                        <li key={l.id} className="flex items-start justify-between gap-3 rounded-control border border-hairline bg-surface-page/50 px-3 py-2">
                             <div className="min-w-0">
-                                <p className="text-ui-xs uppercase tracking-widest text-zinc-500">
+                                <p className="text-ui-xs first-letter:uppercase text-zinc-500">
                                     {l.kind} · {l.scope}{l.provider ? ` · ${l.provider}` : ''} · {l.at.slice(0, 10)}
                                 </p>
                                 <p className="mt-0.5 text-ui-dense leading-snug text-zinc-300">{l.lesson}</p>
@@ -55,7 +55,7 @@ export const HarnessLessonsBrowser: React.FC = () => {
                             <button
                                 type="button"
                                 onClick={() => clearOne(l.id)}
-                                className="shrink-0 rounded-control px-2 py-0.5 text-ui-xs uppercase tracking-widest text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
+                                className="shrink-0 rounded-control px-2 py-0.5 text-ui-xs text-zinc-500 hover:bg-white/[0.06] hover:text-zinc-200"
                             >
                                 Clear
                             </button>

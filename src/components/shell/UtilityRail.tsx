@@ -213,10 +213,10 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
             data-testid="utility-rail"
             data-open="true"
             aria-label="Utility rail"
-            className="flex w-60 shrink-0 flex-col overflow-y-auto custom-scrollbar border-l border-white/[0.04] bg-surface-panel/40"
+            className="flex w-60 shrink-0 flex-col overflow-y-auto custom-scrollbar border-l border-hairline bg-surface-panel/40"
         >
             <div className="flex items-center justify-between px-3 py-2.5">
-                <span className="text-ui-2xs font-semibold uppercase tracking-[0.14em] text-zinc-600">Utilities</span>
+                <span className="text-ui-2xs font-semibold text-zinc-600">Utilities</span>
                 <button
                     type="button"
                     aria-label="Close utility rail"
@@ -229,11 +229,11 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                 </button>
             </div>
             <div className="px-3 pb-2" data-testid="utility-context">
-                <p className="font-mono text-ui-xs text-zinc-300">{context}</p>
+                <p className="font-figure text-ui-xs text-zinc-300">{context}</p>
                 <p className="mt-0.5 text-ui-2xs text-zinc-600">Chart context · live</p>
             </div>
             <div className="px-3 pb-2" data-testid="utility-paper-status">
-                <p className="font-mono text-ui-xs text-zinc-400">{paperStatus}</p>
+                <p className="font-figure text-ui-xs text-zinc-400">{paperStatus}</p>
             </div>
             <div className="flex flex-col gap-0.5 px-2">
                 {rows.map(row => (
@@ -257,9 +257,9 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
             </div>
 
             {section === 'memory' && (
-                <div className="mt-2 border-t border-white/[0.04] px-3 py-2" data-testid="utility-memory-inspector">
-                    <p className="mb-1.5 text-ui-2xs font-semibold uppercase tracking-wider text-zinc-600">Curated memory</p>
-                    <div className="space-y-1 font-mono text-ui-2xs text-zinc-500">
+                <div className="mt-2 border-t border-hairline px-3 py-2" data-testid="utility-memory-inspector">
+                    <p className="mb-1.5 text-ui-2xs font-semibold text-zinc-600">Curated memory</p>
+                    <div className="space-y-1 font-figure text-ui-2xs text-zinc-500">
                         <p data-testid="utility-user-md-count">USER.md · {mem.userChars}/{mem.userMax} ({mem.userPct}%)</p>
                         <p data-testid="utility-memory-md-count">MEMORY.md · {mem.memoryChars}/{mem.memoryMax} ({mem.memoryPct}%)</p>
                     </div>
@@ -293,12 +293,12 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
             )}
 
             {section === 'paper' && (
-                <div className="mt-2 border-t border-white/[0.04] px-3 py-2" data-testid="utility-paper-inspector">
-                    <p className="mb-1.5 text-ui-2xs font-semibold uppercase tracking-wider text-zinc-600">Paper book</p>
+                <div className="mt-2 border-t border-hairline px-3 py-2" data-testid="utility-paper-inspector">
+                    <p className="mb-1.5 text-ui-2xs font-semibold text-zinc-600">Paper book</p>
                     {!paperView || (paperView.openPositions.length === 0 && paperView.pendingOrders.length === 0) ? (
                         <p className="text-ui-2xs text-zinc-600">No open paper positions or resting limits.</p>
                     ) : (
-                        <div className="space-y-1.5 font-mono text-ui-2xs text-zinc-400">
+                        <div className="space-y-1.5 font-figure text-ui-2xs text-zinc-400">
                             {paperView.openPositions.map(position => {
                                 const mark = livePaperMarks[position.symbol] ?? position.entryPrice;
                                 const unrealizedUsd = paperUnrealizedPnl(position, mark);
@@ -312,7 +312,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                                     <div
                                         key={position.id}
                                         data-testid={`utility-paper-position-${position.id}`}
-                                        className="rounded-control border border-white/[0.05] bg-surface-page/50 px-2 py-1.5"
+                                        className="rounded-control border border-hairline bg-surface-page/50 px-2 py-1.5"
                                         title={`${position.side.toUpperCase()} ${position.symbol} · ${position.qty} @ ${position.entryPrice} · SL ${position.stopLoss} · TP ${position.takeProfits.join('/') || '—'}`}
                                     >
                                         <div className="flex items-center justify-between gap-1.5">

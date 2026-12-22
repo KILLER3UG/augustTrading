@@ -55,8 +55,8 @@ const WatchListPanel: React.FC<WatchListPanelProps> = ({
     return (
         <div className="motion-backdrop-in fixed inset-0 z-modal flex items-end justify-end bg-black/50 sm:items-stretch" role="dialog" aria-label="Pinned signals">
             <button type="button" className="absolute inset-0 cursor-default" aria-label="Close pinned signals overlay" onClick={onClose} />
-            <div ref={dialogRef} className="motion-drawer-right relative flex h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-xl border border-white/[0.06] bg-surface-page shadow-elevated sm:h-full sm:rounded-none sm:border-l sm:border-t-0 sm:border-b-0">
-                <div className="flex items-center gap-2 border-b border-white/[0.05] px-4 py-3">
+            <div ref={dialogRef} className="motion-drawer-right relative flex h-[85vh] w-full max-w-md flex-col overflow-hidden rounded-t-xl border border-hairline bg-surface-page shadow-elevated sm:h-full sm:rounded-none sm:border-l sm:border-t-0 sm:border-b-0">
+                <div className="flex items-center gap-2 border-b border-hairline px-4 py-3">
                     <PinIcon className="h-4 w-4 text-zinc-300" aria-hidden="true" />
                     <h2 className="text-ui-base font-semibold text-zinc-100">Pinned signals</h2>
                     <span className="text-ui-dense text-zinc-500">{openCount} open</span>
@@ -102,13 +102,13 @@ const WatchListPanel: React.FC<WatchListPanelProps> = ({
                                     <span className="text-ui-dense font-medium text-zinc-300">{dir}</span>
                                     <span
                                         data-testid="simulated-badge"
-                                        className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
+                                        className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300"
                                     >
                                         Simulated
                                     </span>
                                     <span className="text-ui-xs text-zinc-600">{signal.conversationTitle}</span>
                                     {!pending && (
-                                        <span className="ml-auto text-ui-xs font-semibold uppercase tracking-widest text-zinc-400">{signal.outcome}</span>
+                                        <span className="ml-auto text-ui-xs font-semibold first-letter:uppercase text-zinc-400">{signal.outcome}</span>
                                     )}
                                     {pending && paper && (
                                         <span className="ml-auto text-ui-dense tabular-nums text-zinc-400">{paper.line}</span>
@@ -116,15 +116,15 @@ const WatchListPanel: React.FC<WatchListPanelProps> = ({
                                 </div>
                                 <div className="mt-2 grid grid-cols-3 gap-2 text-ui-dense tabular-nums">
                                     <div>
-                                        <div className="text-ui-xs uppercase tracking-widest text-zinc-600">Entry</div>
+                                        <div className="text-ui-xs text-zinc-600">Entry</div>
                                         <div className="text-zinc-200">{analysis.entryPoints?.[0]?.price || '—'}</div>
                                     </div>
                                     <div>
-                                        <div className="text-ui-xs uppercase tracking-widest text-zinc-600">SL</div>
+                                        <div className="text-ui-xs text-zinc-600">SL</div>
                                         <div className="text-zinc-200">{analysis.stopLoss || '—'}</div>
                                     </div>
                                     <div>
-                                        <div className="text-ui-xs uppercase tracking-widest text-zinc-600">TP1</div>
+                                        <div className="text-ui-xs text-zinc-600">TP1</div>
                                         <div className="text-zinc-200">{analysis.takeProfit?.[0]?.price || '—'}</div>
                                     </div>
                                 </div>
@@ -135,7 +135,7 @@ const WatchListPanel: React.FC<WatchListPanelProps> = ({
                                     <ol className="mt-2 space-y-1 border-t border-hairline pt-2">
                                         {signal.watchEpisodes.slice(-6).map((ep, i) => (
                                             <li key={`${ep.at}-${i}`} className="text-ui-xs leading-4 text-zinc-500">
-                                                <span className="font-semibold uppercase tracking-widest text-zinc-600">{ep.kind}</span>
+                                                <span className="font-semibold first-letter:uppercase text-zinc-600">{ep.kind}</span>
                                                 {' · '}{ep.detail}
                                             </li>
                                         ))}

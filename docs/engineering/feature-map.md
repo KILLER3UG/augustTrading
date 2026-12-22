@@ -22,7 +22,7 @@ prefix.
 
 | Feature | Reach | Testids |
 |---|---|---|
-| Ticker and price | top of the surface; inside the title bar on desktop (`data-in-titlebar`) | `ticker-bar`, `symbol-picker-trigger`, `hero-price`, `funding-bar`, `feed-status` |
+| Ticker and price | top of the surface; inside the title bar on desktop (`data-in-titlebar`) | `ticker-bar`, `symbol-picker-trigger`, `hero-price`, `chart-head-funding`, `feed-status`; Details opens `ticker-details`, which below 1280px also holds the Plan, EMA and Guide chart toggles |
 | Chart | centre | `trading-chart`, `trading-chart-plot`, `chart-canvas-wrapper`, `chart-legend`, `last-price-tag`, `bar-countdown` |
 | Chart toolbar | above the plot | `chart-candle-style`, `rail-undo`, `rail-redo`, `chart-object-tree-btn`, `chart-snapshot-btn`, `chart-focus-toggle`, `chart-settings-btn` |
 | Drawing tools | left of the plot | `chart-tool-rail`, `rail-tool-cursor`, `rail-tool-trend`, `rail-tool-fib`, `rail-tool-rect`, `rail-tool-long-position`, `rail-tool-measure`, `rail-magnet`, `rail-lock-all`, `rail-trash-menu` |

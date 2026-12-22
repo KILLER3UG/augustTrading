@@ -21,6 +21,7 @@ import { conversationTitle } from '../../utils/conversationTitle';
 import { toneClass } from '../../utils/runStatus';
 import { renameConversationRow } from '../../hooks/useConversations';
 import { signalIdFromActions, signalRowById } from '../trade/SignalCard';
+import { BellIcon, SearchIcon, SquarePen } from '../shared/Icons';
 import * as chatStore from '../../services/trade/chatStore';
 import { formatThreadBadge } from '../../utils/uiFormatting';
 import { ageMinutes, floorShortAgeLabel } from '../../utils/relativeTime';
@@ -154,10 +155,10 @@ const ConversationRow: React.FC<{
     return (
         <div className={`group relative flex items-center rounded-control transition-colors duration-150 ${
             selected
-                ? 'bg-zinc-800 text-zinc-100'
+                ? 'bg-white/[0.07] text-zinc-100'
                 : pinned
-                    ? 'text-zinc-300 hover:bg-zinc-800'
-                    : 'text-zinc-400 hover:bg-zinc-800'
+                    ? 'text-zinc-300 hover:bg-white/[0.05]'
+                    : 'text-zinc-400 hover:bg-white/[0.05]'
         }`}>
             {renaming ? (
                 <input
@@ -184,20 +185,16 @@ const ConversationRow: React.FC<{
                     title={title}
                     aria-current={selected ? 'page' : undefined}
                     data-testid="conversation-row"
-                    className={`flex min-h-7 min-w-0 flex-1 items-center gap-2 py-1 pl-2.5 text-left text-ui-caption transition-colors hover:text-zinc-100 ${
+                    className={`flex min-h-8 min-w-0 flex-1 items-center gap-2 py-1 pl-2.5 text-left text-ui-caption transition-colors hover:text-zinc-100 ${
                         selected ? 'pr-8' : 'pr-2.5'
                     }`}
                 >
-                    <span
-                        aria-hidden="true"
-                        title={running ? 'running' : selected ? 'active' : undefined}
-                        className={`h-1.5 w-1.5 shrink-0 rounded-full ${running ? 'animate-pulse bg-zinc-300' : selected ? 'bg-zinc-100' : 'border border-zinc-600/60'}`}
-                    />
+                    {running && <span aria-hidden="true" title="running" className="h-1.5 w-1.5 shrink-0 animate-pulse rounded-full bg-august" />}
                     <span className="min-w-0 flex-1 truncate">{title}</span>
                     {threadBadge && (
                         <span
                             data-testid="conversation-symbol-badge"
-                            className={`shrink-0 rounded-badge border border-hairline px-1 py-0.5 font-mono text-ui-2xs leading-none text-zinc-500 transition-opacity duration-150 ${
+                            className={`shrink-0 text-ui-2xs leading-none text-zinc-500 transition-opacity duration-150 ${
                                 selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
                             }`}
                         >
@@ -206,14 +203,14 @@ const ConversationRow: React.FC<{
                     )}
                     {side && (
                         <span data-testid="conversation-side"
-                            className={`shrink-0 font-mono text-ui-2xs uppercase tracking-wide transition-opacity duration-150 ${side === 'Long' ? toneClass('positive') : toneClass('negative')} ${
+                            className={`shrink-0 font-figure text-ui-2xs first-letter:uppercase transition-opacity duration-150 ${side === 'Long' ? toneClass('positive') : toneClass('negative')} ${
                                 selected ? 'opacity-100' : 'opacity-0 group-hover:opacity-100 group-focus-within:opacity-100'
                             }`}>
                             {side}
                         </span>
                     )}
                     <span
-                        className="shrink-0 font-mono tabular-nums text-ui-2xs text-zinc-600"
+                        className="shrink-0 font-figure tabular-nums text-ui-2xs text-zinc-600"
                         data-testid="conversation-age"
                         aria-hidden="true"
                     >
@@ -239,7 +236,7 @@ const ConversationRow: React.FC<{
             {menuOpen && (
                 <div
                     ref={menuRef}
-                    className="motion-popover-down absolute right-1 top-full z-20 mt-0.5 flex flex-col rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
+                    className="motion-popover-down absolute right-1 top-full z-20 mt-0.5 flex flex-col rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated"
                 >
                     <button
                         type="button"
@@ -346,10 +343,10 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
             onClear={onClearConversation}
         />
     );
-    const groupLabel = 'px-2.5 pb-1 pt-1 text-ui-2xs font-medium text-zinc-600';
+    const groupLabel = 'px-2.5 pb-1.5 pt-1 text-ui-xs text-zinc-600';
 
     return (
-        <div className="flex min-h-0 flex-1 flex-col px-2 pt-2">
+        <div className="flex min-h-0 flex-1 flex-col px-2 pt-1">
             <div className="flex shrink-0 flex-col gap-0.5">
                 <button
                     type="button"
@@ -357,9 +354,9 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
                     aria-label="New chat"
                     title="New chat · Ctrl+K opens the command bar"
                     onClick={onNewChat}
-                    className="flex min-h-8 w-full items-center gap-2.5 rounded-control px-2.5 py-1.5 text-left text-ui-caption font-medium text-zinc-200 transition-colors duration-150 hover:bg-zinc-800 hover:text-zinc-100"
+                    className="flex min-h-9 w-full items-center gap-3 rounded-control px-2.5 py-1.5 text-left text-ui-caption text-zinc-300 transition-colors duration-150 hover:bg-white/[0.06] hover:text-zinc-100"
                 >
-                    <span className="flex h-5 w-5 items-center justify-center rounded-badge border border-hairline text-ui-sm leading-none text-zinc-300" aria-hidden="true">+</span>
+                    <SquarePen className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
                     <span className="flex-1 truncate">New chat</span>
                 </button>
                 <button
@@ -367,8 +364,9 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
                     aria-label="Search"
                     data-testid="rail-search"
                     onClick={openSearch}
-                    className="flex min-h-7 w-full items-center gap-2.5 rounded-control px-2.5 py-1 text-left text-ui-caption text-zinc-500 transition-colors duration-150 hover:bg-zinc-800 hover:text-zinc-200"
+                    className="flex min-h-9 w-full items-center gap-3 rounded-control px-2.5 py-1.5 text-left text-ui-caption text-zinc-300 transition-colors duration-150 hover:bg-white/[0.06] hover:text-zinc-100"
                 >
+                    <SearchIcon className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate">Search</span>
                 </button>
                 {openWatches && (
@@ -377,14 +375,15 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
                         aria-label="Watches"
                         data-testid="rail-watches"
                         onClick={openWatches}
-                        className="flex min-h-7 w-full items-center gap-2.5 rounded-control px-2.5 py-1 text-left text-ui-caption text-zinc-500 transition-colors duration-150 hover:bg-zinc-800 hover:text-zinc-200"
+                        className="flex min-h-9 w-full items-center gap-3 rounded-control px-2.5 py-1.5 text-left text-ui-caption text-zinc-300 transition-colors duration-150 hover:bg-white/[0.06] hover:text-zinc-100"
                     >
-                        <span className="min-w-0 flex-1 truncate">Watches</span>
+                        <BellIcon className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 truncate">Watches</span>
                     </button>
                 )}
             </div>
 
-            <div className="mt-3 min-h-0 flex-1 overflow-y-auto custom-scrollbar" data-testid="shell-conversations">
+            <div className="mt-5 min-h-0 flex-1 overflow-y-auto custom-scrollbar" data-testid="shell-conversations">
                 {pinned.length > 0 && (
                     <div className="mb-3" data-testid="sidebar-pinned-section">
                         <button

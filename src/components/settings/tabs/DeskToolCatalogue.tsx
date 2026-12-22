@@ -85,10 +85,10 @@ const DeskToolCatalogue: React.FC = () => {
                 const Glyph = KIND_GLYPH[group.kind];
                 return (
                     <section key={group.kind} data-testid={`desk-tool-group-${group.kind}`}>
-                        <h4 className="mb-1.5 flex items-center gap-1.5 text-ui-2xs font-semibold uppercase tracking-widest text-zinc-500">
+                        <h4 className="mb-1.5 flex items-center gap-1.5 text-ui-2xs font-semibold first-letter:uppercase text-zinc-500">
                             <Glyph className="h-3 w-3" aria-hidden="true" />
                             {toolKindLabel(group.kind)}
-                            <span className="font-mono text-zinc-600">{group.tools.length}</span>
+                            <span className="font-figure text-zinc-600">{group.tools.length}</span>
                         </h4>
                         <ul className="space-y-1.5">
                             {group.tools.map(tool => (

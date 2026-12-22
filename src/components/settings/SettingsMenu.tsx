@@ -189,7 +189,7 @@ const NavTabButton: React.FC<{
         </span>
         <span className="flex shrink-0 items-center gap-1.5" aria-hidden="true">
             {badge && (
-                <span className="rounded-full bg-zinc-700 px-1.5 py-0.5 font-mono text-ui-2xs font-bold leading-none text-zinc-200">
+                <span className="rounded-full bg-zinc-700 px-1.5 py-0.5 font-figure text-ui-2xs font-bold leading-none text-zinc-200">
                     {badge}
                 </span>
             )}
@@ -534,10 +534,10 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                 aria-modal="true"
                 aria-labelledby="settings-title"
                 data-testid="settings-window"
-                className="motion-modal-in fixed left-1/2 top-1/2 z-modal flex h-[min(88vh,900px)] w-[min(1080px,96vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-xl border border-white/[0.08] bg-surface-page shadow-elevated"
+                className="motion-modal-in fixed left-1/2 top-1/2 z-modal flex h-[min(88vh,900px)] w-[min(1080px,96vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated"
             >
                 {/* Top bar — sidebar toggle, back/forward, breadcrumb, close. */}
-                <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-white/[0.05] bg-surface-panel/40 px-3">
+                <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-hairline bg-surface-page px-3">
                     <button
                         type="button"
                         onClick={() => setSidebarCollapsed(v => !v)}
@@ -566,7 +566,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                             <span className="text-zinc-600">{activeGroup.title}</span>
                         )}
                         {activeGroup?.title && activeGroup.title !== activeEntry?.label && (
-                            <span className="px-1.5 text-zinc-700">/</span>
+                            <span className="px-2 text-zinc-600">/</span>
                         )}
                         {activeEntry?.label ?? 'Settings'}
                     </h2>
@@ -578,7 +578,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                             aria-expanded={helpOpen}
                             data-testid="settings-help"
                             title="Keyboard shortcuts and local storage notes"
-                            className="motion-press flex h-7 w-7 items-center justify-center rounded-control border border-hairline bg-zinc-800/80 text-ui-sm font-semibold text-zinc-300 transition-colors hover:bg-zinc-700 hover:text-zinc-100"
+                            className="motion-press flex h-7 w-7 items-center justify-center rounded-control text-ui-sm font-medium text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
                         >
                             ?
                         </button>
@@ -610,7 +610,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                         ['Ctrl/⌘ + B', 'Hide conversation'],
                                     ].map(([key, action]) => (
                                         <div key={key} className="flex items-center justify-between gap-2">
-                                            <dt className="font-mono text-ui-2xs text-zinc-400">{key}</dt>
+                                            <dt className="font-figure text-ui-2xs text-zinc-400">{key}</dt>
                                             <dd className="text-zinc-500">{action}</dd>
                                         </div>
                                     ))}
@@ -629,7 +629,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                     <aside
                         data-testid="settings-sidebar"
                         aria-label="Settings sections"
-                        className={`shrink-0 overflow-hidden bg-surface-page/60 transition-[width] duration-200 ease-[var(--ease-out-expo)] ${sidebarCollapsed ? 'w-0' : 'w-64 border-r border-white/[0.05]'}`}
+                        className={`shrink-0 overflow-hidden bg-surface-backdrop transition-[width] duration-200 ease-[var(--ease-out-expo)] ${sidebarCollapsed ? 'w-0' : 'w-64'}`}
                     >
                         <div className={`flex h-full w-64 flex-col transition-[opacity,transform] duration-[var(--motion-base)] ease-[var(--motion-ease)] ${
                             sidebarCollapsed ? 'pointer-events-none -translate-x-3 opacity-0' : 'translate-x-0 opacity-100'
@@ -641,7 +641,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                     Back to app
                                 </button>
                             </div>
-                            <div className="px-3 pb-1.5 pt-2">
+                            <div className="px-3 pb-3 pt-2">
                                 <div className="filter-field-quiet flex items-center gap-2 px-2.5">
                                     <SearchIcon className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
                                     <input
@@ -653,7 +653,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                         }}
                                         placeholder="Search settings..."
                                         aria-label="Search settings"
-                                        className="w-full min-w-0 bg-transparent text-ui-sm text-zinc-200 placeholder-zinc-500 outline-none"
+                                        className="min-h-7 w-full min-w-0 bg-transparent text-ui-sm text-zinc-200 placeholder-zinc-500 outline-none"
                                     />
                                     {navQ && (
                                         <button type="button" onClick={() => setNavQuery('')} aria-label="Clear search"
@@ -717,9 +717,9 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                     />
                                 )}
                             </nav>
-                            <div className="shrink-0 border-t border-zinc-800/80 px-3 py-2">
+                            <div className="shrink-0 border-t border-hairline px-3 py-2">
                                 <details className="group">
-                                    <summary className="flex cursor-pointer select-none list-none items-center justify-between font-mono text-ui-xs text-zinc-600 hover:text-zinc-400">
+                                    <summary className="flex cursor-pointer select-none list-none items-center justify-between font-figure text-ui-xs text-zinc-600 hover:text-zinc-400">
                                         <span>Developer</span>
                                         <ChevronRight className="h-3 w-3 shrink-0 text-zinc-500 transition-transform duration-[var(--motion-fast)] ease-[var(--motion-ease)] group-open:rotate-90" aria-hidden="true" />
                                     </summary>
@@ -728,7 +728,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                         to <span className="text-zinc-300">Learning → Health</span>.
                                     </div>
                                 </details>
-                                <p className="mt-2 text-center font-mono text-ui-xs text-zinc-600">
+                                <p className="mt-2 text-center font-figure text-ui-xs text-zinc-600">
                                     {APP_NAME} v{APP_VERSION}
                                 </p>
                             </div>
@@ -758,7 +758,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                             className="h-full min-h-0 overflow-y-auto custom-scrollbar"
                         >
                         <div
-                            className={`mx-auto w-full max-w-[940px] motion-page rounded-bubble border border-hairline bg-surface-panel/50 ${
+                            className={`mx-auto w-full max-w-[860px] motion-page ${
                                 FULL_BLEED_TABS.includes(activeTab) ? 'overflow-hidden' : 'p-6 md:p-8'
                             }`}
                         >

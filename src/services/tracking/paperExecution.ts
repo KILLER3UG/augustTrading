@@ -35,7 +35,9 @@ export const DEFAULT_PAPER_FILL_ASSUMPTIONS: PaperFillAssumptions = {
 
 export type SimulationStatsMode = 'real' | 'simulated' | 'all';
 
-export const PAPER_EXECUTION_RECEIPT = 'Simulated — nothing executed on any exchange.';
+/** The receipt's second half, for a line that already opens with "Simulated". */
+export const PAPER_EXECUTION_SCOPE = 'nothing executed on any exchange';
+export const PAPER_EXECUTION_RECEIPT = `Simulated — ${PAPER_EXECUTION_SCOPE}.`;
 
 export interface PaperFillResult {
     fillPrice: number;

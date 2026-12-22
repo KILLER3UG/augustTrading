@@ -1,7 +1,7 @@
 import React from 'react';
 import { Download } from './Icons';
 import { useAutoUpdate } from '../../hooks/useAutoUpdate';
-import { toneClass } from '../../utils/runStatus';
+import { DONE } from '../../utils/runStatus';
 import { shouldShowUpdateButton } from '../../utils/updateAvailability';
 
 /**
@@ -42,7 +42,7 @@ export const useUpdateStatusDot = (): React.ReactNode => {
         );
     }
     if (status === 'downloaded') {
-        return dot('Update ready — restart to install', toneClass('positive', 'dot'));
+        return dot('Update ready — restart to install', DONE.dot);
     }
     return null;
 };
@@ -82,7 +82,7 @@ export const UpdateButton: React.FC<{ className?: string }> = ({ className = '' 
                 data-update-status="downloading"
                 role="status"
                 aria-live="polite"
-                className={`${baseClasses} border border-hairline bg-surface-panel font-mono tabular-nums text-zinc-300 ${className}`}
+                className={`${baseClasses} border border-hairline bg-surface-panel font-figure tabular-nums text-zinc-300 ${className}`}
                 title={`Downloading update${version ? ` v${version}` : ''}`}
             >
                 <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />

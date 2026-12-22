@@ -118,8 +118,8 @@ export const HarnessSection: React.FC<HarnessSectionProps> = ({ closedWindowed, 
     return (
         <div className="space-y-3 sm:space-y-4">
             {/* Time-window control — stale early data must not masquerade as current */}
-            <div className="flex items-center justify-between gap-2 flex-wrap">
-                <h4 className="text-ui-xs sm:text-ui-sm font-bold text-zinc-500 uppercase tracking-wider">Harness Accuracy — the similar-setup pool</h4>
+            <div className="flex flex-wrap items-start justify-between gap-3">
+                <h4 className="text-ui-display font-semibold tracking-[-0.03em] text-zinc-100">Learning &amp; accuracy</h4>
                 <div className="flex items-center gap-1">
                     {([0, 30, 90] as const).map(d => (
                         <button
@@ -127,8 +127,8 @@ export const HarnessSection: React.FC<HarnessSectionProps> = ({ closedWindowed, 
                             type="button"
                             aria-pressed={windowDays === d}
                             onClick={() => onWindowDaysChange(d)}
-                            className={`min-h-6 px-2.5 py-1 rounded-control text-ui-2xs font-bold uppercase tracking-wider border transition-colors ${
-                                windowDays === d ? 'bg-zinc-800 border-transparent text-zinc-100' : 'bg-surface-panel border-hairline text-zinc-500 hover:text-zinc-300'
+                            className={`min-h-7 rounded-full px-3 py-1 text-ui-xs font-medium first-letter:uppercase transition-colors ${
+                                windowDays === d ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'
                             }`}
                         >
                             {d === 0 ? 'all time' : `${d}d`}
@@ -136,31 +136,31 @@ export const HarnessSection: React.FC<HarnessSectionProps> = ({ closedWindowed, 
                     ))}
                 </div>
             </div>
-            <p className="text-ui-dense text-zinc-600" data-testid="harness-window-note">
-                {closedWindowed.length} of {totalClosed} closed trades in view ·{' '}
+            <p className="!mt-1 text-ui-sm text-zinc-500" data-testid="harness-window-note">
+                How the similar-setup pool has done · {closedWindowed.length} of {totalClosed} closed trades in view ·{' '}
                 {windowDays === 0 ? 'the whole journal' : `the last ${windowDays} days`}
             </p>
 
             {/* Pool stats */}
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-                <div className="bg-zinc-800 rounded-bubble border border-hairline p-3">
+                <div className="rounded-bubble border border-hairline bg-surface-panel p-3">
                     <SectionLabel className="mb-1">Setups indexed</SectionLabel>
-                    <p className="text-xl font-bold text-white">{poolStats.indexed}</p>
+                    <p className="text-xl font-semibold text-zinc-100">{poolStats.indexed}</p>
                     <p className="text-ui-2xs text-zinc-600">closed trades in pool</p>
                 </div>
-                <div className="bg-zinc-800 rounded-bubble border border-hairline p-3">
+                <div className="rounded-bubble border border-hairline bg-surface-panel p-3">
                     <SectionLabel className="mb-1">Avg matches / query</SectionLabel>
-                    <p className="text-xl font-bold text-white">{poolStats.avgMatches.toFixed(1)}</p>
-                    <p className="text-ui-2xs text-zinc-600">sampled {poolStats.sampled} queries</p>
+                    <p className={`text-xl font-bold ${poolStats.sampled > 0 ? 'text-white' : 'text-zinc-500'}`}>{poolStats.sampled > 0 ? poolStats.avgMatches.toFixed(1) : '—'}</p>
+                    <p className="text-ui-2xs text-zinc-600">{poolStats.sampled > 0 ? `sampled ${poolStats.sampled} queries` : 'nothing sampled yet'}</p>
                 </div>
-                <div className="bg-zinc-800 rounded-bubble border border-hairline p-3">
+                <div className="rounded-bubble border border-hairline bg-surface-panel p-3">
                     <SectionLabel className="mb-1">Cold-start queries</SectionLabel>
                     <p className={`text-xl font-bold ${poolStats.coldStartQueries > 0 ? 'text-zinc-200' : 'text-zinc-500'}`}>
                         {poolStats.sampled > 0 ? `${Math.round((poolStats.coldStartQueries / poolStats.sampled) * 100)}%` : '—'}
                     </p>
                     <p className="text-ui-2xs text-zinc-600">below {COLD_START_MIN} matches → confidence scaled down</p>
                 </div>
-                <div className="bg-zinc-800 rounded-bubble border border-hairline p-3">
+                <div className="rounded-bubble border border-hairline bg-surface-panel p-3">
                     <SectionLabel className="mb-1">Drawdown</SectionLabel>
                     <p
                         data-testid="learning-drawdown-value"
@@ -172,13 +172,13 @@ export const HarnessSection: React.FC<HarnessSectionProps> = ({ closedWindowed, 
                 </div>
             </div>
 
-            <div className="bg-zinc-800 rounded-bubble border border-hairline p-3">
-                <p className="text-ui-2xs text-zinc-500 uppercase tracking-wider mb-2">Evidence coverage vs outcome</p>
+            <div className="rounded-bubble border border-hairline bg-surface-panel p-3">
+                <p className="text-ui-2xs text-zinc-500 mb-2">Evidence coverage vs outcome</p>
                 <p className="text-ui-xs text-zinc-600 mb-2">Recorded trend, not causal proof.</p>
                 <div className="grid grid-cols-3 gap-2">
                     {evidenceQuality.map(bucket => (
-                        <div key={bucket.coverage} className="rounded-control border border-hairline bg-surface-page/50 p-2">
-                            <p className="text-ui-xs uppercase tracking-widest text-zinc-500">{bucket.coverage}</p>
+                        <div key={bucket.coverage} className="px-1 py-1">
+                            <p className="text-ui-xs first-letter:uppercase text-zinc-500">{bucket.coverage}</p>
                             <p className="text-ui-base font-semibold text-zinc-100">{bucket.winRate !== null ? `${bucket.winRate}% WR` : '—'}</p>
                             <p className="text-ui-xs text-zinc-600">n={bucket.n}{bucket.avgProbability !== null ? ` · avg p ${bucket.avgProbability}` : ''}</p>
                         </div>
@@ -187,13 +187,13 @@ export const HarnessSection: React.FC<HarnessSectionProps> = ({ closedWindowed, 
             </div>
 
             {/* Per-model × regime leaderboard */}
-            <div className="bg-zinc-800 rounded-bubble border border-hairline p-3 sm:p-4">
-                <h4 className="text-ui-xs sm:text-ui-sm font-bold text-zinc-500 uppercase tracking-wider mb-2 sm:mb-3">Per-model track record by regime</h4>
+            <div className="rounded-bubble border border-hairline bg-surface-panel p-3 sm:p-4">
+                <h4 className="text-ui-xs sm:text-ui-sm font-bold text-zinc-500 mb-2 sm:mb-3">Per-model track record by regime</h4>
                 {leaderboard.length === 0 ? (
-                    <p className="text-ui-sm text-zinc-600 italic">Log ≥3 trades per model to see the leaderboard.</p>
+                    <p className="text-ui-sm text-zinc-600">Log ≥3 trades per model to see the leaderboard.</p>
                 ) : (
                     <div className="overflow-x-auto custom-scrollbar">
-                        <table className="w-full text-left text-ui-xs font-mono tabular-nums">
+                        <table className="w-full text-left text-ui-xs font-figure tabular-nums">
                             <thead>
                                 <tr className="text-zinc-600 border-b border-hairline">
                                     <th className="py-1.5 pr-3 font-bold">Model</th>

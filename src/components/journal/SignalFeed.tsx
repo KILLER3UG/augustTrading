@@ -69,7 +69,7 @@ const trackedShort = (position: TrackedPosition): string => {
 
 const Stat: React.FC<{ label: string; value: string; sub?: string }> = ({ label, value, sub }) => (
     <div className="min-w-0">
-        <div className="mb-1 text-ui-2xs uppercase tracking-wider text-zinc-500">{label}</div>
+        <div className="mb-1 text-ui-2xs first-letter:uppercase text-zinc-500">{label}</div>
         <div className="truncate text-ui-sm font-semibold text-zinc-100" title={value}>{value}</div>
         {sub && <div className="truncate text-ui-2xs text-zinc-500" title={sub}>{sub}</div>}
     </div>
@@ -90,8 +90,8 @@ const ShadowLine: React.FC<{ summary: SignalSummary }> = ({ summary }) => {
 
 const DetailKV: React.FC<{ label: string; value: string }> = ({ label, value }) => (
     <div className="min-w-0">
-        <div className="text-ui-2xs uppercase tracking-wider text-zinc-600">{label}</div>
-        <div className="mt-0.5 truncate font-mono text-ui-dense tabular-nums text-zinc-300" title={value}>{value}</div>
+        <div className="text-ui-2xs first-letter:uppercase text-zinc-600">{label}</div>
+        <div className="mt-0.5 truncate font-figure text-ui-dense tabular-nums text-zinc-300" title={value}>{value}</div>
     </div>
 );
 
@@ -116,7 +116,7 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
                 <td className="py-3 pr-4">
                     <div className="flex flex-wrap items-baseline gap-x-2 gap-y-0.5">
                         <span className="text-ui-sm font-semibold text-zinc-100">{s.coin}</span>
-                        <span className={`text-ui-2xs font-bold uppercase tracking-wider ${s.direction === 'long' ? toneClass('positive') : toneClass('negative')}`}>
+                        <span className={`text-ui-2xs font-bold first-letter:uppercase ${s.direction === 'long' ? toneClass('positive') : toneClass('negative')}`}>
                             {s.direction}
                         </span>
                         {tracked && <span className="text-ui-2xs text-zinc-500">tracked</span>}
@@ -124,7 +124,7 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
                     <p className="mt-0.5 max-w-[26rem] truncate text-ui-2xs text-zinc-500" title={s.thesis}>{s.thesis}</p>
                 </td>
                 <td className="py-3 px-3">
-                    <span className={`text-ui-2xs font-bold uppercase tracking-wider ${statusClass(row.status)}`}>
+                    <span className={`text-ui-2xs font-bold first-letter:uppercase ${statusClass(row.status)}`}>
                         {STATUS_WORD[row.status]}
                     </span>
                     {resolution?.ambiguous && (
@@ -134,20 +134,20 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
                         <span className="mt-0.5 block text-ui-2xs text-zinc-600">{trackedShort(tracked)}</span>
                     )}
                 </td>
-                <td className="py-3 px-3 text-right font-mono text-ui-dense tabular-nums text-zinc-300">{trackedPrice(s.entry)}</td>
-                <td className="py-3 px-3 text-right font-mono text-ui-dense tabular-nums text-zinc-300">{trackedPrice(s.stop)}</td>
-                <td className="py-3 px-3 text-right font-mono text-ui-dense tabular-nums text-zinc-300">{trackedPrice(s.target)}</td>
+                <td className="py-3 px-3 text-right font-figure text-ui-dense tabular-nums text-zinc-300">{trackedPrice(s.entry)}</td>
+                <td className="py-3 px-3 text-right font-figure text-ui-dense tabular-nums text-zinc-300">{trackedPrice(s.stop)}</td>
+                <td className="py-3 px-3 text-right font-figure text-ui-dense tabular-nums text-zinc-300">{trackedPrice(s.target)}</td>
                 <td className="py-3 px-3 text-right">
                     {resolution && row.status !== 'never_triggered' ? (
                         <>
-                            <span className={`font-mono text-ui-dense font-semibold tabular-nums ${resolution.outcomeR >= 0 ? toneClass('positive') : toneClass('negative')}`}>
+                            <span className={`font-figure text-ui-dense font-semibold tabular-nums ${resolution.outcomeR >= 0 ? toneClass('positive') : toneClass('negative')}`}>
                                 {signedR(resolution.outcomeR)}
                             </span>
                             <span className="mt-0.5 block text-ui-2xs text-zinc-500">{venueLabel(row)}</span>
                         </>
                     ) : (
                         <>
-                            <span className="font-mono text-ui-dense text-zinc-600">—</span>
+                            <span className="font-figure text-ui-dense text-zinc-600">—</span>
                             <span className="mt-0.5 block text-ui-2xs text-zinc-600">
                                 {row.status === 'never_triggered' ? 'no fill' : 'not settled'}
                             </span>
@@ -157,13 +157,13 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
                 <td className="py-3 px-3">
                     {resolution?.base ? (
                         <>
-                            <span className="font-mono text-ui-dense tabular-nums text-zinc-300">{pct(resolution.base.hitRate)}</span>
+                            <span className="font-figure text-ui-dense tabular-nums text-zinc-300">{pct(resolution.base.hitRate)}</span>
                             <span className="mt-0.5 block text-ui-2xs text-zinc-600">N={resolution.base.samples}</span>
                         </>
                     ) : <span className="text-ui-dense text-zinc-600">—</span>}
                 </td>
                 <td className="py-3 pl-3">
-                    <span className="block font-mono text-ui-2xs tabular-nums text-zinc-500">{phtStamp(s.emittedAt)}</span>
+                    <span className="block font-figure text-ui-2xs tabular-nums text-zinc-500">{phtStamp(s.emittedAt)}</span>
                     {row.status === 'open' && (
                         <span className="mt-0.5 block text-ui-2xs text-zinc-600">expires {phtStamp(s.expiresAt)}</span>
                     )}
@@ -188,14 +188,14 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
                         <div className="grid gap-6 lg:grid-cols-[minmax(0,1.5fr)_minmax(0,1fr)]">
                             <div className="min-w-0 space-y-4">
                                 <div>
-                                    <p className="text-ui-2xs uppercase tracking-[0.12em] text-zinc-500">Thesis</p>
+                                    <p className="text-ui-2xs text-zinc-500">Thesis</p>
                                     <p className="mt-1 text-ui-dense leading-relaxed text-zinc-300">{s.thesis}</p>
                                 </div>
                                 <div>
-                                    <p className="text-ui-2xs uppercase tracking-[0.12em] text-zinc-500">Evidence</p>
+                                    <p className="text-ui-2xs text-zinc-500">Evidence</p>
                                     <div className="mt-1.5 flex flex-wrap gap-1.5">
                                         {s.evidenceRefs.length > 0 ? s.evidenceRefs.map((ref, i) => (
-                                            <span key={`${ref}-${i}`} className="rounded-control border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
+                                            <span key={`${ref}-${i}`} className="rounded-control border border-hairline px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-400">
                                                 {ref}
                                             </span>
                                         )) : (
@@ -203,7 +203,7 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
                                         )}
                                     </div>
                                 </div>
-                                <p className="font-mono text-ui-2xs leading-relaxed text-zinc-600">
+                                <p className="font-figure text-ui-2xs leading-relaxed text-zinc-600">
                                     {[s.provider, s.model].filter(x => x && x !== 'unknown').join(' · ') || 'model unrecorded'}
                                     {' · '}tape hash {s.dataHash}
                                     {s.promptVersion ? ` · ${s.promptVersion}` : ''}
@@ -221,7 +221,7 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
 
                                 {resolution && (
                                     <div className="border-t border-hairline pt-3 text-ui-2xs leading-relaxed text-zinc-500">
-                                        <p className="font-mono text-ui-dense text-zinc-300">
+                                        <p className="font-figure text-ui-dense text-zinc-300">
                                             gross {signedR(resolution.grossR)} · cost {resolution.feeR.toFixed(2)}R · net {signedR(resolution.outcomeR)}
                                         </p>
                                         <p className="mt-1">
@@ -257,7 +257,7 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
 
                                 {tracked ? (
                                     <div className="border-t border-hairline pt-3 text-ui-2xs leading-relaxed text-zinc-500" data-testid="signal-tracked-state">
-                                        <p className="text-ui-2xs uppercase tracking-wider text-zinc-600">Tracker</p>
+                                        <p className="text-ui-2xs text-zinc-600">Tracker</p>
                                         <p className="mt-1 text-ui-dense text-zinc-300">
                                             {TRACKED_STATUS_WORD[tracked.status]} · {tracked.barsRead} closed bar{tracked.barsRead === 1 ? '' : 's'}
                                             {' · '}MFE {excursionR(tracked.mfeR)} · MAE {excursionR(tracked.maeR)}
@@ -377,7 +377,7 @@ const SignalFeed: React.FC<SignalFeedProps> = ({ user }) => {
             <div className="space-y-6 p-6 sm:p-8">
                 <div className="flex flex-wrap items-start justify-between gap-4">
                     <div className="min-w-0 max-w-2xl">
-                        <p className="mb-1.5 text-ui-2xs font-semibold uppercase tracking-[0.14em] text-zinc-500">Desk signals</p>
+                        <p className="mb-1.5 text-ui-2xs font-semibold text-zinc-500">Desk signals</p>
                         <p className="text-ui-caption leading-relaxed text-zinc-500">
                             The desk's own calls — a direction, three prices and an expiry — recorded when it emits one and settled later
                             against the tape. These are not your trades and nothing here places an order.
@@ -507,7 +507,7 @@ const SignalFeed: React.FC<SignalFeedProps> = ({ user }) => {
                     <div className="overflow-x-auto">
                         <table data-testid="signal-table" className="w-full min-w-[820px] border-collapse text-left">
                             <thead>
-                                <tr className="border-b border-hairline text-ui-2xs uppercase tracking-[0.1em] text-zinc-500">
+                                <tr className="border-b border-hairline text-ui-2xs first-letter:uppercase text-zinc-500">
                                     <th scope="col" className="py-2 pr-4 font-medium">Signal</th>
                                     <th scope="col" className="py-2 px-3 font-medium">Status</th>
                                     <th scope="col" className="py-2 px-3 text-right font-medium">Entry</th>

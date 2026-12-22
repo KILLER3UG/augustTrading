@@ -150,7 +150,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                     <div className="fixed inset-0 z-shield" aria-hidden="true" onClick={() => setOpen(false)} />
                     <div
                         data-testid="symbol-picker"
-                        className={`fixed z-flyout w-80 overflow-hidden rounded-lg border border-hairline bg-surface-page shadow-elevated ${anchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
+                        className={`fixed z-flyout w-80 overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated ${anchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
                         style={anchor}
                     >
                         <div className="flex items-center gap-2 border-b border-hairline px-3 py-2">
@@ -208,12 +208,11 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                                     onClick={() => commit(s.symbol)}
                                     className={`flex w-full items-center gap-2 px-3 py-1.5 text-left min-h-7 ${i === cursor ? 'bg-zinc-800' : 'hover:bg-zinc-800'}`}
                                 >
-                                    <span className="w-28 shrink-0 truncate font-mono text-ui-sm font-bold text-zinc-100" title={display(s.symbol)}>{display(s.symbol)}</span>
-                                    <span className="min-w-0 flex-1 truncate text-ui-dense text-zinc-500" title={`${s.baseAsset} perpetual`}>{s.baseAsset} perpetual</span>
-                                    <span className="shrink-0 font-mono text-ui-dense tabular-nums text-zinc-300">
+                                    <span className="min-w-0 flex-1 truncate font-figure text-ui-sm font-medium text-zinc-100" title={display(s.symbol)}>{display(s.symbol)}</span>
+                                    <span className="shrink-0 font-figure text-ui-dense tabular-nums text-zinc-300">
                                         {s.lastPrice > 0 ? s.lastPrice.toLocaleString(undefined, { maximumFractionDigits: s.lastPrice < 1 ? 6 : 2 }) : '—'}
                                     </span>
-                                    <span className={`w-14 shrink-0 text-right font-mono text-ui-xs tabular-nums ${s.changePercent24h >= 0 ? toneClass('positive') : toneClass('negative')}`}>
+                                    <span className={`w-14 shrink-0 text-right font-figure text-ui-xs tabular-nums ${s.changePercent24h >= 0 ? toneClass('positive') : toneClass('negative')}`}>
                                         {s.changePercent24h >= 0 ? '+' : ''}{s.changePercent24h.toFixed(1)}%
                                     </span>
                                 </button>
@@ -232,8 +231,8 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                                 )}
                             </div>
                         )}
-                        <div className="border-t border-hairline px-3 py-1.5 text-ui-2xs text-zinc-600">
-                            ↑↓ navigate · ↵ select · esc close · {filtered.length} of {symbols.length} USDT perps
+                        <div className="flex justify-between gap-3 whitespace-nowrap border-t border-hairline px-3 py-1.5 text-ui-xs text-zinc-600">
+                            <span>{filtered.length} of {symbols.length} USDT perps</span><span>↑↓ move · ↵ select</span>
                         </div>
                     </div>
                 </>,

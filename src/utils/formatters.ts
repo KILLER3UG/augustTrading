@@ -69,6 +69,15 @@ export const fmtPercent = (n: number, digits: number): string =>
         ? `${n.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`
         : '—';
 
+/** "+0.28%" / "−0.26%": how far a price sits from a reference price. The Key
+ *  levels card measures from the mark, the verdict card from the entry. */
+export const formatDist = (price: number, reference: number | null): string => {
+    if (reference === null || !Number.isFinite(reference) || reference <= 0) return '—';
+    const pct = ((price - reference) / reference) * 100;
+    const sign = pct >= 0 ? '+' : '−';
+    return `${sign}${Math.abs(pct).toFixed(2)}%`;
+};
+
 /**
  * Notional volume — 24h quote volume, open interest — as $B / $M / $K. One
  * home, because this arithmetic lived inside a view file, which is how two

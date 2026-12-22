@@ -183,11 +183,3 @@ export const deriveChartLines = (
         return { id: l.id, label: l.label, price: l.price, color: l.color, state };
     });
 };
-
-/** "+0.28%" / "−0.26%" distance from the mark — the prototype's Dist column. */
-export const formatDist = (price: number, mark: number | null): string => {
-    if (mark === null || !Number.isFinite(mark) || mark <= 0) return '—';
-    const pct = ((price - mark) / mark) * 100;
-    const sign = pct >= 0 ? '+' : '−';
-    return `${sign}${Math.abs(pct).toFixed(2)}%`;
-};

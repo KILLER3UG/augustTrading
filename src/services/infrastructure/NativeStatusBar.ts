@@ -16,7 +16,7 @@
 
 import { devLog } from '../../utils/devLog';
 
-const APP_BG_COLOR = '#0a0a0b'; // zinc-950, matches index.css / manifest.json
+const APP_BG_COLOR = '#131313'; // --color-surface-backdrop, matches index.css / manifest.json
 
 export const initNativeStatusBar = async (): Promise<void> => {
     try {

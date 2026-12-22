@@ -58,7 +58,7 @@ const SearchDrawer: React.FC<SearchDrawerProps> = ({ activeUsername, onOpenTurn 
             data-testid="search-drawer"
             role="dialog"
             aria-label="Search conversations and sessions"
-            className="motion-popover-down fixed right-4 top-16 z-shield flex max-h-[70vh] w-[380px] max-w-[calc(100vw-32px)] flex-col rounded-xl border border-white/[0.08] bg-surface-panel p-3 shadow-elevated"
+            className="motion-popover-down fixed right-4 top-16 z-shield flex max-h-[70vh] w-[380px] max-w-[calc(100vw-32px)] flex-col rounded-card border border-hairline bg-surface-panel p-3 shadow-elevated"
         >
             <div className="flex items-center justify-between gap-2">
                 <h2 className="text-ui-sm font-semibold text-zinc-100">Search</h2>
@@ -99,7 +99,7 @@ const SearchDrawer: React.FC<SearchDrawerProps> = ({ activeUsername, onOpenTurn 
                         }}
                         className="block w-full rounded-lg px-2.5 py-2 text-left transition-colors hover:bg-white/[0.05]"
                     >
-                        <span className="block truncate font-mono text-ui-2xs uppercase tracking-wider text-zinc-600">
+                        <span className="block truncate font-figure text-ui-2xs first-letter:uppercase text-zinc-600">
                             {hit.surface}{hit.symbol ? ` · ${hit.symbol}` : ''} · {hit.title}
                         </span>
                         <span className="mt-0.5 block text-ui-caption leading-5 text-zinc-400">{hit.excerpt}</span>

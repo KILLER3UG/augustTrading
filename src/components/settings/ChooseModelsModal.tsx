@@ -14,7 +14,7 @@ import {
     filterCatalogModalItems,
     type CatalogModalFilter,
 } from '../../services/providers/modelCatalogCore';
-import { toneClass } from '../../utils/runStatus';
+import { DONE } from '../../utils/runStatus';
 import { fmtCompactCount } from '../../utils/formatters';
 
 import { rovingKeyDown } from '../shared/rovingKeys';
@@ -128,7 +128,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                 aria-labelledby="choose-models-title"
                 data-testid="choose-models-modal"
                 onClick={e => e.stopPropagation()}
-                className="flex max-h-[min(82vh,680px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-hairline bg-surface-page shadow-elevated"
+                className="flex max-h-[min(82vh,680px)] w-full max-w-2xl flex-col overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated"
             >
                 {/* Header */}
                 <div className="flex items-start justify-between gap-3 border-b border-hairline px-5 py-4">
@@ -162,7 +162,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                                 placeholder="Filter models by ID or display name…"
                                 aria-label="Filter available models"
                                 data-testid="choose-models-search"
-                                className="w-full min-w-0 bg-transparent font-mono text-ui-dense text-zinc-100 placeholder-zinc-600 focus:outline-none"
+                                className="w-full min-w-0 bg-transparent font-figure text-ui-dense text-zinc-100 placeholder-zinc-600 focus:outline-none"
                             />
                         </div>
                         <button
@@ -196,7 +196,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                                 </button>
                             );
                         })}
-                        <span className="ml-auto font-mono text-ui-2xs tabular-nums text-zinc-500">
+                        <span className="ml-auto font-figure text-ui-2xs tabular-nums text-zinc-500">
                             {visibleItems.length} shown · {checkedSet.size} checked
                         </span>
                     </div>
@@ -242,29 +242,29 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
                                                 {item.displayName || item.id}
                                             </span>
                                             {item.displayName && item.displayName !== item.id && (
-                                                <span className="block truncate font-mono text-ui-2xs text-zinc-500">
+                                                <span className="block truncate font-figure text-ui-2xs text-zinc-500">
                                                     {item.id}
                                                 </span>
                                             )}
                                         </span>
                                         <span className="flex shrink-0 items-center gap-1">
                                             {ctxLabel && (
-                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-400">
+                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs tabular-nums text-zinc-400">
                                                     {ctxLabel}
                                                 </span>
                                             )}
                                             {item.inputTypes?.image && (
-                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
+                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300">
                                                     Img
                                                 </span>
                                             )}
                                             {item.supportsTools && (
-                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
+                                                <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-400">
                                                     Tools
                                                 </span>
                                             )}
                                             {item.isFree && (
-                                                <span className={`rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs ${toneClass('positive')}`}>
+                                                <span className={`rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs ${DONE.text}`}>
                                                     Free
                                                 </span>
                                             )}
@@ -278,7 +278,7 @@ export const ChooseModelsModal: React.FC<ChooseModelsModalProps> = ({
 
                 {/* Footer */}
                 <div className="flex items-center justify-between gap-3 border-t border-hairline bg-surface-panel/40 px-5 py-3">
-                    <span className="font-mono text-ui-2xs text-zinc-500">
+                    <span className="font-figure text-ui-2xs text-zinc-500">
                         Existing overrides are preserved for models that remain checked.
                     </span>
                     <div className="flex shrink-0 items-center gap-2">

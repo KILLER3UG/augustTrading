@@ -124,7 +124,7 @@ export const LocalModelsCard: React.FC<Props> = ({ configs, onAddCustomProvider,
     }, [pullName, configs, sync]);
 
     return (
-        <section className="rounded-bubble border border-hairline bg-zinc-800/40 p-4" data-testid="local-models-card" data-settings-row>
+        <section className="rounded-bubble border border-hairline bg-surface-panel p-4" data-testid="local-models-card" data-settings-row>
             <div className="flex items-start justify-between gap-3">
                 <div className="min-w-0">
                     <h3 className="text-ui-dense font-semibold text-zinc-200">Local models</h3>
@@ -148,7 +148,7 @@ export const LocalModelsCard: React.FC<Props> = ({ configs, onAddCustomProvider,
                             onChange={e => setAddresses(a => ({ ...a, [p.id]: e.target.value }))}
                             onKeyDown={e => { if (e.key === 'Enter') void scan(); }}
                             spellCheck={false}
-                            className="mt-1 w-full rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-mono text-ui-xs text-zinc-100"
+                            className="mt-1 w-full rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-figure text-ui-xs text-zinc-100"
                             data-testid={`local-server-address-${p.id}`}
                         />
                     </label>
@@ -180,7 +180,7 @@ export const LocalModelsCard: React.FC<Props> = ({ configs, onAddCustomProvider,
                                     )}
                                 </div>
                                 {s.running && s.models.length > 0 && (
-                                    <p className="mt-1 truncate font-mono text-ui-xs text-zinc-400" title={s.models.join(', ')}>
+                                    <p className="mt-1 truncate font-figure text-ui-xs text-zinc-400" title={s.models.join(', ')}>
                                         {s.models.join(' · ')}
                                     </p>
                                 )}
@@ -193,7 +193,7 @@ export const LocalModelsCard: React.FC<Props> = ({ configs, onAddCustomProvider,
                                                 placeholder="Model to pull, e.g. qwen2.5:7b"
                                                 aria-label="Ollama model to pull"
                                                 disabled={Boolean(pulling)}
-                                                className="min-w-0 flex-1 rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-mono text-ui-xs text-zinc-100 placeholder:text-zinc-600"
+                                                className="min-w-0 flex-1 rounded-control border border-hairline bg-surface-page px-2 py-1.5 font-figure text-ui-xs text-zinc-100 placeholder:text-zinc-600"
                                                 data-testid="local-models-pull-name"
                                             />
                                             {pulling ? (
@@ -214,7 +214,7 @@ export const LocalModelsCard: React.FC<Props> = ({ configs, onAddCustomProvider,
                                     <p className="mt-1 text-ui-xs leading-4 text-zinc-500">Download models in LM Studio’s Discover tab, then Update model list.</p>
                                 )}
                                 {pulling && supportsPull(s.preset) && (
-                                    <p className="mt-1 font-mono text-ui-xs text-zinc-300" role="status" data-testid="local-models-pull-progress">{pulling.line}</p>
+                                    <p className="mt-1 font-figure text-ui-xs text-zinc-300" role="status" data-testid="local-models-pull-progress">{pulling.line}</p>
                                 )}
                             </div>
                         );

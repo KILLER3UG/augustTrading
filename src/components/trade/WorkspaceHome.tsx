@@ -43,35 +43,40 @@ export const WorkspaceGreeting: React.FC<{ compact?: boolean; now?: Date }> = ({
     <div
         data-testid="workspace-greeting"
         className={compact
-            ? 'flex flex-col items-center gap-1.5 px-2 text-center'
-            : 'flex flex-col items-center gap-2 px-4 text-center'}
+            ? 'flex flex-col gap-0.5 text-left'
+            : 'flex w-full max-w-[740px] flex-col gap-1.5 px-1 text-left'}
     >
-        <h2 className={`font-medium tracking-[-0.025em] text-zinc-100 ${compact ? 'text-ui-base' : 'text-ui-display'}`}>
+        <h2 className={`font-medium tracking-[-0.025em] text-zinc-100 ${compact ? 'text-ui-xl' : 'text-ui-hero'}`}>
             {greetingFor(now)}
         </h2>
-        <p className={`text-zinc-500 ${compact ? 'max-w-[17rem] text-ui-caption leading-5' : 'max-w-[29rem] text-ui-sm leading-6'}`}>
+        <p className={`text-zinc-500 ${compact ? 'text-ui-sm leading-5' : 'max-w-[29rem] text-ui-sm leading-6'}`}>
             {greetingSubtitle(compact)}
         </p>
     </div>
 );
 
-/** The starter pills under the centered composer. `onPick` decides whether a
- *  pick sends at once or drops into the composer (the host knows whether a
- *  provider is ready); the pills themselves never send. */
+/** Where each starter sits in the desk's loop, in the order a session runs. */
+const STARTER_STAGE = ['Scan', 'Plan', 'Review'] as const;
+
+/** The starters under the composer: one row per stage of the loop, so a first
+ *  look at August shows what it is for. `onPick` decides whether a pick sends
+ *  at once or drops into the composer (the host knows whether a provider is
+ *  ready); the rows themselves never send. */
 export const WorkspaceStarters: React.FC<{
     onPick: (text: string) => void;
     starters?: readonly string[];
 }> = ({ onPick, starters = WORKSPACE_STARTERS }) => (
-    <div data-testid="workspace-starters" className="flex flex-wrap items-center justify-center gap-2">
-        {starters.map(text => (
+    <div data-testid="workspace-starters" className="w-full max-w-[740px] divide-y divide-hairline">
+        {starters.map((text, i) => (
             <button
                 key={text}
                 type="button"
                 data-testid="workspace-starter"
                 onClick={() => onPick(text)}
-                className="inline-flex h-8 items-center rounded-control border border-hairline bg-surface-panel/50 px-3 text-ui-sm text-zinc-300 transition-colors duration-150 hover:border-line hover:bg-zinc-800 hover:text-zinc-100"
+                className="group flex min-h-11 w-full items-center gap-4 px-1 text-left text-ui-sm text-zinc-300 transition-colors duration-150 hover:text-zinc-100"
             >
-                {text}
+                <span className="w-14 shrink-0 text-zinc-600 group-hover:text-zinc-400">{STARTER_STAGE[i]}</span>
+                <span className="min-w-0 flex-1 truncate">{text}</span>
             </button>
         ))}
     </div>

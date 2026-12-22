@@ -207,13 +207,13 @@ const AnalyzedRow: React.FC<AnalyzedRowProps> = ({
                 )}
                 <span
                     key={running ? `drum-${label}` : 'settled'}
-                    className={`reasoning-row-label ${running ? 'motion-tool-shimmer motion-word-drum font-mono text-ui-xs tabular-nums' : ''}`}
+                    className={`reasoning-row-label ${running ? 'motion-tool-shimmer motion-word-drum font-figure text-ui-xs tabular-nums' : ''}`}
                 >
                     {label}{detail}
                 </span>
                 {!running && activityOverflowCount > 0 && (
                     <span
-                        className="ml-1 shrink-0 rounded-badge border border-hairline bg-surface-panel/50 px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-400"
+                        className="ml-1 shrink-0 rounded-badge border border-hairline bg-surface-panel/50 px-1.5 py-0.5 font-figure text-ui-2xs tabular-nums text-zinc-400"
                         data-testid="activity-overflow-chip"
                     >
                         +{activityOverflowCount}

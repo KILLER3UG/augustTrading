@@ -78,11 +78,11 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
                     <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
                         Risk change applied
                     </span>
-                    <span className="font-mono text-ui-xs uppercase tracking-wider text-zinc-500">
+                    <span className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">
                         {labelFor(proposal.target)}
                     </span>
                 </div>
-                <p className="mt-2 font-mono text-ui-dense tabular-nums text-zinc-300">
+                <p className="mt-2 font-figure text-ui-dense tabular-nums text-zinc-300">
                     {fmtValue(proposal.currentValue)} → <span className="font-semibold text-zinc-200">{fmtValue(proposal.proposedValue)}</span>
                 </p>
                 {onRevert && revert && (
@@ -92,7 +92,7 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
                             data-testid="risk-change-revert">
                             Revert to {fmtValue(revert.previousValue)}
                         </button>
-                        <span className="font-mono text-ui-2xs text-zinc-600">window {secondsLeft}s</span>
+                        <span className="font-figure text-ui-2xs text-zinc-600">window {secondsLeft}s</span>
                     </div>
                 )}
             </div>
@@ -106,23 +106,23 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
                     Risk change
                 </span>
-                <span className="rounded-control px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300">
+                <span className="rounded-control px-1.5 py-0.5 font-figure text-ui-2xs first-letter:uppercase text-zinc-300">
                     {tighten ? 'tightens' : 'loosens'}
                 </span>
-                <span className="ml-auto font-mono text-ui-xs uppercase tracking-wider text-zinc-500">
+                <span className="ml-auto font-figure text-ui-xs first-letter:uppercase text-zinc-500">
                     {labelFor(proposal.target)}
                 </span>
             </div>
 
             <p className="mt-2 text-ui-sm text-zinc-300">{proposal.reason}</p>
 
-            <div className="mt-2 grid grid-cols-2 gap-2 rounded-control border border-hairline bg-white/[0.02] p-2 font-mono text-ui-dense tabular-nums">
+            <div className="mt-2 grid grid-cols-2 gap-2 rounded-control border border-hairline bg-white/[0.02] p-2 font-figure text-ui-dense tabular-nums">
                 <div>
-                    <div className="font-mono text-ui-xs uppercase text-zinc-500">Now</div>
+                    <div className="font-figure text-ui-xs text-zinc-500">Now</div>
                     <div className="text-zinc-400">{fmtValue(proposal.currentValue)}</div>
                 </div>
                 <div>
-                    <div className="font-mono text-ui-xs uppercase text-zinc-500">Proposed</div>
+                    <div className="font-figure text-ui-xs text-zinc-500">Proposed</div>
                     <div className="font-semibold text-zinc-200">{fmtValue(proposal.proposedValue)}</div>
                 </div>
             </div>
@@ -144,7 +144,7 @@ export const RiskChangeCard: React.FC<RiskChangeCardProps> = ({
                     data-testid="risk-change-dismiss">
                     Dismiss
                 </Button>
-                <span className="ml-auto font-mono text-ui-xs text-zinc-600">
+                <span className="ml-auto font-figure text-ui-xs text-zinc-600">
                     {tighten ? 'one tap tightens' : 'loosening needs the second tap'}
                 </span>
             </div>

@@ -99,7 +99,7 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
                 aria-modal="true"
                 aria-label="Command bar"
                 data-testid="command-bar-modal"
-                className="motion-popover-in w-full max-w-xl rounded-xl border border-hairline bg-surface-page shadow-elevated"
+                className="motion-popover-in w-full max-w-xl rounded-card border border-hairline bg-surface-panel shadow-elevated"
             >
                 <div className="flex items-center gap-2 border-b border-hairline px-3">
                     <Search className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden="true" />
@@ -113,17 +113,17 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
                         aria-label="Command bar search"
                         spellCheck={false}
                         data-testid="command-bar-input"
-                        className="h-11 min-w-0 flex-1 bg-transparent font-mono text-ui-sm text-zinc-100 placeholder-zinc-600 focus:outline-none"
+                        className="h-11 min-w-0 flex-1 bg-transparent font-figure text-ui-sm text-zinc-100 placeholder-zinc-600 focus:outline-none"
                     />
                     {/* The keycap hint is a promise: Escape closes, and the
                         handler above makes it true. */}
-                    <kbd className="shrink-0 rounded-badge border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
+                    <kbd className="shrink-0 rounded-badge border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-500">
                         Esc
                     </kbd>
                 </div>
                 <div className="max-h-[46vh] overflow-y-auto p-1.5">
                     {ranked.length === 0 ? (
-                        <p className="px-2 py-6 text-center font-mono text-ui-dense text-zinc-600" data-testid="command-bar-empty">
+                        <p className="px-2 py-6 text-center font-figure text-ui-dense text-zinc-600" data-testid="command-bar-empty">
                             No matching command.
                         </p>
                     ) : (
@@ -134,7 +134,7 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
                             return (
                                 <React.Fragment key={item.id}>
                                     {header && (
-                                        <div className="px-2 pb-0.5 pt-1.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-600">
+                                        <div className="px-2 pb-0.5 pt-1.5 font-figure text-ui-2xs first-letter:uppercase text-zinc-600">
                                             {header}
                                         </div>
                                     )}
@@ -149,9 +149,9 @@ const CommandBarModal: React.FC<CommandBarModalProps> = ({ open, onClose, items,
                                             active ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-300'
                                         }`}
                                     >
-                                        <span className="min-w-0 flex-1 truncate font-mono text-ui-dense">{item.label}</span>
+                                        <span className="min-w-0 flex-1 truncate font-figure text-ui-dense">{item.label}</span>
                                         {item.detail && (
-                                            <span className="shrink-0 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
+                                            <span className="shrink-0 font-figure text-ui-2xs first-letter:uppercase text-zinc-500">
                                                 {item.detail}
                                             </span>
                                         )}

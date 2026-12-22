@@ -6,7 +6,7 @@
 import React, { createContext, useContext, useState, useCallback, useEffect, useMemo, useRef } from 'react';
 import { AlertCircle, AlertTriangle, CheckCircle, Info, X } from './Icons';
 import { useFlipList } from '../../hooks/useFlipList';
-import { toneClass, TONE } from '../../utils/runStatus';
+import { DONE, toneClass } from '../../utils/runStatus';
 
 type ToastType = 'success' | 'error' | 'warning' | 'info';
 
@@ -155,18 +155,18 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
         return () => clearTimeout(timer);
     }, [duration, paused, requestDismiss]);
 
-    // The surface stays neutral; the TYPE lives on the icon and a 2px edge.
-    // A whole emerald panel for "outcome detected" read as a trading result
-    // instead of a notice, and four of them drowned the screen it floated over.
+    // The surface stays neutral and the TYPE lives on the icon alone. Green is
+    // the market's: on "Memory reviewed" it read as a trading result. A failure
+    // keeps rose, the one notice that must not be missed.
     const typeStyles = {
-        success: { bar: `${TONE.positive.dot}`, icon: toneClass('positive') },
-        error: { bar: `${TONE.negative.dot}`, icon: toneClass('negative') },
-        warning: { bar: 'bg-zinc-400/70', icon: 'text-zinc-400' },
-        info: { bar: 'bg-zinc-400/70', icon: 'text-zinc-400' },
+        success: DONE.text,
+        error: toneClass('negative'),
+        warning: 'text-zinc-400',
+        info: 'text-zinc-400',
     };
 
     const renderIcon = (type: ToastType) => {
-        const tone = typeStyles[type].icon;
+        const tone = typeStyles[type];
         switch (type) {
             case 'success':
                 return <CheckCircle className={`h-4 w-4 shrink-0 ${tone}`} aria-hidden="true" />;
@@ -182,7 +182,7 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
 
     return (
         <div
-            className={`pointer-events-auto relative overflow-hidden rounded-card border border-hairline bg-surface-panel p-4 shadow-elevated ${leaving ? 'motion-toast-out' : 'motion-toast-in'}`}
+            className={`pointer-events-auto relative overflow-hidden rounded-card border border-hairline bg-surface-panel p-3.5 shadow-elevated ${leaving ? 'motion-toast-out' : 'motion-toast-in'}`}
             onMouseEnter={() => setPaused(true)}
             onMouseLeave={() => setPaused(false)}
             onFocus={() => setPaused(true)}
@@ -192,7 +192,6 @@ const ToastItem: React.FC<{ toast: Toast; onDismiss: () => void }> = ({ toast, o
             // announced politely while the comment claimed it shouted.
             role={toast.type === 'error' ? 'alert' : 'status'}
         >
-            <span aria-hidden="true" className={`absolute inset-y-3 left-0 w-0.5 rounded-full ${typeStyles[toast.type].bar}`} />
             <div className="flex items-start gap-3">
                 <span className="mt-0.5">{renderIcon(toast.type)}</span>
                 <div className="min-w-0 flex-1">

@@ -6,7 +6,7 @@
  *  - `RiskRewardBar` draws it as a proportional rose/emerald bar.
  *  - `ProposalLevelTiles` are Entry / Stop Loss / Target, hover-to-spotlight.
  *  - `ProposalMetricsGrid` is the pro row (Net R:R / Risk $ / Size / Liq).
- *  - `HarnessMathDrawer` is the foldable HARNESS MATH line with the full
+ *  - `HarnessMathDrawer` is the foldable math line with the full
  *    fee/funding detail on click.
  *  - `ModelStatedSizeLine` prints the size the MODEL claimed, kept apart
  *    from the app's own suggestion.
@@ -69,17 +69,17 @@ export const RiskRewardBar: React.FC<{ riskUsd: number | null; rewardR: number }
     return (
         <div className="mt-2.5" data-testid="proposal-rr-bar">
             <div
-                className="flex h-1.5 w-full overflow-hidden rounded-full bg-zinc-800"
+                className="flex h-1 w-full overflow-hidden rounded-full bg-zinc-800"
                 role="img"
                 aria-label={`Risk ${riskPct}% of the range, reward ${rewardPct}%`}
             >
-                <span data-testid="proposal-rr-risk" className={`h-full ${TONE.negative.dot}`} style={{ width: `${riskPct}%` }} />
+                <span data-testid="proposal-rr-risk" className={`h-full ${TONE.negative.dot} opacity-45`} style={{ width: `${riskPct}%` }} />
                 {rewardPct > 0 && (
-                    <span data-testid="proposal-rr-reward" className={`h-full ${TONE.positive.dot}`} style={{ width: `${rewardPct}%` }} />
+                    <span data-testid="proposal-rr-reward" className={`h-full ${TONE.positive.dot} opacity-45`} style={{ width: `${rewardPct}%` }} />
                 )}
             </div>
-            <div className="mt-1 flex items-center justify-between gap-2 font-mono text-ui-2xs tabular-nums">
-                <span className={toneClass('negative', 'softText')}>{labels.risk}</span>
+            <div className="mt-1.5 flex items-center justify-between gap-2 font-figure text-ui-xs tabular-nums">
+                <span className={riskUsd === null ? 'text-zinc-500' : toneClass('negative', 'softText')}>{labels.risk}</span>
                 <span className={toneClass('positive', 'softText')}>{labels.reward}</span>
             </div>
         </div>
@@ -94,13 +94,13 @@ export const ProposalLevelTiles: React.FC<{
     onHighlightLevel?: (level: ProposalHighlightLevel) => void;
 }> = ({ proposal, onHighlightLevel }) => {
     const tiles: Array<{ level: Exclude<ProposalHighlightLevel, null>; label: string; value: string; tone: string }> = [
-        { level: 'entry', label: 'Entry', value: String(proposal.entry), tone: 'text-zinc-100' },
-        { level: 'stop', label: 'Stop Loss', value: String(proposal.stopLoss), tone: toneClass('negative') },
-        { level: 'tp', label: 'Target', value: proposal.takeProfits.join(' / ') || '—', tone: toneClass('positive') },
+        { level: 'entry', label: 'Entry', value: String(proposal.entry), tone: 'text-august' },
+        { level: 'stop', label: 'Stop Loss', value: String(proposal.stopLoss), tone: 'text-zinc-500' },
+        { level: 'tp', label: 'Target', value: proposal.takeProfits.join(' / ') || '—', tone: 'text-zinc-500' },
     ];
     const clear = (): void => onHighlightLevel?.(null);
     return (
-        <div className="mt-2.5 grid grid-cols-3 gap-1.5" data-testid="proposal-level-tiles">
+        <div className="mt-2.5 grid grid-cols-3 gap-4" data-testid="proposal-level-tiles">
             {tiles.map(t => (
                 <div
                     key={t.level}
@@ -112,10 +112,10 @@ export const ProposalLevelTiles: React.FC<{
                     onFocus={() => onHighlightLevel?.(t.level)}
                     onMouseLeave={clear}
                     onBlur={clear}
-                    className="min-w-0 rounded-control border border-hairline bg-surface-page px-2.5 py-1.5 transition-colors duration-150 hover:border-line focus-visible:border-line"
+                    className="-mx-2 min-w-0 rounded-control px-2 py-1 transition-colors duration-150 hover:bg-white/[0.05] focus-visible:bg-white/[0.05]"
                 >
-                    <div className="text-ui-2xs text-zinc-500">{t.label}</div>
-                    <div className={`truncate font-mono text-ui-sm font-semibold tabular-nums ${t.tone}`} title={t.value}>{t.value}</div>
+                    <div className={`text-ui-xs ${t.tone}`}>{t.label}</div>
+                    <div className="truncate font-figure text-ui-caption font-medium tabular-nums text-zinc-100" title={t.value}>{t.value}</div>
                 </div>
             ))}
         </div>
@@ -137,7 +137,7 @@ export const ProposalMetricsGrid: React.FC<ProposalMetricsGridProps> = ({
 }) => {
     const { riskUsd } = proposalRiskReward(proposal, rr, size);
     return (
-        <div className="grid grid-cols-4 gap-2 rounded-control border border-hairline bg-surface-page px-2.5 py-1.5 font-mono text-ui-2xs tabular-nums">
+        <div className="grid grid-cols-4 gap-2 rounded-control border border-hairline bg-surface-page px-2.5 py-1.5 font-figure text-ui-2xs tabular-nums">
             <div>
                 <div className="text-zinc-500">Net R:R</div>
                 <div className="font-medium text-zinc-200">
@@ -179,7 +179,7 @@ export const ProposalMetricsGrid: React.FC<ProposalMetricsGridProps> = ({
     );
 };
 
-/** Foldable 1-line HARNESS MATH toggle — keeps the proposal card scannable at
+/** Foldable 1-line math toggle — keeps the proposal card scannable at
  *  a glance while preserving full fee/funding detail on click. */
 export const HarnessMathDrawer: React.FC<{ math: PresentTradeMath; liquidated: LiquidationBuffer | null }> = ({ math, liquidated }) => {
     const [mathExpanded, setMathExpanded] = useState(false);
@@ -190,16 +190,16 @@ export const HarnessMathDrawer: React.FC<{ math: PresentTradeMath; liquidated: L
                 data-testid="proposal-harness-math-toggle"
                 aria-expanded={mathExpanded}
                 onClick={() => setMathExpanded(v => !v)}
-                className="flex h-7 w-full items-center justify-between gap-2 px-2.5 text-left font-mono text-ui-2xs tabular-nums text-zinc-400 transition-colors hover:text-zinc-200"
+                className="flex h-7 w-full items-center justify-between gap-2 px-2.5 text-left font-figure text-ui-2xs tabular-nums text-zinc-400 transition-colors hover:text-zinc-200"
             >
                 <span className="truncate">
-                    HARNESS MATH · Net {math.netRewardR != null ? formatProposalR(math.netRewardR) : '—'} · BE {math.breakEvenWinRatePct != null ? formatProposalPct(math.breakEvenWinRatePct) : '—'} · Liq {liquidated ? formatProposalPct(liquidated.bufferPct) : (math.liquidationPrice != null ? `~${math.liquidationPrice}` : '—')}
+                    Math · net {math.netRewardR != null ? formatProposalR(math.netRewardR) : '—'} · break-even {math.breakEvenWinRatePct != null ? formatProposalPct(math.breakEvenWinRatePct) : '—'} · liquidation {liquidated ? formatProposalPct(liquidated.bufferPct) : (math.liquidationPrice != null ? `~${math.liquidationPrice}` : '—')}
                 </span>
                 <span aria-hidden="true" className="shrink-0 text-zinc-500">{mathExpanded ? '▾' : '▸'}</span>
             </button>
             <div className="motion-collapse-grid" data-open={mathExpanded ? 'true' : 'false'} aria-hidden={!mathExpanded}>
                 <div>
-                    <div className="space-y-0.5 border-t border-hairline px-2.5 py-2 font-mono text-ui-2xs tabular-nums text-zinc-400">
+                    <div className="space-y-0.5 border-t border-hairline px-2.5 py-2 font-figure text-ui-2xs tabular-nums text-zinc-400">
                         <div className="text-zinc-200">
                             gross {math.grossRatio}:1 · net {math.netRewardR ?? '—'}R · break-even {math.breakEvenWinRatePct ?? '—'}%
                         </div>
@@ -225,7 +225,7 @@ export const ModelStatedSizeLine: React.FC<{ rationale?: string }> = ({ rational
     const stated = modelStatedSize(rationale);
     if (stated.riskUsd === undefined && stated.notionalUsd === undefined) return null;
     return (
-        <p className="font-mono text-ui-2xs text-zinc-500" data-testid="proposal-model-size">
+        <p className="font-figure text-ui-2xs text-zinc-500" data-testid="proposal-model-size">
             Model stated:{' '}
             {stated.riskUsd !== undefined && `$${Math.round(stated.riskUsd)} risk`}
             {stated.riskUsd !== undefined && stated.notionalUsd !== undefined && ' · '}

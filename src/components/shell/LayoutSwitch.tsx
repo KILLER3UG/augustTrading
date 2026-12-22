@@ -62,7 +62,7 @@ export const LayoutPill: React.FC<LayoutPillProps> = ({ surface, onSelectSurface
             role="group"
             aria-label="Workspace layout"
             data-testid="layout-pill"
-            className="flex items-center rounded-control border border-hairline bg-surface-page p-0.5"
+            className="flex items-center gap-0.5"
         >
             {SEGMENTS.map((s) => (
                 <button
@@ -76,9 +76,9 @@ export const LayoutPill: React.FC<LayoutPillProps> = ({ surface, onSelectSurface
                     aria-current={surface === s.surface ? 'page' : undefined}
                     title={s.title}
                     data-testid={s.testId}
-                    className={`flex h-6 min-w-6 items-center justify-center rounded-badge px-2 text-ui-2xs font-medium tracking-wide transition-colors ${
+                    className={`relative flex h-7 min-w-6 items-center justify-center rounded-control px-2.5 text-ui-sm font-medium transition-colors ${
                         layout === s.layout
-                            ? 'bg-zinc-800 text-zinc-100'
+                            ? 'text-zinc-100 after:absolute after:inset-x-2.5 after:bottom-0 after:h-px after:bg-zinc-100'
                             : 'text-zinc-500 hover:text-zinc-300'
                     }`}
                 >
@@ -103,7 +103,7 @@ export const LayoutMiniToggle: React.FC<LayoutMiniToggleProps> = ({ surface, onS
             role="group"
             aria-label="Workspace layout"
             data-testid="layout-pill-mini"
-            className="flex items-center rounded-control border border-hairline bg-surface-page p-0.5"
+            className="flex items-center gap-0.5"
         >
             {SEGMENTS.map((s) => (
                 <button
@@ -117,9 +117,9 @@ export const LayoutMiniToggle: React.FC<LayoutMiniToggleProps> = ({ surface, onS
                     aria-current={surface && surface === s.surface ? 'page' : undefined}
                     title={s.title}
                     data-testid={s.miniTestId}
-                    className={`flex h-6 min-w-6 items-center justify-center rounded-badge px-2 text-ui-2xs font-medium tracking-wide transition-colors ${
+                    className={`relative flex h-6 min-w-6 items-center justify-center rounded-control px-2.5 text-ui-xs font-medium transition-colors ${
                         layout === s.layout
-                            ? 'bg-zinc-800 text-zinc-100'
+                            ? 'text-zinc-100 after:absolute after:inset-x-2.5 after:bottom-0 after:h-px after:bg-zinc-100'
                             : 'text-zinc-500 hover:text-zinc-300'
                     }`}
                 >

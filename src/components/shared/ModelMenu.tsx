@@ -405,7 +405,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
             onPointerDownCapture={(e) => e.stopPropagation()}
             onKeyDown={onProviderPanelKeyDown}
             style={{ top: providerPanelPos.top, left: providerPanelPos.left, width: PROVIDER_W }}
-            className="fixed z-flyout rounded-xl border border-hairline bg-surface-panel p-1 shadow-elevated motion-popover-in"
+            className="fixed z-flyout rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated motion-popover-in"
         >
             <div className="custom-scrollbar max-h-64 overflow-y-auto">
                 {readyProviders.map(p => (
@@ -417,8 +417,8 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                         className="flex w-full items-center gap-2 rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-300 transition-colors hover:bg-zinc-800">
                         <Check className={`h-3 w-3 shrink-0 ${p.id === activeProviderId ? 'text-zinc-100' : 'opacity-0'}`} aria-hidden="true" />
                         <span className="min-w-0 flex-1 truncate" title={p.name}>{p.name}</span>
-                        <span className="shrink-0 font-mono text-ui-2xs tabular-nums text-zinc-500" title={`${p.models.length} models`}>{p.models.length}</span>
-                        <span className="shrink-0 rounded-control border border-hairline px-1 text-ui-2xs uppercase tracking-wider text-zinc-500" data-testid="model-menu-provider-kind">{providerKindLabel(p)}</span>
+                        <span className="shrink-0 font-figure text-ui-2xs tabular-nums text-zinc-500" title={`${p.models.length} models`}>{p.models.length}</span>
+                        <span className="shrink-0 rounded-control border border-hairline px-1 text-ui-2xs first-letter:uppercase text-zinc-500" data-testid="model-menu-provider-kind">{providerKindLabel(p)}</span>
                     </button>
                 ))}
             </div>
@@ -448,7 +448,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                 )}
             </button>
             {row.ctx && (
-                <span className="shrink-0 font-mono text-ui-2xs tabular-nums text-zinc-600" title={`${row.ctx} context window`}>{row.ctx}</span>
+                <span className="shrink-0 font-figure text-ui-2xs tabular-nums text-zinc-600" title={`${row.ctx} context window`}>{row.ctx}</span>
             )}
             {row.vision && <StatusPill tone="info" kicker className="shrink-0 px-1 py-0 text-ui-2xs opacity-70">Vision</StatusPill>}
             <button type="button" onClick={() => toggleStar(row.value)}
@@ -488,7 +488,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                 onPointerDownCapture={(e) => e.stopPropagation()}
                 onKeyDown={onMainKeyDown}
                 style={{ top: pos.top, left: pos.left, width: MAIN_W, maxHeight: pos.maxHeight }}
-                className={`fixed z-flyout flex flex-col overflow-hidden rounded-xl border border-hairline bg-surface-panel shadow-elevated outline-none ${pos.openUp ? 'motion-popover-in' : 'motion-popover-down'}`}
+                className={`fixed z-flyout flex flex-col overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated outline-none ${pos.openUp ? 'motion-popover-in' : 'motion-popover-down'}`}
             >
                 <button type="button" role="menuitem" aria-haspopup="menu" aria-expanded={providersOpen}
                     data-testid="model-menu-provider-row"
@@ -498,10 +498,10 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                     <Box className="h-4 w-4 shrink-0 text-zinc-400" aria-hidden="true" />
                     <span className="min-w-0 flex-1 truncate text-ui-sm font-medium text-zinc-100" title={activeProvider?.name ?? 'No ready provider'}>{activeProvider?.name ?? 'No ready provider'}</span>
                     {activeProvider && (
-                        <span className="shrink-0 font-mono text-ui-2xs tabular-nums text-zinc-500" data-testid="model-menu-provider-count" title={`${activeProvider.models.length} models`}>{activeProvider.models.length}</span>
+                        <span className="shrink-0 font-figure text-ui-2xs tabular-nums text-zinc-500" data-testid="model-menu-provider-count" title={`${activeProvider.models.length} models`}>{activeProvider.models.length}</span>
                     )}
                     {activeProvider && (
-                        <span className="shrink-0 rounded-control border border-hairline px-1 text-ui-2xs uppercase tracking-wider text-zinc-500">{providerKindLabel(activeProvider)}</span>
+                        <span className="shrink-0 rounded-control border border-hairline px-1 text-ui-2xs first-letter:uppercase text-zinc-500">{providerKindLabel(activeProvider)}</span>
                     )}
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden="true" />
                 </button>
@@ -510,7 +510,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                     inline search input. Separated by a hairline above the
                     scrolling viewport so rows never clip behind it. */}
                 <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-2" data-testid="model-menu-search-bar">
-                    <span className="shrink-0 text-ui-2xs font-bold uppercase tracking-widest text-zinc-600">Models</span>
+                    <span className="shrink-0 text-ui-2xs font-bold text-zinc-600">Models</span>
                     {searching && (
                         <span className="shrink-0 text-ui-2xs tabular-nums text-zinc-500" data-testid="model-menu-count">
                             {rows.length}
@@ -603,7 +603,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                     <div className="shrink-0 border-t border-hairline px-3 pb-3 pt-2" data-testid="model-menu-effort">
                         <div className="mb-2 flex items-center justify-between gap-2">
                             <span className="flex items-baseline gap-1.5">
-                                <span className="text-ui-2xs font-bold uppercase tracking-widest text-zinc-600">Effort</span>
+                                <span className="text-ui-2xs font-bold text-zinc-600">Effort</span>
                                 <span className="text-ui-dense font-medium text-zinc-100">{effortChoiceOf(effort).label}</span>
                             </span>
                             <kbd className="shrink-0 rounded-full border border-hairline bg-surface-panel/50 px-2 py-0.5 text-ui-2xs font-normal tracking-wide text-zinc-400">{shortcutHint}</kbd>

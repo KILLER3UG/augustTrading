@@ -621,7 +621,7 @@ async function main() {
         const ws = page.locator('input[placeholder="Create New Workspace"]');
         if (await ws.count()) {
             await ws.first().fill('Probe User');
-            await page.locator('button').filter({ hasText: /^Enter$/ }).first().click();
+            await page.locator('form:has(#workspace-name) button[type="submit"]').click();
             await sleep(1500);
         }
         await page.waitForSelector('[data-testid="trade-view"]', { timeout: 60000 });
@@ -998,17 +998,19 @@ async function main() {
         await shootCard(page, '.probe-artifacts/decision-card-strategy-activation.png', cardS, 'strategy activation card');
 
         await clickCardButton(page, 'strategy-activation-card', 'activate', 'strategy-activation-confirm');
-        let stratApplied = false;
-        for (let i = 0; i < 12 && !stratApplied; i++) {
-            await sleep(500);
-            stratApplied = (await page.locator('[data-testid="strategy-activation-applied"]').count()) > 0;
-        }
+        // The tap SHRINKS the card (its buttons go), and the click above needs
+        // only a mounted node, so the row can sit just inside the virtualizer's
+        // 600px overscan and unmount on that shrink. A bare count then reads 0
+        // for a card that applied — scan for it, and read it while it is mounted.
+        const stratApplied = await waitForTestidScrolled(page, 'strategy-activation-applied', 15000);
+        const appliedTextS = stratApplied
+            ? await page.locator('[data-testid="strategy-activation-applied"]').last().innerText({ timeout: 2000 }).catch(() => 'UNREAD')
+            : 'NO CARD';
         let stratActive = false;
         for (let i = 0; i < 12 && !stratActive; i++) {
             await sleep(500);
             stratActive = (await readStrategyStatus(page)) === 'active';
         }
-        const appliedTextS = (await page.locator('[data-testid="strategy-activation-applied"]').last().innerText().catch(() => 'NO CARD'));
         check('the confirmed activation applies through the notebook writer', stratApplied && stratActive,
             `appliedCard=${stratApplied} status=${await readStrategyStatus(page)} card=${appliedTextS.replace(/\s+/g, ' ').slice(0, 180)}`);
         const appliedNoteS = await waitForTextScrolling(page, 'The trader CONFIRMED your proposal', 15000);

@@ -241,7 +241,7 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
                     }`}
             >
                 {prefix && (
-                    <span className="pl-2.5 text-ui-xs uppercase tracking-widest text-zinc-500">{prefix}</span>
+                    <span className="pl-2.5 text-ui-xs first-letter:uppercase text-zinc-500">{prefix}</span>
                 )}
                 <span className={`min-w-0 flex-1 truncate text-left text-ui-sm font-semibold ${triggerClassName ? '' : prefix ? 'px-1.5 py-1' : 'px-2.5 py-1'}`} title={current?.label ?? placeholder}>
                     {current?.label ?? placeholder}
@@ -260,13 +260,13 @@ const SelectMenuInner: React.FC<SelectMenuProps> = ({
                     aria-label={ariaLabel}
                     onMouseDownCapture={e => e.stopPropagation()}
                     onPointerDownCapture={e => e.stopPropagation()}
-                    className="motion-popover-down fixed z-flyout min-w-[220px] max-w-[340px] overflow-y-auto overscroll-contain rounded-lg border border-hairline bg-surface-page py-1 shadow-elevated custom-scrollbar"
+                    className="motion-popover-down fixed z-flyout min-w-[220px] max-w-[340px] overflow-y-auto overscroll-contain rounded-card border border-hairline bg-surface-panel py-1 shadow-elevated custom-scrollbar"
                     style={{ left: Math.min(anchor?.left ?? 0, window.innerWidth - 348), ...pos }}
                 >
                     {sections.map((section, si) => (
                         <React.Fragment key={si}>
                             {section.label && (
-                                <p role="presentation" className="px-3 pb-1 pt-2 text-ui-xs font-semibold uppercase tracking-widest text-zinc-600">
+                                <p role="presentation" className="px-3 pb-1 pt-2 text-ui-xs font-semibold first-letter:uppercase text-zinc-600">
                                     {section.label}
                                 </p>
                             )}

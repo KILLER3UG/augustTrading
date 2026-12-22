@@ -111,7 +111,7 @@ export const DrawingInspectorPopover: React.FC<DrawingInspectorPopoverProps> = (
             data-testid="drawing-inspector-popover"
             role="dialog"
             aria-label={`Edit ${drawing.shortId ?? drawing.kind} drawing`}
-            className="motion-popover-down absolute z-30 w-[228px] rounded-xl border border-white/[0.08] bg-surface-panel p-2.5 shadow-elevated"
+            className="motion-popover-down absolute z-30 w-[228px] rounded-card border border-hairline bg-surface-panel p-2.5 shadow-elevated"
             style={{ left, top }}
             onPointerDown={ev => ev.stopPropagation()}
             onKeyDown={ev => {
@@ -123,10 +123,10 @@ export const DrawingInspectorPopover: React.FC<DrawingInspectorPopoverProps> = (
         >
             <div className="mb-2 flex items-center justify-between gap-2">
                 <div className="flex items-center gap-1.5 text-ui-dense font-medium text-zinc-200">
-                    <span className="font-mono text-zinc-400">{drawing.shortId ?? '#D'}</span>
+                    <span className="font-figure text-zinc-400">{drawing.shortId ?? '#D'}</span>
                     <span className="capitalize">{drawing.kind.replace('_', ' ')}</span>
                     {drawing.origin === 'agent' && (
-                        <span className="rounded-badge bg-zinc-800 px-1 py-0.5 font-mono text-[10px] text-zinc-400">AI</span>
+                        <span className="rounded-badge bg-zinc-800 px-1 py-0.5 font-figure text-[10px] text-zinc-400">AI</span>
                     )}
                 </div>
                 <button
@@ -165,7 +165,7 @@ export const DrawingInspectorPopover: React.FC<DrawingInspectorPopoverProps> = (
                                 const v = ev.target.value;
                                 setPrices(prev => prev.map((item, i) => (i === idx ? v : item)));
                             }}
-                            className="w-full rounded-control border border-hairline bg-surface-page px-2 py-1 font-mono text-ui-dense text-zinc-100 tabular-nums focus:border-zinc-500 focus:outline-none"
+                            className="w-full rounded-control border border-hairline bg-surface-page px-2 py-1 font-figure text-ui-dense text-zinc-100 tabular-nums focus:border-zinc-500 focus:outline-none"
                         />
                     </label>
                 ))}
@@ -173,7 +173,7 @@ export const DrawingInspectorPopover: React.FC<DrawingInspectorPopoverProps> = (
                 {previewMetrics && (
                     <div
                         data-testid="inspector-rr-preview"
-                        className="flex items-center justify-between rounded-control bg-surface-page px-2 py-1 font-mono text-ui-2xs"
+                        className="flex items-center justify-between rounded-control bg-surface-page px-2 py-1 font-figure text-ui-2xs"
                     >
                         <span className={previewMetrics.inverted ? toneClass('negative') : 'text-zinc-300'}>
                             R:R {previewMetrics.formattedRR}

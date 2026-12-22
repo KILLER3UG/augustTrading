@@ -119,7 +119,7 @@ const MemoryTopicPanel: React.FC<MemoryTopicPanelProps> = ({ fileId, username, m
         <div className="flex min-h-0 flex-1 flex-col" data-testid="memory-topic-panel">
             {/* The back link returns to the list this entry came from — the
                 reference's "← Memory". */}
-            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-zinc-800/80 px-3 py-2">
+            <div className="flex shrink-0 items-center justify-between gap-2 border-b border-hairline px-3 py-2">
                 <button type="button"
                     onClick={onClose}
                     aria-label="Back to memory topics"
@@ -190,7 +190,7 @@ const MemoryTopicPanel: React.FC<MemoryTopicPanelProps> = ({ fileId, username, m
 
             {/* The NL edit box. It ASKS; it does not write — the rewrite lands in
                 the amendment queue, where a human approves it. */}
-            <div className="shrink-0 border-t border-zinc-800/80 p-3">
+            <div className="shrink-0 border-t border-hairline p-3">
                 <label htmlFor="memory-topic-instruction" className="block text-ui-dense text-zinc-500">
                     Ask for a change
                 </label>

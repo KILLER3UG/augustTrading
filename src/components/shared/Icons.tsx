@@ -115,6 +115,7 @@ export {
   ArrowUp,
   ArrowUpDown,
   ArrowUpRight,
+  SquarePen,
   Ban,
   BarChart2,
   BarChart3,

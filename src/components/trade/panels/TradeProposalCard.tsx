@@ -30,7 +30,7 @@ import Disclosure from '../../shared/Disclosure';
 import type { TradeProposal } from '../../../services/trade/proposedTrade';
 import { computeRrRatio, buildTradePlan, proposedTicketSize } from '../../../services/trade/proposedTrade';
 import { resolveProposalSizingInputs } from '../../../services/trade/equityBaseCore';
-import { formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../../../services/tracking/paperExecution';
+import { formatPaperFillAssumptions, PAPER_EXECUTION_SCOPE } from '../../../services/tracking/paperExecution';
 import { assessProposalStaleness, undoWindowOf } from '../../../services/trade/tradeDecision';
 import { toneClass } from '../../../utils/runStatus';
 import { humanizeSkillTitle } from '../../../utils/uiFormatting';
@@ -271,7 +271,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         statusLineItems.push({
             key: 'simulated',
             node: (
-                <span data-testid="simulated-badge" className="uppercase tracking-wider">
+                <span data-testid="simulated-badge" className="">
                     Simulated
                 </span>
             ),
@@ -299,7 +299,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         statusLineItems.push({
             key: 'sensor',
             node: (
-                <span data-testid="proposal-conflict-sensor" className="uppercase tracking-wider">
+                <span data-testid="proposal-conflict-sensor" className="">
                     Sensor clear
                 </span>
             ),
@@ -315,11 +315,11 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         ...(logNote ? [{ key: 'log-note', text: logNote, testId: 'proposal-log-note' }] : []),
     ];
     return (
-    <div className="motion-card-enter mt-1 rounded-lg border border-hairline bg-surface-panel/50 p-3" data-testid="trade-proposal-card">
+    <div className="motion-card-enter mt-1 rounded-card border border-hairline bg-surface-panel p-3.5" data-testid="trade-proposal-card">
         {/* ROW 1 — one scannable line: coin, direction, the plain-English
             setup, the live drift, and the R:R pill right-aligned. */}
         <div className="flex flex-wrap items-center gap-2">
-            <span className="font-mono text-ui-sm font-semibold text-zinc-100">{proposal.symbol}</span>
+            <span className="font-figure text-ui-sm font-semibold text-zinc-100">{proposal.symbol}</span>
             <span
                 data-testid="proposal-direction"
                 className={`rounded-badge px-1.5 py-0.5 text-ui-xs font-semibold ${proposal.direction === 'Long' ? `${toneClass('positive', 'surface')} ${toneClass('positive')}` : `${toneClass('negative', 'surface')} ${toneClass('negative')}`}`}
@@ -330,7 +330,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             {liveDrift && (
                 <span
                     data-testid="proposal-live-drift"
-                    className={`rounded-badge border px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums ${
+                    className={`rounded-badge border px-1.5 py-0.5 font-figure text-ui-2xs tabular-nums ${
                         liveDrift.slBreached
                             ? `${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
                             : liveDrift.favorable
@@ -345,7 +345,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                 <span
                     data-testid="proposal-rr-pill"
                     title={isNet ? 'Net of fees and funding (harness math)' : 'Planned reward to the first target'}
-                    className="ml-auto rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-xs font-medium tabular-nums text-zinc-200"
+                    className="ml-auto rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-figure text-ui-xs font-medium tabular-nums text-zinc-200"
                 >
                     {formatProposalR(rewardR)}
                 </span>
@@ -354,7 +354,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         {/* ROW 2 — the quiet inline status line: dot-separated facts, no chips.
             The 5-CHECK SENSOR drawer stays a full-width block below when at
             least one conflict flag fires; a clear sensor reads inline. */}
-        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-mono text-ui-2xs text-zinc-500">
+        <div className="mt-1 flex flex-wrap items-center gap-x-1.5 gap-y-0.5 font-figure text-ui-2xs text-zinc-500">
             {statusLineItems.map((item, i) => (
                 <React.Fragment key={item.key}>
                     {i > 0 && <span aria-hidden="true" className="text-zinc-700">·</span>}
@@ -362,11 +362,11 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                 </React.Fragment>
             ))}
             {plan ? (
-                <span className="ml-auto uppercase tracking-wider" data-testid="proposal-confidence">
+                <span className="ml-auto first-letter:uppercase" data-testid="proposal-confidence">
                     {plan.probability}% · {plan.confidence} confidence
                 </span>
             ) : (
-                <span className="ml-auto uppercase tracking-wider text-zinc-600" data-testid="proposal-gate-pending">
+                <span className="ml-auto first-letter:uppercase text-zinc-600" data-testid="proposal-gate-pending">
                     gate: checking…
                 </span>
             )}
@@ -380,7 +380,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                     type="button"
                     aria-expanded={sensorExpanded}
                     onClick={() => setSensorExpanded(v => !v)}
-                    className="flex min-h-6 w-full cursor-pointer items-center justify-between gap-2 text-left font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
+                    className="flex min-h-6 w-full cursor-pointer items-center justify-between gap-2 text-left font-figure text-ui-2xs first-letter:uppercase text-zinc-300"
                 >
                     <span className={proposal.conflictFlags.length >= 2 ? toneClass('negative') : 'text-zinc-300'}>
                         {proposal.conflictFlags.length === 1
@@ -424,7 +424,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                         className={`text-ui-dense font-medium leading-relaxed ${toneClass('negative', 'softText')}`}
                     >
                         Price breached the stop — re-audit before entering{' '}
-                        <span className="font-mono tabular-nums">(mark {fmtPrice(liveDrift.markPrice)} vs stop {fmtPrice(proposal.stopLoss)})</span>
+                        <span className="font-figure tabular-nums">(mark {fmtPrice(liveDrift.markPrice)} vs stop {fmtPrice(proposal.stopLoss)})</span>
                     </p>
                 )}
                 {refused && (
@@ -450,7 +450,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                             <p key={i} className="text-ui-dense leading-relaxed text-zinc-300">{r}</p>
                         ))}
                         {!staleAcknowledged && (
-                            <p className="mt-0.5 font-mono text-ui-2xs text-zinc-500">
+                            <p className="mt-0.5 font-figure text-ui-2xs text-zinc-500">
                                 Approving asks for a re-confirm because of this.
                             </p>
                         )}
@@ -471,7 +471,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
             // trader is approving the harness to watch for. Print it, don't
             // bury it in the rationale.
             <p className="mt-2 text-ui-dense leading-relaxed text-zinc-400" data-testid="proposal-invalidation">
-                <span className="font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">Invalidated if </span>
+                <span className="font-figure text-ui-2xs text-zinc-500">Invalidated if </span>
                 {proposal.invalidation}
             </p>
         )}
@@ -498,7 +498,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                 label={`${cautionLines.length} caution${cautionLines.length === 1 ? '' : 's'} about this plan`}
                 summary={(
                     <>
-                        <span className="shrink-0 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
+                        <span className="shrink-0 font-figure text-ui-2xs first-letter:uppercase text-zinc-500">
                             {cautionLines.length} caution{cautionLines.length === 1 ? '' : 's'}
                         </span>
                         <span className="min-w-0 truncate">{cautionLines[0].text}</span>
@@ -511,9 +511,9 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         {proposal.simulated !== false && (
             <p
                 data-testid="fill-assumptions"
-                className="mt-2 font-mono text-ui-2xs text-zinc-500"
+                className="mt-2 font-figure text-ui-2xs text-zinc-500"
             >
-                {formatPaperFillAssumptions(proposal.fillAssumptions)} · {PAPER_EXECUTION_RECEIPT}
+                {formatPaperFillAssumptions(proposal.fillAssumptions)} · {PAPER_EXECUTION_SCOPE}
             </p>
         )}
         {/* DETAILS & MATH — the pro numbers, one click away: liquidation
@@ -526,7 +526,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                 data-testid="proposal-details-toggle"
                 aria-expanded={detailsOpen}
                 onClick={() => setDetailsOpen(v => !v)}
-                className="inline-flex h-6 items-center gap-1 rounded-control px-1.5 text-ui-xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                className="-ml-1.5 inline-flex h-6 items-center gap-1 rounded-control px-1.5 text-ui-xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
             >
                 Details &amp; math
                 <span aria-hidden="true" className={`transition-transform duration-150 ${detailsOpen ? 'rotate-180' : ''}`}>▾</span>
@@ -677,7 +677,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                         className="h-7 rounded-control px-2.5 text-ui-dense text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-40">
                         Ask why
                     </button>
-                    <span className="ml-auto font-mono text-ui-2xs text-zinc-600">
+                    <span className="ml-auto font-figure text-ui-2xs text-zinc-600">
                         nothing is tracked until you say so
                     </span>
                 </div>

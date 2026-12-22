@@ -10,7 +10,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Check, CloseIcon, Copy, Download } from '../shared/Icons';
 import type { ProviderConfig } from '../../types/provider';
 import { redactProviderConfigsForView } from '../../services/providers/modelCatalogCore';
-import { toneClass } from '../../utils/runStatus';
+import { DONE } from '../../utils/runStatus';
 
 interface ProviderConfigJsonModalProps {
     configs: readonly ProviderConfig[];
@@ -72,7 +72,7 @@ export const ProviderConfigJsonModal: React.FC<ProviderConfigJsonModalProps> = (
                 aria-labelledby="provider-config-json-title"
                 data-testid="provider-config-json-modal"
                 onClick={e => e.stopPropagation()}
-                className="flex max-h-[min(80vh,640px)] w-full max-w-2xl flex-col overflow-hidden rounded-xl border border-hairline bg-surface-page shadow-elevated"
+                className="flex max-h-[min(80vh,640px)] w-full max-w-2xl flex-col overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated"
             >
                 <div className="flex items-center justify-between gap-3 border-b border-hairline px-5 py-3.5">
                     <div>
@@ -105,7 +105,7 @@ export const ProviderConfigJsonModal: React.FC<ProviderConfigJsonModalProps> = (
                         data-testid="provider-config-copy-btn"
                         className="flex h-8 items-center gap-1.5 rounded-control border border-hairline bg-surface-panel px-3 text-ui-dense font-medium text-zinc-200 transition-colors hover:bg-zinc-800"
                     >
-                        {copied ? <Check className={`h-3.5 w-3.5 ${toneClass('positive')}`} aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
+                        {copied ? <Check className={`h-3.5 w-3.5 ${DONE.text}`} aria-hidden="true" /> : <Copy className="h-3.5 w-3.5" aria-hidden="true" />}
                         {copied ? 'Copied' : 'Copy JSON'}
                     </button>
                     <button

@@ -137,7 +137,7 @@ Never: an Approvals tab — skills have no approval queue. The separate memory c
 Settings mounts **outside `<main>`** as a full-window overlay with its own top bar
 (sidebar toggle, back/forward over the pages visited in this window, breadcrumb, close),
 an independently scrolling sidebar (**Back to app**, a search field, grouped nav), and a
-separately scrolling content pane holding one inset rounded panel on a ~940px measure.
+separately scrolling content pane on a single ~860px measure.
 A search hit jumps to its page and then scrolls the matching row into view. Toasts and
 the help button share the bottom-right corner while the window is open.
 `src/components/settings/SettingsMenu.tsx` › `SettingsMenu` ·

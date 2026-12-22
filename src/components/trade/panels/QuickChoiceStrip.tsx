@@ -67,7 +67,7 @@ const QuickChoiceStrip: React.FC<QuickChoiceStripProps> = ({
                     <button
                         type="button"
                         onClick={onDismiss}
-                        className="h-6 min-w-6 rounded-control px-1.5 font-mono text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                        className="h-6 min-w-6 rounded-control px-1.5 font-figure text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                         aria-label="Dismiss choice"
                     >
                         Esc
@@ -89,7 +89,7 @@ const QuickChoiceStrip: React.FC<QuickChoiceStripProps> = ({
                                 : 'border-hairline bg-surface-page text-zinc-300 hover:border-line hover:bg-zinc-800'
                         }`}
                     >
-                        <span className="rounded-badge border border-hairline px-1 font-mono text-ui-2xs tabular-nums text-zinc-400">
+                        <span className="rounded-badge border border-hairline px-1 font-figure text-ui-2xs tabular-nums text-zinc-400">
                             {idx + 1}
                         </span>
                         <span>{opt.label}</span>

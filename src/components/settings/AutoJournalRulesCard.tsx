@@ -39,7 +39,7 @@ export const AutoJournalRulesCard: React.FC<AutoJournalRulesCardProps> = ({ user
     return (
         <section className="space-y-1.5" aria-label="Standing journal rules">
             <div className="px-1">
-                <h4 className="text-ui-dense font-semibold uppercase tracking-[0.08em] text-zinc-500">Standing journal rules</h4>
+                <h4 className="text-ui-dense font-semibold text-zinc-500">Standing journal rules</h4>
                 <p className="mt-0.5 text-ui-dense leading-relaxed text-zinc-600">
                     Made from the approvals inbox. &ldquo;Always&rdquo; journals the coin without asking,
                     &ldquo;Never&rdquo; dismisses it — remove a rule to go back to asking.

@@ -125,7 +125,7 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
                 </span>
                 <span className="text-ui-base font-semibold text-zinc-100">{signal.coin}</span>
                 <span className="ml-auto flex items-center gap-2 text-ui-dense text-zinc-500">
-                    <span className="font-mono tabular-nums" data-testid="signal-rr">R:R {rr > 0 ? rr.toFixed(2) : '—'}</span>
+                    <span className="font-figure tabular-nums" data-testid="signal-rr">R:R {rr > 0 ? rr.toFixed(2) : '—'}</span>
                     <span>{convLabel ? `${PERSONA_LABEL[conviction!] ?? convLabel}` : '—'}</span>
                 </span>
             </div>
@@ -133,22 +133,22 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
             <dl className="grid grid-cols-2 gap-x-3 gap-y-1 px-3 pt-2 text-ui-dense">
                 <div className="flex items-baseline gap-1.5">
                     <dt className="text-zinc-500">Entry</dt>
-                    <dd className="font-mono font-medium tabular-nums text-zinc-400" data-testid="signal-entry">{fmtPrice(signal.entry)}</dd>
+                    <dd className="font-figure font-medium tabular-nums text-zinc-400" data-testid="signal-entry">{fmtPrice(signal.entry)}</dd>
                 </div>
                 <div className="flex items-baseline gap-1.5">
                     <dt className="text-zinc-500">Stop</dt>
-                    <dd className={`font-mono font-medium tabular-nums ${toneClass('negative')}`} data-testid="signal-stop">{fmtPrice(signal.stop)}</dd>
+                    <dd className={`font-figure font-medium tabular-nums ${toneClass('negative')}`} data-testid="signal-stop">{fmtPrice(signal.stop)}</dd>
                 </div>
                 <div className="flex items-baseline gap-1.5">
                     <dt className="text-zinc-500">Target</dt>
-                    <dd className={`font-mono font-medium tabular-nums ${toneClass('positive')}`} data-testid="signal-target">{fmtPrice(signal.target)}</dd>
+                    <dd className={`font-figure font-medium tabular-nums ${toneClass('positive')}`} data-testid="signal-target">{fmtPrice(signal.target)}</dd>
                 </div>
                 {/* Prob. row: ONLY if the record carries probability/baseRate/sampleN.
                     SignalRecord has none of these — the row is omitted (never fabricated). */}
                 {(signal as unknown as Record<string, unknown>).probability !== undefined && (
                     <div className="flex items-baseline gap-1.5" data-testid="signal-prob">
                         <dt className="text-zinc-500">Prob.</dt>
-                        <dd className="font-mono tabular-nums text-zinc-300">{String((signal as unknown as Record<string, unknown>).probability)}</dd>
+                        <dd className="font-figure tabular-nums text-zinc-300">{String((signal as unknown as Record<string, unknown>).probability)}</dd>
                     </div>
                 )}
             </dl>
@@ -194,7 +194,7 @@ export const SignalCard: React.FC<SignalCardProps> = ({ signal, row, onShowOnCha
                 </button>
             </div>
 
-            <div className="border-t border-hairline px-3 py-1.5 font-mono text-ui-2xs text-zinc-600" data-testid="signal-meta">
+            <div className="border-t border-hairline px-3 py-1.5 font-figure text-ui-2xs text-zinc-600" data-testid="signal-meta">
                 {shortId(signal.id)} · {ago(signal.emittedAt)} · {timeLeft(signal.expiresAt)} · {signal.coin} · <span key={status} className="motion-value inline-block">{status}</span>
             </div>
         </div>
@@ -222,7 +222,7 @@ export const DeskScorecard: React.FC<{ className?: string }> = ({ className }) =
                 Scorecard · {hit} vs {base} base (n={n}{scorecard.thin ? ', thin' : ''})
             </summary>
             <div className="disclosure-body px-3 pb-2 text-ui-dense leading-relaxed text-zinc-400">
-                <span className="font-mono tabular-nums">
+                <span className="font-figure tabular-nums">
                     {summary.won}W / {summary.lost}L / {summary.expired} expired
                     {scorecard.hitCi ? ` · 95% CI ${(scorecard.hitCi.low * 100).toFixed(0)}–${(scorecard.hitCi.high * 100).toFixed(0)}%` : ''}
                     {summary.expectancyR !== null ? ` · expectancy ${summary.expectancyR.toFixed(2)}R` : ''}

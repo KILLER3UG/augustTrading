@@ -649,7 +649,7 @@ const App: React.FC = () => {
         // lazy overlay has its own boundary (components/shell/AppOverlays.tsx),
         // so only a suspend in the shell itself reaches this one.
         <React.Suspense fallback={<SurfaceSkeleton />}>
-        <div className="flex flex-col bg-zinc-950 text-zinc-100 font-sans h-full overflow-hidden">
+        <div className="flex flex-col bg-surface-backdrop text-zinc-100 font-sans h-full overflow-hidden">
             {/* Custom confirm dialog + undo toast (replaces window.confirm) */}
             {ConfirmDialogComponent}
 
@@ -800,7 +800,7 @@ const App: React.FC = () => {
                     />
                 )}
                 {/* Surfaces: pages, not modals. */}
-                <main className="flex-1 flex flex-col min-h-0 min-w-0 relative bg-zinc-950">
+                <main className={`relative flex min-h-0 min-w-0 flex-1 flex-col overflow-hidden border-t border-hairline bg-surface-page ${isNavRailOpen && !isNavOverlay ? 'mt-2 rounded-tl-sheet border-l' : ''}`}>
                     {/* The surface switch: the one surface the route names.
                         Every handler is App's own; the switch only mounts. */}
                     <SurfaceOutlet

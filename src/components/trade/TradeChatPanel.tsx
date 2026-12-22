@@ -406,7 +406,7 @@ export const ChartAiDockRail: React.FC<{
         >
             <PanelRightOpen className="h-4 w-4" aria-hidden="true" />
         </button>
-        <span className="select-none text-ui-xs font-bold uppercase tracking-widest text-zinc-500 lg:[writing-mode:vertical-rl]">Chart AI</span>
+        <span className="select-none text-ui-xs font-bold text-zinc-500 lg:[writing-mode:vertical-rl]">Chart AI</span>
         {/* `live` only, not `busy`: busy is derived from the chat store's
             running map inside the panel, and reproducing that subscription out
             here to animate one 8px light on a 10px column would be a second
@@ -2067,7 +2067,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                                     the ONE click-outside rung, index.css
                                     --z-shield. */}
                                 <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setShowNewMenu(false)} />
-                                <div className="motion-popover-down absolute right-0 top-9 z-shield max-h-96 w-56 overflow-y-auto rounded-xl border border-white/[0.08] bg-surface-panel p-1 shadow-elevated" data-testid="chat-new-menu">
+                                <div className="motion-popover-down absolute right-0 top-9 z-shield max-h-96 w-56 overflow-y-auto rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated" data-testid="chat-new-menu">
                                     {/* Minimal header (2026-12-16): the transcript mode and the
                                         Utility Rail trigger live here, not as two more header
                                         controls. The mode keeps Ctrl+O; this item cycles it and
@@ -2077,7 +2077,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                                         data-view-mode={transcriptViewMode}
                                         aria-label={`Transcript view mode: ${transcriptViewMode}`}
                                         className="flex w-full items-center justify-between rounded-control px-2 py-1.5 text-left text-ui-dense text-zinc-300 hover:bg-white/[0.06]">
-                                        <span>Transcript · <span className="font-mono uppercase text-zinc-400">{transcriptViewMode}</span></span>
+                                        <span>Transcript · <span className="font-figure text-zinc-400">{transcriptViewMode}</span></span>
                                         <span className="text-ui-2xs text-zinc-600">Ctrl+O</span>
                                     </button>
                                     <button type="button" onClick={() => { setShowNewMenu(false); onToggleUtilityRail?.(); }}
@@ -2240,7 +2240,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                 <div className="min-w-0 flex-1">
                     <BiasChips symbol={symbol} interval={interval as ChartInterval} />
                 </div>
-                <div className="shrink-0 pr-1">
+                <div className="shrink-0 pr-2">
                     <SessionChip />
                 </div>
             </div>
@@ -2261,7 +2261,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                         : 'flex min-h-full w-full min-w-0 flex-col px-4 pt-5 pb-12'}
                 >
                 {entries.length === 0 && !panelPickerFor && (
-                    <div className={`flex flex-1 flex-col items-center justify-center text-center ${isChatFocus ? 'gap-6 py-10' : 'gap-5 py-6'}`}>
+                    <div className={`flex flex-1 flex-col ${isChatFocus ? 'items-center justify-center gap-5 py-10' : 'justify-end gap-3'}`}>
                         <WorkspaceGreeting compact={!isChatFocus} />
                         {/* The composer rides IN the centered group while the
                             canvas is empty — greeting, composer and starters
@@ -2292,12 +2292,12 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
                         )}
                         {!isChatFocus && (
                             <div
-                                className="flex w-full max-w-[17rem] flex-col gap-1.5"
+                                className="-mx-2 flex flex-col"
                                 data-testid="dock-quick-prompts"
                             >
                                 {quickPrompts.map(({ text, Icon }) => (
                                     <button key={text} type="button" disabled={!ready} aria-label={text} onClick={() => void send(text)}
-                                        className="group inline-flex w-full items-center gap-2.5 rounded-control px-3 py-2 text-left text-ui-dense text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:text-zinc-600 disabled:hover:bg-transparent"
+                                        className="group inline-flex min-h-9 w-full items-center gap-2.5 rounded-control px-2 py-1.5 text-left text-ui-sm text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:text-zinc-600 disabled:hover:bg-transparent"
                                     >
                                         <Icon className="h-3.5 w-3.5 shrink-0 text-zinc-500 transition-colors group-hover:text-zinc-200 group-disabled:text-zinc-600" aria-hidden="true" />
                                         {/* No truncate: a starter's full text is

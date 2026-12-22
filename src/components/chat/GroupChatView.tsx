@@ -20,7 +20,7 @@ import { Message } from '../../types/message';
 import MarkdownContent from '../shared/MarkdownContent';
 import { formatModelDisplayName } from '../../utils/providerUtils';
 import { baseOf } from '../../utils/symbol';
-import { toneClass, TONE } from '../../utils/runStatus';
+import { DONE, TONE } from '../../utils/runStatus';
 import { ageMinutes, floorAgoLabel } from '../../utils/relativeTime';
 import * as chatStore from '../../services/trade/chatStore';
 import { faceForName, type BotFaceSpec } from './BotFace';
@@ -68,7 +68,7 @@ const relTime = (iso: string | number): string =>
 const ACTIVITY_ICON: Record<GroupActivityEntry['kind'], React.ReactNode> = {
     sent: <MessageSquare className="h-3 w-3" aria-hidden="true" />,
     working: <Loader2 className="h-3 w-3 animate-spin" aria-hidden="true" />,
-    replied: <Check className={`h-3 w-3 ${toneClass('positive')}`} aria-hidden="true" />,
+    replied: <Check className={`h-3 w-3 ${DONE.text}`} aria-hidden="true" />,
     passed: <Minus className="h-3 w-3 text-zinc-500" aria-hidden="true" />,
 };
 
@@ -167,7 +167,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                         title={hybridEnabled
                             ? 'Hybrid Intelligence is ON — live market data is injected into every member'
                             : 'Hybrid Intelligence is OFF — members answer from their own knowledge'}
-                        className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-xs font-bold uppercase tracking-wider transition-colors ${
+                        className={`flex shrink-0 items-center gap-1.5 rounded-full border px-2.5 py-1 text-ui-xs font-bold first-letter:uppercase transition-colors ${
                             hybridEnabled
                                 ? 'border-zinc-400/60 bg-zinc-800 text-zinc-100'
                                 : 'border-hairline text-zinc-500 hover:text-zinc-300'
@@ -235,7 +235,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                                     <li key={entry.id} className="flex items-center gap-2 py-0.5 text-ui-dense">
                                         <span
                                             className={`w-3 shrink-0 text-center ${
-                                                entry.kind === 'replied' ? toneClass('positive') : entry.kind === 'passed' ? 'text-zinc-500' : 'text-zinc-400'
+                                                entry.kind === 'replied' ? DONE.text : entry.kind === 'passed' ? 'text-zinc-500' : 'text-zinc-400'
                                             }`}
                                         >
                                             {ACTIVITY_ICON[entry.kind]}
@@ -270,7 +270,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                         composer. Never auto-send; prefill is a hand on the
                         wheel, not a turn taken. */
                     <div className="flex h-full flex-col items-center justify-center px-6 py-10">
-                        <p className="mb-3 text-ui-xs font-bold uppercase tracking-[0.2em] text-zinc-600">
+                        <p className="mb-3 text-ui-xs font-bold first-letter:uppercase text-zinc-600">
                             {members.length} bots · every member answers in turn
                         </p>
                         <h1 className="mb-2 text-center font-serif text-ui-display tracking-tight text-zinc-100 sm:text-ui-hero">
@@ -382,7 +382,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                                     {isLast && isRunning && (
                                         <div className="flex items-center gap-3">
                                             {workingBotId && (
-                                                <p className="pl-1 text-ui-sm italic text-zinc-500" data-testid="group-thinking" role="status">
+                                                <p className="pl-1 text-ui-sm text-zinc-500" data-testid="group-thinking" role="status">
                                                     {members.find(m => m.id === workingBotId)?.name} is thinking…
                                                 </p>
                                             )}

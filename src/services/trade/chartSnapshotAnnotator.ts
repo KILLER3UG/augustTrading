@@ -7,6 +7,8 @@
  * cloud & local-VLM compatibility while keeping vision token budgets bounded.
  */
 
+import { chartFont } from '../../utils/themeColors';
+
 export const MAX_SNAPSHOT_WIDTH = 1280;
 export const MAX_SNAPSHOT_HEIGHT = 720;
 export const DEFAULT_SNAPSHOT_MIME = 'image/jpeg' as const;
@@ -75,7 +77,7 @@ export const renderAnnotatedChartSnapshot = (opts: AnnotatedSnapshotOptions): st
         const ctx = out.getContext('2d');
         if (!ctx) return null;
 
-        ctx.fillStyle = opts.backgroundColor ?? '#0a0a0b';
+        ctx.fillStyle = opts.backgroundColor ?? '#191919';
         ctx.fillRect(0, 0, width, height);
         ctx.drawImage(opts.baseCanvas, 0, 0, width, height);
 
@@ -91,7 +93,7 @@ export const renderAnnotatedChartSnapshot = (opts: AnnotatedSnapshotOptions): st
             const sy = height / cssH;
 
             ctx.save();
-            ctx.font = '600 11px ui-monospace, SFMono-Regular, Menlo, monospace';
+            ctx.font = chartFont(11, 600);
             ctx.textBaseline = 'middle';
             for (const badge of badges) {
                 if (!badge.shortId || !Number.isFinite(badge.x) || !Number.isFinite(badge.y)) continue;

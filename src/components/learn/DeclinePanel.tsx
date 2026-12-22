@@ -53,7 +53,7 @@ const formatTime = (iso: string): string => {
 
 const DeclineRow: React.FC<{ record: DeclineRecord }> = ({ record }) => (
     <li className="flex items-start gap-2">
-        <span className="w-14 shrink-0 font-mono text-ui-sm font-semibold text-zinc-300/90">
+        <span className="w-14 shrink-0 font-figure text-ui-sm font-semibold text-zinc-300/90">
             {record.symbol}
         </span>
         <span className="min-w-0 flex-1">
@@ -111,7 +111,7 @@ const DeclinePanel: React.FC = () => {
 
     return (
         <div
-            className="rounded-bubble border border-zinc-800 bg-surface-panel p-3"
+            className="rounded-bubble border border-hairline bg-surface-panel p-3"
             data-testid="decline-panel"
         >
             <div className="flex items-start gap-2">

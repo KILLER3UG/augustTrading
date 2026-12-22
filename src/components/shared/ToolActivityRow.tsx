@@ -9,7 +9,7 @@ import { readToolPayload } from '../../services/trade/toolPayloadStore';
 import { readToolArtifact } from '../../services/analysis/toolArtifactStore';
 import { copyText } from '../../utils/clipboard';
 import { formatToolPayload } from '../../utils/toolPayloadFormat';
-import { toneClass, TONE } from '../../utils/runStatus';
+import { DONE, TONE } from '../../utils/runStatus';
 
 interface ToolActivityRowProps {
     /** Human-readable tool-event lines ("calling order book…", "order book · buy wall …"). */
@@ -219,7 +219,7 @@ const ToolCallBody: React.FC<{
                 </div>
                 <pre className="tool-row-output">{label}{detail ? ` · ${detail}` : ''}</pre>
             </div>
-            <div className="border-t border-white/[0.06] pt-2.5 space-y-1">
+            <div className="border-t border-hairline pt-2.5 space-y-1">
                 <div className="tool-row-output-head">
                     <span className="tool-row-output-title">Response</span>
                     {formatted ? <span className="tool-row-output-lang">{formatted.language}</span> : null}
@@ -233,7 +233,7 @@ const ToolCallBody: React.FC<{
                             className="ml-auto flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ui-2xs text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
                         >
                             {copied
-                                ? <><Check className={`h-3 w-3 ${toneClass('positive')}`} aria-hidden="true" /><span>Copied</span></>
+                                ? <><Check className={`h-3 w-3 ${DONE.text}`} aria-hidden="true" /><span>Copied</span></>
                                 : <><Copy className="h-3 w-3" aria-hidden="true" /><span>Copy</span></>}
                         </button>
                     )}

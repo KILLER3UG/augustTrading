@@ -121,15 +121,15 @@ const useTrackedRecord = (tradeId: string, username?: string): LoadState => {
 
 const Metric: React.FC<{ label: string; value: string; sub?: string }> = ({ label, value, sub }) => (
     <div className="min-w-0">
-        <dt className="text-ui-xs uppercase tracking-wider text-zinc-600">{label}</dt>
-        <dd className="mt-1 truncate font-mono text-ui-base tabular-nums text-zinc-200" title={value}>{value}</dd>
+        <dt className="text-ui-xs first-letter:uppercase text-zinc-600">{label}</dt>
+        <dd className="mt-1 truncate font-figure text-ui-base tabular-nums text-zinc-200" title={value}>{value}</dd>
         {sub && <dd className="mt-0.5 truncate text-ui-2xs text-zinc-500" title={sub}>{sub}</dd>}
     </div>
 );
 
 const Prose: React.FC<{ label: string; text: string }> = ({ label, text }) => (
     <div className="min-w-0">
-        <p className="text-ui-xs uppercase tracking-wider text-zinc-600">{label}</p>
+        <p className="text-ui-xs first-letter:uppercase text-zinc-600">{label}</p>
         <p className="mt-1.5 text-ui-caption leading-relaxed text-zinc-300">{text}</p>
     </div>
 );
@@ -285,9 +285,9 @@ const TrackedPostMortem: React.FC<TrackedPostMortemProps> = ({ trade, username, 
         <section className="mt-10" data-testid="tracked-post-mortem">
             <div className="flex flex-wrap items-baseline justify-between gap-x-4 gap-y-1">
                 <h3 className="text-ui-base font-semibold tracking-tight text-zinc-100">{title}</h3>
-                <span className="text-ui-2xs uppercase tracking-widest text-zinc-600">tracked by the harness</span>
+                <span className="text-ui-2xs first-letter:uppercase text-zinc-600">tracked by the harness</span>
             </div>
-            <p className="mt-1 font-mono text-ui-2xs uppercase tracking-widest text-zinc-500" data-testid="tracked-post-mortem-when">
+            <p className="mt-1 font-figure text-ui-2xs first-letter:uppercase text-zinc-500" data-testid="tracked-post-mortem-when">
                 {position.closedAt ? `closed ${phtStamp(position.closedAt)}` : `opened ${phtStamp(position.openedAt)}`}
                 {diagnosis?.model ? ` · ${modelIdToName[diagnosis.model] ?? diagnosis.model}` : ''}
                 {diagnosis?.tentative && !diagnosis.refusal ? ' · tentative' : ''}
@@ -299,7 +299,7 @@ const TrackedPostMortem: React.FC<TrackedPostMortemProps> = ({ trade, username, 
             )}
 
             <div className="mt-4 flex flex-wrap items-baseline gap-x-5 gap-y-1.5">
-                <span className={`font-mono text-ui-lg font-semibold tabular-nums ${net === null ? 'text-zinc-300' : net >= 0 ? toneClass('positive', 'softText') : toneClass('negative', 'softText')}`}>
+                <span className={`font-figure text-ui-lg font-semibold tabular-nums ${net === null ? 'text-zinc-300' : net >= 0 ? toneClass('positive', 'softText') : toneClass('negative', 'softText')}`}>
                     {net !== null ? `${signedR(net)} net` : TRACKED_STATUS_WORD[position.status]}
                 </span>
                 <span className="text-ui-dense text-zinc-400">
@@ -471,13 +471,13 @@ const TrackedPostMortem: React.FC<TrackedPostMortemProps> = ({ trade, username, 
                                     <Prose label="Root cause" text={diagnosis.rootCause} />
                                     <Prose label="What should have been done" text={diagnosis.whatShouldHaveBeenDone} />
                                     <div className="min-w-0">
-                                        <p className="text-ui-xs uppercase tracking-wider text-zinc-600">Primary change</p>
+                                        <p className="text-ui-xs text-zinc-600">Primary change</p>
                                         <p className="mt-1.5 text-ui-base text-zinc-200">{DIAGNOSIS_CHANGE_WORD[diagnosis.primaryChange]}</p>
                                     </div>
                                 </div>
                                 <blockquote className="mt-6 border-l-2 border-zinc-400/40 pl-5">
                                     <p className="text-ui-base leading-relaxed text-zinc-200">{diagnosis.lesson}</p>
-                                    <p className="mt-2 font-mono text-ui-xs uppercase tracking-wider text-zinc-500">
+                                    <p className="mt-2 font-figure text-ui-xs text-zinc-500">
                                         IF {diagnosis.when} THEN {diagnosis.action}
                                     </p>
                                 </blockquote>
@@ -513,7 +513,7 @@ const TrackedPostMortem: React.FC<TrackedPostMortemProps> = ({ trade, username, 
                                             tentative · context only
                                         </span>
                                     )}
-                                    <span className="ml-auto font-mono text-ui-2xs text-zinc-500">{skill.wins}W / {skill.losses}L</span>
+                                    <span className="ml-auto font-figure text-ui-2xs text-zinc-500">{skill.wins}W / {skill.losses}L</span>
                                 </div>
                                 {skill.description && (
                                     <p className="mt-1 text-ui-2xs leading-relaxed text-zinc-500">{skill.description}</p>

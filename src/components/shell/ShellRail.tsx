@@ -115,9 +115,9 @@ const ShellRail: React.FC<ShellRailProps> = ({
                     width,
                     ...(overlay ? { maxWidth: 'calc(100vw - 24px)' } : null),
                 }}
-                className={`flex h-full border-r border-hairline bg-surface-panel/50 ${
+                className={`flex h-full bg-surface-backdrop ${
                     overlay
-                        ? 'motion-drawer-left fixed inset-y-0 left-0 z-40 bg-surface-page shadow-elevated'
+                        ? 'motion-drawer-left fixed inset-y-0 left-0 z-40 border-r border-hairline shadow-elevated'
                         : 'relative shrink-0'
                 } ${isResizing ? '' : 'transition-[width] duration-150 ease-[var(--ease-out-expo)]'}`}
             >
@@ -128,7 +128,7 @@ const ShellRail: React.FC<ShellRailProps> = ({
                     is the column's own. */}
                 <div className="flex min-w-0 flex-1 flex-col" style={{ width }}>
                     {!hideTopControls && (
-                        <div className="flex shrink-0 items-center gap-1 px-2 pb-1 pt-2">
+                        <div className="flex shrink-0 items-center gap-1 px-3 pb-2 pt-3">
                             <LayoutPill surface={surface} onSelectSurface={onSelectSurface} />
                             <span aria-hidden="true" className="flex-1" />
                             {/* The collapse-to-zero control the ruling pairs with
@@ -169,9 +169,9 @@ const ShellRail: React.FC<ShellRailProps> = ({
                         onPointerDown={onResizeStart}
                         onDoubleClick={onResizeReset}
                         title="Drag to resize · double-click to reset"
-                        className="absolute inset-y-0 right-0 z-20 hidden w-1.5 cursor-col-resize touch-none items-center justify-center text-zinc-600 transition-colors hover:text-zinc-300 md:flex"
+                        className="absolute inset-y-0 right-0 z-20 hidden w-1.5 cursor-col-resize touch-none items-center justify-center opacity-0 transition-opacity hover:opacity-100 md:flex"
                     >
-                        <span aria-hidden="true" className="block h-8 w-px bg-zinc-700 opacity-60" />
+                        <span aria-hidden="true" className="block h-10 w-0.5 rounded-full bg-zinc-600" />
                     </div>
                 </div>
             </aside>

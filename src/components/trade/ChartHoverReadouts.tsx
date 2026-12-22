@@ -17,7 +17,8 @@
 
 import React, { useSyncExternalStore } from 'react';
 import { ChevronDown, Plus } from '../shared/Icons';
-import { fmtPrice as fmtPriceForChart, fmtUsd as fmtUsdForChart } from '../../utils/formatters';
+import { fmtUsd as fmtUsdForChart } from '../../utils/formatters';
+import { fmtChartPrice as fmtPriceForChart } from '../../utils/axisPriceFormat';
 import { toneClass } from '../../utils/runStatus';
 import { phtAxisTick } from '../../utils/timezone';
 
@@ -179,7 +180,7 @@ export const HoverLegend: React.FC<{
                No right-edge reservation: the verdict chip and the LEVELS badge
                sit ABOVE the bottom 18% volume pane (bottom-[19%]…), never in
                this top row. */
-            className="motion-readout-in pointer-events-none relative max-w-full overflow-hidden rounded-control bg-surface-page/80 px-2 py-1 font-mono text-ui-dense tabular-nums text-zinc-500 [contain:layout]"
+            className="motion-readout-in pointer-events-none relative max-w-full overflow-hidden rounded-control bg-surface-page/80 px-2 py-1 font-figure text-ui-dense tabular-nums text-zinc-500 [contain:layout]"
         >
             {/* ONE compact OHLCV line: time, the four prices and the volume.
                 whitespace-nowrap keeps the tokens whole: a narrowed legend
@@ -244,11 +245,11 @@ export const HoverCrossTag: React.FC<{ store: HoverReadout; axisW: number }> = (
         >
             <span
                 style={{ minWidth: Math.max(48, axisW - 4) }}
-                className="rounded-badge bg-zinc-700 px-1.5 py-0.5 text-right font-mono text-[11px] leading-none tabular-nums text-zinc-100"
+                className="rounded-badge bg-zinc-700 px-1.5 py-0.5 text-right font-figure text-[11px] leading-none tabular-nums text-zinc-100"
             >
                 {fmtPriceForChart(cross.price)}
             </span>
-            <span className={`rounded-badge border border-hairline bg-surface-panel/95 px-1.5 py-0.5 font-mono text-[10px] leading-none tabular-nums ${cross.pct >= 0 ? toneClass('positive') : toneClass('negative')}`}>
+            <span className={`rounded-badge border border-hairline bg-surface-panel/95 px-1.5 py-0.5 font-figure text-[10px] leading-none tabular-nums ${cross.pct >= 0 ? toneClass('positive') : toneClass('negative')}`}>
                 {`${cross.pct >= 0 ? '+' : ''}${cross.pct.toFixed(2)}%`}
             </span>
         </div>

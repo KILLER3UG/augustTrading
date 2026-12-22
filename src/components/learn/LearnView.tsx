@@ -140,7 +140,7 @@ const LearnView: React.FC<LearnViewProps> = ({
                 )}
 
                 {tab === 'memory' && (
-                    <div className="mx-auto w-full max-w-4xl space-y-3 p-3" data-testid="learn-memory">
+                    <div className="mx-auto w-full max-w-[860px] space-y-3 px-8 pb-10 pt-8" data-testid="learn-memory">
                         {/* The synthesis first — it is what the memory is FOR;
                             the notebook browser below holds the raw files. */}
                             <PatternMemoryCard
@@ -170,7 +170,7 @@ const LearnView: React.FC<LearnViewProps> = ({
                 )}
 
                 {tab === 'health' && (
-                    <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 p-3">
+                    <div className="mx-auto flex w-full max-w-[860px] flex-col gap-4 px-8 pb-10 pt-8">
                         <div data-testid="learn-signals">
                             <Suspense fallback={<Fallback />}>
                                 <LearningDashboard trades={trades} username={username} />
@@ -258,7 +258,7 @@ const LearnView: React.FC<LearnViewProps> = ({
                     onResizeReset={rightPanel.resetWidth}
                     label="Learning panels"
                     testId="learn-right-panel"
-                    className="border-l border-zinc-800/80 bg-surface-panel lg:w-[var(--panel-w)]"
+                    className="border-l border-hairline bg-surface-panel lg:w-[var(--panel-w)]"
                 >
                     {rightPanel.activeId === MEMORY_TOPIC_DOCK && topicFileId
                         ? <MemoryTopicPanel fileId={topicFileId}

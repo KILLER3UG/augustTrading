@@ -25,10 +25,10 @@ export const ContextDiagnosticCard: React.FC<{ snapshot: ContextDiagnosticSnapsh
         data-testid="context-diagnostic-card"
     >
         <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 font-mono text-ui-xs font-bold uppercase tracking-wider text-zinc-200">
+            <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 font-figure text-ui-xs font-bold first-letter:uppercase text-zinc-200">
                 /context
             </span>
-            <span className="font-mono text-ui-dense tabular-nums text-zinc-100">
+            <span className="font-figure text-ui-dense tabular-nums text-zinc-100">
                 {snapshot.totalTokens.toLocaleString()} / {snapshot.windowTokens.toLocaleString()} tok ({snapshot.pctUsed}%)
             </span>
             <SegmentedMeter
@@ -42,7 +42,7 @@ export const ContextDiagnosticCard: React.FC<{ snapshot: ContextDiagnosticSnapsh
                 }))}
                 testId="context-segmented-meter"
             />
-            <span className="ml-auto font-mono text-ui-2xs text-zinc-500">
+            <span className="ml-auto font-figure text-ui-2xs text-zinc-500">
                 {snapshot.windowSource} window · {snapshot.tokensUntilAutoCompact.toLocaleString()} tok to 90% auto-compact
             </span>
         </div>
@@ -51,7 +51,7 @@ export const ContextDiagnosticCard: React.FC<{ snapshot: ContextDiagnosticSnapsh
             {snapshot.breakdown.map(row => (
                 <div key={row.key} className="flex items-center justify-between gap-3 text-ui-dense">
                     <span className="truncate text-zinc-400">{row.label}</span>
-                    <span className="shrink-0 font-mono tabular-nums text-zinc-200">
+                    <span className="shrink-0 font-figure tabular-nums text-zinc-200">
                         {row.tokens.toLocaleString()} ({row.pctOfWindow}%)
                     </span>
                 </div>
@@ -66,13 +66,13 @@ export const DoctorDiagnosticCard: React.FC<{ snapshot: DoctorDiagnosticSnapshot
         data-testid="doctor-diagnostic-card"
     >
         <div className="flex flex-wrap items-center gap-2">
-            <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 font-mono text-ui-xs font-bold uppercase tracking-wider text-zinc-200">
+            <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 font-figure text-ui-xs font-bold first-letter:uppercase text-zinc-200">
                 /doctor
             </span>
-            <span className={`rounded-control border px-1.5 py-0.5 font-mono text-ui-2xs font-semibold uppercase tracking-wider ${STATUS_BADGE[snapshot.overall]}`}>
+            <span className={`rounded-control border px-1.5 py-0.5 font-figure text-ui-2xs font-semibold first-letter:uppercase ${STATUS_BADGE[snapshot.overall]}`}>
                 {snapshot.overall}
             </span>
-            <span className="ml-auto font-mono text-ui-2xs text-zinc-500">
+            <span className="ml-auto font-figure text-ui-2xs text-zinc-500">
                 6 subsystems checked · 0 LLM tokens
             </span>
         </div>
@@ -80,12 +80,12 @@ export const DoctorDiagnosticCard: React.FC<{ snapshot: DoctorDiagnosticSnapshot
         <div className="mt-2 space-y-1.5 rounded-control border border-hairline bg-white/[0.02] p-2">
             {snapshot.checks.map(check => (
                 <div key={check.id} data-testid={`doctor-check-${check.id}`} className="flex items-start gap-2 text-ui-dense">
-                    <span className={`mt-0.5 shrink-0 rounded-control border px-1 py-0.2 font-mono text-ui-2xs font-semibold uppercase ${STATUS_BADGE[check.status]}`}>
+                    <span className={`mt-0.5 shrink-0 rounded-control border px-1 py-0.2 font-figure text-ui-2xs font-semibold first-letter:uppercase ${STATUS_BADGE[check.status]}`}>
                         {check.status}
                     </span>
                     <div className="min-w-0 flex-1">
                         <div className="font-medium text-zinc-200">{check.label}</div>
-                        <div className="font-mono text-ui-2xs leading-relaxed text-zinc-400">{check.summary}</div>
+                        <div className="font-figure text-ui-2xs leading-relaxed text-zinc-400">{check.summary}</div>
                     </div>
                 </div>
             ))}
@@ -115,7 +115,7 @@ export const CompactReceiptCard: React.FC<{
                         type="button"
                         onClick={() => setExpanded(v => !v)}
                         aria-expanded={expanded}
-                        className={`flex h-6 min-w-6 items-center gap-1.5 rounded-badge px-2 font-mono text-ui-2xs tabular-nums text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 ${running ? 'motion-tool-shimmer' : ''}`}
+                        className={`flex h-6 min-w-6 items-center gap-1.5 rounded-badge px-2 font-figure text-ui-2xs tabular-nums text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200 ${running ? 'motion-tool-shimmer' : ''}`}
                     >
                         <span>{summaryLabel}</span>
                     </button>
@@ -124,7 +124,7 @@ export const CompactReceiptCard: React.FC<{
                             type="button"
                             data-testid="compact-undo-btn"
                             onClick={onUndo}
-                            className="h-6 min-w-6 rounded-control border border-hairline bg-surface-panel/50 px-2 font-mono text-ui-2xs text-zinc-300 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-100"
+                            className="h-6 min-w-6 rounded-control border border-hairline bg-surface-panel/50 px-2 font-figure text-ui-2xs text-zinc-300 transition-colors hover:border-line hover:bg-zinc-800 hover:text-zinc-100"
                         >
                             Undo
                         </button>
@@ -132,7 +132,7 @@ export const CompactReceiptCard: React.FC<{
                     <span className="h-px flex-1 bg-hairline" aria-hidden="true" />
                 </div>
                 {expanded && (
-                    <div className="mt-1.5 rounded-lg border border-hairline bg-surface-panel/50 px-3 py-2 font-mono text-ui-2xs text-zinc-400">
+                    <div className="mt-1.5 rounded-lg border border-hairline bg-surface-panel/50 px-3 py-2 font-figure text-ui-2xs text-zinc-400">
                         <p className="tabular-nums text-zinc-300">
                             Compacted {snapshot.compactedCount} older entries · {snapshot.beforeTokens.toLocaleString()} → {snapshot.afterTokens.toLocaleString()} tokens (−{snapshot.savedPct}%)
                         </p>
@@ -151,10 +151,10 @@ export const CompactReceiptCard: React.FC<{
             data-testid="compact-receipt-card"
         >
             <div className="flex flex-wrap items-center gap-2">
-                <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 font-mono text-ui-xs font-bold uppercase tracking-wider text-zinc-200">
+                <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 font-figure text-ui-xs font-bold first-letter:uppercase text-zinc-200">
                     /compact
                 </span>
-                <span className="font-mono text-ui-dense tabular-nums text-zinc-100">
+                <span className="font-figure text-ui-dense tabular-nums text-zinc-100">
                     {snapshot.reason ?? 'Nothing older to compact'} · {snapshot.beforeTokens.toLocaleString()} tokens
                 </span>
             </div>

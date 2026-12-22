@@ -179,7 +179,7 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
                                         e.stopPropagation();
                                         openSkillsHome();
                                     }}
-                                    className="inline-flex min-h-6 shrink-0 items-center rounded-control border border-hairline px-1.5 text-ui-2xs font-bold uppercase tracking-wider text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100"
+                                    className="inline-flex min-h-6 shrink-0 items-center rounded-control border border-hairline px-1.5 text-ui-2xs font-bold text-zinc-400 transition-colors hover:border-zinc-600 hover:text-zinc-100"
                                 >
                                     Open
                                 </button>
@@ -200,7 +200,7 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
                                             e.stopPropagation();
                                             undoMemory(slug);
                                         }}
-                                        className="shrink-0 rounded-control border border-hairline px-1.5 py-px text-ui-2xs font-bold uppercase tracking-wider text-zinc-400 transition-colors duration-[120ms] ease-[var(--ease-snappy)] hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
+                                        className="shrink-0 rounded-control border border-hairline px-1.5 py-px text-ui-2xs font-bold first-letter:uppercase text-zinc-400 transition-colors duration-[120ms] ease-[var(--ease-snappy)] hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
                                     >
                                         {undone ? 'Undone' : 'Undo'}
                                     </button>
@@ -225,7 +225,7 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
                                                 disabled={undone}
                                                 data-testid={`memory-undo-${slug}`}
                                                 onClick={() => undoMemory(slug)}
-                                                className="shrink-0 rounded-control border border-hairline px-1.5 py-px text-ui-2xs font-bold uppercase tracking-wider text-zinc-400 transition-colors duration-[120ms] ease-[var(--ease-snappy)] hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
+                                                className="shrink-0 rounded-control border border-hairline px-1.5 py-px text-ui-2xs font-bold first-letter:uppercase text-zinc-400 transition-colors duration-[120ms] ease-[var(--ease-snappy)] hover:bg-zinc-800 hover:text-zinc-200 disabled:cursor-not-allowed disabled:opacity-40"
                                             >
                                                 {undone ? 'Undone' : 'Undo'}
                                             </button>

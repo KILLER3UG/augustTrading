@@ -12,6 +12,7 @@
  * Pure in, points/labels out. The component issues the canvas calls from what
  * these return, and the maths is unit-testable without a browser.
  */
+import { chartFont } from '../../utils/themeColors';
 import type { DrawKind } from '../../services/trade/chartDrawings';
 import { fmtRiskReward } from '../../utils/riskReward';
 
@@ -106,7 +107,7 @@ const measuredMoveGeometry = (
     priceAt: (y: number) => number,
     plotW: number,
     stroke: string,
-    font = '9px ui-monospace, monospace',
+    font = chartFont(10),
 ): ShapeGeometry => {
     const g = empty();
     if (pts.length < 3) return g;

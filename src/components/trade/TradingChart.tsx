@@ -111,8 +111,9 @@ import {
     toKlineInterval,
     type ChartInterval,
 } from '../../utils/chartIntervals';
-import { chartColor } from '../../utils/themeColors';
-import { fmtPrice as fmtPriceForChart, fmtUsd as fmtUsdForChart } from '../../utils/formatters';
+import { chartColor, chartFont } from '../../utils/themeColors';
+import { fmtUsd as fmtUsdForChart } from '../../utils/formatters';
+import { axisPriceFormat, fmtChartPrice as fmtPriceForChart } from '../../utils/axisPriceFormat';
 import { toneClass, TONE } from '../../utils/runStatus';
 import { TradeAnalysis } from '../../types';
 import { ChartToolRail, CHART_RAIL_WIDTH } from './ChartToolRail';
@@ -151,6 +152,7 @@ import {
 } from './candleHoverAnimation';
 import { drawShape } from './chartShapePainter';
 import { useCandleHoverFocus } from './useCandleHoverFocus';
+import { useLastPriceTag } from './useLastPriceTag';
 import ChartBarCountdown from './ChartBarCountdown';
 import {
     createHoverReadout,
@@ -460,44 +462,13 @@ const TradingChart: React.FC<TradingChartProps> = ({
      *  state — a chart preference re-chosen per session, not persisted data. */
     const [legendExpanded, setLegendExpanded] = useState(false);
     const legendTimeRef = useRef<number | null>(null);
-    /** The last-price tag on the axis: price, its screen Y, the bar's open time
-     *  (for the countdown) and the bar's direction (for the colour). */
-    const [lastTag, setLastTag] = useState<{ y: number; price: number; up: boolean; barTime: number } | null>(null);
-    const lastTagRef = useRef<{ y: number; price: number } | null>(null);
-    /** The right price-axis gutter, MEASURED, not assumed. The axis is
-     *  content-sized (`autoSize`, labels vary — a titled 'mark' label is wider
-     *  than a bare number), so a hardcoded 58px put the custom tags and the
-     *  band fill's clip under the axis labels. Measured on the same paths
-     *  that already touch layout (tag/crosshair updates); the canvas reads the
-     *  ref, the DOM tags read the state, and both lag one event at worst. */
-    const [axisW, setAxisW] = useState(58);
-    const axisWRef = useRef(58);
-    const measureAxis = useCallback((): void => {
-        const ps = chartRef.current?.priceScale('right') as { width?: () => number } | undefined;
-        const w = typeof ps?.width === 'function' ? ps.width() : 58;
-        const next = Number.isFinite(w) && w > 0 ? Math.round(w) : 58;
-        if (Math.abs(next - axisWRef.current) >= 1) {
-            axisWRef.current = next;
-            setAxisW(next);
-        }
-    }, []);
-    /** Position the tag. Guarded, so panning within a pixel of the same price
-     *  does not re-render the whole chart. */
-    const updateLastTag = useCallback((): void => {
-        measureAxis();
-        const cs = candlesRef.current;
-        if (!cs) { setLastTag(null); return; }
-        const data = (cs.data?.() ?? []) as readonly { time: number; open: number; close: number }[];
-        const last = data[data.length - 1];
-        if (!last) { lastTagRef.current = null; setLastTag(null); return; }
-        const y = typeof cs.priceToCoordinate === 'function' ? cs.priceToCoordinate(last.close as never) : null;
-        if (y === null || y === undefined || !Number.isFinite(Number(y))) { setLastTag(null); return; }
-        const prev = lastTagRef.current;
-        if (prev && Math.abs(prev.y - Number(y)) < 1 && prev.price === last.close) return;
-        lastTagRef.current = { y: Number(y), price: last.close };
-        setLastTag({ y: Number(y), price: last.close, up: last.close >= last.open, barTime: last.time });
-    }, [measureAxis]);
+    const liveKlineRef = useRef(liveKline);
+    liveKlineRef.current = liveKline;
+    const staleKlineRef = useRef<typeof liveKline>(null);
     const candlesRef = useRef<ISeriesApi<'Candlestick'> | null>(null);
+    /** The measured price-axis gutter, for the canvas; the DOM tags read `axisW`. */
+    const axisWRef = useRef(58);
+    const { lastTag, axisW, measureAxis, syncLastTag, clearLastTag, lastTagWatcher } = useLastPriceTag(chartRef, candlesRef, axisWRef);
     const volumeRef = useRef<ISeriesApi<'Histogram'> | null>(null);
     /** The main-pane indicator overlays, so the mount cleanup can drop them. */
     const indicatorSeriesRef = useRef<ISeriesApi<'Line'>[]>([]);
@@ -559,6 +530,9 @@ const TradingChart: React.FC<TradingChartProps> = ({
      *  price line, diffed on every push. Transient view state, never saved. */
     const chatLevelLinesRef = useRef<Map<string, IPriceLine>>(new Map());
     const [status, setStatus] = useState<'loading' | 'live' | 'unavailable'>('loading');
+    /** Bumped when a coin or timeframe's candles land. BUILD keys on it: cached
+     *  candles land in the same batch as the switch, so `status` never changes. */
+    const [loadSeq, setLoadSeq] = useState(0);
     /** The load effect's manual-retry handle: the error overlay's Retry tap
      *  re-runs the SAME guarded load (inFlight dedupes a tap mid-fetch), so
      *  the trader never waits out the 4s auto-retry to ask again. */
@@ -1552,6 +1526,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
         const drawingsPrimitive = new ChartDrawingsPrimitive();
         try {
             candles.attachPrimitive(drawingsPrimitive);
+            candles.attachPrimitive(lastTagWatcher);
             primitiveRef.current = drawingsPrimitive;
         } catch {
             primitiveRef.current = null;
@@ -1647,7 +1622,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             // next mount's diff recreates instead of applyOptions-ing ghosts.
             chatLevelLinesRef.current = new Map();
         };
-    }, [measureAxis, setHoveredCandle, stopHoverAnimation, hoverReadout, setHoveredCandleAttr]);
+    }, [measureAxis, setHoveredCandle, stopHoverAnimation, hoverReadout, setHoveredCandleAttr, lastTagWatcher]);
 
     // Data lifecycle: the history load always runs (the stream only pushes
     // the CURRENT bar). Refresh cadence after that: while live the websocket
@@ -1715,6 +1690,9 @@ const TradingChart: React.FC<TradingChartProps> = ({
         }
     };
     useEffect(() => {
+        // The feed clears its kline AFTER this child's effects, so the one in
+        // hand still belongs to the coin or timeframe being left.
+        staleKlineRef.current = liveKlineRef.current;
         // Symbol switch: drop the PREVIOUS coin's artifacts immediately —
         // candles, volume and the price lines — so no stale price prints on
         // the new chart during the history fetch (the "BTC mark on a ZEN
@@ -1729,8 +1707,15 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 try { candlesRef.current?.removePriceLine(lastLineRef.current); } catch { /* series gone */ }
                 lastLineRef.current = null;
             }
-            setLastTag(null);
-            lastTagRef.current = null;
+            clearLastTag();
+            // The coin menu sits over the plot, so the pointer is still "on" the
+            // old coin's bar: let go of it, or its O/H/L/C prints under the new name.
+            hoverReadout.setBar(null);
+            hoverReadout.setCross(null);
+            legendRef.current = null;
+            legendTimeRef.current = null; // two coins share bar times
+            setOverPlot(false);
+            setStatus('loading');
             candlesRef.current?.setData([]);
             volumeRef.current?.setData([]);
             chartRowsRef.current = [];
@@ -1758,9 +1743,11 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 if (!cs || !vs || klines.length === 0) { setStatus('unavailable'); timer = window.setTimeout(() => void load(false), 4000); return; }
                 const candles = toCandles(klines);
                 chartRowsRef.current = candles;
+                cs.applyOptions({ priceFormat: axisPriceFormat(candles[candles.length - 1]?.close ?? NaN) });
                 cs.setData(candles.map(c => ({ ...c, time: c.time as UTCTimestamp })));
                 vs.setData(toVolumes(klines).map(v => ({ ...v, time: v.time as UTCTimestamp })));
                 setStatus('live');
+                if (isInitial) setLoadSeq(n => n + 1);
                 lastTickRef.current = Date.now();
                 // The primitive projects the drawings through THIS row array —
                 // the load replaces it, so re-publish before the repaint below.
@@ -1814,7 +1801,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
 
     // Live kline stream: patch the last bar in place (sub-second ticks).
     useEffect(() => {
-        if (!liveKline || !candlesRef.current || !volumeRef.current) return;
+        if (!liveKline || liveKline === staleKlineRef.current || !candlesRef.current || !volumeRef.current) return;
         lastTickRef.current = Date.now();
         const t = Math.floor(liveKline.openTime / 1000);
         candlesRef.current.update({
@@ -1867,6 +1854,9 @@ const TradingChart: React.FC<TradingChartProps> = ({
     useEffect(() => {
         const cs = candlesRef.current;
         if (!cs) return;
+        // First, not last: an existing line is restyled and RETURNS below, and
+        // a tag placed after that return never followed a single tick.
+        syncLastTag();
         const removeLine = (): void => {
             if (lastLineRef.current) {
                 try { cs.removePriceLine?.(lastLineRef.current); } catch { /* already gone */ }
@@ -1886,8 +1876,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             // No axis label: the chart draws its own tag with a countdown.
             lastLineRef.current = cs.createPriceLine({ ...opts, axisLabelVisible: false }) ?? null;
         } catch { /* series without price-line support (test mock) */ }
-        updateLastTag();
-    }, [symbol, lastPrice, status, interval, liveKline, updateLastTag]);
+    }, [symbol, lastPrice, status, interval, liveKline, syncLastTag]);
 
     // Indicator overlays. Every series comes from `chartIndicators`, the ONE
     // series module: the chart's lines, this legend, and — as the desk tools
@@ -2124,7 +2113,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             // write that would not change a character, so a tick that did not
             // move the bar costs nothing — and the crosshair always wins while
             // the pointer is over the plot.
-            if (!overPlotRef.current && cs.length > 0) {
+            if ((!overPlotRef.current || legendTimeRef.current === null) && cs.length > 0) {
                 const lastIdx = cs.length - 1;
                 const row = cs[lastIdx];
                 const values: Record<string, number | null> = {};
@@ -2133,13 +2122,13 @@ const TradingChart: React.FC<TradingChartProps> = ({
             }
         };
         refreshIndicatorsRef.current(true);
-    }, [symbol, interval, indicatorSettings, status, scheduleRepaint]);
+    }, [symbol, interval, indicatorSettings, status, loadSeq, scheduleRepaint]);
 
     // The live tape drives REFRESH: every tick re-places the studies' last
     // point, and a closed bar rewrites them whole (the Bollinger window
     // slides, so past points legitimately move on a close).
     useEffect(() => {
-        if (!liveKline) return;
+        if (!liveKline || liveKline === staleKlineRef.current) return;
         refreshIndicatorsRef.current(liveKline.closed === true);
     }, [liveKline]);
 
@@ -2463,7 +2452,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 ctx.lineTo(plotW, y);
                 ctx.stroke();
                 ctx.setLineDash([]);
-                ctx.font = '9px ui-monospace, monospace';
+                ctx.font = chartFont(10);
                 ctx.fillStyle = color;
                 ctx.fillText(label, plotW - ctx.measureText(label).width - 4, y - 3);
             };
@@ -2501,7 +2490,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
         const levels = sessionLevelsRef.current;
         if (levels.length > 0) {
             ctx.save();
-            ctx.font = '9px ui-monospace, monospace';
+            ctx.font = chartFont(10);
             for (const row of levels) {
                 const y = candlesRef.current?.priceToCoordinate?.(row.price as never);
                 if (y === null || y === undefined || !Number.isFinite(Number(y))) continue;
@@ -2525,7 +2514,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
         const structure = swingsRef.current;
         if (structure) {
             ctx.save();
-            ctx.font = '9px ui-monospace, monospace';
+            ctx.font = chartFont(10);
             const swTs = chartRef.current?.timeScale();
             for (const sw of structure.swings) {
                 const x = swTs?.logicalToCoordinate(sw.index as never);
@@ -2709,25 +2698,30 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     const x = markTs.logicalToCoordinate(idx as never);
                     const y = markRange.priceToCoordinate(price as never);
                     if (x === null || x === undefined || y === null || y === undefined) return;
-                    const label = price >= 1000 ? price.toFixed(1) : price.toFixed(2);
-                    ctx.font = '9px ui-monospace, monospace';
+                    const label = fmtPriceForChart(price);
+                    ctx.font = chartFont(10);
                     const w = ctx.measureText(label).width + 16;
                     const top = kind === 'high' ? Number(y) - 16 : Number(y) + 4;
-                    ctx.fillStyle = 'rgba(0,0,0,0.6)';
-                    ctx.fillRect(Number(x) - w - 6, top, w, 12);
+                    // Beside the pane's left edge the label moves to the bar's
+                    // right: clipped, 44,413.90 reads as another price.
+                    const flip = Number(x) - w - 6 < 0;
+                    const left = flip ? Number(x) + 6 : Number(x) - w - 6;
+                    ctx.fillStyle = chartColor('--color-surface-raised', '#2a2a2a');
+                    ctx.fillRect(left, top - 1, w, 14);
                     ctx.fillStyle = kind === 'high'
                         ? chartColor('--color-zinc-400', '#a1a1aa')
                         : chartColor('--color-zinc-300', '#d4d4d8');
-                    ctx.fillText(label, Number(x) - w + 2, top + 9);
-                    // A drawn triangle, not a glyph: a monospace canvas font has
+                    ctx.fillText(label, left + 8, top + 9);
+                    // A drawn triangle, not a glyph: a canvas font has
                     // no guarantee of an arrow, and a missing glyph prints as a
                     // box or a fallback that reads as a plus sign.
-                    const ax = Number(x) - 5;
+                    const ax = Number(x) + (flip ? 1 : -1);
+                    const back = flip ? 4 : -4;
                     const ay = top + 6;
                     ctx.beginPath();
-                    ctx.moveTo(ax + 4, ay - 3);
+                    ctx.moveTo(ax + back, ay - 3);
                     ctx.lineTo(ax, ay);
-                    ctx.lineTo(ax + 4, ay + 3);
+                    ctx.lineTo(ax + back, ay + 3);
                     ctx.closePath();
                     ctx.fill();
                 };
@@ -2811,7 +2805,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             ctx.fillStyle = 'rgba(24, 24, 27, 0.85)';
             ctx.fillRect(snap.x + 7, snap.y - 11, 24, 13);
             ctx.fillStyle = '#e4e4e7';
-            ctx.font = '9px ui-monospace, monospace';
+            ctx.font = chartFont(10);
             ctx.fillText((snap.field ?? 'o')[0].toUpperCase(), snap.x + 15, snap.y - 1);
             ctx.restore();
         }
@@ -2823,12 +2817,12 @@ const TradingChart: React.FC<TradingChartProps> = ({
         repaintRef.current();
         const chart = chartRef.current;
         if (!chart) return;
-        const handler = (): void => { scheduleRepaint(); updateLastTag(); };
+        const handler = (): void => { scheduleRepaint(); syncLastTag(); };
         const ts = chart.timeScale();
         const sub = ts.subscribeVisibleLogicalRangeChange?.bind(ts);
         const unsub = ts.unsubscribeVisibleLogicalRangeChange?.bind(ts);
         if (sub) sub(handler);
-        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(() => scheduleRepaint()) : null;
+        const ro = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(handler) : null;
         if (ro && hostRef.current) ro.observe(hostRef.current);
         return () => {
             if (unsub) { try { unsub(handler); } catch { /* chart removed */ } }
@@ -2838,7 +2832,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 repaintFrameRef.current = null;
             }
         };
-    }, [drawings, modelDrawings, paperDrawings, status, interval, updateLastTag, scheduleRepaint]);
+    }, [drawings, modelDrawings, paperDrawings, status, interval, syncLastTag, scheduleRepaint]);
 
     useEffect(() => {
         repaint();
@@ -3186,7 +3180,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         overlayCanvas: overlayRef.current,
                         overlayCssWidth: host.clientWidth,
                         overlayCssHeight: host.clientHeight,
-                        backgroundColor: chartColor('--color-zinc-950', '#0a0a0b'),
+                        backgroundColor: chartColor('--color-zinc-950', '#191919'),
                         badges,
                     });
                 } catch {
@@ -3341,7 +3335,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             <div
                 data-testid="chart-floating-toolbar"
                 style={{ marginRight: Math.max(56, axisW) }}
-                className={`ml-auto flex flex-nowrap items-center gap-0.5 rounded-lg border border-hairline bg-surface-page/95 px-1.5 py-1 shadow-elevated transition-opacity duration-150 motion-reduce:transition-none ${
+                className={`ml-auto flex flex-nowrap items-center gap-0.5 rounded-card border border-hairline bg-surface-panel/95 px-1.5 py-1 shadow-elevated transition-opacity duration-150 motion-reduce:transition-none ${
                     toolbarPinned
                         ? 'pointer-events-auto opacity-100'
                         : 'pointer-events-none opacity-0 group-hover/chart:pointer-events-auto group-hover/chart:opacity-100 focus-within:pointer-events-auto focus-within:opacity-100'
@@ -3363,7 +3357,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                 onClick={() => setIndicatorMenuOpen(false)}
                                 className="fixed inset-0 z-20 cursor-default" />
                             <div role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem} data-testid="chart-indicator-menu"
-                                className="motion-popover-down absolute left-0 top-full z-30 mt-1 w-44 rounded-lg border border-hairline bg-surface-page py-1 shadow-elevated">
+                                className="motion-popover-down absolute left-0 top-full z-30 mt-1 w-44 rounded-card border border-hairline bg-surface-panel py-1 shadow-elevated">
                                 {offerableIndicatorIds.map(id => {
                                     const on = indicatorSettings.visible[id];
                                     return (
@@ -3496,7 +3490,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                             <div
                                 data-testid="chart-settings-popover"
                                 role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
-                                className="motion-popover-down absolute right-0 top-full z-flyout mt-1 w-48 rounded-lg border border-hairline bg-surface-page p-1.5 shadow-elevated"
+                                className="motion-popover-down absolute right-0 top-full z-flyout mt-1 w-48 rounded-card border border-hairline bg-surface-panel p-1.5 shadow-elevated"
                             >
                                 <button
                                     type="button"
@@ -3506,7 +3500,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                     className="flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense text-zinc-300 hover:bg-white/[0.05]"
                                 >
                                     <span>Grid lines</span>
-                                    <span className="font-mono text-ui-2xs text-zinc-500">{showGrid ? 'On' : 'Off'}</span>
+                                    <span className="font-figure text-ui-2xs text-zinc-500">{showGrid ? 'On' : 'Off'}</span>
                                 </button>
                                 <button
                                     type="button"
@@ -3515,7 +3509,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                     className="flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense text-zinc-300 hover:bg-white/[0.05]"
                                 >
                                     <span>{railCollapsed ? 'Show drawing rail' : 'Hide drawing rail'}</span>
-                                    <span className="font-mono text-ui-2xs text-zinc-500">Ctrl+Alt+D</span>
+                                    <span className="font-figure text-ui-2xs text-zinc-500">Ctrl+Alt+D</span>
                                 </button>
                                 <button
                                     type="button"
@@ -3527,13 +3521,30 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                         <RotateCcw className="h-3 w-3 text-zinc-400" aria-hidden="true" />
                                         Reset view
                                     </span>
-                                    <span className="font-mono text-ui-2xs text-zinc-500">Alt+R</span>
+                                    <span className="font-figure text-ui-2xs text-zinc-500">Alt+R</span>
                                 </button>
                             </div>
                         </>
                     )}
                 </div>
             </div>
+            {/* Its own line under the legend and the pill, in the same flow, so no
+                width can put it under either. A field that does not fit wraps
+                out of the fixed height whole: half a number is never shown. */}
+            {ohlcvRow && overPlot && (
+                <div className="basis-full">
+                    <div
+                        data-testid="ohlcv-row"
+                        className="pointer-events-none flex h-6 w-fit max-w-full flex-wrap content-start gap-x-3 overflow-hidden whitespace-nowrap rounded-control bg-surface-page/80 px-2 text-ui-dense leading-6 tabular-nums text-zinc-500"
+                    >
+                        <span className="font-figure tabular-nums">H <span className="text-zinc-300">{ohlcvRow.high24h ? fmtPriceForChart(ohlcvRow.high24h) : '—'}</span></span>
+                        <span className="font-figure tabular-nums">L <span className="text-zinc-300">{ohlcvRow.low24h ? fmtPriceForChart(ohlcvRow.low24h) : '—'}</span></span>
+                        <span className="font-figure tabular-nums">Vol <span className="text-zinc-300">{ohlcvRow.volume24h ? fmtUsdForChart(ohlcvRow.volume24h) : '—'}</span></span>
+                        <span className="font-figure tabular-nums">OI <span className="text-zinc-300">{ohlcvRow.oiValue ? fmtUsdForChart(ohlcvRow.oiValue) : '—'}</span></span>
+                        <span className="font-figure tabular-nums">Oracle <span className="text-zinc-300">{ohlcvRow.oracle ? fmtPriceForChart(ohlcvRow.oracle) : '—'}</span></span>
+                    </div>
+                </div>
+            )}
             </div>
 
             <ChartFrame
@@ -3598,7 +3609,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     <div
                         data-testid="chart-action-notice"
                         role="status"
-                        className="pointer-events-none absolute bottom-9 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-control border border-hairline bg-surface-page/95 px-2.5 py-1 font-mono text-ui-dense text-zinc-200 shadow-elevated"
+                        className="pointer-events-none absolute bottom-9 left-1/2 z-30 -translate-x-1/2 whitespace-nowrap rounded-control border border-hairline bg-surface-page/95 px-2.5 py-1 font-figure text-ui-dense text-zinc-200 shadow-elevated"
                     >
                         {chartNotice}
                     </div>
@@ -3607,7 +3618,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     <div
                         data-testid="chart-measure-readout"
                         style={{ transform: `translate3d(${measureReadout.x}px, ${measureReadout.y}px, 0)` }}
-                        className="pointer-events-none absolute left-0 top-0 z-20 whitespace-nowrap rounded-control border border-hairline bg-surface-page/95 px-2 py-1 font-mono text-ui-dense tabular-nums text-zinc-200 shadow-elevated will-change-transform"
+                        className="pointer-events-none absolute left-0 top-0 z-20 whitespace-nowrap rounded-control border border-hairline bg-surface-page/95 px-2 py-1 font-figure text-ui-dense tabular-nums text-zinc-200 shadow-elevated will-change-transform"
                     >
                         {measureReadout.metrics.formattedSummary}
                     </div>
@@ -3616,7 +3627,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     <div
                         data-testid="paper-handle-preview-pill"
                         style={{ transform: `translate3d(${paperDragPreview.x}px, ${paperDragPreview.y}px, 0)` }}
-                        className={`pointer-events-none absolute left-0 top-0 z-30 whitespace-nowrap rounded-control border border-hairline bg-surface-page/95 px-2 py-1 font-mono text-ui-dense tabular-nums shadow-elevated will-change-transform ${
+                        className={`pointer-events-none absolute left-0 top-0 z-30 whitespace-nowrap rounded-control border border-hairline bg-surface-page/95 px-2 py-1 font-figure text-ui-dense tabular-nums shadow-elevated will-change-transform ${
                             !paperDragPreview.preview.valid
                                 ? toneClass('negative')
                                 : paperDragPreview.preview.pnlUsd >= 0
@@ -3630,13 +3641,13 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 {lastTag && (
                     <div
                         data-testid="last-price-tag"
-                        className="pointer-events-none absolute right-0.5 top-0 z-10 flex flex-col items-end gap-1 [will-change:transform]"
+                        className="pointer-events-none absolute right-0.5 top-0 z-10 flex flex-col items-stretch gap-0.5 [will-change:transform]"
                         style={{ transform: `translate3d(0, ${Math.max(6, lastTag.y - 10)}px, 0)` }}
                     >
                         <span
                             data-testid="last-price-pill"
                             style={{ minWidth: Math.max(48, axisW - 4) }}
-                            className={`rounded-badge px-1.5 py-0.5 text-right font-mono text-[11px] font-medium leading-none tabular-nums ${lastTag.up ? `${TONE.positive.solid} text-zinc-50` : `${TONE.negative.solid} text-zinc-50`}`}
+                            className={`rounded-badge px-1.5 py-0.5 text-right font-figure text-[11px] font-medium leading-none tabular-nums ${lastTag.up ? `${TONE.positive.solid} text-zinc-50` : `${TONE.negative.solid} text-zinc-50`}`}
                         >
                             {fmtPriceForChart(lastTag.price)}
                         </span>
@@ -3669,19 +3680,6 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     onStagePaperLimit={(price, side) => { void handleStagePaperLimitAtPrice(price, side); }}
                     onAskAugust={price => handleAskAugust(`${symbol.replace(/USDT$/i, '')} @ $${fmtPriceForChart(price)}`)}
                 />
-                {ohlcvRow && overPlot && (
-                    <div
-                        data-testid="ohlcv-row"
-                        className="pointer-events-none absolute left-2 z-10 flex max-w-[calc(100%-84px)] items-center gap-3 overflow-hidden whitespace-nowrap rounded-control bg-surface-page/80 px-2 py-0.5 text-ui-dense tabular-nums text-zinc-500"
-                        style={{ top: status === 'live' ? (legendExpanded ? '5.5rem' : '2.75rem') : '0.375rem' }}
-                    >
-                        <span className="font-mono tabular-nums">H <span className="text-zinc-300">{ohlcvRow.high24h ? fmtPriceForChart(ohlcvRow.high24h) : '—'}</span></span>
-                        <span className="font-mono tabular-nums">L <span className="text-zinc-300">{ohlcvRow.low24h ? fmtPriceForChart(ohlcvRow.low24h) : '—'}</span></span>
-                        <span className="font-mono tabular-nums">Vol <span className="text-zinc-300">{ohlcvRow.volume24h ? fmtUsdForChart(ohlcvRow.volume24h) : '—'}</span></span>
-                        <span className="font-mono tabular-nums">OI <span className="text-zinc-300">{ohlcvRow.oiValue ? fmtUsdForChart(ohlcvRow.oiValue) : '—'}</span></span>
-                        <span className="font-mono tabular-nums">Oracle <span className="text-zinc-300">{ohlcvRow.oracle ? fmtPriceForChart(ohlcvRow.oracle) : '—'}</span></span>
-                    </div>
-                )}
                 {levels.length > 0 && (
                     /* bottom-[19%]: the volume series occupies the plot's
                        bottom 18% (scaleMargins top 0.82) — a bottom-anchored
@@ -3700,7 +3698,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                         title={showLowerTfDrawings
                             ? 'Hide the lower-timeframe drawings again'
                             : 'Temporarily show the drawings anchored on lower timeframes'}
-                        className="absolute bottom-2 left-3 z-10 rounded-full border border-hairline bg-surface-panel/80 px-2 py-0.5 font-mono text-ui-2xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                        className="absolute bottom-2 left-3 z-10 rounded-full border border-hairline bg-surface-panel/80 px-2 py-0.5 font-figure text-ui-2xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                     >
                         {hiddenLowerTfCount} lower-TF hidden{showLowerTfDrawings ? ' · showing' : ''}
                     </button>
@@ -3747,7 +3745,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     return (
                         <div
                             data-testid="draft-readout"
-                            className="pointer-events-none absolute z-20 whitespace-nowrap rounded-control bg-surface-page/90 px-2 py-0.5 font-mono text-ui-dense text-zinc-300"
+                            className="pointer-events-none absolute z-20 whitespace-nowrap rounded-control bg-surface-page/90 px-2 py-0.5 font-figure text-ui-dense text-zinc-300"
                             style={{
                                 left: Math.min(Math.max(8, b.x + 14), Math.max(8, hostW - 170)),
                                 top: Math.max(4, b.y - 26),
@@ -3784,7 +3782,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     return (
                         <div
                             data-testid="drawing-selection-toolbar"
-                            className="motion-popover-in absolute z-20 flex flex-nowrap items-center gap-0.5 whitespace-nowrap rounded-lg border border-hairline bg-surface-page px-1.5 py-1 shadow-elevated"
+                            className="motion-popover-in absolute z-20 flex flex-nowrap items-center gap-0.5 whitespace-nowrap rounded-card border border-hairline bg-surface-panel px-1.5 py-1 shadow-elevated"
                             style={{ left, top }}
                         >
                             {DRAW_COLORS.map(c => (
@@ -3806,7 +3804,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                 title={locked ? 'Unlock to restyle' : `Line width ${drawWidthOf(sel)}px — next weight`}
                                 aria-label={`Line width ${drawWidthOf(sel)} pixels`}
                                 onClick={() => patch({ width: nextDrawWidth(drawWidthOf(sel)) })}
-                                className="flex h-6 min-w-8 items-center justify-center rounded-control px-1 font-mono text-ui-dense text-zinc-300 hover:bg-white/[0.06] disabled:opacity-40"
+                                className="flex h-6 min-w-8 items-center justify-center rounded-control px-1 font-figure text-ui-dense text-zinc-300 hover:bg-white/[0.06] disabled:opacity-40"
                             >{`${drawWidthOf(sel)}px`}</button>
                             <button
                                 type="button"
@@ -3827,7 +3825,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                 aria-label="Toggle timeframe visibility"
                                 aria-pressed={allTfs}
                                 onClick={() => patch({ persistAcrossTf: !allTfs })}
-                                className={`flex h-6 shrink-0 items-center justify-center whitespace-nowrap rounded-control px-1.5 font-mono text-ui-2xs transition-colors hover:bg-white/[0.06] disabled:opacity-40 ${
+                                className={`flex h-6 shrink-0 items-center justify-center whitespace-nowrap rounded-control px-1.5 font-figure text-ui-2xs transition-colors hover:bg-white/[0.06] disabled:opacity-40 ${
                                     allTfs ? 'bg-white/[0.08] text-zinc-100' : 'text-zinc-400 hover:text-zinc-200'
                                 }`}
                             >
@@ -3850,7 +3848,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                 title={`Ask August about ${sel.shortId ?? sel.kind}`}
                                 aria-label="Ask August about selected drawing"
                                 onClick={() => handleAskAugust(sel.shortId ?? `${sel.kind} @ $${fmtPriceForChart(sel.points[0].p)}`)}
-                                className="flex h-6 items-center gap-1 rounded-control px-1.5 font-mono text-ui-2xs text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-zinc-50"
+                                className="flex h-6 items-center gap-1 rounded-control px-1.5 font-figure text-ui-2xs text-zinc-300 transition-colors hover:bg-white/[0.06] hover:text-zinc-50"
                             >
                                 <MessageSquare className="h-3 w-3" aria-hidden="true" />
                                 <span>Ask</span>
@@ -3874,7 +3872,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                             data-testid="position-box-audit-btn"
                                             title="Audit this position box with August"
                                             onClick={() => handleAskAugust(buildPositionBoxAuditPrompt(symbol, boxReadout, sel.shortId))}
-                                            className="flex h-6 shrink-0 items-center whitespace-nowrap rounded-control px-1.5 font-mono text-ui-2xs text-zinc-200 transition-colors hover:bg-white/[0.06] hover:text-zinc-50"
+                                            className="flex h-6 shrink-0 items-center whitespace-nowrap rounded-control px-1.5 font-figure text-ui-2xs text-zinc-200 transition-colors hover:bg-white/[0.06] hover:text-zinc-50"
                                         >
                                             Audit
                                         </button>
@@ -3884,7 +3882,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                                             disabled={stageDisabled}
                                             title={stageTitle}
                                             onClick={() => { void handleStagePaperFromPositionBox(sel); }}
-                                            className={`flex h-6 shrink-0 items-center whitespace-nowrap rounded-control border border-hairline px-1.5 font-mono text-ui-2xs transition-colors hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-40 ${
+                                            className={`flex h-6 shrink-0 items-center whitespace-nowrap rounded-control border border-hairline px-1.5 font-figure text-ui-2xs transition-colors hover:bg-white/[0.06] disabled:cursor-not-allowed disabled:opacity-40 ${
                                                 boxReadout.direction === 'Long' ? toneClass('positive') : toneClass('negative')
                                             }`}
                                         >

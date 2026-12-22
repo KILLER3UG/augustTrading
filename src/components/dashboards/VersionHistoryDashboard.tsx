@@ -136,7 +136,7 @@ export const VersionHistoryDashboard: React.FC = () => {
                         <div className={`p-2 rounded-control bg-zinc-800 ${iconTone} group-hover:scale-110 transition-transform duration-[150ms] ease-[var(--ease-snappy)]`}>
                             {icon}
                         </div>
-                        {large && <div className="text-ui-sm font-mono text-zinc-500 uppercase tracking-widest">Live Monitor</div>}
+                        {large && <div className="text-ui-sm font-figure text-zinc-500">Live Monitor</div>}
                     </div>
 
                     <h3 className="text-ui-base font-medium text-zinc-400 mb-1">{title}</h3>
@@ -194,7 +194,7 @@ export const VersionHistoryDashboard: React.FC = () => {
                                     <span className="text-ui-base text-zinc-500 ml-2">Avg Reward</span>
                                 </div>
                                 <div className="flex flex-col items-end">
-                                    <div className="text-ui-sm text-zinc-500 font-mono">Real-time Feedback</div>
+                                    <div className="text-ui-sm text-zinc-500 font-figure">Real-time Feedback</div>
                                     <div className="text-ui-xs text-zinc-500">{signals.length > 0 ? `Last: ${phtClockSeconds(signals[signals.length - 1].timestamp)}` : 'Awaiting first resolved trade'}</div>
                                 </div>
                             </div>
@@ -231,13 +231,13 @@ export const VersionHistoryDashboard: React.FC = () => {
                                             triggerClassName="w-full rounded-control border border-hairline bg-surface-panel px-2.5 py-1.5 text-ui-sm hover:bg-zinc-800"
                                         />
                                     </div>
-                                    <div className="border-t border-zinc-800/80 py-2 overflow-y-auto max-h-[100px] custom-scrollbar">
-                                        <p className="text-ui-xs text-zinc-300 font-mono leading-relaxed">
+                                    <div className="border-t border-hairline py-2 overflow-y-auto max-h-[100px] custom-scrollbar">
+                                        <p className="text-ui-xs text-zinc-300 font-figure leading-relaxed">
                                             "{insights[selectedInsightIndex]?.insight}"
                                         </p>
                                     </div>
-                                    <div className="flex items-center justify-between border-t border-zinc-800/80 py-1.5">
-                                        <span className="text-ui-2xs text-zinc-500 font-mono">
+                                    <div className="flex items-center justify-between border-t border-hairline py-1.5">
+                                        <span className="text-ui-2xs text-zinc-500 font-figure">
                                             {insights[selectedInsightIndex]?.qualityScore ?? 50}/100 · {insights[selectedInsightIndex]?.timesUsed ?? 0} used · {insights[selectedInsightIndex]?.timesHelpful ?? 0} helpful
                                         </span>
                                         <div className="flex gap-1">
@@ -261,19 +261,19 @@ export const VersionHistoryDashboard: React.FC = () => {
                                     </div>
                                 </div>
                             ) : (
-                                <div className="mt-auto text-ui-sm text-white/30 italic">No insights stored yet.</div>
+                                <div className="mt-auto text-ui-sm text-white/30">No insights stored yet.</div>
                             )}
 
                             {/* By-provider breakdown: which AI produced the
                                 lessons and how their quality is tracking. */}
                             {Object.keys(providerStats).length > 0 && (
-                                <div className="mt-2 pt-2 border-t border-zinc-800/80">
-                                    <div className="text-ui-2xs text-zinc-500 font-mono mb-1">BY PROVIDER</div>
+                                <div className="mt-2 pt-2 border-t border-hairline">
+                                    <div className="text-ui-2xs text-zinc-500 font-figure mb-1">BY PROVIDER</div>
                                     <div className="flex flex-col gap-0.5">
                                         {Object.entries(providerStats)
                                             .sort((a, b) => b[1].count - a[1].count)
                                             .map(([provider, stat]) => (
-                                                <div key={provider} className="flex items-center justify-between text-ui-2xs font-mono">
+                                                <div key={provider} className="flex items-center justify-between text-ui-2xs font-figure">
                                                     <span className="text-zinc-400 truncate pr-2" title={provider}>{providerLabel(provider)}</span>
                                                     <span className="text-zinc-600 whitespace-nowrap">{stat.count} · {stat.avgQuality}/100</span>
                                                 </div>
@@ -324,10 +324,10 @@ export const VersionHistoryDashboard: React.FC = () => {
                     </div>
                     <div>
                         <h2 className="text-ui-caption font-medium text-zinc-100">System Intelligence</h2>
-                        <p className="text-ui-2xs font-mono text-zinc-500">Learning &amp; runtime overview</p>
+                        <p className="text-ui-2xs font-figure text-zinc-500">Learning &amp; runtime overview</p>
                     </div>
                 </div>
-                <span aria-label="System version" className="rounded-control border border-zinc-800 bg-surface-panel px-2.5 py-1 font-mono text-ui-dense text-zinc-300">
+                <span aria-label="System version" className="rounded-control border border-hairline bg-surface-panel px-2.5 py-1 font-figure text-ui-dense text-zinc-300">
                     v{APP_VERSION}
                 </span>
             </div>

@@ -38,20 +38,20 @@ export const TradeProposalCsmfPair: React.FC<TradeProposalCsmfPairProps> = ({
             className={`mt-2 rounded-control border px-2.5 py-2 ${gateOk ? 'border-hairline bg-surface-page/80' : `${toneClass('negative', 'border')} ${toneClass('negative', 'surface')}`}`}
         >
             <div className="flex flex-wrap items-center justify-between gap-1.5">
-                <span className="font-mono text-ui-2xs uppercase tracking-wider text-zinc-400">
+                <span className="font-figure text-ui-2xs text-zinc-400">
                     Market-neutral pair{csmfSignal?.engine ? ` · ${csmfSignal.engine}` : ''}
                     {typeof rankVal === 'number' && Number.isFinite(rankVal) ? ` · #${rankVal}/30` : ''}
                 </span>
                 {csmfVerdict && (
                     <span
                         data-testid="proposal-csmf-gate-badge"
-                        className={`rounded-badge px-1.5 py-0.5 font-mono text-ui-2xs font-medium ${gateOk ? `${toneClass('positive', 'surface')} ${toneClass('positive', 'softText')}` : `${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`}`}
+                        className={`rounded-badge px-1.5 py-0.5 font-figure text-ui-2xs font-medium ${gateOk ? `${toneClass('positive', 'surface')} ${toneClass('positive', 'softText')}` : `${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`}`}
                     >
                         {gateOk ? 'CSMF Gate: Aligned' : `CSMF Gate: ${csmfVerdict.errorCode}`}
                     </span>
                 )}
             </div>
-            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-mono text-ui-xs text-zinc-200">
+            <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 font-figure text-ui-xs text-zinc-200">
                 {hedgeLeg && (
                     <>
                         <span>
@@ -86,12 +86,12 @@ export const TradeProposalCsmfPair: React.FC<TradeProposalCsmfPairProps> = ({
  *  transcript so it can never be clicked twice — shown once the undo window
  *  has lapsed. */
 export const TradeProposalLoggedRow: React.FC = () => (
-    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-ui-xs font-semibold uppercase tracking-wider text-zinc-300"
+    <p className="mt-1 flex flex-wrap items-center gap-1.5 text-ui-xs font-semibold first-letter:uppercase text-zinc-300"
         data-testid="proposal-logged-row">
         <CheckCircle className="h-3 w-3 shrink-0" aria-hidden="true" />
         <span
             data-testid="simulated-badge"
-            className="rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
+            className="rounded-badge border border-hairline bg-zinc-800 px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300"
         >
             Simulated
         </span>
@@ -107,7 +107,7 @@ export const TradeProposalPendingRow: React.FC<{ proposal: Pick<TradeProposal, '
     <p className="flex items-center gap-1.5 text-ui-dense leading-5 text-zinc-500" data-testid="proposal-pending-row">
         <CheckCircle className="h-3 w-3 shrink-0 text-zinc-600" aria-hidden="true" />
         <span className="min-w-0 truncate">
-            Plan ready · <span className="font-mono text-zinc-400">{proposal.symbol}</span> {proposal.direction} — shown under the answer when the turn finishes
+            Plan ready · <span className="font-figure text-zinc-400">{proposal.symbol}</span> {proposal.direction} — shown under the answer when the turn finishes
         </span>
     </p>
 );

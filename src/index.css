@@ -1,15 +1,13 @@
 @import "tailwindcss";
 @plugin "@tailwindcss/typography";
 
-/* ===== NEUTRAL DARK — hue-free graphite, true semantics =====
-   The monochrome doctrine (owner ruling, refreshed 2026-11-19): page #0a0a0b,
-   panels #111113, raised surfaces #18181b, ink #f4f4f5, and a WHITE primary
-   accent (--color-accent). Green (#22c55e-family) and red (#ef4444-family)
-   appear ONLY on candlesticks, price/PnL numbers and Long/Short/Approve/Reject
-   semantics — zero orange, amber, cyan or pink chrome. The 2026-11-08 warm-
-   graphite/amber experiment was reversed; the neutral utility names (zinc-*)
-   are deliberately kept so every component re-colors through this one block.
-   AGENTS.md documents the doctrine. */
+/* ===== AUGUST — neutral graphite, and three voices =====
+   Owner ruling, 2026-12-22: the ground carries NO hue (a green-tinted slate was
+   tried and refused; so was the old near-black). Four neutral steps, each a
+   visible lift. Colour says WHO is speaking: green and red are the market,
+   lavender (--color-august) is August, ink is the trader. The zinc-* names are
+   kept so every component re-colors through this one block. DESIGN.md
+   documents the doctrine. */
 @theme {
   /* Neutrals — hue-free graphite surfaces + hue-free ink. Class-name mapping
      kept stable: 950 page, 900 panels/rail, 800 raised surfaces, 700 hairline
@@ -17,28 +15,22 @@
      The faint steps are MEASURED, not eyeballed, because the smallest running
      text in this app is 9–11px (`--text-ui-2xs`/`xs`/`micro` off a 15px base)
      and AA does not care what a ramp is called:
-       #858585 = 5.37:1 on page, 4.99:1 on panel, 4.57:1 on raised
-       #9a9a9a = 7.04:1 / 6.55:1 / 5.99:1
-       #b6b6b6 = 9.76:1 / 9.08:1 / 8.31:1
-     A #6f6f6f faint step — the obvious "quiet gray" — measures 3.94:1 on the
-     page and is NOT allowed for text; it survives only as a fill. This is the
-     same discipline that had zinc-600 bumped off Minara's ramp end (#6e6e68,
-     3.84:1) so ~250 micro-labels cleared AA. */
-  /* v4's warm ramp. zinc-600 stays #858585: v4's quietest step (#716d65)
-     measures 3.80:1 on this page and 3.54:1 on a panel — a fill, not text —
-     while #858585 measures 5.29 / 4.94 and is the step the charter already
-     tuned for micro-labels. */
+       zinc-600 #949494 = 5.80:1 on page, 5.31:1 on panel, 4.73:1 on raised
+       zinc-500 #9e9e9e = 6.56:1 on page, 6.01:1 on panel, 5.36:1 on raised
+       zinc-400 #adadad = 7.83:1 on page, 7.18:1 on panel, 6.40:1 on raised
+     Lifting the surfaces cost the inks contrast, so the inks were lifted with
+     them; tests/themeSurfaces.test.ts recomputes these from this file. */
   --color-zinc-50: #fafafa;
-  --color-zinc-100: #f4f4f5;
-  --color-zinc-200: #e4e4e7;
-  --color-zinc-300: #d4d4d8;
-  --color-zinc-400: #a1a1aa;
-  --color-zinc-500: #909098;
-  --color-zinc-600: #85858b;
-  --color-zinc-700: #222226;
-  --color-zinc-800: #18181b;
-  --color-zinc-900: #111113;
-  --color-zinc-950: #0a0a0b;
+  --color-zinc-100: #ededed;
+  --color-zinc-200: #dadada;
+  --color-zinc-300: #c6c6c6;
+  --color-zinc-400: #adadad;
+  --color-zinc-500: #9e9e9e;
+  --color-zinc-600: #949494;
+  --color-zinc-700: #2e2e2e;
+  --color-zinc-800: #2a2a2a;
+  --color-zinc-900: #212121;
+  --color-zinc-950: #191919;
 
   /* Accent / primary — info blue. 500 is the TEXT step (7.28:1 on page,
      6.77:1 on panel); 600 and up are fills and hover states, never running
@@ -83,7 +75,7 @@
   --color-rose-200: #fecdd3;
   --color-rose-300: #fda4af;
   --color-rose-400: #fb7185;
-  --color-rose-500: #ef4444;
+  --color-rose-500: #f25f5c;
   --color-rose-600: #e11d48;
   --color-rose-700: #be123c;
   --color-rose-800: #9f1239;
@@ -176,10 +168,11 @@
      These are the BASE step of each family. The full ramps (emerald-100…950,
      rose-100…950) stay above and remain the way to ask for a lighter or
      darker shade; these four name the meaning, not a shade list. */
-  --color-surface-page: #0a0a0b;    /* = zinc-950, the app's ground */
-  --color-surface-panel: #111113;   /* = zinc-900, panels and the rail */
-  --color-surface-raised: #18181b;  /* = zinc-800, raised surfaces */
-  --color-hairline: #222226;         /* = zinc-700 — borders/dividers. The spec
+  --color-surface-backdrop: #131313; /* the window and the rail, under the page sheet */
+  --color-surface-page: #191919;    /* = zinc-950, the sheet the work sits on */
+  --color-surface-panel: #212121;   /* = zinc-900, cards and panels */
+  --color-surface-raised: #2a2a2a;  /* = zinc-800, raised surfaces */
+  --color-hairline: #2e2e2e;         /* = zinc-700 — borders/dividers. The spec
                                    names this --stroke-hairline; it lives in
                                    the --color-* namespace here so it also
                                    yields a `border-hairline` utility. Opaque
@@ -191,18 +184,23 @@
      while hovered, focused or selected. Every raw `border-white/N` in the
      components maps onto one of these two; the ladder's 18 opacities were
      18 ways to ask for one of two states. */
-  --color-line: #27272a;
-  --color-ink-primary: #f4f4f5;     /* = zinc-100 */
-  --color-ink-secondary: #a1a1aa;   /* = zinc-400 (see note below) */
-  --color-ink-tertiary: #85858b;    /* = zinc-600, the AA-tuned faint step */
+  --color-line: #484848;
+  --color-ink-primary: #ededed;     /* = zinc-100 */
+  --color-ink-secondary: #adadad;   /* = zinc-400 (see note below) */
+  --color-ink-tertiary: #949494;    /* = zinc-600, the AA-tuned faint step */
   --color-trade-up: #22c55e;         /* = emerald-500 — gains, up, Long, WIN */
-  --color-trade-down: #ef4444;       /* = rose-500 — losses, down, Short, LOSS */
-  --color-warn: #d4d4d8;             /* = zinc-300 — warnings read in ink (monochrome doctrine) */
-  --color-info: #a1a1aa;             /* = zinc-400 — info / in-progress, ink not hue */
+  --color-trade-down: #f25f5c;       /* = rose-500 — losses, down, Short, LOSS */
+  --color-warn: #c6c6c6;             /* = zinc-300 — warnings read in ink (monochrome doctrine) */
+  --color-info: #adadad;             /* = zinc-400 — info / in-progress, ink not hue */
   /* The primary-action fill: WHITE ink on the page, wearing --color-accent-ink
      on the fill. The amber-accent experiment was reversed (2026-11-19). */
-  --color-accent: #f4f4f5;
-  --color-accent-ink: #0a0a0b;
+  /* August's own voice: its mark, its proposed entry, its working state. Never
+     on a control the trader presses, and never on market data. Chosen as the
+     hue furthest from both green and red, so the three stay apart for a reader
+     with red-green colour blindness. */
+  --color-august: #b8b3ff;
+  --color-accent: #ededed;
+  --color-accent-ink: #191919;
 
   /* Note on --color-ink-secondary: the design spec's C1 table names #a1a19b,
      which is not a step of this ramp — writing it here would have introduced
@@ -285,12 +283,12 @@
      where it was — the same pixel-exact bargain `xs`/`2xs` made when the ramp
      replaced 10px and 9px. Role, not size: panels, table rows and secondary
      labels that are too dense for `sm` and too important for `xs`. */
-  --text-ui-dense: calc(var(--ui-font-size) - 3px);
+  --text-ui-dense: calc(var(--ui-font-size) - 2.5px);
   --text-ui-dense--line-height: 1.5;
   /* Axis ticks, table headers, counts — the step the 11px literal became.
      `text-zinc-600` is bumped in this file specifically so ink at this size
      clears WCAG AA on both surfaces. */
-  --text-ui-xs: calc(var(--ui-font-size) - 4px);
+  --text-ui-xs: calc(var(--ui-font-size) - 3px);
   --text-ui-xs--line-height: 1.5;
   /* The FLOOR, and the reference's own caption step. Both small roles land
      here at 10.5px: the mock's smallest type is 10.5px, and the app had two
@@ -300,9 +298,9 @@
      sets type below the reference's floor; the 11–13px band is untouched.
      `micro` keeps its own name and its 1.4 line-height — a ROLE, not a size —
      so the two decorative-data labels already on it did not have to move. */
-  --text-ui-2xs: calc(var(--ui-font-size) - 4.5px);
+  --text-ui-2xs: calc(var(--ui-font-size) - 3.5px);
   --text-ui-2xs--line-height: 1.5;
-  --text-ui-micro: calc(var(--ui-font-size) - 4.5px);
+  --text-ui-micro: calc(var(--ui-font-size) - 3.5px);
   --text-ui-micro--line-height: 1.4;
 
   /* QUIET DESK (v4): precision radii. A trading instrument is built from
@@ -312,11 +310,13 @@
      DESIGN.md's radius table names, are the ONLY radii in the app — and
      `check:palette` fails any other step or arbitrary `rounded-[Npx]`. `badge`
      is the micro step: keycaps, status chips, inline code. */
-  --radius-badge: 4px;
-  --radius-bubble: 18px;
+  /* The heaviest weight in the app. 700 at 11px closed up on a dark ground. */
+  --font-weight-bold: 600;
+  --radius-badge: 5px;
+  --radius-bubble: 14px;
   --radius-card: 12px;
-  --radius-control: 10px;
-  --radius-composer: 16px;
+  --radius-control: 8px;
+  --radius-composer: 18px;
   --ease-snappy: cubic-bezier(0.2, 0.8, 0.2, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
   --ease-out-quart: cubic-bezier(0.22, 1, 0.36, 1);
@@ -329,7 +329,8 @@
      floating layer wears this one token now. Coloured glows on status
      indicators are STATE, not elevation, so they keep theirs — the beacon,
      the session dot, the outcome chips. */
-  --shadow-elevated: 0 12px 32px rgba(0, 0, 0, .5);
+  --shadow-elevated: 0 12px 32px rgba(0, 0, 0, .35);
+  --radius-sheet: 12px;
   /* The curve a bare `transition-*` utility falls back to. Tailwind ships
      cubic-bezier(.4,0,.2,1) here, so every class that names a property but not
      an ease — the majority in this app — was easing on the Material curve while
@@ -465,6 +466,9 @@
    16px strip through. scripts/render-probe.cjs measures the rendered box and
    fails on any clickable under 24px, which is the only gate in the repo that
    can see a target size at all: jsdom reports every element as 0x0. */
+/* Figures in the reading face, with tabular numerals so columns still line up.
+   `font-mono` is for code only: JSON, commands, paths, keycaps. */
+@utility font-figure { font-family: var(--font-sans); font-variant-numeric: tabular-nums; }
 @utility hit-target { min-width: 1.5rem; min-height: 1.5rem; }
 
 /* Historical note: the app used to be monochrome, with semantic color opted
@@ -613,7 +617,6 @@
   position: relative;
   height: 1em;
   width: 220px;
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   letter-spacing: 0.02em;
   color: var(--color-zinc-600);
@@ -654,7 +657,6 @@
   position: relative;
   height: 1em;
   width: 240px;
-  font-family: var(--font-mono);
   font-size: 0.6875rem;
   letter-spacing: 0.02em;
   color: var(--color-zinc-600);
@@ -2107,12 +2109,9 @@ select {
    These are shared ROLES, not one-off styles: the rail, the content bar, the
    six surfaces and the composer all reach for the same five names. */
 .qd-eyebrow {
-  font-family: var(--font-mono);
   font-size: var(--text-ui-2xs);
   font-weight: 500;
   line-height: 1.5;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
   color: var(--color-zinc-600);
   font-variant-numeric: tabular-nums;
 }
@@ -2126,7 +2125,6 @@ select {
 }
 /* Every figure in the chrome. Tabular so a ticking tape never shifts. */
 .qd-num {
-  font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
   letter-spacing: -0.025em;
 }
@@ -2173,11 +2171,9 @@ select {
    These class names already ship. Retuning them here moves every surface at
    once — the single-source discipline the charter asks for. */
 .ui-kicker {
-  font-family: var(--font-mono);
   font-size: var(--text-ui-xs);
   font-weight: 500;
-  letter-spacing: 0.06em;
-  color: var(--color-zinc-300);
+  color: var(--color-zinc-600);
 }
 .ui-panel {
   border: 0;

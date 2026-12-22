@@ -225,7 +225,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Search prompts…"
-                    className="w-full bg-surface-panel border border-zinc-800 rounded-control pl-10 pr-3 py-3 text-ui-base text-zinc-200 placeholder-zinc-600 outline-none focus:border-zinc-600"
+                    className="w-full bg-surface-panel border border-hairline rounded-control pl-10 pr-3 py-3 text-ui-base text-zinc-200 placeholder-zinc-600 outline-none focus:border-zinc-600"
                     aria-label="Search prompts"
                 />
             </div>
@@ -239,7 +239,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                         <ChevronLeftIcon className="w-4 h-4" aria-hidden="true" /> Back
                     </button>
                     <div className="flex items-start justify-between gap-3 mb-2">
-                        <h4 className="text-lg font-medium text-zinc-100 tracking-tight font-mono">
+                        <h4 className="text-lg font-medium text-zinc-100 tracking-tight">
                             {selectedEntry.id.replace(/\./g, '-')}.md
                         </h4>
                         <div className="flex items-center gap-2 shrink-0">
@@ -278,7 +278,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                             ))}
                         </ul>
                     )}
-                    <div className="flex-1 min-h-[320px] rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden flex flex-col">
+                    <div className="flex-1 min-h-[320px] rounded-bubble border border-hairline bg-surface-panel overflow-hidden flex flex-col">
                         {isDiff ? (
                             <PromptDiffView baseText={selectedEntry.fallback} currentText={draft} />
                         ) : isPreview ? (
@@ -317,7 +317,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                             {groupLabel(selectedGroupKey)}
                         </h4>
                     )}
-                    <div className="flex-1 min-h-0 rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden">
+                    <div className="flex-1 min-h-0 rounded-bubble border border-hairline bg-surface-panel overflow-hidden">
                         {isLoading ? (
                             <div className="flex justify-center py-16"><LoadingIcon className="w-6 h-6 text-zinc-500" aria-hidden="true" /></div>
                         ) : visibleEntries.length === 0 ? (
@@ -331,13 +331,13 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                                         key={entry.id}
                                         type="button"
                                         onClick={() => { void openEntry(entry); }}
-                                        className="w-full flex items-center gap-3.5 px-4 py-3.5 border-b border-zinc-800 last:border-b-0 hover:bg-zinc-800/80 transition-colors text-left"
+                                        className="w-full flex items-center gap-3.5 px-4 py-3.5 border-b border-hairline last:border-b-0 hover:bg-zinc-800/80 transition-colors text-left"
                                     >
                                         <span className="w-9 h-9 rounded-control bg-zinc-800 border border-zinc-700/80 flex items-center justify-center shrink-0">
                                             <FileTextIcon className="w-4 h-4 text-zinc-400" aria-hidden="true" />
                                         </span>
                                         <span className="flex-1 min-w-0">
-                                            <span className="block font-mono text-ui-base text-zinc-100 truncate" title={`${entry.id.replace(/\./g, '-')}.md`}>
+                                            <span className="block text-ui-base text-zinc-100 truncate" title={`${entry.id.replace(/\./g, '-')}.md`}>
                                                 {entry.id.replace(/\./g, '-')}.md
                                             </span>
                                             <span className="block text-ui-sm text-zinc-500 mt-0.5 truncate" title={entry.description}>
@@ -345,7 +345,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                                             </span>
                                         </span>
                                         {overrides[entry.id] !== undefined && (
-                                            <span className="text-ui-xs uppercase tracking-widest text-zinc-500 shrink-0">edited</span>
+                                            <span className="text-ui-xs first-letter:uppercase text-zinc-500 shrink-0">edited</span>
                                         )}
                                         <ChevronRightIcon className="w-4 h-4 text-zinc-600 shrink-0" aria-hidden="true" />
                                     </button>
@@ -355,7 +355,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                     </div>
                 </div>
             ) : (
-                <div className="flex-1 min-h-0 rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden">
+                <div className="flex-1 min-h-0 rounded-bubble border border-hairline bg-surface-panel overflow-hidden">
                     {isLoading ? (
                         <div className="flex justify-center py-16"><LoadingIcon className="w-6 h-6 text-zinc-500" aria-hidden="true" /></div>
                     ) : (
@@ -367,7 +367,7 @@ const PromptManager: React.FC<PromptManagerProps> = ({ username }) => {
                                         key={group.key}
                                         type="button"
                                         onClick={() => { void selectCategory(group.key); }}
-                                        className="w-full flex items-center gap-3.5 px-4 py-3.5 border-b border-zinc-800 last:border-b-0 hover:bg-zinc-800/80 transition-colors text-left"
+                                        className="w-full flex items-center gap-3.5 px-4 py-3.5 border-b border-hairline last:border-b-0 hover:bg-zinc-800/80 transition-colors text-left"
                                     >
                                         <span className="w-9 h-9 rounded-control bg-zinc-800 border border-zinc-700/80 flex items-center justify-center shrink-0">
                                             <FolderIcon className="w-4 h-4 text-zinc-400" aria-hidden="true" />
@@ -403,7 +403,7 @@ const PromptDiffView: React.FC<{ baseText: string; currentText: string }> = ({ b
     const changed = diff.added + diff.removed;
     return (
         <div className="flex-1 overflow-y-auto custom-scrollbar text-ui-sm font-mono leading-5">
-            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-zinc-800 bg-surface-panel px-4 py-2 text-ui-dense font-sans">
+            <div className="sticky top-0 z-10 flex items-center justify-between border-b border-hairline bg-surface-panel px-4 py-2 text-ui-dense font-sans">
                 <span className="text-zinc-500">Built-in default ← → your version</span>
                 <span className={changed > 0 ? 'text-zinc-300' : 'text-zinc-500'}>
                     {changed > 0 ? `${changed} changed line${changed === 1 ? '' : 's'}` : 'identical'}

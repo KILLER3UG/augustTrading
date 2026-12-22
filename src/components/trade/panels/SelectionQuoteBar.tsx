@@ -106,7 +106,7 @@ const SelectionQuoteBar: React.FC<SelectionQuoteBarProps> = ({ containerRef, onQ
                 className="flex h-7 min-w-6 items-center gap-1.5 rounded-lg border border-line bg-surface-page px-2.5 text-ui-xs font-medium text-zinc-100 shadow-elevated transition-colors hover:bg-zinc-800"
                 aria-label="Quote selected text into composer"
             >
-                <span className="font-mono text-zinc-400" aria-hidden="true">&ldquo;</span>
+                <span className="font-figure text-zinc-400" aria-hidden="true">&ldquo;</span>
                 <span>Quote</span>
             </button>
         </div>

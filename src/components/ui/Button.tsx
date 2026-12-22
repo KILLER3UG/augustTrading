@@ -17,8 +17,8 @@ const VARIANT: Record<ButtonVariant, string> = {
 
 /** Both sizes clear DESIGN.md's 24px hit target. */
 const SIZE: Record<ButtonSize, string> = {
-    sm: 'min-h-6 px-2 py-1 text-ui-xs',
-    md: 'min-h-7 px-3 py-1.5 text-ui-dense',
+    sm: 'min-h-7 px-2.5 py-1 text-ui-xs',
+    md: 'min-h-8 px-3.5 py-1.5 text-ui-sm',
 };
 
 interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement> {

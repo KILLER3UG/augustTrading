@@ -41,7 +41,7 @@ const Plan: React.FC<{ meta: StrategyMeta }> = ({ meta }) => {
 
     return (
         <div
-            className="rounded-control border border-zinc-800 bg-surface-panel p-3"
+            className="rounded-control border border-hairline bg-surface-panel p-3"
             data-testid={`strategy-plan-${meta.status}`}
         >
             <div className="flex items-start justify-between gap-3">
@@ -49,7 +49,7 @@ const Plan: React.FC<{ meta: StrategyMeta }> = ({ meta }) => {
                     <div className="flex items-center gap-2">
                         <span className="truncate text-ui-dense font-semibold text-zinc-100" title={meta.name}>{meta.name}</span>
                         <span
-                            className={`shrink-0 rounded-control px-1.5 py-0.5 text-ui-2xs font-bold uppercase tracking-wider ${
+                            className={`shrink-0 rounded-control px-1.5 py-0.5 text-ui-2xs font-bold first-letter:uppercase ${
                                 meta.status === 'active'
                                     ? 'bg-zinc-700 text-zinc-100'
                                     : meta.status === 'retired'
@@ -69,7 +69,7 @@ const Plan: React.FC<{ meta: StrategyMeta }> = ({ meta }) => {
                     data-testid="strategy-propose-in-chat"
                     onClick={() => propose(meta.status === 'active' ? 'retire' : 'activate')}
                     title="Ask the desk to propose the change through its activation card"
-                    className="shrink-0 rounded-control border border-hairline bg-zinc-800 px-2.5 py-1 text-ui-dense font-bold uppercase tracking-wider text-zinc-200 hover:border-line hover:bg-zinc-700"
+                    className="shrink-0 rounded-control border border-hairline bg-zinc-800 px-2.5 py-1 text-ui-dense font-bold first-letter:uppercase text-zinc-200 hover:border-line hover:bg-zinc-700"
                 >
                     {meta.status === 'active' ? 'Retire via desk' : 'Activate via desk'}
                 </button>
@@ -77,7 +77,7 @@ const Plan: React.FC<{ meta: StrategyMeta }> = ({ meta }) => {
             <dl className="mt-2 grid grid-cols-[auto_1fr] gap-x-3 gap-y-0.5">
                 {rows.filter(([, v]) => !!v).map(([k, v]) => (
                     <React.Fragment key={k}>
-                        <dt className="text-ui-2xs uppercase tracking-wider text-zinc-600">{k}</dt>
+                        <dt className="text-ui-2xs first-letter:uppercase text-zinc-600">{k}</dt>
                         <dd className="truncate text-ui-dense text-zinc-300" title={v}>{v}</dd>
                     </React.Fragment>
                 ))}

@@ -60,7 +60,7 @@ const JournalTab: React.FC<{ tab: JournalTabProps }> = ({ tab: props }) => {
                         onClose();
                         onOpenJournal?.('log');
                     }}
-                    className="group flex flex-col rounded-bubble border border-hairline bg-zinc-800/30 p-4 text-left transition-colors hover:border-accent/40 hover:bg-zinc-800/60"
+                    className="group flex flex-col rounded-bubble border border-hairline bg-surface-panel p-4 text-left transition-colors hover:border-accent/40 hover:bg-zinc-800/60"
                 >
                     <div className="flex items-center justify-between w-full">
                         <span className="font-semibold text-ui-sm text-zinc-200 group-hover:text-accent transition-colors">Trade Log</span>
@@ -75,7 +75,7 @@ const JournalTab: React.FC<{ tab: JournalTabProps }> = ({ tab: props }) => {
                         onClose();
                         onOpenLearn?.('memory');
                     }}
-                    className="group flex flex-col rounded-bubble border border-hairline bg-zinc-800/30 p-4 text-left transition-colors hover:border-accent/40 hover:bg-zinc-800/60"
+                    className="group flex flex-col rounded-bubble border border-hairline bg-surface-panel p-4 text-left transition-colors hover:border-accent/40 hover:bg-zinc-800/60"
                 >
                     <div className="flex items-center justify-between w-full">
                         <span className="font-semibold text-ui-sm text-zinc-200 group-hover:text-accent transition-colors">Pattern Memory</span>
@@ -130,7 +130,7 @@ const JournalTab: React.FC<{ tab: JournalTabProps }> = ({ tab: props }) => {
                                 value={props.summaryCharLimit ?? 1000}
                                 onChange={e => props.onUpdateSummaryCharLimit?.(Number(e.target.value))}
                                 aria-label="Summary character limit"
-                                className="w-24 rounded-control border border-hairline bg-surface-panel px-3 py-1.5 text-right font-mono text-ui-sm text-zinc-200 focus:border-accent focus:outline-none"
+                                className="w-24 rounded-control border border-hairline bg-surface-panel px-3 py-1.5 text-right font-figure text-ui-sm text-zinc-200 focus:border-accent focus:outline-none"
                                 min={200}
                                 max={5000}
                                 step={100}

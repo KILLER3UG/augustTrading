@@ -89,7 +89,7 @@ const InstructionCard: React.FC<{
                         value={instruction.content}
                         onChange={(e) => onUpdate(instruction.id, { content: e.target.value })}
                         placeholder="Enter instruction content..."
-                        className="w-full h-32 bg-surface-page border border-hairline rounded-control p-3 text-ui-sm text-zinc-300 focus:outline-none focus:border-accent/30 resize-none leading-relaxed custom-scrollbar font-mono"
+                        className="w-full h-32 bg-surface-page border border-hairline rounded-control p-3 text-ui-sm text-zinc-300 focus:outline-none focus:border-accent/30 resize-none leading-relaxed custom-scrollbar font-figure"
                     />
                     <div className="flex justify-end mt-2">
                         <span className="text-ui-xs text-zinc-500">
@@ -163,8 +163,8 @@ const CustomInstructionsEditor: React.FC<CustomInstructionsEditorProps> = ({
 
             {/* Word Count Progress */}
             <div className="bg-zinc-800 rounded-bubble p-3 border border-hairline">
-                <div className="flex justify-between items-center text-ui-xs font-mono mb-1.5">
-                    <span className="text-zinc-500 uppercase font-bold tracking-wider">Word Limit</span>
+                <div className="flex justify-between items-center text-ui-xs font-figure mb-1.5">
+                    <span className="text-zinc-500 font-bold">Word Limit</span>
                     <span className={`${totalWordCount > MAX_WORD_COUNT ? `${toneClass('negative')} font-bold` : 'text-zinc-400'}`}>
                         {totalWordCount} / {MAX_WORD_COUNT} words
                     </span>
@@ -184,7 +184,7 @@ const CustomInstructionsEditor: React.FC<CustomInstructionsEditorProps> = ({
                 {currentInstructions.length === 0 ? (
                     <div className="flex flex-col items-center justify-center py-10 text-center border border-dashed border-hairline rounded-bubble">
                         <span className="text-3xl mb-3"></span>
-                        <p className="text-ui-sm text-zinc-600 italic">No custom instructions yet.</p>
+                        <p className="text-ui-sm text-zinc-600">No custom instructions yet.</p>
                     </div>
                 ) : (
                     currentInstructions.map(inst => (
@@ -202,7 +202,7 @@ const CustomInstructionsEditor: React.FC<CustomInstructionsEditorProps> = ({
             <button
                 onClick={handleAddInstruction}
                 disabled={currentInstructions.length >= MAX_ITEMS}
-                className="w-full py-3 rounded-control border border-hairline bg-zinc-800 hover:bg-zinc-700 text-ui-sm font-bold uppercase tracking-wider text-zinc-400 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
+                className="w-full py-3 rounded-control border border-hairline bg-zinc-800 hover:bg-zinc-700 text-ui-sm font-bold first-letter:uppercase text-zinc-400 hover:text-white transition-colors disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center gap-2"
             >
                 + Add New Instruction ({currentInstructions.length}/{MAX_ITEMS})
             </button>

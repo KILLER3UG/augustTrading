@@ -205,7 +205,7 @@ const JournalInner: React.FC<JournalProps> = ({
                         get_trade_log VERBATIM from the tool receipt (parity
                         probe P-5). One tap asks the desk for exactly that. */}
                     <section className="rounded-bubble border border-hairline bg-surface-panel/40 p-4" data-testid="journal-stats-ask">
-                        <h3 className="text-ui-xs font-semibold uppercase tracking-wider text-zinc-500">Stats — ask the desk</h3>
+                        <h3 className="text-ui-xs font-semibold text-zinc-500">Stats — ask the desk</h3>
                         <p className="mt-1 text-ui-dense text-zinc-400">
                             The desk renders win rate with its Wilson 95% CI, per-playbook attribution and the recent log as a card in the chat — the same numbers the tools return, never recomputed here.
                         </p>
@@ -231,7 +231,6 @@ const JournalInner: React.FC<JournalProps> = ({
         <div className="flex flex-col h-full bg-surface-page overflow-hidden animate-fade-in" data-testid="journal-view">
             <div className="shrink-0 px-5 pt-7 pb-2 sm:px-8 flex items-start justify-between gap-4">
                 <div className="min-w-0">
-                    <p className="mb-1.5 text-ui-2xs font-semibold uppercase tracking-[0.14em] text-zinc-500">Performance ledger</p>
                     <h2 className="font-serif text-ui-display font-medium tracking-[-0.025em] text-zinc-100">Trade Log</h2>
                     {!documentOpen && (
                         <p className="text-ui-caption text-zinc-500 mt-2">{trades.length} {trades.length === 1 ? 'trade' : 'trades'} · decisions, outcomes, and evidence</p>
@@ -291,7 +290,7 @@ const JournalInner: React.FC<JournalProps> = ({
 
 const Stat: React.FC<{ label: string; value: string; sub?: string }> = ({ label, value, sub }) => (
   <div className="min-w-0">
-    <div className="text-ui-xs uppercase tracking-wider text-zinc-500 mb-1">{label}</div>
+    <div className="text-ui-xs first-letter:uppercase text-zinc-500 mb-1">{label}</div>
     <div className="text-ui-lg font-semibold text-zinc-100 truncate" title={value}>{value}</div>
     {sub && <div className="text-ui-dense text-zinc-500 truncate mt-0.5" title={sub}>{sub}</div>}
   </div>

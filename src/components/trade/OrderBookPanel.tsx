@@ -22,7 +22,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { fetchOrderBookDepth, type OrderBookData } from '../../services/analysis/MarketDataService';
 import { fmtPercent, fmtPrice } from '../../utils/formatters';
-import { toneClass } from '../../utils/runStatus';
+import { DONE, toneClass } from '../../utils/runStatus';
 import type { LiveDepth } from '../../services/trade/futuresStreams';
 
 interface OrderBookPanelProps {
@@ -79,7 +79,7 @@ const wallPrices = (levels: { price: number; qty: number }[]): Set<number> => {
 const Row: React.FC<{ side: 'bid' | 'ask'; level: LadderLevel; maxTotal: number; wall: boolean }> = ({ side, level, maxTotal, wall }) => (
     <div
         data-testid="orderbook-row"
-        className={`relative ${GRID} items-center py-[1.5px] font-mono text-ui-xs tabular-nums`}
+        className={`relative ${GRID} items-center py-[1.5px] font-figure text-ui-xs tabular-nums`}
     >
         <span
             aria-hidden
@@ -191,7 +191,7 @@ const OrderBookPanel: React.FC<OrderBookPanelProps> = ({ symbol, live = false, l
                 {/* The feed state is a WORD, not a figure, so it wears the
                     interface face — the monospace is for the numbers in the
                     ladder below it. */}
-                <span className={`text-ui-xs ${usingLive ? toneClass('positive') : asksView.length || bidsView.length ? 'text-zinc-600' : bookFailed ? toneClass('negative') : 'text-zinc-600 animate-pulse'}`} title={usingLive ? 'depth20@100ms websocket' : 'REST poll every 5s'}>
+                <span className={`text-ui-xs ${usingLive ? DONE.text : asksView.length || bidsView.length ? 'text-zinc-600' : bookFailed ? toneClass('negative') : 'text-zinc-600 animate-pulse'}`} title={usingLive ? 'depth20@100ms websocket' : 'REST poll every 5s'}>
                     {usingLive ? 'live' : asksView.length || bidsView.length ? `${dominant}` : bookFailed ? 'offline' : book ? 'empty' : 'loading'}
                 </span>
             </div>
@@ -204,7 +204,7 @@ const OrderBookPanel: React.FC<OrderBookPanelProps> = ({ symbol, live = false, l
                 them, so the words line up with the numbers. */}
             <div
                 data-testid="orderbook-header"
-                className={`${GRID} shrink-0 items-center py-1 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500`}
+                className={`${GRID} shrink-0 items-center py-1 font-figure text-ui-2xs first-letter:uppercase text-zinc-500`}
             >
                 <span>Price</span>
                 <span className="text-right">Size</span>
@@ -242,7 +242,7 @@ const OrderBookPanel: React.FC<OrderBookPanelProps> = ({ symbol, live = false, l
                     not with a colour. */}
                 <div
                     data-testid="orderbook-spread"
-                    className={`${GRID} my-1 items-center border-y border-hairline py-1 font-mono text-ui-xs tabular-nums text-zinc-400`}
+                    className={`${GRID} my-1 items-center border-y border-hairline py-1 font-figure text-ui-xs tabular-nums text-zinc-400`}
                 >
                     <span className={spreadPercent > 0.05 ? 'text-zinc-400' : 'text-zinc-500'}>spread</span>
                     <span className="text-right text-zinc-300">{bestAsk && bestBid ? fmtPrice(spreadValue) : '—'}</span>

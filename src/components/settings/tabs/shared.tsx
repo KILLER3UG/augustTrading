@@ -20,7 +20,7 @@ const SettingsGroup: React.FC<{
         {(title || description) && (
             <div className="mb-2">
                 {title && (
-                    <h4 className="font-mono text-ui-xs font-medium uppercase tracking-[0.08em] text-zinc-500">{title}</h4>
+                    <h4 className="font-figure text-ui-xs font-medium first-letter:uppercase text-zinc-500">{title}</h4>
                 )}
                 {description && <p className="mt-1 text-ui-sm leading-relaxed text-zinc-500">{description}</p>}
             </div>

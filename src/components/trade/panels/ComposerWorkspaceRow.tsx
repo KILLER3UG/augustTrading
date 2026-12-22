@@ -1,5 +1,5 @@
 /**
- * ComposerWorkspaceRow — the composer's top context strip: compact monochrome
+ * ComposerWorkspaceRow — the composer's market controls, inside its toolbar: quiet
  * Coin (symbol) & Timeframe selectors shared across Chat and Desk, plus optional
  * panel-seat and bound-bot chips.
  */
@@ -143,7 +143,7 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
     if (!marketChips && !isPanel && botName === null) return null;
 
     return (
-        <div className="flex shrink-0 items-center gap-1.5 px-1 pb-2 pt-0.5" data-testid="composer-context-bar">
+        <div className="flex min-w-0 shrink items-center gap-0.5" data-testid="composer-context-bar">
             {marketChips && (<>
             <button
                 ref={symbolBtnRef}
@@ -152,9 +152,9 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
                 aria-label="Composer symbol"
                 aria-expanded={symbolOpen}
                 data-testid="composer-symbol-trigger"
-                className="flex min-h-6 items-center gap-1 rounded-control border border-hairline px-2 py-1 text-ui-xs font-medium text-zinc-300 transition-colors hover:border-line hover:bg-white/[0.04] hover:text-zinc-100"
+                className="flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 font-figure text-ui-sm text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
             >
-                <span className="font-mono">{symbolDisplay(symbol)}</span>
+                <span className="font-figure">{symbolDisplay(symbol)}</span>
                 <ChevronDown className="h-3 w-3 text-zinc-500" aria-hidden="true" />
             </button>
             <button
@@ -164,7 +164,7 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
                 aria-label="Composer timeframe"
                 aria-expanded={tfOpen}
                 data-testid="composer-timeframe-trigger"
-                className="flex min-h-6 items-center gap-1 rounded-control border border-hairline px-2 py-1 font-mono text-ui-xs font-medium text-zinc-300 transition-colors hover:border-line hover:bg-white/[0.04] hover:text-zinc-100"
+                className="flex h-8 shrink-0 items-center gap-1 whitespace-nowrap rounded-full px-2.5 font-figure text-ui-sm text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100"
             >
                 <span>{interval}</span>
                 <ChevronDown className="h-3 w-3 text-zinc-500" aria-hidden="true" />
@@ -176,13 +176,13 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
                     onClick={onTogglePicker}
                     aria-expanded={pickerOpen}
                     title="Add / remove panel models (up to 5)"
-                    className="rounded-full border border-hairline px-1.5 py-0.5 text-ui-2xs font-bold uppercase tracking-wider text-zinc-400 transition-colors hover:border-line hover:text-zinc-100"
+                    className="shrink-0 whitespace-nowrap rounded-full border border-hairline px-1.5 py-0.5 text-ui-xs first-letter:uppercase text-zinc-400 transition-colors hover:border-line hover:text-zinc-100"
                 >
                     panel · {panelCount}/{PANEL_MAX_MODELS}
                 </button>
             )}
             {botName !== null && (
-                <span className="truncate rounded-full border border-hairline px-1.5 py-0.5 text-ui-2xs font-semibold text-zinc-400" title={botName}>
+                <span className="min-w-0 max-w-32 truncate rounded-full border border-hairline px-1.5 py-0.5 text-ui-xs text-zinc-400" title={botName}>
                     {botName}
                 </span>
             )}
@@ -191,10 +191,10 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
                     <div className="fixed inset-0 z-shield" aria-hidden="true" onClick={() => setSymbolOpen(false)} />
                     <div
                         data-testid="composer-symbol-menu"
-                        className={`fixed z-flyout w-64 overflow-hidden rounded-xl border border-white/[0.08] bg-surface-panel shadow-elevated ${symbolAnchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
+                        className={`fixed z-flyout w-64 overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated ${symbolAnchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
                         style={symbolAnchor}
                     >
-                        <div className="flex items-center gap-2 border-b border-white/[0.06] px-2.5 py-1.5">
+                        <div className="flex items-center gap-2 border-b border-hairline px-2.5 py-1.5">
                             <Search className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
                             <input
                                 ref={searchInputRef}
@@ -227,7 +227,7 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
                                     onClick={() => commitSymbol(s.symbol)}
                                     className={`flex w-full items-center justify-between gap-2 px-2.5 py-1.5 text-left text-ui-dense transition-colors ${i === cursor ? 'bg-white/[0.06] text-zinc-100' : 'text-zinc-300'}`}
                                 >
-                                    <span className="font-mono font-medium">{symbolDisplay(s.symbol)}</span>
+                                    <span className="font-figure font-medium">{symbolDisplay(s.symbol)}</span>
                                     <span className="text-ui-2xs text-zinc-500">{s.symbol === symbol ? 'active' : `${s.baseAsset} perp`}</span>
                                 </button>
                             ))}
@@ -251,7 +251,7 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
                             else if (e.key === 'Enter') { e.preventDefault(); const chosen = COMPOSER_TIMEFRAMES[tfCursor]; if (chosen) commitInterval(chosen); }
                             else if (e.key === 'Escape') { e.preventDefault(); setTfOpen(false); tfBtnRef.current?.focus(); }
                         }}
-                        className={`fixed z-flyout w-28 overflow-hidden rounded-xl border border-white/[0.08] bg-surface-panel p-1 shadow-elevated focus:outline-none ${tfAnchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
+                        className={`fixed z-flyout w-28 overflow-hidden rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated focus:outline-none ${tfAnchor.bottom !== undefined ? 'motion-popover-in' : 'motion-popover-down'}`}
                         style={tfAnchor}
                     >
                         {COMPOSER_TIMEFRAMES.map((tf, i) => (
@@ -263,7 +263,7 @@ const ComposerWorkspaceRow: React.FC<ComposerWorkspaceRowProps> = ({
                                 data-testid={`composer-timeframe-row-${tf}`}
                                 onMouseEnter={() => setTfCursor(i)}
                                 onClick={() => commitInterval(tf)}
-                                className={`flex w-full items-center justify-between rounded-control px-2 py-1 text-left font-mono text-ui-dense transition-colors ${tf === interval ? 'bg-white/[0.08] font-semibold text-zinc-100' : i === tfCursor ? 'bg-white/[0.05] text-zinc-100' : 'text-zinc-300 hover:bg-white/[0.05] hover:text-zinc-100'}`}
+                                className={`flex w-full items-center justify-between rounded-control px-2 py-1 text-left font-figure text-ui-dense transition-colors ${tf === interval ? 'bg-white/[0.08] font-semibold text-zinc-100' : i === tfCursor ? 'bg-white/[0.05] text-zinc-100' : 'text-zinc-300 hover:bg-white/[0.05] hover:text-zinc-100'}`}
                             >
                                 <span>{tf}</span>
                                 {tf === interval && <span className="text-ui-2xs text-zinc-400">active</span>}

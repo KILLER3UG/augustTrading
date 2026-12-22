@@ -176,7 +176,7 @@ export function useConfirmDialog() {
                         className="motion-backdrop-in absolute inset-0 bg-black/60"
                         onClick={handleCancel}
                     />
-                    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="motion-dialog-in relative w-full max-w-md bg-surface-panel border border-white/[0.08] rounded-xl shadow-elevated overflow-hidden">
+                    <div ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="confirm-dialog-title" className="motion-dialog-in relative w-full max-w-md bg-surface-panel border border-hairline rounded-xl shadow-elevated overflow-hidden">
                         <div className="p-6">
                             <div className="flex items-start gap-4">
                                 {state.destructive && (
@@ -193,7 +193,7 @@ export function useConfirmDialog() {
                                         <div className="mt-4">
                                             <label
                                                 htmlFor="confirm-typed-input"
-                                                className="block text-ui-dense font-semibold uppercase tracking-widest text-zinc-500"
+                                                className="block text-ui-dense font-semibold first-letter:uppercase text-zinc-500"
                                             >
                                                 {state.typedConfirmHint ?? `Type ${state.typedConfirm} to confirm`}
                                             </label>
@@ -211,7 +211,7 @@ export function useConfirmDialog() {
                                                 autoComplete="off"
                                                 spellCheck={false}
                                                 autoFocus
-                                                className={`mt-1.5 w-full rounded-control border border-line bg-surface-page px-2.5 py-1.5 font-mono text-ui-base text-zinc-100 placeholder-zinc-600 ${TONE.negative.focusBorder} focus:outline-none`}
+                                                className={`mt-1.5 w-full rounded-control border border-line bg-surface-page px-2.5 py-1.5 font-figure text-ui-base text-zinc-100 placeholder-zinc-600 ${TONE.negative.focusBorder} focus:outline-none`}
                                                 placeholder={state.typedConfirm}
                                             />
                                         </div>

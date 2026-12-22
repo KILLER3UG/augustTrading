@@ -126,7 +126,7 @@ export const WaitForConfirmationBanner: React.FC<{ analysis: TradeAnalysis }> = 
     if (!trigger) return null;
     return (
         <div className="rounded-lg border border-hairline bg-surface-panel/50 px-3 py-2">
-            <div className="text-ui-xs font-semibold uppercase tracking-widest text-zinc-200">Wait for confirmation</div>
+            <div className="text-ui-xs font-semibold text-zinc-200">Wait for confirmation</div>
             <p className="mt-1 text-ui-base leading-6 text-zinc-300">
                 This setup is a watch, not a no-trade. Enter when {trigger.text}
                 {trigger.level ? ` (${trigger.level})` : ''}.

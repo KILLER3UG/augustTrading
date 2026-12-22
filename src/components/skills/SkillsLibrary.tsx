@@ -28,10 +28,10 @@ import StatusPill from '../ui/StatusPill';
 const SkillsLibrary: React.FC<{ studio?: React.ReactNode }> = ({ studio }) => {
     return (
         <div className="h-full min-h-0 animate-fade-in flex flex-col px-4 pb-4 gap-6">
-            <div className="flex min-h-[60vh] flex-1 flex-col overflow-hidden rounded-bubble border border-zinc-800/80 bg-surface-panel">
+            <div className="flex min-h-[60vh] flex-1 flex-col overflow-hidden rounded-bubble border border-hairline bg-surface-panel">
                 {studio}
             </div>
-            <div className="border-t border-zinc-800/80 pt-4">
+            <div className="border-t border-hairline pt-4">
                 <div className="flex items-center gap-2">
                     <h3 className="text-ui-sm text-zinc-500">Trade plans</h3>
                     {/* The pill names what the list HOLDS (the per-row chips carry
@@ -48,7 +48,7 @@ const SkillsLibrary: React.FC<{ studio?: React.ReactNode }> = ({ studio }) => {
                     <StrategyPlans />
                 </div>
             </div>
-            <div className="border-t border-zinc-800/80 pt-4">
+            <div className="border-t border-hairline pt-4">
                 <div className="flex items-center gap-2">
                     <h3 className="text-ui-sm text-zinc-500">Forged tools</h3>
                     <StatusPill tone="neutral">Candidates · Confirmed · Retired</StatusPill>

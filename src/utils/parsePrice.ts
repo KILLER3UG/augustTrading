@@ -1,6 +1,6 @@
 /**
  * Extract a numeric price from a string. Range entries ("3210 - 3220",
- * "3000 to 3050") resolve to their midpoint so entry-relative SL/zone math
+ * "3000 to 3050", and the en or em dash a model likes to write) resolve to their midpoint so entry-relative SL/zone math
  * uses one consistent value — range-unaware copies elsewhere used to differ
  * by import site, silently skewing SL-distance math. Whitespace is preserved
  * so a trailing annotation ("94500 4h") can't glue its digits onto the number
@@ -17,7 +17,7 @@ export const parsePrice = (priceStr: string): number => {
     // The trailing lookahead stops a timeframe-annotated price with a dash
     // ("94500 - 4h") from matching as a range — greedy matching turned it
     // into the midpoint of 94500 and 4.
-    const range = cleanStr.match(/(\d+(?:\.\d+)?)\s*(?:-|to)\s*(\d+(?:\.\d+)?)(?!\s*[a-zA-Z])/i);
+    const range = cleanStr.match(/(\d+(?:\.\d+)?)\s*(?:[-–—]|to)\s*(\d+(?:\.\d+)?)(?!\s*[a-zA-Z])/i);
     if (range) {
         return (parseFloat(range[1]) + parseFloat(range[2])) / 2;
     }

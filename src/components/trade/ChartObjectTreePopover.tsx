@@ -126,7 +126,7 @@ export const ChartObjectTreePopover: React.FC<ChartObjectTreePopoverProps> = ({
                         title={`Select ${d.shortId ?? d.kind}`}
                     >
                         {d.shortId && (
-                            <span className="shrink-0 font-mono text-ui-2xs text-zinc-500">{d.shortId}</span>
+                            <span className="shrink-0 font-figure text-ui-2xs text-zinc-500">{d.shortId}</span>
                         )}
                         <span className="truncate capitalize">{describeDrawing(d)}</span>
                     </button>
@@ -191,10 +191,10 @@ export const ChartObjectTreePopover: React.FC<ChartObjectTreePopoverProps> = ({
                 data-testid="chart-object-tree"
                 role="dialog"
                 aria-label="Chart object tree"
-                className="motion-popover-down absolute right-2 top-full z-flyout mt-1 w-72 max-h-[380px] overflow-y-auto rounded-lg border border-hairline bg-surface-page p-2 shadow-elevated custom-scrollbar"
+                className="motion-popover-down absolute right-2 top-full z-flyout mt-1 w-72 max-h-[380px] overflow-y-auto rounded-card border border-hairline bg-surface-panel p-2 shadow-elevated custom-scrollbar"
             >
                 <div className="mb-1.5 flex items-center justify-between border-b border-hairline pb-1.5">
-                    <span className="font-mono text-ui-2xs font-semibold uppercase tracking-wider text-zinc-400">
+                    <span className="font-figure text-ui-2xs font-semibold text-zinc-400">
                         Object Tree · {totalCount}
                     </span>
                     <button

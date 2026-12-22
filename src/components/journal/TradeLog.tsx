@@ -1,26 +1,25 @@
 
 import React, { useState, useMemo, useEffect, useCallback } from 'react';
 import { Virtuoso } from 'react-virtuoso';
-import {AlertTriangle, Bookmark, ShieldAlert, X, Zap, ChevronDownIcon, ChevronLeftIcon, ChevronRightIcon, TrashIcon, StarIcon, LoadingIcon, FileTextIcon} from '../shared/Icons';
+import {AlertTriangle, Bookmark, ShieldAlert, X, Zap, ChevronDownIcon, ChevronLeftIcon, TrashIcon, StarIcon, LoadingIcon} from '../shared/Icons';
 import { LoggedTrade, TradeOutcome } from '../../types';
 
 import ImageViewerModal from '../modals/ImageViewerModal';
 import { EmptyState } from '../ui/EmptyState';
-import StatusPill, { VerdictReviewPill, type PillTone } from '../ui/StatusPill';
 import { defaultLeverage } from '../../utils/conversationUtils';
 import { askDesk, askDeskDraft, openSettingsSection } from '../../utils/askDesk';
-import { tradeTaughtLesson } from '../../utils/journalProvenance';
 import { addChatSystemEntry } from '../../services/trade/chatStore';
 import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
 import { toneClass, TONE } from '../../utils/runStatus';
 import SetupLifecycleCard from '../analysis/SetupLifecycleCard';
 import TrackedPostMortem from './TrackedPostMortem';
 import { phtDayYear } from '../../utils/timezone';
-import { isSimulatedTrade, formatPaperFillAssumptions, PAPER_EXECUTION_RECEIPT } from '../../services/tracking/paperExecution';
+import { isSimulatedTrade, formatPaperFillAssumptions, PAPER_EXECUTION_SCOPE } from '../../services/tracking/paperExecution';
 
 import { SurfaceTitle } from '../ui/SurfaceTitle';
 import { Button } from '../ui/Button';
 import { TradeLessons } from './TradeLessons';
+import { OutcomeBadge, TradeLogRow } from './TradeLogRow';
 interface TradeLogContentProps {
     trades: LoggedTrade[];
     onDeleteTrades: (ids: string[]) => void;
@@ -52,25 +51,6 @@ type BulkUndoBuffer = {
     deadline: number;
 };
 
-const OutcomeBadge: React.FC<{ outcome: TradeOutcome }> = ({ outcome }) => {
-    const tone: { [key in TradeOutcome]?: PillTone } = {
-        [TradeOutcome.WIN]: 'up',
-        [TradeOutcome.LOSS]: 'down',
-        [TradeOutcome.PENDING]: 'info',
-        [TradeOutcome.ENTRY_NOT_HIT]: 'neutral',
-        [TradeOutcome.SKIPPED]: 'neutral',
-    };
-    const text: { [key in TradeOutcome]?: string } = {
-        [TradeOutcome.WIN]: 'WIN',
-        [TradeOutcome.LOSS]: 'LOSS',
-        [TradeOutcome.PENDING]: 'OPEN',
-        [TradeOutcome.ENTRY_NOT_HIT]: 'NO ENTRY',
-        [TradeOutcome.SKIPPED]: 'SKIPPED',
-    };
-    if (!tone[outcome]) return null;
-    return <StatusPill tone={tone[outcome]} kicker>{text[outcome]}</StatusPill>;
-};
-
 /**
  * Full-screen trade detail — the drill-down destination when a row is
  * clicked (the old inline expansion dropped the content down inside the
@@ -92,7 +72,7 @@ const TradeDetailView: React.FC<{
     const capture = captureEfficiencyPct(trade);
 
     // --- Dynamic Mode Styling ---
-    const containerClass = "bg-surface-panel/50 border border-zinc-800";
+    const containerClass = "bg-surface-panel/50 border border-hairline";
 
     return (
         <div className="flex flex-col h-full bg-surface-page">
@@ -118,7 +98,7 @@ const TradeDetailView: React.FC<{
                         {isSimulatedTrade(trade) && (
                             <span
                                 data-testid="simulated-badge"
-                                className="rounded-control border border-hairline bg-white/[0.04] px-2 py-0.5 font-mono text-ui-xs uppercase tracking-wider text-zinc-300"
+                                className="rounded-control border border-hairline bg-white/[0.04] px-2 py-0.5 font-figure text-ui-xs text-zinc-300"
                             >
                                 Simulated
                             </span>
@@ -127,9 +107,9 @@ const TradeDetailView: React.FC<{
                     {isSimulatedTrade(trade) && (
                         <p
                             data-testid="fill-assumptions"
-                            className="mb-4 font-mono text-ui-xs text-zinc-400"
+                            className="mb-4 font-figure text-ui-xs text-zinc-400"
                         >
-                            {formatPaperFillAssumptions(trade.fillAssumptions ?? analysis?.fillAssumptions)} · {PAPER_EXECUTION_RECEIPT}
+                            {formatPaperFillAssumptions(trade.fillAssumptions ?? analysis?.fillAssumptions)} · {PAPER_EXECUTION_SCOPE}
                         </p>
                     )}
 
@@ -141,7 +121,7 @@ const TradeDetailView: React.FC<{
                         <div className={`mt-6 rounded-bubble overflow-hidden ${containerClass}`}>
                         <div className="px-5 py-6 space-y-5">
                             <SetupLifecycleCard analysis={analysis} outcome={outcome} triggeredEntryIndices={trade.triggeredEntryIndices} compact embedded />
-                            <div className="grid grid-cols-2 gap-4 text-ui-base pt-2 font-mono tabular-nums">
+                            <div className="grid grid-cols-2 gap-4 text-ui-base pt-2 font-figure tabular-nums">
 
                                 {/* Trade parameters, READ-ONLY (Phase 4, P-6):
                                     the manual outcome / PnL / leverage / class
@@ -150,11 +130,11 @@ const TradeDetailView: React.FC<{
                                     probe P-6; the VOID arm deletes). One tap
                                     asks the desk to propose the correction
                                     through its card. */}
-                                <div className="col-span-2 flex items-center justify-between bg-surface-page p-3.5 rounded-control border border-zinc-800 mb-1 flex-wrap gap-3">
-                                    <span className="text-ui-dense uppercase font-semibold text-zinc-500 tracking-widest">Trade Parameters</span>
+                                <div className="col-span-2 flex items-center justify-between bg-surface-page p-3.5 rounded-control border border-hairline mb-1 flex-wrap gap-3">
+                                    <span className="text-ui-dense font-semibold text-zinc-500">Trade Parameters</span>
                                     <div className="flex items-center gap-2.5 flex-wrap">
                                         <span className="text-ui-sm text-zinc-400">Leverage:</span>
-                                        <span className="font-mono font-bold text-zinc-200">{leverage || defaultLeverage()}x</span>
+                                        <span className="font-figure font-bold text-zinc-200">{leverage || defaultLeverage()}x</span>
                                         <span className="text-ui-sm text-zinc-400">Class:</span>
                                         <span className="text-ui-sm text-zinc-300">{(trade.tradeType || analysis?.tradeType || 'auto') === 'scalp' ? '◆ scalp' : '◇ swing'}</span>
                                     </div>
@@ -169,19 +149,19 @@ const TradeDetailView: React.FC<{
                                     </button>
                                 </div>
 
-                                <div className="p-4 bg-surface-page rounded-bubble border border-zinc-800">
-                                    <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-1.5">Entry Zone</span>
+                                <div className="p-4 bg-surface-page rounded-bubble border border-hairline">
+                                    <span className="text-ui-dense font-semibold text-zinc-500 block mb-1.5">Entry Zone</span>
                                     <span className="text-zinc-300 font-bold text-ui-base">{(entryPoints || [])[0]?.price || 'N/A'}</span>
                                 </div>
-                                <div className="p-4 bg-surface-page rounded-bubble border border-zinc-800">
-                                    <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-1.5">Stop Loss</span>
+                                <div className="p-4 bg-surface-page rounded-bubble border border-hairline">
+                                    <span className="text-ui-dense font-semibold text-zinc-500 block mb-1.5">Stop Loss</span>
                                     <div className="flex items-baseline gap-2">
                                         <span className={`${toneClass('negative', 'softText')} font-bold text-ui-base`}>{stopLoss}</span>
                                         {stopLossPercentage && <span className={`${TONE.negative.mutedText} text-ui-2xs`}>{stopLossPercentage}</span>}
                                     </div>
                                 </div>
-                                <div className="col-span-2 p-4 bg-surface-page rounded-bubble border border-zinc-800">
-                                    <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-2">Take Profit Targets</span>
+                                <div className="col-span-2 p-4 bg-surface-page rounded-bubble border border-hairline">
+                                    <span className="text-ui-dense font-semibold text-zinc-500 block mb-2">Take Profit Targets</span>
                                     <div className="flex flex-wrap gap-2">
                                         {(takeProfit || []).map((tp, i) => (
                                             <div key={i} className={`flex items-center gap-1 ${TONE.positive.faintSurface} px-2 py-1 rounded-control border ${TONE.positive.softBorder}`}>
@@ -198,21 +178,21 @@ const TradeDetailView: React.FC<{
                                     of pre-feature trades stays clean rather than
                                     showing dashes everywhere. */}
                                 {(trade.maxAdverseExcursion !== undefined || trade.maxFavorableExcursion !== undefined) && (
-                                    <div className="col-span-2 p-4 bg-surface-page rounded-bubble border border-zinc-800" data-testid="trade-excursions">
-                                        <span className="text-ui-dense uppercase font-semibold text-zinc-500 block mb-1.5">Held Through</span>
+                                    <div className="col-span-2 p-4 bg-surface-page rounded-bubble border border-hairline" data-testid="trade-excursions">
+                                        <span className="text-ui-dense font-semibold text-zinc-500 block mb-1.5">Held Through</span>
                                         <div className="flex flex-wrap items-baseline gap-x-4 gap-y-1 text-ui-base tabular-nums">
                                             <span className="text-zinc-300 tabular-nums">
                                                 worst −{trade.maxAdverseExcursion !== undefined ? `${trade.maxAdverseExcursion.toFixed(1)}%` : '—'}
-                                                <span className="text-ui-2xs uppercase tracking-wider text-zinc-600"> against</span>
+                                                <span className="text-ui-2xs first-letter:uppercase text-zinc-600"> against</span>
                                             </span>
                                             <span className="text-zinc-300">
                                                 best +{trade.maxFavorableExcursion !== undefined ? `${trade.maxFavorableExcursion.toFixed(1)}%` : '—'}
-                                                <span className="text-ui-2xs uppercase tracking-wider text-zinc-600"> in favor</span>
+                                                <span className="text-ui-2xs first-letter:uppercase text-zinc-600"> in favor</span>
                                             </span>
                                             {capture !== null && (
                                                 <span className={capture >= 50 ? toneClass('positive', 'softText') : 'text-zinc-300'}>
                                                     {capture.toFixed(0)}%
-                                                    <span className="text-ui-2xs uppercase tracking-wider text-zinc-600"> captured</span>
+                                                    <span className="text-ui-2xs first-letter:uppercase text-zinc-600"> captured</span>
                                                 </span>
                                             )}
                                         </div>
@@ -224,11 +204,11 @@ const TradeDetailView: React.FC<{
 
                                 {invalidationCriteria && invalidationCriteria.length > 0 && (
                                     <div className={`col-span-2 p-2.5 ${TONE.negative.faintSurface} rounded-control border ${TONE.negative.softBorder} ${TONE.negative.hoverBorder} transition-colors`}>
-                                        <span className={`text-ui-2xs uppercase font-bold ${TONE.negative.mutedText} block mb-1`}>Invalidation Contract</span>
+                                        <span className={`text-ui-2xs font-bold ${TONE.negative.mutedText} block mb-1`}>Invalidation Contract</span>
                                         <div className="space-y-1">
                                             {invalidationCriteria.map((c, i) => (
                                                 <div key={i} className={`text-ui-xs ${TONE.negative.ink} leading-snug`}>
-                                                    <span className={`font-mono font-bold ${toneClass('negative', 'softText')}`}>{c.level}</span>
+                                                    <span className={`font-figure font-bold ${toneClass('negative', 'softText')}`}>{c.level}</span>
                                                     <span className={`${TONE.negative.ink}`}> — {c.condition}</span>
                                                 </div>
                                             ))}
@@ -238,7 +218,7 @@ const TradeDetailView: React.FC<{
 
                                 {correctedEntry && <div className="col-span-2 bg-zinc-500/10 p-2 rounded-control border border-zinc-500/20 text-zinc-300 font-medium">Corrected Entry: {correctedEntry}</div>}
 
-                                <div className="col-span-2 text-ui-2xs text-zinc-600 pt-3 mt-1 border-t border-hairline flex justify-between uppercase tracking-wider">
+                                <div className="col-span-2 text-ui-2xs text-zinc-600 pt-3 mt-1 border-t border-hairline flex justify-between first-letter:uppercase">
                                     <span>Analyst: {(() => {
                                         const usedEntries = modelsUsed && Object.keys(modelsUsed).length > 0 ? Object.entries(modelsUsed) : [];
                                         if (usedEntries.length > 0) {
@@ -264,7 +244,7 @@ const TradeDetailView: React.FC<{
                                     <div className={`col-span-2 rounded-control border px-3 py-2 ${trade.patternMemoryGate.gateResult === 'HALT'
                                         ? ` ${TONE.negative.strongBorder} ${toneClass('negative', 'surface')}`
                                         : ' border-zinc-500/40 bg-zinc-500/10'}`}>
-                                        <span className={`text-ui-2xs font-bold uppercase tracking-widest flex items-center gap-1.5 ${trade.patternMemoryGate.gateResult === 'HALT' ? toneClass('negative') : 'text-zinc-400'}`}>
+                                        <span className={`text-ui-2xs font-bold first-letter:uppercase flex items-center gap-1.5 ${trade.patternMemoryGate.gateResult === 'HALT' ? toneClass('negative') : 'text-zinc-400'}`}>
                                             {trade.patternMemoryGate.gateResult === 'HALT' ? (
                                                 <>
                                                     <ShieldAlert className="h-3 w-3 shrink-0" aria-hidden="true" />
@@ -310,7 +290,7 @@ const TradeDetailView: React.FC<{
                     {postMortem?.trim() && (
                         <section className="mt-10" data-testid="trade-post-mortem">
                             <h3 className="text-ui-base font-semibold text-zinc-100 tracking-tight">Post-mortem</h3>
-                            <p className="text-ui-2xs font-mono uppercase tracking-widest text-zinc-500 mt-1" data-testid="trade-post-mortem-when">
+                            <p className="text-ui-2xs font-figure first-letter:uppercase text-zinc-500 mt-1" data-testid="trade-post-mortem-when">
                                 {postMortemCreatedAt ? phtDayYear(postMortemCreatedAt) : 'date not recorded'}
                                 {postMortemModel ? ` · ${modelIdToName[postMortemModel] ?? postMortemModel}` : ''}
                             </p>
@@ -343,103 +323,6 @@ const TradeDetailView: React.FC<{
         </div>
     );
 };
-
-/**
- * Compact list row — clicking it NAVIGATES to the full trade detail screen
- * (with its own Back button) instead of expanding inline.
- * Memoized: the journal can hold hundreds of rows and the list re-renders on
- * every selection/filter change. The open-detail handler takes the id so its
- * identity stays stable across parent renders.
- */
-const TradeLogRowImpl: React.FC<{
-    trade: LoggedTrade;
-    onOpenDetail: (id: string) => void;
-    isSelected: boolean;
-    onSelect: (id: string) => void;
-    isInsight: boolean;
-}> = ({ trade, onOpenDetail, isSelected, onSelect, isInsight }) => {
-    const { analysis, outcome, timestamp, pnlPercent, pnlAmount } = trade;
-    const coinName = analysis?.coinName || 'Unknown';
-    const direction = analysis?.direction || 'Neutral';
-    // The classifier's output used to exist only as something to filter on — a
-    // row never showed which class it belonged to, so the filter's result could
-    // not be checked by eye. Same glyph the chips use, one vocabulary.
-    const tradeType = trade.tradeType || analysis?.tradeType;
-    const rawStrategy = (analysis?.activeStrategies || [])[0] || analysis?.strategy || '';
-    const strategy = rawStrategy && !/\*\*|FINAL TRADE PLAN|#\s/.test(rawStrategy)
-        ? rawStrategy
-        : (analysis?.detectedPatternFamily || '');
-    const pnlLabel = pnlAmount !== undefined
-        ? `${pnlAmount >= 0 ? '+' : ''}${pnlAmount.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 })}`
-        : pnlPercent !== undefined
-            ? `${pnlPercent >= 0 ? '+' : ''}${pnlPercent.toLocaleString('en-US', { maximumFractionDigits: 1 })}%`
-            : null;
-    // Skill vs tide: alpha against holding the benchmark over the same
-    // window. Only rendered when the settle actually produced a number.
-    const alphaLabel = trade.benchmark && Number.isFinite(trade.benchmark.alphaPct)
-        ? `α ${trade.benchmark.alphaPct >= 0 ? '+' : ''}${trade.benchmark.alphaPct.toFixed(1)}%`
-        : null;
-    // Compact "how much of the move did I keep" tag; only once the outcome was
-    // recorded with a measured excursion window.
-    const capture = captureEfficiencyPct(trade);
-    const capLabel = capture !== null ? `cap ${capture.toFixed(0)}%` : null;
-
-    return (
-        <div className={`flex items-center gap-3 px-5 py-5 hover:bg-zinc-800/80 transition-colors ${isSelected ? 'bg-zinc-800' : ''}`}>
-            <div onClick={(e) => e.stopPropagation()}>
-                <input
-                    type="checkbox"
-                    checked={isSelected}
-                    onChange={() => onSelect(trade.id)}
-                    className="form-checkbox hit-target bg-surface-page border-zinc-600 text-zinc-300 rounded-control focus-visible:ring-zinc-500 cursor-pointer"
-                />
-            </div>
-            <button type="button" onClick={() => onOpenDetail(trade.id)} className="flex-1 min-w-0 flex items-center gap-3 text-left">
-                <FileTextIcon className="w-5 h-5 text-zinc-500 shrink-0" aria-hidden="true" />
-                <div className="flex-1 min-w-0">
-                    <div className="flex items-center gap-2 min-w-0">
-                        <span className="text-ui-base font-medium text-zinc-100 truncate" title={coinName}>{coinName}</span>
-                        <OutcomeBadge outcome={outcome} />
-                        {isSimulatedTrade(trade) && (
-                            <span
-                                data-testid="trade-log-simulated-badge"
-                                className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
-                            >
-                                Simulated
-                            </span>
-                        )}
-                        {analysis?.verdictReview && (
-                            <VerdictReviewPill reason={analysis.verdictReview.reason} />
-                        )}
-                        {isInsight && <span className="text-ui-xs uppercase tracking-widest text-zinc-500">memory</span>}
-                    </div>
-                    <p className="text-ui-sm text-zinc-500 mt-1 truncate tabular-nums" title={`${direction}${tradeType ? ` · ${tradeType === 'scalp' ? '◆' : '◇'} ${tradeType}` : ''}${strategy ? ` · ${strategy}` : ''} · ${phtDayYear(timestamp)}${pnlLabel ? ` · ${pnlLabel}` : ''}${alphaLabel ? ` · ${alphaLabel}` : ''}${capLabel ? ` · ${capLabel}` : ''}`}>
-                        {direction}{tradeType ? ` · ${tradeType === 'scalp' ? '◆' : '◇'} ${tradeType}` : ''}{strategy ? ` · ${strategy}` : ''} · {phtDayYear(timestamp)}
-                        {pnlLabel ? ` · ${pnlLabel}` : ''}
-                        {alphaLabel ? ` · ${alphaLabel}` : ''}
-                        {capLabel ? ` · ${capLabel}` : ''}
-                    </p>
-                </div>
-                <ChevronRightIcon className="w-4 h-4 text-zinc-600 shrink-0" aria-hidden="true" />
-            </button>
-            {tradeTaughtLesson(trade) && (
-                // O-77: a settled trade that wrote a post-mortem says so, and
-                // the link lands on the detail view where the lesson is read.
-                <button
-                    type="button"
-                    data-testid="trade-log-lesson-link"
-                    onClick={() => onOpenDetail(trade.id)}
-                    title="Open the lesson this trade's settlement wrote"
-                    className="inline-flex h-6 min-w-6 shrink-0 items-center rounded-control px-2 text-ui-xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
-                >
-                    Lesson →
-                </button>
-            )}
-        </div>
-    );
-};
-
-const TradeLogRow = React.memo(TradeLogRowImpl);
 
 const TradeLogContent: React.FC<TradeLogContentProps> = ({
     trades, onDeleteTrades, onRestoreTrades, modelIdToName, onUpdateInsights, isSummarizing, currentInsightIds, username,
@@ -749,12 +632,12 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
 
             {/* Selected Actions */}
             {selectedIds.length > 0 && (
-                <div className="p-4 border-b border-zinc-800 bg-surface-panel/50 shrink-0 animate-fade-in">
+                <div className="p-4 border-b border-hairline bg-surface-panel/50 shrink-0 animate-fade-in">
                     <div className="flex flex-col gap-2">
                         <button
                             onClick={handleUpdateInsights}
                             disabled={isSummarizing || newCount === 0}
-                            className={`w-full flex items-center justify-center gap-2 font-semibold py-3 px-4 rounded-control transition-colors duration-[150ms] ease-[var(--ease-snappy)] uppercase text-ui-sm tracking-widest disabled:opacity-50 disabled:cursor-not-allowed ${duplicateCount > 0 && newCount === 0
+                            className={`w-full flex items-center justify-center gap-2 font-semibold py-3 px-4 rounded-control transition-colors duration-[150ms] ease-[var(--ease-snappy)] text-ui-sm disabled:opacity-50 disabled:cursor-not-allowed ${duplicateCount > 0 && newCount === 0
                                 ? 'bg-zinc-800 border border-zinc-700 text-zinc-500'
                                 : 'bg-zinc-800 hover:bg-zinc-700 text-zinc-100 border border-zinc-600'
                                 }`}
@@ -767,7 +650,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                             }
                         </button>
                         {duplicateCount > 0 && (
-                            <div className="text-ui-xs text-center text-zinc-300 uppercase font-bold tracking-wider animate-pulse">
+                            <div className="text-ui-xs text-center text-zinc-300 first-letter:uppercase font-bold animate-pulse">
                                 {duplicateCount === selectedIds.length
                                     ? 'All selected trades are already in Recent Insights'
                                     : `${duplicateCount} duplicate(s) will be skipped`
@@ -780,7 +663,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                             onClick={handleOpenBulkVoidGate}
                             disabled={isSummarizing}
                             aria-expanded={gateOpen}
-                            className="w-full flex items-center justify-center gap-2 border border-hairline bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-semibold py-3 px-4 rounded-control transition-colors duration-[150ms] ease-[var(--ease-snappy)] uppercase text-ui-sm tracking-widest disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
+                            className="w-full flex items-center justify-center gap-2 border border-hairline bg-zinc-800 hover:bg-zinc-700 text-zinc-100 font-semibold py-3 px-4 rounded-control transition-colors duration-[150ms] ease-[var(--ease-snappy)] first-letter:uppercase text-ui-sm disabled:opacity-50 focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-500"
                         >
                             <TrashIcon /> Delete Selected ({selectedIds.length})
                         </button>
@@ -795,7 +678,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                 <div data-testid="bulk-delete-gate-card" className="p-4 border-b border-hairline bg-surface-panel shrink-0 animate-fade-in">
                     <div className="flex items-start justify-between gap-3">
                         <div className="min-w-0">
-                            <h3 className="text-ui-sm font-semibold uppercase tracking-wider text-zinc-300">Bulk void — review before deleting</h3>
+                            <h3 className="text-ui-sm font-semibold text-zinc-300">Bulk void — review before deleting</h3>
                             <p className="mt-1 text-ui-dense text-zinc-500">
                                 {selectedIds.length} selected trade(s) will be removed from the journal. A 60-second undo window opens after confirmation.
                             </p>
@@ -875,7 +758,7 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
             {/* Trade List - Virtualized */}
             <div className="flex-1 overflow-hidden px-8 pb-8">
                 {totalTrades === 0 && trades.length === 0 ? (
-                    <div className="h-full rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden flex flex-col">
+                    <div className="h-full rounded-bubble border border-hairline bg-surface-panel overflow-hidden flex flex-col">
                         <EmptyState
                             icon={<Bookmark className="w-8 h-8" aria-hidden="true" />}
                             title="No trades logged yet"
@@ -937,12 +820,12 @@ const TradeLogContent: React.FC<TradeLogContentProps> = ({
                         className="h-full"
                     />
                 ) : (
-                    <div className="h-full rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden flex flex-col">
+                    <div className="h-full rounded-bubble border border-hairline bg-surface-panel overflow-hidden flex flex-col">
                         <Virtuoso
                             style={{ height: '100%' }}
                             data={filteredTrades}
                             itemContent={(_index, trade) => (
-                                <div className="border-b border-zinc-800 last:border-b-0">
+                                <div className="border-b border-hairline last:border-b-0">
                                     <TradeLogRow
                                         trade={trade}
                                         onOpenDetail={openDetailForTrade}

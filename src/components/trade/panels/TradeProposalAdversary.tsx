@@ -23,7 +23,7 @@ type Adversary = NonNullable<TradeProposal['adversary']>;
 export const AdversaryVerdict: React.FC<{ adversary: Adversary }> = ({ adversary }) => (
     <span
         data-testid="adversary-verdict"
-        className={`uppercase tracking-wider ${
+        className={`first-letter:uppercase ${
             adversary.verdict === 'VETO' && !adversary.overridden
                 ? `font-medium ${toneClass('negative')}`
                 : adversary.verdict === 'CAUTION'

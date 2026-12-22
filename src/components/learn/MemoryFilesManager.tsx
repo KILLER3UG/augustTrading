@@ -362,7 +362,7 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                                     type="button"
                                     onClick={() => { setSelectedFolderId(folder.id); setIsCreatingFolder(false); setIsCreatingFile(false); }}
                                     aria-label={`Open ${folder.name}`}
-                                    className="shrink-0 rounded-control border border-zinc-800 px-2.5 py-1 text-ui-xs font-medium text-zinc-300 transition-colors hover:border-line hover:text-zinc-100"
+                                    className="shrink-0 rounded-control border border-hairline px-2.5 py-1 text-ui-xs font-medium text-zinc-300 transition-colors hover:border-line hover:text-zinc-100"
                                 >
                                     Open
                                 </button>
@@ -381,7 +381,7 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                     <div className="mt-2 space-y-1.5">
                         {corruptSidecars.map(s => (
                             <div key={s.key} className="flex items-center justify-between gap-3 rounded-control border border-hairline bg-surface-panel/60 px-2.5 py-1.5">
-                                <span className="font-mono text-ui-xs text-zinc-400">
+                                <span className="font-figure text-ui-xs text-zinc-400">
                                     {s.capturedAt ? new Date(s.capturedAt).toLocaleString() : s.key}
                                     {s.reason ? ` · ${s.reason}` : ''}
                                     {s.bytes ? ` · ${s.bytes.toLocaleString()} chars` : ''}
@@ -407,7 +407,7 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                         onChange={e => setNewFolderName(e.target.value)}
                         onKeyDown={e => { if (e.key === 'Enter') void handleCreateFolder(); if (e.key === 'Escape') { setIsCreatingFolder(false); setNewFolderName(''); } }}
                         placeholder="new-folder"
-                        className="w-full bg-surface-panel border border-zinc-800 rounded-control px-4 py-3 text-ui-base text-zinc-100 outline-none focus:border-zinc-600"
+                        className="w-full bg-surface-panel border border-hairline rounded-control px-4 py-3 text-ui-base text-zinc-100 outline-none focus:border-zinc-600"
                     />
                 </div>
             )}
@@ -436,7 +436,7 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                     <p className="text-ui-base text-zinc-500 mb-8">
                         Memory model review of your notebook. Not injected into analyses.
                     </p>
-                    <div className="flex-1 min-h-[320px] rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden flex flex-col">
+                    <div className="flex-1 min-h-[320px] rounded-bubble border border-hairline bg-surface-panel overflow-hidden flex flex-col">
                         {isReviewing ? (
                             <div className="flex-1 flex items-center justify-center gap-2 text-ui-base text-zinc-500">
                                 <Loader2 className="w-4 h-4 animate-spin" aria-hidden="true" /> Reviewing notebook…
@@ -462,7 +462,7 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                         <ChevronLeftIcon className="w-4 h-4" aria-hidden="true" /> Notebook
                     </button>
                     <div className="flex items-start justify-between gap-3 mb-2">
-                        <h4 className="text-ui-xl font-semibold text-zinc-100 tracking-tight font-mono">
+                        <h4 className="text-ui-xl font-semibold text-zinc-100 tracking-tight font-figure">
                             {selectedFile.name}
                         </h4>
                         <div className="flex items-center gap-2 shrink-0">
@@ -502,7 +502,7 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                             {' · '}{draft.length.toLocaleString()} chars
                         </p>
                     </div>
-                    <div className="flex-1 min-h-[320px] rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden flex flex-col">
+                    <div className="flex-1 min-h-[320px] rounded-bubble border border-hairline bg-surface-panel overflow-hidden flex flex-col">
                         {isPreview ? (
                             <div className="flex-1 overflow-y-auto custom-scrollbar px-8 py-8 lg:px-10 lg:py-10">
                                 <MarkdownContent content={draft || '(empty file)'} className="text-ui-lede leading-8" />
@@ -512,7 +512,7 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                                 value={draft}
                                 onChange={e => { setDraft(e.target.value); setIsDirty(true); }}
                                 spellCheck={false}
-                                className="flex-1 w-full resize-none bg-transparent px-8 py-8 lg:px-10 lg:py-10 text-ui-lede leading-8 text-zinc-200 font-mono focus:outline-none custom-scrollbar"
+                                className="flex-1 w-full resize-none bg-transparent px-8 py-8 lg:px-10 lg:py-10 text-ui-lede leading-8 text-zinc-200 font-figure focus:outline-none custom-scrollbar"
                                 placeholder="# Write what the model should know…"
                                 aria-label={`Edit ${selectedFile.name}`}
                             />
@@ -528,11 +528,11 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                     >
                         <ChevronLeftIcon className="w-4 h-4" aria-hidden="true" /> Notebook
                     </button>
-                    <h4 className="text-ui-xl font-semibold text-zinc-100 tracking-tight font-mono mb-8">
+                    <h4 className="text-ui-xl font-semibold text-zinc-100 tracking-tight font-figure mb-8">
                         {selectedFolder.name}
                     </h4>
-                    <div className="flex-1 min-h-0 rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden flex flex-col">
-                        <div className="flex items-center justify-end px-5 py-3 border-b border-zinc-800 shrink-0">
+                    <div className="flex-1 min-h-0 rounded-bubble border border-hairline bg-surface-panel overflow-hidden flex flex-col">
+                        <div className="flex items-center justify-end px-5 py-3 border-b border-hairline shrink-0">
                             <button
                                 type="button"
                                 onClick={() => { setIsCreatingFile(v => !v); setIsCreatingFolder(false); }}
@@ -542,14 +542,14 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                             </button>
                         </div>
                         {isCreatingFile && (
-                            <div className="px-5 py-3 border-b border-zinc-800">
+                            <div className="px-5 py-3 border-b border-hairline">
                                 <input
                                     autoFocus
                                     value={newFileName}
                                     onChange={e => setNewFileName(e.target.value)}
                                     onKeyDown={e => { if (e.key === 'Enter') void handleCreateFile(); if (e.key === 'Escape') { setIsCreatingFile(false); setNewFileName(''); } }}
                                     placeholder="my-note.md"
-                                    className="w-full bg-surface-page border border-zinc-800 rounded-control px-4 py-2 text-ui-base text-zinc-100 outline-none focus:border-zinc-600"
+                                    className="w-full bg-surface-page border border-hairline rounded-control px-4 py-2 text-ui-base text-zinc-100 outline-none focus:border-zinc-600"
                                 />
                             </div>
                         )}
@@ -564,20 +564,20 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                                         key={file.id}
                                         type="button"
                                         onClick={() => { void handleFileSwitch(file); }}
-                                        className="w-full flex items-center gap-4 px-5 py-3 border-b border-zinc-800/80 last:border-b-0 hover:bg-white/[0.04] transition-colors text-left"
+                                        className="w-full flex items-center gap-4 px-5 py-3 border-b border-hairline last:border-b-0 hover:bg-white/[0.04] transition-colors text-left"
                                     >
                                         <FileTextIcon className="w-4 h-4 text-zinc-600 shrink-0" aria-hidden="true" />
                                         {/* The reference's row: the name, what it
                                             says, and when it was last written. */}
                                         <span className="flex w-[26%] min-w-0 shrink-0 items-center gap-2">
-                                            <span className="min-w-0 truncate font-mono text-ui-base text-zinc-100" title={file.name}>
+                                            <span className="min-w-0 truncate font-figure text-ui-base text-zinc-100" title={file.name}>
                                                 {file.name}
                                             </span>
                                             {file.autoManaged && (
-                                                <span className="text-ui-xs uppercase tracking-widest text-zinc-600 shrink-0">auto</span>
+                                                <span className="text-ui-xs first-letter:uppercase text-zinc-600 shrink-0">auto</span>
                                             )}
                                             {!file.enabled && (
-                                                <span className="text-ui-xs uppercase tracking-widest text-zinc-600 shrink-0">off</span>
+                                                <span className="text-ui-xs first-letter:uppercase text-zinc-600 shrink-0">off</span>
                                             )}
                                         </span>
                                         <span
@@ -597,8 +597,8 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                     </div>
                 </div>
             ) : (
-                <div className="flex-1 min-h-0 rounded-bubble border border-zinc-800 bg-surface-panel overflow-hidden flex flex-col">
-                    <div className="flex items-center justify-end px-5 py-3 border-b border-zinc-800 shrink-0">
+                <div className="flex-1 min-h-0 rounded-bubble border border-hairline bg-surface-panel overflow-hidden flex flex-col">
+                    <div className="flex items-center justify-end px-5 py-3 border-b border-hairline shrink-0">
                         <button
                             type="button"
                             onClick={() => { setIsCreatingFolder(v => !v); setIsCreatingFile(false); }}
@@ -615,7 +615,7 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                                 setSelectedFolderId(null);
                                 setSelectedFileId(null);
                             }}
-                            className="w-full flex items-center gap-4 px-5 py-3 border-b border-zinc-800/80 hover:bg-white/[0.04] transition-colors text-left"
+                            className="w-full flex items-center gap-4 px-5 py-3 border-b border-hairline hover:bg-white/[0.04] transition-colors text-left"
                         >
                             <FileText className="w-4 h-4 text-zinc-600 shrink-0" aria-hidden="true" />
                             <span className="w-[26%] min-w-0 shrink-0 truncate text-ui-base font-medium text-zinc-100" title="Suggestions">
@@ -652,7 +652,7 @@ const MemoryFilesManager: React.FC<MemoryFilesManagerProps> = ({
                                 return (
                                     <div
                                         key={folder.id}
-                                        className="flex w-full items-center border-b border-zinc-800/80 text-left transition-colors last:border-b-0 hover:bg-white/[0.04] group/folder"
+                                        className="flex w-full items-center border-b border-hairline text-left transition-colors last:border-b-0 hover:bg-white/[0.04] group/folder"
                                     >
                                         <button
                                             type="button"

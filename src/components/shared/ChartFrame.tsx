@@ -129,7 +129,7 @@ const ChartFrame: React.FC<ChartFrameProps> = ({
                 <header className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-hairline px-4 py-2.5">
                     <div className="min-w-0">
                         {title && (
-                            <p className="truncate font-mono text-ui-xs font-medium uppercase tracking-[0.08em] text-zinc-400">{title}</p>
+                            <p className="truncate font-figure text-ui-xs font-medium first-letter:uppercase text-zinc-400">{title}</p>
                         )}
                         {subtitle && <div className="mt-0.5 text-ui-2xs text-zinc-500">{subtitle}</div>}
                     </div>

@@ -18,6 +18,7 @@
  */
 
 import React, { useState } from 'react';
+import { ArrowUpIcon } from '../shared/Icons';
 
 export const AUGUST_ASK_EVENT = 'august:ask';
 
@@ -65,9 +66,10 @@ export const TellAugustBar: React.FC<{ onSent?: () => void; busy?: boolean }> = 
     };
     return (
         <div
-            className="flex shrink-0 items-center gap-2 border-t border-hairline bg-surface-page/80 px-4 py-3"
+            className="shrink-0 border-t border-hairline bg-surface-page px-4 py-3"
             data-testid="tell-august-bar"
         >
+            <div className="flex items-center gap-2 rounded-composer border border-hairline bg-surface-panel py-1 pl-4 pr-1 transition-colors focus-within:border-line">
             <input
                 type="text"
                 value={draft}
@@ -76,17 +78,20 @@ export const TellAugustBar: React.FC<{ onSent?: () => void; busy?: boolean }> = 
                 placeholder="Tell August what to change"
                 aria-label="Tell August what to change"
                 maxLength={500}
-                className="min-w-0 flex-1 rounded-control border border-hairline bg-white/[0.03] px-3 py-2 text-ui-sm text-zinc-100 placeholder:text-zinc-600 focus:border-zinc-600 focus:outline-none"
+                className="h-8 min-w-0 flex-1 bg-transparent text-ui-sm text-zinc-100 placeholder:text-zinc-500 focus:outline-none"
             />
             <button
                 type="button"
                 onClick={submit}
                 disabled={!draft.trim() || busy}
                 data-testid="tell-august-ask"
-                className="shrink-0 rounded-control bg-zinc-100 px-3 py-2 text-ui-sm font-semibold text-zinc-950 transition-colors hover:bg-white disabled:cursor-not-allowed disabled:bg-zinc-700 disabled:text-zinc-400"
+                aria-label="Ask"
+                title="Ask August"
+                className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-zinc-100 text-surface-page transition-colors hover:bg-white disabled:cursor-not-allowed disabled:bg-zinc-800 disabled:text-zinc-500"
             >
-                Ask
+                <ArrowUpIcon className="h-4 w-4" aria-hidden="true" />
             </button>
+            </div>
         </div>
     );
 };

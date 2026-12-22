@@ -343,7 +343,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                         if (next.has(row.key)) next.delete(row.key); else next.add(row.key);
                                         return next;
                                     })}
-                                    className="h-6 shrink-0 rounded-control px-2 text-ui-2xs uppercase tracking-wider text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                                    className="h-6 shrink-0 rounded-control px-2 text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                                 >
                                     View
                                 </button>
@@ -395,12 +395,12 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                     title="Undo this write and refuse the same suggestion later"
                                     data-testid={`write-receipt-undo-${row.kind}`}
                                     onClick={() => undo(row)}
-                                    className="h-6 shrink-0 rounded-control px-2 text-ui-2xs font-bold uppercase tracking-wider text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-50"
+                                    className="h-6 shrink-0 rounded-control px-2 text-ui-2xs font-bold text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-50"
                                 >
                                     Undo
                                 </button>
                             ) : undoneRow ? (
-                                <span className="shrink-0 text-ui-2xs uppercase tracking-wider text-zinc-600">Undone</span>
+                                <span className="shrink-0 text-ui-2xs text-zinc-600">Undone</span>
                             ) : (
                                 <span className="shrink-0 text-ui-2xs text-zinc-600" title={why}>View only</span>
                             )}
@@ -415,7 +415,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                     if (next.has(row.key)) next.delete(row.key); else next.add(row.key);
                                     return next;
                                 })}
-                                className="h-6 shrink-0 rounded-control px-2 text-ui-2xs uppercase tracking-wider text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
+                                className="h-6 shrink-0 rounded-control px-2 text-ui-2xs text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200"
                             >
                                 View
                             </button>
@@ -428,7 +428,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                         className="mt-1 overflow-hidden rounded-control border border-hairline bg-surface-page/90"
                                     >
                                         {diff && diff.lines.length > 0 && (
-                                            <div className="flex items-center justify-between gap-2 border-b border-hairline bg-surface-panel/50 px-2 py-1 font-mono text-ui-2xs text-zinc-400">
+                                            <div className="flex items-center justify-between gap-2 border-b border-hairline bg-surface-panel/50 px-2 py-1 font-figure text-ui-2xs text-zinc-400">
                                                 <span className="tabular-nums">
                                                     <span className={TONE.positive.text}>+{diff.added}</span>
                                                     {' / '}
@@ -451,7 +451,7 @@ const WriteReceiptRows: React.FC<{ toolIds: string[] }> = ({ toolIds }) => {
                                         {!showRaw && diff ? (
                                             <div
                                                 data-testid="receipt-line-diff"
-                                                className="max-h-48 overflow-auto py-1 font-mono text-ui-2xs leading-4"
+                                                className="max-h-48 overflow-auto py-1 font-figure text-ui-2xs leading-4"
                                             >
                                                 {diff.lines.map((ln, idx) => (
                                                     <div
@@ -535,8 +535,8 @@ const HeldInterceptBanner: React.FC<{ toolIds: readonly string[] }> = ({ toolIds
         <div data-testid="held-intercept-banner" role="note" className="space-y-1 rounded-control border border-hairline bg-surface-panel/50 px-3 py-2">
             {holds.map(h => (
                 <p key={`${h.action}:${h.reason}`} className="text-ui-dense leading-5 text-zinc-400">
-                    <span className="mr-1.5 rounded-badge border border-hairline px-1 font-mono text-ui-2xs uppercase tracking-wide text-zinc-300">Held</span>
-                    Paused <span className="font-mono text-zinc-300">{h.action}</span>
+                    <span className="mr-1.5 rounded-badge border border-hairline px-1 font-figure text-ui-2xs text-zinc-300">Held</span>
+                    Paused <span className="font-figure text-zinc-300">{h.action}</span>
                     {h.kind === 'rule' ? ' — your standing rule: ' : ' — '}
                     <span className="text-zinc-300">{h.reason}</span>
                 </p>
@@ -787,7 +787,7 @@ const ChatWorkTimeline: React.FC<ChatWorkTimelineProps> = ({ entry, symbol, inte
                         )}
                         {settled && entry.trace && (
                             <details data-testid="turn-trace" className="mt-0.5 py-0.5">
-                                <summary className="cursor-pointer select-none font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
+                                <summary className="cursor-pointer select-none font-figure text-ui-2xs text-zinc-500">
                                     Trace · {entry.trace.cacheWarm === null
                                         ? 'first turn'
                                         : entry.trace.cacheWarm

@@ -42,7 +42,7 @@ const SessionUsagePanel: React.FC = () => {
     const renderSummary = (label: string, s: ReturnType<typeof summarizeUsagePeriod>): React.ReactNode => {
         const tokens = s.promptTokens + s.completionTokens || s.tokensEst;
         return (
-            <div className="rounded-bubble border border-zinc-800 bg-surface-panel p-4">
+            <div className="rounded-bubble border border-hairline bg-surface-panel p-4">
                 <p className="text-ui-dense text-zinc-500">{label}</p>
                 <p className="mt-1 text-ui-base text-zinc-100">{s.runs} runs · {Math.round(s.durationMs / 1000)}s</p>
                 <p className="mt-1 text-ui-dense text-zinc-500">
@@ -69,8 +69,8 @@ const SessionUsagePanel: React.FC = () => {
                 {renderSummary('Last 7 days', week)}
             </div>
             {models.length > 0 && (
-                <div className="rounded-bubble border border-zinc-800 bg-surface-panel p-4">
-                    <p className="text-ui-dense font-semibold uppercase tracking-widest text-zinc-500">Today by model</p>
+                <div className="rounded-bubble border border-hairline bg-surface-panel p-4">
+                    <p className="text-ui-dense font-semibold text-zinc-500">Today by model</p>
                     <div className="mt-3 flex items-center gap-4">
                         <svg viewBox="0 0 80 80" className="h-20 w-20 shrink-0" aria-hidden="true">
                             {models.reduce<{ offset: number; nodes: React.ReactNode[] }>((acc, slice, index) => {
@@ -157,8 +157,8 @@ export const HarnessControls: React.FC = () => {
             .catch(err => console.warn('[SelfMod] the switch did not take effect:', err));
     };
     return (
-        <div className="space-y-3 rounded-bubble border border-zinc-800 bg-surface-panel p-4">
-            <p className="text-ui-dense font-semibold uppercase tracking-widest text-zinc-500">Harness</p>
+        <div className="space-y-3 rounded-bubble border border-hairline bg-surface-panel p-4">
+            <p className="text-ui-dense font-semibold text-zinc-500">Harness</p>
             <label className="block text-ui-dense text-zinc-400">
                 Account equity (USD)
                 <input

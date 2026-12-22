@@ -54,7 +54,7 @@ const UpdateOverlay: React.FC = () => {
             aria-live="assertive"
             aria-label="Restarting to install application update"
         >
-            <div className="relative mx-4 w-full max-w-md overflow-hidden rounded-bubble border border-zinc-800 bg-surface-panel p-8 shadow-elevated">
+            <div className="relative mx-4 w-full max-w-md overflow-hidden rounded-bubble border border-hairline bg-surface-panel p-8 shadow-elevated">
                 <div
                     aria-hidden="true"
                     className="pointer-events-none absolute -top-24 left-1/2 h-64 w-64 -translate-x-1/2 rounded-full"

@@ -29,7 +29,7 @@ const LevelCell: React.FC<{ label: string; before?: number; after?: number }> = 
     const changed = before !== after;
     return (
         <div>
-            <div className="font-mono text-ui-xs uppercase text-zinc-500">{label}</div>
+            <div className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">{label}</div>
             <div className={changed ? 'font-semibold text-zinc-200' : 'text-zinc-400'}>
                 {changed ? `${fmt(before)} → ${fmt(after)}` : fmt(after)}
             </div>
@@ -48,11 +48,11 @@ export const TradeActionCard: React.FC<TradeActionCardProps> = ({ proposal, curr
                 </span>
                 <span
                     data-testid="simulated-badge"
-                    className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300"
+                    className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300"
                 >
                     Simulated
                 </span>
-                <span className="font-mono text-ui-xs uppercase tracking-wider text-zinc-500">
+                <span className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">
                     proposed on an armed plan
                 </span>
             </div>
@@ -60,7 +60,7 @@ export const TradeActionCard: React.FC<TradeActionCardProps> = ({ proposal, curr
             <p className="mt-2 text-ui-sm text-zinc-300">{proposal.reason}</p>
 
             {!isClose && (
-                <div className="mt-2 grid grid-cols-3 gap-2 rounded-control border border-hairline bg-white/[0.02] p-2 font-mono text-ui-dense tabular-nums">
+                <div className="mt-2 grid grid-cols-3 gap-2 rounded-control border border-hairline bg-white/[0.02] p-2 font-figure text-ui-dense tabular-nums">
                     <LevelCell label="Entry" before={current?.entry} after={proposal.entry ?? current?.entry} />
                     <LevelCell label="SL" before={current?.stopLoss} after={proposal.stopLoss ?? current?.stopLoss} />
                     <LevelCell label="TP1" before={current?.takeProfits?.[0]}
@@ -77,7 +77,7 @@ export const TradeActionCard: React.FC<TradeActionCardProps> = ({ proposal, curr
                    >
                     Dismiss
                 </Button>
-                <span className="ml-auto font-mono text-ui-xs text-zinc-600">
+                <span className="ml-auto font-figure text-ui-xs text-zinc-600">
                     nothing changes until you confirm
                 </span>
             </div>

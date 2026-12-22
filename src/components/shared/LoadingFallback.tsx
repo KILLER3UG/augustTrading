@@ -56,9 +56,10 @@ export const LoadingFallback: React.FC<LoadingFallbackProps> = ({ variant = 'pan
     }
     if (variant === 'surface') {
         return (
-            <div className="motion-skeleton-delay flex h-full min-h-0 w-full flex-col gap-3 bg-surface-page p-4" role="status" aria-label={label}>
-                <div className="h-8 w-40 animate-pulse rounded-control bg-surface-panel" />
-                <div className="flex-1 animate-pulse rounded-bubble border border-hairline bg-surface-panel" />
+            <div className="motion-skeleton-delay flex h-full min-h-0 w-full flex-col gap-3 bg-surface-page p-8" role="status" aria-label={label}>
+                <div className="h-5 w-40 animate-pulse rounded-control bg-surface-panel" />
+                <div className="h-3 w-1/2 animate-pulse rounded-control bg-surface-panel" />
+                <div className="h-3 w-1/3 animate-pulse rounded-control bg-surface-panel" />
             </div>
         );
     }

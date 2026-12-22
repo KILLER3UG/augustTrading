@@ -27,21 +27,21 @@ interface SessionPlanCardProps {
 }
 
 const Bounds: React.FC<{ proposal: SessionPlanProposal }> = ({ proposal }) => (
-    <div className="mt-2 grid grid-cols-2 gap-2 rounded-control border border-hairline bg-white/[0.02] p-2 font-mono text-ui-dense tabular-nums">
+    <div className="mt-2 grid grid-cols-2 gap-2 rounded-control border border-hairline bg-white/[0.02] p-2 font-figure text-ui-dense tabular-nums">
         <div>
-            <div className="font-mono text-ui-xs uppercase text-zinc-500">Bias</div>
+            <div className="font-figure text-ui-xs text-zinc-500">Bias</div>
             <div className="font-semibold text-zinc-200">{proposal.sessionBias}</div>
         </div>
         <div>
-            <div className="font-mono text-ui-xs uppercase text-zinc-500">Max trades</div>
+            <div className="font-figure text-ui-xs text-zinc-500">Max trades</div>
             <div className="text-zinc-400">{proposal.maxTrades}</div>
         </div>
         <div>
-            <div className="font-mono text-ui-xs uppercase text-zinc-500">Max loss</div>
+            <div className="font-figure text-ui-xs text-zinc-500">Max loss</div>
             <div className="text-zinc-400">{proposal.maxLossR}R</div>
         </div>
         <div>
-            <div className="font-mono text-ui-xs uppercase text-zinc-500">Session</div>
+            <div className="font-figure text-ui-xs text-zinc-500">Session</div>
             <div className="text-zinc-400">{proposal.dateKey}</div>
         </div>
     </div>
@@ -59,12 +59,12 @@ export const SessionPlanCard: React.FC<SessionPlanCardProps> = ({
                     <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
                         Session plan active
                     </span>
-                    <span className="font-mono text-ui-xs uppercase tracking-wider text-zinc-500">
+                    <span className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">
                         verified once per session
                     </span>
-                    <span className="ml-auto font-mono text-ui-xs tabular-nums text-zinc-500">{proposal.dateKey}</span>
+                    <span className="ml-auto font-figure text-ui-xs tabular-nums text-zinc-500">{proposal.dateKey}</span>
                 </div>
-                <p className="mt-2 font-mono text-ui-dense tabular-nums text-zinc-300">
+                <p className="mt-2 font-figure text-ui-dense tabular-nums text-zinc-300">
                     Focus {proposal.focusPairs.join(', ')} · bias {proposal.sessionBias}
                     {' · '}max {proposal.maxTrades} trades · max loss {proposal.maxLossR}R
                 </p>
@@ -75,7 +75,7 @@ export const SessionPlanCard: React.FC<SessionPlanCardProps> = ({
                             data-testid="session-plan-revert">
                             Revert session plan
                         </button>
-                        <span className="font-mono text-ui-2xs text-zinc-600">window {secondsLeft}s</span>
+                        <span className="font-figure text-ui-2xs text-zinc-600">window {secondsLeft}s</span>
                     </div>
                 )}
             </div>
@@ -89,18 +89,18 @@ export const SessionPlanCard: React.FC<SessionPlanCardProps> = ({
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
                     Session plan
                 </span>
-                <span className="ml-auto font-mono text-ui-xs uppercase tracking-wider text-zinc-500">
+                <span className="ml-auto font-figure text-ui-xs first-letter:uppercase text-zinc-500">
                     {proposal.dateKey}
                 </span>
             </div>
 
-            <p className="mt-2 font-mono text-ui-dense uppercase tracking-wider text-zinc-500">Focus pairs</p>
-            <p className="font-mono text-ui-dense tabular-nums text-zinc-200">{proposal.focusPairs.join(', ')}</p>
+            <p className="mt-2 font-figure text-ui-dense text-zinc-500">Focus pairs</p>
+            <p className="font-figure text-ui-dense tabular-nums text-zinc-200">{proposal.focusPairs.join(', ')}</p>
 
             <Bounds proposal={proposal} />
 
-            <p className="mt-2 font-mono text-ui-dense uppercase tracking-wider text-zinc-500">Invalidations</p>
-            <ul className="mt-1 space-y-0.5 font-mono text-ui-dense text-zinc-300">
+            <p className="mt-2 font-figure text-ui-dense text-zinc-500">Invalidations</p>
+            <ul className="mt-1 space-y-0.5 font-figure text-ui-dense text-zinc-300">
                 {proposal.invalidations.map((item, i) => <li key={i}>· {item}</li>)}
             </ul>
 

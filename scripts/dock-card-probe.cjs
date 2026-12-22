@@ -144,12 +144,12 @@ async function main() {
         page.on('pageerror', (err) => pageErrors.push(String(err && err.stack || err)));
 
         await seed(page);
-        await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+        await page.goto(BASE + '/', { waitUntil: 'domcontentloaded', timeout: 120000 });
         await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 });
         const ws = page.locator('input[placeholder="Create New Workspace"]');
         if (await ws.count()) {
             await ws.first().fill('Probe User');
-            await page.locator('button').filter({ hasText: /^Enter$/ }).first().click();
+            await page.locator('form:has(#workspace-name) button[type="submit"]').click();
             await sleep(1500);
         }
         await page.waitForSelector('[data-testid="trade-view"]', { timeout: 25000 });

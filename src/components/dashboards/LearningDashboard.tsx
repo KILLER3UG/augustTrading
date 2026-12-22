@@ -117,14 +117,14 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
         >
             <div className="flex flex-wrap items-center justify-between gap-2">
                 <div>
-                    <h5 className="text-ui-xs font-bold uppercase tracking-wider text-zinc-400">
+                    <h5 className="text-ui-xs font-bold text-zinc-400">
                         Execution Autopsy
                     </h5>
                     <p className="mt-0.5 text-ui-2xs text-zinc-500">
                         MFE/MAE excursion &amp; behavioral audit across {autopsy.sampleCount} settled trades
                     </p>
                 </div>
-                <span className="rounded-control border border-hairline bg-white/[0.03] px-2 py-0.5 font-mono text-ui-2xs text-zinc-300 tabular-nums">
+                <span className="rounded-control border border-hairline bg-white/[0.03] px-2 py-0.5 font-figure text-ui-2xs text-zinc-300 tabular-nums">
                     Avg {fmtR(autopsy.efficiency.avgOutcomeR)}
                 </span>
             </div>
@@ -132,30 +132,30 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
             <div className="grid grid-cols-2 gap-2.5 sm:grid-cols-4">
                 <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
                     <SectionLabel>MFE Giveback</SectionLabel>
-                    <p className="mt-1 font-mono text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-mfe-giveback">
+                    <p className="mt-1 font-figure text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-mfe-giveback">
                         {fmtPct(autopsy.mfeGiveback.rate)}
                     </p>
-                    <p className="mt-0.5 font-mono text-ui-2xs text-zinc-500 tabular-nums">
+                    <p className="mt-0.5 font-figure text-ui-2xs text-zinc-500 tabular-nums">
                         {autopsy.mfeGiveback.count}/{autopsy.mfeGiveback.eligible} peaked &ge;+1.5R
                     </p>
                 </div>
 
                 <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
                     <SectionLabel>Immediate Stop-Outs</SectionLabel>
-                    <p className="mt-1 font-mono text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-immediate-stops">
+                    <p className="mt-1 font-figure text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-immediate-stops">
                         {fmtPct(autopsy.immediateStopOut.rate)}
                     </p>
-                    <p className="mt-0.5 font-mono text-ui-2xs text-zinc-500 tabular-nums">
+                    <p className="mt-0.5 font-figure text-ui-2xs text-zinc-500 tabular-nums">
                         {autopsy.immediateStopOut.count}/{autopsy.immediateStopOut.eligible} stops &lt;+0.3R MFE
                     </p>
                 </div>
 
                 <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
                     <SectionLabel>Revenge Clusters</SectionLabel>
-                    <p className="mt-1 font-mono text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-revenge-clusters">
+                    <p className="mt-1 font-figure text-ui-sm font-semibold text-zinc-100 tabular-nums" data-testid="autopsy-revenge-clusters">
                         {autopsy.behavioral.revengeClusters.length}
                     </p>
-                    <p className="mt-0.5 font-mono text-ui-2xs text-zinc-500 tabular-nums">
+                    <p className="mt-0.5 font-figure text-ui-2xs text-zinc-500 tabular-nums">
                         &le;30m re-entries · max streak {autopsy.behavioral.maxLossStreak}L
                     </p>
                 </div>
@@ -163,7 +163,7 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
                 <div className="rounded-control border border-hairline bg-surface-page/50 p-2.5">
                     <SectionLabel>Weakest Session / Playbook</SectionLabel>
                     <p
-                        className="mt-1 truncate font-mono text-ui-xs font-semibold text-zinc-100"
+                        className="mt-1 truncate font-figure text-ui-xs font-semibold text-zinc-100"
                         data-testid="autopsy-weakest-leak"
                         title={weakestPlaybook?.flaggedLeak
                             ? `${humanizeSkillTitle('', weakestPlaybook.key)} (${weakestPlaybook.key}) — ${fmtR(weakestPlaybook.expectancyR)} over N=${weakestPlaybook.sample}`
@@ -177,7 +177,7 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
                                 ? `${weakestSession.key} UTC (${fmtR(weakestSession.expectancyR)})`
                                 : 'None flagged'}
                     </p>
-                    <p className="mt-0.5 truncate font-mono text-ui-2xs text-zinc-500">
+                    <p className="mt-0.5 truncate font-figure text-ui-2xs text-zinc-500">
                         {weakestPlaybook && weakestSession
                             ? `${weakestSession.key} UTC ${fmtR(weakestSession.expectancyR)}`
                             : `Capture eff. ${fmtPct(autopsy.efficiency.captureEfficiency)}`}
@@ -205,8 +205,8 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
         return (
             <div data-testid="learn-analytics" className="space-y-4 p-3 sm:p-4 overflow-y-auto custom-scrollbar">
                 <div className="flex items-center justify-between gap-2">
-                    <h4 className="text-ui-xs sm:text-ui-sm font-bold text-zinc-400 uppercase tracking-wider">Learning &amp; accuracy</h4>
-                    <span className="font-mono text-ui-dense text-zinc-500">
+                    <h4 className="text-ui-xs sm:text-ui-sm font-bold text-zinc-400">Learning &amp; accuracy</h4>
+                    <span className="font-figure text-ui-dense text-zinc-500">
                         Drawdown <span data-testid="learning-drawdown-value" className="font-semibold text-zinc-100">0.0%</span>
                     </span>
                 </div>

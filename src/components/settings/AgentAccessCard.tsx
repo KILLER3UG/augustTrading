@@ -13,7 +13,7 @@ import {
 } from '../../services/infrastructure/agentBridgeService';
 import { agentClientSetups, agentListeningLabel, type AgentClientId } from './agentClientSetups';
 import type { AgentScope } from '../../services/infrastructure/agentBridgeCore';
-import { TONE } from '../../utils/runStatus';
+import { DONE, TONE } from '../../utils/runStatus';
 import { ToggleSwitch } from '../shared/ToggleSwitch';
 
 import { rovingKeyDown } from '../shared/rovingKeys';
@@ -232,7 +232,7 @@ export const AgentAccessCard: React.FC = () => {
                                                 <div className="flex items-center gap-1.5">
                                                     <span className="truncate text-ui-xs font-medium text-zinc-200">{dc.label}</span>
                                                     {dc.connected ? (
-                                                        <span className={`rounded-badge px-1.5 py-0.5 text-ui-2xs font-medium ${TONE.positive.surface} ${TONE.positive.softText}`}>
+                                                        <span className={`rounded-badge px-1.5 py-0.5 text-ui-2xs font-medium ${DONE.surface} ${DONE.softText}`}>
                                                             Connected
                                                         </span>
                                                     ) : dc.installed ? (
@@ -259,7 +259,7 @@ export const AgentAccessCard: React.FC = () => {
                                 <p
                                     role="status"
                                     data-testid="agent-hub-notice"
-                                    className={`text-ui-xs leading-4 ${connectNotice.ok ? TONE.positive.softText : TONE.negative.text}`}
+                                    className={`text-ui-xs leading-4 ${connectNotice.ok ? DONE.softText : TONE.negative.text}`}
                                 >
                                     {connectNotice.text}
                                 </p>

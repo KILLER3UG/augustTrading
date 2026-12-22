@@ -152,7 +152,7 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
                                 onClick={() => setFace('auto')}
                                 data-testid="face-auto"
                                 aria-label="Auto face (follows the name)"
-                                className={`flex h-11 w-11 items-center justify-center rounded-control border text-ui-xs font-semibold uppercase tracking-wide ${
+                                className={`flex h-11 w-11 items-center justify-center rounded-control border text-ui-xs font-semibold ${
                                     face === 'auto' ? 'border-zinc-400 bg-zinc-800 text-zinc-200' : 'border-hairline text-zinc-500 hover:border-line'
                                 }`}
                             >
@@ -311,7 +311,7 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
                         IS the mandate. Empty = the general-analyst default. */}
                     <div className="space-y-3 rounded-control border border-hairline bg-surface-panel/50 p-3">
                         <div>
-                            <span className="mb-1 block text-ui-dense font-semibold uppercase tracking-widest text-zinc-500">Trader instructions</span>
+                            <span className="mb-1 block text-ui-dense font-semibold text-zinc-500">Trader instructions</span>
                             <textarea
                                 value={customPrompt}
                                 onChange={e => setCustomPrompt(e.target.value)}
@@ -338,7 +338,7 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
                     {advancedOpen && (
                         <div className="space-y-3 rounded-control border border-hairline bg-surface-panel/50 p-3">
                             <div>
-                                <span className="mb-1 block text-ui-dense font-semibold uppercase tracking-widest text-zinc-500">Shared notebook</span>
+                                <span className="mb-1 block text-ui-dense font-semibold text-zinc-500">Shared notebook</span>
                                 <label className="flex items-start gap-2 text-ui-sm text-zinc-300">
                                     <input type="checkbox" checked={isolated} data-testid="bot-memory-isolated"
                                         onChange={e => setIsolated(e.target.checked)}
@@ -353,7 +353,7 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
                                 </label>
                             </div>
                             <div>
-                                <span className="mb-1 block text-ui-dense font-semibold uppercase tracking-widest text-zinc-500">Provider</span>
+                                <span className="mb-1 block text-ui-dense font-semibold text-zinc-500">Provider</span>
                                 <SelectMenu
                                     aria-label="Provider"
                                     data-testid="bot-provider"
@@ -364,7 +364,7 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
                                 />
                             </div>
                             <div>
-                                <span className="mb-1 block text-ui-dense font-semibold uppercase tracking-widest text-zinc-500">Model</span>
+                                <span className="mb-1 block text-ui-dense font-semibold text-zinc-500">Model</span>
                                 <SelectMenu
                                     aria-label="Model"
                                     data-testid="bot-model"

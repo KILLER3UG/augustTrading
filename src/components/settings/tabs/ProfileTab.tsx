@@ -165,8 +165,8 @@ const ProfileTab: React.FC<{ tab: ProfileTabProps }> = ({ tab: props }) => {
                     { label: 'Installed version', value: `v${APP_VERSION}` },
                 ].map(stat => (
                     <div key={stat.label} className="rounded-card border border-hairline bg-surface-panel/40 px-4 py-3">
-                        <div className="font-mono text-ui-xs uppercase tracking-[0.08em] text-zinc-500">{stat.label}</div>
-                        <div className="mt-1.5 font-mono text-ui-xl font-medium tabular-nums text-zinc-100">{stat.value}</div>
+                        <div className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">{stat.label}</div>
+                        <div className="mt-1.5 font-figure text-ui-xl font-medium tabular-nums text-zinc-100">{stat.value}</div>
                     </div>
                 ))}
             </div>

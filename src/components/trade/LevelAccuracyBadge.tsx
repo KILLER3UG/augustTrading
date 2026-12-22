@@ -65,10 +65,10 @@ export const LevelAccuracyBadge: React.FC<Props> = ({ drawings, candles, classNa
                 micro-label (the readout row's own rule) and the figure keeps
                 the monospace tabular figures every number in this app
                 carries. */}
-            <span className="text-ui-xs font-bold text-zinc-500 uppercase tracking-wider">
+            <span className="text-ui-xs font-bold text-zinc-500">
                 Levels
             </span>
-            <span className="font-mono tabular-nums text-zinc-300">{pct}%</span>
+            <span className="font-figure tabular-nums text-zinc-300">{pct}%</span>
             <span className="text-zinc-600">
                 reached ({reached}/{judged})
             </span>

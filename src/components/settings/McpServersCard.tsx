@@ -18,7 +18,7 @@ import {
     type McpServerStatus,
     type McpTransport,
 } from '../../utils/mcpClientCore';
-import { toneClass } from '../../utils/runStatus';
+import { DONE, toneClass } from '../../utils/runStatus';
 
 import { SectionLabel } from '../ui/SectionLabel';
 const BUTTON = 'min-h-[28px] rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
@@ -65,7 +65,7 @@ const parsePairs = (text: string): Record<string, string> => {
 
 const statusTone = (status?: McpServerStatus): string => {
     if (!status) return 'bg-zinc-600';
-    if (status.status === 'connected') return toneClass('positive', 'dot');
+    if (status.status === 'connected') return DONE.dot;
     if (status.status === 'error') return toneClass('negative', 'dot');
     if (status.status === 'connecting') return 'bg-zinc-400';
     return 'bg-zinc-600';
@@ -221,7 +221,7 @@ export const McpServersCard: React.FC = () => {
                         <span className="font-mono"> load_tools</span>, never on Turn 1, and their output is fenced as untrusted data.
                     </p>
                 </div>
-                <span className="rounded-control border border-hairline bg-surface-page px-2 py-1 font-mono text-ui-2xs tabular-nums text-zinc-400">
+                <span className="rounded-control border border-hairline bg-surface-page px-2 py-1 font-figure text-ui-2xs tabular-nums text-zinc-400">
                     {servers.length} server{servers.length === 1 ? '' : 's'}
                 </span>
             </div>
@@ -267,10 +267,10 @@ export const McpServersCard: React.FC = () => {
                                     <div className="min-w-0 flex-1">
                                         <div className="flex flex-wrap items-center gap-2">
                                             <span className="truncate text-ui-sm font-medium text-zinc-200">{server.name}</span>
-                                            <span className="rounded-control border border-hairline bg-surface-page px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-500">
+                                            <span className="rounded-control border border-hairline bg-surface-page px-1.5 py-0.5 font-figure text-ui-2xs first-letter:uppercase text-zinc-500">
                                                 {server.transport === 'http' ? 'HTTP' : 'stdio'}
                                             </span>
-                                            <span className={`rounded-control border border-hairline px-1.5 py-0.5 font-mono text-ui-2xs ${server.allowWrites ? toneClass('negative', 'text') : 'text-zinc-500'}`}>
+                                            <span className={`rounded-control border border-hairline px-1.5 py-0.5 font-figure text-ui-2xs ${server.allowWrites ? toneClass('negative', 'text') : 'text-zinc-500'}`}>
                                                 {server.allowWrites ? 'Writes allowed' : 'Read-only'}
                                             </span>
                                         </div>
@@ -376,7 +376,7 @@ export const McpServersCard: React.FC = () => {
                             )}
 
                             {draft.transport === 'stdio' && (
-                                <label className="mt-2 block text-ui-2xs uppercase tracking-wider text-zinc-500">
+                                <label className="mt-2 block text-ui-2xs text-zinc-500">
                                     Env (KEY=value per line, stdio)
                                     <textarea
                                         className={`${FIELD} mt-1 min-h-[48px] font-mono`}

@@ -18,7 +18,8 @@
  */
 
 import React, { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { deriveChartLines, formatDist, KEY_LEVEL_COLORS, type MessageLevelLines, type ModelKeyLevel } from '../../services/trade/keyLevels';
+import { deriveChartLines, KEY_LEVEL_COLORS, type MessageLevelLines, type ModelKeyLevel } from '../../services/trade/keyLevels';
+import { formatDist } from '../../utils/formatters';
 import { fmtPrice } from '../../utils/formatters';
 import { isLevelArmed } from '../../utils/levelProximity';
 import { toneClass } from '../../utils/runStatus';
@@ -150,7 +151,7 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
             label={`Key levels, ${levels.length} levels, disclosure`}
             testId="key-levels-disclosure"
             className="disclosure-smooth mt-2 overflow-hidden rounded-control border border-hairline bg-white/[0.015]"
-            summaryClassName="flex items-center justify-between px-3 py-2 text-ui-xs font-bold uppercase tracking-[0.09em] text-zinc-400"
+            summaryClassName="flex items-center justify-between px-3 py-2 text-ui-xs font-bold first-letter:uppercase text-zinc-400"
             bodyClassName=""
         >
         <div className="overflow-hidden" data-testid="key-levels-card"
@@ -183,7 +184,7 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
                     chart
                 </label>
             </div>
-            <div className="grid grid-cols-[42px_80px_52px_1fr] gap-x-2 border-y border-hairline px-3 py-1 text-ui-2xs font-bold uppercase tracking-[0.1em] text-zinc-600">
+            <div className="grid grid-cols-[42px_80px_52px_1fr] gap-x-2 border-y border-hairline px-3 py-1 text-ui-2xs font-bold first-letter:uppercase text-zinc-600">
                 <span>Level</span><span>Price</span><span>Dist</span><span>Context</span>
             </div>
             <div className="py-0.5">
@@ -194,7 +195,7 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
                         {i === splitAt && (
                             <div className="my-0.5 flex items-center justify-center gap-2 border-y border-dashed border-hairline bg-white/[0.04] py-1 text-ui-dense text-zinc-300" data-testid="key-levels-last">
                                 <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-zinc-300" aria-hidden="true" />
-                                last <span className="font-mono font-bold tabular-nums">{fmtPrice(mark!)}</span>
+                                last <span className="font-figure font-bold tabular-nums">{fmtPrice(mark!)}</span>
                             </div>
                         )}
                         <div className="relative">
@@ -216,8 +217,8 @@ const KeyLevelsCard: React.FC<KeyLevelsCardProps> = ({ levels, symbol, messageId
                                     once on arming, then the dot holds — no loop. */}
                                 {armed && <span className="beacon is-once text-zinc-200" title="Price is at this level" data-testid="key-level-armed" />}
                             </span>
-                            <span className="font-mono text-ui-dense tabular-nums text-zinc-200">{fmtPrice(l.price)}</span>
-                            <span className={`font-mono text-ui-2xs tabular-nums ${KIND_TEXT[l.kind]}`}>{formatDist(l.price, mark)}</span>
+                            <span className="font-figure text-ui-dense tabular-nums text-zinc-200">{fmtPrice(l.price)}</span>
+                            <span className={`font-figure text-ui-2xs tabular-nums ${KIND_TEXT[l.kind]}`}>{formatDist(l.price, mark)}</span>
                             <span className="line-clamp-2 text-ui-dense leading-4 text-zinc-400" title={l.context}>{l.context}</span>
                         </button>
                         {/* Alert: arms the same price watch the desk's watch_price

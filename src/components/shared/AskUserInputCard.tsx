@@ -58,7 +58,7 @@ export const AskUserInputCard: React.FC = () => {
             className="fixed bottom-24 left-1/2 z-drawer w-[min(34rem,calc(100vw-2rem))] -translate-x-1/2 rounded-bubble border border-line bg-surface-panel p-3 shadow-elevated"
         >
             <div className="flex items-baseline justify-between gap-2">
-                <p className="text-ui-2xs font-bold uppercase tracking-widest text-zinc-500">
+                <p className="text-ui-2xs font-bold text-zinc-500">
                     The desk needs one thing
                 </p>
                 <button

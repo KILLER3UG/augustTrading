@@ -85,7 +85,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
             {p && (
                 <>
                     <div className="flex flex-wrap items-center justify-between gap-2">
-                        <p className="text-ui-xs font-bold uppercase tracking-widest text-zinc-400">
+                        <p className="text-ui-xs font-bold text-zinc-400">
                             Harness optimization · {p.kind}
                         </p>
                         <span
@@ -106,7 +106,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
 
                     {/* The map-reduce diagnosis: the evidence's shape at a glance. */}
                     {p.diagnosis && (
-                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-mono text-ui-2xs text-zinc-400" data-testid="harness-opt-diagnosis">
+                        <div className="mt-2.5 flex flex-wrap items-center gap-1.5 font-figure text-ui-2xs text-zinc-400" data-testid="harness-opt-diagnosis">
                             <span className="rounded-control border border-hairline bg-white/[0.03] px-1.5 py-0.5">
                                 {p.diagnosis.sessions} session{p.diagnosis.sessions === 1 ? '' : 's'}
                             </span>
@@ -123,7 +123,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
 
                     <p className="mt-2.5 text-ui-base leading-relaxed text-zinc-200">{p.reason}</p>
 
-                    <div className="mt-2.5 rounded-control border border-hairline bg-surface-page/60 p-2.5 font-mono text-ui-dense text-zinc-400">
+                    <div className="mt-2.5 rounded-control border border-hairline bg-surface-page/60 p-2.5 font-figure text-ui-dense text-zinc-400">
                         <span className="text-zinc-500">{p.promptId}</span>
                         <span className="mx-1.5 text-zinc-700">→</span>
                         <span className="text-zinc-300">+ {addedLine}</span>
@@ -195,12 +195,12 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
                 return to in one tap. Renders even between proposals. */}
             {pool.length > 0 && (
                 <div className={p ? 'mt-4 border-t border-hairline pt-3' : ''} data-testid="harness-opt-parent-pool">
-                    <p className="text-ui-2xs font-bold uppercase tracking-widest text-zinc-500">
+                    <p className="text-ui-2xs font-bold text-zinc-500">
                         Parent pool · ranked by measured holdout delta
                     </p>
                     <ul className="mt-2 space-y-1">
                         {ranked.slice(0, 3).map((parent, i) => (
-                            <li key={parent.id} className="flex items-center gap-2 font-mono text-ui-2xs text-zinc-400">
+                            <li key={parent.id} className="flex items-center gap-2 font-figure text-ui-2xs text-zinc-400">
                                 <span className="w-4 shrink-0 text-zinc-600">{i + 1}.</span>
                                 <span className="truncate">{parent.kind}</span>
                                 <span className="ml-auto shrink-0 rounded-control border border-hairline bg-white/[0.03] px-1.5 py-0.5 text-zinc-300 tabular-nums">

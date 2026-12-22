@@ -155,7 +155,7 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
             {/* Training data — the journal as one model-ready JSON record per
                 trade. A local download of the trader's own rows; nothing here
                 leaves the machine. */}
-            <section className="rounded-bubble border border-hairline bg-zinc-800/40 p-4" data-testid="training-export-card">
+            <section className="rounded-bubble border border-hairline bg-surface-panel p-4" data-testid="training-export-card">
                 <h3 className="text-ui-dense font-semibold text-zinc-200">Training data</h3>
                 <p className="mt-1 max-w-prose text-ui-xs leading-4 text-zinc-500">
                     One JSON record per trade on its own line: the plan it came from, the verdict,
@@ -179,7 +179,7 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
             {/* Improve future August models — the decision recorder. The
                 corpus (turn + reasoning + actions + outcome, joined by planId)
                 is the fine-tuning fuel; it is LOCAL-ONLY and OFF by default. */}
-            <section className="rounded-bubble border border-hairline bg-zinc-800/40 p-4" data-testid="training-capture-card">
+            <section className="rounded-bubble border border-hairline bg-surface-panel p-4" data-testid="training-capture-card">
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                         <h3 className="text-ui-dense font-semibold text-zinc-200">Improve future August models</h3>
@@ -244,7 +244,7 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
             </section>
 
             {/* Diagnostics — 1-click redacted troubleshooting bundle export. */}
-            <section className="rounded-bubble border border-hairline bg-zinc-800/40 p-4" data-testid="diagnostics-export-card">
+            <section className="rounded-bubble border border-hairline bg-surface-panel p-4" data-testid="diagnostics-export-card">
                 <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0">
                         <h3 className="text-ui-dense font-semibold text-zinc-200">Diagnostics</h3>

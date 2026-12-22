@@ -186,10 +186,10 @@ const UserPromptBubble: React.FC<{
                 >
                     <FileText className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
                     <span className="min-w-0 truncate">{summary.preview}</span>
-                    <span className="shrink-0 font-mono text-ui-xs text-zinc-500">| {summary.lineCount} lines</span>
+                    <span className="shrink-0 font-figure text-ui-xs text-zinc-500">| {summary.lineCount} lines</span>
                 </button>
                 {!answerStreaming && (
-                    <div className="mt-1 flex items-center justify-end gap-0.5 opacity-55 transition-opacity group-hover/user:opacity-100 focus-within:opacity-100">
+                    <div className="mt-1 flex items-center justify-end gap-0.5 opacity-0 transition-opacity group-hover/user:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                         <CopyChip text={text} />
                         <RetryChip onRetry={() => onRetry(entryId)} />
                         {onRewind && (
@@ -215,7 +215,7 @@ const UserPromptBubble: React.FC<{
                 {text}
             </p>
             {(!answerStreaming || summary.collapsible) && (
-                <div className="mt-1 flex items-center justify-end gap-1 opacity-55 transition-opacity group-hover/user:opacity-100 focus-within:opacity-100">
+                <div className="mt-1 flex items-center justify-end gap-1 opacity-0 transition-opacity group-hover/user:opacity-100 focus-within:opacity-100 [@media(hover:none)]:opacity-100">
                     {summary.collapsible && (
                         <button
                             type="button"
@@ -516,7 +516,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                                 data-testid="row-avatar"
                             >
                                 <BotFace
-                                    face={deskSpeaker ? { shape: 'circle', hue: '#71717a' } : 'auto'}
+                                    face={deskSpeaker ? { shape: 'circle', hue: '#b8b3ff' } : 'auto'}
                                     name={e.speaker ?? 'desk'}
                                     size={18}
                                     working={!!e.streaming}
@@ -569,50 +569,6 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                     </div>
                     {proposalCard}
                     {!e.streaming && <DeskScorecard />}
-                    {shownText && !e.streaming && !handoffWorking && (
-                        <div className="motion-action-bar mt-2 flex flex-wrap items-center gap-1.5 pt-0.5" data-testid="message-action-bar">
-                            {deskSpeaker && (
-                                <span
-                                    className="mr-0.5 inline-flex shrink-0 items-center opacity-70"
-                                    title={seatLabel}
-                                    aria-label={seatLabel}
-                                    data-testid="row-avatar"
-                                >
-                                    <BotFace
-                                        face={{ shape: 'circle', hue: '#71717a' }}
-                                        name={e.speaker ?? 'desk'}
-                                        size={16}
-                                        working={false}
-                                    />
-                                </span>
-                            )}
-                            <CopyChip text={shownText} />
-                            {act.onToggleWatch && analysisId && hasPinnedSet && (
-                                <PinChip pinned={pinned} onToggle={() => act.onToggleWatch?.(analysisId)} />
-                            )}
-                            {(() => {
-                                const prov = provLine(e);
-                                return prov ? (
-                                    <span className="ml-1 font-mono text-ui-2xs tabular-nums text-zinc-600" data-testid="prov-line">{prov}</span>
-                                ) : null;
-                            })()}
-                        </div>
-                    )}
-                    {!shownText && !e.streaming && deskSpeaker && (
-                        <span
-                            className="inline-flex shrink-0 items-center opacity-70"
-                            title={seatLabel}
-                            aria-label={seatLabel}
-                            data-testid="row-avatar"
-                        >
-                            <BotFace
-                                face={{ shape: 'circle', hue: '#71717a' }}
-                                name={e.speaker ?? 'desk'}
-                                size={16}
-                                working={false}
-                            />
-                        </span>
-                    )}
                     {verdict?.analysis && (projected ? (
                         <InlineVerdict analysis={verdict.analysis} />
                     ) : verdictNeedsAudit(verdict.analysis) ? (
@@ -622,7 +578,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                             testId="inspect-evidence-gate"
                             className="mt-1.5"
                             summaryClassName="flex cursor-pointer items-center gap-1.5 py-1 text-ui-sm font-semibold text-zinc-500 transition-colors hover:text-zinc-300"
-                            bodyClassName="mt-1.5 border-t border-zinc-800/60 pt-1.5"
+                            bodyClassName="mt-1.5 border-t border-hairline pt-1.5"
                         >
                             <VerdictAudit
                                 analysis={verdict.analysis}
@@ -639,6 +595,50 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                             onChatLevels={act.onChatLevels}
                             sessionId={sessionId}
                         />
+                    )}
+                    {shownText && !e.streaming && !handoffWorking && (
+                        <div className="motion-action-bar mt-2 flex flex-wrap items-center gap-1.5 pt-0.5" data-testid="message-action-bar">
+                            {deskSpeaker && (
+                                <span
+                                    className="mr-0.5 inline-flex shrink-0 items-center opacity-70"
+                                    title={seatLabel}
+                                    aria-label={seatLabel}
+                                    data-testid="row-avatar"
+                                >
+                                    <BotFace
+                                        face={{ shape: 'circle', hue: '#b8b3ff' }}
+                                        name={e.speaker ?? 'desk'}
+                                        size={16}
+                                        working={false}
+                                    />
+                                </span>
+                            )}
+                            <CopyChip text={shownText} />
+                            {act.onToggleWatch && analysisId && hasPinnedSet && (
+                                <PinChip pinned={pinned} onToggle={() => act.onToggleWatch?.(analysisId)} />
+                            )}
+                            {(() => {
+                                const prov = provLine(e);
+                                return prov ? (
+                                    <span className="ml-1 font-figure text-ui-2xs tabular-nums text-zinc-600" data-testid="prov-line">{prov}</span>
+                                ) : null;
+                            })()}
+                        </div>
+                    )}
+                    {!shownText && !e.streaming && deskSpeaker && (
+                        <span
+                            className="inline-flex shrink-0 items-center opacity-70"
+                            title={seatLabel}
+                            aria-label={seatLabel}
+                            data-testid="row-avatar"
+                        >
+                            <BotFace
+                                face={{ shape: 'circle', hue: '#b8b3ff' }}
+                                name={e.speaker ?? 'desk'}
+                                size={16}
+                                working={false}
+                            />
+                        </span>
                     )}
                     {(() => {
                         void decisionTick;

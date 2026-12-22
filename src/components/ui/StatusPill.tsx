@@ -41,8 +41,8 @@ const StatusPill: React.FC<StatusPillProps> = ({
 }) => (
     <span
         title={title}
-        className={`inline-flex shrink-0 items-center gap-1 rounded-full border px-1.5 py-0.5 font-bold ${
-            kicker ? 'text-ui-2xs uppercase tracking-widest' : 'text-ui-xs'
+        className={`inline-flex shrink-0 items-center gap-1 rounded-badge border px-1.5 py-0.5 font-semibold ${
+            kicker ? 'text-ui-2xs first-letter:uppercase' : 'text-ui-xs'
         } ${PILL_TONE[tone]} ${className}`.trim()}
         {...rest}
     >

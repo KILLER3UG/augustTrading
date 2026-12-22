@@ -52,7 +52,7 @@ import {
     resolveProviderDisplayName,
 } from '../../utils/providerUtils';
 import { resolveContextWindow } from '../../utils/contextWindow';
-import { toneClass, TONE } from '../../utils/runStatus';
+import { DONE, toneClass, TONE } from '../../utils/runStatus';
 import { fmtCompactCount } from '../../utils/formatters';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
 import { useToastActions } from '../shared/Toast';
@@ -725,7 +725,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                         data-testid="provider-editor-test-result"
                         className={`rounded-control border px-3 py-2 text-ui-dense ${
                             testResult.success
-                                ? `${toneClass('positive', 'border')} ${toneClass('positive', 'surface')} ${toneClass('positive', 'softText')}`
+                                ? `${DONE.border} ${DONE.surface} ${DONE.softText}`
                                 : `${toneClass('negative', 'border')} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
                         }`}
                     >
@@ -784,7 +784,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                             }`}
                                         >
                                             <span className="text-ui-dense font-semibold">{preset.name}</span>
-                                            <span className="mt-0.5 line-clamp-1 font-mono text-ui-2xs text-zinc-500">
+                                            <span className="mt-0.5 line-clamp-1 font-figure text-ui-2xs text-zinc-500">
                                                 {preset.apiFormat}
                                             </span>
                                         </button>
@@ -914,7 +914,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                         <div>
                             <h4 className="text-ui-sm font-semibold text-zinc-100">
                                 Customized Model Catalog
-                                <span className="ml-2 font-mono text-ui-2xs font-normal text-zinc-500">
+                                <span className="ml-2 font-figure text-ui-2xs font-normal text-zinc-500">
                                     {draft.entries.length} model{draft.entries.length === 1 ? '' : 's'}
                                 </span>
                             </h4>
@@ -1040,7 +1040,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                 title={isDefault ? 'Default model for this provider' : 'Make default model'}
                                                 className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full border transition-colors ${
                                                     isDefault
-                                                        ? `${TONE.positive.strongBorder} ${TONE.positive.strongSurface} ${toneClass('positive')}`
+                                                        ? `${DONE.strongBorder} ${DONE.strongSurface} ${DONE.text}`
                                                         : 'border-zinc-700 text-transparent hover:border-zinc-500'
                                                 }`}
                                             >
@@ -1052,7 +1052,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                 onChange={e => updateEntryAt(idx, { id: e.target.value })}
                                                 aria-label={`Model ID row ${idx + 1}`}
                                                 data-testid={`catalog-model-id-${idx}`}
-                                                className="min-w-[140px] flex-1 rounded-control border border-transparent bg-transparent px-2 py-1 font-mono text-ui-dense text-zinc-200 transition-colors hover:border-hairline focus:border-zinc-600 focus:bg-surface-page focus:outline-none"
+                                                className="min-w-[140px] flex-1 rounded-control border border-transparent bg-transparent px-2 py-1 font-figure text-ui-dense text-zinc-200 transition-colors hover:border-hairline focus:border-zinc-600 focus:bg-surface-page focus:outline-none"
                                             />
 
                                             <input
@@ -1066,17 +1066,17 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
 
                                             <div className="flex shrink-0 items-center gap-1">
                                                 {ctxBadge && (
-                                                    <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs tabular-nums text-zinc-400">
+                                                    <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs tabular-nums text-zinc-400">
                                                         {ctxBadge}
                                                     </span>
                                                 )}
                                                 {inputTypes.image && (
-                                                    <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
+                                                    <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300">
                                                         Img
                                                     </span>
                                                 )}
                                                 {entry.reasoningEnabled && (
-                                                    <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-300">
+                                                    <span className="rounded-control border border-hairline bg-surface-panel px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300">
                                                         Think
                                                     </span>
                                                 )}
@@ -1159,7 +1159,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                 {/* Input Modalities (at least 1 enforced) + Prompt Profile */}
                                                 <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
                                                     <div className="flex flex-wrap items-center gap-4">
-                                                        <span className="text-ui-2xs font-medium uppercase tracking-wider text-zinc-500">
+                                                        <span className="text-ui-2xs font-medium text-zinc-500">
                                                             Input types
                                                         </span>
                                                         <label className="flex min-h-[24px] cursor-pointer items-center gap-2 text-ui-dense text-zinc-200">
@@ -1227,7 +1227,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                                     data-testid="model-readiness-badge"
                                                                     className={`inline-flex min-h-[24px] items-center rounded-control border px-2 py-0.5 font-mono text-ui-2xs ${
                                                                         entry.readinessBenchmark.grade === 'desk_ready'
-                                                                            ? `${TONE.positive.strongBorder} ${toneClass('positive', 'surface')} ${toneClass('positive', 'softText')}`
+                                                                            ? `${DONE.strongBorder} ${DONE.surface} ${DONE.softText}`
                                                                             : entry.readinessBenchmark.grade === 'unreliable'
                                                                                 ? `${TONE.negative.strongBorder} ${toneClass('negative', 'surface')} ${toneClass('negative', 'softText')}`
                                                                                 : 'border-hairline bg-surface-panel text-zinc-300'
@@ -1255,15 +1255,15 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                                                 <span>
                                                                     {entry.readinessBenchmark.passed}/{entry.readinessBenchmark.total} checks passed
                                                                 </span>
-                                                                <span className="font-mono text-zinc-500">
+                                                                <span className="font-figure text-zinc-500">
                                                                     {entry.readinessBenchmark.testedAt.slice(0, 10)}
                                                                 </span>
                                                             </summary>
                                                             <ul className="mt-1.5 space-y-1 border-t border-hairline pt-1.5">
                                                                 {entry.readinessBenchmark.checks.map(chk => (
                                                                     <li key={chk.id} className="flex items-start gap-2 text-ui-2xs leading-4 text-zinc-400">
-                                                                        <span className={`font-mono font-semibold ${chk.ok ? toneClass('positive') : toneClass('negative')}`}>
-                                                                            {chk.ok ? 'PASS' : 'FAIL'}
+                                                                        <span className={`font-figure font-semibold ${chk.ok ? DONE.text : toneClass('negative')}`}>
+                                                                            {chk.ok ? 'Pass' : 'Fail'}
                                                                         </span>
                                                                         <span className="font-mono text-zinc-300">{chk.id}</span>
                                                                         <span className="text-zinc-500">— {chk.detail}</span>
@@ -1369,7 +1369,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                         type="button"
                         onClick={() => setShowAdvanced(v => !v)}
                         aria-expanded={showAdvanced}
-                        className="flex h-6 w-full items-center justify-between text-left text-ui-2xs font-medium uppercase tracking-wider text-zinc-500 hover:text-zinc-300"
+                        className="flex h-6 w-full items-center justify-between text-left text-ui-2xs font-medium first-letter:uppercase text-zinc-500 hover:text-zinc-300"
                     >
                         <span>Provider defaults &amp; cost tracking ({resolvedActiveWindow.tokens.toLocaleString()} tok active)</span>
                         {showAdvanced ? <ChevronDown className="h-3.5 w-3.5" aria-hidden="true" /> : <ChevronRight className="h-3.5 w-3.5" aria-hidden="true" />}
@@ -1467,7 +1467,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                 <span
                                     aria-hidden="true"
                                     title={ready ? 'Ready' : 'Not ready (disabled, missing key, or no models)'}
-                                    className={`h-2 w-2 shrink-0 rounded-full ${ready ? toneClass('positive', 'dot') : 'bg-zinc-600'}`}
+                                    className={`h-2 w-2 shrink-0 rounded-full ${ready ? DONE.dot : 'bg-zinc-600'}`}
                                 />
                                 <div className="min-w-0 flex-1">
                                     <div className="flex items-center gap-2">
@@ -1475,12 +1475,12 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
                                             {config.name}
                                         </span>
                                         {isCustom && (
-                                            <span className="shrink-0 rounded-control border border-hairline bg-surface-page px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
+                                            <span className="shrink-0 rounded-control border border-hairline bg-surface-page px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-400">
                                                 Custom
                                             </span>
                                         )}
                                     </div>
-                                    <p className="mt-0.5 truncate font-mono text-ui-2xs text-zinc-500">
+                                    <p className="mt-0.5 truncate font-figure text-ui-2xs text-zinc-500">
                                         {config.models.length} model{config.models.length === 1 ? '' : 's'}
                                         {' · '}
                                         {config.apiFormat}

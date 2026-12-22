@@ -7,7 +7,7 @@ import type { LoggedTrade } from '../../types/trade';
 import type { CsvImportResult } from '../../services/tracking/csvFillImportCore';
 // The Rust parser inside Tauri, the identical TypeScript parser elsewhere.
 import { parseExchangeFillsCsv } from '../../services/trade/rustQuantBridge';
-import { toneClass } from '../../utils/runStatus';
+import { DONE, toneClass } from '../../utils/runStatus';
 
 const FORMAT_LABEL: Record<string, string> = {
     binance: 'Binance',
@@ -79,7 +79,7 @@ export const CsvFillImportCard: React.FC<CsvFillImportCardProps> = ({ loggedTrad
                         deduplicated by fingerprint, and added to the real journal — no keys, no orders, no paper balance changes.
                     </p>
                 </div>
-                <span className="rounded-control border border-hairline bg-surface-page px-2 py-1 font-mono text-ui-2xs tabular-nums text-zinc-500">
+                <span className="rounded-control border border-hairline bg-surface-page px-2 py-1 font-figure text-ui-2xs tabular-nums text-zinc-500">
                     CSV
                 </span>
             </div>
@@ -104,12 +104,12 @@ export const CsvFillImportCard: React.FC<CsvFillImportCardProps> = ({ loggedTrad
             </div>
 
             {error && <p className={`mt-2 text-ui-xs leading-4 ${toneClass('negative')}`} role="status">{error}</p>}
-            {note && <p className={`mt-2 text-ui-xs leading-4 ${toneClass('positive')}`} role="status">{note}</p>}
+            {note && <p className={`mt-2 text-ui-xs leading-4 ${DONE.text}`} role="status">{note}</p>}
 
             {preview && preview.detectedFormat !== 'unknown' && (
                 <div className="mt-3 rounded-control border border-hairline bg-surface-page/50 p-3">
-                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-ui-2xs tabular-nums text-zinc-400">
-                        <span className="uppercase tracking-wider text-zinc-500">{FORMAT_LABEL[preview.detectedFormat] || preview.detectedFormat}</span>
+                    <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-figure text-ui-2xs tabular-nums text-zinc-400">
+                        <span className="first-letter:uppercase text-zinc-500">{FORMAT_LABEL[preview.detectedFormat] || preview.detectedFormat}</span>
                         <span>{preview.rows.length} new real fill{preview.rows.length === 1 ? '' : 's'}</span>
                         <span>{preview.duplicateCount} duplicate{preview.duplicateCount === 1 ? '' : 's'} skipped</span>
                         <span>{preview.skippedZeroPnlOpenings} opening row{preview.skippedZeroPnlOpenings === 1 ? '' : 's'} skipped</span>
@@ -127,7 +127,7 @@ export const CsvFillImportCard: React.FC<CsvFillImportCardProps> = ({ loggedTrad
                                         <th className="px-2 py-1 font-medium">Date</th>
                                     </tr>
                                 </thead>
-                                <tbody className="divide-y divide-hairline font-mono tabular-nums text-zinc-300">
+                                <tbody className="divide-y divide-hairline font-figure tabular-nums text-zinc-300">
                                     {preview.rows.slice(0, 5).map(row => (
                                         <tr key={row.id}>
                                             <td className="px-2 py-1">{row.analysis.coinName}</td>

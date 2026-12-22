@@ -85,7 +85,7 @@ export const AccountRow: React.FC<{
     return (
         <div
             data-testid="nav-account"
-            className="relative flex shrink-0 flex-col gap-1 px-3 pb-2.5 pt-2"
+            className="relative flex shrink-0 flex-col gap-1 px-3 pb-3 pt-2"
         >
             {menuOpen && (
                 <>
@@ -94,7 +94,7 @@ export const AccountRow: React.FC<{
                         data-testid="profile-quick-menu"
                         role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
                         aria-label="Profile quick menu"
-                        className="motion-popover-down absolute bottom-full left-2 right-2 z-shield mb-1.5 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated"
+                        className="motion-popover-down absolute bottom-full left-2 right-2 z-shield mb-1.5 rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated"
                     >
                         <button
                             type="button"
@@ -172,9 +172,9 @@ export const AccountRow: React.FC<{
                     onClick={() => setMenuOpen(v => !v)}
                     className="flex min-w-0 flex-1 items-center gap-2 rounded-control px-1.5 py-1 -ml-1.5 text-left transition-colors hover:bg-zinc-800 focus-visible:ring-2 focus-visible:ring-zinc-400"
                 >
-                    <span className="min-w-0 flex-1">
-                        <span className="block truncate text-ui-caption text-zinc-300" data-testid="nav-account-name" title={activeUsername || 'No profile'}>{activeUsername || 'No profile'}</span>
-                        <span className="block truncate text-ui-2xs text-zinc-600" title="Signed in · local-first">Signed in · local-first</span>
+                    <span aria-hidden="true" className="flex h-7 w-7 shrink-0 items-center justify-center rounded-control border border-line text-ui-xs font-medium text-zinc-200">{(activeUsername || '?').trim().charAt(0).toUpperCase()}</span>
+                    <span className="min-w-0 flex-1" title="Signed in · local-first">
+                        <span className="block truncate text-ui-caption text-zinc-200" data-testid="nav-account-name" title={activeUsername || 'No profile'}>{activeUsername || 'No profile'}</span>
                     </span>
                 </button>
                 {onOpenActivity && (

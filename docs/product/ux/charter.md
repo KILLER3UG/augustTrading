@@ -9,13 +9,15 @@ The surfaces themselves are described in [surfaces.md](surfaces.md); copy and na
 
 ## Colour
 
-- [ ] The chrome is **matte monochrome**: the zinc/obsidian neutral ladder only. The
-      surfaces are the three-step ladder in `DESIGN.md` (`bg-zinc-950` deepest,
-      `bg-zinc-900/50` raised, `bg-zinc-800` highest inside a raised surface), and every
+- [ ] The chrome is **neutral graphite**: no hue in the ground, the neutral ladder only. The
+      surfaces are the four-step ladder in `DESIGN.md` (`bg-surface-backdrop` deepest,
+      `bg-surface-page` work, `bg-surface-panel` cards and menus, `bg-zinc-800` controls), and every
       edge is one of two hairlines: `border-hairline` at rest, `border-line` while hovered,
       focused or selected. Depth never comes from a shadow stack or a blur.
-- [ ] Semantic colour has exactly **two exceptions**: **emerald** = gain/up, **rose** =
-      loss/down. They mark DATA (a number, a series, a Long/Short badge), never chrome.
+- [ ] Colour says **who is speaking**. The market is **emerald** = gain/up and **rose** =
+      loss/down, on DATA only (a number, a series, a Long/Short badge), never chrome.
+      August is **lavender** (`--color-august`): its mark, its proposed entry, its working
+      state. The trader, and every control they press, is ink.
       Warnings and info read in ink (`--color-warn` / `--color-info` are zinc steps).
 - [ ] **Zero forbidden hues in the chrome**: amber, cyan, pink, violet, teal, yellow, sky,
       orange. `npm run check:palette` fails the build on any of them, ratcheted at 0.
@@ -100,7 +102,7 @@ container and it resolves against the nearest positioned ancestor and inflates t
       the app that is READ rather than operated, so it is set through `AnswerBody` →
       `font-reading`; the trader's own message, the work card, the chips and the composer stay in
       the interface chrome. Code blocks keep their monospace and tables keep tabular figures.
-- [ ] Every numeric readout is `font-mono tabular-nums`. A price, P&L or R that changes width every
+- [ ] Every numeric readout is `font-figure` (tabular numerals in the reading face). A price, P&L or R that changes width every
       tick is a layout shift you can see.
 - [ ] Tables over tiles whenever the data is tabular — win rates, skills, the trade log.
 
@@ -129,8 +131,8 @@ container and it resolves against the nearest positioned ancestor and inflates t
       executes on any exchange.
 - [ ] **Strict monochrome chrome and dual-view discipline.** The workspace switches cleanly between
       `Desk` (chart + AI dock) and `Chat` (chart-free centered `760px` reading column at all
-      viewports, `src/components/trade/TradeView.tsx` › `TradeView`). Surface canvas (`#0a0a0b`),
-      panels (`#111113`), raised cards (`#18181b`), and decision cards (`RiskChangeCard`,
+      viewports, `src/components/trade/TradeView.tsx` › `TradeView`). Surface canvas (`--color-surface-page`),
+      panels (`--color-surface-panel`), raised controls (`--color-surface-raised`), and decision cards (`RiskChangeCard`,
       `AiSettingCard`, `SessionPlanCard`, `RuleProposalCard`, `SettlementCorrectionCard`,
       `TradeActionCard`) use neutral monochrome chrome; green (`#22c55e`) and red (`#ef4444`) are
       reserved strictly for candlestick bodies/wicks, price/PnL numeric deltas, and Long/Short

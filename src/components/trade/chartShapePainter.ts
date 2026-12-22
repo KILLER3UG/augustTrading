@@ -6,6 +6,7 @@
  * live beside `drawingGeometry` instead of inside the chart component. The
  * chart still owns WHEN to paint and the draw order.
  */
+import { chartFont } from '../../utils/themeColors';
 import { FIB_RATIOS, type DrawKind } from '../../services/trade/chartDrawings';
 import { computePositionBoxMetrics } from '../../services/trade/positionBoxMath';
 import { shapeGeometry } from './drawingGeometry';
@@ -44,7 +45,7 @@ const priceLabel = (paint: ShapePaintContext, at: { x: number; y: number }, stro
     ctx.fillStyle = 'rgba(0,0,0,0.55)';
     ctx.fillRect(at.x - 2, at.y + 2, 58, 13);
     ctx.fillStyle = stroke;
-    ctx.font = '9px ui-monospace, monospace';
+    ctx.font = chartFont(10);
     ctx.fillText(dp >= 1000 ? dp.toFixed(0) : dp.toFixed(2), at.x + 1, at.y + 12);
 };
 
@@ -114,7 +115,7 @@ export const drawShape = (
             const [a, b] = pts;
             const left = Math.min(a.x, b.x);
             const right = Math.max(a.x, b.x);
-            ctx.font = '9px ui-monospace, monospace';
+            ctx.font = chartFont(10);
             for (const r of FIB_RATIOS) {
                 const y = a.y + (b.y - a.y) * r;
                 ctx.strokeStyle = stroke;
@@ -185,7 +186,7 @@ export const drawShape = (
                         ctx.fillStyle = 'rgba(24, 24, 27, 0.9)';
                         ctx.fillRect(left + 4, a.y - 16, 94, 14);
                         ctx.fillStyle = '#e4e4e7';
-                        ctx.font = '10px ui-monospace, monospace';
+                        ctx.font = chartFont(10);
                         ctx.fillText(`${isLong ? 'LONG' : 'SHORT'} ${m.formattedRR}`, left + 8, a.y - 5);
                     }
                 }
@@ -193,14 +194,14 @@ export const drawShape = (
             }
             case 'text': {
                 ctx.fillStyle = stroke;
-                ctx.font = '11px ui-monospace, monospace';
+                ctx.font = chartFont(11);
                 ctx.fillText(label || 'Note', pts[0].x + 4, pts[0].y - 4);
                 return;
             }
         }
     if (label) {
         ctx.fillStyle = stroke;
-        ctx.font = '10px ui-monospace, monospace';
+        ctx.font = chartFont(10);
         ctx.fillText(label, pts[0].x + 4, Math.max(10, pts[0].y - 5));
     }
     priceLabel(paint, pts[0], stroke);

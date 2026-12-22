@@ -19,7 +19,7 @@ const ChatFailureRow: React.FC<ChatFailureRowProps> = ({ error }) => (
         data-testid="chat-error-row"
         className={`w-full max-w-full rounded-card border ${TONE.negative.softBorder} ${TONE.negative.faintSurface} px-4 py-3 text-ui-sm leading-relaxed ${TONE.negative.ink}`}
     >
-        <span className={`mb-1 block font-mono text-ui-2xs uppercase tracking-wider ${TONE.negative.mutedText}`}>
+        <span className={`mb-1 block font-figure text-ui-2xs first-letter:uppercase ${TONE.negative.mutedText}`}>
             request failed
         </span>
         {error}

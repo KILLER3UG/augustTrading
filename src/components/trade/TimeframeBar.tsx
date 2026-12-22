@@ -98,7 +98,7 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                                 for the same reason. */}
                             <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setMenuOpen(false)} />
                             <div role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem} data-testid="tf-compact-menu"
-                                className={`absolute left-0 ${menuUp ? 'motion-popover-in bottom-8' : 'motion-popover-down top-8'} z-flyout w-28 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated`}>
+                                className={`absolute left-0 ${menuUp ? 'motion-popover-in bottom-8' : 'motion-popover-down top-8'} z-flyout w-28 rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated`}>
                                 {shownIntervals.map(tf => (
                                     <button key={tf} type="button" role="menuitem"
                                         onClick={() => { onIntervalChange(tf); setMenuOpen(false); }}
@@ -124,7 +124,7 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                     key={tf}
                     type="button"
                     onClick={() => onIntervalChange(tf)}
-                    className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-control ${noWrap ? 'px-1.5 py-1' : 'px-2.5 py-1'} font-mono text-ui-dense font-medium tabular-nums transition-colors ${
+                    className={`inline-flex h-6 min-w-6 shrink-0 items-center justify-center rounded-control ${noWrap ? 'px-1.5 py-1' : 'px-2.5 py-1'} font-figure text-ui-dense font-medium tabular-nums transition-colors ${
                         interval === tf ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:bg-zinc-800 hover:text-zinc-200'
                     }`}
                 >
@@ -150,7 +150,7 @@ const TimeframeBar: React.FC<TimeframeBarProps> = ({ interval, onIntervalChange,
                         backdrop must clear the dock (z-drawer) and the panel
                         must clear its own backdrop. */}
                     <div className="fixed inset-0 z-shield" aria-hidden onClick={() => setOpen(false)} />
-                    <div className={`absolute left-2 ${pickerUp ? 'motion-popover-in bottom-9' : 'motion-popover-down top-9'} z-flyout w-40 rounded-lg border border-hairline bg-surface-page p-1 shadow-elevated`} data-testid="tf-picker">
+                    <div className={`absolute left-2 ${pickerUp ? 'motion-popover-in bottom-9' : 'motion-popover-down top-9'} z-flyout w-40 rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated`} data-testid="tf-picker">
                         {/* A SECTION HEADING, so it takes the reference's rule:
                             small, muted, sentence case — not the uppercase
                             letter-spaced eyebrow the data readouts keep. */}

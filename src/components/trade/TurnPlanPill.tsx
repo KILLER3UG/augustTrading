@@ -81,7 +81,7 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
             >
                 <ListChecks className="h-3.5 w-3.5 shrink-0 text-zinc-400" aria-hidden="true" />
                 <span className="font-medium text-zinc-200">Progress</span>
-                <span className="font-mono tabular-nums text-zinc-400">{completed}/{total}</span>
+                <span className="font-figure tabular-nums text-zinc-400">{completed}/{total}</span>
                 <ChevronDown className={`h-3.5 w-3.5 shrink-0 text-zinc-500 transition-transform duration-150 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
             </button>
             {open && (
@@ -89,12 +89,12 @@ const TurnPlanPill: React.FC<TurnPlanPillProps> = ({ sessionId }) => {
                     data-testid="turn-plan-progress-list"
                     role="list"
                     aria-label="Turn plan steps"
-                    className="motion-popover-down absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-60 overflow-y-auto custom-scrollbar rounded-lg border border-hairline bg-surface-page p-2.5 shadow-elevated"
+                    className="motion-popover-down absolute bottom-full left-0 right-0 z-shield mb-1.5 max-h-60 overflow-y-auto custom-scrollbar rounded-card border border-hairline bg-surface-panel p-2.5 shadow-elevated"
                 >
                     <div className="mb-1.5 flex items-center justify-between border-b border-hairline px-1 pb-1.5">
                         <span className="flex items-center gap-2 text-ui-xs font-medium text-zinc-200">
                             <ListChecks className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
-                            Progress <span className="font-mono tabular-nums text-zinc-400">{completed}/{total}</span>
+                            Progress <span className="font-figure tabular-nums text-zinc-400">{completed}/{total}</span>
                         </span>
                         <button
                             type="button"

@@ -214,7 +214,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
                             type="button"
                             onClick={() => forgetOne(selectedEntry.slug)}
                             data-testid="memory-delete"
-                            className={`shrink-0 rounded-control border border-zinc-800 px-3 py-1.5 text-ui-sm font-medium text-zinc-400 transition-colors ${TONE.negative.hoverBorder} ${TONE.negative.hoverSoftText}`}
+                            className={`shrink-0 rounded-control border border-hairline px-3 py-1.5 text-ui-sm font-medium text-zinc-400 transition-colors ${TONE.negative.hoverBorder} ${TONE.negative.hoverSoftText}`}
                         >
                             Delete
                         </button>
@@ -253,7 +253,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
                             <button
                                 type="button"
                                 onClick={() => startEdit(selectedEntry)}
-                                className="inline-flex items-center gap-1.5 rounded-control border border-zinc-800 px-3 py-1.5 text-ui-dense font-semibold text-zinc-300 transition-colors hover:border-line hover:text-zinc-100"
+                                className="inline-flex items-center gap-1.5 rounded-control border border-hairline px-3 py-1.5 text-ui-dense font-semibold text-zinc-300 transition-colors hover:border-line hover:text-zinc-100"
                             >
                                 <Pencil className="h-3.5 w-3.5" aria-hidden="true" />
                                 Edit memory
@@ -282,7 +282,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
                                         Save
                                     </button>
                                     <button type="button" onClick={() => { setEditing(null); setEditError(''); }}
-                                        className="rounded-control border border-zinc-800 px-2.5 py-1 text-ui-xs font-semibold text-zinc-400 hover:text-zinc-100">
+                                        className="rounded-control border border-hairline px-2.5 py-1 text-ui-xs font-semibold text-zinc-400 hover:text-zinc-100">
                                         Cancel
                                     </button>
                                 </div>
@@ -331,7 +331,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
                             className="shrink-0 rounded-control bg-zinc-800 px-3 py-1.5 text-ui-sm font-medium text-zinc-100 transition-colors hover:bg-zinc-700"
                         >
                             Open the notebook
-                            <span className="ml-1 font-mono text-ui-xs text-zinc-500">Alt+5</span>
+                            <span className="ml-1 font-figure text-ui-xs text-zinc-500">Alt+5</span>
                         </button>
                     </div>
                 )}
@@ -355,7 +355,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
             </div>
 
             {entries.length === 0 ? (
-                <p className="mt-6 rounded-control border border-dashed border-zinc-800 px-3 py-6 text-center text-ui-dense text-zinc-600">
+                <p className="mt-6 rounded-control border border-dashed border-hairline px-3 py-6 text-center text-ui-dense text-zinc-600">
                     No memories yet — the assistant saves one when it learns something durable about you.
                 </p>
             ) : (
@@ -412,18 +412,18 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
             )}
 
             {deleted.length > 0 && (
-                <details className="mt-10 rounded-control border border-zinc-800/80 bg-surface-page/30 px-2.5 py-2" data-testid="profile-memory-deleted">
+                <details className="mt-10 rounded-control border border-hairline bg-surface-page/30 px-2.5 py-2" data-testid="profile-memory-deleted">
                     <summary className="cursor-pointer text-ui-dense text-zinc-500">
                         Recently deleted ({deleted.length}) · 30-day undo
                     </summary>
-                    <ul className="mt-2 border-t border-zinc-800/80">
+                    <ul className="mt-2 border-t border-hairline">
                         {deleted.map(e => (
-                            <li key={e.slug} className="flex items-center gap-2 border-b border-zinc-800/60 py-1.5 last:border-0">
+                            <li key={e.slug} className="flex items-center gap-2 border-b border-hairline py-1.5 last:border-0">
                                 <span className="min-w-0 flex-1 truncate text-ui-dense text-zinc-400" title={e.description}>{e.description}</span>
                                 <span className="shrink-0 text-ui-xs text-zinc-600">{String(e.deletedAt).slice(0, 10)}</span>
                                 <button type="button" onClick={() => restoreOne(e.slug)}
                                     aria-label={`Restore memory ${e.slug}`} title="Restore"
-                                    className="shrink-0 rounded-control border border-zinc-800 px-2 py-1 text-ui-2xs font-semibold text-zinc-300 transition-colors hover:border-line hover:text-zinc-100">
+                                    className="shrink-0 rounded-control border border-hairline px-2 py-1 text-ui-2xs font-semibold text-zinc-300 transition-colors hover:border-line hover:text-zinc-100">
                                     Restore
                                 </button>
                             </li>
@@ -434,7 +434,7 @@ const ProfileMemoryCard: React.FC<ProfileMemoryCardProps> = ({ memoryModel: _mem
 
             {note && (
                 <p role="status" data-testid="profile-memory-forget-note"
-                    className="mt-2 rounded-control border border-zinc-800 bg-surface-page/40 px-2.5 py-1.5 text-ui-dense leading-4 text-zinc-400">
+                    className="mt-2 rounded-control border border-hairline bg-surface-page/40 px-2.5 py-1.5 text-ui-dense leading-4 text-zinc-400">
                     {note}
                 </p>
             )}

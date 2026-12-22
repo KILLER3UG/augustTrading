@@ -14,7 +14,7 @@ import {
   splitStableMarkdownBlocks,
   type StreamFadeChunk,
 } from '../../utils/markdownBlocksCore';
-import { toneClass } from '../../utils/runStatus';
+import { DONE } from '../../utils/runStatus';
 
 // ─── Math preparation ───────────────────────────────────────────────────────
 // Two things must be true at once here, and remark-math only knows about one
@@ -146,7 +146,7 @@ const CodeFenceBlock: React.FC<{ children?: React.ReactNode }> = ({ children }) 
           className="flex items-center gap-1 rounded-control px-1.5 py-0.5 text-ui-2xs text-zinc-500 transition-colors hover:bg-white/[0.06] hover:text-zinc-200"
         >
           {copied
-            ? <><Check className={`h-3 w-3 ${toneClass('positive')}`} aria-hidden="true" /><span>Copied</span></>
+            ? <><Check className={`h-3 w-3 ${DONE.text}`} aria-hidden="true" /><span>Copied</span></>
             : <><Copy className="h-3 w-3" aria-hidden="true" /><span>Copy</span></>}
         </button>
       </div>

@@ -1221,7 +1221,7 @@ async function main() {
         const ws = page.locator('input[placeholder="Create New Workspace"]');
         if (await ws.count()) {
             await ws.first().fill('Probe User');
-            await page.locator('button').filter({ hasText: /^Enter$/ }).first().click();
+            await page.locator('form:has(#workspace-name) button[type="submit"]').click();
             await sleep(1500);
             await page.waitForSelector('[data-testid="trade-view"]', { timeout: 25000 });
         }
@@ -3907,8 +3907,8 @@ async function main() {
         const openBadge = await page.evaluate(() => {
             const pane = document.querySelector('[data-testid="settings-content-pane"]');
             const text = (el) => (el.textContent || '').trim();
-            return [...(pane?.querySelectorAll('span') ?? [])]
-                .some(el => text(el) === 'OPEN');
+            return [...(pane?.querySelectorAll('button:has([data-testid="trade-log-plan"]) span') ?? [])]
+                .some(el => text(el) === 'Open');
         });
         check('a PENDING journal row renders the OPEN state',
             openFilterClicked === true && openBadge === true,

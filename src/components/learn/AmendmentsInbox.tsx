@@ -16,18 +16,18 @@ import {
     undoAmendment,
 } from '../../services/learning/memoryAmendments';
 import { getActiveUsername } from '../../utils/activeUser';
-import { toneClass, TONE } from '../../utils/runStatus';
+import { DONE, toneClass, TONE } from '../../utils/runStatus';
 import { phtStamp } from '../../utils/timezone';
 
 const StatusBadge: React.FC<{ a: MemoryAmendment }> = ({ a }) => {
     const map: Record<MemoryAmendment['status'], string> = {
         pending: 'bg-surface-page/60 text-zinc-400',
-        approved: `${TONE.positive.faintSurface} ${toneClass('positive')}`,
+        approved: `${DONE.faintSurface} ${DONE.text}`,
         rejected: 'bg-surface-panel text-zinc-600 line-through',
         undone: 'bg-surface-panel text-zinc-500',
     };
     return (
-        <span className={`rounded-control px-1.5 py-0.5 text-ui-xs font-bold uppercase tracking-wider ${map[a.status]}`}>
+        <span className={`rounded-control px-1.5 py-0.5 text-ui-xs font-bold first-letter:uppercase ${map[a.status]}`}>
             {a.status}
         </span>
     );
@@ -108,10 +108,10 @@ export const AmendmentsInbox: React.FC = () => {
                 </p>
             )}
             {pending.map(a => (
-                <div key={a.id} className="rounded-bubble border border-zinc-900/40 bg-surface-panel/40 p-3" data-testid={`amendment-${a.id}`}>
+                <div key={a.id} className="rounded-bubble border border-hairline bg-surface-panel/40 p-3" data-testid={`amendment-${a.id}`}>
                     <div className="flex items-center gap-2">
                         <code className="text-ui-sm font-semibold text-zinc-200">{a.fileName}</code>
-                        <span className="rounded-control bg-zinc-800 px-1.5 py-0.5 text-ui-2xs font-bold uppercase tracking-wider text-zinc-400">{a.kind}</span>
+                        <span className="rounded-control bg-zinc-800 px-1.5 py-0.5 text-ui-2xs font-bold first-letter:uppercase text-zinc-400">{a.kind}</span>
                         <StatusBadge a={a} />
                         <span className="ml-auto shrink-0 text-ui-xs text-zinc-600">{a.proposedBy} · {phtStamp(a.createdAt)}</span>
                     </div>
@@ -150,7 +150,7 @@ export const AmendmentsInbox: React.FC = () => {
                                 {a.status === 'approved' && typeof a.previousContent === 'string' && (
                                     <button type="button" disabled={busyId === a.id} onClick={() => { void undo(a); }}
                                         data-testid={`undo-amendment-${a.id}`}
-                                        className="shrink-0 rounded-control border border-zinc-800 px-2 py-0.5 text-ui-2xs font-semibold text-zinc-300 hover:border-line hover:text-zinc-100 disabled:opacity-40">
+                                        className="shrink-0 rounded-control border border-hairline px-2 py-0.5 text-ui-2xs font-semibold text-zinc-300 hover:border-line hover:text-zinc-100 disabled:opacity-40">
                                         Undo
                                     </button>
                                 )}

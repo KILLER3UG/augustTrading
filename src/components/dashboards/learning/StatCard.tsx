@@ -14,8 +14,8 @@ export const StatCard: React.FC<{
     items: StatCardItem[];
     emptyText?: string;
 }> = ({ title, items, emptyText = 'Not enough data' }) => (
-    <div className="bg-zinc-800 rounded-bubble border border-hairline p-3 sm:p-4">
-        <h4 className="text-ui-xs sm:text-ui-sm font-bold text-zinc-500 uppercase tracking-wider mb-2 sm:mb-3">{title}</h4>
+    <div className="rounded-bubble border border-hairline bg-surface-panel p-3 sm:p-4">
+        <h4 className="text-ui-xs sm:text-ui-sm font-bold text-zinc-500 first-letter:uppercase mb-2 sm:mb-3">{title}</h4>
         {items.length > 0 ? (
             <div className="space-y-2">
                 {items.map((item, i) => (
@@ -29,7 +29,7 @@ export const StatCard: React.FC<{
                 ))}
             </div>
         ) : (
-            <p className="text-ui-sm text-zinc-600 italic">{emptyText}</p>
+            <p className="text-ui-sm text-zinc-600">{emptyText}</p>
         )}
     </div>
 );

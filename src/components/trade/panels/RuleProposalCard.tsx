@@ -43,7 +43,7 @@ export const RuleProposalCard: React.FC<RuleProposalCardProps> = ({
                         Rule active (TTL {proposal.ttlDays}d / {proposal.ttlTrades} trades)
                     </span>
                 </div>
-                <p className="mt-2 font-mono text-ui-dense text-zinc-300">
+                <p className="mt-2 font-figure text-ui-dense text-zinc-300">
                     When {proposal.when}, do {proposal.action}
                 </p>
                 {onRevert && revert && (
@@ -53,7 +53,7 @@ export const RuleProposalCard: React.FC<RuleProposalCardProps> = ({
                             data-testid="rule-proposal-revert">
                             Undo rule
                         </button>
-                        <span className="font-mono text-ui-2xs text-zinc-600">window {secondsLeft}s</span>
+                        <span className="font-figure text-ui-2xs text-zinc-600">window {secondsLeft}s</span>
                     </div>
                 )}
             </div>
@@ -67,26 +67,26 @@ export const RuleProposalCard: React.FC<RuleProposalCardProps> = ({
                 <span className="rounded-control bg-white/[0.06] px-1.5 py-0.5 text-ui-xs font-bold text-zinc-200">
                     Rule proposal
                 </span>
-                <span className="rounded-control px-1.5 py-0.5 font-mono text-ui-2xs uppercase tracking-wider text-zinc-300">
+                <span className="rounded-control px-1.5 py-0.5 font-figure text-ui-2xs first-letter:uppercase text-zinc-300">
                     {tightens ? 'tightens' : 'loosens'}
                 </span>
-                <span className="rounded-control px-1.5 py-0.5 font-mono text-ui-2xs text-zinc-400">
+                <span className="rounded-control px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-400">
                     {QUADRANT_LABELS[proposal.quadrant]}
                 </span>
-                <span className="ml-auto font-mono text-ui-2xs tabular-nums text-zinc-500">
+                <span className="ml-auto font-figure text-ui-2xs tabular-nums text-zinc-500">
                     n={proposal.tradeIds.length} distinct trades
                 </span>
             </div>
 
-            <p className="mt-2 font-mono text-ui-dense uppercase tracking-wider text-zinc-500">Knowable at entry</p>
-            <ul className="mt-1 space-y-0.5 font-mono text-ui-dense text-zinc-300">
+            <p className="mt-2 font-figure text-ui-dense text-zinc-500">Knowable at entry</p>
+            <ul className="mt-1 space-y-0.5 font-figure text-ui-dense text-zinc-300">
                 {proposal.knowableAtEntry.length === 0
                     ? <li className="text-zinc-500">none — a rule cannot be promoted without entry facts</li>
                     : proposal.knowableAtEntry.map((item, i) => <li key={i}>· {item}</li>)}
             </ul>
 
-            <p className="mt-2 font-mono text-ui-dense uppercase tracking-wider text-zinc-500">Excluded post-resolution</p>
-            <ul className="mt-1 space-y-0.5 font-mono text-ui-dense text-zinc-400">
+            <p className="mt-2 font-figure text-ui-dense text-zinc-500">Excluded post-resolution</p>
+            <ul className="mt-1 space-y-0.5 font-figure text-ui-dense text-zinc-400">
                 {proposal.visibleOnlyAfterResolution.length === 0
                     ? <li>none</li>
                     : proposal.visibleOnlyAfterResolution.map((item, i) => <li key={i}>· {item}</li>)}
@@ -95,7 +95,7 @@ export const RuleProposalCard: React.FC<RuleProposalCardProps> = ({
             <p className="mt-2 text-ui-sm text-zinc-300">
                 When {proposal.when}, do {proposal.action}
             </p>
-            <p className="mt-1 font-mono text-ui-2xs tabular-nums text-zinc-500">
+            <p className="mt-1 font-figure text-ui-2xs tabular-nums text-zinc-500">
                 TTL: {proposal.ttlDays}d or {proposal.ttlTrades} trades
             </p>
             <p className="mt-1 text-ui-sm text-zinc-400">{proposal.reason}</p>

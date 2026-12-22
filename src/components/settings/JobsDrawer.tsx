@@ -24,9 +24,9 @@ const JobsDrawer: React.FC<ActivityDrawerProps> = ({ open, onClose }) => {
                 onClick={onClose}
                 className="motion-backdrop-in fixed inset-0 z-modal bg-black/50"
             />
-            <div id="activity-drawer" data-testid="activity-drawer" className="motion-drawer-right fixed inset-y-0 right-0 z-modal flex w-full max-w-sm flex-col border-l border-white/[0.06] bg-surface-page shadow-elevated">
-                <div className="flex shrink-0 items-center justify-between border-b border-white/[0.05] px-4 py-3">
-                    <p className="text-ui-dense font-bold uppercase tracking-widest text-zinc-400">Activity</p>
+            <div id="activity-drawer" data-testid="activity-drawer" className="motion-drawer-right fixed inset-y-0 right-0 z-modal flex w-full max-w-sm flex-col border-l border-hairline bg-surface-page shadow-elevated">
+                <div className="flex shrink-0 items-center justify-between border-b border-hairline px-4 py-3">
+                    <p className="text-ui-dense font-bold text-zinc-400">Activity</p>
                     <button type="button" onClick={onClose} className="flex h-7 w-7 items-center justify-center rounded-control text-zinc-500 transition-colors hover:bg-zinc-800 hover:text-zinc-200" aria-label="Close activity">
                         <X className="h-3.5 w-3.5" aria-hidden="true" />
                     </button>

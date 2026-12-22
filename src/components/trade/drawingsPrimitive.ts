@@ -14,6 +14,7 @@
  * rock-solid when panned offscreen or stretched into future whitespace bars.
  */
 
+import { chartFont } from '../../utils/themeColors';
 import type {
     IPrimitivePaneRenderer,
     IPrimitivePaneView,
@@ -161,8 +162,7 @@ class CommittedDrawingsRenderer implements IPrimitivePaneRenderer {
             const sy = (y: number): number => y * vpr;
             const fontScale = Math.max(1, (hpr + vpr) / 2);
             // PLAN BANDS — translucent fills between the AI plan's entry and its
-            // stop (rose) and first target (emerald), under every stroke. The
-            // only two hues the chart may carry, at a low alpha on #09090b.
+            // stop (rose) and first target (emerald), under every stroke, at low alpha.
             if (this.planOverlay.bands) {
                 const yOf = (kind: string): number | null => {
                     const hit = this.shapes.find(it => it.origin === 'agent' && it.drawing.kind === 'hline'
@@ -213,7 +213,7 @@ class CommittedDrawingsRenderer implements IPrimitivePaneRenderer {
                 bg: string,
                 dashedBorder = false,
             ): void => {
-                ctx.font = `600 ${Math.round(9.5 * fontScale)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+                ctx.font = chartFont(Math.round(9.5 * fontScale), 600);
                 const padX = 4 * fontScale;
                 const h = 14 * fontScale;
                 const w = Math.ceil(ctx.measureText(text).width) + padX * 2;
@@ -405,7 +405,7 @@ class CommittedDrawingsRenderer implements IPrimitivePaneRenderer {
                         const [da, db] = drawing.points;
                         const left = Math.min(a.x, b.x);
                         const right = Math.max(a.x, b.x);
-                        ctx.font = `${Math.round(9 * fontScale)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+                        ctx.font = chartFont(Math.round(9 * fontScale));
                         for (const ratio of FIB_RATIOS) {
                             // STANDARD convention (shared with the evaluated
                             // fibLevels): the ratio measures the give-back from
@@ -509,7 +509,7 @@ class CommittedDrawingsRenderer implements IPrimitivePaneRenderer {
                         }
                         for (const lbl of geo.labels) {
                             ctx.fillStyle = lbl.color;
-                            ctx.font = `${Math.round(9 * fontScale)}px ui-monospace, SFMono-Regular, Menlo, monospace`;
+                            ctx.font = chartFont(Math.round(9 * fontScale));
                             ctx.fillText(lbl.text, sx(lbl.at.x), sy(lbl.at.y));
                         }
                         break;
@@ -618,7 +618,7 @@ class SelectionHandlesRenderer implements IPrimitivePaneRenderer {
                     }
                     ctx.beginPath();
                     ctx.arc(hx, hy, r, 0, Math.PI * 2);
-                    ctx.fillStyle = '#09090b';
+                    ctx.fillStyle = '#191919';
                     ctx.fill();
                     ctx.lineWidth = Math.max(1.5, (mode === 'selected' ? 1.6 : 1.2) * fontScale);
                     ctx.strokeStyle = mode === 'selected' ? '#fafafa' : '#a1a1aa';
