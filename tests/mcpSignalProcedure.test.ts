@@ -32,9 +32,10 @@ const session = (requests: unknown[]): Map<number, Reply> => {
         input: `${requests.map(r => JSON.stringify(r)).join('\n')}\n`,
         encoding: 'utf8',
         env: { ...process.env, AUGUST_BRIDGE_CONFIG: path.join('tests', 'fixtures', 'no-such-bridge.json') },
-        timeout: resolved.isCargoRun ? 60_000 : 20_000,
+        // `cargo run` compiles first, and a clean CI runner needs more than a minute for that.
+        timeout: resolved.isCargoRun ? 300_000 : 20_000,
     });
-    assert.equal(out.status, 0, out.stderr);
+    assert.equal(out.status, 0, out.error?.message || out.stderr);
     return new Map(out.stdout.trim().split('\n').map(line => JSON.parse(line) as Reply).map(m => [m.id, m]));
 };
 

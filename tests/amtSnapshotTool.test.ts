@@ -185,7 +185,7 @@ describe('a chat turn that reads the AMT snapshot', () => {
         await new Promise<void>(resolve => { server.close(() => resolve()); });
     });
 
-    const turn = async (): Promise<TrainingCaptureRecord[]> => {
+    const turn = async (expectCapture: boolean): Promise<TrainingCaptureRecord[]> => {
         const { runToolTurn } = await import('../src/services/trade/toolTurn');
         calls = 0;
         desktopStore.clear();
@@ -206,19 +206,26 @@ describe('a chat turn that reads the AMT snapshot', () => {
         });
         assert.equal(calls, 2, 'one tool round, then the answer');
         assert.equal(outcome.text, 'WATCH: step 2 has not confirmed.');
-        await new Promise(resolve => { setTimeout(resolve, 200); }); // the capture is fire-and-forget
-        return (desktopStore.get(TRAINING_CAPTURE_KEY) as { records: TrainingCaptureRecord[] } | undefined)?.records ?? [];
+        // The capture is fire-and-forget: wait for the record itself (a loaded runner takes
+        // longer than any fixed pause), and give an unwanted one time to show up.
+        const captured = (): TrainingCaptureRecord[] =>
+            (desktopStore.get(TRAINING_CAPTURE_KEY) as { records: TrainingCaptureRecord[] } | undefined)?.records ?? [];
+        const deadline = Date.now() + (expectCapture ? 10_000 : 500);
+        while (captured().length === 0 && Date.now() < deadline) {
+            await new Promise(resolve => { setTimeout(resolve, 20); });
+        }
+        return captured();
     };
 
     it('stores the snapshot as decision evidence when capture is on, and nothing when it is off', async () => {
         stubRust();
         setCaptureEnabled(true);
-        const [record] = await turn();
+        const [record] = await turn(true);
         assert.equal(record?.evidence?.length, 1);
         assert.equal(record.evidence[0].kind, 'amt');
         assert.deepEqual(record.evidence[0].snapshot.levels, SNAPSHOT.levels);
 
         setCaptureEnabled(false);
-        assert.deepEqual(await turn(), []);
+        assert.deepEqual(await turn(false), []);
     });
 });
