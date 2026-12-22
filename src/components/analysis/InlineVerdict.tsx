@@ -66,7 +66,7 @@ const VerdictLine: React.FC<{
             {/* Keyed by value: a cell the moderator fills or revises
                 crossfades. No count-up — an intermediate number is a price
                 that never existed. */}
-            <span key={typeof value === 'string' || typeof value === 'number' ? String(value) : undefined} className="motion-value truncate">{value}</span>
+            <span key={typeof value === 'string' || typeof value === 'number' ? String(value) : undefined} className="motion-value min-w-0 break-words text-right">{value}</span>
             {distance && <span className="shrink-0 text-ui-xs font-normal text-zinc-500" data-testid="level-distance">{distance}</span>}
             {mark && <LevelTag mark={mark} />}
         </span>
@@ -76,7 +76,8 @@ const VerdictLine: React.FC<{
 /** The first level hugs the axis's left end, the last its right. */
 const ALIGN = ['items-start text-left', 'items-center text-center', 'items-end text-right'] as const;
 
-/** One level under the ruler, in the axis's own order. */
+/** One level under the ruler, in the axis's own order. A worded zone wraps: a
+ *  price is never cut off. */
 const LevelColumn: React.FC<{
     label: 'entry' | 'stop' | 'target';
     align: string;
@@ -86,7 +87,7 @@ const LevelColumn: React.FC<{
 }> = ({ label, align, value, mark, distance }) => (
     <div className={`flex min-w-0 flex-col ${align}`}>
         <span className={`text-ui-xs first-letter:uppercase ${label === 'entry' ? 'text-august' : 'text-zinc-500'}`}>{label}</span>
-        <span key={value} className="motion-value max-w-full truncate font-figure text-ui-caption font-medium text-zinc-100" title={value}>{value}</span>
+        <span key={value} className="motion-value max-w-full break-words font-figure text-ui-caption font-medium text-zinc-100">{value}</span>
         {distance && <span className="text-ui-xs text-zinc-500" data-testid="level-distance">{distance}</span>}
         {mark && <LevelTag mark={mark} />}
     </div>
@@ -116,6 +117,7 @@ const InlineVerdict: React.FC<{
         noneCited ? undefined : citations.byKind[kind];
     const distanceTo = (level: string | undefined, kind: 'stop' | 'target'): string | null =>
         describeLevelDistance(a.direction, parsePrice(a.entryPoints?.[0]?.price ?? ''), parsePrice(level ?? ''), kind);
+    const levelFixes = a.levelsCorrected && Array.isArray(a.levelFixes) ? a.levelFixes.filter((fix) => typeof fix === 'string') : [];
     const stop = a.stopLoss;
     const target = a.takeProfit?.[0]?.price;
     const ruler = planRuler(a.direction, parsePrice(a.entryPoints?.[0]?.price ?? ''), parsePrice(stop ?? ''), parsePrice(target ?? ''));
@@ -195,6 +197,15 @@ const InlineVerdict: React.FC<{
                             </div>
                         )}
                     </div>
+                    {/* A level on the wrong side of the entry is moved when the
+                        plan is parsed, so these may not be the model's numbers.
+                        Moved silently, a repaired stop looked like its own. */}
+                    {levelFixes.length > 0 && (
+                        <div className="mt-1.5 text-ui-xs text-zinc-300" data-testid="verdict-levels-corrected">
+                            <p>Level check found a problem in the model&apos;s plan:</p>
+                            {levelFixes.map((fix) => <p key={fix} className="text-zinc-400">{fix}</p>)}
+                        </div>
+                    )}
                     {/* The evidence line. Always present, so an unsourced plan can
                         never look like a sourced one: with no source it says so in
                         words, with some it gives the count beside the tags. */}
