@@ -3,6 +3,39 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.11.0 — 2026-12-23
+
+Range: `v1.10.0..main`. A neutral graphite desk, prices and alerts that read what was written, and a
+deterministic auction read for the desk and for outside agents.
+
+### Accuracy
+
+- A worded price ("83k", "just under 83,000") is read as the price it names, and the verdict card says
+  when August moved a level.
+- An invalidation alert fires on its own price, read against the plan's entry. An indicator reading no
+  longer counts as a price.
+- A source counts only for the level it names; a mention of a level is not a source for it.
+
+### Analysis
+
+- August can read the auction (`amt_auction_snapshot`, `august-cli quant amt-snapshot`): value area,
+  volume against spread, taker delta and BTC's state, from closed candles only, with every missing feed
+  named. It explains why it waits. The entry rule behind it did not pass its 2020-2024 test
+  (`docs/AMT_MASTER_PLAYBOOK.md`), so it is context, not a proven edge.
+- A deterministic K2-CSMF-v2 trade gate, the same in TypeScript and Rust.
+- The research and paper-trading desk lives in `quant/`, with a read-only results card in Settings.
+
+### Desk
+
+- The chrome is neutral graphite, and colour means who is speaking.
+- One-click detection and setup of agent clients in Settings.
+- A captured decision keeps the evidence it was built on, with secrets removed.
+
+### Chat and learning
+
+- Rewinding a chat, undoing it and the background summaries no longer cross each other.
+- A remote skill pack imports whole or not at all, from its own origin and within a size limit.
+
 ## v1.9.3 — 2026-12-16
 
 Range: `v1.9.2..main`. Outside agents get August's signal procedure, the indicator series come
