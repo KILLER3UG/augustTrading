@@ -48,7 +48,7 @@ test('a timeframe, percent or multiple beside a price is not a second price', ()
 test('words before the price do not stand in for it', () => {
     reads({ '4H close below 83,000': 83000, '15m close above 84,200': 84200, 'TP1 88000': 88000, 'TP 1: 88000': 88000, 'H4 demand 84200 - 84300': 84250, '1D open 84200': 84200,
         '4-hour close below 83,000': 83000, '2 closes below 83,000': 83000, 'EMA 200 at 84,200': 84200, '200 EMA at 84,200': 84200, '3 day low 84200': 84200, 'R:R 2.5, target 88,000': 88000,
-        '2 consecutive 4H closes above 95,000': 95000, '0.618 fib at 94,200': 94200, 'fib 0.618 at 94,200': 94200, '200 EMA (138)': 138, '200 day MA at 138': 138, '1. $94,200': 94200, '52 week low 84,200': 84200, '52 week high 95': 95, '2025 high 109,000': 109000, '2021 high 69,000': 69000, 'Target 2 at 95': 95, 'Target 1 - 95': 95, 'TP 1 88,000': 88000, '1st target 95': 95, '1000PEPE 0.0068': 0.0068, '1INCH at 0.35': 0.35, 'SL -83,000': 83000,
+        '2 consecutive 4H closes above 95,000': 95000, '0.618 fib at 94,200': 94200, 'fib 0.618 at 94,200': 94200, '200 EMA (138)': 138, '200 day MA at 138': 138, '1. $94,200': 94200, '52 week low 84,200': 84200, '52 week high 95': 95, 'NY open 09:30 at 84,200': 84200, '2026-12-20 high 84,200': 84200, 'Break on volume above 84,200': 84200, '2025 high 109,000': 109000, '2021 high 69,000': 69000, 'Target 2 at 95': 95, 'Target 1 - 95': 95, 'TP 1 88,000': 88000, '1st target 95': 95, '1000PEPE 0.0068': 0.0068, '1INCH at 0.35': 0.35, 'SL -83,000': 83000,
     });
 });
 

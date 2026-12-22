@@ -15,7 +15,8 @@
  * importing analysisUtils (which imports the schema and re-exports this).
  */
 const NUMBER = /(?<![a-z\d.])\.\d+(?:e[+-]?\d+(?![a-z\d]))?|(?<!\d)(?<!\d[.,])\d+(?:,\d{2,3}(?!\d))*(?:\.\d+)?(?:e[+-]?\d+(?![a-z\d]))?/gi;
-const CURRENCY = /usd[tc]?|[$₮€£]/gi;
+/** Currency words, dates ("2026-12-20") and clock times ("09:30"). */
+const NOT_PRICE_TEXT = /usd[tc]?|[$₮€£]|(?<!\d)20\d\d-\d\d?-\d\d?(?!\d)|(?<![\d:])\d\d:[0-5]\d(?![\d:])/gi;
 const THOUSANDS = /^k(?![a-z\d])/i;
 
 const PERCENT = /^\s?%/;
@@ -24,8 +25,8 @@ const TIMEFRAME = /^(?:mo|[mhdw])(?![a-z\d&])/i;
 /** "2R", "1.5x", "2 ATR". Not "15 R:R 2", where 15 is the price. */
 const MULTIPLE = /^(?:[x×](?![a-z\d])|\s?(?:[x×]\s?)?atrs?(?![a-z\d])|\s?r(?![a-z\d:&/]))/i;
 const MAX_MULTIPLE = 20;
-/** "4-hour", "15 min", "2 closes", "3-day". */
-const COUNT = /^(?:[\s-]?(?:hours?|hrs?|h|minutes?|mins?|days|weeks|months|bars|candles|closes|touches|retests|sessions|consecutive|straight|successive)|-(?:day|week|month|bar|candle))(?![a-z\d&])/i;
+/** "4-hour", "15 min", "2 closes", "2 daily closes", "3-day". */
+const COUNT = /^(?:[\s-]?(?:(?:daily|weekly|hourly|full|clean|\d+[mhdw])\s)?(?:hours?|hrs?|h|minutes?|mins?|days|weeks|months|bars|candles|closes|touches|retests|sessions|consecutive|straight|successive)|-(?:day|week|month|bar|candle))(?![a-z\d&])/i;
 /** "200 EMA", "21 day MA": the usual periods name an average, not a price. */
 const COMMON_PERIODS = new Set([5, 7, 8, 9, 10, 12, 13, 14, 20, 21, 25, 26, 30, 34, 50, 55, 89, 99, 100, 144, 150, 200, 233, 250, 365]);
 const PERIOD = /^\s?(?:(?:day|week|hour)\s)?(?:[esw]?ma|rsi)(?![a-z\d])/i;
@@ -48,17 +49,28 @@ const RATIO_END = /(?:^|[^a-z\d.,])\d{1,2}:$/i;
 const LIST_NUMBER = /^(?:\s?[:)]\s*|\.\s+)\d/;
 /** "EMA 200", "RSI 30". In "200 EMA (138)" the period is given, so 138 is the price. */
 const INDICATOR_BEFORE = /(?<!\d\s?[a-z]{0,2})(?:ma|rsi|adx|atr)[\s(]*$/i;
-/** "RSI closes above 70", "Funding flips > 0.01": only words of movement or time
- *  may stand between, so "volume node at 83,000" and "RSI divergence and a close
- *  below 83,000" still name a price. */
-const READING_BEFORE = /(?<![a-z])(?:rsi|mfi|adx|macd|cvd|stoch(?:astic)?|funding|oi|open interest|volume|dominance|btc\.?d|dxy|vix)(?:\s?\(\d+\))?(?:\s+(?:rate|rsi|closes?|closing|crosses|rises|drops|falls|flips|turns|moves|goes|gets|is|stays|holds|prints|breaks|back|on|the|at|to|\d+[mhdw]|above|below|over|under|past))*\s*(?:[<>=≥≤]+\s*)?$/i;
+/** The rest of a clause about the thing just named. "RSI divergence and a close
+ *  below 83,000" has moved on to the price. */
+const SAME_CLAUSE = '(?:(?!(?<![a-z])(?:and|with|then|or|but|while|plus|after|price|divergence)(?![a-z]))[^,;])*$';
+/** "RSI closes above 70", "Funding flips > 0.01": what is measured, and the range
+ *  it runs in. Out of range is a price: "RSI bounce fails at 83,000". Volume and
+ *  open interest are left out, because "a volume close below 83,000" is a price. */
+const MEASURES = ([
+    ['rsi|mfi|adx|stoch(?:astic)?|vix|dominance|btc\\.?d', 5, 100],
+    ['dxy', 70, 130],
+    ['funding', 0, 1],
+    ['(?:long.short|l/s|put.call|taker) ratio', 0, 10],
+] as const).map(([name, min, max]) => ({ before: new RegExp(`(?<![a-z])(?:${name})(?![a-z])${SAME_CLAUSE}`, 'i'), min, max }));
+/** "2.1B" of open interest. Millions read as "m" are already a timeframe. */
+const BILLIONS = /^\s?(?:bn?|billion)(?![a-z\d])/i;
 const TIMEFRAME_BEFORE = /(?:^|[^a-z])[mhdw]$/i;
 
 /** 'maybe' is a price unless the text also has one of another size. */
 type Reading = 'price' | 'maybe' | 'no';
 
 const readingOf = (before: string, digits: string, value: number, after: string): Reading => {
-    if (PERCENT.test(after) || TIMEFRAME.test(after) || RATIO_BEFORE.test(before) || READING_BEFORE.test(before) || PART_OF_WORD.test(after)) return 'no';
+    if (PERCENT.test(after) || TIMEFRAME.test(after) || BILLIONS.test(after) || RATIO_BEFORE.test(before) || PART_OF_WORD.test(after)) return 'no';
+    if (MEASURES.some((m) => value >= m.min && value <= m.max && m.before.test(before))) return 'no';
     if (value <= MAX_MULTIPLE && (MULTIPLE.test(after) || FIB.test(after) || FIB_BEFORE.test(before) || RATIO.test(after) || RATIO_END.test(before))) return 'no';
     if (/^20[0-3]\d$/.test(digits) && MAYBE_YEAR.test(after)) return 'maybe';
     if (!/^\d{1,3}$/.test(digits)) return 'price';
@@ -71,6 +83,9 @@ const readingOf = (before: string, digits: string, value: number, after: string)
     return MAYBE_COUNT.test(after) || (single && LIST_LABEL.test(before)) ? 'maybe' : 'price';
 };
 
+/** How much text before a number can decide what it is. */
+const LOOK_BACK = 80;
+
 interface PriceToken { value: number; thousands: boolean; start: number; end: number; reading: Reading }
 
 const priceTokens = (text: string): PriceToken[] => {
@@ -79,7 +94,7 @@ const priceTokens = (text: string): PriceToken[] => {
         const end = found.index + found[0].length;
         const thousands = THOUSANDS.test(text.slice(end));
         const value = parseFloat(digits) * (thousands ? 1000 : 1);
-        return { value, thousands, start: found.index, end: end + (thousands ? 1 : 0), reading: readingOf(text.slice(0, found.index), digits, value, text.slice(end)) };
+        return { value, thousands, start: found.index, end: end + (thousands ? 1 : 0), reading: readingOf(text.slice(Math.max(0, found.index - LOOK_BACK), found.index), digits, value, text.slice(end)) };
     });
     const prices = tokens.filter((token) => token.reading === 'price');
     // "138 candle close, 137.5 wick" is one coin's prices, so 138 is a price
@@ -105,7 +120,7 @@ export const readPrice = (level: string): { value: number; text: string } | null
     // An old saved row can hold a number where the type says text.
     const raw = String(level);
     // Blanked, not removed, so a position here is the same position in `raw`.
-    const text = raw.replace(CURRENCY, (word) => ' '.repeat(word.length));
+    const text = raw.replace(NOT_PRICE_TEXT, (word) => ' '.repeat(word.length));
     const [first, second] = priceTokens(text);
     if (!first) return null;
     if (second) {

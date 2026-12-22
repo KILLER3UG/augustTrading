@@ -1,9 +1,10 @@
 import { TradeAnalysis } from '../types';
 import { parsePrice } from './analysisUtils';
+import { fmtPrice } from './formatters';
 
-/** A level this many times away from the entry is not this coin's price:
- *  "BTC loses 82,000" on a SOL plan. */
-const MAX_LEVEL_RATIO = 2;
+/** Whether two prices can belong to one coin. "BTC loses 82,000" on a SOL plan
+ *  is nowhere near SOL. False when either is not a number. */
+const sameCoin = (a: number, b: number): boolean => a <= b * 2 && b <= a * 2;
 
 export const describeWatchTick = (
     analysis: TradeAnalysis,
@@ -11,15 +12,17 @@ export const describeWatchTick = (
     previousPrice?: number,
 ): { kind: 'price' | 'invalidation'; detail: string } | null => {
     if (!Number.isFinite(price) || price <= 0) return null;
-    const px = Math.round(price * 100) / 100;
+    const px = fmtPrice(price);
     const entry = parsePrice(analysis.entryPoints?.[0]?.price || '');
-    const scale = entry > 0 ? entry : price;
     const invalidationHit = (analysis.invalidationCriteria || []).some(c => {
-        // "No progress within 12 bars" and "by the NY close" need a clock.
-        if (c.category === 'time') return false;
         const level = parsePrice(c.level || '');
-        if (!Number.isFinite(level) || level <= 0) return false;
-        if (level > scale * MAX_LEVEL_RATIO || level < scale / MAX_LEVEL_RATIO) return false;
+        // Near either one: price may have crashed since the entry, and the
+        // entry's own text may have been misread.
+        const nearEntry = sameCoin(level, entry);
+        if (!nearEntry && !sameCoin(level, price)) return false;
+        // Price was already past this one when the plan was made ("Fails to
+        // reclaim 84,500" on a Long from 84,200), so passing it says nothing.
+        if (nearEntry && ((analysis.direction === 'Long' && level > entry) || (analysis.direction === 'Short' && level < entry))) return false;
         if (analysis.direction === 'Long') return price < level;
         if (analysis.direction === 'Short') return price > level;
         return Math.abs(price - level) / level < 0.001;
