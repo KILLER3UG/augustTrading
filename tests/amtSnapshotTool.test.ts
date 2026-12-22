@@ -33,6 +33,7 @@ Object.assign(globalThis, {
     },
 });
 
+import { __futuresRateLimitTestHooks } from '../src/services/analysis/marketDataFetch';
 import { journalStreak, runAmtSnapshotTool } from '../src/services/trade/amtSnapshotTool';
 import { __setRustQuantInvokeForTests, type AmtSnapshotInput } from '../src/services/trade/rustQuantBridge';
 import { parseToolVisualsFromPayloads } from '../src/services/trade/toolVisualCore';
@@ -148,7 +149,7 @@ describe('a chat turn that reads the AMT snapshot', () => {
     let server: Server;
     let baseUrl = '';
     let calls = 0;
-    const realFetch = globalThis.fetch;
+    let klineReads = 0;
 
     before(async () => {
         server = createServer((req, res) => {
@@ -167,20 +168,20 @@ describe('a chat turn that reads the AMT snapshot', () => {
         });
         await new Promise<void>(resolve => { server.listen(0, '127.0.0.1', resolve); });
         baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}/v1`;
-        // Binance answers from a fixture; only the local model server is really called.
-        globalThis.fetch = (async (input: RequestInfo | URL, init?: RequestInit) => {
-            const url = String(input instanceof Request ? input.url : input);
-            if (url.startsWith(baseUrl)) return realFetch(input, init);
+        // Binance answers from a fixture; only the local model server is really called. The market
+        // layer binds `fetch` when it loads, so replacing `globalThis.fetch` here would do nothing.
+        __futuresRateLimitTestHooks.setFetchImpl(async url => {
             if (!url.includes('/klines')) return new Response('{}', { status: 503 });
+            klineReads += 1;
             const start = Date.now() - 100 * 14_400_000;
             const rows = Array.from({ length: 60 }, (_, i) =>
                 [start + i * 1_800_000, '100', '101', '99', '100', '10', start + (i + 1) * 1_800_000 - 1, '1000', 5, '5', '500', '0']);
             return new Response(JSON.stringify(rows), { status: 200 });
-        }) as typeof fetch;
+        });
     });
 
     after(async () => {
-        globalThis.fetch = realFetch;
+        __futuresRateLimitTestHooks.reset();
         __setRustQuantInvokeForTests(null);
         await new Promise<void>(resolve => { server.close(() => resolve()); });
     });
@@ -221,6 +222,7 @@ describe('a chat turn that reads the AMT snapshot', () => {
         stubRust();
         setCaptureEnabled(true);
         const [record] = await turn(true);
+        assert.equal(klineReads, 6, 'the candles came from the fixture, not from the network');
         assert.equal(record?.evidence?.length, 1);
         assert.equal(record.evidence[0].kind, 'amt');
         assert.deepEqual(record.evidence[0].snapshot.levels, SNAPSHOT.levels);
