@@ -1,6 +1,10 @@
 import { TradeAnalysis } from '../types';
 import { parsePrice } from './analysisUtils';
 
+/** A level this many times away from the entry is not this coin's price:
+ *  "BTC loses 82,000" on a SOL plan. */
+const MAX_LEVEL_RATIO = 2;
+
 export const describeWatchTick = (
     analysis: TradeAnalysis,
     price: number,
@@ -8,9 +12,14 @@ export const describeWatchTick = (
 ): { kind: 'price' | 'invalidation'; detail: string } | null => {
     if (!Number.isFinite(price) || price <= 0) return null;
     const px = Math.round(price * 100) / 100;
+    const entry = parsePrice(analysis.entryPoints?.[0]?.price || '');
+    const scale = entry > 0 ? entry : price;
     const invalidationHit = (analysis.invalidationCriteria || []).some(c => {
+        // "No progress within 12 bars" and "by the NY close" need a clock.
+        if (c.category === 'time') return false;
         const level = parsePrice(c.level || '');
         if (!Number.isFinite(level) || level <= 0) return false;
+        if (level > scale * MAX_LEVEL_RATIO || level < scale / MAX_LEVEL_RATIO) return false;
         if (analysis.direction === 'Long') return price < level;
         if (analysis.direction === 'Short') return price > level;
         return Math.abs(price - level) / level < 0.001;
