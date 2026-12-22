@@ -31,9 +31,9 @@ const names = (label: string): string | null =>
 
 test('the wordings a model uses for each level', () => {
     const wordings = {
-        entry: ['Entry', 'Entry Price', 'Limit entry', 'Long entry (reclaim)', 'entryPoints[0].price', 'Entry 1', 'Entry 84', 'Entry 2.15', 'Entry 4H close', 'Buy stop entry', 'Fill'],
+        entry: ['Entry', 'Entry Price', 'Limit entry', 'Long entry (reclaim)', 'entryPoints[0].price', 'Entry 1', 'Entry 84', 'Entry 2.15', 'Entry 4H close', 'Entry zone', 'Buy stop entry', 'Primary entry', 'Fill'],
         stop: ['Stop', 'Stop Loss', 'stopLoss', 'stop_loss', 'SL', 'SL: 83000', 'SL (below swing low)', 'Long SL', 'sl_level', 'Stop 95', 'SL 2 ATR', 'Stop under EMA 20', 'Invalidation'],
-        target: ['Target', 'TP', 'TP1', 'TP 1', 'TP1 (PDH)', 'tp1_level', 'Long TP1', 'First TP', 'First target', 'Price target 1', 'Take Profit', 'takeProfit[0]', 'Profit target', 'TP 88,000'],
+        target: ['Target', 'TP', 'TP1', 'TP 1', 'TP1 (PDH)', 'tp1_level', 'Long TP1', 'First TP', 'First target', 'Price target 1', 'Take Profit', 'takeProfit[0]', 'takeProfit.0.price', 'Target (1)', 'Profit target', 'TP 88,000'],
     };
     for (const [kind, labels] of Object.entries(wordings)) {
         for (const label of labels) assert.equal(names(label), kind, label);
@@ -48,11 +48,27 @@ test('a label that mentions a second level still names the first one', () => {
 
 // The card draws the first entry and the first target.
 test('a source for a later target or entry is not credited to the first', () => {
-    for (const label of ['TP2', 'TP 2', 'Target 3', 'Target 2 (weekly high)', 'Profit target 2', 'Second target', '2nd TP', 'Final target', 'takeProfit[1]', 'Entry 2 (add)', 'entryPoints[1]']) {
+    for (const label of ['TP2', 'TP 2', 'Target 3', 'Target 2 (weekly high)', 'Profit target 2', 'Second target', '2nd TP', 'Final target', 'Runner target', 'Target (2)', 'TP: 2', 'TP II', 'Target two', 'Target 10', 'Take profit (TP2)', 'Target: TP2', 'Target (second)', 'Target (final)', 'Target area 2', 'Entry order 2', 'Entry (second)', 'Target (T2)', 'Target: level 2', 'Entry (tranche 2)', 'Entry (add)', 'Target (stretch)', 'Target (extended)', 'Target (alternate)', 'Entry (scale-in)', 'Entry (re-entry)', 'Entry - DCA 2', 'Entry (limit 2)', 'TP2a', 'Target 2b', 'takeProfit[1]', 'takeProfit.1.price', 'Entry 2 (add)', 'entryPoints[1]']) {
         assert.equal(names(label), null, label);
     }
     assert.deepEqual(credited('Target 2 (weekly high)', 'Target 1 (PDH)'), [null, null, 'src-Target 1 (PDH)']);
     assert.deepEqual(credited('Second target', 'First target'), [null, null, 'src-First target']);
+});
+
+// The word is there, but the label names some other price.
+test('a label that only mentions a level credits nothing', () => {
+    for (const label of ['Support below entry', 'Order block near entry', 'Gap fill target', 'Sweep of sell stops', 'Stop hunt low', 'Entry invalidation', 'Entry 1 SL', 'Entry zone invalidation', 'Entry - stop loss', 'Entry (stop)', 'Entry / Stop', 'Entry price stop', 'Stops above 88,500', 'Target liquidity sweep']) {
+        assert.equal(names(label), null, label);
+    }
+});
+
+test('a citation without a real source credits nothing', () => {
+    for (const sourceId of [undefined, null, '', '  ', 'none', 'N/A', 'unknown', 'no source', 'TBD', 'not specified', '—', '?', '(none)', 'none provided', 'no source available', 'not cited', 'uncited', 'n.a.', 'not applicable', 'no_source', 'n/a (calculated)', 'nil', 7]) {
+        const s = summarizeLevelCitations(CARD, [{ label: 'Entry', price: '1', sourceId }] as never);
+        assert.equal(s.cited, 0, String(sourceId));
+    }
+    const s = summarizeLevelCitations(CARD, [{ label: 'Entry', price: '1', sourceId: '' }, { label: 'Entry', price: '1', sourceId: 'sr_zones' }]);
+    assert.equal(s.byKind.entry?.sourceId, 'sr_zones');
 });
 
 test('a label that names no level on the card credits nothing', () => {

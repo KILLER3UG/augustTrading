@@ -32,21 +32,32 @@ type LevelKind = 'entry' | 'stop' | 'target';
 type LevelCitationState = 'cited' | 'uncited';
 
 /**
- * The words the model uses for each level, whole words only: "sl" is not inside
- * "slope". The FIRST one in a label decides, so "SL below entry" is the stop.
- * "Stop entry" is an order type, so it is tried as an entry before a stop.
+ * A label that IS a level's name. Containing the word is not enough: "Support
+ * below entry" and "Stop hunt low" name some other price. Only a short list of
+ * words may stand before the name, and only a price, a place or a separator may
+ * come straight after it. Any other label stays uncited, because a false
+ * "sourced" is worse than a false "uncited". Order types belong to the entry
+ * ("Buy stop entry").
  */
-const LEVEL_NAME = new RegExp(
-    '(?<![a-z])(?:'
-    + '(?<entry>(?:stop (?:limit )?)?entr(?:y|ies)|fills?)'
-    + '|(?<stop>sl|stop(?:s| ?loss)?|invalid(?:ation|ated)?)'
+const LEVEL_LABEL = new RegExp(
+    '^(?:(?:long|short|first|primary|main|initial|planned|suggested|price|hard) )*(?:'
+    + '(?<entry>(?:(?:buy|sell|limit|market|stop) )*entr(?:y|ies)|fills?)'
+    + '|(?<stop>sl|stop(?: ?loss)?|invalid(?:ation|ated)?)'
     + '|(?<target>tps?|(?:profit |reward )?targets?|take ?profits?|profit|reward)'
-    + ')(?![a-z])',
+    + ')(?![a-z])'
+    + '(?<rest>$| ;.*| ?\\d.*| (?:price|level|points?|zone|area|order|trigger|at|above|below|under|over|near|beyond|behind|from|for|on)(?![a-z]).*)$',
 );
-/** "Second target", "2nd TP": the words just before the level's name. */
-const LATER_BEFORE = /(?:second(?:ary)?|third|fourth|final|last|[2-9] ?(?:nd|rd|th)) (?:price )?$/;
-/** "TP2", "Target 2", "Entry level 2". Not "Entry 84", "Entry 2.15" or "Entry 4h". */
-const INDEX_AFTER = /^(?:(\d{1,2})| (?:(?:price|level|points?|zone) )?(\d))(?![a-z%]|[\d.,]*\d)/;
+/** The number right after the name: "2", " 2", " ; 2", " level 2". Not "4h", "2%" or "2.15". */
+const INDEX = /^(?: (?:price|level|points?|zone))?(?: ;)? ?(\d{1,2})(?=[abc](?![a-z\d])|(?![a-z%]))(?![\d.,]*\d)/;
+/** The rest of the label names a later level: "Target (second)", "Entry order 2". */
+const LATER = /(?<![a-z\d])(?:second(?:ary)?|third|fourth|final|last|next|runner|stretch|extended|max|alt(?:ernate|ernative)?|add|dca|scale|re|two|three|ii|iii|[2-9](?:nd|rd|th)|(?:t|tps?|targets?|entry|area|order|trigger|level|tranche|leg|part|limit) ?[2-9](?![a-z\d.,%]))(?![a-z\d])/;
+/** The rest names the stop: "Entry - stop loss". Not "Entry above stop". */
+const NAMES_STOP = /(?<![a-z])(?<!(?:at|above|below|under|over|near|beyond|behind|from) )(?:sl|stop(?:s| ?loss)?|invalidation)(?![a-z])/;
+/** Past this a bare number is a price ("Entry 84"), not a count of levels. */
+const MAX_INDEX = 20;
+
+/** What a model writes when it has no source to give. */
+const NO_SOURCE = /^(?:$|(?:no|none|not|n ?a|nil|null|undefined|unknown|tb[da]|unspecified|unsourced|uncited|missing)(?: |$))/;
 
 /** The mark a level carries once it has been graded against the citations. */
 export interface LevelCitationMark {
@@ -60,15 +71,15 @@ export interface LevelCitationMark {
     citedBy: string | null;
 }
 
-/** Lower-case words: "stopLoss" and "stop_loss" read alike, and the zero-based
- *  "takeProfit[1]" reads as the second target it is. A bracket or colon stays as
- *  ";", so "Stop (entry invalidated)" is not read as a "stop entry" order. */
+/** Lower-case words with one separator, ";". "stopLoss" and "stop_loss" read
+ *  alike, and the zero-based "takeProfit[1]" reads as the second target it is. */
 const words = (label: string): string => label
-    .replace(/\[(\d+)\]/g, (_, index: string) => ` ${Number(index) + 1} `)
+    .replace(/\[(\d+)\]|(?<=[a-z])\.(\d+)(?=\.|$)/gi, (_, bracket?: string, dotted?: string) => ` ${Number(bracket ?? dotted) + 1} `)
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .toLowerCase()
-    .replace(/[():;/|]+/g, ' ; ')
-    .replace(/[^a-z0-9.,%;]+/g, ' ')
+    .replace(/[():;/|]|,(?!\d)|\s[-–—]\s/g, ' ; ')
+    .replace(/[^a-z0-9.,%;]+|\.(?!\d)/g, ' ')
+    .replace(/ +/g, ' ')
     .trim();
 
 /**
@@ -81,18 +92,19 @@ const words = (label: string): string => label
  * is never an index.
  */
 const levelNamedBy = (label: string): LevelKind | null => {
-    const text = words(label);
-    const found = LEVEL_NAME.exec(text);
+    const found = LEVEL_LABEL.exec(words(label))?.groups;
     if (!found) return null;
-    if (found.groups?.stop) return 'stop';
-    const index = INDEX_AFTER.exec(text.slice(found.index + found[0].length));
-    if (Number(index?.[1] ?? index?.[2] ?? 1) > 1 || LATER_BEFORE.test(text.slice(0, found.index))) return null;
-    return found.groups?.entry ? 'entry' : 'target';
+    if (found.stop) return 'stop';
+    const index = Number(INDEX.exec(found.rest)?.[1] ?? 1);
+    if ((index > 1 && index <= MAX_INDEX) || LATER.test(found.rest) || NAMES_STOP.test(found.rest)) return null;
+    return found.entry ? 'entry' : 'target';
 };
 
+const hasSource = (c: LevelCitation): boolean => typeof c.sourceId === 'string' && !NO_SOURCE.test(c.sourceId.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim());
+
 /**
- * Grade ONE level against the model's citations. The first citation whose label
- * names this level wins, in the order the model listed them — a plan that cites
+ * Grade ONE level against the model's citations. The first citation that names
+ * this level and gives a source wins, in the order the model listed them — a plan that cites
  * the same level twice is a wording problem for the evidence list, not a tie
  * this function invents a winner for.
  */
@@ -101,7 +113,7 @@ const citationForLevel = (
     label: string,
     citations: readonly LevelCitation[] | undefined,
 ): LevelCitationMark => {
-    const hit = (citations ?? []).find((c) => typeof c?.label === 'string' && levelNamedBy(c.label) === kind);
+    const hit = (citations ?? []).find((c) => typeof c?.label === 'string' && hasSource(c) && levelNamedBy(c.label) === kind);
     return hit
         ? { kind, label, state: 'cited', sourceId: hit.sourceId ?? null, citedBy: hit.label ?? null }
         : { kind, label, state: 'uncited', sourceId: null, citedBy: null };
