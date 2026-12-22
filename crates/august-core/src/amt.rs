@@ -906,28 +906,30 @@ pub fn detect(input: &AmtInput) -> Result<AmtSnapshot, String> {
     let four_h_tf_ms = timeframe_ms(DEFAULT_TF_HIGHER).unwrap_or(FOUR_HOUR_MS);
 
     let setup = prepare_series(&input.setup, setup_tf_ms, input.asof_ms);
-    let trigger = prepare_series(&input.trigger, trigger_tf_ms, input.asof_ms);
     let setup_close = setup.last().map_or(0, |k| k.time as i64 + setup_tf_ms);
     let now_ms = input.asof_ms.unwrap_or(setup_close);
     if is_stale(&setup, setup_tf_ms, now_ms) {
         return Err(format!("stale candles: the newest closed {} bar ended {} minutes before the as-of time", input.tf_setup, (now_ms - setup_close) / 60_000));
     }
-    // Old context is left out, so it is named as missing instead of read as live.
-    let context = |raw: &[Kline], tf_ms: i64| {
+    // An old series is left out, so it is named as missing instead of read as live.
+    let fresh = |raw: &[Kline], tf_ms: i64| {
         let bars = prepare_series(raw, tf_ms, input.asof_ms);
         if is_stale(&bars, tf_ms, now_ms) { Vec::new() } else { bars }
     };
+    let trigger = fresh(&input.trigger, trigger_tf_ms);
+    let mut four_h_missing = false;
     let four_h = {
-        let given = context(&input.four_hour, four_h_tf_ms);
+        let given = fresh(&input.four_hour, four_h_tf_ms);
+        four_h_missing |= given.is_empty() && !input.four_hour.is_empty();
         if given.len() >= 2 {
             given
         } else {
             aggregate_klines(&setup, setup_tf_ms, four_h_tf_ms)
         }
     };
-    let btc_setup = context(&input.btc_setup, setup_tf_ms);
-    let btc_trigger = context(&input.btc_trigger, trigger_tf_ms);
-    let btc_four_h = context(&input.btc_four_hour, four_h_tf_ms);
+    let btc_setup = fresh(&input.btc_setup, setup_tf_ms);
+    let btc_trigger = fresh(&input.btc_trigger, trigger_tf_ms);
+    let btc_four_h = fresh(&input.btc_four_hour, four_h_tf_ms);
     // The BTC filter needs bars of 1h or shorter: the setup series, else the trigger series.
     let btc_filter = btc_above_1h_ema(&btc_setup, setup_tf_ms).or_else(|| btc_above_1h_ema(&btc_trigger, trigger_tf_ms));
 
@@ -981,6 +983,10 @@ pub fn detect(input: &AmtInput) -> Result<AmtSnapshot, String> {
     let mut missing_feeds: Vec<String> = MISSING_FEEDS_ALWAYS.iter().map(|s| s.to_string()).collect();
     if delta.is_none() || (trigger_bar.is_some() && trigger_delta.is_none()) {
         missing_feeds.push("taker_buy_volume".to_string());
+    }
+
+    if four_h_missing {
+        missing_feeds.push("four_hour_klines".to_string());
     }
 
     // Read both directions and keep the one that completes the measured rule, else
@@ -1641,6 +1647,29 @@ mod tests {
         assert_eq!(detect(&live.clone().with_asof(asof)).expect("live").action, "LONG_SETUP");
         let old = detect(&live.with_asof(asof + 365 * 86_400_000)).expect_err("a year old");
         assert!(old.contains("stale"), "{old}");
+    }
+
+    #[test]
+    fn an_old_trigger_series_confirms_nothing() {
+        // The setup series is still fresh 45 minutes on; the 15m trigger is not.
+        let input = AmtInput::new("SOLUSDT", exhaustion_setup(), bullish_trigger(trigger_open()), four_hour_uptrend())
+            .with_btc(btc_series(true), Vec::new(), Vec::new())
+            .with_asof(trigger_open() + TF_15M + 45 * 60_000);
+        let snap = detect(&input).expect("snapshot");
+        assert_eq!(snap.action, "WATCH");
+        assert!(!snap.entry_gate_step2_confirm);
+        assert!(snap.missing_feeds.iter().any(|f| f == "trigger_klines"), "{:?}", snap.missing_feeds);
+    }
+
+    #[test]
+    fn an_old_four_hour_series_is_named_as_missing() {
+        let mut old = four_hour_uptrend();
+        for k in &mut old {
+            k.time -= 60.0 * 86_400_000.0;
+        }
+        let input = AmtInput::new("SOLUSDT", exhaustion_setup(), bullish_trigger(trigger_open()), old).with_asof(trigger_open() + TF_15M);
+        let snap = detect(&input).expect("snapshot");
+        assert!(snap.missing_feeds.iter().any(|f| f == "four_hour_klines"), "{:?}", snap.missing_feeds);
     }
 
     #[test]
