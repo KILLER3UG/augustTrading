@@ -50,8 +50,9 @@ const LIST_NUMBER = /^(?:\s?[:)]\s*|\.\s+)\d/;
 /** "EMA 200", "RSI 30". In "200 EMA (138)" the period is given, so 138 is the price. */
 const INDICATOR_BEFORE = /(?<!\d\s?[a-z]{0,2})(?:ma|rsi|adx|atr)[\s(]*$/i;
 /** The rest of a clause about the thing just named. "RSI divergence and a close
- *  below 83,000" has moved on to the price. */
-const SAME_CLAUSE = '(?:(?!(?<![a-z])(?:and|with|then|or|but|while|plus|after|price|divergence)(?![a-z]))[^,;])*$';
+ *  below 83,000" and "RSI weak: close below 93" have moved on to the price. */
+const NEW_CLAUSE = '(?<![a-z])(?:and|with|then|or|but|while|plus|after|as|when|price|divergence|on (?:an? |the )?(?:[a-z0-9]+ )?close)(?![a-z])|\\.\\s|:(?!\\s*\\d)|[,;+&]';
+const SAME_CLAUSE = `(?:(?!${NEW_CLAUSE})[^])*$`;
 /** "RSI closes above 70", "Funding flips > 0.01": what is measured, and the range
  *  it runs in. Out of range is a price: "RSI bounce fails at 83,000". Volume and
  *  open interest are left out, because "a volume close below 83,000" is a price. */
@@ -105,17 +106,17 @@ const priceTokens = (text: string): PriceToken[] => {
 };
 
 /** Bold marks and "about" signs may sit around the dash. */
-const ZONE_JOIN = /^[\s*_`]*(?:->|[-‐‑‒–—−~→]|(?:up )?to)[\s*_`~≈]*$/i;
-const LIST_JOIN = /^[\s*_`]*(?:[/,&]|and|or)[\s*_`]*$/i;
+const ZONE_JOIN = /^[\s*_`]*(?:[-‐‑‒–—−~]|(?:up )?to)[\s*_`~≈]*$/i;
+const LIST_JOIN = /^[\s*_`]*(?:->|[/,&→]|and|or)[\s*_`]*$/i;
 const BETWEEN_JOIN = /^[\s*_`]*and[\s*_`]*$/i;
 /** Whether two ends make one zone. "84200-300" is a shortened end, not a fall to 300. */
 const isZone = (from: number, to: number): boolean => from > 0 && (to >= from ? to <= from * 3 : from <= to * 1.5);
 /** Drops float noise: 84.2 * 1000 is 84200.00000000001 on some inputs. */
 const clean = (value: number): number => Number(value.toPrecision(15));
 
-/** The price a text names, and the part of the text that reads back as that
- *  price, or null. */
-export const readPrice = (level: string): { value: number; text: string } | null => {
+/** The price a text names (with both ends, when it is a zone) and the part of
+ *  the text that reads back as that price, or null. */
+export const readPrice = (level: string): { value: number; low: number; high: number; text: string } | null => {
     if (!level) return null;
     // An old saved row can hold a number where the type says text.
     const raw = String(level);
@@ -131,13 +132,14 @@ export const readPrice = (level: string): { value: number; text: string } | null
         if (ZONE_JOIN.test(join) || listedZone || (between >= 0 && between < first.start)) {
             // "84.2 - 84.4k": the k belongs to both ends.
             const from = !first.thousands && second.thousands && !isZone(first.value, second.value) ? first.value * 1000 : first.value;
-            if (isZone(from, second.value)) return { value: clean((from + second.value) / 2), text: raw.slice(between >= 0 ? between : first.start, second.end) };
+            if (isZone(from, second.value)) return { value: clean((from + second.value) / 2), low: clean(Math.min(from, second.value)), high: clean(Math.max(from, second.value)), text: raw.slice(between >= 0 ? between : first.start, second.end) };
         }
     }
     // A minus is a sign only when it starts the text and touches the number:
     // "-100" is negative, "SL -83,000" is not.
     const negative = /^[\s(]*-$/.test(text.slice(0, first.start));
-    return { value: clean(negative ? -first.value : first.value), text: raw.slice(first.start - (negative ? 1 : 0), first.end) };
+    const value = clean(negative ? -first.value : first.value);
+    return { value, low: value, high: value, text: raw.slice(first.start - (negative ? 1 : 0), first.end) };
 };
 
 export const parsePrice = (priceStr: string): number => readPrice(priceStr)?.value ?? NaN;

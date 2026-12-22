@@ -1,6 +1,6 @@
 import { TradeAnalysis } from '../types';
-import { parsePrice } from './analysisUtils';
-import { fmtPrice } from './formatters';
+import { parsePrice, readPrice } from './parsePrice';
+import { formatLevel } from './verdictLevels';
 
 /** Whether two prices can belong to one coin. "BTC loses 82,000" on a SOL plan
  *  is nowhere near SOL. False when either is not a number. */
@@ -12,19 +12,19 @@ export const describeWatchTick = (
     previousPrice?: number,
 ): { kind: 'price' | 'invalidation'; detail: string } | null => {
     if (!Number.isFinite(price) || price <= 0) return null;
-    const px = fmtPrice(price);
-    const entry = parsePrice(analysis.entryPoints?.[0]?.price || '');
+    const px = formatLevel(price);
+    const entry = readPrice(analysis.entryPoints?.[0]?.price || '');
     const invalidationHit = (analysis.invalidationCriteria || []).some(c => {
         const level = parsePrice(c.level || '');
         // Near either one: price may have crashed since the entry, and the
         // entry's own text may have been misread.
-        const nearEntry = sameCoin(level, entry);
-        if (!nearEntry && !sameCoin(level, price)) return false;
+        const zone = entry && sameCoin(level, entry.value) ? entry : null;
+        if (!zone && !sameCoin(level, price)) return false;
         // Price was already past this one when the plan was made ("Fails to
         // reclaim 84,500" on a Long from 84,200), so passing it says nothing.
-        if (nearEntry && ((analysis.direction === 'Long' && level > entry) || (analysis.direction === 'Short' && level < entry))) return false;
-        if (analysis.direction === 'Long') return price < level;
-        if (analysis.direction === 'Short') return price > level;
+        // One inside the entry zone counts once price has left the zone.
+        if (analysis.direction === 'Long') return zone ? level <= zone.high && price < Math.min(level, zone.low) : price < level;
+        if (analysis.direction === 'Short') return zone ? level >= zone.low && price > Math.max(level, zone.high) : price > level;
         return Math.abs(price - level) / level < 0.001;
     });
     if (invalidationHit) {
