@@ -50,6 +50,18 @@ import type { PaperSettledTrade } from '../paper/paperCore';
 import type { DeclineRecord } from '../trade/declineLog';
 import { isDesktopShell } from '../infrastructure/runtimePlatform';
 import { TradeOutcome } from '../../types/enums';
+import { normalizeEvidence } from './decisionEvidence';
+import type { CapturedEvidence } from './decisionEvidence';
+import { redactSensitiveText, sanitizeToolTrajectory } from './captureRedaction';
+import type { CapturedToolStep } from './captureRedaction';
+
+// One home for the privacy helpers, re-exported here so existing importers
+// keep their import site (decisionEvidence.ts imports captureRedaction.ts
+// directly — no cycle).
+export { redactSensitiveText, sanitizeToolTrajectory };
+export type { CapturedToolStep };
+export { sanitizeValue, SECRET_KEY_RE, SECRET_VALUE_RE } from './captureRedaction';
+export type { CapturedEvidence };
 
 export const TRAINING_CAPTURE_SCHEMA_VERSION = 1;
 export const VERIFIED_TRAJECTORY_SCHEMA = 'august.verified_trajectory.v1';
@@ -60,52 +72,6 @@ export const TRAINING_CAPTURE_MAX_RECORDS = 400;
 /** One record's own ceiling: the reasoning trace is the payload, but a
  *  single pathological turn must not eat the store. Truncation is FLAGGED. */
 export const TRAINING_CAPTURE_MAX_RECORD_CHARS = 80_000;
-
-export interface CapturedToolStep {
-    name: string;
-    args: Record<string, unknown>;
-    ok: boolean;
-}
-
-const SECRET_KEY_RE = /(?:api[_-]?key|secret|token|password|passwd|authorization|bearer|private[_-]?key|cookie)/i;
-const SECRET_VALUE_RE = /\b(?:sk-[a-zA-Z0-9_-]{12,}|Bearer\s+[a-zA-Z0-9._-]{10,}|ghp_[a-zA-Z0-9]{20,}|AIza[0-9A-Za-z_-]{20,})\b/g;
-
-export const redactSensitiveText = (text: string): string =>
-    String(text ?? '').replace(SECRET_VALUE_RE, '[REDACTED]');
-
-const sanitizeValue = (value: unknown, depth = 0): unknown => {
-    if (value === null || value === undefined) return value;
-    if (typeof value === 'string') {
-        const clean = redactSensitiveText(value);
-        return clean.length > 300 ? `${clean.slice(0, 300)}…` : clean;
-    }
-    if (typeof value === 'number' || typeof value === 'boolean') return value;
-    if (depth >= 3) return '[clipped]';
-    if (Array.isArray(value)) return value.slice(0, 12).map(item => sanitizeValue(item, depth + 1));
-    if (typeof value === 'object') {
-        const out: Record<string, unknown> = {};
-        let count = 0;
-        for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
-            if (count >= 16) break;
-            out[k] = SECRET_KEY_RE.test(k) ? '[REDACTED]' : sanitizeValue(v, depth + 1);
-            count += 1;
-        }
-        return out;
-    }
-    return String(value).slice(0, 120);
-};
-
-export const sanitizeToolTrajectory = (
-    steps: readonly CapturedToolStep[] | undefined,
-): CapturedToolStep[] =>
-    (steps ?? [])
-        .filter(s => s && typeof s.name === 'string' && s.name.trim().length > 0)
-        .slice(-24)
-        .map(s => ({
-            name: s.name.trim().slice(0, 64),
-            args: (sanitizeValue(s.args ?? {}, 0) as Record<string, unknown>) ?? {},
-            ok: s.ok === true,
-        }));
 
 export interface DecisionSnapshot {
     regimeId: string | null;
@@ -136,6 +102,10 @@ export interface TrainingCaptureRecord {
     toolEvents: string[];
     /** Structured redacted tool-call trajectory (name, sanitized args, ok). */
     toolTrajectory?: CapturedToolStep[];
+    /** The redacted snapshot(s) the decision was built on (AMT snapshot, CSMF
+     *  signal). Absent when the turn captured none, so older records stay
+     *  valid. At most 6 per turn, the last one per (kind, symbol) kept. */
+    evidence?: CapturedEvidence[];
     /** The structured actions (present_trade, decline_trade, emit_signal…). */
     actions: ToolAction[];
     /** The plan id, when the turn minted one — the outcome-join key. */
@@ -268,6 +238,9 @@ export interface TurnCaptureInput {
     reasoning: string;
     toolEvents: string[];
     toolTrajectory?: CapturedToolStep[];
+    /** The evidence snapshots this turn's tools returned (AMT snapshot, CSMF
+     *  signal), already redacted; absent when empty. */
+    evidence?: CapturedEvidence[];
     actions: ToolAction[];
     planId: string | null;
     /** Optional on the input so an older caller cannot fail to compile; the
@@ -306,6 +279,7 @@ export const captureTurn = async (input: TurnCaptureInput): Promise<CaptureResul
                 clip(input.finalText),
                 clip(input.reasoning),
             ];
+            const evidence = normalizeEvidence(input.evidence);
             const record: TrainingCaptureRecord = {
                 v: 1,
                 at: new Date().toISOString(),
@@ -321,6 +295,7 @@ export const captureTurn = async (input: TurnCaptureInput): Promise<CaptureResul
                 ...(input.toolTrajectory && input.toolTrajectory.length > 0
                     ? { toolTrajectory: sanitizeToolTrajectory(input.toolTrajectory) }
                     : {}),
+                ...(evidence.length > 0 ? { evidence } : {}),
                 actions: input.actions,
                 planId: input.planId,
                 playbookId: input.playbookId ?? null,
@@ -375,7 +350,11 @@ export const exportCorpusJsonl = async (
             symbol: r.symbol,
             model: r.model,
             effort: r.effort,
-            input: { userText: r.userText, toolEvents: r.toolEvents },
+            input: {
+                userText: r.userText,
+                toolEvents: r.toolEvents,
+                ...(r.evidence && r.evidence.length > 0 ? { evidence: r.evidence } : {}),
+            },
             reasoning: r.reasoning,
             output: { finalText: r.finalText, actions: r.actions, planId: r.planId, playbookId: r.playbookId },
             decisionSnapshot: r.snapshot,
@@ -404,6 +383,8 @@ export interface VerifiedTrajectoryRecord {
         effort: string | null;
         model: { provider: string; model: string } | null;
         decisionSnapshot: DecisionSnapshot | null;
+        /** The evidence the plan was based on; [] when the turn captured none. */
+        evidence: CapturedEvidence[];
     };
     tool_trajectory: CapturedToolStep[];
     decision: {
@@ -526,6 +507,7 @@ export const filterVerifiedTrajectories = (
                 effort: r.effort,
                 model: r.model,
                 decisionSnapshot: r.snapshot,
+                evidence: normalizeEvidence(r.evidence),
             },
             tool_trajectory: trajectory,
             decision: {

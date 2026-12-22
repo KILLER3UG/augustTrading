@@ -29,9 +29,7 @@ import type { ProviderConfig, WireAuditEntry } from '../../types/provider';
 import type { ChatMessage } from '../providers/GenericProviderService';
 // LAZY: the desk whale loads on the first tool turn, not at boot (O-146).
 import type { ToolAction } from '../../types/message';
-const deskService = (): Promise<typeof import('../analysis/DeskToolsService')> => import('../analysis/DeskToolsService');
-const captureTurn = (input: Parameters<typeof import('../learning/trainingCapture').captureTurn>[0]) => import('../learning/trainingCapture').then(m => m.captureTurn(input));
-const noteCaptureFailure = (reason: string) => import('../learning/trainingCapture').then(m => m.noteCaptureFailure(reason));
+import type { CapturedEvidence } from '../learning/decisionEvidence';
 import type { StreamWithDeskToolsOptions } from '../analysis/DeskToolsService';
 import { emptyTokenUsage, mergeTokenUsage } from '../../utils/tokenUsage';
 import type { TokenUsage } from '../../utils/tokenUsage';
@@ -41,6 +39,27 @@ import { getHarnessSettings } from '../../utils/harnessSettings';
 import { formatRetryProgressLine } from '../../utils/retryPolicyCore';
 import type { ReasoningEffort } from '../providers/reasoningControls';
 export { detectHarnessEcho } from '../../utils/harnessEchoGuard';
+
+const deskService = (): Promise<typeof import('../analysis/DeskToolsService')> => import('../analysis/DeskToolsService');
+const captureService = (): Promise<typeof import('../learning/trainingCapture')> => import('../learning/trainingCapture');
+const evidenceService = (): Promise<typeof import('../learning/decisionEvidence')> => import('../learning/decisionEvidence');
+const captureTurn = (input: Parameters<typeof import('../learning/trainingCapture').captureTurn>[0]) => captureService().then(m => m.captureTurn(input));
+const noteCaptureFailure = (reason: string) => captureService().then(m => m.noteCaptureFailure(reason));
+
+/** The lazy evidence reader for this turn, or null when the recorder is OFF —
+ *  OFF means a tool payload is never parsed at all. Both capture modules ride
+ *  the dynamic import the turn already uses, so neither is in the boot graph.
+ *  An import failure reads as OFF: a capture fault must never touch the turn. */
+const loadEvidenceReader = async (): Promise<((name: string, text: string) => CapturedEvidence | null) | null> => {
+    try {
+        const capture = await captureService();
+        if (!capture.isCaptureEnabled()) return null;
+        const evidence = await evidenceService();
+        return evidence.evidenceFromPayload;
+    } catch {
+        return null;
+    }
+};
 
 /** What the row should look like right now. Every method is a display intent,
  *  never a storage shape — the caller decides whether that means a chatStore
@@ -174,11 +193,29 @@ export const runToolTurn = async (req: ToolTurnRequest): Promise<ToolTurnOutcome
     const capturedToolLines: string[] = [];
     const capturedActions: ToolAction[] = [];
     const capturedToolTrajectory: Array<{ name: string; args: Record<string, unknown>; ok: boolean }> = [];
+    // The evidence the decision was built on (the AMT snapshot / CSMF signal a
+    // tool returned). Collected only while the recorder is ON: the reader is
+    // null when OFF, so no payload is parsed at all. Turn-scoped, exactly like
+    // `capturedToolTrajectory` above — neither is ever reset mid-turn because
+    // both are local to this call.
+    const capturedEvidence: CapturedEvidence[] = [];
+    const evidenceFromPayload = await loadEvidenceReader();
     const pendingToolCalls = new Map<string, { name: string; args: Record<string, unknown> }>();
     const teedEvents: ToolTurnEvents = {
         ...req.events,
         addToolLine: line => { capturedToolLines.push(line); req.events.addToolLine(line); },
         addAction: action => { capturedActions.push(action); req.events.addAction(action); },
+        attachPayload: payload => {
+            if (evidenceFromPayload) {
+                try {
+                    const evidence = evidenceFromPayload(payload.name, payload.text);
+                    if (evidence) capturedEvidence.push(evidence);
+                } catch {
+                    // A parser fault must never take down the turn.
+                }
+            }
+            req.events.attachPayload(payload);
+        },
     };
 
     let usage = emptyTokenUsage();
@@ -244,6 +281,7 @@ export const runToolTurn = async (req: ToolTurnRequest): Promise<ToolTurnOutcome
         reasoning: outcome.reasoning ?? '',
         toolEvents: capturedToolLines,
         toolTrajectory: capturedToolTrajectory,
+        evidence: capturedEvidence,
         actions: capturedActions.flat(),
         // The STRUCTURED plan, not a regex over the receipt prose. The
         // playbook travels beside the plan id so a corpus row can be scored
