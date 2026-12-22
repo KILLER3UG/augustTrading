@@ -1,0 +1,33 @@
+{
+  "$comment": "Editable creator watchlist for quant/creator_curator.py. Fill in a handle only when you know the real one; null means 'not configured' and the adapter is skipped (never guessed).",
+  "creators": [
+    {
+      "name": "Creator One",
+      "enabled": true,
+      "youtube_channel_id": null,
+      "telegram_public_channel": null,
+      "tradingview_username": null
+    },
+    {
+      "name": "Creator Two",
+      "enabled": true,
+      "youtube_channel_id": null,
+      "telegram_public_channel": null,
+      "tradingview_username": null
+    },
+    {
+      "name": "Creator Three",
+      "enabled": true,
+      "youtube_channel_id": null,
+      "telegram_public_channel": null,
+      "tradingview_username": null
+    },
+    {
+      "name": "Creator Four",
+      "enabled": true,
+      "youtube_channel_id": null,
+      "telegram_public_channel": null,
+      "tradingview_username": null
+    }
+  ]
+}

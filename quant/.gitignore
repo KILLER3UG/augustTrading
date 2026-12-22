@@ -1,0 +1,4 @@
+state/
+__pycache__/
+inbox/facebook/*
+!inbox/facebook/README.md
