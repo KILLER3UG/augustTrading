@@ -1049,7 +1049,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
 
                                             <input
                                                 value={entry.id}
-                                                onChange={e => updateEntryAt(idx, { id: e.target.value })}
+                                                onChange={e => updateEntryAt(idx, { id: e.target.value, isFree: undefined, inputTypes: entry.inputTypes ?? { text: true, image: false } })}
                                                 aria-label={`Model ID row ${idx + 1}`}
                                                 data-testid={`catalog-model-id-${idx}`}
                                                 className="min-w-[140px] flex-1 rounded-control border border-transparent bg-transparent px-2 py-1 font-figure text-ui-dense text-zinc-200 transition-colors hover:border-hairline focus:border-zinc-600 focus:bg-surface-page focus:outline-none"

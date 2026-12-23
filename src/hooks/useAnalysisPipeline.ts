@@ -21,7 +21,7 @@ import type { SLOptimization } from '../services/backtesting/StopLossOptimizerSe
 import { estimateCostUsd } from '../utils/tokenUsage';
 import { offlineQueue } from '../services/infrastructure/OfflineQueueService';
 import { splitThinkingFromOutput } from '../utils/thinkingSplit';
-import { chatModelIdOf, resolveChatModelSelection } from '../utils/providerUtils';
+import { chatModelIdOf, computeChatModelFallback } from '../utils/providerUtils';
 import { buildDecisionReflectionContext } from '../services/learning/DecisionReflectionService';
 import { useStreamThrottlers } from './analysisPipeline/streamThrottlers';
 import { createDeltaCoalescer } from '../utils/streamCoalescerCore';
@@ -1238,8 +1238,8 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             // Legacy bare ids resolve heuristically (see providerUtils).
             const chosen = useBotThread && activeBot && botProvider
                 ? botProvider
-                : resolveChatModelSelection(providerConfigs, selectedChatModel) ?? undefined;
-            const chatModel = useBotThread && activeBot ? activeBot.modelId : chatModelIdOf(selectedChatModel);
+                : (selectedChatModel && computeChatModelFallback(providerConfigs, selectedChatModel).provider) || undefined;
+            const chatModel = useBotThread && activeBot ? activeBot.modelId : chosen?.selectedModel || chatModelIdOf(selectedChatModel);
             const provider = chosen
                 ? { config: { ...chosen, selectedModel: chatModel }, name: chosen.name, model: chatModel, useImages: false, thoughtsKey: chosen.id }
                 : enabledProviders[0];

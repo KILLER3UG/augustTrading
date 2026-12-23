@@ -19,13 +19,13 @@ import {
 } from '../providers/modelCatalogCore';
 import { getPreferenceObject, setPreferenceObject } from './PreferencesService';
 import { assertValidProviderUrl } from '../../utils/providerUrlValidation';
-import { usesGoogleGeminiDiscovery, googleModelsUrl } from '../../utils/googleGeminiFormat';
+import { usesGoogleGeminiDiscovery } from '../../utils/googleGeminiFormat';
+import { isPartOfAList, modelListUrls } from '../../utils/modelListRequest';
 import {
     ANTHROPIC_API_VERSION,
     DEV_PROVIDER_PROXY_PATH,
     isLocalBaseUrl,
     normalizeProviderUrl,
-    OLLAMA_TAGS_PATH,
     PROVIDER_DISCOVERY_TIMEOUT_MS,
 } from '../../../shared/providerRequestPolicy.cjs';
 import { isProviderReady } from '../../utils/providerUtils';
@@ -553,25 +553,6 @@ function throwDiscoverHttpError(status: number, rawBody: string): never {
     );
 }
 
-export function getDiscoveryCandidateUrls(baseUrl: string, isGemini: boolean, apiKey: string): string[] {
-    if (isGemini) {
-        return [googleModelsUrl(baseUrl, apiKey)];
-    }
-    const urls: string[] = [];
-    urls.push(`${baseUrl}/models`);
-    if (baseUrl.endsWith('/v1')) {
-        const withoutV1 = baseUrl.slice(0, -3);
-        if (withoutV1) urls.push(`${withoutV1}/models`);
-    } else {
-        urls.push(`${baseUrl}/v1/models`);
-    }
-    if (isLocalBaseUrl(baseUrl)) {
-        const root = baseUrl.replace(/\/v1$/, '');
-        urls.push(`${root}${OLLAMA_TAGS_PATH}`);
-    }
-    return [...new Set(urls)];
-}
-
 /**
  * Fetch GET {baseUrl}/models without CORS. Chat already goes through Electron
  * IPC / the Vite dev proxy; discovery used to call the provider from the
@@ -623,7 +604,7 @@ async function fetchDiscoverPayload(config: {
         headers.Authorization = `Bearer ${key}`;
     }
 
-    const candidateUrls = getDiscoveryCandidateUrls(base, isGemini, key);
+    const candidateUrls = modelListUrls(base, isGemini, key);
     let lastResult = { status: 0, body: '' };
     let timedOut = false;
 
@@ -679,6 +660,8 @@ export interface DiscoveredModelCatalog {
     windows: Record<string, number>;
     /** Rich normalized catalog entries hydrated from the `/models` payload. */
     entries?: ModelCatalogEntry[];
+    /** The answer was one page of several, so a missing id proves nothing. */
+    partial: boolean;
 }
 
 /**
@@ -725,7 +708,7 @@ export async function discoverProviderModelCatalog(config: {
         throw new Error('The provider returned no models — its /models endpoint may be unsupported.');
     }
     const entries = normalizeFetchedCatalog(config.apiFormat, parsed);
-    return { ids, windows: parseDiscoveredModelWindows(parsed), entries };
+    return { ids, windows: parseDiscoveredModelWindows(parsed), entries, partial: isPartOfAList(parsed) };
 }
 
 /** The keys a context window hides under, across the families this app talks

@@ -282,21 +282,29 @@ fn encode_uri_component(value: &str) -> String {
     out
 }
 
+/// The whole list on one page: a refresh removes the models a provider no
+/// longer lists, so it must not mistake page one for everything. Google sends 50
+/// and Anthropic 20 unless asked (1000 is the ceiling of both). Same rule as
+/// `src/utils/modelListRequest.ts`.
 fn get_discovery_candidate_urls(base_url: &str, is_gemini: bool, api_key: &str) -> Vec<String> {
     if is_gemini {
         return vec![format!(
-            "{}/models?key={}",
+            "{}/models?key={}&pageSize=1000",
             base_url.trim_end_matches('/'),
             encode_uri_component(api_key)
         )];
     }
-    let mut urls = vec![format!("{base_url}/models")];
+    let page = match reqwest::Url::parse(base_url) {
+        Ok(url) if url.host_str() == Some("api.anthropic.com") => "?limit=1000",
+        _ => "",
+    };
+    let mut urls = vec![format!("{base_url}/models{page}")];
     if let Some(without_v1) = base_url.strip_suffix("/v1") {
         if !without_v1.is_empty() {
-            urls.push(format!("{without_v1}/models"));
+            urls.push(format!("{without_v1}/models{page}"));
         }
     } else {
-        urls.push(format!("{base_url}/v1/models"));
+        urls.push(format!("{base_url}/v1/models{page}"));
     }
     if policy::is_local_base_url(base_url) {
         let root = base_url.strip_suffix("/v1").unwrap_or(base_url);
@@ -2503,6 +2511,21 @@ mod tests {
         );
         assert_eq!(details.headers.get(ACCEPT).unwrap(), "application/json");
 
+        let anthropic = ProviderConfig {
+            base_url: "https://api.anthropic.com/v1".to_string(),
+            api_key: "sk".to_string(),
+            api_format: "messages".to_string(),
+            ..ProviderConfig::default()
+        };
+        let details = discover_provider_details(&anthropic).unwrap();
+        assert_eq!(
+            details.urls,
+            vec![
+                "https://api.anthropic.com/v1/models?limit=1000",
+                "https://api.anthropic.com/models?limit=1000",
+            ]
+        );
+
         let local = ProviderConfig {
             base_url: "http://127.0.0.1:11434/v1".to_string(),
             api_format: "chat_completions".to_string(),
@@ -2528,7 +2551,7 @@ mod tests {
         assert_eq!(
             details.urls,
             vec![
-                "https://generativelanguage.googleapis.com/v1beta/models?key=k"
+                "https://generativelanguage.googleapis.com/v1beta/models?key=k&pageSize=1000"
             ]
         );
         assert!(details.headers.get("authorization").is_none());

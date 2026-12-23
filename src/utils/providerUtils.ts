@@ -73,6 +73,19 @@ export interface ChatModelOwner {
     ready: boolean;
 }
 
+/** Whether a provider still has a model. A refresh removes the ones it dropped,
+ *  and sending to one of those only buys an error. A provider with no list at
+ *  all is taken at its word. */
+const offers = (config: ProviderConfig, modelId: string): boolean =>
+    config.models.length === 0 || config.models.includes(modelId);
+
+/** The config a bot or a panel seat runs on, or null when its provider or its
+ *  model is gone. */
+export function seatConfig(configs: ProviderConfig[], providerId: string, modelId: string): ProviderConfig | null {
+    const base = configs.find(p => p.id === providerId && isProviderReady(p)) ?? configs.find(p => p.id === providerId && p.isEnabled);
+    return base && offers(base, modelId) ? { ...base, selectedModel: modelId } : null;
+}
+
 /**
  * Find WHO owns a chat-model selection — ready or not. Callers use this to
  * give a PRECISE reason when the selection can't answer: "no provider lists
@@ -87,13 +100,13 @@ export function findChatModelOwner(configs: ProviderConfig[], selection: string)
         const providerId = value.slice(0, sep);
         const modelId = value.slice(sep + 2);
         const base = configs.find(c => c.id === providerId);
-        if (!base) return null;
+        if (!base || (modelId && !offers(base, modelId))) return null;
         return { config: modelId ? { ...base, selectedModel: modelId } : base, ready: isProviderReady(base) };
     }
-    const byExact = configs.find(c => c.selectedModel === value);
+    const byExact = configs.find(c => c.selectedModel === value && offers(c, value));
     if (byExact) return { config: byExact, ready: isProviderReady(byExact) };
     const byList = configs.find(c => c.models.includes(value));
-    return byList ? { config: byList, ready: isProviderReady(byList) } : null;
+    return byList ? { config: { ...byList, selectedModel: value }, ready: isProviderReady(byList) } : null;
 }
 
 /** The bare model id of a chat-model selection (`providerId::modelId` →
@@ -107,7 +120,7 @@ export interface ChatModelFallback {
     /** Why the stored pick cannot answer, or null when it can. */
     issue: string | null;
     /** The provider that WILL answer — the pick when it resolves, else the
-     *  first ready provider. */
+     *  provider it named with a model it still has, else the first ready one. */
     provider: ProviderConfig | null;
 }
 
@@ -126,7 +139,9 @@ export function computeChatModelFallback(
     selection: string,
 ): ChatModelFallback {
     const resolved = resolveChatModelSelection(configs, selection);
-    const provider = resolved ?? getFirstReadyProvider(configs);
+    const named = selection.includes('::') ? findProviderById(configs, selection.slice(0, selection.indexOf('::'))) : undefined;
+    const other = named && isProviderReady(named) ? named : getFirstReadyProvider(configs);
+    const provider = resolved ?? (other && !offers(other, other.selectedModel) ? { ...other, selectedModel: other.models[0] } : other);
     if (!selection || resolved || !provider) return { issue: null, provider };
     const owner = findChatModelOwner(configs, selection);
     const modelId = chatModelIdOf(selection);

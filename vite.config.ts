@@ -11,8 +11,8 @@ import {
   googleGenerateUrl,
   parseGeminiResponse,
   usesGoogleGeminiDiscovery,
-  googleModelsUrl,
 } from './src/utils/googleGeminiFormat';
+import { modelListUrls } from './src/utils/modelListRequest';
 import {
   anthropicCachedSystem,
   applyAnthropicCachePolicy,
@@ -29,7 +29,6 @@ import {
   requestReasoningSideChannel,
   ANTHROPIC_API_VERSION,
   DEV_PROVIDER_PROXY_PATH,
-  OLLAMA_TAGS_PATH,
   PROVIDER_REQUEST_TIMEOUT_MS,
   PROVIDER_STREAM_TIMEOUT_MS,
   PROVIDER_DISCOVERY_TIMEOUT_MS,
@@ -156,27 +155,13 @@ function devProviderProxy() {
               discoverHeaders.Authorization = `Bearer ${apiKey}`;
             }
 
-            const candidateUrls: string[] = [];
-            if (isGemini) {
-              candidateUrls.push(googleModelsUrl(baseUrl, apiKey));
-            } else {
-              candidateUrls.push(`${baseUrl}/models`);
-              if (baseUrl.endsWith('/v1')) {
-                const withoutV1 = baseUrl.slice(0, -3);
-                if (withoutV1) candidateUrls.push(`${withoutV1}/models`);
-              } else {
-                candidateUrls.push(`${baseUrl}/v1/models`);
-              }
-              if (isLocalBaseUrl(baseUrl)) {
-                candidateUrls.push(`${baseUrl.replace(/\/v1$/, '')}${OLLAMA_TAGS_PATH}`);
-              }
-            }
+            const candidateUrls = modelListUrls(baseUrl, isGemini, apiKey);
 
             let lastStatus = 0;
             let lastBody = '';
             let lastOk = false;
 
-            for (const discoverUrl of [...new Set(candidateUrls)]) {
+            for (const discoverUrl of candidateUrls) {
               try {
                 const upstream = await fetchFollowingSafeRedirects(fetchGuardedFor(discoverUrl), discoverUrl, {
                   method: 'GET',

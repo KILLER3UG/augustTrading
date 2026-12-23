@@ -91,7 +91,7 @@ import BiasChips from './BiasChips';
 import SessionChip from '../shared/SessionChip';
 import { saveBot, type AgentBot } from '../../services/agents/agentRoster';
 import { resolveAgentContext, SINGLE_AGENT_MEMORY_BUDGET, type ResolvedAgentContext } from '../../services/agents/agentContext';
-import { isProviderReady, computeChatModelFallback } from '../../utils/providerUtils';
+import { computeChatModelFallback, seatConfig } from '../../utils/providerUtils';
 import { skillIndexRows, usableSkillRows } from '../../services/learning/SkillFileService';
 import { promptSkillRows } from '../../services/learning/skillManage';
 import { getMemoryFiles } from '../../services/learning/MemoryFilesService';
@@ -642,10 +642,13 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // read the same in both places.
     const fallback = useMemo(() => computeChatModelFallback(providers, selectedChatModel), [providers, selectedChatModel]);
     const provider = fallback.provider;
-    // Panels answer from seats and bots from their own config, so a stale solo
-    // pick is not their problem — but for the solo path the fallback must be
-    // VISIBLE, never silent.
-    const modelIssue = isPanel || activeSession?.botId ? null : fallback.issue;
+    // Panels answer from seats and bots from their own model (this pick answers
+    // when that one is gone), so a stale solo pick is not their problem. Either
+    // way the fallback must be VISIBLE, never silent.
+    const threadBot = activeSession?.botId ? bots?.find(b => b.id === activeSession.botId) : undefined;
+    const botIssue = threadBot && !seatConfig(providers, threadBot.providerId, threadBot.modelId)
+        ? `${threadBot.name} uses "${threadBot.modelId}", which is no longer configured.` : null;
+    const modelIssue = isPanel ? null : activeSession?.botId ? botIssue : fallback.issue;
 
     /** Frozen session system-prompt cache — keeps the system prompt, Trader
      *  Profile, and Skill Index byte-identical across turns in a session so
@@ -805,11 +808,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     );
 
     /** Resolve a `${providerId}:${modelId}` seat to a runnable config. */
-    const configForSeat = useCallback((providerId: string, modelId: string): ProviderConfig | null => {
-        const base = providers.find(p => p.id === providerId && isProviderReady(p)) ?? providers.find(p => p.id === providerId && p.isEnabled);
-        if (!base) return null;
-        return { ...base, selectedModel: modelId };
-    }, [providers]);
+    const configForSeat = useCallback((providerId: string, modelId: string) => seatConfig(providers, providerId, modelId), [providers]);
 
     // ── The chat orchestrator (services/trade/chatTurnRunner) ──────────────
     // send / runFullAnalysis / runHarnessTurn never touch JSX — they run the

@@ -221,12 +221,18 @@ export const parseApiFormat = (value: unknown): ApiFormat => {
 };
 
 /** What an explicit model refresh did: providers that answered, providers
- *  that failed, and how many model ids were new. The menu words its one-line
+ *  that failed, how many model ids were new, which saved ones left because
+ *  their provider no longer lists them, which unlisted ones stayed because the
+ *  trader set them up in Settings, and how many providers sent only part of
+ *  their list (nothing is removed on those). The menu words its one-line
  *  status from this, so "Up to date" and "kept saved list" are never guesses. */
 export interface ModelRefreshOutcome {
   successes: number;
   failed: number;
   freshCount: number;
+  removed: string[];
+  keptByHand: string[];
+  cutOff: number;
 }
 
 /** The refresh a model menu can trigger. `void` is the legacy shape (no

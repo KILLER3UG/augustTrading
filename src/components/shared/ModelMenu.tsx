@@ -27,7 +27,7 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { Box, Check, ChevronRight, RefreshIcon, Search, StarIcon, X } from './Icons';
 import StatusPill from '../ui/StatusPill';
-import type { ModelRefreshOutcome, ProviderConfig, RefreshModelsFn } from '../../types/provider';
+import type { ProviderConfig, RefreshModelsFn } from '../../types/provider';
 import { isLocalBaseUrl } from '../../../shared/providerRequestPolicy.cjs';
 import {
     isProviderReady,
@@ -36,6 +36,7 @@ import {
     writeStarredModels,
 } from '../../utils/providerUtils';
 import { isVisionModel } from '../../utils/modelUtils';
+import { refreshStatusText } from '../../utils/modelRefreshStatus';
 import { FLYOUT_VIEWPORT_MARGIN } from './flyoutLayout';
 import {
     EFFORT_CHOICES,
@@ -173,18 +174,6 @@ const buildRows = (input: {
  *  one — read from the base URL by the one wire policy, never from the name. */
 export const providerKindLabel = (provider: Pick<ProviderConfig, 'baseUrl'>): 'Local' | 'API' =>
     (isLocalBaseUrl(provider.baseUrl) ? 'Local' : 'API');
-
-/** The one quiet line under the search bar after a refresh. */
-export const refreshStatusText = (outcome: ModelRefreshOutcome | void | 'error'): string => {
-    if (outcome === 'error' || (outcome && outcome.successes === 0 && outcome.failed > 0)) {
-        return 'Couldn\u2019t reach provider \u2014 kept saved list';
-    }
-    // A partial failure is still news: "Up to date" over a provider that never
-    // answered would claim a check that did not happen.
-    const unreachable = outcome && outcome.failed > 0 ? ` \u00b7 ${outcome.failed} unreachable` : '';
-    if (outcome && outcome.freshCount > 0) return `Updated \u00b7 +${outcome.freshCount} new${unreachable}`;
-    return `Up to date${unreachable}`;
-};
 
 const REFRESH_STATUS_MS = 4_000;
 

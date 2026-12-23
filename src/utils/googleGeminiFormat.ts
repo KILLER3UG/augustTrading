@@ -2,7 +2,7 @@
  * Google Gemini REST (AI Studio / generativelanguage).
  * POST {base}/models/{model}:generateContent?key=
  * POST {base}/models/{model}:streamGenerateContent?alt=sse&key=
- * GET  {base}/models?key=
+ * GET  {base}/models?key=&pageSize=
  */
 
 import {
@@ -45,8 +45,9 @@ export const usesGoogleGeminiDiscovery = (baseUrl: string, format?: string): boo
 const geminiModelId = (model: string): string =>
     (model || '').trim().replace(/^models\//, '');
 
+/** The whole list on one page: Google answers 50 models unless asked, 1000 at most. */
 export const googleModelsUrl = (baseUrl: string, apiKey: string): string =>
-    `${(baseUrl || '').replace(/\/+$/, '')}/models?key=${encodeURIComponent(apiKey)}`;
+    `${(baseUrl || '').replace(/\/+$/, '')}/models?key=${encodeURIComponent(apiKey)}&pageSize=1000`;
 
 export const googleGenerateUrl = (baseUrl: string, model: string, apiKey: string, stream = false): string => {
     const base = (baseUrl || '').replace(/\/+$/, '');
