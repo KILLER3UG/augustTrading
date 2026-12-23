@@ -1289,6 +1289,14 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 content = formatScoutToolPayload(res);
                 break;
             }
+            case 'signal_list': {
+                const [{ openSignalsReport }, { readSignals }] = await Promise.all([import('../../signals/openSignals'), import('../../signals/signalLedger')]);
+                content = JSON.stringify(openSignalsReport(readSignals(), {
+                    harness: asString(call.arguments.harness).trim() || undefined,
+                    coin: asString(call.arguments.coin).trim() || undefined,
+                }));
+                break;
+            }
             case 'signal_track_record': {
                 const { signalTrackRecord } = await import('../../signals/signalService');
                 const harness = asString(call.arguments.harness).trim() || undefined;

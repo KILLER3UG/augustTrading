@@ -165,6 +165,7 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
         name: 'setup_base_rate', label: 'setup base rate', kind: 'read', activity: 'Measuring the setup base rate',
         deskGrant: true,
     },
+    { name: 'signal_list', label: 'open signals', kind: 'read', activity: 'Reading the open signals', deskGrant: true },
     {
         name: 'signal_track_record', label: 'signal track record', kind: 'read', activity: 'Reading the signal track record',
         deskGrant: true,

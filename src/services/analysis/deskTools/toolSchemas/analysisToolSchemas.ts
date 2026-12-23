@@ -132,6 +132,22 @@ export const ANALYSIS_TOOL_DEFINITIONS: DeskToolDefinition[] = [
     {
         type: 'function',
         function: {
+            name: 'signal_list',
+            description:
+                'The signals August has recorded and not graded yet: coin, direction, entry, stop, target, trigger, thesis, who emitted each and when it expires. Call before emitting a new signal, to see what is already open on that coin or in that direction. A listed call may already have hit its stop or target, so check the price. These are calls, not exchange positions, which August cannot see.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    coin: { type: 'string', description: 'Only this coin, e.g. BTCUSDT (default: any).' },
+                    harness: { type: 'string', description: 'Only this harness, e.g. desk or agent:claude-code (default: all).' },
+                },
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
             name: 'signal_track_record',
             description:
                 'How each harness\'s emitted signals actually resolved: August\'s own desk seat ("desk") and every external agent ("agent:<name>"). Per harness: signals emitted, graded fills, hit rate against the same-levels base rate, expectancy in R and whether the self-reported conviction has tracked outcomes. "thin" means unproven — say so instead of claiming an edge. Call before relying on a harness\'s calls, and an agent should read its own record before emitting.',

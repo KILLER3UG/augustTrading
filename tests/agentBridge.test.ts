@@ -138,6 +138,60 @@ test('track record: rows group by harness, older rows count as the desk, an empt
     assert.equal(signals.harnessOf({ signal: { harness: 'agent:codex' } }), 'agent:codex');
 });
 
+test('every desk tool the native client asks for by name is one the app offers', () => {
+    const source = fs.readFileSync(path.join('crates', 'august-cli', 'src', 'workflows.rs'), 'utf8').split('#[cfg(test)]')[0];
+    const asked = [...source.matchAll(/"([a-z_]+)"(?:\.to_owned\(\))?,\s*json!/g)].map(m => m[1]);
+    assert.ok(asked.includes('signal_track_record') && asked.includes('setup_replay') && asked.length >= 8, `read ${asked.join(', ')}`);
+    const offered = new Set(core.bridgeToolNames('read', ALL));
+    assert.deepEqual(asked.filter(name => !offered.has(name)), []);
+});
+
+test('open signals: an agent with read access sees each open call and its levels, not the settled ones', async () => {
+    const { __clearSignalLedgerForTests, readSignals, recordSignalResolution } = await import('../src/services/signals/signalLedger');
+    __clearSignalLedgerForTests();
+    const list = async (args: Record<string, unknown> = {}) => {
+        const res = await svc.handleAgentRequest(req('tools.call', { name: 'signal_list', arguments: args }, 'read'));
+        assert.ok(res.ok, res.ok ? '' : res.error);
+        return JSON.parse((res as { result: { content: string } }).result.content);
+    };
+    assert.deepEqual([(await list()).open, (await list()).signals], [0, []]);
+
+    const base = { direction: 'Long', entry: 100, stop: 98, target: 106, expiresInMinutes: 60, thesis: 'Reclaim of the shelf.', evidence: ['get_key_levels'] };
+    const eth = signals.emitSignal({ ...base, coin: 'ETHUSDT', trigger: '15m close above 100' }, { defaultSymbol: 'ETHUSDT', harness: 'agent:codex' });
+    const sol = signals.emitSignal({ ...base, coin: 'SOLUSDT' }, { defaultSymbol: 'SOLUSDT' });
+    assert.ok(eth.ok && sol.ok);
+    if (!eth.ok || !sol.ok) return;
+
+    const both = await list();
+    assert.equal(both.open, 2);
+    const row = both.signals.find((r: { coin: string }) => r.coin === 'ETHUSDT');
+    assert.deepEqual([row.id, row.direction, row.entry, row.stop, row.target, row.trigger, row.harness, row.pastExpiry],
+        [eth.signal.id, eth.signal.direction, 100, 98, 106, '15m close above 100', 'agent:codex', false]);
+    assert.equal(row.expiresAt, new Date(eth.signal.expiresAt).toISOString());
+    for (const coin of ['sol', 'SOLUSDT', 'SOL-USDT', 'SOL/USDT']) {
+        assert.deepEqual((await list({ coin })).signals.map((r: { coin: string }) => r.coin), ['SOLUSDT'], coin);
+    }
+    assert.deepEqual((await list({ harness: 'agent:codex' })).signals.map((r: { coin: string }) => r.coin), ['ETHUSDT']);
+
+    recordSignalResolution(sol.signal.id, {
+        status: 'lost', at: Date.now(), grossR: -1, feeR: 0, outcomeR: -1, usedBarTimes: [], path: 'bar', ambiguous: false, crossCheck: 'unavailable', primarySource: 'okx',
+    });
+    assert.equal(readSignals().length, 2);
+    assert.deepEqual((await list()).signals.map((r: { coin: string }) => r.coin), ['ETHUSDT']);
+
+    // A long list still arrives as signals: the newest that fit, and a count of the rest.
+    for (let i = 0; i < 40; i += 1) {
+        const more = signals.emitSignal({ ...base, coin: `C${i}USDT`, trigger: 't'.repeat(158), thesis: 'x'.repeat(600) }, { defaultSymbol: `C${i}USDT` });
+        assert.ok(more.ok, more.ok ? '' : more.error);
+    }
+    const long = await list();
+    assert.equal(long.open, 41);
+    assert.ok(long.signals.length >= 12, `only ${long.signals.length} listed`);
+    assert.equal(long.signals.length + long.olderNotListed, 41);
+    assert.match(long.note, /not listed: ask again with a coin/);
+    __clearSignalLedgerForTests();
+});
+
 /** Main's module with fake IPC, wired to the real renderer handler. */
 /**
  * A stand-in for the desktop endpoint (crates/august-runtime/src/agent_bridge.rs),
@@ -209,6 +263,19 @@ test('clients: native august-cli and august-mcp reach the desk through the confi
     assert.notEqual(refusedAsk.code, 0);
     assert.match(`${refusedAsk.stdout}\n${refusedAsk.stderr}`, /full/);
 
+    // `signals` is two desk calls, and read access is enough for both.
+    const emitted = signals.emitSignal({
+        coin: 'ETHUSDT', direction: 'Long', entry: 100, stop: 98, target: 106, expiresInMinutes: 60, thesis: 'Reclaim of the shelf.', evidence: ['get_key_levels'],
+    }, { defaultSymbol: 'ETHUSDT' });
+    assert.ok(emitted.ok);
+    const openCalls = (steps: Array<{ name: string; ok: boolean; result: { content: string } }>) => {
+        assert.deepEqual(steps.map(x => [x.name, x.ok]), [['signal_list', true], ['signal_track_record', true]]);
+        return JSON.parse(steps[0].result.content).signals.map((x: { coin: string }) => x.coin);
+    };
+    const asked = await runCli(['signals', '--json']);
+    assert.equal(asked.code, 0, asked.stdout + asked.stderr);
+    assert.deepEqual(openCalls(JSON.parse(asked.stdout).signals), ['ETHUSDT']);
+
     const mcp = spawn(mcpBin.cmd, mcpBin.args, {
         env: { ...process.env, AUGUST_BRIDGE_CONFIG: bridge.configPath },
         stdio: ['pipe', 'pipe', 'pipe'],
@@ -234,6 +301,10 @@ test('clients: native august-cli and august-mcp reach the desk through the confi
     const call = await rpc(3, 'tools/call', { name: 'emit_signal', arguments: {} });
     assert.equal(call.result?.isError, true);
     assert.match(call.result?.content?.[0]?.text ?? '', /"full"/);
+
+    const mcpSignals = await rpc(4, 'tools/call', { name: 'august_signals', arguments: {} });
+    assert.equal(mcpSignals.result?.isError, false);
+    assert.deepEqual(openCalls(JSON.parse(mcpSignals.result?.content?.[0]?.text ?? '{}').signals), ['ETHUSDT']);
 
     // Off: the file says so and the client reports it.
     bridge.write(false, 'read');
