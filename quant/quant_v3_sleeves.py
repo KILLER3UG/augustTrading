@@ -36,7 +36,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from quant.paths import DATA_DIR, LEDGER_PATH  # noqa: E402
+from quant.paths import DATA_DIR, LEDGER_PATH, fetched_path, research_path  # noqa: E402
 
 from quant.quant_alpha_engine import (  # noqa: E402
     BASE_FEE_BPS_RT,
@@ -64,8 +64,9 @@ from quant.rsi_verifier import (  # noqa: E402
     verify_candidate_weights,
 )
 
-SPOT_DISCOVERY_PARQUET = DATA_DIR / "external" / "binance_spot_daily_2020_2024.parquet"
-SPOT_OOS_PARQUET = DATA_DIR / "external" / "binance_spot_daily_oos_2025plus.parquet"
+SPOT_DISCOVERY_FILE = "binance_spot_daily_2020_2024.parquet"
+SPOT_OOS_FILE = "binance_spot_daily_oos_2025plus.parquet"
+SPOT_DISCOVERY_PARQUET = research_path(SPOT_DISCOVERY_FILE)
 TRADFI_PARQUET = DATA_DIR / "external" / "tradfi_daily.parquet"
 STABLECOINS_PARQUET = DATA_DIR / "external" / "stablecoins_daily.parquet"
 
@@ -322,7 +323,7 @@ def _fetch_spot_symbol_history(sym: str, start_ms: int, end_ms: int) -> Optional
 def fetch_spot_parquet(
     start_date: str = DISCOVERY_START,
     end_date: str = DISCOVERY_END,
-    out_path: Path = SPOT_DISCOVERY_PARQUET,
+    out_path: Path = fetched_path(SPOT_DISCOVERY_FILE),
     symbols: Tuple[str, ...] = SPOT_PERP_UNIVERSE,
 ) -> Path:
     """Download real historical Binance Spot daily bars (public API, 0 CU) for honest Spot-Perp basis testing."""
@@ -482,7 +483,7 @@ def verify_spot_perp_sleeve(
 ) -> Dict[str, Any]:
     """Run full Clock A anti-overfit verification on real Spot-Perp Cash-and-Carry (2020-2024 ONLY)."""
     if not spot_parquet.exists():
-        fetch_spot_parquet(DISCOVERY_START, DISCOVERY_END, spot_parquet)
+        spot_parquet = fetch_spot_parquet(DISCOVERY_START, DISCOVERY_END, fetched_path(spot_parquet.name))
 
     spot_df = pd.read_parquet(spot_parquet)
     spot_df["day_utc"] = pd.to_datetime(spot_df["day_utc"], utc=True)
@@ -698,7 +699,7 @@ def main(argv: Optional[List[str]] = None) -> int:
         return 0
 
     if args.cmd == "fetch-spot":
-        p = fetch_spot_parquet(DISCOVERY_START, DISCOVERY_END, SPOT_DISCOVERY_PARQUET)
+        p = fetch_spot_parquet(DISCOVERY_START, DISCOVERY_END)
         df = pd.read_parquet(p)
         print(json.dumps({"saved": str(p), "rows": len(df), "symbols": int(df["symbol"].nunique())}, indent=2))
         return 0

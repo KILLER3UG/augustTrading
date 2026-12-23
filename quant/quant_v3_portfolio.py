@@ -26,7 +26,7 @@ import pandas as pd
 ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
-from quant.paths import DATA_DIR  # noqa: E402
+from quant.paths import DATA_DIR, fetched_path, research_path  # noqa: E402
 
 from quant.quant_alpha_engine import (  # noqa: E402
     BASE_FEE_BPS_RT,
@@ -37,8 +37,8 @@ from quant.quant_alpha_engine import (  # noqa: E402
     summarize_backtest,
 )
 from quant.quant_v3_sleeves import (  # noqa: E402
-    SPOT_DISCOVERY_PARQUET,
-    SPOT_OOS_PARQUET,
+    SPOT_DISCOVERY_FILE,
+    SPOT_OOS_FILE,
     compute_spot_perp_weights,
     fetch_spot_parquet,
     run_spot_perp_backtest,
@@ -89,19 +89,22 @@ def _load_full_perp_and_spot_panels() -> tuple[Dict[str, pd.DataFrame], pd.DataF
     p_all = p_all.drop_duplicates(["symbol", "day_utc"]).sort_values(["symbol", "day_utc"])
     oos_end = str(p_all["day_utc"].max().date())
 
-    if not SPOT_DISCOVERY_PARQUET.exists():
-        fetch_spot_parquet("2020-01-01", "2024-12-31", SPOT_DISCOVERY_PARQUET)
-    need_oos_spot = not SPOT_OOS_PARQUET.exists()
+    # The data repo is read-only: whatever has to be downloaded is written to our own state.
+    spot_discovery = research_path(SPOT_DISCOVERY_FILE)
+    if not spot_discovery.exists():
+        spot_discovery = fetch_spot_parquet("2020-01-01", "2024-12-31", fetched_path(SPOT_DISCOVERY_FILE))
+    spot_oos = research_path(SPOT_OOS_FILE)
+    need_oos_spot = not spot_oos.exists()
     if not need_oos_spot:
-        existing_oos = pd.read_parquet(SPOT_OOS_PARQUET, columns=["day_utc"])
+        existing_oos = pd.read_parquet(spot_oos, columns=["day_utc"])
         existing_max = str(pd.to_datetime(existing_oos["day_utc"], utc=True).max().date())
         if existing_max < oos_end:
             need_oos_spot = True
     if need_oos_spot:
-        fetch_spot_parquet("2025-01-01", oos_end, SPOT_OOS_PARQUET)
+        spot_oos = fetch_spot_parquet("2025-01-01", oos_end, fetched_path(SPOT_OOS_FILE))
 
-    s_train = pd.read_parquet(SPOT_DISCOVERY_PARQUET)
-    s_oos = pd.read_parquet(SPOT_OOS_PARQUET)
+    s_train = pd.read_parquet(spot_discovery)
+    s_oos = pd.read_parquet(spot_oos)
     s_all = pd.concat([s_train, s_oos], ignore_index=True)
     s_all["day_utc"] = pd.to_datetime(s_all["day_utc"], utc=True)
     s_all = s_all.drop_duplicates(["symbol", "day_utc"]).sort_values(["symbol", "day_utc"])

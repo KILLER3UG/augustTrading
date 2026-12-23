@@ -1,6 +1,8 @@
 """Unit tests for Quant Engine v3 Sleeves (1e-12 causality, neutrality, and basis accounting)."""
 from __future__ import annotations
 
+import contextlib
+
 import numpy as np
 import pandas as pd
 
@@ -108,3 +110,38 @@ def test_align_point_in_time_series_handles_ms_and_ns_datetime_indexes() -> None
     assert s_ms.notna().all()
     assert list(s_ms.values) == [18.5, 18.5, 29.0, 29.0, 29.0]
     assert list(s_ns.values) == list(s_ms.values)
+
+
+def test_downloads_never_land_in_the_data_repo(tmp_path, monkeypatch) -> None:
+    from quant import paths, quant_v3_portfolio as qp
+
+    data, state = tmp_path / "data", tmp_path / "state"
+    (data / "external").mkdir(parents=True)
+    monkeypatch.setattr(paths, "DATA_DIR", data)
+    monkeypatch.setattr(paths, "STATE_DIR", state)
+    days = pd.date_range("2024-12-30", "2025-01-03", tz="UTC")
+    perp = pd.DataFrame({"symbol": "BTCUSDT", "day_utc": days})
+    monkeypatch.setattr(qp, "PERP_TRAIN_PARQUET", tmp_path / "train.parquet")
+    monkeypatch.setattr(qp, "PERP_OOS_PARQUET", tmp_path / "oos.parquet")
+    perp[:2].to_parquet(tmp_path / "train.parquet")
+    perp[2:].to_parquet(tmp_path / "oos.parquet")
+    monkeypatch.setattr(qp, "prepare_matrix_panel", lambda p: p)
+    monkeypatch.setattr(qv3, "_fetch_spot_symbol_history", lambda s, start, end: pd.DataFrame(
+        {"symbol": s, "day_utc": days, "spot_close": 1.0}) if s == "BTCUSDT" else None)
+
+    # The sleeve check downloads a missing file too. It gets past the download and stops on the empty panel.
+    with contextlib.suppress(Exception):
+        qv3.verify_spot_perp_sleeve({}, data / "external" / qv3.SPOT_DISCOVERY_FILE, record_to_ledger=False)
+    assert (state / "external" / qv3.SPOT_DISCOVERY_FILE).exists()
+    assert not (data / "external" / qv3.SPOT_DISCOVERY_FILE).exists()
+
+    # An out-of-date file in the data repo is read, found short, and left as it is.
+    stale = data / "external" / qv3.SPOT_OOS_FILE
+    pd.DataFrame({"symbol": ["BTCUSDT"], "day_utc": days[2:3], "spot_close": [9.0]}).to_parquet(stale)
+    before = stale.read_bytes()
+
+    _, spot_close, _ = qp._load_full_perp_and_spot_panels()
+    assert len(spot_close) == len(days)
+    assert stale.read_bytes() == before
+    assert [p.name for p in (data / "external").iterdir()] == [qv3.SPOT_OOS_FILE]
+    assert sorted(p.name for p in (state / "external").iterdir()) == sorted([qv3.SPOT_DISCOVERY_FILE, qv3.SPOT_OOS_FILE])

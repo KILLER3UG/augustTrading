@@ -15,3 +15,14 @@ REPO_ROOT = QUANT_DIR.parent
 DATA_DIR = Path(os.environ.get("AUGUST_QUANT_DATA") or (REPO_ROOT.parent / "Agentic-Trading" / "data"))
 STATE_DIR = Path(os.environ.get("AUGUST_QUANT_STATE") or (QUANT_DIR / "state"))
 LEDGER_PATH = QUANT_DIR / "research_ledger.jsonl"
+
+
+def fetched_path(name: str) -> Path:
+    """Where a file this repo downloads for itself is written: always ``STATE_DIR``."""
+    return STATE_DIR / "external" / name
+
+
+def research_path(name: str) -> Path:
+    """Where to read an ``external`` file: our own download when there is one, else the read-only data repo."""
+    own = fetched_path(name)
+    return own if own.exists() else DATA_DIR / "external" / name
