@@ -3,6 +3,24 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.11.2 — 2026-12-23
+
+Range: `v1.11.1..main`. Fixes: what outside agents can see, and signals that were never graded.
+
+### Agents
+
+- An agent reads the trade journal the trader sees. It always got an empty trade log and risk check before.
+  While the journal is still loading, the agent is told so.
+- An agent can see the signals that are still open, with their levels.
+- An update replaces the agent programs even while an agent is running one.
+
+### Signals
+
+- A signal older than 25 hours is graded on past prices. It used to stay open for good, and four of them
+  stopped every newer signal from being graded.
+- Prices that stop early or have a hole leave a signal open. They could be read as "never triggered".
+- A loss counts from when the call ended. An old loss graded late no longer pauses new signals.
+
 ## v1.11.1 — 2026-12-23
 
 Range: `v1.11.0..main`. Fixes: scan results that were lost, and prices that were read too early or not at all.
