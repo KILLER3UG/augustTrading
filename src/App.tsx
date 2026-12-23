@@ -58,6 +58,7 @@ import { useBotPipelineBridge } from './hooks/useBotPipelineBridge';
 import { useConversationCompaction } from './hooks/useConversationCompaction';
 import { useOfflineQueueReplay } from './hooks/useOfflineQueueReplay';
 import { useProfileSwitchCleanup } from './hooks/useProfileSwitchCleanup';
+import { useWorkspaceOpened } from './hooks/useWorkspaceOpened';
 import { useJournalAutoRefresh } from './hooks/useJournalAutoRefresh';
 import { useScrollToMessageBridge } from './hooks/useScrollToMessageBridge';
 import { useWatchNotifications } from './hooks/useWatchNotifications';
@@ -626,13 +627,12 @@ const App: React.FC = () => {
     });
 
     useWatchSideEffects({
-        messagesRef,
-        setConversationHistory,
-        setAutopilotResolutions,
-        toast,
-        confirmAutopilot: confirmAutopilotRef,
-        activeUsername,
+        messagesRef, setConversationHistory, setAutopilotResolutions, toast,
+        confirmAutopilot: confirmAutopilotRef, activeUsername,
     });
+
+    // A message sent while the workspace was still loading goes out now.
+    useWorkspaceOpened(isLoading);
 
     // The periodic reviews belong to the session, not to whichever surface
     // happens to be mounted.

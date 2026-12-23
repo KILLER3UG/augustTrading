@@ -6,6 +6,7 @@ import { ToastProvider } from './components/shared/Toast';
 import ErrorBoundary from './components/shared/ErrorBoundary';
 import { installNavModalityTracking } from './utils/navModality';
 import { primeChatSessions } from './services/trade/chatSessions';
+import { workspaceOpening } from './services/trade/workspaceOpening';
 import { installTauriBridge } from './bridge/tauriBridge';
 
 // Self-hosted fonts (offline-capable, no external CDN dependency)
@@ -93,6 +94,7 @@ installNavModalityTracking();
 // Dead-store sweep: the removed sidebar flag (the dead prop the 2026-11-17
 // audit found) left bytes in older profiles — one delete at boot, best-effort.
 try { localStorage.removeItem('trade_sidebar_open_v1'); } catch { /* private mode */ }
+workspaceOpening();
 void installTauriBridge().then(() => primeChatSessions()).finally(() => {
   const root = ReactDOM.createRoot(rootElement);
   root.render(

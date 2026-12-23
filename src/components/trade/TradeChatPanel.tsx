@@ -82,6 +82,7 @@ import { liveMarkForSymbol } from '../../services/trade/symbolMark';
 import * as chatStore from '../../services/trade/chatStore';
 import type { LiveEntry } from '../../services/trade/chatStore';
 import { createChatTurnRunner } from '../../services/trade/chatTurnRunner';
+import { holdUntilOpen } from '../../services/trade/workspaceOpening';
 import { setAgentChartSink } from '../../services/infrastructure/agentChartSink';
 import type { ChatTurnRunnerDeps, PanelTurnContext } from '../../services/trade/chatTurnRunner';
 import type { ChartSnapshot } from './TradingChart';
@@ -820,7 +821,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // A queued follow-up flushes through the SLASH-AWARE send below, not the
     // runner's raw one. The runner is built before that wrapper exists, so it
     // reaches it through a ref the wrapper refreshes every render.
-    const slashSendRef = useRef<((raw: string) => Promise<void>) | null>(null);
+    const slashSendRef = useRef<((raw: string, retryOf?: string) => Promise<void>) | null>(null);
     const sendQueued = useCallback((raw: string): Promise<void> | void => slashSendRef.current?.(raw), []);
     const runner = useMemo(() => createChatTurnRunner({
         symbol,
@@ -870,6 +871,8 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // expand to their desk instructions; `/handoff` does NOT send — it mints a
     // fresh session whose first entry is the deterministic checkpoint.
     const send = React.useCallback(async (raw: string, retryOf?: string): Promise<void> => {
+        const waiting = holdUntilOpen('dock', raw, () => slashSendRef.current?.(raw, retryOf));
+        if (waiting) return waiting;
         const template = slashTemplateOf(raw);
         if (!template) return runnerSend(raw, retryOf);
         const rest = raw.trim().slice(('/' + template).length);
@@ -1106,7 +1109,6 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         return runnerSend(expandSlashTemplate(template, { symbol, interval }, rest), retryOf);
     }, [runnerSend, getChartSnapshot, symbol, interval, activeSession, systemPromptFor, boundBot, entries, provider, effort, modelDrawings]);
     slashSendRef.current = send;
-
 
     // ── Per-session composer memory ─────────────────────────────────────────
     // The thinking tier is a session FIELD and is read straight off it above, so

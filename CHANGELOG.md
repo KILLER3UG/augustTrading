@@ -8,6 +8,12 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 Range: `v1.11.2..main`. Refreshing models also removes the old ones, private notes stay private, and agents can see
 the rest of the desk.
 
+### Chat
+
+- A message sent in the first seconds after August starts no longer disappears. It waits until your workspace is
+  open and then goes out, once. Before, the chat could go empty, or jump to another one while the answer landed out
+  of sight.
+
 ### Models
 
 - Refresh in the model menu removes the models a provider no longer offers. It only ever added new ones before.

@@ -7,6 +7,7 @@ import {
 
 import { ProviderConfig } from '../types/provider';
 import { readyProviderModels, isProviderReady } from '../utils/providerUtils';
+import { holdUntilOpen } from '../services/trade/workspaceOpening';
 import type { ReasoningEffort } from '../services/providers/reasoningControls';
 import { getActiveUsername } from '../utils/activeUser';
 
@@ -316,7 +317,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
      *  the bottom of this hook — the drain fires after commit, so it must
      *  call through the freshest closure, not the one that started the run.
      *  Assigned after handleSendMessage below. */
-    const drainSendRef = useRef<((text?: string) => Promise<ChatRunOutcome>) | null>(null);
+    const drainSendRef = useRef<((text?: string, images?: ImageMetadata[], hidden?: string, options?: object) => Promise<ChatRunOutcome>) | null>(null);
     // ─── RAF-throttled casual-chat stream update ──────────────────────────
     // The four debate writers this call used to hand back died with the
     // ensemble engine; see hooks/analysisPipeline/streamThrottlers.ts.
@@ -461,6 +462,9 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
          *  half of the old keyword trigger, with the keyword gone (20c). */
         fullAnalysis?: boolean;
     }): Promise<ChatRunOutcome> => {
+        const again = (): Promise<ChatRunOutcome> => (drainSendRef.current ?? handleSendMessage)(customPrompt, customImages, hiddenContext, options);
+        const waiting = holdUntilOpen('chat', customPrompt ?? '', again);
+        if (waiting) return waiting;
         // ── Composer + hybrid snapshots ──────────────────────────────────
         // These three used to be dependencies of this callback, which is the
         // wrong shape twice over: `input` and `images` change on every

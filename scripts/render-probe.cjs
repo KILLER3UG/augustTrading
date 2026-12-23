@@ -1220,7 +1220,18 @@ async function main() {
         };
 
         await seed(page);
-        await page.goto(BASE + '/', { waitUntil: 'domcontentloaded' });
+        // The workspace load may not finish before the first message is sent: a
+        // person types as soon as the box is there. The load waits here, at the
+        // first module it fetches on demand.
+        let finishLoading = () => {};
+        const loadMayFinish = new Promise((resolve) => { finishLoading = resolve; });
+        const heldModule = '**/src/services/learning/bundledSkills.ts*';
+        await page.route(heldModule, async (route) => {
+            await loadMayFinish;
+            await route.continue();
+        });
+        // 60s, like the cold reload further down: 30s measured a busy machine.
+        await page.goto(BASE + '/', { waitUntil: 'domcontentloaded', timeout: 60000 });
         await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 });
         await page.waitForSelector('[data-testid="trade-view"]', { timeout: 25000 });
 
@@ -1251,7 +1262,15 @@ async function main() {
             before.treeAlive === 1 && before.logPresent && before.entries === 0 && before.quickPrompts,
             JSON.stringify(before));
 
+        // `last_active_user` is written when the load ends. This keeps the next
+        // send honest: it must be made while the workspace is still loading.
+        const stillLoading = await page.evaluate(() => localStorage.getItem('last_active_user') === null);
+        check('the first message is sent while the workspace is still loading', stillLoading, `loading=${stillLoading}`);
+        setTimeout(finishLoading, 2500);
         const first = await sendInDock(page, 'ROW ONE', netIssues, 1);
+        // Playwright aborts every favicon.ico while a route is set, and the seeds
+        // below navigate there.
+        await page.unroute(heldModule);
         const afterFirst = await counts(page, null);
         check('first exchange renders',
             first.rows.length === 2 && first.user === 1 && first.ai === 1 && first.contiguous
