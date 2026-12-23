@@ -126,6 +126,14 @@ const PROBE_SET_NATIVE_VALUE = () => {
     };
 };
 
+/** The composer's Stop button, by its exact name. A loose /stop/i also matched
+ *  the chart's always-present Plan button ("Shade the plan: entry→stop…"): every
+ *  "wait until Stop is gone" ran to its limit, and the Stop checks could press
+ *  Plan and pass. Installed with addInitScript, like the row helper below. */
+const PROBE_STOP_BUTTON = () => {
+    window.__probeStopButton = () => document.querySelector('button[aria-label="Stop"]:not([disabled])');
+};
+
 /** In-page helper: the newest row of a kind, by CONVERSATION index.
  *
  *  The transcript is VIRTUALIZED, so the last node in the DOM is only the last
@@ -356,8 +364,7 @@ async function sendInDock(page, text, netIssues = [], expectedAi = 1) {
     if (!(await waitSendable(page))) {
         // Say what is actually true, rather than blaming a control that is
         // present-but-Stop.
-        const stillBusy = await page.evaluate(() => [...document.querySelectorAll('button')]
-            .some(b => /stop/i.test(`${b.getAttribute('aria-label') || ''} ${b.title || ''}`)));
+        const stillBusy = await page.evaluate(() => !!window.__probeStopButton());
         throw new Error(`sendInDock("${text}"): the composer never became sendable within 30s`
             + (stillBusy
                 ? ' — a run is STILL in flight, so the control is a Stop button, not a Send button.'
@@ -1156,6 +1163,7 @@ async function main() {
         await page.addInitScript(PROBE_MARKET_FETCH_STUB);
         await page.addInitScript(PROBE_SET_NATIVE_VALUE);
         await page.addInitScript(PROBE_NEWEST_ROW);
+        await page.addInitScript(PROBE_STOP_BUTTON);
         const pageErrors = [];
         page.on('pageerror', (err) => pageErrors.push(String(err && err.stack || err)));
         // A NATIVE dialog (window.confirm/alert) is the one thing the sweep's
@@ -1570,8 +1578,7 @@ async function main() {
         let clickedStop = false;
         for (let i = 0; i < 15 && !clickedStop; i++) {
             clickedStop = await page.evaluate(() => {
-                const b = [...document.querySelectorAll('button')].find(x => !x.disabled
-                    && /stop/i.test(`${x.getAttribute('aria-label') || ''} ${x.title || ''}`));
+                const b = window.__probeStopButton();
                 if (!b) return false;
                 b.click();
                 return true;
@@ -1625,8 +1632,7 @@ async function main() {
         check('control: back at the bottom, the stream is followed again',
             !!resumed && resumed.dist <= 4, JSON.stringify({ resumed }));
         await page.evaluate(() => {
-            const b = [...document.querySelectorAll('button')].find(x => !x.disabled
-                && /stop/i.test(`${x.getAttribute('aria-label') || ''} ${x.title || ''}`));
+            const b = window.__probeStopButton();
             if (b) b.click();
         });
         await waitSendable(page, 20000);
@@ -1883,8 +1889,7 @@ async function main() {
         }, 'PROBE_MARKDOWN_STREAM formats while arriving');
         let mdStreaming = false;
         for (let i = 0; i < 25 && !mdStreaming; i++) {
-            mdStreaming = await page.evaluate(() => [...document.querySelectorAll('button')]
-                .some(b => !b.disabled && /stop/i.test(`${b.getAttribute('aria-label') || ''} ${b.title || ''}`)));
+            mdStreaming = await page.evaluate(() => !!window.__probeStopButton());
             if (!mdStreaming) await sleep(100);
         }
         // Sample REPEATEDLY while the run is up: the reveal is 3 chars/16ms and
@@ -1902,8 +1907,7 @@ async function main() {
                 const newest = window.__probeNewestRow('[data-testid="chat-entry-ai"]', log || document, true);
                 const row = newest ? newest.el : null;
                 if (!row) return null;
-                const stillStreaming = [...document.querySelectorAll('button')]
-                    .some(b => !b.disabled && /stop/i.test(`${b.getAttribute('aria-label') || ''} ${b.title || ''}`));
+                const stillStreaming = !!window.__probeStopButton();
                 const seen = {
                     h2: !!row.querySelector('h2'),
                     strong: !!row.querySelector('strong'),
@@ -1918,8 +1922,7 @@ async function main() {
             `streaming=${mdStreaming} sample=${JSON.stringify(midStreamMd)}`);
         // Let it settle so the next phase starts from a quiet composer.
         for (let i = 0; i < 150; i++) {
-            const settled = await page.evaluate(() => ![...document.querySelectorAll('button')]
-                .some(b => /stop/i.test(`${b.getAttribute('aria-label') || ''} ${b.title || ''}`)));
+            const settled = await page.evaluate(() => !window.__probeStopButton());
             if (settled) break;
             await sleep(200);
         }
@@ -2012,8 +2015,7 @@ async function main() {
         // Let the reasoning-only turn settle before the next phase counts rows.
         let clockTurnSettled = false;
         for (let i = 0; i < 200 && !clockTurnSettled; i++) {
-            clockTurnSettled = await page.evaluate(() => ![...document.querySelectorAll('button')]
-                .some(b => /stop/i.test(`${b.getAttribute('aria-label') || ''} ${b.title || ''}`)));
+            clockTurnSettled = await page.evaluate(() => !window.__probeStopButton());
             if (!clockTurnSettled) await sleep(200);
         }
         await waitStableAnswer(page);
@@ -2194,7 +2196,7 @@ async function main() {
                 document.querySelector('[data-testid="shell-rail-backdrop"]')?.click());
             await sleep(120);
         };
-        const navTo = async (label) => {
+        const navTo = async (label, warm = false) => {
             const IDS = { Analyze: 'trade', Journal: 'journal', 'Trade Log': 'journal', Agents: 'agents', Learning: 'learn', Skills: 'skills', Memory: 'memory' };
             const id = IDS[label];
             if (!id) return 'not found';
@@ -2208,7 +2210,8 @@ async function main() {
                     const gear = document.querySelector('[data-testid="nav-settings"]');
                     (railEntry || gear)?.click();
                 });
-                await sleep(600);
+                if (warm) await page.waitForSelector('[data-testid^="settings-section-"]', { timeout: 5000 }).catch(() => {});
+                else await sleep(600);
                 const picked = await page.evaluate((sectionId) => {
                     const map = { journal: 'journal', learn: 'learning-accuracy', skills: 'skills', memory: 'memory' };
                     const el = document.querySelector(`[data-testid="settings-section-${map[sectionId] || sectionId}"]`);
@@ -2216,7 +2219,7 @@ async function main() {
                     el.click();
                     return 'clicked';
                 }, id);
-                await sleep(900);
+                if (!warm) await sleep(900);
                 return picked === 'clicked' ? 'clicked' : 'not found';
             }
             const clickSwitch = () => page.evaluate((surfaceId) => {
@@ -3498,10 +3501,12 @@ async function main() {
             await sleep(1800);
             const how = await navTo('Agents');
             await sleep(1200);
-            const text = await page.evaluate(() => {
+            const read = () => page.evaluate(() => {
                 const el = document.querySelector('[data-testid="model-fallback-warning"]');
                 return el ? (el.textContent || '').trim() : null;
             });
+            // One read after a fixed pause missed the banner on a slow reload.
+            const text = stale ? await pollFor(read) : await read();
             return { how, text };
         };
         const withStale = await bannerOnChat(true);
@@ -3526,8 +3531,25 @@ async function main() {
         // control's effect cannot be credited to the next, and it is found by
         // label rather than index because a click can add or remove rows.
         const sweepSurface = async (label, cap, tabs = []) => {
+            /** The page has stopped changing: same text for 400ms. */
+            const waitQuiet = async () => {
+                let prev = '';
+                let same = 0;
+                for (let i = 0; i < 60 && same < 4; i++) {
+                    await sleep(100);
+                    const text = await page.evaluate(() => (document.querySelector('[data-testid="settings-content-pane"]')
+                        || document.querySelector('main') || document.body).innerText.trim());
+                    same = text.length > 40 && text === prev ? same + 1 : 0;
+                    prev = text;
+                }
+            };
+            // The first visit to a view loads its code and data, so it keeps the
+            // long pauses; the ones between presses only wait for a still page.
+            const seen = new Set();
             const visit = async (tabTestId) => {
-                let how = await navTo(label);
+                const warm = seen.has(tabTestId);
+                seen.add(tabTestId);
+                let how = await navTo(label, warm);
                 if (how === 'not found') {
                     await openMenu();
                     await sleep(400);
@@ -3537,6 +3559,7 @@ async function main() {
                     await page.evaluate((id) => document
                         .querySelector(`[data-testid="${id}"]`)?.click(), tabTestId);
                 }
+                if (warm) { await waitQuiet(); return; }
                 await sleep(1200);
                 // The modal sections mount lazily (a Journal visit loads its
                 // whole chunk graph); sweeping a skeleton would press the
@@ -3678,12 +3701,15 @@ async function main() {
                 // such press also pays for the learning modules the auto-apply
                 // sweep imports — and a fixed sleep judged it inert while the
                 // chunk was still in flight.
+                // Read the same element as before the press (the pane, when there is
+                // one): comparing the pane with the whole page always "moved".
                 let moved = false;
                 const settleDeadline = Date.now() + 7000;
                 while (Date.now() < settleDeadline) {
-                    await sleep(400);
+                    await sleep(100);
                     moved = await page.evaluate((p) => {
-                        const main = document.querySelector('main') || document.body;
+                        const pane = document.querySelector('[data-testid="settings-content-pane"]');
+                        const main = (pane && (pane.innerText || '').trim().length > 40) ? pane : (document.querySelector('main') || document.body);
                         const overlay = !!document.querySelector(
                             '[role="dialog"], [role="alertdialog"], [role="menu"], [data-testid="activity-drawer"]');
                         // A rename is movement: the arm/confirm delete changes
@@ -3704,7 +3730,8 @@ async function main() {
                 }
                 if (!moved) await sleep(600); // one last frame before the verdict
                 const after = await page.evaluate((p) => {
-                    const main = document.querySelector('main') || document.body;
+                    const pane = document.querySelector('[data-testid="settings-content-pane"]');
+                    const main = (pane && (pane.innerText || '').trim().length > 40) ? pane : (document.querySelector('main') || document.body);
                     const now = {
                         text: (main.innerText || '').trim(),
                         fields: main.querySelectorAll('input, textarea, [contenteditable="true"]').length,
