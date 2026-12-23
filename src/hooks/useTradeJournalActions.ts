@@ -12,6 +12,7 @@ import { TradeOutcome } from '../types';
 import type { LoggedTrade, TradeSummary } from '../types';
 import type { ProviderConfig } from '../types/provider';
 import { devLog } from '../utils/devLog';
+import { withCorrectedOutcome } from '../utils/tradeCorrection';
 import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';
 
 interface UseTradeJournalActionsArgs {
@@ -415,16 +416,7 @@ export const useTradeJournalActions = (args: UseTradeJournalActionsArgs): UseTra
         // trader overruled must stay auditable, and a correction no longer
         // passes for the original call.
         const correctedAt = new Date().toISOString();
-        setLoggedTrades(prev => prev.map(t => (t.id === id
-            ? {
-                ...t,
-                ...(t.outcome !== outcome
-                    ? { correctedFrom: t.outcome, correctedAt, resolutionSource: 'correction' as const }
-                    : {}),
-                outcome,
-                outcomeResolvedAt: correctedAt,
-            }
-            : t)));
+        setLoggedTrades(prev => prev.map(t => (t.id === id ? withCorrectedOutcome(t, outcome, correctedAt) : t)));
     }, [setLoggedTrades]);
 
     // Fill in / correct PnL from the journal card (autopilot-logged trades
