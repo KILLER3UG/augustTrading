@@ -53,7 +53,7 @@ test('a cycle scans when due, grades later, and stays quiet in between', async (
     assert.equal(quiet.skipped, 'not_due');
     assert.equal(scans, 1);
 
-    t += 24 * H; // both horizons due, and the scan clock has elapsed
+    t += 25 * H; // both horizons' bars have closed, and the scan clock has elapsed
     const later = await cl.runCandidateCycle(deps, user);
     assert.equal(later.graded, 3);
     const rows = cl.readCandidates(user);
@@ -61,6 +61,34 @@ test('a cycle scans when due, grades later, and stays quiet in between', async (
     assert.equal(longRow.r4h, 2);
     assert.equal(longRow.r24h, 5);
     assert.equal(rows.find(r => r.dir === 'short' && r.r24h !== undefined)!.r24h, -5);
+});
+
+test('a scan off the hour waits for its grading bar to close, and is not graded null for good', async () => {
+    const user = 'cand-off-hour';
+    const scannedAt = 10 * 24 * H + H / 3; // twenty past the hour
+    let t = scannedAt;
+    const deps = {
+        now: () => t,
+        paused: () => false,
+        scan: async () => ({ ranked: ranked(1), universeFailed: false }),
+        // The tape as the exchange gives it: hourly bars, the last one still open at a wild price.
+        fetchCandles: async (_s: string, since: number) => {
+            const out: { time: number; close: number }[] = [];
+            for (let open = Math.ceil(since / H) * H; open <= t; open += H) out.push({ time: open, close: open + H <= t ? 102 : 999 });
+            return out;
+        },
+    };
+    await cl.runCandidateCycle(deps, user);
+    const grade = (): number | null | undefined => cl.readCandidates(user).find(r => r.at === scannedAt)?.r4h;
+
+    for (const wait of [4 * H + 60_000, 5 * H]) { // no bar has opened after the horizon; then it is open
+        t = scannedAt + wait;
+        await cl.runCandidateCycle(deps, user);
+        assert.equal(grade(), undefined, `still waiting ${wait / H} h after the scan`);
+    }
+    t = scannedAt + 6 * H;
+    await cl.runCandidateCycle(deps, user);
+    assert.equal(Math.abs(grade() ?? NaN), 2, 'the closed bar grades it');
 });
 
 test('paused autonomy and a blind universe write nothing', async () => {

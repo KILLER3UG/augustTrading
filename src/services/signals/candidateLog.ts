@@ -141,6 +141,11 @@ export const pickCandidates = (ranked: readonly RankedSetup[], nowMs: number, ma
  *  days) must not grade a 24h call on a bar from day three. */
 export const GRADE_BAR_TOLERANCE_MS = 2 * 60 * 60 * 1000;
 
+/** When a horizon can be graded. The grading bar is the first 1h bar to OPEN at
+ *  or after it, up to an hour later, and it needs another hour to close. Asked
+ *  sooner, that bar is missing or half-finished, and the grade is final. */
+const isGradeable = (row: CandidateRow, horizonMs: number, now: number): boolean => now >= row.at + horizonMs + 2 * 60 * 60 * 1000;
+
 /** Signed % move in the candidate's direction from `px` to the first close at
  *  or after `targetMs`. null when no bar lands within the tolerance. Pure. */
 export const directionalMovePct = (
@@ -248,15 +253,15 @@ export const runCandidateCycle = async (deps: CandidateScanDeps, user: string = 
 
     let graded = 0;
     const due = env.rows
-        .filter(r => (r.r4h === undefined && now >= r.at + HORIZONS_MS.h4)
-            || (r.r24h === undefined && now >= r.at + HORIZONS_MS.h24))
+        .filter(r => (r.r4h === undefined && isGradeable(r, HORIZONS_MS.h4, now))
+            || (r.r24h === undefined && isGradeable(r, HORIZONS_MS.h24, now)))
         .sort((a, b) => a.at - b.at)
         .slice(0, MAX_GRADES_PER_RUN);
     for (const row of due) {
         try {
             const candles = await deps.fetchCandles(row.symbol, row.at);
-            if (row.r4h === undefined && now >= row.at + HORIZONS_MS.h4) row.r4h = directionalMovePct(row, candles, row.at + HORIZONS_MS.h4);
-            if (row.r24h === undefined && now >= row.at + HORIZONS_MS.h24) row.r24h = directionalMovePct(row, candles, row.at + HORIZONS_MS.h24);
+            if (row.r4h === undefined && isGradeable(row, HORIZONS_MS.h4, now)) row.r4h = directionalMovePct(row, candles, row.at + HORIZONS_MS.h4);
+            if (row.r24h === undefined && isGradeable(row, HORIZONS_MS.h24, now)) row.r24h = directionalMovePct(row, candles, row.at + HORIZONS_MS.h24);
             graded += 1;
         } catch {
             // The tape read failed: leave the row ungraded, the next run retries.
