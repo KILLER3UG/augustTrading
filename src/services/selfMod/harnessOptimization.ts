@@ -68,7 +68,7 @@ import { TradeOutcome } from '../../types/enums';
 import type { SignalMemoryRecipe } from '../../types/signal';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 import { PROMPT_REGISTRY } from '../../constants/promptRegistry';
-import { readSignals } from '../signals/signalLedger';
+import { readSignals, signalEndedAt } from '../signals/signalLedger';
 import { computeNEffective } from '../analysis/journalTools';
 import { getActiveUsername } from '../../utils/activeUser';
 import { getMemoryFiles } from '../learning/MemoryFilesService';
@@ -281,8 +281,8 @@ export interface ResolutionSummary {
 }
 
 interface SignalRowLike {
-    signal: { id: string; coin: string; direction: string; emittedAt: number; memoryRecipe?: SignalMemoryRecipe };
-    resolution?: { status: string; outcomeR: number; entryOpenR?: number; gapAdjusted?: boolean; at: number } | undefined;
+    signal: { id: string; coin: string; direction: string; emittedAt: number; expiresAt?: number; memoryRecipe?: SignalMemoryRecipe };
+    resolution?: { status: string; outcomeR: number; entryOpenR?: number; gapAdjusted?: boolean; at: number; exitAt?: number } | undefined;
 }
 
 const sessionKeyOf = (ms: number): string => new Date(ms).toISOString().slice(0, 10);
@@ -307,15 +307,15 @@ export const summarizeResolutions = (
     const out: ResolutionSummary[] = [];
     for (const row of signals ?? []) {
         const r = row.resolution;
-        if (!r || r.status === 'never_triggered') continue;
-        if (r.at < cutoff) continue;
+        const endedAt = signalEndedAt(row);
+        if (!r || r.status === 'never_triggered' || endedAt < cutoff) continue;
         out.push({
             id: row.signal.id,
             source: 'signal',
             coin: row.signal.coin,
             direction: row.signal.direction,
-            sessionKey: sessionKeyOf(r.at),
-            at: r.at,
+            sessionKey: sessionKeyOf(endedAt),
+            at: endedAt,
             outcomeR: r.outcomeR,
             won: r.status === 'won',
             ...(row.signal.memoryRecipe ? { recipeId: row.signal.memoryRecipe.id } : {}),
@@ -583,7 +583,7 @@ export const collectFailureKinds = (
 
 // ─── Baseline + holdout ─────────────────────────────────────────────────────
 
-interface FillRow { status: string; outcomeR: number; at: number }
+interface FillRow { status: string; outcomeR: number; at: number; exitAt?: number }
 
 const hitRateOf = (fills: FillRow[]): number | null => {
     const graded = fills.filter(f => f.status === 'won' || f.status === 'lost' || f.status === 'expired');
@@ -595,11 +595,11 @@ const hitRateOf = (fills: FillRow[]): number | null => {
 /** The pre-approval baseline: hit rate over resolved fills INSIDE the same
  *  window the failures came from. Null when nothing has filled (thin) — the
  *  proposal may still stand, and the holdout verdict waits for a baseline. */
-export const baselineHitRate = (signals: Array<{ resolution?: FillRow | undefined }>, now = Date.now()): { hitRate: number | null; samples: number } => {
+export const baselineHitRate = (signals: Array<{ signal?: { expiresAt?: number }; resolution?: FillRow | undefined }>, now = Date.now()): { hitRate: number | null; samples: number } => {
     const cutoff = now - EVIDENCE_WINDOW_MS;
     const fills = signals
-        .map(s => s.resolution)
-        .filter((r): r is FillRow => Boolean(r) && r!.status !== 'never_triggered' && r!.at >= cutoff);
+        .map(s => (signalEndedAt(s) >= cutoff ? s.resolution : undefined))
+        .filter((r): r is FillRow => Boolean(r) && r!.status !== 'never_triggered');
     return { hitRate: hitRateOf(fills), samples: fills.length };
 };
 
@@ -673,14 +673,14 @@ export const runHarnessOptimizationPass = async (
             const postRows = rows.filter(r =>
                 r.resolution
                 && (r.resolution.status === 'won' || r.resolution.status === 'lost' || r.resolution.status === 'expired')
-                && r.resolution.at >= approvedAt,
+                && r.signal.emittedAt >= approvedAt, // made under the revision; a late grade is not evidence for it
             );
             const post = postRows.map(r => r.resolution!);
             const won = post.filter(r => r.status === 'won').length;
             const lost = post.filter(r => r.status === 'lost').length;
             const expired = post.filter(r => r.status === 'expired').length;
             const holdoutFills = won + lost + expired;
-            const holdoutUniqueness = computeNEffective(postRows.map(r => ({ emittedAt: r.signal.emittedAt, resolvedAt: r.resolution!.at })));
+            const holdoutUniqueness = computeNEffective(postRows.map(r => ({ emittedAt: r.signal.emittedAt, resolvedAt: signalEndedAt(r) })));
             p.holdout = {
                 fills: holdoutFills, won, lost, expired, hitRate: hitRateOf(post),
                 uniqueness: { rawN: holdoutUniqueness.rawN, nEffective: holdoutUniqueness.nEffective },

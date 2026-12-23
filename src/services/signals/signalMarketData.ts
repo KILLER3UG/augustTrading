@@ -16,11 +16,12 @@
  * signal's emission (`tapeCoversEmission`). A 300-bar window is 25 hours; an
  * app closed for a weekend would otherwise settle every old signal as
  * "never triggered" from a tape that simply starts later. An uncovered window
- * is left open and the feed says why.
+ * is graded on Binance's history instead (`signalTape`), or left open and the
+ * feed says why.
  */
 
 import type { SignalCandle } from './signalResolver';
-import { fetchOHLCV, type Kline } from '../analysis/MarketDataService';
+import { fetchOHLCV, fetchOHLCVFromTime, type Kline } from '../analysis/MarketDataService';
 import { coerceCandles } from '../../utils/candleShape';
 import { OKX_API_BASE } from '../../config/exchangeEndpoints';
 
@@ -119,6 +120,20 @@ export const fetchBinanceCandles = async (
 ): Promise<SignalCandle[] | null> => {
     try {
         return fromKlines(await fetchOHLCV(coin, interval, Math.min(1000, limit)));
+    } catch {
+        return null;
+    }
+};
+
+/** The same candles for a window in the past (at most 1000 bars). */
+export const fetchBinanceCandlesFrom = async (
+    coin: string,
+    interval: '5m' | '1m',
+    startTime: number,
+    endTime: number,
+): Promise<SignalCandle[] | null> => {
+    try {
+        return fromKlines(await fetchOHLCVFromTime(coin, interval, startTime, endTime));
     } catch {
         return null;
     }

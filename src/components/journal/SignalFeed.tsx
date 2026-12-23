@@ -230,7 +230,7 @@ const SignalTableRow: React.FC<{ row: SignalRow; tracked?: TrackedPosition }> = 
                                             {' · '}{venueLabel(row)}
                                         </p>
                                         {resolution.primarySource === 'binance' && (
-                                            <p className="mt-1 text-zinc-400">Binance fallback: OKX was unavailable, so no second venue saw this resolution.</p>
+                                            <p className="mt-1 text-zinc-400">Graded on Binance prices alone; no second venue saw this resolution.</p>
                                         )}
                                         {resolution.ambiguous && (
                                             <p className="mt-1 text-zinc-400">Both levels sat in one bar and no 1m series could order them — settled stop-first.</p>
@@ -329,8 +329,8 @@ const SignalFeed: React.FC<SignalFeedProps> = ({ user }) => {
                 load();
                 void loadTracked();
                 if (out.resolved > 0) setNote(`Settled ${out.resolved} signal${out.resolved === 1 ? '' : 's'} against the tape.`);
-                else if (out.skipped.some(s => s.reason.startsWith('the tape does not reach back'))) {
-                    setNote('Some open signals predate the fetched tape; they stay open rather than being read as no-entry.');
+                else if (out.skipped.some(s => s.reason.startsWith('could not get the prices'))) {
+                    setNote('Could not get the prices for some open signals, so they stay open rather than being read as no-entry.');
                 }
             })
             .catch(() => { /* settlement is best-effort; the stored rows still render */ })

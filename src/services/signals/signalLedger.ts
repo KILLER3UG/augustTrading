@@ -23,6 +23,7 @@ import type {
     SignalEvent, SignalRefusalRecord, SignalRefusalResolution, SignalRow, SignalResolution,
 } from '../../types/signal';
 import { getActiveUsername } from '../../utils/activeUser';
+import { SIGNAL_BAR_MS } from './signalResolver';
 
 export const SIGNAL_LEDGER_KEY = 'signal_ledger_v1';
 export const MAX_SIGNALS = 150;
@@ -196,6 +197,17 @@ export const foldRefusals = (events: readonly SignalEvent[]): SignalRefusalRow[]
     return [...byId.values()]
         .filter((r): r is SignalRefusalRow & { refusal: SignalRefusalRecord } => !!r.refusal)
         .sort((a, b) => b.refusal.emittedAt - a.refusal.emittedAt);
+};
+
+/** When a settled call ended on the tape. `resolution.at` is when August graded
+ *  it, which can be days later: counting by that would pile old calls onto today. */
+export const signalEndedAt = (row: {
+    signal?: { expiresAt?: number };
+    resolution?: { at: number; exitAt?: number };
+}): number => {
+    if (!row.resolution) return NaN;
+    const { at, exitAt } = row.resolution;
+    return Math.min(at, exitAt !== undefined ? exitAt + SIGNAL_BAR_MS : row.signal?.expiresAt ?? at);
 };
 
 export const readSignals = (user: string = getActiveUsername()): SignalRow[] =>

@@ -9,7 +9,7 @@ import { computeSetupClusterStats } from '../../../learning/setupClusterStats';
 import { wilsonInterval95 } from '../../../signals/signalAccuracy';
 import { MIN_RATE_SAMPLE } from '../../journalTools';
 import type { RuinRiskResult } from '../../MonteCarloService';
-import { readSignals } from '../../../signals/signalLedger';
+import { readSignals, signalEndedAt } from '../../../signals/signalLedger';
 import { fetchFuturesOHLCV } from '../../MarketDataService';
 import { calculateIndicators } from '../../TechnicalAnalysisService';
 
@@ -114,7 +114,7 @@ export async function runSimulationTool(call: DeskToolCall, context: DeskToolCon
                     const signalRows = readSignals();
                     const signalRs = signalRows
                         .filter(row => row.resolution && row.resolution.status !== 'never_triggered' && Number.isFinite(row.resolution.outcomeR))
-                        .map(row => ({ emittedAt: row.signal.emittedAt, resolvedAt: row.resolution!.at, r: row.resolution!.outcomeR }));
+                        .map(row => ({ emittedAt: row.signal.emittedAt, resolvedAt: signalEndedAt(row), r: row.resolution!.outcomeR }));
                     ruinSeries = [...journalRs, ...signalRs.map(s => s.r)];
                     if (ruinSeries.length < 20) {
                         return rejectedResult(call, `run_monte_carlo rejected: account ruin needs ≥ 20 settled R outcomes (journal + signal ledger); got ${ruinSeries.length}. Refusing to fake ruin from a parametric guess.`);

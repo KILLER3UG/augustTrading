@@ -136,8 +136,8 @@ evaluation consumers are removed; the retained telemetry does not certify a skil
 
 `src/hooks/useLearningHeartbeat.ts` › `useLearningHeartbeat` has two distinct paths:
 
-- **Boot/profile activation only:** `settleDueSignals`, `settleRefusedSignals` and
-  `migrateSkillLibrary`. These calls are outside the interval sweep. Migration adds missing logical
+- **Boot/profile activation:** `settleDueSignals`, `settleRefusedSignals` and `migrateSkillLibrary`.
+  The two settle passes also run in the 15-minute sweep; migration does not. It adds missing logical
   paths and strips retired content only from heads carrying `LEGACY_LEDGER_MARKER`; it is not a
   universal format validator (`src/services/learning/SkillFileService.ts` › `migrateSkillLibrary`).
 - **Every 15 minutes and on return to a visible tab:** `runWeeklyReviewIfDue`,

@@ -51,7 +51,7 @@ import type { DiagnosisBrief } from '../../tracking/diagnosisBrief';
 import { getActiveUsername } from '../../../utils/activeUser';
 import { plannedRiskReward } from '../../../utils/riskReward';
 import { readDiagnoses, readTrackedPositions } from '../../tracking/positionStore';
-import { readSignals } from '../../signals/signalLedger';
+import { readSignals, signalEndedAt } from '../../signals/signalLedger';
 import { clusterRows, regimeIdMatches, regimeIdOf } from '../../learning/setupClusterStats';
 import { searchAllSessionsForTool, formatUnifiedSessionSearchDigest } from '../../trade/sessionSearchTool';
 import { getActiveSession, mutate, setActiveSymbol } from '../../trade/chatStore';
@@ -1356,7 +1356,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                             return true;
                         });
                         if (settled.length > 0 && journalMatchedCount >= 0 && settled.length >= journalMatchedCount) {
-                            signalWindows = settled.map(r => ({ emittedAt: r.signal.emittedAt, resolvedAt: r.resolution!.at }));
+                            signalWindows = settled.map(r => ({ emittedAt: r.signal.emittedAt, resolvedAt: signalEndedAt(r) }));
                             entryReturns = settled.map(r => r.resolution!.outcomeR);
                         }
                     } catch { /* ledger unavailable → fall back to matched journal rows */ }

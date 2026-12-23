@@ -169,6 +169,9 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             // of the record (scorecard, calibration, failure episodes) lagged.
             void signals.then(m => m.settleDueSignals(username))
                 .then(out => { if (out.resolved > 0) devLog('[SignalSettle] sweep settled', out.resolved); })
+                // Then the refused ones, which take turns only while August runs:
+                // at boot alone, two without prices would block the rest for good.
+                .then(() => signals).then(m => m.settleRefusedSignals(username))
                 .catch(e => console.warn('[SignalSettle] sweep failed:', e instanceof Error ? e.message : e));
             // Enhancement 3 (2026-11-18): the trader-gated harness-optimization
             // pass rides the same clock. It PROPOSES at most one revision (the

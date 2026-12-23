@@ -28,16 +28,17 @@ import type {
 } from '../../types/signal';
 import type { SignalCandle } from './signalResolver';
 import { bracketError, SIGNAL_BAR_MS } from './signalResolver';
-import { appendSignalEvent, foldRefusals, readSignalEvents, readSignals, recordSignalResolution } from './signalLedger';
-import { openSignalsOldestFirst } from './signalOrder';
+import { appendSignalEvent, foldRefusals, readSignalEvents, readSignals, recordSignalResolution, signalEndedAt } from './signalLedger';
+import { openSignalsOldestFirst, takeTurn } from './signalOrder';
+import { fetchSignalTape } from './signalTape';
 import { signalProtectionVerdict } from './signalProtections';
 import {
     crossCheckBars,
     fetchBinanceCandles,
+    fetchBinanceCandlesFrom,
     fetchOkxCandles,
     normalizeCoin,
     okxInstId,
-    tapeCoversEmission,
 } from './signalMarketData';
 import { getActiveUsername } from '../../utils/activeUser';
 import { DESK_TOOL_NAMES } from '../../utils/toolKinds';
@@ -173,7 +174,8 @@ export const emitSignal = (input: EmitSignalInput, context: EmitSignalContext = 
             coin: row.signal.coin,
             direction: row.signal.direction,
             outcomeR: row.resolution ? row.resolution.outcomeR : null,
-            settledAt: row.resolution ? row.resolution.at : null,
+            // When it ended, not when it was graded: last week's loss graded today must not pause today.
+            settledAt: row.resolution ? signalEndedAt(row) : null,
         })),
         { coin, direction: rawDirection, now },
     );
@@ -374,6 +376,9 @@ export const signalTrackRecord = (
 };
 
 let lastSettleAttempt = 0;
+/** Whose turn it is to be graded (`takeTurn`), for signals and for refusals. */
+const settleTriedAt = new Map<string, number>();
+const refusalTriedAt = new Map<string, number>();
 
 /**
  * Settle open signals that are worth a fetch. `force` bypasses the cooldown
@@ -391,33 +396,20 @@ export const settleDueSignals = async (
     // OLDEST-FIRST by emission (`openSignalsOldestFirst`, pinned in
     // check:contracts): the ledger folds newest-first, so slicing it directly
     // graded the four NEWEST open rows every pass and left an old open signal
-    // to starve until the 150-cap pruned it whole.
-    const open = openSignalsOldestFirst(readSignals(user)).slice(0, MAX_SETTLE_PER_RUN);
+    // to starve until the 150-cap pruned it whole. Rows then take turns, so one
+    // that cannot be graded does not hold its place at the front.
+    const open = takeTurn(openSignalsOldestFirst(readSignals(user)), r => r.signal, settleTriedAt, MAX_SETTLE_PER_RUN, now);
     const out: SettleOutcome = { attempted: open.length, resolved: 0, skipped: [] };
 
     for (const row of open) {
         const signal = row.signal;
-        const instId = okxInstId(signal.coin);
-        let primary: SignalCandle[] | null = null;
-        let primarySource: 'okx' | 'binance' = 'okx';
-        if (instId) {
-            const okx = await fetchOkxCandles(instId, '5m', 300);
-            if (okx.ok && tapeCoversEmission(okx.candles, signal.emittedAt)) primary = okx.candles;
-        }
-        let cross: SignalCandle[] | null = null;
-        if (primary) {
-            cross = await fetchBinanceCandles(signal.coin, '5m', 300);
-        } else {
-            const binance = await fetchBinanceCandles(signal.coin, '5m', 300);
-            if (binance && tapeCoversEmission(binance, signal.emittedAt)) {
-                primary = binance;
-                primarySource = 'binance';
-            }
-        }
-        if (!primary) {
-            out.skipped.push({ id: signal.id, reason: 'the tape does not reach back to this emission' });
+        const tape = await fetchSignalTape(signal, now);
+        if (!tape) {
+            out.skipped.push({ id: signal.id, reason: 'could not get the prices for this signal' });
             continue;
         }
+        const { candles: primary, source: primarySource } = tape;
+        const cross = primarySource === 'okx' ? await fetchBinanceCandles(signal.coin, '5m', 300) : null;
 
         const first = await resolveSignalViaRust(signal, primary, [], now);
         if (!first) {
@@ -430,10 +422,10 @@ export const settleDueSignals = async (
             if (drillCoarse) {
                 let minutes: SignalCandle[] | null;
                 if (primarySource === 'okx') {
-                    const drilled = await fetchOkxCandles(instId ?? '', '1m', 300);
+                    const drilled = await fetchOkxCandles(okxInstId(signal.coin) ?? '', '1m', 300);
                     minutes = drilled.ok ? drilled.candles : null;
                 } else {
-                    minutes = await fetchBinanceCandles(signal.coin, '1m', 300);
+                    minutes = await fetchBinanceCandlesFrom(signal.coin, '1m', drillCoarse.time, drillCoarse.time + SIGNAL_BAR_MS - 1);
                 }
                 const inside = (minutes ?? []).filter(c =>
                     c.time >= drillCoarse.time && c.time < drillCoarse.time + SIGNAL_BAR_MS);
@@ -490,8 +482,8 @@ export const MAX_REFUSAL_SETTLE_PER_RUN = 2;
  * Grade blocked emissions. A protection refusal recorded by `emitSignal`
  * carries the FULL refused geometry, so the same resolver — same tape
  * discipline, same stop-first ambiguity rule, same gap honesty — answers
- * what the blocked call WOULD have done. Unresolved refusals are graded
- * oldest-first; a refusal whose tape is unreachable stays open (an
+ * what the blocked call WOULD have done. Unresolved refusals take
+ * turns, oldest first; a refusal whose tape is unreachable stays open (an
  * ungradeable refusal is never read as a would-lose). The scorecard and the
  * tracker never see these rows: they measure the harness's calls, not the
  * calls it was not allowed to make.
@@ -499,16 +491,14 @@ export const MAX_REFUSAL_SETTLE_PER_RUN = 2;
 export const settleRefusedSignals = async (
     user: string = getActiveUsername(),
 ): Promise<{ attempted: number; resolved: number; skipped: { id: string; reason: string }[] }> => {
-    const rows = foldRefusals(readSignalEvents(user))
-        .filter(r => r.status === 'open')
-        .sort((a, b) => a.refusal.emittedAt - b.refusal.emittedAt)
-        .slice(0, MAX_REFUSAL_SETTLE_PER_RUN);
+    const now = Date.now();
+    const waiting = foldRefusals(readSignalEvents(user)).filter(r => r.status === 'open');
+    const rows = takeTurn(waiting, r => r.refusal, refusalTriedAt, MAX_REFUSAL_SETTLE_PER_RUN, now);
     const out: { attempted: number; resolved: number; skipped: { id: string; reason: string }[] } = {
         attempted: rows.length,
         resolved: 0,
         skipped: [],
     };
-    const now = Date.now();
     for (const row of rows) {
         const refusal = row.refusal;
         // The synthetic record the resolver reads: the refusal's own geometry
@@ -531,23 +521,12 @@ export const settleRefusedSignals = async (
             source: 'signal',
             thesis: `refused by ${refusal.rule}: ${refusal.reason}`,
         };
-        const instId = okxInstId(refusal.coin);
-        let primary: SignalCandle[] | null = null;
-        if (instId) {
-            const okx = await fetchOkxCandles(instId, '5m', 300);
-            if (okx.ok && tapeCoversEmission(okx.candles, refusal.emittedAt)) primary = okx.candles;
-        }
-        if (!primary) {
-            const binance = await fetchBinanceCandles(refusal.coin, '5m', 300);
-            if (binance && tapeCoversEmission(binance, refusal.emittedAt)) {
-                primary = binance;
-            }
-        }
-        if (!primary) {
-            out.skipped.push({ id: refusal.id, reason: 'the tape does not reach back to this emission' });
+        const tape = await fetchSignalTape(refusal, now);
+        if (!tape) {
+            out.skipped.push({ id: refusal.id, reason: 'could not get the prices for this signal' });
             continue;
         }
-        const resolved = await resolveSignalViaRust(synthetic, primary, [], now);
+        const resolved = await resolveSignalViaRust(synthetic, tape.candles, [], now);
         if (!resolved) {
             out.skipped.push({ id: refusal.id, reason: 'still inside its window' });
             continue;
