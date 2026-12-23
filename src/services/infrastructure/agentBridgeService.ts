@@ -53,7 +53,7 @@ let readTrades: () => readonly LoggedTrade[] | null = () => null;
 export const JOURNAL_TOOLS: ReadonlySet<string> = new Set([
     'get_trade_log', 'risk_state', 'setup_base_rate', 'playbook_attribution', 'meta_label', 'recall',
     'get_setup_history_stats', 'run_monte_carlo', 'amt_auction_snapshot', 'run_screener', 'find_best_setups',
-    'run_review', 'correct_trade_outcome', 'propose_rule_change',
+    'run_review', 'correct_trade_outcome', 'propose_rule_change', 'desk_state',
 ]);
 
 const SESSION_IDLE_MS = 30 * 60_000;

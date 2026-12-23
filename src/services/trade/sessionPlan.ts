@@ -229,6 +229,9 @@ export const proposeSessionPlan = (input: {
 
 export const pendingSessionPlan = (dateKey: string = currentSessionDateKey()): SessionPlanProposal | undefined => pending.get(dateKey);
 
+/** Every plan still waiting for the trader, whatever its date. */
+export const openSessionPlans = (): SessionPlanProposal[] => [...pending.values()];
+
 export const sessionPlanStateOf = (proposalId: string): SessionPlanDecisionState | undefined => decided.get(proposalId);
 
 /** The trader confirmed. Find the pending plan BY ID (the slot is keyed by

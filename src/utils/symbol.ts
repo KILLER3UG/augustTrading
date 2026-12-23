@@ -47,6 +47,14 @@ export const baseOf = (input: string): string => {
 };
 
 /** Trailing quote token, defaulting to USDT for a bare base ("BTC" → USDT). */
+/** `baseOf` for a coin someone typed: it also reads the perpetual spellings
+ *  other venues use (BTC-USDT-SWAP, BTCUSDT.P, BTC/USDT:USDT, BINANCE:BTCUSDT). */
+export const askedCoin = (input: string): string => {
+    const s = (input ?? '').trim();
+    const pair = s.includes('/') ? s.replace(/:.*$/, '') : s.replace(/^.*:/, '');
+    return baseOf(pair.replace(/(?<=\w)([-_]SWAP|\.P|[-_.]?PERP)$/i, ''));
+};
+
 export const quoteOf = (input: string): string => {
     const s = fullSymbol(input);
     for (const q of QUOTE_SUFFIXES) if (s.endsWith(q) && s.length > q.length) return q;

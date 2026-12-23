@@ -132,6 +132,23 @@ export const ANALYSIS_TOOL_DEFINITIONS: DeskToolDefinition[] = [
     {
         type: 'function',
         function: {
+            name: 'desk_state',
+            description:
+                'What August holds that no other tool returns. Call it with no section for a map of the whole desk: how much each section holds, and which tool reads the journal, risk, open signals, paper account, rules, goals, memory and skills. With a section it returns the rows: alerts (armed price and time alerts, triggers), plans (armed trade plans, the session plan), plan_results, positions (trades followed bar by bar, post-mortems), declined (trades turned down), graded_signals, refused_signals, scans (screener picks and how they moved), rules (the trader\'s confirmed rules), tasks, bots, chats, waiting (proposals the trader has not answered), activity (what August and agents changed), settings (risk limits), lessons.',
+            parameters: {
+                type: 'object',
+                properties: {
+                    section: { type: 'string', enum: ['alerts', 'plans', 'plan_results', 'positions', 'declined', 'graded_signals', 'refused_signals', 'scans', 'rules', 'tasks', 'bots', 'chats', 'waiting', 'activity', 'settings', 'lessons'], description: 'Omit for the map.' },
+                    coin: { type: 'string', description: 'Only this coin, e.g. BTCUSDT (default: any). withoutCoin counts the rows that name no coin.' },
+                    limit: { type: 'number', description: 'Most rows to return (1-50, default 20).' },
+                },
+                additionalProperties: false,
+            },
+        },
+    },
+    {
+        type: 'function',
+        function: {
             name: 'signal_list',
             description:
                 'The signals August has recorded and not graded yet: coin, direction, entry, stop, target, trigger, thesis, who emitted each and when it expires. Call before emitting a new signal, to see what is already open on that coin or in that direction. A listed call may already have hit its stop or target, so check the price. These are calls, not exchange positions, which August cannot see.',

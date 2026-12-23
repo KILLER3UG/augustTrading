@@ -568,6 +568,8 @@ export const pendingRuleProposal = (idOrKey?: string): RuleProposal | undefined 
     return pendingRules.values().next().value;
 };
 
+export const openRuleProposals = (): RuleProposal[] => [...pendingRules.values()];
+
 export const ruleProposalStateOf = (id: string): 'confirmed' | 'dismissed' | undefined => ruleDecisions.get(id);
 
 const activeRulesKey = (username: string): string => `active_trading_rules_v1_${username}`;

@@ -1141,6 +1141,10 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 - **What it may do** is the trader's: main stamps `read` or `full` from its config on every
   request (`src/services/infrastructure/agentBridgeCore.ts` › `bridgeToolNames`). Read is the
   read / compute / search tools; full is every tool the executor runs, plus `desk.ask`.
+- **What it can see** is the whole desk. `desk_state` (`src/services/trade/deskState.ts` › `deskState`) answers
+  with a map: how much each part holds and which tool reads it. A new store the trader can see gets a section
+  there or a line in its `elsewhere` list. Keys, provider settings and private notes are never in it, and a
+  store that cannot be read says so instead of reading as empty.
 - **The desk's rules hold, plus one for agents.** An agent's `emit_signal` / `present_trade` is
   HELD until its session ran `trade_math` and a base rate (`setup_replay` or `setup_base_rate`;
   `src/services/infrastructure/agentBridgeCore.ts` › `agentEvidenceHold`), then gets the trader's before_commit triggers and

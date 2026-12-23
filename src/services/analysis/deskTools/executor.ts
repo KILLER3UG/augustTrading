@@ -1297,6 +1297,11 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 }));
                 break;
             }
+            case 'desk_state': {
+                const { deskState } = await import('../../trade/deskState');
+                content = JSON.stringify(await deskState({ section: asString(call.arguments.section), coin: asString(call.arguments.coin), limit: Number(call.arguments.limit) }, context.trades?.length));
+                break;
+            }
             case 'signal_track_record': {
                 const { signalTrackRecord } = await import('../../signals/signalService');
                 const harness = asString(call.arguments.harness).trim() || undefined;

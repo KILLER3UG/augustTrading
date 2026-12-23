@@ -123,6 +123,9 @@ export const proposeStrategyActivation = (input: { slug: unknown; action: unknow
 
 export const pendingStrategyActivation = (slug: string): StrategyActivationProposal | undefined => store.pending(slug);
 
+/** Every proposal still waiting for the trader. */
+export const openStrategyActivations = (): StrategyActivationProposal[] => store.open();
+
 export const strategyActivationStateOf = (proposalId: string): StrategyActivationState | undefined => store.state(proposalId);
 
 /** The trader confirmed. Clears the proposal — the applied status is the
