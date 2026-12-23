@@ -3,6 +3,23 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.11.1 — 2026-12-23
+
+Range: `v1.11.0..main`. Fixes: scan results that were lost, and prices that were read too early or not at all.
+
+### Accuracy
+
+- A half-finished candle is no longer read as a closed one. August downloads it again once it has closed.
+- An exchange address that replies with nothing has not answered, so August tries the next one.
+- With a 4h setup and a 5m trigger the auction read has enough Binance history for BTC's 1h trend, so a
+  long on another coin is no longer held at `WATCH` for a missing trend.
+
+### Learning
+
+- A scan's 4h and 24h results wait for their hourly candle to close. Asked too soon, they were saved as
+  "no result" for good. Grades already lost stay lost.
+- Saving the same trade outcome again keeps its close time, so an old loss no longer restarts a losing streak.
+
 ## v1.11.0 — 2026-12-23
 
 Range: `v1.10.0..main`. A neutral graphite desk, prices and alerts that read what was written, and a
