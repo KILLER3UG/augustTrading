@@ -34,6 +34,19 @@ export const POINT_IN_TIME_FETCH_MS = 4000;
 // ever talk to the real futures hosts.
 const BINANCE_FUTURES_ENDPOINTS = BINANCE_FUTURES_REST_BASES;
 
+/** A usable answer: a success that carries data. A host behind a bot check can
+ *  reply `ok` with an empty body, which holds no candles; that host has not
+ *  answered, so the next one is tried. Only the first chunk of a copy is read. */
+const hasAnswer = async (response: Response): Promise<boolean> => {
+    if (!response.ok) return false;
+    if (typeof response.clone !== 'function') return true;
+    const reader = response.clone().body?.getReader();
+    if (!reader) return false;
+    const first = await reader.read();
+    void reader.cancel().catch(() => undefined);
+    return !first.done && first.value.length > 0;
+};
+
 /**
  * Robust fetch helper that tries multiple Binance endpoints
  * Handles SSL certificate errors by falling back to working endpoints
@@ -52,9 +65,10 @@ export const robustBinanceFetch = async (apiPath: string, timeoutMs: number = 10
                 signal: controller.signal
             });
 
+            const answered = await hasAnswer(response);
             clearTimeout(timeoutId);
 
-            if (response.ok) {
+            if (answered) {
                 return response;
             } else {
                 lastStatus = response.status;
@@ -265,11 +279,12 @@ export const robustFuturesFetch = async (apiPath: string, timeoutMs: number = 15
                 }
             });
 
+            const answered = await hasAnswer(response);
             clearTimeout(timeoutId);
             noteFuturesResponse(response);
             futuresHostLastStatus.set(baseUrl, { status: response.status, at: nowImpl() });
 
-            if (response.ok) {
+            if (answered) {
                 if (FUTURES_FETCH_DEBUG) devLog(`[MarketDataService] Success with ${baseUrl}`);
                 return response;
             }

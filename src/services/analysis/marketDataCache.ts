@@ -4,6 +4,8 @@
  * same entries, so a read cached by one fetcher is a hit for the next.
  */
 
+import { intervalMsOf } from '../../utils/chartIntervals';
+
 // Simple in-memory cache with eviction
 const cache: Map<string, { data: unknown; timestamp: number }> = new Map();
 const CACHE_TTL = 30000; // 30 seconds
@@ -23,7 +25,8 @@ export const getCached = <T>(key: string, ttlMs: number = CACHE_TTL): T | null =
     return null;
 };
 
-export const setCache = (key: string, data: unknown): void => {
+/** `asOf` is when the data was asked for; a slow answer is as old as its question. */
+export const setCache = (key: string, data: unknown, asOf: number = Date.now()): void => {
     // Evict expired entries first
     if (cache.size >= MAX_CACHE_SIZE) {
         const now = Date.now();
@@ -41,7 +44,25 @@ export const setCache = (key: string, data: unknown): void => {
             cache.delete(k);
         }
     }
-    cache.set(key, { data, timestamp: Date.now() });
+    cache.set(key, { data, timestamp: asOf });
+};
+
+/** Candles from the cache, else from `read`. A copy is dropped once its newest bar has
+ *  closed since it was asked for: it holds that bar half-finished, and a reader that
+ *  keeps closed bars only would take it for the final one. */
+export const cachedCandles = async <T extends { time: number }>(
+    key: string,
+    timeframe: string,
+    read: () => Promise<T[]>,
+): Promise<T[]> => {
+    const cached = getCached<T[]>(key);
+    const closesAt = (cached?.[cached.length - 1]?.time ?? 0) + (intervalMsOf(timeframe) ?? 0);
+    const closedSince = closesAt > (cache.get(key)?.timestamp ?? 0) && Date.now() >= closesAt;
+    if (cached && !closedSince) return cached;
+    const askedAt = Date.now();
+    const candles = await read();
+    setCache(key, candles, askedAt);
+    return candles;
 };
 
 /**

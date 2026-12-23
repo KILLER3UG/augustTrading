@@ -15,7 +15,7 @@ import {
     clearMarketDataCache,
     clearMarketDataInFlight,
     fetchOnceInFlight,
-    getCached,
+    getCached, cachedCandles,
     setCache,
 } from './marketDataCache';
 import {
@@ -478,17 +478,11 @@ export const fetchOHLCV = async (
     const normalizedSymbol = normalizeSymbol(symbol);
     const cacheKey = `ohlcv_${normalizedSymbol}_${timeframe}_${limit}`;
 
-    const cached = getCached<Kline[]>(cacheKey);
-    if (cached) return cached;
-
     try {
-        const response = await robustBinanceFetch(`/api/v3/klines?symbol=${normalizedSymbol}&interval=${timeframe}&limit=${limit}`);
-        const data = await response.json();
-
-        const klines = gateCandles(toKlines(data), `spot klines ${normalizedSymbol} ${timeframe}`);
-
-        setCache(cacheKey, klines);
-        return klines;
+        return await cachedCandles<Kline>(cacheKey, timeframe, async () => {
+            const response = await robustBinanceFetch(`/api/v3/klines?symbol=${normalizedSymbol}&interval=${timeframe}&limit=${limit}`);
+            return gateCandles(toKlines(await response.json()), `spot klines ${normalizedSymbol} ${timeframe}`);
+        });
     } catch (error) {
         console.error(`Failed to fetch OHLCV for ${normalizedSymbol}:`, error);
         throw error;
@@ -521,17 +515,11 @@ export const fetchFuturesOHLCV = async (
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `futohlcv_${normalizedSymbol}_${timeframe}_${limit}`;
 
-    const cached = getCached<Kline[]>(cacheKey);
-    if (cached) return cached;
-
     try {
-        const response = await robustFuturesFetch(`/fapi/v1/klines?symbol=${normalizedSymbol}&interval=${timeframe}&limit=${limit}`);
-        const data = await response.json();
-
-        const klines = gateCandles(toKlines(data), `futures klines ${normalizedSymbol} ${timeframe}`);
-
-        setCache(cacheKey, klines);
-        return klines;
+        return await cachedCandles<Kline>(cacheKey, timeframe, async () => {
+            const response = await robustFuturesFetch(`/fapi/v1/klines?symbol=${normalizedSymbol}&interval=${timeframe}&limit=${limit}`);
+            return gateCandles(toKlines(await response.json()), `futures klines ${normalizedSymbol} ${timeframe}`);
+        });
     } catch (error) {
         if (error instanceof Error && error.message.startsWith('unknown symbol')) throw error;
         console.error(`Failed to fetch futures OHLCV for ${normalizedSymbol}:`, error);
@@ -695,14 +683,11 @@ export const fetchSpotOHLCV = async (
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `spotohlcv_${normalizedSymbol}_${timeframe}_${limit}`;
-    const cached = getCached<Kline[]>(cacheKey);
-    if (cached) return cached;
     try {
-        const response = await robustBinanceFetch(`/api/v3/klines?symbol=${normalizedSymbol}&interval=${timeframe}&limit=${limit}`);
-        const data = await response.json();
-        const klines = gateCandles(toKlines(data), `spot klines ${normalizedSymbol} ${timeframe}`);
-        setCache(cacheKey, klines);
-        return klines;
+        return await cachedCandles<Kline>(cacheKey, timeframe, async () => {
+            const response = await robustBinanceFetch(`/api/v3/klines?symbol=${normalizedSymbol}&interval=${timeframe}&limit=${limit}`);
+            return gateCandles(toKlines(await response.json()), `spot klines ${normalizedSymbol} ${timeframe}`);
+        });
     } catch (error) {
         if (error instanceof Error && error.message.startsWith('unknown symbol')) throw error;
         console.error(`Failed to fetch spot OHLCV for ${normalizedSymbol}:`, error);
