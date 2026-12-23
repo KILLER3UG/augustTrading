@@ -396,6 +396,8 @@ impl AgentBridge {
         ))
     }
 
+    /// Copy the skill and the client programs beside the config. One that cannot
+    /// be written does not hold back the others; the first refusal is returned.
     fn install_client(&self) -> io::Result<()> {
         let Some(source) = &self.client_source else {
             return Ok(());
@@ -406,16 +408,14 @@ impl AgentBridge {
             std::fs::create_dir_all(parent)?;
         }
         let skill_from = source.join(SIGNAL_SKILL_FILE);
-        if skill_from.is_file() {
-            std::fs::copy(skill_from, skill)?;
-        }
-        for file in native_client_files() {
-            let from = source.join(&file);
+        let programs = native_client_files().map(|file| (source.join(&file), self.client_dir.join(&file)));
+        let mut done = Ok(());
+        for (from, to) in std::iter::once((skill_from, skill)).chain(programs) {
             if from.is_file() {
-                std::fs::copy(from, self.client_dir.join(&file))?;
+                done = done.and(crate::client_files::replace_file(&from, &to));
             }
         }
-        Ok(())
+        done
     }
 
     fn write_config(&self, config: &BridgeConfig, listening_port: Option<u16>) -> io::Result<()> {
@@ -964,6 +964,27 @@ mod client_path_tests {
         let agent = user_data.path().join("agent");
         let skill = fs::read_to_string(agent.join(SIGNAL_SKILL_FILE)).unwrap();
         assert!(skill.contains("name: august-signal") && skill.contains("## Steps"));
+    }
+
+    #[test]
+    fn one_client_file_that_cannot_be_written_does_not_hold_back_the_others() {
+        use super::{AgentBridge, ChannelHost};
+        use std::sync::Arc;
+        let (user_data, source) = (tempfile::tempdir().unwrap(), tempfile::tempdir().unwrap());
+        let [mcp, cli] = native_client_files();
+        for file in [&mcp, &cli] {
+            fs::write(source.path().join(file), "version 2").unwrap();
+        }
+        let agent = user_data.path().join("agent");
+        // A folder in the way: no copy or rename can put the first program there.
+        fs::create_dir_all(agent.join(&mcp).join("in-the-way")).unwrap();
+        for n in 1..=20 {
+            fs::create_dir_all(agent.join(format!("{mcp}.old-{n}"))).unwrap();
+        }
+        let (host, _rx) = ChannelHost::new();
+        let bridge = AgentBridge::new(user_data.path(), Arc::new(host)).with_client_source(source.path());
+        assert!(bridge.install_client().is_err(), "the refusal is still reported");
+        assert_eq!(fs::read_to_string(agent.join(&cli)).unwrap(), "version 2");
     }
 }
 

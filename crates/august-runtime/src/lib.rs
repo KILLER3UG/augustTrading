@@ -3,6 +3,7 @@
 //! drive them without a window.
 
 pub mod agent_bridge;
+mod client_files;
 pub mod market_fetch;
 pub mod mcp;
 pub mod migration;
