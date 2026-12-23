@@ -146,6 +146,44 @@ test('every desk tool the native client asks for by name is one the app offers',
     assert.deepEqual(asked.filter(name => !offered.has(name)), []);
 });
 
+test('every desk tool that reads the journal waits for it to be loaded', () => {
+    const dir = new URL('../src/services/analysis/deskTools/', import.meta.url);
+    const files = ['executor.ts', ...fs.readdirSync(new URL('handlers/', dir)).map(f => `handlers/${f}`)];
+    const readers = new Set<string>();
+    for (const file of files) {
+        let labels: string[] = [];
+        let open = false; // a label without a body falls through to the next one
+        for (const line of fs.readFileSync(new URL(file, dir), 'utf8').split(/\r?\n/)) {
+            if (/^\s*case '/.test(line)) {
+                const names = [...line.matchAll(/case '([a-z_]+)':/g)].map(m => m[1]);
+                labels = open ? [...labels, ...names] : names;
+                open = /:\s*$/.test(line);
+            } else if (line.trim()) open = false;
+            if (line.includes('context.trades')) labels.forEach(n => readers.add(n));
+        }
+    }
+    assert.ok(readers.size >= 12, `found ${readers.size}`);
+    assert.deepEqual([...readers].filter(n => !svc.JOURNAL_TOOLS.has(n)), []);
+});
+
+test('logged trades: an agent reads the journal the trader sees, as it is now', async () => {
+    let trades: unknown[] | null = null;
+    svc.startAgentBridge(() => trades as never);
+    const early = await svc.handleAgentRequest(req('tools.call', { name: 'risk_state', arguments: {} }, 'read'));
+    assert.match(early.ok ? '' : early.error ?? '', /has not loaded yet/, 'a journal still loading is not an empty one');
+    trades = [];
+    const log = async () => {
+        const res = await svc.handleAgentRequest(req('tools.call', { name: 'get_trade_log', arguments: {} }, 'read'));
+        assert.ok(res.ok, res.ok ? '' : res.error);
+        return JSON.parse((res as { result: { content: string } }).result.content);
+    };
+    assert.equal((await log()).returned, 0);
+    trades = [{ id: 't-1', timestamp: new Date().toISOString(), outcome: 'LOSS', pnlPercent: -2, analysis: { coinName: 'BTCUSDT', direction: 'Long' } }];
+    const now = await log();
+    assert.equal(now.returned, 1);
+    assert.match(JSON.stringify(now.rows), /BTCUSDT/);
+});
+
 test('open signals: an agent with read access sees each open call and its levels, not the settled ones', async () => {
     const { __clearSignalLedgerForTests, readSignals, recordSignalResolution } = await import('../src/services/signals/signalLedger');
     __clearSignalLedgerForTests();

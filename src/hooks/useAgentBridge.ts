@@ -1,4 +1,5 @@
-import { useEffect } from 'react';
+import { useEffect, type RefObject } from 'react';
+import type { LoggedTrade } from '../types';
 
 /**
  * Agent access (desktop): answer external agents' requests with the desk's
@@ -11,18 +12,18 @@ import { useEffect } from 'react';
  * after the remount's start and drop the only listener, so main never heard
  * `agent-bridge:ready` and every agent call answered "not ready".
  */
-export function useAgentBridge(): void {
+export function useAgentBridge(tradesRef: RefObject<LoggedTrade[]>, loadedRef: RefObject<boolean>): void {
     useEffect(() => {
         let cancelled = false;
         let started: { stopAgentBridge: () => void } | null = null;
         void import('../services/infrastructure/agentBridgeService').then((m) => {
             if (cancelled) return;
             started = m;
-            m.startAgentBridge();
+            m.startAgentBridge(() => (loadedRef.current ? tradesRef.current : null));
         });
         return () => {
             cancelled = true;
             started?.stopAgentBridge();
         };
-    }, []);
+    }, [tradesRef, loadedRef]);
 }

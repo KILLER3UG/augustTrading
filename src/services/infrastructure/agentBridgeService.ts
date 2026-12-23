@@ -21,6 +21,7 @@
  * activity feed shows which agent did what. Memory tools honour the trader's
  * global memory switch exactly as the desk does.
  */
+import type { LoggedTrade } from '../../types';
 import { getActiveUsername } from '../../utils/activeUser';
 import {
     agentChartRefusal, agentChartToolNames, agentEvidenceHold, bridgeToolKind, bridgeToolNames, formatAgentAsk,
@@ -44,6 +45,16 @@ interface AgentSession {
     skillOpened: Map<string, string>;
     lastAt: number;
 }
+
+/** The journal as the app holds it now; null until it is loaded. */
+let readTrades: () => readonly LoggedTrade[] | null = () => null;
+/** The desk tools that read the journal (`context.trades`). From a missing one
+ *  they would say "no trades", so they wait for it. A test keeps this list whole. */
+export const JOURNAL_TOOLS: ReadonlySet<string> = new Set([
+    'get_trade_log', 'risk_state', 'setup_base_rate', 'playbook_attribution', 'meta_label', 'recall',
+    'get_setup_history_stats', 'run_monte_carlo', 'amt_auction_snapshot', 'run_screener', 'find_best_setups',
+    'run_review', 'correct_trade_outcome', 'propose_rule_change',
+]);
 
 const SESSION_IDLE_MS = 30 * 60_000;
 const ASK_TIMEOUT_MS = 170_000;
@@ -133,12 +144,15 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
         return { ok: res.ok, tool: name, content: res.content };
     }
 
+    const trades = readTrades();
+    if (!trades && JOURNAL_TOOLS.has(name)) throw new Error(`${name} needs the trade journal, which August has not loaded yet: open August and try again in a moment`);
     const { isMemoryWriteAllowed } = await import('../trade/autonomyEngine');
     const memoryEnabled = await isMemoryWriteAllowed(getActiveUsername());
     const [res] = await desk.executeDeskTools([call], {
         defaultSymbol: symbol ?? null,
         allowedTools: allowed,
         memoryEnabled,
+        trades: trades ? [...trades] : undefined,
         sessionId: `agent:${req.agent}`,
         skillReview: { indexVersion: session.skillIndexVersion, opened: session.skillOpened },
         // The canvas the trader is looking at: `get_chart_view` reads it and
@@ -328,8 +342,10 @@ export const connectAgentClient = async (clientId: string): Promise<ConnectAgent
 
 let stop: (() => void) | null = null;
 
-/** Listen for forwarded requests (desktop only; a no-op in the browser build). */
-export const startAgentBridge = (): void => {
+/** Listen for forwarded requests (desktop only; a no-op in the browser build).
+ *  `trades` lets an agent's trade log and risk check see what the trader sees. */
+export const startAgentBridge = (trades?: () => readonly LoggedTrade[] | null): void => {
+    if (trades) readTrades = trades;
     if (stop) return;
     const api = bridgeIpc();
     if (!api) return;

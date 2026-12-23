@@ -280,7 +280,6 @@ const App: React.FC = () => {
     const [, setInsightProgress] = useState<{ done: number; total: number } | null>(null);
     const { scrollToMessageRef, pendingLocateRef, registerScrollToMessage } = useScrollToMessageBridge();
     const { isNavRailOpen, isNavOverlay, toggleNavRail, closeNavOverlay, railResize } = useNavRail();
-    useAgentBridge();
 
     const { selectedChatModel, setSelectedChatModel, skillFormatPair } = useChatModelPreference(providerConfigs, readyProviders);
 
@@ -414,6 +413,7 @@ const App: React.FC = () => {
     // down, and both must agree: data may only be written for a profile that
     // loaded.
     const profileReadyRef = useRef(false);
+    useAgentBridge(liveLoggedTradesRef, profileReadyRef);
 
     // Profile persistence (hooks/useProfilePersistence.ts): heavy DATA save,
     // light SETTINGS save, mid-run heartbeat, unload flush.
