@@ -3,6 +3,36 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.11.3 — 2026-12-23
+
+Range: `v1.11.2..main`. Refreshing models also removes the old ones, private notes stay private, and agents can see
+the rest of the desk.
+
+### Models
+
+- Refresh in the model menu removes the models a provider no longer offers. It only ever added new ones before.
+  Models you set up yourself in Settings stay, and the menu says what was added, removed and kept.
+- August asks Anthropic and Google for their whole model list, not only the first page. If a list still comes
+  back cut off, nothing is removed from it and the menu says so.
+- The automatic refresh in the background never removes a model.
+- When the model you picked (or a bot's model) is gone, August answers with one that is still there and says which.
+  It used to send your message to the missing model.
+
+### Private notes
+
+- A note marked private, or deleted, is no longer given out by the notebook map or by `recall`. Both could show an
+  agent its name and text.
+- August's own AI no longer gets such a note in its topic list, its notebook review, its idle memory review or its
+  list of changed notes.
+- A new note is never added inside a deleted one, where it would have been lost.
+
+### Agents
+
+- New read-only tool `desk_state`: a map of everything August holds, and the parts no tool could read before:
+  alerts, plans and their results, tracked positions, declined trades, graded and refused signals, scans, your
+  confirmed rules, background tasks, bots, chats, proposals that wait for you, the activity log and the limits
+  in force. API keys, provider settings and private notes stay out of it.
+
 ## v1.11.2 — 2026-12-23
 
 Range: `v1.11.1..main`. Fixes: what outside agents can see, and signals that were never graded.
