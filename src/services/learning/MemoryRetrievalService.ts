@@ -33,6 +33,7 @@ import {
     selectRecentTrades,
     tallyLine,
 } from '../../utils/recentTradesBrief';
+import { isHiddenNote } from './hiddenNote';
 import { getMemoryFiles, searchNotebookNotes, readDiaryEntries, DIARY_DIGEST_MAX_ENTRIES } from './MemoryFilesService';
 import { readMarketSchema, MARKET_SCHEMA_MAX_CHARS } from './MarketSchemaService';
 import { findRelevantTrades } from './PatternMemorySynthesisService';
@@ -559,16 +560,15 @@ export function handleRecallTool(
 
     const sections: string[] = [];
 
-    // A NOTE NAMED EXACTLY IS SERVED WHOLE. The topics index promises the note
-    // and the only reader returned one 240-character line, so a seat told "read
-    // the funding note" could never see the second paragraph
-    // (the 2026-10-27 audit §4). A name the trader can see in the index is an address;
-    // this is what makes it one. Bounded, and a cut says how much is missing.
+    // A NOTE NAMED EXACTLY IS SERVED WHOLE. The topics index promises the note and the only
+    // reader returned one 240-character line (the 2026-10-27 audit §4). A name in the index is an
+    // address; this is what makes it one. A private or deleted note is not in the index, so it has
+    // no address here. Bounded, and a cut says how much is missing.
     try {
         const key = raw.toLowerCase().replace(/\.md$/, '').replace(/[\s_-]+/g, ' ').trim();
         const note = getMemoryFiles().files.find(f => {
             if (f.enabled === false || isSkillFile(f)) return false;
-            if (!f.content.trim()) return false;
+            if (!f.content.trim() || isHiddenNote(f.content)) return false;
             const name = f.name.toLowerCase().replace(/\.md$/, '').replace(/[\s_-]+/g, ' ').trim();
             return !!key && (name === key || (key.length >= 4 && (name.includes(key) || key.includes(name))));
         });

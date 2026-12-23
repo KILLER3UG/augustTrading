@@ -20,6 +20,7 @@
  * Preferences key.
  */
 
+import { isHiddenNote } from './hiddenNote';
 import { getPreference, getPreferenceObject, setPreference, setPreferenceObject, removePreference, getAllKeysMatching, listedKeyFor } from '../infrastructure/PreferencesService';
 import { LoggedTrade, MemoryFile, MemoryFolder, TradeOutcome, UserProfile } from '../../types';
 import { isMeaningfulLabel } from '../../utils/meaningfulLabel';
@@ -763,13 +764,11 @@ export const fileBlurb = (content: string, max = 72): string => {
 const folderNameOf = (file: MemoryFile): string =>
     memoryCache.folders.find(f => f.id === file.folderId)?.name ?? 'misc';
 
-/**
- * Compact catalog + wiki-style links. Always injected (progressive disclosure)
- * so a new conversation still knows the notebook exists.
- */
+/** Compact catalog + wiki-style links, so a new conversation knows the notebook
+ *  exists. Injected and handed to agents, so a private or deleted note is not in it. */
 export const buildNotebookMapMarkdown = (): string => {
     const enabled = memoryCache.files.filter(f =>
-        f.enabled && f.content.trim() && !SKIP_INDEX_DUMP.has(f.name.toLowerCase())
+        f.enabled && f.content.trim() && !SKIP_INDEX_DUMP.has(f.name.toLowerCase()) && !isHiddenNote(f.content)
     );
     if (enabled.length === 0) return '';
 
@@ -1588,7 +1587,7 @@ export const getMemoryFilesIndex = (): string => {
     const lines: string[] = [];
     for (const folder of [...memoryCache.folders].sort((a, b) => a.order - b.order)) {
         const folderFiles = memoryCache.files
-            .filter(f => f.folderId === folder.id)
+            .filter(f => f.folderId === folder.id && !isHiddenNote(f.content))
             .sort((a, b) => a.name.localeCompare(b.name));
         if (folderFiles.length === 0) continue;
         lines.push(`📁 ${folder.name}/`);
@@ -1683,10 +1682,10 @@ export const writeModelNoteUnlocked = async (note: ModelNote, username: string):
         throw new Error(`Cannot write model notes into the harness-owned '${folder.name}' folder — pick lessons/ or another note folder.`);
     }
 
-    // Append: extend an existing file when one matches (same stem, or one
-    // name contains the other) — never overwrite, the note is a new section.
+    // Append: extend an existing file when one matches (same stem, or one name contains the
+    // other), never a private or deleted one, where the section would be hidden or purged.
     if (note.decision === 'append') {
-        const candidates = memoryCache.files.filter(f => f.folderId === folder.id);
+        const candidates = memoryCache.files.filter(f => f.folderId === folder.id && !isHiddenNote(f.content));
         const target = candidates.find(f => f.name.replace(/\.md$/i, '') === baseName)
             ?? candidates.find(f =>
                 f.name.replace(/\.md$/i, '').includes(baseName)
@@ -1807,7 +1806,7 @@ export const searchNotebookNotes = (topic: string, limit = 3): NotebookNoteHit[]
     if (terms.length === 0) return [];
     const folderById = new Map(memoryCache.folders.map(f => [f.id, f]));
     const hits = memoryCache.files
-        .filter(f => f.enabled && f.content.trim() && !SKIP_INDEX_DUMP.has(f.name.toLowerCase()))
+        .filter(f => f.enabled && f.content.trim() && !SKIP_INDEX_DUMP.has(f.name.toLowerCase()) && !isHiddenNote(f.content))
         .map(f => {
             const folder = folderById.get(f.folderId);
             if (!folder || NOTE_SEARCH_SKIP_FOLDERS.has(folder.name)) return null;

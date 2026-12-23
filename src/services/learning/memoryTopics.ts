@@ -30,6 +30,7 @@
  */
 
 import type { MemoryFile } from '../../types';
+import { isHiddenNote } from './hiddenNote';
 import { phtDay, phtDayKey } from '../../utils/timezone';
 import { ageMinutes, roundAgoDaysLabel } from '../../utils/relativeTime';
 
@@ -232,7 +233,8 @@ export const memoryUpdatedLabel = (at: number | string | undefined | null, now =
  * (profileMemory.buildProfileMemoryIndex); this is the other store's, built
  * from the same topics the Memory panel shows, so prompt and UI cannot
  * disagree about what the notebook holds. Takes the store as parameters like
- * every function here — the module reads nothing on its own. Empty string
+ * every function here — the module reads nothing on its own. The panel shows
+ * the trader a private note; this block goes to a model, so it does not. Empty string
  * when the notebook has no topics, so it composes into any prompt block.
  */
 export const buildNotebookTopicsIndex = (
@@ -240,7 +242,7 @@ export const buildNotebookTopicsIndex = (
     folders: Array<{ id: string; name: string }>,
     maxLines = 12,
 ): string => {
-    const topics = memoryTopicsFromStore(files, folders);
+    const topics = memoryTopicsFromStore(files.filter(f => !isHiddenNote(f.content)), folders);
     if (topics.length === 0) return '';
     const shown = topics.slice(0, maxLines);
     const lines = shown.map(t => {

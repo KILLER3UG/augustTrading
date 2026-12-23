@@ -504,7 +504,7 @@ export const runMaintenancePass = async (username: string = getActiveUsername(),
         // ledger remembers how to revert. Capped at 3 ops per pass.
         if (await isMemoryWriteAllowed(username)) {
             const { listProfileMemories } = await import('../learning/profileMemory');
-            const entries = listProfileMemories(username);
+            const entries = listProfileMemories(username).filter(e => !e.sensitive);
             const index = entries.slice(0, 40).map(e => `- ${e.slug} (${e.kind}): ${e.description} :: ${e.body.slice(0, 160).replace(/\s+/g, ' ')}`).join('\n');
             if (index.trim()) {
                 try {
@@ -530,7 +530,7 @@ export const runMaintenancePass = async (username: string = getActiveUsername(),
                         const slug = typeof op.slug === 'string' ? op.slug : '';
                         if (!slug) continue;
                         const before = getProfileMemory(slug, username);
-                        if (!before) continue;
+                        if (!before || before.sensitive) continue;
                         if (op.op === 'forget' && typeof op.reason === 'string') {
                             const result = forgetProfileMemory(slug, username, 'model');
                             if (result.gone) {

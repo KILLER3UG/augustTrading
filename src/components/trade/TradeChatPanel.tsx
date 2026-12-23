@@ -732,7 +732,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         const memorySnapshot: Record<string, string> = {};
         if (memoryEnabled !== false) {
             try {
-                for (const e of listProfileMemories(undefined)) memorySnapshot[e.slug] = e.description;
+                for (const e of listProfileMemories(undefined).filter(e => !e.sensitive)) memorySnapshot[e.slug] = e.description;
             } catch { /* a snapshot miss just weakens the delta note */ }
         }
         const prompt = persona ? `${base}\n\n## Your role\n${persona}` : base;
@@ -773,7 +773,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             if (memoryEnabled !== false) {
                 const currentMemSlugs: Record<string, string> = {};
                 try {
-                    for (const e of listProfileMemories(undefined)) currentMemSlugs[e.slug] = e.description;
+                    for (const e of listProfileMemories(undefined).filter(e => !e.sensitive)) currentMemSlugs[e.slug] = e.description;
                 } catch { /* no store: no memory delta */ }
                 const addedMem = Object.keys(currentMemSlugs).filter(sg => !(sg in cached.memorySnapshot));
                 const removedMem = Object.keys(cached.memorySnapshot).filter(sg => !(sg in currentMemSlugs));
