@@ -20,6 +20,17 @@ const BTC = 'BTCUSDT';
  *  trigger series gets as many, because it feeds that filter when the setup is 4h. */
 const FILTER_BARS = 500;
 const CONTEXT_BARS = 200;
+const HOUR_MS = 3_600_000;
+/** Hours of BTC a 1h EMA50 needs to forget its seed. */
+const BTC_TREND_HOURS = 125;
+
+/** How many BTC trigger bars to read. BTC's 1h trend comes from the setup series, or from
+ *  the trigger series when the setup bars are longer than 1h: 500 five-minute bars are only
+ *  41 hours, too few for the EMA. (Rust twin: `amt_snapshot.rs` › `btc_trigger_bars`.) */
+const btcTriggerBars = (tfSetup: string, tfTrigger: string): number =>
+    (intervalMsOf(tfSetup) ?? 0) <= HOUR_MS
+        ? FILTER_BARS
+        : Math.max(FILTER_BARS, Math.ceil((BTC_TREND_HOURS * HOUR_MS) / (intervalMsOf(tfTrigger) ?? HOUR_MS)));
 
 export interface AmtSnapshotToolOptions {
     tfSetup?: string;
@@ -61,14 +72,15 @@ export const runAmtSnapshotTool = async (symbolInput: string, options: AmtSnapsh
         return refuse(`the trigger timeframe (${tfTrigger}) must not be longer than the setup timeframe (${tfSetup})`);
     }
     try {
-        const series = (coin: string): Promise<[Kline[], Kline[], Kline[]]> => Promise.all([
+        const series = (coin: string, triggerBars: number): Promise<[Kline[], Kline[], Kline[]]> => Promise.all([
             fetchCandles(coin, tfSetup, FILTER_BARS, asofMs),
-            fetchCandles(coin, tfTrigger, FILTER_BARS, asofMs),
+            fetchCandles(coin, tfTrigger, triggerBars, asofMs),
             fetchCandles(coin, '4h', CONTEXT_BARS, asofMs),
         ]);
-        const own = series(symbol);
+        const btcBars = btcTriggerBars(tfSetup, tfTrigger);
+        const own = series(symbol, symbol === BTC ? btcBars : FILTER_BARS);
         const [[setup, trigger, fourHour], [btcSetup, btcTrigger, btcFourHour]] = await Promise.all([
-            own, symbol === BTC ? own : series(BTC),
+            own, symbol === BTC ? own : series(BTC, btcBars),
         ]);
         const streak = journalStreak(trades, asofMs);
         const read = await runAmtSnapshot({

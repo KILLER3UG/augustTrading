@@ -39,18 +39,36 @@ pub fn drop_open_last(mut bars: Vec<Kline>) -> Vec<Kline> {
     bars
 }
 
+/// Hours of BTC a 1h EMA50 needs to forget its seed.
+const BTC_TREND_HOURS: i64 = 125;
+
+/// How many BTC trigger bars to read. BTC's 1h trend comes from the setup
+/// series, or from the trigger series when the setup bars are longer than 1h:
+/// 500 five-minute bars are only 41 hours, too few for the EMA.
+/// (TypeScript twin: `amtSnapshotTool.ts`.)
+fn btc_trigger_bars(tf_setup: &str, tf_trigger: &str) -> usize {
+    const HOUR_MS: i64 = 3_600_000;
+    match (amt::timeframe_ms(tf_setup), amt::timeframe_ms(tf_trigger)) {
+        (Some(setup), Some(trigger)) if setup > HOUR_MS && trigger > 0 => {
+            let needed = (BTC_TREND_HOURS * HOUR_MS + trigger - 1) / trigger;
+            (needed as usize).clamp(DEFAULT_BARS, market_fetch::MAX_BARS)
+        }
+        _ => DEFAULT_BARS,
+    }
+}
+
 /// Fetch one symbol's series for the three timeframes and drop the still-open
 /// last bar of each (the exchange returns the forming candle last).
-fn fetch_series(symbol: &str, tf_setup: &str, tf_trigger: &str) -> Result<(Vec<Kline>, Vec<Kline>, Vec<Kline>), String> {
-    let pull = |tf: &str| -> Result<Vec<Kline>, String> {
-        let fetched = market_fetch::fetch_public_market_blocking(symbol, tf, DEFAULT_BARS)?;
+fn fetch_series(symbol: &str, tf_setup: &str, tf_trigger: &str, trigger_bars: usize) -> Result<(Vec<Kline>, Vec<Kline>, Vec<Kline>), String> {
+    let pull = |tf: &str, bars: usize| -> Result<Vec<Kline>, String> {
+        let fetched = market_fetch::fetch_public_market_blocking(symbol, tf, bars)?;
         let candles = fetched.get("candles").ok_or_else(|| format!("{symbol} {tf}: live market fetch returned no candles"))?;
         let bars = quant_wire::klines(candles.clone())?;
         Ok(drop_open_last(bars))
     };
-    let setup = pull(tf_setup)?;
-    let trigger = pull(tf_trigger)?;
-    let higher = pull(DEFAULT_TF_HIGHER)?;
+    let setup = pull(tf_setup, DEFAULT_BARS)?;
+    let trigger = pull(tf_trigger, trigger_bars)?;
+    let higher = pull(DEFAULT_TF_HIGHER, DEFAULT_BARS)?;
     Ok((setup, trigger, higher))
 }
 
@@ -63,11 +81,13 @@ pub fn snapshot_live(symbol: &str, tf_setup: &str, tf_trigger: &str, streak: Str
     let tf_trigger = market_fetch::validate_interval(tf_trigger)?.to_string();
     market_fetch::validate_interval(DEFAULT_TF_HIGHER)?;
 
-    let (setup, trigger, higher) = fetch_series(&symbol, &tf_setup, &tf_trigger)?;
+    let btc_bars = btc_trigger_bars(&tf_setup, &tf_trigger);
+    let own_bars = if symbol == BTC_SYMBOL { btc_bars } else { DEFAULT_BARS };
+    let (setup, trigger, higher) = fetch_series(&symbol, &tf_setup, &tf_trigger, own_bars)?;
     let btc = if symbol == BTC_SYMBOL {
         (setup.clone(), trigger.clone(), higher.clone())
     } else {
-        fetch_series(BTC_SYMBOL, &tf_setup, &tf_trigger)?
+        fetch_series(BTC_SYMBOL, &tf_setup, &tf_trigger, btc_bars)?
     };
 
     let mut input = AmtInput::new(symbol.as_str(), setup, trigger, higher)
@@ -83,6 +103,20 @@ pub fn snapshot_live(symbol: &str, tf_setup: &str, tf_trigger: &str, streak: Str
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_4h_setup_reads_enough_btc_trigger_bars_for_the_1h_trend() {
+        for (setup, trigger, bars) in [("4h", "5m", 1500), ("4h", "15m", 500), ("4h", "1h", 500), ("30m", "5m", 500), ("1h", "5m", 500)] {
+            assert_eq!(btc_trigger_bars(setup, trigger), bars, "{setup}/{trigger}");
+        }
+        // What is left after the open bar is dropped still fills the EMA from whole hours.
+        let five_minutes = 300_000_i64;
+        let series = |n: usize| -> Vec<Kline> {
+            (0..n).map(|i| Kline { time: (i as i64 * five_minutes) as f64, open: 1.0, high: 1.0, low: 1.0, close: 1.0 + i as f64, volume: 1.0, taker_buy_volume: None }).collect()
+        };
+        assert_eq!(amt::btc_above_1h_ema(&series(499), five_minutes), None, "the old 500 bars could not say");
+        assert_eq!(amt::btc_above_1h_ema(&series(1499), five_minutes), Some(true));
+    }
     use serde_json::json;
 
     fn candle(i: i64, o: f64, h: f64, l: f64, c: f64, v: f64, tb: Option<f64>) -> Value {

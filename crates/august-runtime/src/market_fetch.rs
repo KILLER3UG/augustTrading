@@ -108,6 +108,9 @@ async fn fetch_json(client: &GuardedClient, url: &str) -> Result<Value, String> 
     serde_json::from_str(&text).map_err(|e| format!("invalid JSON from {url}: {e}"))
 }
 
+/// The most candles Binance futures returns in one call.
+pub const MAX_BARS: usize = 1500;
+
 /// Fetch live public Binance USDT-M Futures candles + mark/funding snapshot.
 pub async fn fetch_public_market_async(
     symbol: &str,
@@ -116,7 +119,7 @@ pub async fn fetch_public_market_async(
 ) -> Result<Value, String> {
     let symbol = validate_symbol(symbol)?;
     let interval = validate_interval(interval)?;
-    let limit = bars.clamp(10, 1000);
+    let limit = bars.clamp(10, MAX_BARS);
 
     let client = GuardedClient::new(GuardOptions {
         allow_loopback: false,

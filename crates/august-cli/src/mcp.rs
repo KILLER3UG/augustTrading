@@ -99,7 +99,7 @@ pub fn helper_tools() -> Vec<Value> {
             json!({ "type": "object", "properties": {
                 "symbol": { "type": "string", "description": "Trading pair, e.g. BTCUSDT." },
                 "interval": { "type": "string", "description": "Candle interval (1m..1w, default 1h)." },
-                "bars": { "type": "number", "description": "Number of candles (10–1000, default 200)." }
+                "bars": { "type": "number", "description": "Number of candles (10–1500, default 200)." }
             }, "required": ["symbol"], "additionalProperties": false })),
         tool("august_offline_csmf_gate", "Offline deterministic K2-CSMF-v2 trade gate: blocks DECLINE_NEUTRAL overrides, enforces direction alignment and mandatory market-neutral hedge pairing (structured hedgeLeg or rationale citation), and applies a Look-Before-You-Leap hold on declines against positive-EV signals unless a hard catalyst is cited.",
             json!({ "type": "object", "properties": {

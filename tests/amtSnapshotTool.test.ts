@@ -132,6 +132,21 @@ describe('amt_auction_snapshot', () => {
         assert.equal(reasonOf(await runAmtSnapshotTool('SOLUSDT', { fetchCandles: bars })), 'insufficient setup bars');
     });
 
+    it('reads enough BTC five-minute bars for the 1h trend when the setup is 4h', async () => {
+        stubRust();
+        const limits: string[] = [];
+        const read = (tfSetup: string, tfTrigger: string): Promise<string> => runAmtSnapshotTool('SOLUSDT', {
+            tfSetup, tfTrigger, asofMs: NOW,
+            fetchCandles: async (symbol, tf, limit) => { limits.push(`${symbol} ${tf} ${limit}`); return bars(symbol, tf, limit); },
+        });
+        await read('4h', '5m');
+        assert.ok(limits.includes('BTCUSDT 5m 1500'), limits.join(', '));
+        assert.ok(limits.includes('SOLUSDT 5m 500'), limits.join(', '));
+        limits.length = 0;
+        await read('30m', '5m');
+        assert.ok(limits.includes('BTCUSDT 5m 500'), 'a 30m setup series already covers the trend');
+    });
+
     it('counts a streak by close time and ignores open trades', () => {
         assert.equal(journalStreak(JOURNAL, NOW), -2);
         assert.equal(journalStreak([], NOW), 0);
