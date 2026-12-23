@@ -1321,6 +1321,7 @@ async function main() {
         // the phase time out on navigation, not on the app.
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 });
+        await page.waitForSelector('[data-testid="trade-view"]', { state: 'attached', timeout: 25000 }).catch(() => null);
         await sleep(1500);
         // Then ROUTE to the dock. Reload alone is not navigation: the app
         // restores the surface the sweep left it on (Settings has no composer),
@@ -3407,6 +3408,7 @@ async function main() {
             // assert against a store the app no longer reads. The six checks
             // below are unchanged — this proves the legacy rows BECOME visible.
             await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.waitForSelector('[data-testid="trade-view"]', { state: 'attached', timeout: 25000 }).catch(() => null);
             await sleep(1800);
             await page.evaluate(() => { window.location.hash = '#/settings'; });
             await sleep(600);
@@ -3498,6 +3500,7 @@ async function main() {
             // event waits on every subresource and timed out under load even
             // though the app was fine; the banner reads below do the waiting.
             await page.reload({ waitUntil: 'domcontentloaded' });
+            await page.waitForSelector('[data-testid="trade-view"]', { state: 'attached', timeout: 25000 }).catch(() => null);
             await sleep(1800);
             const how = await navTo('Agents');
             await sleep(1200);
@@ -4293,6 +4296,7 @@ async function main() {
             if (restoreViewport) await page.setViewportSize(restoreViewport);
             await page.reload({ waitUntil: 'domcontentloaded' });
             await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 }).catch(() => null);
+            await page.waitForSelector('[data-testid="trade-view"]', { state: 'attached', timeout: 25000 }).catch(() => null);
             await sleep(800);
         }
 
@@ -4885,6 +4889,9 @@ async function main() {
         // 60s: this reload re-runs the whole dev-module graph and on a cold or
         // loaded machine the default 30s measured the machine, not the app.
         await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
+        // Measured the loading outline on a busy machine: wait for the column the
+        // checks are about. One that never appears still fails them.
+        await page.waitForSelector('[data-testid="chat-reading-column"]', { state: 'attached', timeout: 25000 }).catch(() => null);
         await sleep(2500);
         const measureChatGeometry = () => page.evaluate(() => {
             const box = (sel) => {
@@ -5050,7 +5057,9 @@ async function main() {
             const tab = [...document.querySelectorAll('[role="dialog"] button')].find(b => /analysis|general/i.test((b.textContent || '').trim()));
             tab?.click();
         });
-        await sleep(400);
+        // The tab is loaded on demand, so its first paint has no fixed time. A page
+        // that never draws the rows still fails the check below.
+        await page.waitForSelector('[data-testid="setting-status-hybridIntelligence"]', { timeout: 5000 }).catch(() => undefined);
         const settingsReadOnly = await page.evaluate(() => ({
             hybridStatus: !!document.querySelector('[data-testid="setting-status-hybridIntelligence"]'),
             deskStatus: !!document.querySelector('[data-testid="setting-status-deskToolsEnabled"]'),
