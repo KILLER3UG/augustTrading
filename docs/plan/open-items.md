@@ -56,6 +56,11 @@ to still be true; it is the thing to read first.
 
 | # | item | source | status | evidence at HEAD | covered by |
 |---|---|---|---|---|---|
+| O-171 | **One analyze call reads one timeframe.** `august-cli analyze` and the `august_analyze` tool take a single `interval`, so an agent that wants 4h, 1h and 15m makes three calls and lines them up itself. Wanted: several timeframes in one call, e.g. `--tf 4h,1h,15m`. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Analysis.** OPEN | `crates/august-cli/src/workflows.rs` › `run_analyze` takes one interval | **—** |
+| O-172 | **No watchlist scan from the shell.** Checking several symbols means one `analyze` per symbol. Wanted: `august-cli scan` over a list of symbols, one summary row each. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Signals.** OPEN | `crates/august-cli/src/bin/august_cli.rs` › `USAGE` names no `scan` | **—** |
+| O-173 | **With August closed, derivatives stop at funding.** The headless market read returns mark, index, last funding and the next funding time. Open interest, long/short ratios and other exchanges are missing. A feed that fails must read as unknown, never as zero. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Analysis.** OPEN | `crates/august-runtime/src/market_fetch.rs` › `fetch_public_market_async` | **—** |
+| O-174 | **Only part of the structure module runs without the app.** The Rust replay ports `detectEqualLevels`, `detectSweepReversals` and `atr14`. The rest of `src/utils/smcStructure.ts` has no Rust version, so an offline read cannot give the desk's full structure. Wanted: the port in `august-core`, pinned to the TypeScript by shared cases. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Analysis.** OPEN | `crates/august-core/src/replay.rs`, the `smcStructure` section | **—** |
+| O-175 | **No way to wait on a level from the shell.** Wanted: `august-cli watch`, which reports when a condition is met. It places no order. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Signals.** OPEN | `crates/august-cli/src/bin/august_cli.rs` › `USAGE` names no `watch` | **—** |
 ### 1.6 UX, accessibility and the design system
 
 | # | item | source | status | evidence at HEAD | covered by |
@@ -64,6 +69,9 @@ to still be true; it is the thing to read first.
 
 | # | item | source | status | evidence at HEAD | covered by |
 |---|---|---|---|---|---|
+| O-176 | **The largest files are still large.** The plan was 150–400 lines each. Lines on 2026-12-24: `TradingChart.tsx` 3,970, `GenericProviderService.ts` 2,843, `TradeChatPanel.tsx` 2,417, `deskTools/executor.ts` 2,144, `MemoryFilesService.ts` 1,831, `chatTurnRunner.ts` 1,721, `chatSurfaceTurn.ts` 1,248. Tool handlers already moved to `deskTools/handlers/`. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Structure.** OPEN — no user-visible gain by itself | the listed ceilings in `scripts/check-boundaries.cjs` | **—** |
+| O-177 | **Two service folders are flat and import each other.** `services/trade` holds 98 files and `services/learning` 74, with no subfolders; 16 trade files import from learning and 7 learning files import from trade. Wanted: group each by domain, and have `check:boundaries` hold a one-way order between them. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Structure.** OPEN | `src/services/trade/`, `src/services/learning/` | **—** |
+| O-178 | **The two biggest checks are single files.** `check-contracts.cjs` is 9,015 lines and `render-probe.cjs` 5,255, and `system-map.md` is 1,327. Wanted: split the checks by area without dropping one, and shorten the map. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Tooling.** OPEN | `scripts/check-contracts.cjs`, `scripts/render-probe.cjs` | **—** |
 ### 1.10 Four items the first pass of this register missed
 
 A keyword-coverage check of the register against the 60 gap themes named by the plan corpus found
