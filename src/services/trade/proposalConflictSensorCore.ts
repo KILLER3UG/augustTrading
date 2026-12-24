@@ -9,7 +9,7 @@
  *  2. `spot_perp_conflict`       — spot_vs_perp flow contradicts direction (`perp_chasing` / aligned opposite)
  *  3. `replay_base_rate_conflict`— setup_replay / gate base rate negative expectancy or <40% WR (N >= 5)
  *  4. `correlated_heat_conflict` — projected BTC-beta portfolio heat >= 80% of cap (without reducing net heat)
- *  5. `extreme_funding_conflict` — live/cached 8h funding >= +0.05% on Long or <= -0.05% on Short
+ *  5. `extreme_funding_conflict` — live/cached funding per settlement >= +0.05% on Long or <= -0.05% on Short
  *  6. `verified_trap_conflict`   — the plan FADES a 1H extreme that measured as a repeatable loser
  *                                   (Agentic-Trading EDGE_FIRST_INVENTORY, 2020-23 train AND 2024
  *                                   check, after fees): Long with 1H RSI(14) < 30 or price in the
@@ -74,7 +74,7 @@ export interface ProposalConflictSensorInput {
     candidateRiskPct?: number | null;
     maxCorrelatedHeatPct?: number | null;
     betaOverrides?: Readonly<Record<string, number>>;
-    /** Live/cached 8h funding rate in decimal (e.g. 0.0005 = +0.05%/8h). */
+    /** Live/cached funding rate per settlement, in decimal (e.g. 0.0005 = +0.05%). */
     fundingRate?: number | null;
     /** Latest closed 1H RSI(14), Wilder. Null/absent = not measured, no flag. */
     rsi1h?: number | null;
@@ -265,7 +265,7 @@ export const evaluateProposalConflicts = (
         }
     }
 
-    // 5. Extreme Funding Crowding Conflict (>= +0.05%/8h on Long or <= -0.05%/8h on Short)
+    // 5. Extreme Funding Crowding Conflict (>= +0.05% per settlement on Long or <= -0.05% on Short)
     if (typeof input.fundingRate === 'number' && Number.isFinite(input.fundingRate)) {
         const crowdedLong = isLong && input.fundingRate >= EXTREME_FUNDING_THRESHOLD;
         const crowdedShort = !isLong && input.fundingRate <= -EXTREME_FUNDING_THRESHOLD;
@@ -275,7 +275,7 @@ export const evaluateProposalConflicts = (
                 id: 'extreme_funding_conflict',
                 severity: 'warn',
                 label: `Crowded ${isLong ? 'long' : 'short'} funding`,
-                detail: `Live 8h funding is ${input.fundingRate >= 0 ? '+' : ''}${pct}%/8h — entering on the crowded carry side.`,
+                detail: `Live funding is ${input.fundingRate >= 0 ? '+' : ''}${pct}% per settlement — entering on the crowded carry side.`,
             });
         }
     }

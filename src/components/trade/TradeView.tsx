@@ -1040,8 +1040,8 @@ const TradeView: React.FC<TradeViewProps> = ({
                         <span
                             className="hidden shrink-0 lg:flex"
                             data-testid="chart-head-funding"
-                            title="Funding rate · next 8h settlement countdown"
-                            aria-label="Funding rate and next 8h settlement countdown"
+                            title="Funding rate · next settlement countdown"
+                            aria-label="Funding rate and next settlement countdown"
                         >
                             {Number.isFinite(fundingRate) ? (
                                 <FundingCountdown nextFundingTime={nextFundingTime ?? 0} fundingRate={fundingRate!} />

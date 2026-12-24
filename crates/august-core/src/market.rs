@@ -823,6 +823,11 @@ pub fn funding_state(
     } else {
         history.to_vec()
     };
+    let days = match (ordered.first(), ordered.last()) {
+        (Some(a), Some(b)) if ordered.len() > 1 => js_round((b.t - a.t) / 8_640_000.0) / 10.0,
+        _ => f64::NAN,
+    };
+    let depth = if days.is_finite() { format!(" ({days} days)") } else { String::new() };
     let rates: Vec<f64> = ordered.iter().map(|h| h.rate).filter(|r| r.is_finite()).collect();
     let rate = current.or_else(|| rates.last().copied());
     let percentile = match rate {
@@ -869,8 +874,9 @@ pub fn funding_state(
         minutes_to_settlement,
         history_points: rates.len(),
         note: format!(
-            "funding history depth ≈ {} settlements (~7 days at 8h) — a percentile off this many points is coarse",
-            rates.len()
+            "funding history depth ≈ {} settlements{} — a percentile off this many points is coarse",
+            rates.len(),
+            depth
         ),
         thresholds: FundingThresholds { extreme_abs_rate, drift_points: 3 },
     }

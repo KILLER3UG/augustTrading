@@ -318,7 +318,7 @@ const PaperTab: React.FC<{ tab: PaperTabProps }> = ({ tab }) => {
                     <SettingsRow
                         icon={<ShieldCheck className="h-4 w-4" aria-hidden="true" />}
                         title="Block crowded side at extreme funding"
-                        description="Blocks entries aligned with extreme 8h funding (>= 5 bps) while permitting counter-trend fades."
+                        description="Blocks entries aligned with extreme funding (0.05% or more per settlement) while permitting counter-trend fades."
                         control={
                             <span data-testid="settings-hook-extreme-funding" className="inline-flex">
                                 <ToggleSwitch

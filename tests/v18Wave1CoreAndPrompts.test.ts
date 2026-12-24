@@ -243,7 +243,7 @@ describe('Wave 1 — Pre-Flight <live_tape> Hydration & KV-Cache Purity', () => 
         assert.ok(header.includes('BTCUSDT (15m)'));
         assert.ok(header.includes('mark=60500'));
         assert.ok(header.includes('session=NewYork'));
-        assert.ok(header.includes('funding=+0.0120%/8h'));
+        assert.ok(header.includes('funding=+0.0120%/settlement'));
         assert.ok(header.includes('15m=trend · 1h=range · 4h=trend'));
         assert.ok(header.includes('paper_heat: net +1.1% / 3.0% cap (1 open)') || header.includes('paper_heat: net +1.2% / 3.0% cap (1 open)'));
         assert.ok(header.includes('#D1 Range High 61500 (+1.65% above)'));

@@ -410,7 +410,7 @@ async function main(): Promise<void> {
         return 'drawdown_cooldown=tripped, doctor_paper=WARN';
     });
 
-    // 8. Chop regime + extreme funding (+0.08%/8h) -> dynamic tail only + KV-cache prefix purity
+    // 8. Chop regime + extreme funding (+0.08%/settlement) -> dynamic tail only + KV-cache prefix purity
     await runCase(8, 'Chop + extreme funding scoped rules keep static KV-cache prefix byte-identical', () => {
         const scoped = evaluateScopedRules({ regime: 'chop', fundingRate: 0.0008, dailyDrawdownPct: 0, killSwitchActive: false });
         assert.deepEqual(scoped.activeRules.map(r => r.id), ['chop_discipline', 'extreme_funding']);

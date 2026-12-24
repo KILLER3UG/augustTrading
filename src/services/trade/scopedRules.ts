@@ -22,7 +22,7 @@ export interface ScopedRule {
 export interface ScopedRulesInput {
     /** Regime direction or regimeId (e.g. 'range', 'chop', 'trend', 'range:compressed:120'). */
     regime?: string | null;
-    /** Current 8h funding rate in decimal (e.g. 0.0005 = 0.05%). */
+    /** Current funding rate per settlement, in decimal (e.g. 0.0005 = 0.05%). */
     fundingRate?: number | null;
     /** Today's paper-account drawdown in percent (e.g. 1.8 = 1.8%). */
     dailyDrawdownPct?: number | null;
@@ -38,7 +38,7 @@ export interface ScopedRulesResult {
     promptTailBlock: string;
 }
 
-export const EXTREME_FUNDING_ABS_THRESHOLD = 0.0005; // 0.05% per 8h
+export const EXTREME_FUNDING_ABS_THRESHOLD = 0.0005; // 0.05% per settlement
 export const DRAWDOWN_COOLDOWN_PCT = 1.5;
 export const DEFAULT_KILL_SWITCH_PCT = 3.0;
 
@@ -78,7 +78,7 @@ export const evaluateScopedRules = (input: ScopedRulesInput): ScopedRulesResult 
             id: 'extreme_funding',
             title: 'Extreme Funding Crowding',
             detail:
-                `Funding rate is ${pct}%/8h (${crowdedSide} crowded, |rate| >= 0.05%). `
+                `Funding rate is ${pct}% per settlement (${crowdedSide} crowded, |rate| >= 0.05%). `
                 + `Warn against chasing crowded ${directionHint} entries and pass \`expected_hold_hours\` into \`trade_math\` to price funding carry.`,
         });
     }
@@ -175,7 +175,7 @@ export const formatLiveTapeHeader = (input: LiveTapeHeaderInput): string => {
 
     if (typeof input.fundingRate === 'number' && Number.isFinite(input.fundingRate)) {
         const pct = (input.fundingRate * 100).toFixed(4);
-        headParts.push(`funding=${input.fundingRate >= 0 ? '+' : ''}${pct}%/8h`);
+        headParts.push(`funding=${input.fundingRate >= 0 ? '+' : ''}${pct}%/settlement`);
     }
 
     const lines: string[] = [headParts.join(' · ')];

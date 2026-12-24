@@ -1120,7 +1120,7 @@ export const runDerivativesStateTool = async (
                 oi_points: oiHist.length,
                 funding_points: fundingHist.length,
                 price_points: priceRows.length,
-                note: 'OI 24×1h (1 day), funding ~21×8h (≈7 days) — training use must respect this depth (tools-upgrade §5)',
+                note: 'OI 24×1h (1 day), funding ~21 settlements (days: see the funding note) — training use must respect this depth (tools-upgrade §5)',
             },
         };
         const bits: string[] = [];

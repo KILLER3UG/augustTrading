@@ -13,7 +13,7 @@
  *    single spike.
  *  - A series that is too short or missing makes its read unavailable —
  *    never zero, never a stand-in sentiment.
- *  - Depth is stated: funding history is ~21×8h (≈7 days), OI history
+ *  - Depth is stated: funding history is ~21 settlements (7 days at every 8 h, less for a coin that settles more often), OI history
  *    24×1h (1 day). A percentile off 21 points is coarse, and the note says
  *    so. Any future training use must respect that depth (tools-upgrade §5).
  */
@@ -114,7 +114,7 @@ export const oiPriceState = (
 export interface FundingState {
     current: number | null;
     /** Rank of the current rate among the history (0–100; coarse — the
-     *  history is ~21×8h). */
+     *  history is ~21 settlements). */
     percentile: number | null;
     extreme: boolean;
     /** Mean rate of the last 3 settlements vs the first 3 — the trend the
@@ -149,6 +149,7 @@ export const fundingState = (
     const ordered = history.length > 1 && history.every(h => Number.isFinite(h.t))
         ? [...history].sort((a, b) => a.t - b.t)
         : history;
+    const days = ordered.length > 1 ? Math.round((ordered[ordered.length - 1].t - ordered[0].t) / 8_640_000) / 10 : NaN;
     const rates = ordered.map(h => h.rate).filter(r => Number.isFinite(r));
     const rate = current ?? (rates.length ? rates[rates.length - 1] : null);
     const percentile = rate !== null && rates.length >= 5
@@ -180,7 +181,7 @@ export const fundingState = (
             ? Math.round((nextFundingTime - now) / 60_000)
             : null,
         historyPoints: rates.length,
-        note: `funding history depth ≈ ${rates.length} settlements (~7 days at 8h) — a percentile off this many points is coarse`,
+        note: `funding history depth ≈ ${rates.length} settlements${Number.isFinite(days) ? ` (${days} days)` : ''} — a percentile off this many points is coarse`,
         thresholds: { extremeAbsRate, driftPoints: 3 },
     };
 };

@@ -13972,7 +13972,7 @@
     "divergence": null,
     "minutesToSettlement": null,
     "historyPoints": 6,
-    "note": "funding history depth ≈ 6 settlements (~7 days at 8h) — a percentile off this many points is coarse",
+    "note": "funding history depth ≈ 6 settlements (0 days) — a percentile off this many points is coarse",
     "thresholds": {
      "extremeAbsRate": 0.0005,
      "driftPoints": 3
