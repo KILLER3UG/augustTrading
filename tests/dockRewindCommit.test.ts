@@ -193,6 +193,32 @@ describe('dock rewind — the send commits it', () => {
         assert.ok(!sent.includes('DROP-Q2') && !sent.includes('DROP-A2'));
     });
 
+    it('a bot chat saved by an older August parks the second copies it dimmed too', async () => {
+        const sid = chatStore.addSession({ kind: 'solo', botId: 'b1' });
+        chatStore.mutate(sid, s => ({ ...s, entries: THREAD.map(e => ({ ...e })) }));
+        const bot = { id: 'b1', name: 'Scout', providerId: 'p1', modelId: 'm1', avatar: { kind: 'auto' as const }, createdAt: new Date(0).toISOString() };
+        const saved = THREAD.map(e => ({ ...e, id: e.id.replace(/^(u|a)/, 'db$1-') }));
+        const parked: string[] = [];
+        revert.stageTurnRevert(sid, 'u2', 'DROP-Q2');
+
+        await runnerFor(sid, {
+            bots: [bot], botThreadRows: asMessages(saved), activeConversationId: 'c9', onBotTurnCommit: () => {},
+            onParkConversationRows: (_conversation, ids) => { parked.push(...ids); return () => {}; },
+        }).send('NEW-Q5');
+
+        assert.deepEqual(parked.filter(id => id.startsWith('db')).sort(), ['dba-2', 'dbu-2']);
+        const sent = turnRequest('NEW-Q5');
+        assert.equal(sent.split('KEEP-A1').length - 1, 1, 'the model reads each kept turn once');
+        assert.ok(!sent.includes('DROP-Q2') && !sent.includes('DROP-A2'));
+    });
+
+    it('a question asked twice keeps its earlier saved copy', async () => {
+        const { savedIdsOf } = await import('../src/utils/agentThreads');
+        const row = (id: string, text: string) => ({ id, role: /u/.test(id) ? 'user' : 'assistant', text });
+        const saved = [row('dbu-1', 'BTC?'), row('dba-1', 'Up'), row('dbu-2', 'BTC?'), row('dba-2', 'Down')];
+        assert.deepEqual(savedIdsOf(saved, [row('u1', 'BTC?'), row('a1', 'Up')], [row('u2', 'BTC?'), row('a2', 'Down')]), ['dbu-2', 'dba-2']);
+    });
+
     it('a send stopped before the model was asked puts every turn back and re-stages the rewind', async () => {
         const sid = chatStore.addSession({ kind: 'solo', conversationId: 'c1' });
         chatStore.mutate(sid, s => ({ ...s, entries: THREAD.map(e => ({ ...e })) }));

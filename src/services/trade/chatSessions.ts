@@ -13,6 +13,7 @@
  * side-effect rows (memory/skill/tool proposals) the transcript renders.
  */
 
+import { isOldBotCopy } from '../../utils/agentThreads';
 import { storeBackendKind } from '../infrastructure/storeBackend';
 import { jsonStoreKey, parseJson, readJsonRaw, writeJsonRaw } from '../infrastructure/jsonStore';
 import { getActiveUsername } from '../../utils/activeUser';
@@ -730,26 +731,20 @@ export const liveEntryFromMessage = (m: Message): ProjectedChatEntry => {
  * each with tool lines, reasoning traces and a streaming flag), while the Chat
  * surface's turns settle into App `messages` — the record the Journal, the
  * analyses gallery and the learning loop read, and the only one rich enough to
- * carry `analysis`, `planId`, `debateTurns` and `runStats`. Replacing either
- * writer with the other would cost the dock its streaming state or the trader
- * their verdict cards.
+ * carry `analysis`, `planId`, `debateTurns` and `runStats`.
  *
  * So the thread is a READ model over both, keyed by id, and the id is the trick
  * that makes two writers safe: `liveEntryFromMessage` keys a projected row by
- * `m.id`, and the `present_trade` path already writes the dock entry under the
- * SAME id as the conversation Message (`chatStore.findSessionByEntryId`), so a
- * turn that exists twice is one row here, not a duplicate. That is also why
- * this must be the only merge in the app — a second one would be a second
- * answer to "what did we say", which is the split this closes.
+ * `m.id`, and every writer commits a dock entry under the entry's OWN id, so a
+ * turn that exists twice is one row here. That is also why this must be the
+ * only merge in the app.
  *
  * Rules, inherited from the merge this replaces in `TradeChatPanel`:
  *  - canonical rows first, in conversation order;
  *  - a local row whose id already exists REPLACES it (the settling turn carries
- *    the dock's richer chrome), never appends — appending is what made every
- *    exchange appear twice;
- *  - a local row with no canonical counterpart joins at the end: a chart-side
- *    tool round, a harness notice, or the answer still streaming, which reaches
- *    `messages` only once it settles.
+ *    the dock's richer chrome), never appends;
+ *  - a local row with no canonical counterpart (a harness notice, a stopped or
+ *    streaming bot answer) follows the local row before it, in time order.
  *
  * `canonical` undefined ⇒ the session has no counterpart and its own entries
  * are the whole transcript. That is a chart-side session with no
@@ -762,11 +757,16 @@ export const entriesForSession = (
 ): ProjectedChatEntry[] => {
     if (!canonical) return local;
     const rows: ProjectedChatEntry[] = canonical.map(liveEntryFromMessage);
-    const known = new Set(rows.map(e => e.id));
+    let next = 0;
     for (const e of local) {
-        const at = rows.findIndex(m => m.id === e.id);
+        let at = rows.findIndex(m => m.id === e.id);
+        if (at < 0) at = rows.findIndex(m => isOldBotCopy(m, e));
         if (at >= 0) rows[at] = e;
-        else if (!known.has(e.id)) rows.push(e);
+        else {
+            for (at = next; at < rows.length && (rows[at].at ?? 0) <= (e.at ?? Infinity);) at += 1;
+            rows.splice(at, 0, e);
+        }
+        next = at + 1;
     }
     return rows;
 };

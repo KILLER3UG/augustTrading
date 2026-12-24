@@ -21,7 +21,6 @@
 
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore, type Dispatch, type SetStateAction } from 'react';
 import { MessageRole, type Conversation, type Message } from '../types';
-import type { ReasoningEffort } from '../types/provider';
 import type { AgentBot } from '../services/agents/agentRoster';
 import type { SoloTurnRow } from '../services/trade/chatTurnMirror';
 import * as chatStore from '../services/trade/chatStore';
@@ -43,7 +42,7 @@ interface UseDockConversationSyncArgs {
 interface UseDockConversationSyncResult {
     /** The canonical rows of the bot the dock is bound to. */
     tradeBotThread: Message[];
-    commitDockBotTurn: (bot: AgentBot, prompt: string, answer?: string, workedMs?: number, effort?: ReasoningEffort, cards?: SoloTurnRow['cards']) => void;
+    commitDockBotTurn: (bot: AgentBot, row: SoloTurnRow) => void;
     commitSoloChatTurn: (row: SoloTurnRow, conversationId: string) => void;
     ensureDockTurnConversation: (conversationId?: string) => string | null;
     /** Bind the dock to `conversationId` as App's own choice: recorded as
@@ -132,18 +131,20 @@ export const useDockConversationSync = ({
      *  pair as this bot's thread, and what keeps it out of the desk pane —
      *  one stamp, both behaviours, and no second opinion about ownership.
      *
-     *  `answer === undefined` is the trader's question; a string is the settled
-     *  answer. Two calls rather than one, so the question is visible in the
-     *  other surface while it is still being answered.
+     *  Under the entry's OWN id, like a solo turn: with a new one the merge
+     *  could not match the two copies, and showed every exchange twice.
+     *
+     *  Two calls, the question and then the settled answer, so the question is
+     *  visible in the other surface while it is still being answered.
      */
-    const commitDockBotTurn = useCallback((bot: AgentBot, prompt: string, answer?: string, workedMs?: number, effort?: ReasoningEffort, cards?: SoloTurnRow['cards']): void => {
+    const commitDockBotTurn = useCallback((bot: AgentBot, { id, role, text, workedMs, effort, cards }: SoloTurnRow): void => {
         const at = new Date().toISOString();
-        const row: Message = answer === undefined
-            ? { id: `dbu-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`, role: MessageRole.USER, text: prompt, createdAt: at }
+        const row: Message = role === 'user'
+            ? { id, role: MessageRole.USER, text, createdAt: at }
             : {
-                id: `dba-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+                id,
                 role: MessageRole.AI,
-                text: answer,
+                text,
                 createdAt: at,
                 modelsUsed: { [bot.providerId]: bot.modelId },
                 botId: bot.id,
@@ -159,15 +160,15 @@ export const useDockConversationSync = ({
                 // F10: the cards mirror onto the canonical Message.
                 ...(cards ?? {}),
             };
-        updateMessages(prev => [...prev, row], activeConversationId ?? null);
+        // A retried question is already there.
+        updateMessages(prev => (prev.some(m => m.id === id) ? prev.map(m => (m.id === id ? { ...m, ...row, createdAt: m.createdAt } : m)) : [...prev, row]), activeConversationId ?? null);
     }, [updateMessages, activeConversationId]);
 
     /** A solo (desk) turn asked in the Chart AI panel, committed into the
      *  conversation that owns it — under the entry's OWN id.
      *
-     *  `commitDockBotTurn` mints fresh ids because a bot's question has no local
-     *  row to match. A solo turn does: the panel is already painting this exact
-     *  bubble, and `entriesForSession` merges by id. Reusing the id is what makes
+     *  The panel is already painting this exact bubble, and `entriesForSession`
+     *  merges by id. Reusing the id is what makes
      *  one turn ONE row in both homes — a new id here would append a second
      *  answer to the pane that just wrote it.
      *

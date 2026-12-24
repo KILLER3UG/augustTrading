@@ -74,6 +74,7 @@ import { isPassReply } from '../agents/groupRounds';
 import {
     titleFromMessage, entriesForSession, PANEL_MAX_MODELS,
 } from './chatSessions';
+import { savedIdsOf } from '../../utils/agentThreads';
 import { generateSessionTitle, modelTitleMayReplace } from './sessionTitle';
 import { saveToolPayload } from './toolPayloadStore';
 import * as chatStore from './chatStore';
@@ -228,15 +229,14 @@ export interface ChatTurnRunnerDeps {
      *  it; a later price touch comes back as a [HARNESS SIGNAL] turn). */
     onPlanPresented?: (plan: WatchPlan, turn?: PanelTurnContext) => void;
     /** Commit a bot turn asked HERE into the canonical conversation. */
-    onBotTurnCommit?: (bot: AgentBot, prompt: string, answer?: string, workedMs?: number, effort?: ReasoningEffort, cards?: SoloTurnRow['cards']) => void;
+    onBotTurnCommit?: (bot: AgentBot, row: SoloTurnRow) => void;
     /** Commit a SOLO (desk) turn asked HERE into the conversation this session is
      *  bound to — under the entry's OWN id.
      *
      *  The id is the whole contract. `entriesForSession` keys its merge by id, so
      *  a committed row that reuses the entry id is ONE row seen from two homes,
      *  while a fresh id would append a second bubble to the very pane that just
-     *  wrote it. `commitDockBotTurn` mints ids because a bot turn has no local
-     *  row to match; a solo turn does.
+     *  wrote it. `onBotTurnCommit` follows the same rule.
      *
      *  Without this the merge is one-way: the pane reads the conversation but a
      *  question asked in it never lands there, so flipping the pill back made the
@@ -1128,7 +1128,10 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             // turn just synced it). An unbound panel room has none, so only its
             // own rows move.
             const parkIn = session.botId ? activeConversationId : turnConversationId;
-            if (parkIn && onParkConversationRows) unparkRewound = onParkConversationRows(parkIn, [...rewoundIds]);
+            if (parkIn && onParkConversationRows) {
+                const old = session.botId ? savedIdsOf(botThreadRows ?? [], liveConversation, rewound).filter(id => !rewoundIds.has(id)) : [];
+                unparkRewound = onParkConversationRows(parkIn, [...rewoundIds, ...old]);
+            }
         }
         /** The replacement never reached the model (stopped during the context
          *  fetch): put the rewound turns back, re-stage the rewind and return
@@ -1252,7 +1255,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             // rather than after. The dock's composer writes into the chat
             // session, not into `messages`, so unlike the Agents surface there is
             // no trader's row already waiting to be claimed.
-            if (bot) onBotTurnCommit?.(bot, text);
+            if (bot) onBotTurnCommit?.(bot, { id: userEntry.id, role: 'user', text });
             else if (turnConversationId) {
                 onSoloTurnCommit?.({ id: userEntry.id, role: 'user', text, at: userEntry.at }, turnConversationId);
             }
@@ -1369,7 +1372,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                             ...(entry.ruleProposal ? { ruleProposal: entry.ruleProposal } : {}),
                             ...(entry.statsCard ? { statsCard: entry.statsCard } : {}),
                         } : undefined;
-                        onBotTurnCommit?.(bot, text, settledText, workedMsFor(soloStartedAt), turnEffort, Object.keys(cards ?? {}).length > 0 ? cards : undefined);
+                        onBotTurnCommit?.(bot, { id: aiEntry.id, role: 'ai', text: settledText, workedMs: workedMsFor(soloStartedAt), effort: turnEffort, ...(Object.keys(cards ?? {}).length > 0 ? { cards } : {}) });
                     }
                 } else if (settled && turnConversationId) {
                     // Under the id the pane is ALREADY showing this answer by, so

@@ -108,6 +108,7 @@ import { buildCuratedMemoryPromptBlock, getCachedCuratedMemorySnapshot } from '.
 import { buildGoalsIndex } from '../../services/goals/GoalService';
 import type { ReasoningEffort } from '../../services/providers/reasoningControls';
 import { useChatAttachments, type SendOptions } from '../../hooks/useChatAttachments';
+import type { SoloTurnRow } from '../../services/trade/chatTurnMirror';
 import { useQueuedFollowUp } from '../../hooks/useQueuedFollowUp';
 import { useSessionGuardVerdict } from '../../hooks/useSessionGuard';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
@@ -301,10 +302,9 @@ interface TradeChatPanelProps {
      *  `New chat`, and keyboard shortcuts all create a clean thread in sync. */
     onNewChat?: (opts?: { symbol?: string; interval?: string; effort?: ReasoningEffort; soloModel?: string }) => void;
     /** Commit a bot turn asked HERE into the canonical conversation.
-     *  `answer === undefined` is the trader's question; a string is the
-     *  settled answer. Fired twice, so the question shows in the other
-     *  surface while it is still being answered. */
-    onBotTurnCommit?: (bot: AgentBot, prompt: string, answer?: string, workedMs?: number, effort?: ReasoningEffort) => void;
+     *  Fired twice, the question first, so it shows in the other surface
+     *  while it is still being answered. */
+    onBotTurnCommit?: (bot: AgentBot, row: SoloTurnRow) => void;
     /** Commit a SOLO turn asked HERE into the conversation this session is bound
      *  to, keyed by the entry's own id. See `ChatTurnRunnerDeps.onSoloTurnCommit`
      *  — without it the merged thread is readable from this pane but nothing a

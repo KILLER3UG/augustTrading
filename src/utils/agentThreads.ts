@@ -252,3 +252,21 @@ export const saveThreadOpenedMap = (username: string, map: AgentThreadOpenedMap)
         localStorage.setItem(openedKey(username), JSON.stringify(map));
     } catch { /* best-effort */ }
 };
+
+/** Until 1.11.3 a bot turn was saved to its conversation under a made-up id. */
+type Row = { id: string; role: string; text: string };
+export const isOldBotCopy = (saved: Row, e: Omit<Row, 'id'>): boolean =>
+    /^db[ua]-/.test(saved.id) && (saved.role === 'user') === (e.role === 'user') && saved.text === e.text;
+
+/** Saved ids of the rows that go. Rows that stay claim theirs first, so a
+ *  question asked twice keeps its earlier copy. */
+export const savedIdsOf = (saved: readonly Row[], kept: readonly Row[], gone: readonly Row[]): string[] => {
+    const free = [...saved];
+    const claim = (e: Row): string[] => {
+        let at = free.findIndex(m => m.id === e.id);
+        if (at < 0) at = free.findIndex(m => isOldBotCopy(m, e));
+        return at < 0 ? [] : free.splice(at, 1).map(m => m.id);
+    };
+    kept.forEach(claim);
+    return gone.flatMap(claim);
+};

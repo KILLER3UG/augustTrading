@@ -103,7 +103,7 @@ export interface TradeViewProps {
     onNewGroup?: () => void;
     /** A bot's existing conversation, so a bot opened in the dock inherits it. */
     botThreadRows?: Message[];
-    onBotTurnCommit?: (bot: AgentBot, prompt: string, answer?: string, workedMs?: number, effort?: ReasoningEffort) => void;
+    onBotTurnCommit?: (bot: AgentBot, row: SoloTurnRow) => void;
     /** A solo turn asked in the dock has to reach the conversation too, or the
      *  merged thread stays one-way on this surface exactly as it did on Chat.
      *  The row shape is the mirror's — it carries the LIVE state as well as the
