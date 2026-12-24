@@ -249,6 +249,7 @@ export const ROUTING_HINTS: Record<string, string> = {
     get_indicators: 'Named studies computed on demand; for the chart drawn values use get_chart_studies.',
     get_market_packet: 'One-coin summaries + session/derivatives; per-timeframe candle rows are get_all_timeframes.',
     get_all_timeframes: 'Per-timeframe candle rows + formations; one-coin summaries are get_market_packet.',
+    standing_trigger: 'Also for "tell me when ANY coin has a setup": kind market_scan watches the whole market. One price level is watch_price.',
     mark_trade_levels: 'Marks entry/stop/targets WITHOUT a card; presenting a trade for logging is present_trade.',
 };
 

@@ -95,3 +95,12 @@ test('two consecutive failures of the SAME call end the loop; a transient outage
     assert.equal(desk.detectConsecutiveToolFailures([fail(1, { dataUnavailable: true }), fail(2)]), null);
     assert.equal(desk.detectConsecutiveToolFailures([fail(1), { ...fail(2), args: '{"symbol":"ETHUSDT"}' }]), null);
 });
+
+// The market watch, background tasks and the next-step strip were built, named
+// in the prompt, and refused in the chat, because the registry lacked one flag.
+test('every desk tool is one the chat may call, or is held back by name', async () => {
+    const { DESK_TOOL_DEFINITIONS } = await import('../src/services/analysis/DeskToolsService');
+    const { DESK_TOOL_NAMES } = await import('../src/utils/toolKinds');
+    const heldBack = DESK_TOOL_DEFINITIONS.map(d => d.function.name).filter(n => !DESK_TOOL_NAMES.includes(n));
+    assert.deepEqual(heldBack.sort(), ['repo_apply', 'repo_edit', 'repo_read', 'repo_setup']);
+});

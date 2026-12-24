@@ -356,14 +356,15 @@ export const TOOL_REGISTRY: readonly ToolRegistryEntry[] = [
     },
     {
         name: 'suggest_next', label: 'next step', kind: 'present', activity: 'Offering the next step',
+        deskGrant: true,
     },
     {
         name: 'standing_trigger', label: 'standing trigger', kind: 'write', activity: 'Setting a standing trigger',
-        stateful: true,
+        deskGrant: true, stateful: true,
     },
     {
         name: 'background_task', label: 'background task', kind: 'write', activity: 'Handing off a background task',
-        stateful: true,
+        deskGrant: true, stateful: true,
     },
     {
         name: 'desk_rules', label: 'desk rules', kind: 'read', activity: 'Reading what the desk learned',
