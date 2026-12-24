@@ -3,6 +3,32 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.11.5 — 2026-12-24
+
+Range: `v1.11.4..main`. Agents can read several timeframes at once and work while August is closed, and the trade
+maths no longer uses the wrong coin.
+
+### Agents
+
+- One analysis can cover up to four timeframes: `analyze BTCUSDT --tf 4h,1h,15m`, or `timeframes` in
+  `august_analyze`.
+- With August closed, an agent can compare up to 20 coins (`scan`), read funding and open interest (`derivatives`)
+  and get the full market structure (`quant structure`). The same three are tools in the MCP server. An exchange that
+  does not answer is named and shown as unknown, never as zero.
+- `watch` waits until a price is touched, or until a candle closes beyond it, and then says so. It places no orders.
+- A large read no longer loses steps. August takes 8 requests at a time, and the agent client went over that.
+
+### Accuracy
+
+- `trade_math` without a coin used the one on your chart, so a plan for another coin was measured against the wrong
+  volatility. It now asks for the coin when the entry is more than 25% away from the chart's price, and says so when
+  it used the chart's coin.
+
+### Display
+
+- The age of an answer ("7h ago") keeps counting while August stays open.
+- An update download shows whole percents.
+
 ## v1.11.4 — 2026-12-24
 
 Range: `v1.11.3..main`. Bot chats show each message once, queued messages go out, and an agent can use everything
