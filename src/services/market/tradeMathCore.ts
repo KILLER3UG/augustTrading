@@ -257,3 +257,12 @@ export const computeFundingDrag = (input: FundingDragInput): number => {
     const raw = Math.round(directionSign * input.fundingRate * input.settlements * notionalPerRisk * 10000) / 10000;
     return raw === 0 ? 0 : raw;
 };
+
+/** An entry this far from the price is another coin's plan, not a far limit. */
+const OTHER_COIN_GAP = 0.25;
+
+/** Why a plan sent without a coin cannot be the assumed one's, or null. */
+export const otherCoinReason = (symbol: string, entry: number, last: number | undefined): string | null =>
+    last && Math.abs(entry / last - 1) > OTHER_COIN_GAP
+        ? `entry ${entry} is not near ${symbol}'s price ${last}, so this looks like another coin's plan: pass symbol and call again`
+        : null;

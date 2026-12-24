@@ -48,7 +48,7 @@ import { activeSwingFib, barCountPullback, compositeCandle, insideClusters, read
 import { microMeasuringGaps, readImbalances } from '../market/imbalanceCore';
 import { readSrZones, readRangeState } from '../market/zonesCore';
 import { readWyckoff } from '../market/wyckoffCore';
-import { computeFundingDrag, computeTradeMath, NOISE_STOP_ATR, WIDE_STOP_PCT, type TradeMathRead } from '../market/tradeMathCore';
+import { computeFundingDrag, computeTradeMath, NOISE_STOP_ATR, otherCoinReason, WIDE_STOP_PCT, type TradeMathRead } from '../market/tradeMathCore';
 import { nakedPocs, pricePositionVsValue, sessionPocs } from '../market/volumeProfileCore';
 import { anchoredSlice, computeVwap, vwapPosition } from '../market/vwapCore';
 import { isSupportedReplaySetup, REPLAY_SUPPORTED_SETUPS, type SetupReplayInput } from '../market/setupReplayCore';
@@ -870,22 +870,22 @@ export const runTradeMathTool = async (
     entry: number,
     stopLoss: number,
     takeProfits: Array<number>,
-    options: { equityUsd?: number; riskPercent?: number; leverage?: number; tf?: string; asofMs?: number; tpWeights?: number[]; expectedHoldHours?: number; sizingNote?: string } = {},
+    options: { equityUsd?: number; riskPercent?: number; leverage?: number; tf?: string; asofMs?: number; tpWeights?: number[]; expectedHoldHours?: number; sizingNote?: string; symbolAssumed?: boolean } = {},
 ): Promise<string> => {
     const symbol = normalizeSymbol(symbolInput);
     const tf = options.tf ?? '15m';
     const asofMs = options.asofMs ?? Date.now();
     const notes: string[] = ['venue: binance-usdtm-futures', 'cost model: taker bps, slippage NOT modeled (utils/netRiskReward)'];
     if (options.sizingNote) notes.push(options.sizingNote);
+    if (options.symbolAssumed) notes.push(`no symbol given: ${symbol}, the chart's coin, was assumed`);
     try {
         const candles = await fetchRecent(symbol, tf, 100, asofMs);
-        const read = computeTradeMath(
+        const otherCoin = options.symbolAssumed ? otherCoinReason(symbol, entry, candles.at(-1)?.close) : null;
+        const read = otherCoin ? null : computeTradeMath(
             {
                 direction, entry, stopLoss, takeProfits,
-                equityUsd: options.equityUsd,
-                riskPercent: options.riskPercent,
-                leverage: options.leverage,
-                tpWeights: options.tpWeights,
+                equityUsd: options.equityUsd, riskPercent: options.riskPercent,
+                leverage: options.leverage, tpWeights: options.tpWeights,
             },
             candles,
         );
@@ -894,7 +894,7 @@ export const runTradeMathTool = async (
                 tool: 'trade_math', asof: asofMs, symbol, tf,
                 params: { direction, entry, stopLoss }, barsUsed: candles.length, notes,
                 evidence: 'structural',
-                reason: 'entry, stop loss and every take-profit must be positive finite numbers',
+                reason: otherCoin ?? 'entry, stop loss and every take-profit must be positive finite numbers',
             }));
         }
         if (read.gross.inverted) notes.push('plan is INVERTED for its stated direction — stop/target on the wrong sides; levels refused, not repaired');

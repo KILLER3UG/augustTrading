@@ -1179,6 +1179,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     tps,
                     {
                         tf: resolvedTf,
+                        symbolAssumed: !asString(tmArgs.symbol),
                         tpWeights: tpWeights && tpWeights.length > 0 ? tpWeights : undefined,
                         equityUsd,
                         riskPercent: argNum(tmArgs.risk_percent) ?? (fromSettings ? hs.riskPercent : undefined),

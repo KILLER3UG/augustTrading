@@ -320,6 +320,23 @@ describe('Wave A — F3 trade_math guards', () => {
         });
     });
 
+    // The mocked coin trades at 100.
+    it('a plan with no coin named is not measured against a chart coin it cannot be', async () => {
+        await withMockedFetch(marketHandler(), async () => {
+            const ask = async (args: Record<string, unknown>) => JSON.parse((await executeDeskTool(
+                { id: 't-coin', name: 'trade_math', arguments: { direction: 'Long', ...args } }, { allowedTools: 'all' },
+            )).content);
+            const other = await ask({ entry: 42.22, stop_loss: 41.83, take_profits: [43.03] });
+            assert.equal(other.data_quality.available, false);
+            assert.match(JSON.stringify(other), /pass symbol/);
+            const chart = await ask({ entry: 100, stop_loss: 99, take_profits: [103] });
+            assert.equal(chart.data_quality.available, true);
+            assert.match(chart.data_quality.notes.join(' '), /no symbol given/);
+            const named = await ask({ symbol: 'BTCUSDT', entry: 42.22, stop_loss: 41.83, take_profits: [43.03] });
+            assert.equal(named.data_quality.available, true, 'a named coin is the caller\'s choice');
+        });
+    });
+
     it('an invalid direction is REFUSED, never coerced into Long', async () => {
         const res = await executeDeskTool(
             { id: 't-dir', name: 'trade_math', arguments: { direction: 'sideways', entry: 100, stop_loss: 99, take_profits: [103] } },
