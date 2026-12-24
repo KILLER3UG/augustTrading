@@ -7,6 +7,7 @@
 import { coerceCandles } from '../../utils/candleShape';
 import { getSelectedMarketVenue } from '../../utils/marketVenue';
 import { yangZhangVol } from '../market/volRegimeCore';
+import { readLiquidations, type LiquidationData } from '../market/liquidationStream';
 import {
     BINANCE_SPOT_REST_BASES,
     DERIBIT_API_BASE,
@@ -67,8 +68,6 @@ type BinanceKlineRow = [
     ...rest: unknown[],
 ];
 
-/** A forced-liquidation order from /fapi/v1/forceOrders (decimals as strings). */
-type BinanceForceOrder = { symbol: string; side: string; origQty: string; price: string; time: number };
 
 // mark/index is THE live price the chart streams at 1s (markPrice@1s). Caching
 // it for the full 30s made every "Live mark" line in the model's packet lag
@@ -346,43 +345,6 @@ export const estimateBookSlippage = (
         remainingUsd: Math.round(Math.max(0, remaining) * 100) / 100,
     };
 };
-
-/**
- * Recent Liquidation data - Shows forced position closures
- *
- * `unavailableReason` distinguishes the two ways this block can come back
- * empty, which the surfaces used to conflate into one forever-N/A branch:
- * - 'source_retired': Binance removed the public forceOrders endpoints — the
- *   data will NEVER arrive, prompts must say so instead of hinting "quiet
- *   market".
- * - 'fetch_failed': transient transport/endpoint failure (or was, before the
- *   retirement latch) — a later call may still succeed.
- * A SUCCESSFUL fetch with zero events in the hour keeps available:true and
- * reads "Low liquidation activity — stable market": "no recent liquidations"
- * is a real observation, "source retired" is not data.
- */
-export interface LiquidationData {
-    // Recent liquidations (last hour)
-    recentLongLiquidations: number;    // USD value
-    recentShortLiquidations: number;   // USD value
-    totalRecentLiquidations: number;   // Combined
-
-    // Liquidation events (last 10)
-    recentEvents: {
-        side: 'LONG' | 'SHORT';
-        price: number;
-        quantity: number;
-        usdValue: number;
-        timestamp: string;
-    }[];
-
-    // Analysis
-    dominantLiquidations: 'longs' | 'shorts' | 'balanced';
-    liquidationPressure: 'high' | 'medium' | 'low';
-    sentiment: string; // e.g., "Heavy long liquidations - bearish pressure"
-    available?: boolean;
-    unavailableReason?: 'source_retired' | 'fetch_failed';
-}
 
 /**
  * True when any numeric leaf of a plain data object/array is NaN/Infinity.
@@ -1419,236 +1381,18 @@ const getDefaultOrderBook = (): OrderBookData => ({
     available: false
 });
 
-/**
- * RETIRED-SOURCE LATCH for liquidations.
- *
- * Both public force-order endpoints the liquidations feature used are gone
- * from Binance: /fapi/v1/forceOrders is now signed-only (401 without an API
- * key + HMAC signature — a browser can never call it) and
- * /fapi/v1/allForceOrders was removed outright (404). Before this latch every
- * call burned ~8 serial endpoint attempts (4 futures hosts × 2 endpoints,
- * each with a 15s timeout budget) and returned the same forever-N/A object,
- * uncached — a permanent tax on autopilot loops and desk tools, with nobody
- * (including the model) told the source is dead rather than quiet.
- *
- * The first 401/403/404-class failure latches this for the lifetime of the
- * module; subsequent calls return the honest RETIRED result immediately with
- * zero network attempts. There is no per-call retry by design — a websocket
- * re-home (`!forceOrder@arr`) would be the replacement path, not polling
- * endpoints Binance deleted.
- *
- * 2026-09-16 WS re-home PROBE (kept RETIRED — the re-home stayed unbuildable
- * from this network): `wss://fstream.binance.com/ws/!forceOrder@arr` plus
- * the per-symbol `btcusdt@forceOrder` / `ethusdt@forceOrder` /
- * `solusdt@forceOrder` forms all completed the 101 handshake but delivered
- * ZERO frames across two 90 s windows — and crucially, so did every control
- * stream on the same host: `btcusdt@aggTrade` AND the 1 Hz
- * `btcusdt@markPrice@1s` THE APP'S OWN futures desk feed rides. The same
- * manual client against `stream.binance.com:9443` (spot trade stream)
- * received 530+ frames in 25 s and a generic echo server round-tripped.
- * So futures WS data (fstream.binance.com) is silently dropped at the
- * network layer here — liquidation sparsity cannot be distinguished from a
- * blocked feed, and "data flows" was never demonstrated. Per the audit's
- * rule the surface stays honestly retired; before building the ring-buffer
- * re-home, re-run the probe from a network where the desk shows 'live' (the
- * markPrice@1s control must produce frames) — if it does, !forceOrder@arr
- * will too.
- * RE-VERIFIED 2026-09-16 IN HEADLESS CHROMIUM (the app's own engine, via
- * Playwright — the one gap in the Node probe): identical verdict — fstream
- * markPrice@1s control 0 frames / 20 s, !forceOrder@arr + per-symbol
- * forceOrder 0 frames / 60 s, while the SPOT stream.binance.com trade feed
- * delivered 98 frames in the same 20 s. The block is specifically futures
- * WS at the network layer, not a Node artifact. (PriceAlertService is
- * unaffected — its socket rides the working spot host; the desk degrades to
- * fapi REST polling, which answers fine.)
- */
-let liquidationsSourceUnavailable = false;
-
-/** 401/403/404 from robustFuturesFetch means the endpoint itself is gone or
- *  locked — a permanent, source-level verdict. Timeouts/5xx/429 are NOT. */
-const isRetiredSourceError = (error: unknown): boolean => {
-    const message = error instanceof Error ? error.message : String(error ?? '');
-    return /status:\s*40[134]\b/.test(message);
-};
-
-/**
- * Fetch Recent Liquidations from Binance Futures
- * The public forceOrders endpoints were retired by Binance (see
- * liquidationsSourceUnavailable); this keeps the contract intact for any
- * future re-home while short-circuiting the dead path honestly.
- */
+export type { LiquidationData };
+/** What the push stream heard for this coin (`liquidationStream`): Binance has no public endpoint to ask. */
 export const fetchRecentLiquidations = async (symbol: string): Promise<LiquidationData> => {
     const normalizedSymbol = normalizeSymbol(symbol);
-
-    // Short-circuit FIRST — don't even read the cache, don't hammer.
-    if (liquidationsSourceUnavailable) return getRetiredLiquidations();
     await ensureKnownSymbol(normalizedSymbol);
-
-    const cacheKey = `liquidations_${normalizedSymbol}`;
-
-    const cached = getCached<LiquidationData>(cacheKey);
-    if (cached) return cached;
-
-    try {
-        // Try fetching all recent force orders (without symbol - this is public)
-        // Then filter for our symbol client-side
-        let data: BinanceForceOrder[] = [];
-
-        try {
-            // First try with symbol (may fail without auth)
-            const symbolResponse = await robustFuturesFetch(`/fapi/v1/forceOrders?symbol=${normalizedSymbol}&limit=50`);
-            data = await symbolResponse.json();
-            devLog(`[MarketDataService] Got ${(data || []).length} liquidations for ${normalizedSymbol}`);
-        } catch (symbolError) {
-            if (isRetiredSourceError(symbolError)) {
-                liquidationsSourceUnavailable = true;
-                console.warn(`[MarketDataService] Liquidations source RETIRED by Binance (forceOrders is signed-only/removed); latching off — no further attempts.`);
-                return getRetiredLiquidations();
-            }
-
-            console.warn(`[MarketDataService] Symbol-specific liquidations failed, trying all liquidations...`);
-
-            // Fallback: fetch all recent liquidations and filter
-            try {
-                const allResponse = await robustFuturesFetch(`/fapi/v1/allForceOrders?limit=100`);
-                const allData = await allResponse.json();
-                data = (allData || []).filter((o: BinanceForceOrder) => o.symbol === normalizedSymbol);
-                devLog(`[MarketDataService] Filtered ${data.length} liquidations for ${normalizedSymbol} from all`);
-            } catch (allError) {
-                if (isRetiredSourceError(allError)) {
-                    liquidationsSourceUnavailable = true;
-                    console.warn(`[MarketDataService] Liquidations source RETIRED by Binance (allForceOrders removed); latching off — no further attempts.`);
-                    return getRetiredLiquidations();
-                }
-                console.warn(`[MarketDataService] All liquidations fetch also failed:`, allError);
-                // Return default with "data unavailable" note
-                return getDefaultLiquidations();
-            }
-        }
-
-        // Filter to last hour
-        const oneHourAgo = Date.now() - (60 * 60 * 1000);
-        const recentOrders = (data || []).filter((o) => o.time >= oneHourAgo);
-
-        const eventOf = (o: BinanceForceOrder): LiquidationData['recentEvents'][number] => {
-            const side: 'LONG' | 'SHORT' = o.side === 'BUY' ? 'SHORT' : 'LONG'; // Buy to close = was short, Sell to close = was long
-            const qty = parseFloat(o.origQty) || 0;
-            const price = parseFloat(o.price) || 0;
-            return {
-                side,
-                price,
-                quantity: qty,
-                usdValue: qty * price,
-                timestamp: new Date(o.time).toISOString()
-            };
-        };
-
-        // Totals cover the WHOLE last hour: the recentLong/ShortLiquidations
-        // contract says "last hour", but the old code accumulated them inside
-        // `.slice(0, 10).map()` — so the $10M/$1M pressure thresholds and the
-        // dominant-side ratio compared against the 10 DISPLAYED events, not
-        // the hour's flow. Sum over all events first; slice only for display.
-        let recentLongLiquidations = 0;
-        let recentShortLiquidations = 0;
-        for (const o of recentOrders) {
-            const { side, usdValue } = eventOf(o);
-            if (side === 'LONG') recentLongLiquidations += usdValue;
-            else recentShortLiquidations += usdValue;
-        }
-
-        const recentEvents: LiquidationData['recentEvents'] = recentOrders
-            .slice(0, 10)
-            .map(eventOf);
-
-        const totalRecentLiquidations = recentLongLiquidations + recentShortLiquidations;
-
-        // Determine dominant side
-        const ratio = totalRecentLiquidations > 0
-            ? recentLongLiquidations / totalRecentLiquidations
-            : 0.5;
-        const dominantLiquidations: LiquidationData['dominantLiquidations'] =
-            ratio > 0.6 ? 'longs' : ratio < 0.4 ? 'shorts' : 'balanced';
-
-        // Determine pressure level
-        const liquidationPressure: LiquidationData['liquidationPressure'] =
-            totalRecentLiquidations > 10000000 ? 'high' :
-                totalRecentLiquidations > 1000000 ? 'medium' : 'low';
-
-        // Generate sentiment string
-        let sentiment = '';
-        if (liquidationPressure === 'high') {
-            sentiment = dominantLiquidations === 'longs'
-                ? ' Heavy long liquidations — bearish pressure'
-                : dominantLiquidations === 'shorts'
-                    ? ' Heavy short liquidations — bullish squeeze'
-                    : ' Mixed liquidations — volatile conditions';
-        } else if (liquidationPressure === 'medium') {
-            sentiment = dominantLiquidations === 'longs'
-                ? 'Moderate long liquidations — bearish lean'
-                : dominantLiquidations === 'shorts'
-                    ? 'Moderate short liquidations — bullish lean'
-                    : 'Balanced liquidations — neutral';
-        } else {
-            sentiment = 'Low liquidation activity — stable market';
-        }
-
-        const result: LiquidationData = {
-            recentLongLiquidations,
-            recentShortLiquidations,
-            totalRecentLiquidations,
-            recentEvents,
-            dominantLiquidations,
-            liquidationPressure,
-            sentiment,
-            available: true
-        };
-
-        setCache(cacheKey, result);
-        return result;
-    } catch (error) {
-        if (error instanceof Error && error.message.startsWith('unknown symbol')) throw error;
-        console.warn(`Failed to fetch liquidations for ${normalizedSymbol}:`, error);
-        return getDefaultLiquidations();
-    }
+    return readLiquidations(normalizedSymbol);
 };
 
-const getDefaultLiquidations = (): LiquidationData => ({
-    recentLongLiquidations: 0,
-    recentShortLiquidations: 0,
-    totalRecentLiquidations: 0,
-    recentEvents: [],
-    dominantLiquidations: 'balanced',
-    liquidationPressure: 'low',
-    sentiment: 'No liquidation data available',
-    available: false,
-    unavailableReason: 'fetch_failed'
-});
-
 /**
- * The honest RETIRED-source object: `available:false` keeps the existing
- * "N/A — do NOT infer" guard alive on every surface (the packet formatter,
- * desk tools and LiveMarket all key off it), while the sentiment text and
- * `unavailableReason` tell anyone who reads further that the silence is a
- * dead exchange endpoint, not a quiet market.
- */
-const getRetiredLiquidations = (): LiquidationData => ({
-    recentLongLiquidations: 0,
-    recentShortLiquidations: 0,
-    totalRecentLiquidations: 0,
-    recentEvents: [],
-    dominantLiquidations: 'balanced',
-    liquidationPressure: 'low',
-    sentiment: 'Liquidation data source RETIRED by Binance — the public forceOrders endpoints are signed-only/removed. Zero events here means "no data exists", NOT "no liquidations happened".',
-    available: false,
-    unavailableReason: 'source_retired'
-});
-
-/**
- * Test hook: clears the module-level caches and re-arms the liquidations
- * probe (same __reset*ForTests pattern used by notify/chatStore/watchService).
+ * Test hook: clears the module-level caches (same __reset*ForTests pattern used by notify/chatStore/watchService).
  */
 export const __resetMarketDataForTests = (): void => {
-    liquidationsSourceUnavailable = false;
     clearMarketDataCache();
     clearMarketDataInFlight();
 };

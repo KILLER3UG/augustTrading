@@ -109,7 +109,7 @@ export { TOOL_LABELS, toolLabel };
 /** Words for the store's machine code. A transcript row must never print an
  *  identifier as its label, and the service's own reason tokens are exactly that. */
 const UNAVAILABLE_WORD: Record<string, string> = {
-    source_retired: 'the exchange retired this endpoint',
+    collecting: 'August has only just started listening',
     fetch_failed: 'the feed did not answer',
 };
 

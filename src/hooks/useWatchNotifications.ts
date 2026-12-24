@@ -52,6 +52,13 @@ export function useWatchNotifications(toast: ReturnType<typeof useToastActions>)
         });
         return () => { gone = true; stop?.(); };
     }, []);
+    // Forced closes can only be heard live, so August listens from the start.
+    useEffect(() => {
+        let stop: (() => void) | null = null;
+        let gone = false;
+        void import('../services/market/liquidationStream').then(m => { if (!gone) stop = m.startLiquidationStream(); });
+        return () => { gone = true; stop?.(); };
+    }, []);
     useEffect(() => subscribeAlerts(({ title, body, symbol }) => {
         toast.info(title, body, symbol ? {
             label: `Show ${symbol}`,

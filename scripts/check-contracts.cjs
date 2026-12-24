@@ -5066,10 +5066,10 @@ const checkSkillWrites = async () => {
         dv.liquidationRisk({ liquidationsUsd: 1500, oiUsd: 100_000, dominantSide: 'longs' }).band === 'normal'
         && dv.liquidationRisk({ liquidationsUsd: 3000, oiUsd: 100_000, dominantSide: 'longs' }).band === 'stressed'
         && dv.liquidationRisk({ liquidationsUsd: 6000, oiUsd: 100_000, dominantSide: 'shorts' }).band === 'cascade');
-    ok('derivatives: the RETIRED liquidation feed returns available:false with the honest reason — never "quiet"',
+    ok('derivatives: a liquidation feed that just started returns available:false with the reason — never "quiet"',
         (() => {
-            const retired = dv.liquidationRisk({ liquidationsUsd: null, oiUsd: 100_000, dominantSide: null, unavailableReason: 'source_retired' });
-            return retired.available === false && retired.reason.includes('retired');
+            const early = dv.liquidationRisk({ liquidationsUsd: null, oiUsd: 100_000, dominantSide: null, unavailableReason: 'collecting' });
+            return early.available === false && early.reason.includes('just started');
         })());
 
     // crossMarketCore — perfect mirrors give hand values.

@@ -29,7 +29,7 @@
   "src/services/analysis/CandlePatternDetector.ts": 1213,
   "src/services/analysis/DeskToolsService.ts": 1821,
   "src/services/analysis/HybridIntelligenceService.ts": 1389,
-  "src/services/analysis/MarketDataService.ts": 1786,
+  "src/services/analysis/MarketDataService.ts": 1516,
   "src/services/analysis/MonteCarloService.ts": 1225,
   "src/services/analysis/NumericChartService.ts": 627,
   "src/services/analysis/TechnicalAnalysisService.ts": 1532,

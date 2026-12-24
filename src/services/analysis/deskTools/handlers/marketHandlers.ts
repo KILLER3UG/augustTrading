@@ -680,7 +680,7 @@ export async function runAllTimeframes(
             ? `Liquidations (${Math.min(liq.recentEvents.length, 5)} recent): ${(liq.recentEvents as Array<{ side?: string; price?: number; usdValue?: number }>).slice(0, 5).map(e => `${e.side ?? '?'} ${e.price ?? '?'}${
                 e.usdValue ? `($${Math.round(e.usdValue / 1000)}k)` : ''
             }`).join(', ')}`
-            : 'No recent liquidation events.',
+            : liq?.available ? liq.sentiment : 'Liquidations not known yet.',
     ];
     if (book) {
         head.push(`Order book: bid ${book.bestBid} / ask ${book.bestAsk} · spread ${formatSpreadPct(book.spreadPercent)} · imbalance ${((book.depthImbalance ?? 0) * 100).toFixed(0)}% bid · dominant ${book.dominantSide}`);

@@ -14,3 +14,6 @@ globalThis.fetch = async (input, init) => {
     if (LOCAL.test(url)) return realFetch(input, init);
     throw new TypeError(`fetch failed: unit tests have no network (${url.slice(0, 80)})`);
 };
+
+// Nor a live price feed: a test that wants one brings its own.
+globalThis.WebSocket = undefined;

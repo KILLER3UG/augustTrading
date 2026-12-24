@@ -229,6 +229,8 @@ export const positioningState = (
 export interface LiquidationRisk {
     available: boolean;
     reason?: string;
+    /** Minutes of liquidations heard (60 at most). */
+    windowMinutes?: number;
     /** Liquidations (USD, last hour) ÷ open interest (USD) × 100. */
     intensityPct: number | null;
     band: 'normal' | 'stressed' | 'cascade' | null;
@@ -238,17 +240,17 @@ export interface LiquidationRisk {
 
 /**
  * Liquidation/OI intensity in the declared bands (<2% normal, 2–5%
- * stressed, >5% cascade — starting parameters to validate). The Binance
- * liquidation feed is RETIRED (the honest latch in MarketDataService), so
- * today this read is almost always `available: false` with that reason —
- * which is the correct answer, not a failure.
+ * stressed, >5% cascade — starting parameters to validate).
+ * `windowMinutes` says how much of that hour August has listened: under 60 the
+ * intensity is a minimum.
  */
 export const liquidationRisk = (
     parts: {
         liquidationsUsd: number | null;
         oiUsd: number | null;
         dominantSide: 'longs' | 'shorts' | 'balanced' | null;
-        unavailableReason?: 'source_retired' | 'fetch_failed';
+        unavailableReason?: 'collecting' | 'fetch_failed';
+        windowMinutes?: number;
     },
     options: { stressedPct?: number; cascadePct?: number } = {},
 ): LiquidationRisk => {
@@ -257,8 +259,8 @@ export const liquidationRisk = (
     if (parts.unavailableReason || parts.liquidationsUsd === null || parts.oiUsd === null || parts.oiUsd <= 0) {
         return {
             available: false,
-            reason: parts.unavailableReason === 'source_retired'
-                ? 'the exchange retired the public liquidation feed — no liquidation figure exists, and "quiet" would be a lie'
+            reason: parts.unavailableReason === 'collecting'
+                ? 'August has only just started listening for liquidations — "quiet" would be a guess'
                 : 'liquidation or open-interest value unavailable',
             intensityPct: null,
             band: null,
@@ -269,6 +271,7 @@ export const liquidationRisk = (
     const intensityPct = (parts.liquidationsUsd / parts.oiUsd) * 100;
     return {
         available: true,
+        ...(parts.windowMinutes !== undefined ? { windowMinutes: parts.windowMinutes } : {}),
         intensityPct: Math.round(intensityPct * 100) / 100,
         band: intensityPct >= cascadePct ? 'cascade' : intensityPct >= stressedPct ? 'stressed' : 'normal',
         dominantSide: parts.dominantSide,

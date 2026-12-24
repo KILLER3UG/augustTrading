@@ -1098,7 +1098,7 @@ export const runDerivativesStateTool = async (
             liquidationsUsd: liq && liq.available !== false && liq.unavailableReason === undefined ? liq.totalRecentLiquidations : null,
             oiUsd: oiNow && oiNow.oiValue > 0 ? oiNow.oiValue : null,
             dominantSide: liq && liq.available !== false && liq.unavailableReason === undefined ? liq.dominantLiquidations : null,
-            unavailableReason: liq?.unavailableReason,
+            unavailableReason: liq?.unavailableReason, windowMinutes: liq?.windowMinutes,
         });
 
         const everythingEmpty = !oi && !funding && !positioning;
