@@ -5,6 +5,21 @@
  * without opening a socket. All numeric fields arrive as strings.
  */
 
+import { BINANCE_FUTURES_WS } from '../../config/exchangeEndpoints';
+import { mapBinanceInterval } from '../analysis/KlineService';
+
+// Prices, candles and tickers are served under /market and the order book under
+// /public. The address without either still connects, and then sends only the
+// book. Futures candles start at 1m: a `kline_1s` stream never sends.
+export const marketStreamUrl = (symbol: string): string => {
+    const s = symbol.toLowerCase();
+    return `${BINANCE_FUTURES_WS}/market/stream?streams=${s}@markPrice@1s/${s}@ticker/${s}@kline_1m`;
+};
+export const depthStreamUrl = (symbol: string): string =>
+    `${BINANCE_FUTURES_WS}/public/ws/${symbol.toLowerCase()}@depth20@100ms`;
+export const klineStreamUrl = (symbol: string, interval: string): string =>
+    `${BINANCE_FUTURES_WS}/market/ws/${symbol.toLowerCase()}@kline_${mapBinanceInterval(interval)}`;
+
 export interface LiveMarkIndex {
     markPrice: number;
     indexPrice: number;
@@ -39,18 +54,19 @@ const num = (v: unknown): number => {
 /** One decoded frame from the futures combined stream. Every field is read
  *  through `num()`, so each stays unknown until it is. */
 type StreamFrame = {
-    e?: unknown; p?: unknown; i?: unknown; P?: unknown; T?: unknown; c?: unknown; q?: unknown;
+    e?: unknown; p?: unknown; i?: unknown; P?: unknown; r?: unknown; T?: unknown; c?: unknown; q?: unknown;
     b?: unknown; a?: unknown;
     k?: { t?: unknown; o?: unknown; h?: unknown; l?: unknown; c?: unknown; v?: unknown; x?: unknown };
 } | null | undefined;
 
-/** markPrice@1s: { e:'markPriceUpdate', p: mark, i: index, P: funding, T: next } */
+/** markPrice@1s: { e:'markPriceUpdate', p: mark, i: index, r: funding, T: next }; `P` is the
+ *  estimated settle price */
 export const parseMarkPrice = (frame: unknown): LiveMarkIndex | null => {
     const msg = frame as StreamFrame;
     if (!msg || msg.e !== 'markPriceUpdate') return null;
     const markPrice = num(msg.p);
     if (!Number.isFinite(markPrice)) return null;
-    return { markPrice, indexPrice: num(msg.i), fundingRate: num(msg.P), nextFundingTime: num(msg.T) };
+    return { markPrice, indexPrice: num(msg.i), fundingRate: num(msg.r), nextFundingTime: num(msg.T) };
 };
 
 /** 24hrTicker: { e:'24hrTicker', c: last, P: pct, q: quoteVolume } */
@@ -96,7 +112,7 @@ export const parseKline = (frame: unknown): LiveKline | null => {
     };
 };
 
-/** Combined-stream envelope: { stream, data } → the inner payload. */
+/** Combined-stream envelope: { stream, data } → the inner payload; a bare one as it is. */
 export const unwrapCombined = (raw: string): unknown => {
     try {
         const parsed = JSON.parse(raw);
@@ -115,16 +131,13 @@ export const unwrapCombined = (raw: string): unknown => {
 /** How old a cached frame may be before the paper monitor treats it as stale. */
 export const PAPER_FRAME_FRESH_MS = 3000;
 
-/** 8h Binance funding cadence — mirrors paperCore's slot boundary. */
-const FUNDING_INTERVAL_MS = 8 * 60 * 60 * 1000;
-const fundingSlotOf = (at: number): number => Math.floor(at / FUNDING_INTERVAL_MS) * FUNDING_INTERVAL_MS;
 const keyOf = (symbol: string): string => symbol.trim().toLowerCase();
 
 export interface PaperLiveFrame {
     symbol: string;
     mark: number | null;
     fundingRate: number | null;
-    /** Intra-window high/low from @kline_1s — the wicks REST cannot see. */
+    /** Highest and lowest trade since the last consumed tick — the wicks REST cannot see. */
     high: number | null;
     low: number | null;
     last: number | null;
@@ -132,17 +145,12 @@ export interface PaperLiveFrame {
     at: number;
 }
 
-/** A funding observation bucketed to its 8h settlement slot. */
-export interface PaperFundingObservation {
-    slotMs: number;
-    rate: number;
-    markPrice: number;
-}
-
 interface PaperFrameEntry {
     frame: PaperLiveFrame;
-    /** One last-observed rate+mark per UTC slot while that slot was open. */
-    fundingBySlot: Map<number, PaperFundingObservation>;
+    /** The candle last published, to tell a new extreme from an old one. */
+    candle: LiveKline | null;
+    /** Highs and lows from before this moment do not count. */
+    since: number;
 }
 
 const paperFrameCache = new Map<string, PaperFrameEntry>();
@@ -162,20 +170,28 @@ export const subscribePaperLiveTicks = (listener: (symbol: string) => void): (()
     return () => { liveTickListeners.delete(listener); };
 };
 
-const entryFor = (symbol: string): PaperFrameEntry => {
+/** After a silence this long the old prices are dropped: a frame carries one
+ *  price, and the others beside it would be from before the silence. The candle
+ *  stays, so a stop its range reached meanwhile still counts. */
+const FEED_GAP_MS = 10_000;
+
+const entryFor = (symbol: string, at: number): PaperFrameEntry => {
     const key = keyOf(symbol);
     let entry = paperFrameCache.get(key);
     if (!entry) {
         entry = {
             frame: { symbol: key, mark: null, fundingRate: null, high: null, low: null, last: null, at: 0 },
-            fundingBySlot: new Map(),
+            candle: null,
+            since: at,
         };
         paperFrameCache.set(key, entry);
+    } else if (at - entry.frame.at > FEED_GAP_MS) {
+        entry.frame.mark = entry.frame.last = entry.frame.fundingRate = null;
     }
     return entry;
 };
 
-/** markPrice@1s frame: p = mark, P = funding rate. */
+/** markPrice@1s frame. */
 export const publishPaperMark = (
     symbol: string,
     markPrice: number,
@@ -183,30 +199,35 @@ export const publishPaperMark = (
     at: number = Date.now(),
 ): void => {
     if (!Number.isFinite(markPrice) || markPrice <= 0) return;
-    const entry = entryFor(symbol);
+    const entry = entryFor(symbol, at);
     entry.frame.mark = markPrice;
     if (entry.frame.last === null) entry.frame.last = markPrice;
     if (fundingRate !== null && Number.isFinite(fundingRate)) {
         entry.frame.fundingRate = fundingRate;
-        entry.fundingBySlot.set(fundingSlotOf(at), {
-            slotMs: fundingSlotOf(at), rate: fundingRate, markPrice,
-        });
     }
     entry.frame.at = at;
     notifyLiveTick(symbol);
 };
 
-/** kline_1s frame: accumulate intra-window high/low envelope so wicks between
- *  ticks are never overwritten and lost. */
+/** kline_1m frame: accumulate the high/low envelope so wicks between ticks are
+ *  never lost. A candle carries its whole minute, so only what it gained since
+ *  its last frame counts. A candle that was already running when this feed or an
+ *  order began counts as its close alone at first. */
 export const publishPaperKline = (
     symbol: string,
     kline: LiveKline,
     at: number = Date.now(),
 ): void => {
     if (!kline || !Number.isFinite(kline.high) || !Number.isFinite(kline.low)) return;
-    const entry = entryFor(symbol);
-    entry.frame.high = entry.frame.high === null ? kline.high : Math.max(entry.frame.high, kline.high);
-    entry.frame.low = entry.frame.low === null ? kline.low : Math.min(entry.frame.low, kline.low);
+    const entry = entryFor(symbol, at);
+    const seen = entry.candle;
+    const isNext = seen !== null && kline.openTime > seen.openTime && kline.openTime >= entry.since;
+    const isSame = seen !== null && kline.openTime === seen.openTime;
+    const high = isNext || (isSame && kline.high > seen.high) ? kline.high : kline.close;
+    const low = isNext || (isSame && kline.low < seen.low) ? kline.low : kline.close;
+    entry.candle = kline;
+    entry.frame.high = Math.max(entry.frame.high ?? high, high);
+    entry.frame.low = Math.min(entry.frame.low ?? low, low);
     entry.frame.last = kline.close;
     entry.frame.at = at;
     notifyLiveTick(symbol);
@@ -219,10 +240,25 @@ export const publishPaperTicker = (
     at: number = Date.now(),
 ): void => {
     if (!Number.isFinite(lastPrice) || lastPrice <= 0) return;
-    const entry = entryFor(symbol);
+    const entry = entryFor(symbol, at);
     entry.frame.last = lastPrice;
     entry.frame.at = at;
     notifyLiveTick(symbol);
+};
+
+/** Parse one /market frame, share it with the paper broker, and hand it back. */
+export const publishMarketFrame = (
+    symbol: string,
+    msg: unknown,
+    at: number = Date.now(),
+): { mark: LiveMarkIndex | null; ticker: LiveTicker | null } => {
+    const mark = parseMarkPrice(msg);
+    if (mark) publishPaperMark(symbol, mark.markPrice, mark.fundingRate, at);
+    const ticker = parseTicker(msg);
+    if (ticker) publishPaperTicker(symbol, ticker.lastPrice, at);
+    const kline = parseKline(msg);
+    if (kline) publishPaperKline(symbol, kline, at);
+    return { mark, ticker };
 };
 
 /** A copy of the newest frame, or null once it is older than `maxAgeMs`. */
@@ -256,24 +292,15 @@ export const consumePaperLiveFrame = (
     return snapshot;
 };
 
-/** Funding observations for the crossed slots, one per slot when available. */
-export const getFundingFramesForSlots = (
-    symbol: string,
-    slots: ReadonlyArray<number>,
-): PaperFundingObservation[] => {
-    const bySlot = paperFrameCache.get(keyOf(symbol))?.fundingBySlot;
-    if (!bySlot) return [];
-    return slots.flatMap(slot => {
-        const obs = bySlot.get(slot);
-        return obs ? [{ ...obs }] : [];
-    });
-};
-
-/** Every recorded funding observation for the symbol (the core maps them by
- *  slot and ignores the ones it did not cross). */
-export const getAllPaperFundingFrames = (symbol: string): PaperFundingObservation[] => {
-    const bySlot = paperFrameCache.get(keyOf(symbol))?.fundingBySlot;
-    return bySlot ? Array.from(bySlot.values()).map(o => ({ ...o })) : [];
+/** Consume the frame and start its highs and lows over, for an order about to be
+ *  placed: a feed runs with nothing at risk too, and an order must not be filled
+ *  or stopped by a move from before it existed. */
+export const cutPaperLiveFrame = (symbol: string, nowMs: number = Date.now()): PaperLiveFrame | null => {
+    const frame = consumePaperLiveFrame(symbol, PAPER_FRAME_FRESH_MS, nowMs);
+    const entry = paperFrameCache.get(keyOf(symbol));
+    if (!frame) paperFrameCache.delete(keyOf(symbol));
+    else if (entry) { entry.candle = null; entry.since = nowMs; }
+    return frame;
 };
 
 /** A mounted Trade/Desk feed registers once per symbol (refcounted). */

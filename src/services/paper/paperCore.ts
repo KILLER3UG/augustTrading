@@ -43,7 +43,7 @@ export const PAPER_LIQUIDATION_SLIPPAGE_BPS = 10;
 /** Conservative spread+impact fallback when depth is unavailable. */
 export const PAPER_FALLBACK_SPREAD_BPS = 4;
 export const PAPER_FALLBACK_IMPACT_BPS = 3;
-/** 8-hour Binance funding cadence. */
+/** The cadence assumed when a caller has a rate but no settlement list. */
 export const FUNDING_INTERVAL_MS = 8 * 60 * 60 * 1000;
 /**
  * Legacy cap retained only as a documented constant for old readers. The
@@ -128,7 +128,7 @@ export interface PaperPosition {
     riskUsd: number;
     entryFeeUsd: number;
     openedAt: number;
-    /** Cumulative 8h funding PAID, SIGNED: positive = paid by the position,
+    /** Cumulative funding PAID, SIGNED: positive = paid by the position,
      *  negative = received by a short. Migration-safe: readers must treat a
      *  missing value as 0. */
     fundingPaidUsd: number;
@@ -565,13 +565,12 @@ export interface PaperTick {
     open?: number;
     /** Mark price for liquidation — NEVER substituted with a candle wick. */
     markPrice?: number;
-    /** Live/cached funding rate for this settlement. Null/undefined = no accrual. */
+    /** The current rate. It prices an accrual only when `fundingFrames` is absent. */
     fundingRate?: number | null;
     /**
-     * One observed funding frame per crossed 8h slot, captured from the live
-     * markPrice WS stream while the slot was open. When present, each slot is
-     * settled with ITS OWN rate and mark notional; absent frames fall back to
-     * `fundingRate` + the tick mark (or entry as a last resort).
+     * The coin's real settlements (`paperFunding.ts`). When present, even empty,
+     * they are the only funding charged: each at its own time, rate and mark.
+     * Absent, `fundingRate` is charged at every 8h UTC boundary crossed.
      */
     fundingFrames?: ReadonlyArray<PaperFundingFrame>;
     /** Optional live marks for all held symbols so rollover & drawdown equity
@@ -579,16 +578,16 @@ export interface PaperTick {
     markPrices?: Readonly<Record<string, number>>;
 }
 
-/** One funding observation bucketed to its UTC 8h settlement slot. */
+/** One funding settlement. */
 export interface PaperFundingFrame {
     slotMs: number;
     rate: number;
-    /** Mark observed in that slot; the notional is qty × mark. */
+    /** Mark at that settlement; the notional is qty × mark. */
     markPrice?: number;
 }
 
 /**
- * Settle every crossed 8h funding slot for EVERY open position, in place.
+ * Settle every funding payment due on EVERY open position, in place.
  * Shared by the tick sweep AND the manual-close path: a close before the first
  * sweep must not silently skip a slot the trader already crossed.
  */
@@ -603,26 +602,19 @@ export const accruePaperFunding = (
 ): void => {
     if (account.positions.length === 0) return;
     const targetSymbol = typeof symbol === 'string' && symbol.trim() ? symbol.trim().toUpperCase() : null;
-    const bySlot = new Map<number, PaperFundingFrame>();
-    if (frames) for (const f of frames) {
-        if (Number.isFinite(f?.slotMs) && Number.isFinite(f?.rate)) bySlot.set(f.slotMs, f);
-    }
-    const hasFrame = bySlot.size > 0;
-    const fallbackRate = Number.isFinite(rate) ? (rate as number) : null;
-    if (!hasFrame && fallbackRate === null) return;
+    const real = frames?.filter(f => Number.isFinite(f?.slotMs) && Number.isFinite(f?.rate))
+        .sort((a, b) => a.slotMs - b.slotMs);
+    if (!real && !Number.isFinite(rate)) return;
     for (const position of account.positions) {
         if (targetSymbol && position.symbol.toUpperCase() !== targetSymbol) continue;
-        const slots = utcFundingSlotsBetween(position.lastFundingSlotMs, nowMs);
-        if (slots.length === 0) continue;
+        const due: PaperFundingFrame[] = real
+            ? real.filter(f => f.slotMs > position.lastFundingSlotMs && f.slotMs <= nowMs)
+            : utcFundingSlotsBetween(position.lastFundingSlotMs, nowMs).map(slotMs => ({ slotMs, rate: rate as number }));
+        if (due.length === 0) continue;
         let payment = 0;
-        let settledAny = false;
-        for (const slot of slots) {
-            const frame = bySlot.get(slot);
-            const slotRate = frame ? frame.rate : fallbackRate;
-            if (slotRate === null) continue;
-            settledAny = true;
-            const notionalMark = frame?.markPrice && finitePositive(frame.markPrice)
-                ? frame.markPrice
+        for (const { slotMs: slot, rate: slotRate, markPrice } of due) {
+            const notionalMark = finitePositive(markPrice)
+                ? markPrice
                 : (finitePositive(referenceMark) ? referenceMark as number : position.entryPrice);
             const slotPayment = position.qty * notionalMark * slotRate * (position.side === 'long' ? 1 : -1);
             payment += slotPayment;
@@ -637,12 +629,11 @@ export const accruePaperFunding = (
                 line: `Paper funding ${position.symbol} · ${(slotRate * 100).toFixed(4)}% @ ${roundPrice(notionalMark)} · ${signedUsd(slotPayment)}`,
             });
         }
-        if (!settledAny) continue;
         // SIGNED: a short receiving positive funding gets a NEGATIVE
         // fundingPaidUsd, so netPnl = gross − fees − funding matches the cash
         // credit already applied to the wallet. Never Math.max(0, payment).
         position.fundingPaidUsd = round6(position.fundingPaidUsd + payment);
-        position.lastFundingSlotMs = slots[slots.length - 1];
+        position.lastFundingSlotMs = due[due.length - 1].slotMs;
         account.cashBalanceUsd -= payment; // negative payment CREDITS the wallet
     }
 };
@@ -864,10 +855,8 @@ export const evaluatePaperTick = (
         });
     }
 
-    // 2. Funding accrual — every crossed 00:00/08:00/16:00 UTC slot, before
-    //    exits so the settled receipt includes every payment owed up to the
-    //    close. Per-slot WS frames win over the single current rate; the mark
-    //    notional is live whenever a mark is available.
+    // 2. Funding accrual — before exits, so the settled receipt includes
+    //    every payment owed up to the close.
     accruePaperFunding(next, nowMs, tick.fundingRate, tick.fundingFrames,
         finitePositive(tick.markPrice) ? tick.markPrice as number : undefined, events, tick.symbol);
 
@@ -924,7 +913,10 @@ export const evaluatePaperTick = (
 
         // Resting TP limits: maker fee, strict cross only. The NEAREST crossed
         // target fills first, and later targets scale out the remaining qty.
-        const hitTp = nearestCrossedTp(position, low, high);
+        // A limit filled in this very tick may have had its high or low before
+        // the fill, so only the last price can pay its target.
+        const filledNow = position.openedAt === nowMs && finitePositive(tick.price);
+        const hitTp = nearestCrossedTp(position, filledNow ? tick.price as number : low, filledNow ? tick.price as number : high);
         if (hitTp !== undefined) {
             applyPartialTp(next, position, hitTp, nowMs, events, settlements);
         }
@@ -1059,7 +1051,7 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
             return refuse('quote_unavailable', `no live mark for ${position.symbol} — refusing to price a manual close from another symbol's quote`);
         }
         // A manual close before the first tick sweep must still settle every
-        // crossed 8h slot — accrue FIRST, then price the exit, so the receipt
+        // payment due — accrue FIRST, then price the exit, so the receipt
         // carries the funding and the wallet invariant (cash = start + netPnl)
         // holds. The quote's last is the mark reference when no WS frame exists.
         const closeEvents: PaperEvent[] = [];

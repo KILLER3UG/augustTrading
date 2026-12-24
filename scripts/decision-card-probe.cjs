@@ -600,7 +600,7 @@ async function main() {
         await page.routeWebSocket(/fstream\.binance\.com/, (ws) => {
             const push = () => {
                 try {
-                    ws.send(JSON.stringify({ e: 'markPriceUpdate', p: '64100', i: '64100', P: '0.0001', T: Date.now() + 3600000 }));
+                    ws.send(JSON.stringify({ e: 'markPriceUpdate', p: '64100', i: '64100', r: '0.0001', T: Date.now() + 3600000 }));
                     ws.send(JSON.stringify({ e: '24hrTicker', c: '64100', P: '1.2', q: '1000' }));
                 } catch { /* the page may have closed the socket */ }
             };

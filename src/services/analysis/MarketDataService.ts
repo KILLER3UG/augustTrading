@@ -784,26 +784,27 @@ export const fetchFundingRate = async (symbol: string): Promise<number | null> =
 
 /**
  * The coin's REAL funding interval in hours (/fapi/v1/fundingInfo — most
- * coins settle every 8h, some every 4h or 1h). Cached long (listing
- * parameters change on listing events, not on price); null when the endpoint
- * answers nothing usable — the caller then says "assumed 8h funding
+ * coins settle every 4h or 8h, a few every 1h). The endpoint ignores `symbol`
+ * and answers with every coin, so the coin's own row is looked up and one read
+ * serves them all. Five minutes: Binance shortens the interval of a coin whose
+ * funding runs hot. Null when the list has no row for it — the caller then says "assumed 8h funding
  * interval" instead of pretending the interval was measured.
  */
 export const fetchFundingInfo = async (symbol: string): Promise<number | null> => {
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
-    const cacheKey = `fundinginfo_${normalizedSymbol}`;
-    const cached = getCached<number | null>(cacheKey);
-    if (cached !== null) return cached;
+    const cached = getCached<Map<string, number>>('fundinginfo', 5 * 60_000);
+    if (cached) return cached.get(normalizedSymbol) ?? null;
     try {
-        const response = await robustFuturesFetch(`/fapi/v1/fundingInfo?symbol=${normalizedSymbol}`, POINT_IN_TIME_FETCH_MS);
+        const response = await robustFuturesFetch('/fapi/v1/fundingInfo', POINT_IN_TIME_FETCH_MS);
         const data = await response.json();
-        const hours = Array.isArray(data) && Number.isFinite(Number(data[0]?.fundingIntervalHours))
-            ? Number(data[0].fundingIntervalHours)
-            : null;
-        const result = hours !== null && hours > 0 ? hours : null;
-        if (result !== null) setCache(cacheKey, result);
-        return result;
+        const byCoin = new Map<string, number>();
+        for (const row of Array.isArray(data) ? data : []) {
+            const hours = Number(row?.fundingIntervalHours);
+            if (hours > 0) byCoin.set(String(row.symbol), hours);
+        }
+        if (byCoin.size > 0) setCache('fundinginfo', byCoin);
+        return byCoin.get(normalizedSymbol) ?? null;
     } catch (error) {
         if (error instanceof Error && error.message.startsWith('unknown symbol')) throw error;
         // Not cached: a missing fundingInfo retries on the next call.
@@ -1031,18 +1032,18 @@ export const fetchOpenInterest = async (symbol: string): Promise<{ oi: number; o
  * and paying to hold it, which precedes squeezes. Returns most-recent-first.
  */
 export const fetchFundingRateHistory = async (
-    symbol: string, limit = 21,
-): Promise<{ t: number; rate: number }[]> => {
+    symbol: string, limit = 21, maxAgeMs?: number,
+): Promise<{ t: number; rate: number; mark: number }[]> => {
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);
     const cacheKey = `fundhist_${normalizedSymbol}_${limit}`;
-    const cached = getCached<{ t: number; rate: number }[]>(cacheKey);
+    const cached = getCached<{ t: number; rate: number; mark: number }[]>(cacheKey, maxAgeMs);
     if (cached) return cached;
     try {
         const response = await robustFuturesFetch(`/fapi/v1/fundingRate?symbol=${normalizedSymbol}&limit=${limit}`);
         const data = await response.json();
         const rows = (Array.isArray(data) ? data : [])
-            .map((r: { fundingTime: unknown; fundingRate: string }) => ({ t: Number(r.fundingTime), rate: parseFloat(r.fundingRate) }))
+            .map((r: { fundingTime: unknown; fundingRate: string; markPrice?: string }) => ({ t: Number(r.fundingTime), rate: parseFloat(r.fundingRate), mark: parseFloat(r.markPrice ?? '') }))
             .filter((r: { t: number; rate: number }) => Number.isFinite(r.t) && Number.isFinite(r.rate))
             .reverse(); // newest first
         setCache(cacheKey, rows);

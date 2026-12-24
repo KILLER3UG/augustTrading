@@ -11,19 +11,19 @@
  * append-only in the authoritative ledger and cannot be edited or deleted.
  */
 
-import { getPreference, setPreference, getAllKeysMatching, removePreference } from '../infrastructure/PreferencesService';
+import { getPreference, setPreference } from '../infrastructure/PreferencesService';
 import { getActiveUsername } from '../../utils/activeUser';
 import { getHarnessSettings } from '../../utils/harnessSettings';
-import { BINANCE_FUTURES_WS } from '../../config/exchangeEndpoints';
 import { ensureKnownSymbol, fetchMarkIndex, fetchOrderBookDepth, fetchFuturesTicker24h } from '../analysis/MarketDataService';
 import { evaluatePlanLocalSync } from '../trade/proposalGate';
 import { fallbackAdversaryVerdict } from '../trade/adversaryReview';
 import { getCachedRegime } from '../trade/marketReadCache';
+import { readPaperFunding } from './paperFunding';
+import { flagCorrupt } from './paperCorruption';
 import {
-    getPaperLiveFrame, consumePaperLiveFrame, getAllPaperFundingFrames,
+    getPaperLiveFrame, consumePaperLiveFrame,
     subscribePaperLiveTicks, registerLivePaperFeed as registerLiveFeedOwner,
-    shouldOpenPaperWs, unwrapCombined, publishPaperMark, publishPaperKline, publishPaperTicker,
-    parseMarkPrice, parseKline, parseTicker,
+    shouldOpenPaperWs, unwrapCombined, marketStreamUrl, publishMarketFrame, cutPaperLiveFrame,
     PAPER_FRAME_FRESH_MS,
     type PaperLiveFrame,
 } from '../trade/futuresStreams';
@@ -52,51 +52,10 @@ import {
     type PreTradeHooksSettings,
 } from './preTradeHooksCore';
 
+export { getPaperCorruptionWarning, resetPaperCorruptionWarning, type PaperCorruptionWarning } from './paperCorruption';
+
 const STORE_KEY_PREFIX = 'paper_account_v1_';
-/** Distinct key for a preserved, untrusted raw payload. Never overwritten by
- *  the live account key, so a corrupt blob cannot be silently erased. */
-const CORRUPT_KEY_PREFIX = 'paper_account_corrupt_v1_';
-
 const storeKey = (username: string): string => `${STORE_KEY_PREFIX}${username}`;
-
-/** The most recent corruption the loader refused, or null. Mirrors
- *  `MemoryFilesService.getNotebookWriteFailure()`: a sticky, user-visible
- *  surface for bytes that were NOT trusted. The UI must render this. */
-export interface PaperCorruptionWarning {
-    atMs: number;
-    username: string;
-    key: string;
-    reason: string;
-    bytes: number;
-}
-let corruptionWarning: PaperCorruptionWarning | null = null;
-export const getPaperCorruptionWarning = (): PaperCorruptionWarning | null => corruptionWarning;
-export const resetPaperCorruptionWarning = (): void => { corruptionWarning = null; };
-
-const flagCorrupt = async (raw: string, username: string, reason: string): Promise<void> => {
-    corruptionWarning = { atMs: Date.now(), username, key: storeKey(username), reason, bytes: raw.length };
-    console.error(`[PaperBroker] stored account for "${username}" was NOT trusted (${reason}); `
-        + 'a fresh account is in memory and the raw bytes are quarantined.');
-    try {
-        const key = `${CORRUPT_KEY_PREFIX}${username}_${Date.now()}`;
-        await setPreference(key, JSON.stringify({
-            capturedAt: new Date().toISOString(),
-            sourceKey: storeKey(username),
-            reason,
-            raw,
-        }));
-        // A repaired account is re-read until the next write; cap the
-        // sidecars so the warning never becomes an unbounded store leak.
-        const keys = (await getAllKeysMatching(`${CORRUPT_KEY_PREFIX}${username}_`))
-            .sort();
-        for (const old of keys.slice(0, Math.max(0, keys.length - 5))) {
-            await removePreference(old).catch(() => { /* best-effort */ });
-        }
-    } catch (e) {
-        // A sidecar is a second chance, never a reason to break boot.
-        console.warn('[PaperBroker] Could not preserve a corrupt paper account sidecar:', e);
-    }
-};
 
 /** Read-modify-write calls share ONE chain (curatedMemory idiom). Reads stay
  *  lock-free: a snapshot is explicitly point-in-time; only the mutation is
@@ -140,11 +99,11 @@ const normalizeStoredAccount = async (
     try {
         parsed = JSON.parse(raw) as Partial<PaperAccount> | null;
     } catch {
-        await flagCorrupt(raw, username, 'invalid JSON');
+        await flagCorrupt(raw, username, storeKey(username), 'invalid JSON');
         return createPaperAccount(null, nowMs);
     }
     if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed) || parsed.version !== 1) {
-        await flagCorrupt(raw, username, 'unsupported account envelope');
+        await flagCorrupt(raw, username, storeKey(username), 'unsupported account envelope');
         return createPaperAccount(null, nowMs);
     }
     const config = normalizePaperConfig(parsed.config);
@@ -229,7 +188,7 @@ const normalizeStoredAccount = async (
         });
     }
 
-    if (issues.length > 0) await flagCorrupt(raw, username, issues.join('; '));
+    if (issues.length > 0) await flagCorrupt(raw, username, storeKey(username), issues.join('; '));
     return {
         ...fresh,
         cashBalanceUsd: numOr(parsed.cashBalanceUsd, fresh.cashBalanceUsd),
@@ -353,10 +312,11 @@ export const livePaperMarks = (
 };
 
 export const livePaperQuote = async (symbol: string): Promise<PaperLiveQuote> => {
-    const [book, markInfo, ticker] = await Promise.all([
+    const [book, markInfo, ticker, fundingFrames] = await Promise.all([
         fetchOrderBookDepth(symbol).catch(() => null),
         fetchMarkIndex(symbol).catch(() => null),
         fetchFuturesTicker24h(symbol).catch(() => null),
+        readPaperFunding(symbol),
     ]);
     const cached = getPaperLiveFrame(symbol, PAPER_FRAME_FRESH_MS);
     const mark = markInfo?.available && markInfo.markPrice > 0 ? markInfo.markPrice : null;
@@ -371,7 +331,7 @@ export const livePaperQuote = async (symbol: string): Promise<PaperLiveQuote> =>
         ...(cached?.fundingRate !== null && cached?.fundingRate !== undefined
             ? { fundingRate: cached.fundingRate }
             : (markInfo?.lastFundingRate !== undefined ? { fundingRate: markInfo.lastFundingRate } : {})),
-        fundingFrames: getAllPaperFundingFrames(symbol),
+        fundingFrames,
     };
 };
 
@@ -464,6 +424,9 @@ export const submitPaperOrder = async (
     if (!PAPER_ORDER_ACTIONS.includes(input.action)) {
         return { ok: false, error: 'unknown_action', reason: `unsupported paper_order action "${String(input.action)}"` };
     }
+    // The position names the coin, whatever symbol the caller typed.
+    const held = input.action === 'close' ? (await getPaperAccount(username, nowMs)).positions.find(p => p.id === input.position_id) : undefined;
+    if (held) input = { ...input, symbol: held.symbol };
     const needsQuote = input.action === 'open_market' || input.action === 'close';
     let quote: PaperQuote = {};
     let mark: number | null = null;
@@ -483,6 +446,16 @@ export const submitPaperOrder = async (
         if (fundingFrames === undefined) fundingFrames = provided.fundingFrames;
     } else if (Number.isFinite(input.entry_price)) {
         mark = input.entry_price as number;
+    }
+
+    if (input.action === 'open_market' || input.action === 'open_limit') {
+        // What the market did so far belongs to the exposure already there.
+        const symbol = String(input.symbol ?? '').trim().toUpperCase();
+        const frame = cutPaperLiveFrame(symbol);
+        const { positions, pendingOrders } = await getPaperAccount(username, nowMs);
+        if (frame && [...positions, ...pendingOrders].some(held => held.symbol === symbol)) {
+            await evaluatePaperTick(symbol, frameTick(frame, Date.now(), await readPaperFunding(symbol)), username);
+        }
     }
 
     return withPaperWriteLock(async () => {
@@ -640,6 +613,16 @@ let monitorBusy = false;
 const pendingLiveSymbols = new Set<string>();
 let wsDrainTimer: ReturnType<typeof setTimeout> | null = null;
 
+const frameTick = (frame: PaperLiveFrame, timestamp: number, fundingFrames: PaperFundingFrame[]): Omit<PaperTick, 'symbol'> => ({
+    timestamp,
+    ...(frame.mark !== null ? { markPrice: frame.mark } : {}),
+    ...(frame.high !== null ? { high: frame.high } : {}),
+    ...(frame.low !== null ? { low: frame.low } : {}),
+    ...(frame.last !== null ? { price: frame.last } : {}),
+    fundingRate: frame.fundingRate,
+    fundingFrames,
+});
+
 /**
  * Build the tick for ONE sweep. A frame published by the Trade surface (or by
  * the broker's own socket) within PAPER_FRAME_FRESH_MS is authoritative: it
@@ -651,20 +634,11 @@ export const livePaperTick = async (
     nowMs: number = Date.now(),
     consumeWicks = false,
 ): Promise<PaperTick | null> => {
+    const fundingFrames = await readPaperFunding(symbol);
     const frame: PaperLiveFrame | null = consumeWicks
         ? consumePaperLiveFrame(symbol, PAPER_FRAME_FRESH_MS, nowMs)
         : getPaperLiveFrame(symbol, PAPER_FRAME_FRESH_MS, nowMs);
-    if (frame) {
-        return {
-            symbol, timestamp: nowMs,
-            ...(frame.mark !== null ? { markPrice: frame.mark } : {}),
-            ...(frame.high !== null ? { high: frame.high } : {}),
-            ...(frame.low !== null ? { low: frame.low } : {}),
-            ...(frame.last !== null ? { price: frame.last } : {}),
-            fundingRate: frame.fundingRate,
-            fundingFrames: getAllPaperFundingFrames(symbol),
-        };
-    }
+    if (frame) return { symbol, ...frameTick(frame, nowMs, fundingFrames) };
     const [markInfo, ticker] = await Promise.all([
         fetchMarkIndex(symbol).catch(() => null),
         fetchFuturesTicker24h(symbol).catch(() => null),
@@ -677,6 +651,7 @@ export const livePaperTick = async (
         ...(last !== null ? { price: last, high: last, low: last } : {}),
         ...(mark !== null ? { markPrice: mark } : {}),
         fundingRate: markInfo?.lastFundingRate ?? null,
+        fundingFrames,
     };
 };
 
@@ -699,20 +674,12 @@ const syncPaperWs = (exposure: ReadonlySet<string>): void => {
             continue;
         }
         if (paperWsSockets.has(s)) continue; // idempotent — zero duplicate sockets
-        const url = `${BINANCE_FUTURES_WS}/stream?streams=${s}@markPrice@1s/${s}@kline_1s/${s}@ticker`;
         let ws: WebSocket;
-        try { ws = new WebSocket(url); } catch { continue; }
+        try { ws = new WebSocket(marketStreamUrl(symbol)); } catch { continue; }
         paperWsSockets.set(s, ws);
         ws.onmessage = ev => {
             const msg = unwrapCombined(String(ev.data));
-            if (!msg) return;
-            const at = Date.now();
-            const mi = parseMarkPrice(msg);
-            if (mi) { publishPaperMark(symbol, mi.markPrice, mi.fundingRate, at); return; }
-            const kl = parseKline(msg);
-            if (kl) { publishPaperKline(symbol, kl, at); return; }
-            const tk = parseTicker(msg);
-            if (tk) publishPaperTicker(symbol, tk.lastPrice, at);
+            if (msg) publishMarketFrame(symbol, msg);
         };
         ws.onclose = () => { paperWsSockets.delete(s); };
         ws.onerror = () => { try { ws.close(); } catch { /* close fires onerror too */ } };
@@ -731,7 +698,9 @@ const drainPendingWsTicks = async (): Promise<void> => {
     const symbolsToCheck = Array.from(pendingLiveSymbols);
     pendingLiveSymbols.clear();
     try {
-        const account = await getPaperAccount();
+        // Every write and sweep refreshes the cached account: frames alone cost no read.
+        const cached = cachedPaperAccount?.username === (getActiveUsername() || 'default') ? cachedPaperAccount.account : null;
+        const account = cached ?? await getPaperAccount();
         if (!account.config.enabled) return;
         const exposed = new Set<string>([
             ...account.positions.map(p => p.symbol.trim().toUpperCase()),
@@ -739,17 +708,10 @@ const drainPendingWsTicks = async (): Promise<void> => {
         ]);
         for (const sym of symbolsToCheck) {
             if (!exposed.has(sym)) continue;
+            const fundingFrames = await readPaperFunding(sym);
             const frame = consumePaperLiveFrame(sym, PAPER_FRAME_FRESH_MS, Date.now());
             if (!frame) continue;
-            await evaluatePaperTick(sym, {
-                timestamp: Date.now(),
-                ...(frame.mark !== null ? { markPrice: frame.mark } : {}),
-                ...(frame.high !== null ? { high: frame.high } : {}),
-                ...(frame.low !== null ? { low: frame.low } : {}),
-                ...(frame.last !== null ? { price: frame.last } : {}),
-                fundingRate: frame.fundingRate,
-                fundingFrames: getAllPaperFundingFrames(sym),
-            });
+            await evaluatePaperTick(sym, frameTick(frame, Date.now(), fundingFrames));
         }
     } catch { /* live WS errors recover on next tick or 30s REST fallback */ }
 };

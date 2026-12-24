@@ -305,6 +305,9 @@ describe('pass4 · item 8 — fresh WS frames drive ticks with intra-window wick
         const at = 1_700_000_000_000;
         streams.publishPaperMark(SYMBOL, 100, 0.0001, at);
         streams.publishPaperKline(SYMBOL, {
+            openTime: at, open: 100, high: 100, low: 100, close: 100, volume: 1, closed: false,
+        }, at + 5);
+        streams.publishPaperKline(SYMBOL, {
             openTime: at, open: 100, high: 101.5, low: 90, close: 100, volume: 1, closed: false,
         }, at + 10);
         const frame = streams.getPaperLiveFrame(SYMBOL, 3000, at + 20);

@@ -151,6 +151,7 @@ import {
     findCandleIndexByTime,
 } from './candleHoverAnimation';
 import { drawShape } from './chartShapePainter';
+import { showRecentBars } from './chartRecentView';
 import { useCandleHoverFocus } from './useCandleHoverFocus';
 import { useLastPriceTag } from './useLastPriceTag';
 import ChartBarCountdown from './ChartBarCountdown';
@@ -1631,6 +1632,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
     // Tracks symbol flips inside the data-lifecycle effect below (it also
     // re-runs on `live` toggles, which must NOT blank the chart).
     const dataSymbolRef = useRef(symbol);
+    const fittedViewRef = useRef(''); // the coin and timeframe already fitted: a feed drop keeps the trader's zoom
 
     /**
      * The window the user is actually looking at, read from the live chart.
@@ -1747,7 +1749,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 cs.setData(candles.map(c => ({ ...c, time: c.time as UTCTimestamp })));
                 vs.setData(toVolumes(klines).map(v => ({ ...v, time: v.time as UTCTimestamp })));
                 setStatus('live');
-                if (isInitial) setLoadSeq(n => n + 1);
+                if (isInitial) { fittedViewRef.current = `${symbol}|${interval}`; setLoadSeq(n => n + 1); } else refreshIndicatorsRef.current(true);
                 lastTickRef.current = Date.now();
                 // The primitive projects the drawings through THIS row array —
                 // the load replaces it, so re-publish before the repaint below.
@@ -1757,23 +1759,6 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 // already 'live', so the state-change repaint effect won't fire
                 // and the shapes would stay unpainted until the next pan/zoom.
                 repaintRef.current();
-                if (isInitial) {
-                    const ts = chartRef.current?.timeScale();
-                    ts?.fitContent?.();
-                    // A tick sitting exactly on the pane's left edge clips its
-                    // axis label in half against the tool-rail seam. Pad the
-                    // initial window with logical (empty) bars so the first
-                    // labeled tick has room — spacing measured from the range
-                    // fitContent actually produced (options().barSpacing is
-                    // just the configured default, not the fitted one).
-                    try {
-                        const range = typeof ts?.getVisibleLogicalRange === 'function' ? ts.getVisibleLogicalRange() : null;
-                        const width = hostRef.current?.clientWidth ?? 900;
-                        const spacing = range ? width / Math.max(1, range.to - range.from) : 2;
-                        const pad = (px: number): number => Math.ceil(px / Math.max(spacing, 0.25));
-                        ts?.setVisibleLogicalRange?.({ from: (range?.from ?? 0) - pad(30), to: (range?.to ?? HISTORY_BARS) + pad(10) });
-                    } catch { /* a mock without range APIs just keeps fitContent */ }
-                }
                 if (!live) timer = window.setTimeout(() => void load(false), REFRESH_MS);
             } catch {
                 // EVERYTHING post-failure stays inside the cancellation guard:
@@ -1787,7 +1772,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 inFlight = false;
             }
         };
-        void load(true);
+        void load(fittedViewRef.current !== `${symbol}|${interval}`);
         retryLoadRef.current = () => void load(false);
         if (live) {
             // Stall watchdog: any gap in the push stream gets healed by a
@@ -2123,6 +2108,11 @@ const TradingChart: React.FC<TradingChartProps> = ({
         };
         refreshIndicatorsRef.current(true);
     }, [symbol, interval, indicatorSettings, status, loadSeq, scheduleRepaint]);
+
+    // After the studies above, so no series still holds the timeframe being left.
+    useEffect(() => {
+        if (loadSeq > 0) showRecentBars(chartRef.current?.timeScale(), chartRowsRef.current.length);
+    }, [loadSeq]);
 
     // The live tape drives REFRESH: every tick re-places the studies' last
     // point, and a closed bar rewrites them whole (the Bollinger window

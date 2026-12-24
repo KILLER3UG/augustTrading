@@ -8555,6 +8555,8 @@ const checkPass2Fixes = () => {
 const checkPaperBroker = () => {
     const read = (rel) => readSource(rel);
     const core = read('src/services/paper/paperCore.ts');
+    const paperFunding = read('src/services/paper/paperFunding.ts');
+    const paperBroker = read('src/services/paper/PaperBrokerService.ts');
     const journal = read('src/services/paper/paperJournal.ts');
     const desk = readDeskSources();
     const kinds = read('src/utils/toolKinds.ts');
@@ -8582,8 +8584,9 @@ const checkPaperBroker = () => {
     ok('paper: liquidation is gated on markPrice, never a candle wick',
         /mark\s*<=\s*position\.liquidationPrice/.test(core)
         && /mark\s*>=\s*position\.liquidationPrice/.test(core));
-    ok('paper: funding accrues on an 8-hour UTC boundary',
-        /FUNDING_INTERVAL_MS\s*=\s*8\s*\*\s*60\s*\*\s*60\s*\*\s*1000/.test(core));
+    ok('paper: funding is what Binance settled, on every quote and tick the broker builds',
+        /fetchFundingRateHistory\(/.test(paperFunding) && !/FUNDING_INTERVAL_MS|\* 8 \*/.test(paperFunding)
+        && (paperBroker.match(/readPaperFunding\(/g) ?? []).length === 4);
     ok('paper: L2 depth is walked through the shared estimator with a flagged fallback',
         /estimateBookSlippage\(/.test(core) && /source:\s*'spread_fallback'/.test(core)
         && /source:\s*'price_fallback'/.test(core));

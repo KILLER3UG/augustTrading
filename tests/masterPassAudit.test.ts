@@ -266,9 +266,9 @@ describe('5. Paper broker multi-symbol funding & kline wick envelope', () => {
 
     it('accumulates intra-window high/low kline wicks in publishPaperKline until consumePaperLiveFrame', () => {
         const now = Date.now();
-        futuresStreams.publishPaperKline('SOLUSDT', { openTime: now - 2000, open: 100, high: 105, low: 98, close: 102, volume: 10, closed: false }, now - 200);
-        futuresStreams.publishPaperKline('SOLUSDT', { openTime: now - 1000, open: 102, high: 112, low: 99, close: 108, volume: 15, closed: false }, now - 100);
-        futuresStreams.publishPaperKline('SOLUSDT', { openTime: now, open: 108, high: 109, low: 95, close: 100, volume: 12, closed: true }, now);
+        futuresStreams.publishPaperKline('SOLUSDT', { openTime: now, open: 100, high: 105, low: 98, close: 102, volume: 10, closed: false }, now - 200);
+        futuresStreams.publishPaperKline('SOLUSDT', { openTime: now + 1000, open: 102, high: 112, low: 99, close: 108, volume: 15, closed: false }, now - 100);
+        futuresStreams.publishPaperKline('SOLUSDT', { openTime: now + 2000, open: 108, high: 109, low: 95, close: 100, volume: 12, closed: true }, now);
 
         const frame = futuresStreams.consumePaperLiveFrame('SOLUSDT', 5000, now);
         assert.ok(frame);

@@ -1,15 +1,14 @@
 /**
  * useFuturesLiveFeed — one websocket subscription bundle per symbol for the
- * trade surface: markPrice@1s + depth20@100ms + 24h ticker on a combined
- * socket, and kline_<interval> on its own. While `status === 'live'` the
+ * trade surface: markPrice@1s + 24h ticker + kline_1m on the market socket,
+ * depth20@100ms and kline_<interval> each on their own. While `status === 'live'` the
  * consumers skip their polling entirely; the moment the socket drops the
  * status flips to 'polling' and the existing REST loops take over — so the
  * surface is push-first, never push-only.
  *
- * REST polling fallback: on networks where the futures WS completes the
- * handshake but the host silently drops every frame (this network drops the
- * 1 Hz `markPrice@1s` control alongside every other fstream stream), the
- * "push-first" hook would mark itself 'polling' forever and never deliver
+ * REST polling fallback: a futures socket can complete the handshake and then
+ * send nothing (Binance did this to every price stream when it moved them to
+ * /market), and the "push-first" hook would mark itself 'polling' forever and never deliver
  * a fresh mark price. The poll below fires `fetchMarkIndex` +
  * `fetchFuturesTicker24h` every 5 s while no combined frame has arrived
  * for the polling arming window — the mark + 24 h ticker stay live on the
@@ -21,15 +20,15 @@
  * silently, so a stale connection is treated as closed.
  */
 
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'react';
 import {
-    parseMarkPrice, parseTicker, parseDepth, parseKline, unwrapCombined,
-    publishPaperMark, publishPaperKline, publishPaperTicker, registerLivePaperFeed,
+    parseDepth, parseKline, unwrapCombined, publishMarketFrame, registerLivePaperFeed,
+    marketStreamUrl, depthStreamUrl, klineStreamUrl,
     type LiveMarkIndex, type LiveTicker, type LiveDepth, type LiveKline,
 } from '../services/trade/futuresStreams';
 import { fetchMarkIndex, fetchFuturesTicker24h } from '../services/analysis/MarketDataService';
-import { mapBinanceInterval } from '../services/analysis/KlineService';
-import { BINANCE_FUTURES_WS } from '../config/exchangeEndpoints';
+import { PRICE_POLL_INTERVAL_MS } from '../services/trade/levelWatchService';
+import { useSymbolState } from './useSymbolState';
 
 type FeedStatus = 'connecting' | 'live' | 'polling';
 
@@ -39,8 +38,9 @@ type FeedStatus = 'connecting' | 'live' | 'polling';
  *  healthy". The public `status` field stays the 3-value FeedStatus. */
 type PollSource = 'ws' | 'rest' | 'live';
 
-const FUTURE_WS = BINANCE_FUTURES_WS;
-const CONNECT_TIMEOUT_MS = 5000;
+/** Opening the socket and hearing the first frame. The handshake alone can take
+ *  5 s, and a quiet coin's candle sends nothing between trades. */
+const CONNECT_TIMEOUT_MS = 15_000;
 const MAX_BACKOFF_MS = 10000;
 
 /** The combined feed streams markPrice@1s, so a healthy socket is never
@@ -70,14 +70,6 @@ const POLL_INTERVAL_MS = 5000;
  *  frames every 1 s keeps the poll dormant via the early-return in armTimer. */
 const POLL_ARM_MS = 2000;
 
-/** kline stream interval names. Delegates to the ONE Binance interval map
- *  (KlineService.mapBinanceInterval) — same tokens as the REST klines, so the
- *  multi-day suffixes ('1d','3d','1w', capital '1M') stay exact. The old local
- *  map's `?? appInterval.toLowerCase()` fallback carried the documented
- *  '1M'→1m trap for any token missing from it; the canonical map's fallback
- *  passes the token through UNCHANGED instead of lowercasing it. */
-const klineInterval = (appInterval: string): string => mapBinanceInterval(appInterval);
-
 interface FuturesLiveFeed {
     markIndex: LiveMarkIndex | null;
     ticker: LiveTicker | null;
@@ -90,27 +82,32 @@ interface FuturesLiveFeed {
      *  can render that or omit the column. Diagnostic-only addition. */
     depthStaleSince: number | null;
     /** Whether the depth20 push itself is current. Deliberately NOT the same
-     *  question as `status`: on the network this file documents, markPrice@1s
-     *  is dropped while depth20@100ms keeps flowing, so `status` never reaches
-     *  'live' — and gating the order book on it threw away a healthy ladder
-     *  stream in favour of 5 s REST, which read as "the book stopped being
-     *  realtime". */
+     *  question as `status`: the book has its own socket and address, and one
+     *  can be silent while the other flows. */
     depthLive: boolean;
     /** Diagnostic only — see PollSource. Lets surfaces and the TradingView
      *  mark line distinguish "fresh from REST" from "fresh from WS push"
      *  without parsing `status`. */
     pollSource: PollSource;
+    /** Did `markIndex` arrive recently enough to act on? The alert services poll
+     *  a price themselves once theirs is this old, so an older one handed to
+     *  them would undo a newer print. Asked at use time, not at render. */
+    markIsFresh: () => boolean;
 }
 
 export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiveFeed => {
-    const [markIndex, setMarkIndex] = useState<LiveMarkIndex | null>(null);
-    const [ticker, setTicker] = useState<LiveTicker | null>(null);
-    const [depth, setDepth] = useState<LiveDepth | null>(null);
+    // Kept across a timeframe change on purpose: it is the same market, and the
+    // caller's fallback is a price from whenever the coin was opened.
+    const [markIndex, setMarkIndex] = useSymbolState<LiveMarkIndex>(symbol);
+    const [ticker, setTicker] = useSymbolState<LiveTicker>(symbol);
+    const [depth, setDepth] = useSymbolState<LiveDepth>(symbol);
     const [kline, setKline] = useState<LiveKline | null>(null);
     const [status, setStatus] = useState<FeedStatus>('connecting');
     const [depthStaleSince, setDepthStaleSince] = useState<number | null>(null);
     const [pollSource, setPollSource] = useState<PollSource>('live');
     const [depthLive, setDepthLive] = useState(false);
+    const markSeenAt = useRef(0);
+    const markIsFresh = useCallback(() => Date.now() - markSeenAt.current < PRICE_POLL_INTERVAL_MS, []);
 
     useEffect(() => {
         const s = symbol.toLowerCase();
@@ -118,7 +115,7 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
         // broker publishes into the SAME frame cache and therefore never opens
         // a duplicate combined socket while this feed is live.
         const releaseFeedOwner = registerLivePaperFeed(s);
-        setMarkIndex(null); setTicker(null); setDepth(null); setKline(null);
+        setKline(null);
         setStatus('connecting');
         setDepthStaleSince(null);
         setPollSource('live');
@@ -126,17 +123,11 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
 
         let closed = false;
         const sockets = new Set<WebSocket>();
-        // @kline_1s is the paper broker's intra-window high/low source: a 30 s
-        // REST poll synthesizes high=low=last and misses the wicks that fill
-        // stops, targets and liquidations. Same combined socket, no extra one.
-        const combinedUrl = `${FUTURE_WS}/stream?streams=${s}@markPrice@1s/${s}@depth20@100ms/${s}@ticker/${s}@kline_1s`;
-        const klineUrl = `${FUTURE_WS}/ws/${s}@kline_${klineInterval(interval)}`;
 
         // Mutable handles shared between the WS path and the REST poll below.
         // lastMarkOrTickerAt: bumped ONLY by markPrice/ticker frames so the
         //   poll arms even when depth20 keeps flowing (depth alone does not
-        //   guarantee a fresh mark price — on the user's network
-        //   markPrice@1s is silently dropped while depth20@100ms flows).
+        //   guarantee a fresh mark price).
         // pollHandle: the current setInterval id for the REST fallback (0 if
         //   dormant). The WS onmessage handler clears it; the poll re-arms
         //   itself when the silence window has elapsed.
@@ -170,7 +161,9 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
         // flipping status 'live' while the kline socket was actually dead
         // (and one socket's `onclose` called a `start()` that re-opened BOTH,
         // accumulating duplicate depth feeds on every flap).
-        const open = (url: string, isCombined: boolean, onData: (payload: unknown) => void): void => {
+        // The market socket decides `status`; it and the book are never silent
+        // for long, so a stall means half-dead. A quiet coin's candle can be.
+        const open = (url: string, kind: 'market' | 'depth' | 'candle', onData: (payload: unknown) => void): void => {
             let attempt = 0;
             let retryTimer = 0;
             let gotMessage = false;
@@ -180,7 +173,7 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
 
             const scheduleRetry = (): void => {
                 if (closed) return;
-                if (isCombined) setFeedStatus('polling');
+                if (kind === 'market') setFeedStatus('polling');
                 gotMessage = false;
                 window.clearInterval(stallTimer);
                 const backoff = Math.min(MAX_BACKOFF_MS, 1000 * 2 ** attempt);
@@ -200,14 +193,14 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
                 }, CONNECT_TIMEOUT_MS);
                 ws.onopen = () => { attempt = 0; };
                 ws.onmessage = ev => {
-                    const payload = url.includes('/stream?') ? unwrapCombined(String(ev.data)) : safeParse(String(ev.data));
+                    const payload = unwrapCombined(String(ev.data));
                     if (payload) {
                         gotMessage = true;
                         lastMessageAt = Date.now();
                         // Once the first frame lands, the connectTimer's job is
                         // done — hand liveness to the rolling stall watchdog.
                         window.clearTimeout(connectTimer);
-                        if (isCombined && stallTimer === 0) {
+                        if (kind !== 'candle' && stallTimer === 0) {
                             // Phantom-live guard: a half-open TCP (laptop sleep,
                             // Wi-Fi roam, NAT timeout) never fires onclose, so
                             // 'live' would stick and EVERY REST fallback stays
@@ -237,33 +230,21 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
             connect();
         };
 
-        open(combinedUrl, true, msg => {
-            const mi = parseMarkPrice(msg); if (mi) {
-                publishPaperMark(symbol, mi.markPrice, mi.fundingRate);
-                setMarkIndex(mi);
-                lastMarkOrTickerAt.current = Date.now();
-                setFeedStatus('live');
-                if (pollHandle.current) {
-                    window.clearInterval(pollHandle.current);
-                    pollHandle.current = 0;
-                }
-                setPollSource('ws');
-                setDepthStaleSince(null);
-                return;
+        open(marketStreamUrl(symbol), 'market', msg => {
+            const { mark, ticker: tk } = publishMarketFrame(symbol, msg);
+            if (mark) { markSeenAt.current = Date.now(); setMarkIndex(mark); }
+            if (tk) setTicker(tk);
+            if (!mark && !tk) return;
+            lastMarkOrTickerAt.current = Date.now();
+            setFeedStatus('live');
+            if (pollHandle.current) {
+                window.clearInterval(pollHandle.current);
+                pollHandle.current = 0;
             }
-            const tk = parseTicker(msg); if (tk) {
-                publishPaperTicker(symbol, tk.lastPrice);
-                setTicker(tk);
-                lastMarkOrTickerAt.current = Date.now();
-                setFeedStatus('live');
-                if (pollHandle.current) {
-                    window.clearInterval(pollHandle.current);
-                    pollHandle.current = 0;
-                }
-                setPollSource('ws');
-                setDepthStaleSince(null);
-                return;
-            }
+            setPollSource('ws');
+            setDepthStaleSince(null);
+        });
+        open(depthStreamUrl(symbol), 'depth', msg => {
             const dp = parseDepth(msg); if (dp) {
                 setDepth(dp);
                 // Track the last depth frame so the surface can render
@@ -274,17 +255,9 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
                 depthSeenAt.current = Date.now();
                 setDepthStaleSince(null);
                 setDepthLive(true);
-                return;
-            }
-            // 1s klines on the SAME combined socket feed the paper broker's
-            // SL/TP/liquidation ticks with the intra-window high/low wicks.
-            // This is intentionally a separate state slot from the chart's
-            // chosen-interval kline socket below.
-            const kl = parseKline(msg); if (kl) {
-                publishPaperKline(symbol, kl);
             }
         });
-        open(klineUrl, false, msg => {
+        open(klineStreamUrl(symbol, interval), 'candle', msg => {
             const kl = parseKline(msg); if (kl) setKline(kl);
         });
 
@@ -325,7 +298,10 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
                     fetchFuturesTicker24h(symbol).catch(() => null),
                 ]);
                 if (closed) return;
+                // The socket spoke while this was in flight: its price is newer.
+                if (Date.now() - lastMarkOrTickerAt.current <= POLL_ARM_MS) return;
                 if (mi && (mi.available || mi.markPrice > 0 || mi.indexPrice > 0)) {
+                    markSeenAt.current = Date.now();
                     setMarkIndex({
                         markPrice: mi.markPrice,
                         indexPrice: mi.indexPrice,
@@ -357,6 +333,10 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
                 pollInFlight.current = false;
             }
         };
+
+        // A timeframe change keeps the mark but restarts these timers: with a
+        // dead socket the kept one would stand until the watcher below arms.
+        if (markIndex && !markIsFresh()) void runPollOnce();
 
         // Arming watcher: every STALL_CHECK_MS, decide whether to start the
         // poll interval. Independent of the per-socket stall watchdogs (those
@@ -413,9 +393,5 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
         };
     }, [symbol, interval]);
 
-    return { markIndex, ticker, depth, kline, status, depthStaleSince, depthLive, pollSource };
-};
-
-const safeParse = (raw: string): unknown => {
-    try { return JSON.parse(raw); } catch { return null; }
+    return { markIndex, ticker, depth, kline, status, depthStaleSince, depthLive, pollSource, markIsFresh };
 };

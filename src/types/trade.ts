@@ -374,7 +374,7 @@ export interface PaperTradeRecord {
   grossPnlUsd: number;
   /** Entry + exit fees on full notional. */
   feesUsd: number;
-  /** Cumulative 8h funding paid over the holding window (positive = paid). */
+  /** Cumulative funding paid over the holding window (positive = paid). */
   fundingPaidUsd: number;
   /** grossPnl − fees − funding. */
   netPnlUsd: number;
