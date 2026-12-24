@@ -92,7 +92,7 @@ npm run tauri:release       # REFUSES locally by design; releases run in CI
 | `render-probe` | rendered rows, send order, reload persistence, six surfaces, no inert controls, focus rings | a layout that breaks at 800px; a wrong number inside a counted row |
 | `installer-smoke` | the packaged exe launches and renders | anything after launch |
 | `verify:fast` | every read-only gate above runs green, concurrently | nothing new — it is the batch, not a weaker gate |
-| `probe:fast` | both probes pass with one shared Chromium against a fresh-or-explicitly-rebuilt `dist/` | the same coverage as boot-probe + render-probe; skips no check |
+| `probe:fast` | the startup chunk is inside its ratchet (`check:bundle`), and both probes pass with one shared Chromium against a fresh-or-explicitly-rebuilt `dist/` | the same coverage as boot-probe + render-probe; skips no check |
 
 **`render-probe` is the only gate that sees a rendered row.** A component that returns clean and
 renders nothing passes every other gate. Two rules it encodes: overlays mount outside `<main>`, and

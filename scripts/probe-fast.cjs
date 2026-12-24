@@ -7,7 +7,8 @@
  *   1. Freshness check: if dist/index.html is older than any source that
  *      feeds the production bundle (src/, public/, shared/, the
  *      configs), run `npm run build` first. A stale build is never tested
- *      silently; pass --rebuild to force one explicitly.
+ *      silently; pass --rebuild to force one explicitly. Then check:bundle:
+ *      CI refuses an oversized startup chunk, so it must fail here first.
  *   2. Launch ONE headless Chromium (launchServer) and hand its endpoint to
  *      both probes via AUGUST_PROBE_WS_ENDPOINT — each probe opens its own
  *      pages/contexts, but the browser process is paid for once.
@@ -158,6 +159,14 @@ const runProbeScript = (script, extraEnv) => new Promise((resolve) => {
     } else {
         phases.push('build: skipped (dist/ is fresh)');
         console.log('[probe:fast] dist/ is fresh — skipping the build (pass --rebuild to force one)');
+    }
+
+    const sizeCheck = spawn(process.execPath, [path.join(ROOT, 'scripts', 'check-bundle.cjs')], { cwd: ROOT, stdio: 'inherit', windowsHide: true });
+    const sizeCode = await new Promise((resolve) => sizeCheck.on('close', (code) => resolve(code ?? 1)));
+    phases.push(`check:bundle: exit=${sizeCode}`);
+    if (sizeCode !== 0) {
+        console.error('[probe:fast] the startup chunk is outside its limits — CI would refuse this build');
+        process.exit(1);
     }
 
     // 2. ONE Chromium for both probes.
