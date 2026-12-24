@@ -3,6 +3,26 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.12.1 — 2026-12-25
+
+Range: `v1.12.0..main`. Live prices and liquidations work again, and switching coins is safe.
+
+### Fixes
+
+- Live prices, candles and the 24-hour ticker stream again. Binance moved the addresses, so August was falling back to
+  slower reads.
+- Switching coins no longer sets off a false price alert or removes the lines an agent drew. An old price no longer
+  counts for an alert.
+- Liquidations are back, heard live while August is open. For the first five minutes, or when the connection is down,
+  August says it does not know yet. Totals are a minimum, because Binance sends at most one per coin per second.
+- Funding is described and charged as Binance settles it: every 8, 4 or 1 hours, depending on the coin. Paper trades use
+  the real settlements.
+- A paper limit order placed from the chart uses your own risk and leverage. When the stop is very tight, it goes in
+  smaller at the same stop and says so.
+- Coins under a cent show their real price in the scanner and on the chart, not "0.01".
+- The window no longer freezes while prices tick.
+- Settings → Profile shows a found update with a Download button.
+
 ## v1.12.0 — 2026-12-24
 
 Range: `v1.11.5..main`. August watches every USDT perp and tells you when a coin has a setup to check, with a banner
