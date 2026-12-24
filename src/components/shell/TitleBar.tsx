@@ -41,9 +41,9 @@ const TitleBar: React.FC<TitleBarProps> = ({
         <header
             data-testid="desktop-titlebar"
             data-tauri-drag-region
-            className="titlebar-drag electron-titlebar-bar relative z-titlebar flex shrink-0 items-center gap-2 bg-surface-backdrop"
+            className="electron-titlebar-bar relative z-titlebar flex shrink-0 items-center gap-2 bg-surface-backdrop"
         >
-            <div className="titlebar-no-drag flex shrink-0 items-center gap-1.5">
+            <div className="flex shrink-0 items-center gap-1.5">
                 <SidebarToggle expanded={navRailExpanded} onToggle={onToggleNavRail} />
                 <LayoutMiniToggle surface={surface} onSelectSurface={onSelectSurface} />
                 {!slotClaimed && (
@@ -62,7 +62,7 @@ const TitleBar: React.FC<TitleBarProps> = ({
                 data-tauri-drag-region
                 className="flex min-w-4 flex-1 items-center self-stretch"
             />
-            <div className="titlebar-no-drag flex shrink-0 items-center gap-2">
+            <div className="flex shrink-0 items-center gap-2">
                 <UpdateButton />
             </div>
             <WindowControls />

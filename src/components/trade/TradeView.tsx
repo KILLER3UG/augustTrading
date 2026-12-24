@@ -1110,7 +1110,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                         the 24h change rides beside it in a tinted pill, and the
                         tick flash still pulses the background — a print you can
                         see land, on a figure you can read at a glance. */}
-                    <div className="ml-1 flex shrink-0 items-baseline gap-2" {...dragGap}>
+                    <div className="ml-1 flex shrink-0 items-baseline gap-2" data-tauri-drag-region={tickerInTitleBar ? 'deep' : undefined}>
                         <div
                             key={tickFlash.seq}
                             data-testid="hero-price"

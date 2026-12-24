@@ -48,7 +48,7 @@ const WindowControls: React.FC = () => {
     if (!isTauri()) return null;
 
     return (
-        <div data-testid="window-controls" className="titlebar-no-drag flex h-9 shrink-0 items-stretch self-start">
+        <div data-testid="window-controls" className="flex h-9 shrink-0 items-stretch self-start">
             <button type="button" aria-label="Minimize" title="Minimize" className={BUTTON}
                 onClick={() => { void currentWindow().then(w => w.minimize()); }}>
                 <Glyph d="M0 5.5h10" />

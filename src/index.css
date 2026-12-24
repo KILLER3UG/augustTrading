@@ -2611,28 +2611,13 @@ body.motion-reduced .motion-tool-shimmer {
   -webkit-text-fill-color: currentColor !important;
 }
 
-/* Unified Electron desktop titlebar (titleBarStyle: 'hidden' + titleBarOverlay).
-   Empty bar space drags the native window; interactive controls opt out so
-   clicks reach the renderer and safe-area padding keeps clear of caption buttons. */
-.titlebar-drag {
-  -webkit-app-region: drag;
-  app-region: drag;
-  user-select: none;
-}
-.titlebar-no-drag,
-.titlebar-drag button,
-.titlebar-drag a,
-.titlebar-drag input,
-.titlebar-drag select,
-.titlebar-drag [role="button"],
-.titlebar-drag [role="group"] {
-  -webkit-app-region: no-drag;
-  app-region: no-drag;
-}
 /* The desktop title bar. The window has no native frame, so the caption
    buttons are the bar's own (WindowControls) and sit flush right: no space is
-   reserved for an overlay any more. */
+   reserved for an overlay any more. Empty space drags the window through
+   `data-tauri-drag-region`; a drag area declared here would make WebView2 move
+   dozens of native windows on every price tick (tests/titleBarDrag.test.ts). */
 .electron-titlebar-bar {
+  user-select: none;
   height: 36px;
   padding-left: 8px;
   padding-right: 0;
