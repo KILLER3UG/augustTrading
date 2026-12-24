@@ -160,13 +160,13 @@ export const SCAN_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'run_screener',
             description:
-                'Scan the WHOLE USDT-perp market at once (top coins by 24h volume): price, 24h change, RSI(14) on 15m, EMA trend regime, the trader\'s own logged W/L for each coin, and LIVE strategy-book setups (range breakouts, pin bars, inside bars, gaps, divergences, failed breakouts). Use to find candidates across the market without the user switching charts — then drill into a coin with get_market_packet or get_chart_view.',
+                'Scan the WHOLE USDT-perp market at once (about 15 seconds when it filters or re-orders): price, 24h change, RSI(14) on 15m, EMA trend regime, the trader\'s own logged W/L for each coin, and LIVE strategy-book setups (range breakouts, pin bars, inside bars, gaps, divergences, failed breakouts). Use to find candidates across the market without the user switching charts — then drill into a coin with get_market_packet or get_chart_view.',
             parameters: {
                 type: 'object',
                 properties: {
-                    top: { type: 'number', description: 'How many top-volume coins to scan, 5–30 (default 15).' },
-                    setupsOnly: { type: 'boolean', description: 'Only return coins with at least one live setup detected (default false).' },
-                    sort: { type: 'string', enum: ['volume', 'movers', 'setups'], description: 'Row order: volume (default), biggest 24h movers first, or most setups first.' },
+                    top: { type: 'number', description: 'How many coins to return, 5–30 (default 15).' },
+                    setupsOnly: { type: 'boolean', description: 'Read every coin and return only those with a live setup (default false).' },
+                    sort: { type: 'string', enum: ['volume', 'movers', 'setups'], description: 'Row order: volume (default: only the biggest coins are read), the whole market\'s biggest 24h movers first, or most setups first.' },
                 },
                 additionalProperties: false,
             },
@@ -178,11 +178,12 @@ export const SCAN_TOOL_DEFINITIONS: DeskToolDefinition[] = [
             name: 'find_best_setups',
             description:
                 'Scan the WHOLE USDT-perp market and RANK the best LIVE trade setups. It runs the market '
-                + 'screener (top coins by 24h volume, 15m RSI/EMA regime, the strategy-book setup detectors '
+                + 'screener (every coin, about 15 seconds; 15m RSI/EMA regime, the strategy-book setup detectors '
                 + 'and your own logged W/L for each coin), then scores every coin by measured confluence '
                 + 'and returns the top candidates with a reason printed for every point. '
                 + `Score = ${SCORE_FORMULA} `
                 + 'This is NOT a probability, a win rate or a trade plan: no entry, stop or target is implied, '
+                + 'a coin with a small 24h volume is hard to trade, '
                 + 'and a quiet market honestly returns NO candidates. Use when the trader asks for the best '
                 + 'setups, "what should I look at", or wants the market shortlisted. Then read one coin with '
                 + 'get_market_packet (passing its symbol) before naming any level, or put it on the chart '
@@ -190,7 +191,7 @@ export const SCAN_TOOL_DEFINITIONS: DeskToolDefinition[] = [
             parameters: {
                 type: 'object',
                 properties: {
-                    top: { type: 'number', description: 'How many top-volume coins to scan, 10-100 (default 40; a wider sweep is slower and may not finish inside the tool deadline).' },
+                    top: { type: 'number', description: 'Read only this many of the biggest coins by 24h volume (default: every coin).' },
                     limit: { type: 'number', description: 'How many ranked candidates to return, 1-20 (default 8).' },
                     minScore: { type: 'number', description: 'Minimum confluence score, 0-30 (default 3). Raise it for a stricter shortlist; lowering it on a thin market is a decision you must name.' },
                     direction: { type: 'string', enum: ['any', 'long', 'short'], description: 'Keep only one side (default any).' },

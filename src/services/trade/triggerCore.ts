@@ -36,6 +36,10 @@
  * this turn.
  */
 import { classifyUtcSession } from '../learning/executionAutopsyCore';
+import {
+    alertBanner, DEFAULT_MIN_SCORE, DEFAULT_MIN_VOLUME_USD, describeSetup, isBlind, MARKET_SCAN_INTERVALS, pickAlerts,
+    type MarketScanInterval, type MarketScanResult, type MarketScanSpec,
+} from './marketWatchCore';
 
 export type TriggerSession = 'Asia' | 'London' | 'NewYork';
 
@@ -68,6 +72,7 @@ export type TriggerCondition =
     | { kind: 'session_open'; session: TriggerSession; symbol?: string }
     | { kind: 'session_sweep'; symbol: string; session: TriggerSession; side: 'high' | 'low' }
     | { kind: 'signal_resolved'; symbol?: string }
+    | ({ kind: 'market_scan' } & MarketScanSpec)
     | { kind: 'before_commit'; requireTool: string };
 
 export interface TriggerState {
@@ -89,6 +94,12 @@ export interface TriggerState {
     sweptFor?: number;
     /** signal_resolved: resolutions at/before this time are already seen. */
     seenUntil?: number;
+    /** market_scan: what the last finished scan covered. */
+    scan?: { bar: number; at: number; listed: number; read: number; found: number };
+    /** market_scan: coin and side, and when it was last alerted. */
+    said?: Record<string, number>;
+    /** market_scan: when a fire last woke the model. */
+    wokeAt?: number;
 }
 
 export interface StandingTrigger {
@@ -102,6 +113,8 @@ export interface StandingTrigger {
     expiresAt: number;
     fires: number;
     lastFiredAt?: number;
+    /** What the last fire said, so an agent that only lists can read it. */
+    lastFire?: string;
     state: TriggerState;
 }
 
@@ -173,10 +186,16 @@ export interface TriggerObservation {
     range?: SessionRange | null;
     /** Resolved signals newer than state.seenUntil, oldest first. */
     resolutions?: { symbol: string; status: string; outcomeR?: number; at: number }[];
+    /** The newest finished market scan, for market_scan. */
+    scan?: MarketScanResult | null;
 }
 
 export interface TriggerFire {
     detail: string;
+    /** The Windows banner, when the detail is too long for one. */
+    banner?: { title: string; body: string; symbol?: string };
+    /** Alert the trader, but do not spend a model turn on it. */
+    quiet?: boolean;
 }
 
 /** Advance one trigger by one observation. Pure: returns the next state and
@@ -317,6 +336,27 @@ export const stepTrigger = (
             const lines = fresh.slice(-5).map(r => `${r.symbol} ${r.status}${typeof r.outcomeR === 'number' ? ` ${r.outcomeR >= 0 ? '+' : ''}${r.outcomeR.toFixed(2)}R` : ''}`);
             return { state: s, fire: { detail: `${fresh.length} signal(s) resolved: ${lines.join('; ')}` } };
         }
+        case 'market_scan': {
+            // Not an edge like the others: a setup that is live when the watch
+            // starts is what the trader asked to hear about. One look per scan.
+            const r = obs.scan;
+            if (!r || r.at === s.scan?.at) return { state: s, fire: null };
+            s.scan = { bar: r.bar, at: r.at, listed: r.listed, read: r.read, found: r.setups.length };
+            const { picked, rest, said } = pickAlerts(r.setups, s.said ?? {}, obs.nowMs);
+            s.said = said;
+            if (picked.length === 0) return { state: s, fire: null };
+            const quiet = s.wokeAt !== undefined && obs.nowMs - s.wokeAt < TRIGGER_COOLDOWN_MS;
+            if (!quiet) s.wokeAt = obs.nowMs;
+            return {
+                state: s,
+                fire: {
+                    quiet,
+                    detail: `the ${c.interval} scan of ${r.read} of ${r.listed} USDT perps found ${picked.length + rest.length} setup(s) to check: ${picked.map(describeSetup).join(' | ')}${rest.length > 0 ? ` | also ${rest.map(r => `${r.symbol} ${r.side}`).join(', ')}` : ''}. `
+                        + 'These passed the shortlist, which has shown no edge after fees on its own; read each with the signal procedure and say trade or wait',
+                    banner: alertBanner(picked, rest.length, c.interval),
+                },
+            };
+        }
         case 'before_commit':
             return { state: s, fire: null };
     }
@@ -335,13 +375,26 @@ export const describeTriggerCondition = (c: TriggerCondition): string => {
         case 'session_open': return `the ${c.session} session opens${c.symbol ? ` (${c.symbol})` : ''}`;
         case 'session_sweep': return `${c.symbol} sweeps the ${c.session} ${c.side}`;
         case 'signal_resolved': return `a signal resolves${c.symbol ? ` on ${c.symbol}` : ''}`;
+        case 'market_scan': return `a ${c.interval} candle closes and any USDT perp has a tradable ${c.side ?? 'long or short'} setup (score ${c.minScore}+, over $${Math.round(c.minVolumeUsd / 1e6)}M a day)`;
         case 'before_commit': return `before any emit_signal/present_trade, ${c.requireTool} has run this turn`;
     }
 };
 
+const clock = (ms: number): string => `${new Date(ms).toISOString().slice(0, 16).replace('T', ' ')} UTC`;
+
+/** What the last market scan covered. A scan that could not see the market
+ *  must never read as "nothing found". */
+export const describeScan = (scan: TriggerState['scan']): string => {
+    if (!scan) return 'first scan still running (about 2 minutes)';
+    if (isBlind(scan)) return `last scan at ${clock(scan.at)} could only read ${scan.read} of ${scan.listed} coins, so its result is unknown`;
+    return `last scan ${clock(scan.at)}: read ${scan.read} of ${scan.listed} coins, ${scan.found} passed`;
+};
+
 export const describeTrigger = (t: StandingTrigger, nowMs = Date.now()): string => {
     const days = Math.max(0, Math.ceil((t.expiresAt - nowMs) / 86_400_000));
-    return `${t.id}: WHENEVER ${describeTriggerCondition(t.condition)} → "${t.instruction}" (fired ${t.fires}×, ${days}d left)`;
+    return `${t.id}: WHENEVER ${describeTriggerCondition(t.condition)} → "${t.instruction}" (fired ${t.fires}×, ${days}d left)`
+        + (t.condition.kind === 'market_scan' ? `; ${describeScan(t.state.scan)}` : '')
+        + (t.lastFire && t.lastFiredAt ? `; last fired ${clock(t.lastFiredAt)}: ${t.lastFire}` : '');
 };
 
 /** Validate the model's create arguments into a condition, or say what is
@@ -375,12 +428,21 @@ export const parseTriggerCondition = (args: Record<string, unknown>): { ok: true
         }
         case 'signal_resolved':
             return { ok: true, condition: { kind, ...(sym ? { symbol: sym } : {}) } };
+        case 'market_scan': {
+            const interval = (args.interval ?? '1h') as MarketScanInterval;
+            if (!MARKET_SCAN_INTERVALS.includes(interval)) return { ok: false, error: `market_scan interval must be one of: ${MARKET_SCAN_INTERVALS.join(', ')}` };
+            const side = args.side === 'long' || args.side === 'short' ? args.side : null;
+            const score = Number(args.min_score ?? DEFAULT_MIN_SCORE);
+            const volume = Number(args.min_volume_musd ?? DEFAULT_MIN_VOLUME_USD / 1e6) * 1e6;
+            if (!(score >= 3 && score <= 20) || !(volume >= 0)) return { ok: false, error: 'market_scan needs min_score 3 to 20 and min_volume_musd 0 or more' };
+            return { ok: true, condition: { kind, interval, ...(side ? { side } : {}), minScore: score, minVolumeUsd: volume } };
+        }
         case 'before_commit': {
             const requireTool = String(args.require_tool ?? '').trim();
             if (!BEFORE_COMMIT_TOOLS.includes(requireTool)) return { ok: false, error: `before_commit needs require_tool, one of: ${BEFORE_COMMIT_TOOLS.join(', ')}` };
             return { ok: true, condition: { kind, requireTool } };
         }
         default:
-            return { ok: false, error: 'kind must be price_cross | funding | session_open | session_sweep | signal_resolved | before_commit' };
+            return { ok: false, error: 'kind must be price_cross | funding | session_open | session_sweep | signal_resolved | market_scan | before_commit' };
     }
 };

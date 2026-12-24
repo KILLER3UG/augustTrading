@@ -115,6 +115,12 @@ interface ElectronProviderBridge {
     platform?: string;
     setTitleBarOverlay?: (opts: { color?: string; symbolColor?: string; height?: number }) => Promise<boolean>;
     getVersion?: () => Promise<string>;
+    /** A Windows notification; false where the platform has none. */
+    showNotification?: (title: string, body: string, silent: boolean) => Promise<boolean>;
+    /** The window is visible, not minimized, and has the keyboard. */
+    isWindowInFront?: () => Promise<boolean>;
+    /** While on, closing the window hides August to the tray. */
+    setKeepRunning?: (on: boolean) => Promise<void>;
     checkForUpdates?: () => Promise<ElectronUpdateStatus | null>;
     downloadUpdate?: () => Promise<ElectronUpdateStatus | null>;
     installUpdate?: () => Promise<ElectronUpdateStatus | null>;

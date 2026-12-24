@@ -407,7 +407,7 @@ const App: React.FC = () => {
         isSettingsMenuVisible, isUserModalOpen, isWatchListVisible, setIsWatchListVisible,
         setIsSettingsMenuVisible, selectSurface, toggleNavRail, surface,
     });
-    useWatchNotifications();
+    useWatchNotifications(toast);
 
     // True once the ACTIVE profile's data has actually loaded. Owned here
     // because the autosave below is constructed before the loader further

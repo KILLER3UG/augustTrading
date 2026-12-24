@@ -4225,28 +4225,32 @@ async function main() {
         await sweepSurface('Trade Log', 12, ['journal-tab-analytics']);
 
         // ── The screener's door ───────────────────────────────────────────
-        // Phase 4 (P-3, owner ruling): the full-screen panel is GONE — the
-        // desk's run_screener / find_best_setups tools answer the market-wide
-        // question (the parity probe walks them and reads the table they
-        // print). What must stay true here is the REMOVAL itself: no trigger
-        // in the picker foot, no panel anywhere, while the picker still
-        // carries the trader's other doors.
+        // Gone with P-3, back on the owner's word (2026-12-24): the picker's
+        // foot opens it, its watch button arms and disarms the market scan,
+        // and Escape closes it.
         {
-            const doorState = await page.evaluate(() => ({
-                picker: !!document.querySelector('[data-testid="symbol-picker-trigger"]'),
-                screenerTrigger: !!document.querySelector('[data-testid="screener-trigger"]'),
-                screenerPanel: !!document.querySelector('[data-testid="screener-panel"]'),
-            }));
-            check('the screener panel is gone — the desk tools are the door',
-                doorState.picker && !doorState.screenerTrigger && !doorState.screenerPanel,
-                JSON.stringify(doorState));
-            // Back on the workspace for the sections that follow: the Journal
-            // sweep left the modal open over a dead surface, and the session
-            // chip the next block reads lives in the dock's bias row.
+            // The Journal sweep left the modal open over a dead surface.
             await navTo('Analyze');
             await page.locator('[data-testid="trade-view"]')
                 .waitFor({ timeout: 12000 }).then(() => true).catch(() => false);
             await sleep(600);
+            const seen = { open: false, armed: '', stopped: '', closed: false };
+            await page.locator('[data-testid="symbol-picker-trigger"]').first().click();
+            await page.locator('[data-testid="screener-trigger"]').click();
+            const panel = page.locator('[data-testid="screener-panel"]');
+            seen.open = await panel.waitFor({ timeout: 8000 }).then(() => true).catch(() => false);
+            const toggle = page.locator('[data-testid="market-watch-toggle"]');
+            await toggle.click();
+            await sleep(300);
+            seen.armed = await toggle.innerText();
+            await toggle.click();
+            await sleep(300);
+            seen.stopped = await toggle.innerText();
+            await page.keyboard.press('Escape');
+            seen.closed = await panel.waitFor({ state: 'detached', timeout: 5000 }).then(() => true).catch(() => false);
+            check('the screener opens from the picker, and its watch starts and stops',
+                seen.open && /Stop watching/.test(seen.armed) && /Watch and alert me/.test(seen.stopped) && seen.closed,
+                JSON.stringify(seen));
         }
 
         // ── The session chip names the region and opens the disclosure ────

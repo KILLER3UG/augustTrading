@@ -3210,9 +3210,9 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('chart head: no tool buttons and no metrics band',
         !/screener-trigger/.test(trade.slice(0, trade.indexOf('<SymbolPicker')))
             && !/trade-pinned-trigger/.test(trade.slice(0, trade.indexOf('<SymbolPicker')))
-            && !/onOpenScreener/.test(trade)
+            && /onOpenScreener=/.test(trade)
             && /onOpenWatchList=\{onOpenWatchList\}/.test(trade),
-        'the tools moved into the symbol picker; the screener door left with P-3');
+        'the tools live in the symbol picker, not on the chart head');
     ok('chart head: ONE book control — the drawer strip, not a second head toggle',
         !/trade-book-toggle/.test(trade) && /orderbook-drawer-strip/.test(trade),
         'two controls for one action is the chrome the mock deletes');
@@ -3340,13 +3340,12 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     const picker = read('src/components/trade/SymbolPicker.tsx');
     const trade = read('src/components/trade/TradeView.tsx');
     const rail = read('src/components/shell/ShellRail.tsx');
-    // Phase 4 (P-3, owner 2026-11-17): the screener PANEL left — the desk's
-    // run_screener / find_best_setups tools are the door now (parity probe
-    // P-3 proves the table and the ranked setups from the tool output).
-    ok('screener: the panel is gone; the desk tools are the door',
-        !fs.existsSync(path.join(ROOT, 'src/components/trade/ScreenerPanel.tsx'))
-            && !/screener-trigger/.test(picker)
-            && !/ScreenerPanel/.test(trade)
+    // The panel left with P-3 (2026-11-17) and came back on the owner's word
+    // (2026-12-24): the trader and the desk's tools each keep a door to it.
+    ok('screener: the picker opens the panel, and the desk tools stay',
+        /screener-trigger/.test(picker)
+            && /<ScreenerPanel /.test(trade)
+            && /market-watch-toggle/.test(read('src/components/trade/MarketWatchButton.tsx'))
             && /run_screener|find_best_setups/.test(readDeskSources()));
     const toggle = read('src/components/shell/SidebarToggle.tsx');
     const outlet = read('src/components/shell/SurfaceOutlet.tsx');
@@ -3457,10 +3456,8 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         sc.includes('degraded: boolean')
         && sc.includes("r.degraded ? '*' : ''")
         && sc.includes('spotMirrorSourceNote'));
-    // Phase 4 (P-3): the human panel is gone — the digest the desk tools print
-    // IS the render now, so the marker's one reader is `screener.ts` itself.
-    ok('screener: the spot-mirror marker rides the digest (the panel is gone)',
-        sc.includes("'*'") && !fs.existsSync(path.join(ROOT, 'src/components/trade/ScreenerPanel.tsx')));
+    ok('screener: the spot-mirror marker rides the digest and the panel',
+        sc.includes("'*'") && /degraded/.test(read('src/components/trade/ScreenerPanel.tsx')));
     ok('the third ingestion path is gated: MarketDataService parses through candleShape',
         read('src/services/analysis/MarketDataService.ts').includes('coerceCandles')
         && read('src/utils/candleShape.ts').includes('MarketDataService'));

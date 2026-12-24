@@ -42,15 +42,18 @@ export const WORKFLOW_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'standing_trigger',
             description:
-                'The trader\'s standing "whenever X, do Y" rules, run by the harness so they never depend on you remembering. Use when the trader says whenever / every time / each time / before every. action "create" arms one: kind price_cross (symbol, level, side above|below; fires when TWO 5m bars in a row close beyond the level — confirm "close" for one bar, "touch" for the first print, only when the trader asks for faster; "retest" wakes only after the break comes back to the level and closes away again, when the trader wants break-and-retest), funding (symbol, threshold_pct in percent, e.g. 0.05), session_open (session Asia|London|NewYork), session_sweep (symbol, session, side high|low — fires when price trades through that session\'s completed range), signal_resolved (symbol optional), before_commit (require_tool — the harness holds every emit_signal/present_trade until that tool ran this turn). instruction = what you must do when it fires, in the trader\'s words. Fires on the transition, never on a state that already held; 30-min cooldown; expires after days (default 14, max 60). "list" shows them; "remove" deletes one by id.',
+                'The trader\'s standing "whenever X, do Y" rules, run by the harness so they never depend on you remembering. Use when the trader says whenever / every time / each time / before every. action "create" arms one: kind price_cross (symbol, level, side above|below; fires when TWO 5m bars in a row close beyond the level — confirm "close" for one bar, "touch" for the first print, only when the trader asks for faster; "retest" wakes only after the break comes back to the level and closes away again, when the trader wants break-and-retest), funding (symbol, threshold_pct in percent, e.g. 0.05), session_open (session Asia|London|NewYork), session_sweep (symbol, session, side high|low — fires when price trades through that session\'s completed range), signal_resolved (symbol optional), market_scan (EVERY USDT perp, on each closed candle; use it when the trader says watch the market / all coins / tell me if anything is tradable; interval 15m|1h|4h default 1h, side long|short optional, min_score default 9, min_volume_musd default 10; a fire shows the trader a banner with a sound), before_commit (require_tool — the harness holds every emit_signal/present_trade until that tool ran this turn). instruction = what you must do when it fires, in the trader\'s words. Fires on the transition, never on a state that already held (market_scan also reports what is live at the first scan); 30-min cooldown (market_scan still alerts the trader inside it, but does not wake you); expires after days (default 14, market_scan 60, max 60). "list" shows them; "remove" deletes one by id.',
             parameters: {
                 type: 'object',
                 properties: {
                     action: { type: 'string', enum: ['create', 'list', 'remove'] },
-                    kind: { type: 'string', enum: ['price_cross', 'funding', 'session_open', 'session_sweep', 'signal_resolved', 'before_commit'] },
+                    kind: { type: 'string', enum: ['price_cross', 'funding', 'session_open', 'session_sweep', 'signal_resolved', 'market_scan', 'before_commit'] },
                     symbol: { type: 'string' },
                     level: { type: 'number' },
-                    side: { type: 'string', enum: ['above', 'below', 'high', 'low'] },
+                    side: { type: 'string', enum: ['above', 'below', 'high', 'low', 'long', 'short'] },
+                    interval: { type: 'string', enum: ['15m', '1h', '4h'], description: 'market_scan: the candle each scan waits for.' },
+                    min_score: { type: 'number', description: 'market_scan: screener score a coin must reach.' },
+                    min_volume_musd: { type: 'number', description: 'market_scan: 24h volume a coin must trade, in millions of USD.' },
                     threshold_pct: { type: 'number' },
                     session: { type: 'string', enum: ['Asia', 'London', 'NewYork'] },
                     require_tool: { type: 'string' },

@@ -200,8 +200,8 @@ form in the server `instructions`, and the skill `agentClient/skills/august-sign
 (installed beside the client; Settings shows where Claude Code and Codex take it, and Antigravity's
 `mcp_config.json` entry).
 The native MCP server's prompt text is pinned to `tests/fixtures/mcpPrompts.golden.json`.
-While Agent access is on, closing the window **hides it to the tray** (Open August / Quit) so
-agents keep the desk; with it off, closing quits. `"August Trading.exe" --background` starts it
+While Agent access is on, or a standing alert or background task is running, closing the window **hides it to the tray**
+(Open August / Quit) so agents keep the desk and alerts keep coming; with neither, closing quits. `"August Trading.exe" --background` starts it
 hidden in the tray (never under `AUGUST_SMOKE_TEST`). One August runs per Windows session: a second
 launch hands its command line to the running one and exits — a plain launch brings the window back,
 a `--background` one leaves it as it is; the release smoke skips the lock. **Start at login** is an

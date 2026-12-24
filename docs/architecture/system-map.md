@@ -883,8 +883,19 @@ non-offered tool still cannot run it.
 Market discovery is one ranked path, not three independent features.
 `find_best_setups` runs the same `runScreenerWithStatus` scan as `run_screener` and
 hands the rows to `rankBestSetups` (`src/services/trade/bestSetups.ts › rankBestSetups`);
-there is no separate human screener table (the panel left in 2fc80c5f), so the
-app has exactly one notion of a "best" coin. A score is a confluence count with
+the trader's own screener (`ScreenerPanel`, from the coin picker) paints the same rows
+over every USDT perp, so the app has exactly one notion of a "best" coin. Both tools read the
+whole market too (about 12 seconds, so they get a longer deadline: `src/services/analysis/deskTools/turnBudget.ts` ›
+`toolDeadlineMs`); only `run_screener`'s plain volume list stops at the rows it returns.
+
+The **market watch** repeats that scan: a `market_scan` standing trigger
+(`src/services/trade/marketWatchScan.ts` › `latestMarketScan`) reads every perp after each closed
+candle and alerts on the few that pass `src/services/trade/marketWatchCore.ts` › `judgeCoin`. The
+scan runs in the background at bulk priority (`FUTURES_BULK_WEIGHT_LIMIT`, half the exchange's
+per-minute weight). One that read under 80% of the coins says its result is unknown, never
+"nothing found". Every alert leaves through `src/services/infrastructure/alertService.ts` ›
+`raiseAlert`: a banner and chime inside August when it is in front, a Windows notification
+(`notify_show`) when it is not. A score is a confluence count with
 a printed reason per point, never a probability or a trade plan. `switch_chart_symbol`
 is the workflow's one actuation: it checks the coin against the live USDT-perp
 universe and writes the shared session through `setActiveSymbol`
@@ -1179,7 +1190,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   answer is `null` and named, never zero. Market structure is one Rust module, `setup_replay` included
   (`crates/august-core/src/smc.rs` › `read_smc`), pinned to `src/utils/smcStructure.ts` by
   `smc_structure.json`; draw on liquidity and calendar flags stay in the app.
-- **It outlives the window.** While Agent access is on, closing the main window hides it to a
+- **It outlives the window.** While Agent access is on, or a standing alert or background task is running, closing the main window hides it to a
   tray icon instead of quitting (`src-tauri/src/background.rs` › `close_action`, read from
   `agent-bridge.json` in Rust through `crates/august-runtime/src/agent_bridge.rs` › `config`);
   the tray's "Open August" brings it back and "Quit" exits through `RunEvent::Exit`, which stops

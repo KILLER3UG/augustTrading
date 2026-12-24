@@ -113,6 +113,11 @@ export interface HarnessSettings {
      *  signal; the signal never gates or places a trade. Owner-only: no desk
      *  tool writes this key. */
     quantEngineEnabled: boolean;
+    /** Alerts (a fired watch, trigger or market scan) show a banner: Windows'
+     *  own when August is not in front, one inside August when it is. */
+    alertBanners: boolean;
+    /** Alerts play a sound. */
+    alertSound: boolean;
 }
 
 const KEY = 'harness_settings_v1';
@@ -212,6 +217,8 @@ export const getHarnessSettings = (): HarnessSettings => {
         // edge is weak (t~0.6 on 30 OOS setups), so an absent key must not
         // quietly put it in front of every model.
         quantEngineEnabled: stored.quantEngineEnabled === true,
+        alertBanners: stored.alertBanners !== false,
+        alertSound: stored.alertSound !== false,
         // The trader's Risk Constitution rides the frozen session prefix;
         // length-capped here at the STORE so one oversized paste cannot bloat
         // every future prefix regardless of what the editor sends.

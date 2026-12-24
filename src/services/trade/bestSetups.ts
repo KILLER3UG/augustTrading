@@ -222,10 +222,10 @@ const fmt = (n: number): string => n.toLocaleString('en-US', { maximumFractionDi
  *  promoting the least-bad row to "best". */
 export const bestSetupsToMarkdown = (
     result: BestSetupsResult,
-    meta: { top: number; interval: string; minScore: number },
+    meta: { interval: string; minScore: number },
 ): string => {
     const head = [
-        `BEST SETUPS — asked for the top ${meta.top} USDT perps by 24h volume, measured ${result.scanned} (${meta.interval} read).`,
+        `BEST SETUPS — ${result.scanned} USDT perps read on ${meta.interval} (Binance futures).`,
         `${result.withSetups} carried a live directional setup; ${result.eligible} cleared score >= ${meta.minScore}.`,
         `Score is a confluence count, NOT a probability: ${SCORE_FORMULA}`,
     ];
@@ -243,7 +243,7 @@ export const bestSetupsToMarkdown = (
         return [
             `${i + 1}. ${r.symbol} · ${r.direction.toUpperCase()} · score ${r.score}`,
             `   price ${fmt(r.price)} · 24h ${r.change24h >= 0 ? '+' : ''}${r.change24h.toFixed(1)}% `
-            + `· RSI14 ${r.rsi14 ?? '—'} · regime ${r.regime} · your edge ${r.edge || '—'}`,
+            + `· 24h volume $${(r.quoteVolume / 1e6).toFixed(1)}M · RSI14 ${r.rsi14 ?? '—'} · regime ${r.regime} · your edge ${r.edge || '—'}`,
             `   setups: ${setups || '—'}`,
             `   why: ${r.reasons.join('; ')}`,
         ].join('\n');

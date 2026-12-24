@@ -23,8 +23,9 @@ interface SymbolPickerProps {
     onChange: (symbol: string) => void;
     /** The chart head is the symbol, the price and the funding (v3) — the
      *  market TOOLS that used to sit there live in this menu's foot, so they
-     *  keep a door without decorating the head. Pinned signals are the one
-     *  left; the screener panel was retired for the desk's `find_best_setups`. */
+     *  keep a door without decorating the head: the screener and the pinned
+     *  signals. */
+    onOpenScreener?: () => void;
     onOpenWatchList?: () => void;
     watchOpenCount?: number;
 }
@@ -32,7 +33,7 @@ interface SymbolPickerProps {
 const display: (symbol: string) => string = symbolDisplay;
 
 export const SymbolPicker: React.FC<SymbolPickerProps> = ({
-    symbols, value, onChange, onOpenWatchList, watchOpenCount = 0,
+    symbols, value, onChange, onOpenScreener, onOpenWatchList, watchOpenCount = 0,
 }) => {
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
@@ -218,8 +219,16 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                                 </button>
                             ))}
                         </div>
-                        {onOpenWatchList && (
+                        {(onOpenScreener || onOpenWatchList) && (
                             <div className="flex items-center gap-1 border-t border-hairline px-2 py-1.5">
+                                {onOpenScreener && (
+                                    <button type="button" data-testid="screener-trigger"
+                                        onClick={() => { setOpen(false); onOpenScreener(); }}
+                                        aria-label="Open market screener" title="Scan every USDT perp"
+                                        className="flex flex-1 items-center justify-center gap-1.5 rounded-control px-2 py-1 text-ui-dense text-zinc-400 transition-colors hover:bg-white/[0.06] hover:text-zinc-100">
+                                        Screener
+                                    </button>
+                                )}
                                 {onOpenWatchList && (
                                     <button type="button" data-testid="trade-pinned-trigger"
                                         onClick={() => { setOpen(false); onOpenWatchList(); }}

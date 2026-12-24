@@ -160,7 +160,7 @@ export const buildTradeChatSystemPrompt = (profile: EffectivePromptProfile = 'st
     // The tool guide that used to ride EVERY user turn (tradeChatContext) lives
     // here once: static text belongs in the cached prefix, and it named retired
     // writers (skill_write, write_memory_note, amend_memory, forge_tool).
-    'DESK TOOLS: newer data via `get_chart_view`, `get_market_packet`, `get_all_timeframes` — never invent a number. Draw with `draw_on_chart`/`mark_trade_levels`; copy `get_key_levels` fences verbatim; `watch_price` at the trigger; the rest (`scan_setups`, `wake_me`, book, liquidations) via `load_tools`. Re-check a POSSIBLY STALE drawing first.',
+    'DESK TOOLS: newer data via `get_chart_view`, `get_market_packet`, `get_all_timeframes` — never invent a number. Draw with `draw_on_chart`/`mark_trade_levels`; copy `get_key_levels` fences verbatim; `watch_price` at the trigger; the rest (`scan_setups`, `wake_me`, book, liquidations; `standing_trigger` kind market_scan to watch ALL coins and alert) via `load_tools`. Re-check a POSSIBLY STALE drawing first.',
 ].join('\n\n');
 
 /** Build Chat surface static system prompt from the shared kernel. */

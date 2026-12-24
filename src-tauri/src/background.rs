@@ -1,6 +1,6 @@
 //! Keep the desk answering outside agents with its window closed.
 //!
-//! While Agent access is on, closing the main window hides it to a tray icon
+//! While Agent access is on, or a standing alert or background task is running, closing the main window hides it to a tray icon
 //! instead of quitting, so the loopback bridge (`august_runtime::agent_bridge`)
 //! and the renderer that answers it stay alive. `--background` starts the app
 //! with the window hidden and the tray shown. A resident app must also be the
@@ -91,14 +91,15 @@ pub enum CloseAction {
     Quit,
 }
 
-/// The close decision. Agent access on keeps the desk resident; a
+/// The close decision. `needed` (Agent access is on, or a market watch is
+/// armed) keeps the desk resident; a
 /// `--background` launch asked to be resident, so it stays resident too. The
 /// smoke always quits.
-pub fn close_action(agent_access: bool, launch: Launch) -> CloseAction {
+pub fn close_action(needed: bool, launch: Launch) -> CloseAction {
     if launch.smoke {
         return CloseAction::Quit;
     }
-    if agent_access || launch.background {
+    if needed || launch.background {
         CloseAction::Hide
     } else {
         CloseAction::Quit
@@ -125,7 +126,7 @@ pub fn ensure_tray<R: Runtime>(app: &AppHandle<R>) -> tauri::Result<()> {
     let quit = MenuItem::with_id(app, MENU_QUIT, "Quit", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&open, &quit])?;
     let mut tray = TrayIconBuilder::with_id(TRAY_ID)
-        .tooltip("August Trading — agents can still reach the desk")
+        .tooltip("August Trading is still running")
         .menu(&menu)
         .show_menu_on_left_click(false)
         .on_menu_event(|app, event| match event.id().as_ref() {

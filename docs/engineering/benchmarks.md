@@ -429,3 +429,22 @@ recorded here.
 - What it does not say: the bracket is the baseline's, chosen so that only the entry timing
   differs. A volatility-scaled bracket was not tested. Testing one now would be a new trial with its
   own line declared before the run, not a retune of this one.
+
+## Check: does any filter make a scan setup worth taking? (2026-12-24, before the market watch)
+
+Run once over the 100 most traded USDT perps, 1000 candles each, older half against newer half, stop
+1.5 ATR, target 2R, after fees. It was exploratory: several filters were tried on the same data.
+
+| Candles | Triggers | Any trigger, older half | Any trigger, newer half |
+|---|---|---|---|
+| 1h | 7,760 | -0.102R | -0.090R |
+| 15m | 6,340 | -0.319R | -0.078R |
+
+No filter was reliably positive in both halves: the coin's own past result, the EMA200 trend, a
+screener score of 5, 8 or 10 and more, their combinations, or any single setup.
+`absorption_reversal` is not in these numbers: a bug kept it from ever triggering until later that day.
+
+**So the market watch is a shortlist, not a signal.** Its alert says "a setup to read, not a proven
+trade", shows the coin's own small record, and the read decides. `MAX_COST_R`, `MIN_NET_R` and the
+default score are judgment, not tuned, and have no measured edge. On four days of 1h candles the defaults
+would have alerted about 13 times a day, and each alert can cost one model turn.

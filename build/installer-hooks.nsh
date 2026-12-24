@@ -29,3 +29,8 @@
     ${EndIf}
   ${EndIf}
 !macroend
+
+; The notification id August registers for its alerts (src-tauri commands/notify.rs).
+!macro NSIS_HOOK_POSTUNINSTALL
+  DeleteRegKey HKCU "Software\Classes\AppUserModelId\com.augusttrading.desktop"
+!macroend

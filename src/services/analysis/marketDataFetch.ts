@@ -216,6 +216,33 @@ const acquireFuturesSlot = async (): Promise<void> => {
     }
 };
 
+/** A market-wide scan stops at half the weight ceiling and waits for the next
+ *  minute, so the live prices always have the other half. It books no slot in
+ *  the request window above: 500 candle reads there would stall every price.
+ *
+ *  All scans share one count kept HERE. Binance sends its used-weight header
+ *  without exposing it to cross-origin script, so in the app the gauge reads 0
+ *  and cannot be the only brake. */
+export const FUTURES_BULK_WEIGHT_LIMIT = FUTURES_WEIGHT_CEILING / 2;
+/** A short desk scan may go past a market-wide one: its tool call has a 20s deadline. */
+export const FUTURES_DESK_SCAN_WEIGHT_LIMIT = FUTURES_BULK_WEIGHT_LIMIT + 300;
+/** What one candle read of 100 to 499 bars costs. */
+const BULK_READ_WEIGHT = 2;
+let bulkMinute = -1;
+let bulkWeight = 0;
+const acquireBulkSlot = async (limit: number): Promise<void> => {
+    for (;;) {
+        const now = nowImpl();
+        const minute = Math.floor(now / 60_000);
+        if (minute !== bulkMinute) { bulkMinute = minute; bulkWeight = 0; }
+        if (Math.max(bulkWeight, futuresWeightMinute === minute ? futuresUsedWeight1m : 0) < limit) {
+            bulkWeight += BULK_READ_WEIGHT;
+            return;
+        }
+        await delayImpl(60_000 - (now % 60_000) + 250);
+    }
+};
+
 /**
  * Injectable transport: tests swap `fetchImpl` through the test hooks below
  * instead of mutating `globalThis.fetch` (which races every concurrent test
@@ -248,18 +275,18 @@ let nowImpl: () => number = realClockNow;
  *    host cycling immediately — short waits retry once inline, long waits fail
  *    fast so adapters emit an honest DATA_UNAVAILABLE envelope;
  *  - the x-mbx-used-weight-1m gauge self-throttles issuance at 90% of the
- *    2,400/min ceiling (see acquireFuturesSlot).
+ *    2,400/min ceiling (see acquireFuturesSlot; reads with a `bulkLimit`: acquireBulkSlot).
  */
-export const robustFuturesFetch = async (apiPath: string, timeoutMs: number = 15000, allowCooldownRetry: boolean = true): Promise<Response> => {
+export const robustFuturesFetch = async (apiPath: string, timeoutMs: number = 15000, allowCooldownRetry: boolean = true, bulkLimit: number = 0): Promise<Response> => {
     const cooldownRemaining = futuresCooldownUntilMs - nowImpl();
     if (cooldownRemaining > 0) {
         if (allowCooldownRetry && cooldownRemaining <= FUTURES_COOLDOWN_MAX_INLINE_WAIT_MS) {
             await delayImpl(cooldownRemaining);
-            return robustFuturesFetch(apiPath, timeoutMs, false);
+            return robustFuturesFetch(apiPath, timeoutMs, false, bulkLimit);
         }
         throw new FuturesRateLimitedError(`Binance Futures unavailable: IP-level cooldown active${futuresCooldownReason ? ` (${futuresCooldownReason})` : ''} for another ${Math.ceil(cooldownRemaining / 1000)}s — failing fast instead of hammering the rate limiter`);
     }
-    await acquireFuturesSlot();
+    await (bulkLimit > 0 ? acquireBulkSlot(bulkLimit) : acquireFuturesSlot());
     let lastError: Error | null = null;
     let lastStatus: number | null = null;
 
@@ -300,7 +327,7 @@ export const robustFuturesFetch = async (apiPath: string, timeoutMs: number = 15
                 // NEVER cycle hosts against an IP-level gate.
                 if (allowCooldownRetry && remainingMs <= FUTURES_COOLDOWN_MAX_INLINE_WAIT_MS) {
                     await delayImpl(remainingMs);
-                    return robustFuturesFetch(apiPath, timeoutMs, false);
+                    return robustFuturesFetch(apiPath, timeoutMs, false, bulkLimit);
                 }
                 throw new FuturesRateLimitedError(`Binance Futures ${response.status} (${futuresCooldownReason}): IP cooldown latched for ${Math.ceil(remainingMs / 1000)}s — failing fast without trying the remaining hosts`);
             }
@@ -350,6 +377,7 @@ export const __futuresRateLimitTestHooks = {
         futuresCooldownReason = '';
         futuresUsedWeight1m = 0;
         futuresWeightMinute = -1;
+        bulkMinute = -1;
         futuresRequestTimes.length = 0;
         futuresHostLastStatus.clear();
         clearMarketDataCache();

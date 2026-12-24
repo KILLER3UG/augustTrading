@@ -135,7 +135,7 @@ const emptyContext = (candles: Kline[], atr: number): PlaybookContext => ({
  * Evaluate ONLY the requested detector strictly on `prefix` (`candles[..i]`).
  * Never reads any candle after index `i`.
  */
-const evaluateSetupAtPrefix = (
+export const evaluateSetupAtPrefix = (
     setup: ReplaySetupName,
     prefix: Kline[],
     atr: number,

@@ -49,6 +49,11 @@ export const DESK_TURN_WRAPUP_AT = 0.8;
  * live bubble, so a stuck tool reads as a hung app. Must stay well under
  * `DESK_TURN_BUDGET_MS`, or one lookup spends the entire turn. */
 export const DESK_TOOL_TIMEOUT_MS = 20_000;
+/** Reading every coin takes about 12 seconds, longer when the exchange's limit
+ *  for this minute is nearly used. Under the 60s an outside agent's call may take. */
+const MARKET_SCAN_TIMEOUT_MS = 55_000;
+export const toolDeadlineMs = (name: string): number =>
+    (name === 'run_screener' || name === 'find_best_setups' ? MARKET_SCAN_TIMEOUT_MS : DESK_TOOL_TIMEOUT_MS);
 
 /** A lookup that outlives this says so on its own row. Two seconds is the
  *  threshold the mission sets for "anything over about 2 seconds". */

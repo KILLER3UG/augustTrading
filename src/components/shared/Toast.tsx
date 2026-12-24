@@ -60,8 +60,9 @@ export const useToastActions = () => {
         // cannot be read in the 5s a one-line "no provider configured" gets.
         warning: (title: string, message?: string, durationMs?: number) =>
             addToast({ type: 'warning', title, message, ...(durationMs ? { duration: durationMs } : {}) }),
-        info: (title: string, message?: string) =>
-            addToast({ type: 'info', title, message }),
+        /** `durationMs` 0 keeps it until the trader dismisses it. */
+        info: (title: string, message?: string, action?: Toast['action'], durationMs?: number) =>
+            addToast({ type: 'info', title, message, action, duration: durationMs }),
     }), [addToast]);
 };
 

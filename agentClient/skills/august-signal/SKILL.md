@@ -27,6 +27,21 @@ procedure as the server's `signal_procedure` prompt.
 derivatives disagree, no base rate, or `trade_math` marks the plan inverted). A refusal is a valid
 answer; a forced signal is not.
 
+## "Watch the market and tell me"
+
+For a look right now, `find_best_setups` reads every USDT perp in about 15 seconds and ranks the live setups.
+
+When the trader asks to be told about a tradable setup on any coin, do not loop over symbols yourself.
+Arm August's own scan (full access, August running):
+`standing_trigger` with `action: create`, `kind: market_scan`, `interval` (`15m`, `1h` or `4h`) and an
+`instruction`. It reads every USDT perp after each closed candle and shows the trader a banner with a
+sound. `action: list` shows the last scan and the last alert, `action: remove` stops it.
+
+- **A pass is a shortlist, not a signal.** No filter in it has shown an edge after fees. Run the steps
+  above on the coin, then say trade or wait.
+- **Say when it was blind.** "Result is unknown" means the exchange did not answer for enough coins; it
+  never means that nothing was found.
+
 ## Pitfalls
 
 - **A number without a tool result is a guess.** Every level, rate and ratio in the thesis and the

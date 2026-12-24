@@ -121,6 +121,7 @@ export {
   BarChart3,
   Bookmark,
   Box,
+  Bell,
   BookOpen,
   Bot,
   Brain,

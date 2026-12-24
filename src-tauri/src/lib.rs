@@ -32,10 +32,12 @@ use tauri::{Emitter, Manager};
 /// renderer; these switch that off. wry's `background_throttling` policy only
 /// reaches WKWebView, so on WebView2 it has to be browser arguments. Chromium
 /// keeps only the last `--disable-features`, so the occlusion and intensive
-/// wake-up features join wry's own list instead of a second switch.
+/// wake-up features join wry's own list instead of a second switch. The autoplay
+/// switch lets an alert chime before the trader has clicked anything.
 #[cfg(windows)]
 const WEBVIEW2_BROWSER_ARGS: &str = "--disable-features=msWebOOUI,msPdfOOUI,msSmartScreenProtection,CalculateNativeWinOcclusion,IntensiveWakeUpThrottling \
---disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows";
+--disable-background-timer-throttling --disable-renderer-backgrounding --disable-backgrounding-occluded-windows \
+--autoplay-policy=no-user-gesture-required";
 
 /// The DevTools port the packaged-app smoke attaches to, or `None`.
 ///
@@ -112,7 +114,9 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(commands::update::UpdaterState::default())
         .manage(launch)
-        // While Agent access is on (or after a `--background` launch), closing
+        .manage(commands::notify::KeepRunning::default())
+        // While Agent access is on, or a standing alert or background task is running (or after a
+        // `--background` launch), closing
         // the main window hides it to the tray so the bridge keeps answering.
         // The switch is read from `agent-bridge.json` at the moment of close.
         .on_window_event(|window, event| {
@@ -123,7 +127,8 @@ pub fn run() {
             let app = window.app_handle();
             let agent_access = app.state::<AppState>().agent_bridge.config().enabled;
             let launch = *app.state::<background::Launch>();
-            if background::close_action(agent_access, launch) == background::CloseAction::Hide {
+            let watching = app.state::<commands::notify::KeepRunning>().0.load(std::sync::atomic::Ordering::Relaxed);
+            if background::close_action(agent_access || watching, launch) == background::CloseAction::Hide {
                 match background::ensure_tray(app) {
                     Ok(()) => {
                         api.prevent_close();
@@ -232,6 +237,9 @@ pub fn run() {
             commands::mcp::mcp_list_tools,
             commands::mcp::mcp_call_tool,
             commands::mcp::mcp_status,
+            commands::notify::notify_show,
+            commands::notify::set_keep_running,
+            commands::notify::window_in_front,
             commands::update::update_check,
             commands::update::update_download,
             commands::update::update_install,

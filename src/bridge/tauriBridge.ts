@@ -52,6 +52,9 @@ export const TAURI_COMMANDS = {
     'mcp:listTools': 'mcp_list_tools',
     'mcp:callTool': 'mcp_call_tool',
     'mcp:status': 'mcp_status',
+    'notify:show': 'notify_show',
+    'notify:window-in-front': 'window_in_front',
+    'notify:keep-running': 'set_keep_running',
     'update:check': 'update_check',
     'update:download': 'update_download',
     'update:install': 'update_install',
@@ -210,6 +213,9 @@ export interface TauriBridgeAdapter {
     installUpdate: () => Promise<ElectronUpdateStatus | null>;
     quitNow: () => void;
     getUpdateStatus: () => Promise<ElectronUpdateStatus | null>;
+    showNotification: (title: string, body: string, silent: boolean) => Promise<boolean>;
+    isWindowInFront: () => Promise<boolean>;
+    setKeepRunning: (on: boolean) => Promise<void>;
     encryptSecret: (plaintext: string) => Promise<string | null>;
     decryptSecret: (payload: string) => Promise<string | null>;
     providerChat: (request: TauriProviderChatRequest) => Promise<TauriProviderChatResult>;
@@ -370,6 +376,9 @@ const createAdapter = ({ invoke, listen }: TauriApis): TauriBridgeAdapter => {
         quitNow: () => send(TAURI_COMMANDS['update:quit-now']),
         getUpdateStatus: () => command(TAURI_COMMANDS['update:get-status']),
 
+        showNotification: (title, body, silent) => command(TAURI_COMMANDS['notify:show'], { title, body, silent }),
+        isWindowInFront: () => command(TAURI_COMMANDS['notify:window-in-front']),
+        setKeepRunning: (on) => command(TAURI_COMMANDS['notify:keep-running'], { on }),
         encryptSecret: (plaintext) => command(TAURI_COMMANDS['crypto:encrypt'], { plaintext }),
         decryptSecret: (payload) => command(TAURI_COMMANDS['crypto:decrypt'], { payload }),
 

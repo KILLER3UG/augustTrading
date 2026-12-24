@@ -24,6 +24,8 @@ import {
     type SessionRange, type StandingTrigger, type TriggerCondition, type TriggerObservation, type TriggerSession,
 } from './triggerCore';
 import { queueHarnessSignal } from './chatStore';
+import type { MarketScanResult, MarketScanSpec } from './marketWatchCore';
+import { raiseAlert, type AlertInput } from '../infrastructure/alertService';
 import { fetchFundingRate } from '../analysis/MarketDataService';
 import { readSignals } from '../signals/signalLedger';
 
@@ -63,7 +65,13 @@ const persist = (): void => {
 
 const pruneExpired = (nowMs: number): void => {
     const kept = triggers.filter(t => t.expiresAt > nowMs);
-    if (kept.length !== triggers.length) { triggers = kept; persist(); }
+    if (kept.length === triggers.length) return;
+    // The trader counts on this one while away: its end must not be silent.
+    if (triggers.some(t => t.expiresAt <= nowMs && t.condition.kind === 'market_scan')) {
+        void raiseAlert({ title: 'Market watch ended', body: 'It reached its end date. Start it again in the screener to keep getting alerts.' });
+    }
+    triggers = kept;
+    persist();
 };
 
 export const listTriggers = (nowMs = Date.now()): StandingTrigger[] => {
@@ -90,7 +98,7 @@ export const createTrigger = (
     const same = triggers.find(t => describeTriggerCondition(t.condition) === describeTriggerCondition(input.condition));
     if (same) return { ok: false, error: `${same.id} already covers that condition — remove it first if the instruction changed` };
     if (triggers.length >= MAX_TRIGGERS) return { ok: false, error: `${MAX_TRIGGERS} triggers already armed — remove one first` };
-    const days = Math.min(TRIGGER_MAX_DAYS, Math.max(1, Math.round(input.days ?? TRIGGER_DEFAULT_DAYS)));
+    const days = Math.min(TRIGGER_MAX_DAYS, Math.max(1, Math.round(input.days ?? (input.condition.kind === 'market_scan' ? TRIGGER_MAX_DAYS : TRIGGER_DEFAULT_DAYS))));
     const trigger: StandingTrigger = {
         id: `tg-${nowMs.toString(36).slice(-5)}${Math.random().toString(36).slice(2, 4)}`,
         condition: input.condition,
@@ -151,7 +159,11 @@ export interface TriggerIo {
     funding: (symbol: string) => Promise<number | null>;
     range: (symbol: string, session: TriggerSession, nowMs: number) => Promise<SessionRange | null>;
     resolutions: (user: string) => Promise<NonNullable<TriggerObservation['resolutions']>>;
+    /** The newest finished whole-market scan; null while one runs. */
+    marketScan?: (spec: MarketScanSpec, nowMs: number) => Promise<MarketScanResult | null>;
     wake: (text: string, sid?: string) => void;
+    /** Tell the trader: a banner and a sound. */
+    alert?: (alert: AlertInput) => void;
 }
 
 const fundingCache = new Map<string, { at: number; value: number | null }>();
@@ -222,6 +234,8 @@ const defaultIo: TriggerIo = {
             }))
             .sort((a, b) => a.at - b.at);
     },
+    marketScan: async (spec, nowMs) => (await import('./marketWatchScan')).latestMarketScan(spec, nowMs),
+    alert: (alert) => { void raiseAlert(alert); },
     wake: (text, sid) => {
         try { queueHarnessSignal(text, sid); } catch { /* a lost wake is a missed alert, never a crash */ }
     },
@@ -272,6 +286,7 @@ export const tickTriggers = async (nowMs = Date.now(), io: TriggerIo = defaultIo
             }
             try {
                 if (c.kind === 'funding') obs.funding = await io.funding(c.symbol);
+                if (c.kind === 'market_scan') obs.scan = await io.marketScan?.(c, nowMs) ?? null;
                 if (c.kind === 'session_sweep') obs.range = await io.range(c.symbol, c.session, nowMs);
             } catch { /* an unread input is no observation, never a guess */ }
             if (c.kind === 'signal_resolved') {
@@ -281,9 +296,12 @@ export const tickTriggers = async (nowMs = Date.now(), io: TriggerIo = defaultIo
             const step = stepTrigger(t, obs);
             let out: StandingTrigger = { ...t, state: step.state };
             if (step.fire) {
-                out = { ...out, fires: t.fires + 1, lastFiredAt: nowMs };
-                io.wake(formatTriggerFiredForModel(out, step.fire.detail, nowMs), t.sid);
-                noteWake('trigger', undefined, nowMs);
+                out = { ...out, fires: t.fires + 1, lastFiredAt: nowMs, lastFire: step.fire.detail.slice(0, 1200) };
+                io.alert?.({ title: 'August alert', body: step.fire.detail, ...step.fire.banner, tag: t.id });
+                if (!step.fire.quiet) {
+                    io.wake(formatTriggerFiredForModel(out, step.fire.detail, nowMs), t.sid);
+                    noteWake('trigger', undefined, nowMs);
+                }
                 fired += 1;
             }
             if (JSON.stringify(out) !== JSON.stringify(t)) changed = true;

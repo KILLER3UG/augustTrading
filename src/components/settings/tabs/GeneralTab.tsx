@@ -14,6 +14,7 @@ import { SettingsGroup, SettingsPageHeader, SettingsRow } from './shared';
 import Disclosure from '../../shared/Disclosure';
 import DeskToolCatalogue from './DeskToolCatalogue';
 import PaperDeskCard from '../PaperDeskCard';
+import AlertsCard from '../AlertsCard';
 import { McpServersCard } from '../McpServersCard';
 import { setIdleMotionEnabled } from '../../../services/desk/idleMotion';
 import { getHarnessSettings, saveHarnessSettings, subscribeHarnessSettings } from '../../../utils/harnessSettings';
@@ -165,6 +166,8 @@ const GeneralTab: React.FC<{ tab: GeneralTabProps }> = ({ tab: props }) => {
                     }
                 />
             </SettingsGroup>
+
+            <AlertsCard />
 
             <SettingsGroup title="Composer & transcript" description="How running turns handle queued follow-ups and finished tool receipts.">
                 <SettingsRow

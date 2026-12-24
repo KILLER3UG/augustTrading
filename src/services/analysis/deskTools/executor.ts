@@ -9,7 +9,7 @@ import { runGoalTool } from './handlers/goalHandlers';
 import { runJournalTool } from './handlers/journalHandlers';
 import { runMemoryWriteTool } from './handlers/memoryWriteHandlers';
 import { runSimulationTool } from './handlers/simulationHandlers';
-import { DESK_TOOL_TIMEOUT_MS, withinToolDeadline } from './turnBudget';
+import { toolDeadlineMs, withinToolDeadline } from './turnBudget';
 /**
  * Desk tools — live lookups analysts can call before writing the trade brief.
  * Uses existing market services + a keyless web search (DuckDuckGo).
@@ -685,7 +685,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         ...(typeof call.arguments.days === 'number' ? { days: call.arguments.days } : {}),
                     });
                     if (!created.ok) return rejectedResult(call, `standing_trigger rejected: ${created.error}`);
-                    content = JSON.stringify({ ok: true, armed: describeTrigger(created.trigger), note: 'Armed. It fires on the transition only and wakes this thread with the instruction. Tell the trader in one line what is armed.' });
+                    content = JSON.stringify({ ok: true, armed: describeTrigger(created.trigger), note: cond.condition.kind === 'before_commit' ? 'Armed. It holds a signal until that tool has run; it shows no banner. Tell the trader in one line.' : 'Armed. A fire shows the trader a banner with a sound and wakes this thread with the instruction. Tell the trader in one line what is armed, and that August must stay running (the tray is enough).' });
                     break;
                 }
                 if (action === 'remove') {
@@ -711,7 +711,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         ...(typeof call.arguments.hours === 'number' ? { hours: call.arguments.hours } : {}),
                     });
                     if (!started.ok) return rejectedResult(call, `background_task rejected: ${started.error}`);
-                    content = JSON.stringify({ ok: true, started: bt.describeTask(started.task), note: 'Running in the background; the result is posted back into this chat. Tell the trader in one line what you are watching and until when.' });
+                    content = JSON.stringify({ ok: true, started: bt.describeTask(started.task), note: 'Running in the background; the result is posted back into this chat. Tell the trader in one line what you are watching and until when, and that August must stay running (the tray is enough).' });
                     break;
                 }
                 if (action === 'cancel') {
@@ -1612,28 +1612,28 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 break;
             }
             case 'run_screener': {
-                // Market-wide discovery: grade the top-volume universe with
-                // the app's own indicators + setup detectors + the trader's
-                // journal. Heavy (N kline fetches) — capped at 30 coins and
-                // served from the tool cache on repeats.
+                // `top` is how many rows come BACK. By volume those are the only
+                // coins worth reading; any other order or filter needs them all.
                 const rawTop = Number(call.arguments.top);
                 const top = Math.min(Math.max(Number.isFinite(rawTop) ? rawTop : 15, 5), 30);
                 const setupsOnly = call.arguments.setupsOnly === true;
                 const sort = asString(call.arguments.sort) || 'volume';
-                const { runScreenerWithStatus, screenerToMarkdown } = await import('../../trade/screener');
-                const scan = await runScreenerWithStatus({ limit: top, trades: context.trades || [], signal: context.signal });
+                const { runScreenerWithStatus, scanWholeMarket, screenerToMarkdown } = await import('../../trade/screener');
+                const scan = setupsOnly || sort !== 'volume'
+                    ? await scanWholeMarket(context.trades || [])
+                    : await runScreenerWithStatus({ limit: top, urgent: true, trades: context.trades || [], signal: context.signal });
                 if (scan.universeFailed) {
                     // Feed unreachable ≠ "nothing matches". The human panel and
                     // the model digest both say UNKNOWN; the receipt must not
                     // let an empty scan read as a genuine no-setups result.
-                    content = 'SCREENER: the futures ticker feed was unreachable — 0 coins scanned. This is UNKNOWN, not "no setups match". Say so; optionally retry once.';
+                    content = 'SCREENER: the futures feed did not answer for enough coins. This is UNKNOWN, not "no setups match". Say so; optionally retry once.';
                     break;
                 }
                 let rows = scan.rows;
                 if (setupsOnly) rows = rows.filter(r => r.setups.length > 0);
                 if (sort === 'movers') rows = [...rows].sort((a, b) => Math.abs(b.change24h) - Math.abs(a.change24h));
                 else if (sort === 'setups') rows = [...rows].sort((a, b) => b.setups.length - a.setups.length);
-                content = screenerToMarkdown(rows);
+                content = screenerToMarkdown(rows.slice(0, top), { scanned: scan.rows.length, matched: rows.length });
                 break;
             }
             case 'find_best_setups': {
@@ -1641,10 +1641,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // confluence score (the human panel's "Best setups" sort uses
                 // it too). A blind feed is UNKNOWN, never "no setups".
                 const rawTop = Number(call.arguments.top);
-                // 40 is the default on purpose: every coin costs one kline
-                // read, and a desk call has a 20s deadline. The trader can
-                // still ask for a 100-coin sweep explicitly.
-                const top = Math.min(Math.max(Number.isFinite(rawTop) ? Math.round(rawTop) : 40, 10), 100);
+                const top = Number.isFinite(rawTop) ? Math.max(Math.round(rawTop), 10) : null;
                 const rawLimit = Number(call.arguments.limit);
                 const limit = Math.min(Math.max(Number.isFinite(rawLimit) ? Math.round(rawLimit) : 8, 1), 20);
                 const rawMin = Number(call.arguments.minScore);
@@ -1652,19 +1649,19 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 const sideArg = asString(call.arguments.direction, 'any').toLowerCase();
                 const side: 'any' | 'long' | 'short' = sideArg === 'long' || sideArg === 'short' ? sideArg : 'any';
                 const interval = '15m';
-                const { runScreenerWithStatus } = await import('../../trade/screener');
-                const scan = await runScreenerWithStatus({
-                    limit: top, interval, trades: context.trades || [], signal: context.signal,
+                const { runScreenerWithStatus, scanWholeMarket } = await import('../../trade/screener');
+                const scan = top === null ? await scanWholeMarket(context.trades || [], interval) : await runScreenerWithStatus({
+                    limit: top, interval, urgent: true, trades: context.trades || [], signal: context.signal,
                 });
                 if (scan.universeFailed) {
                     content = dataUnavailable('find_best_setups',
-                        'the futures ticker feed was unreachable — 0 coins scanned; UNKNOWN, not "no setups"',
+                        'the futures feed did not answer for enough coins; UNKNOWN, not "no setups"',
                         'Say the screen is blind and name no candidate; optionally retry once');
                     break;
                 }
                 content = bestSetupsToMarkdown(
                     rankBestSetups(scan.rows, { limit, minScore, direction: side }),
-                    { top, interval, minScore },
+                    { interval, minScore },
                 );
                 // The scanner's own graded record (the scheduled candidate log):
                 // whether a higher score has actually bought a better move, so
@@ -2080,7 +2077,7 @@ export async function executeDeskTools(
                 call,
                 (signal) => executeDeskTool(call, { ...batchContext, signal }),
                 batchController.signal,
-                DESK_TOOL_TIMEOUT_MS,
+                toolDeadlineMs(call.name),
                 batchContext.onSlowCall,
             );
         return batchContext.onResult

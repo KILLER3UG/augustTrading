@@ -9,7 +9,7 @@
  *
  * It covers all three runtimes the app ships in:
  *   • Web browser  → the Notifications API (permission-gated).
- *   • Electron     → same Notifications API (works in the renderer).
+ *   • Desktop      → the shell's `notify_show`: a real Windows notification.
  *   • Capacitor    → @capacitor/local-notifications (native, fires backgrounded).
  *
  * Every failure is swallowed: a notification must never break the flow that
@@ -38,13 +38,17 @@ const isNative = async (): Promise<boolean> => {
     return nativeReady;
 };
 
-const isForeground = async (): Promise<boolean> => {
+export const isForeground = async (): Promise<boolean> => {
     try {
         if (await isNative()) {
             const { App } = await import('@capacitor/app');
             const state = await App.getState();
             return state.isActive;
         }
+        // The page cannot tell on desktop: the shell runs with occlusion
+        // tracking off, so a window hidden to the tray still reads as visible.
+        const inFront = typeof window !== 'undefined' ? window.electronAPI?.isWindowInFront : undefined;
+        if (inFront) return await inFront();
     } catch {
         // Unknown state must not suppress a backgrounded alert.
         return false;
@@ -61,6 +65,7 @@ const isForeground = async (): Promise<boolean> => {
 /** Ask for notification permission once; safe to call repeatedly. Returns
  *  whether notifications are (or may become) available. */
 export const ensureNotifyPermission = async (): Promise<boolean> => {
+    if (typeof window !== 'undefined' && window.electronAPI?.showNotification) return true;
     if (permission === 'granted') return true;
     if (permission === 'denied') return false;
     try {
@@ -93,11 +98,13 @@ export const ensureNotifyPermission = async (): Promise<boolean> => {
 export const notify = async (
     title: string,
     body: string,
-    opts: { silent?: boolean; tag?: string } = {},
+    opts: { silent?: boolean; tag?: string; force?: boolean } = {},
 ): Promise<boolean> => {
     if (!title && !body) return false;
     try {
-        if (await isForeground()) return false;
+        if (!opts.force && await isForeground()) return false;
+        const shell = typeof window !== 'undefined' ? window.electronAPI?.showNotification : undefined;
+        if (shell) return await shell(title, body, opts.silent === true);
         if (await isNative()) {
             const { LocalNotifications } = await import('@capacitor/local-notifications');
             const check = await LocalNotifications.checkPermissions();

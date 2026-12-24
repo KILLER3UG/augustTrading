@@ -14,6 +14,7 @@ pub mod crypto;
 pub mod local_models;
 pub mod mcp;
 pub mod mcp_connect;
+pub mod notify;
 pub mod paper_desk;
 pub mod provider;
 pub mod quant;
