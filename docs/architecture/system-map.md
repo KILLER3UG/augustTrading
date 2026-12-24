@@ -1133,7 +1133,7 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
           tools.call → agentEvidenceHold → beforeCommitHoldFor → recallHoldFor
                      → executeDeskTools                (market, analysis, memory: the seat's executor)
                      → agentChartSink → executePanelTool (chart, watch, plan card: the desk panel)
-          desk.ask   → chatStore.queueHarnessSignal → a harness turn in the thread on screen
+          desk.ask   → openAskedChat → chatStore.queueHarnessSignal → a harness turn in that chat
 ```
 
 - **Who may connect** is main's: loopback only, a Host naming the port, no Origin header (a
@@ -1156,9 +1156,20 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
   the desk panel: `TradeChatPanel` registers its runner's `runAgentChartTool` with
   `agentChartSink`, which adds a row naming the agent and calls `executePanelTool`. With no desk
   open, the call says so. An agent may clear only model shapes, never the trader's. Market reads
-  get the panel's chart snapshot, so `get_chart_view` returns the canvas on screen.
-- **Never exposed:** `ask_user_input`, `suggest_next`, `load_tools`, `inspect_chart_image` and
-  `repo_*`.
+  get the panel's chart snapshot, so `get_chart_view` returns the canvas on screen, and
+  `inspect_chart_image` returns it as a picture (MCP image content). The timeframe, the studies and
+  `decline_trade` (`AGENT_VIEW_TOOLS`) need no panel.
+- **A proposal is a card.** `AGENT_CARD_TOOLS` (a risk, setting, strategy, rule, session-plan or
+  trade change) go through the same sink, because the panel is what draws the card the trader
+  answers. No agent can answer one.
+- **Any chat.** `desk_state` lists the desk chats, the saved conversations and the bots;
+  `desk.read` returns a chat as the trader sees it (`src/services/trade/savedChats.ts` ›
+  `wholeChat`). `desk.ask` goes to the chat on screen, or opens the `chat`, `bot` or `newChat` it
+  names (`src/services/infrastructure/agentBridgeService.ts` › `openAskedChat`), and
+  `fullAnalysis` runs that turn as a Full analysis.
+- **Never exposed:** `ask_user_input`, `suggest_next`, `load_tools` and `repo_*`
+  (`BRIDGE_EXCLUDED_TOOLS`). `tests/agentBridge.test.ts` fails when a tool is neither offered nor
+  on that list.
 - **It outlives the window.** While Agent access is on, closing the main window hides it to a
   tray icon instead of quitting (`src-tauri/src/background.rs` › `close_action`, read from
   `agent-bridge.json` in Rust through `crates/august-runtime/src/agent_bridge.rs` › `config`);

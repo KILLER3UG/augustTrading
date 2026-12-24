@@ -1,5 +1,6 @@
 import { useEffect, type RefObject } from 'react';
-import type { LoggedTrade } from '../types';
+import type { Conversation, LoggedTrade } from '../types';
+import { setSavedChatsSource } from '../services/trade/savedChats';
 
 /**
  * Agent access (desktop): answer external agents' requests with the desk's
@@ -12,7 +13,9 @@ import type { LoggedTrade } from '../types';
  * after the remount's start and drop the only listener, so main never heard
  * `agent-bridge:ready` and every agent call answered "not ready".
  */
-export function useAgentBridge(tradesRef: RefObject<LoggedTrade[]>, loadedRef: RefObject<boolean>): void {
+export function useAgentBridge(tradesRef: RefObject<LoggedTrade[]>, loadedRef: RefObject<boolean>, conversations: readonly Conversation[]): void {
+    // desk_state and august_read show saved chats as the app holds them now.
+    useEffect(() => { setSavedChatsSource(() => (loadedRef.current ? conversations : null)); }, [loadedRef, conversations]);
     useEffect(() => {
         let cancelled = false;
         let started: { stopAgentBridge: () => void } | null = null;

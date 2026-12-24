@@ -75,6 +75,7 @@ import {
     titleFromMessage, entriesForSession, PANEL_MAX_MODELS,
 } from './chatSessions';
 import { savedIdsOf } from '../../utils/agentThreads';
+import { savedMessages } from './savedChats';
 import { generateSessionTitle, modelTitleMayReplace } from './sessionTitle';
 import { saveToolPayload } from './toolPayloadStore';
 import * as chatStore from './chatStore';
@@ -280,7 +281,7 @@ export interface ChatTurnRunnerDeps {
 interface ChatTurnRunner {
     send: (raw: string, retryOf?: string, opts?: SendOptions) => Promise<void>;
     runFullAnalysis: () => Promise<void>;
-    runHarnessTurn: (signalText: string) => Promise<void>;
+    runHarnessTurn: (signalText: string, fullAnalysis?: boolean) => Promise<void>;
     /** One chart, watch or plan-card tool for an external agent (the agent
      *  bridge, through `agentChartSink`): a row in the thread on screen names
      *  the agent, then the call runs through the panel's own executor. */
@@ -1624,7 +1625,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
      *  controller and bypasses the composer's busy/empty guards (the queue
      *  lives in chatStore, so a hit that lands mid-run or mid-unmount is
      *  never dropped — the drain effect in the shell flushes it when idle). */
-    const runHarnessTurn = async (signalText: string): Promise<void> => {
+    const runHarnessTurn = async (signalText: string, fullAnalysis = false): Promise<void> => {
         const sid = chatStore.getActiveId();
         const current = chatStore.getSnapshot();
         if (current.running[sid]) return; // busy — stays queued, flushed on idle
@@ -1638,6 +1639,10 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             ?? (bot ? configForSeat(bot.providerId, bot.modelId) : null)
             ?? provider;
         if (!config) return;
+        // The thread as shown: a saved conversation's or a bot's rows count too.
+        const history = entriesForSession(session.entries, bot ? botThreadRows
+            // Just switched to, its conversation may not be the open one yet.
+            : session.conversationId === activeConversationId && session.conversationId ? conversationRows : savedMessages(session.conversationId));
         // The notice is the EVENT's first sentence, machine-tag stripped. The
         // signal's last line is the MODEL'S orders ("Warn the user now…") and
         // must never reach the transcript as an amber row — the composers now
@@ -1659,12 +1664,12 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         }
         const messages: ChatMessage[] = [
             { role: 'system', content: systemPromptFor(bot) },
-            ...session.entries.slice(-10).flatMap(e =>
+            ...history.slice(-10).flatMap(e =>
                 e.text.trim() && !e.notice ? [{ role: e.role === 'user' ? 'user' : 'assistant', content: e.text } as ChatMessage] : []),
-            { role: 'user', content: `${contextBlock}\n\n${signalText}` },
+            { role: 'user', content: [contextBlock, fullAnalysis ? FULL_ANALYSIS_MANDATE.trim() : '', signalText].filter(Boolean).join('\n\n') },
         ];
         try {
-            await runSeatTurn({ sid, entryId: aiEntry.id, config, messages, mailboxSeat: '' });
+            await runSeatTurn({ sid, entryId: aiEntry.id, config, messages, mailboxSeat: '', requireTools: fullAnalysis, fullAnalysis });
         } catch (e) {
             // A Stop of a harness warning is not a failure to narrate.
             if (!controller.signal.aborted) {
@@ -1706,7 +1711,8 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         // a plan card has a row to attach to. Never a notice (a card would
         // not render on one), never streaming.
         const entry: LiveEntry = { id: newId('g'), role: 'ai', text: `${agent} (agent) ran ${call.name}.`, tools: [call.name], at: Date.now(), speaker: agent };
-        mutate(sid, s => ({ ...s, updatedAt: Date.now(), entries: [...s.entries, entry] }));
+        // A look at the chart changes nothing, so it leaves no row.
+        if (call.name !== 'inspect_chart_image') mutate(sid, s => ({ ...s, updatedAt: Date.now(), entries: [...s.entries, entry] }));
         const res = await executePanelTool(call, { sid, entryId: entry.id, symbol, interval }, panelToolDeps);
         return res ?? { toolCallId: call.id, name: call.name, ok: false, content: `${call.name} is not a chart action the desk panel runs.` };
     };

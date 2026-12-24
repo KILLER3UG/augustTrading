@@ -34,7 +34,7 @@ use august_cli::offline;
 use august_cli::rpc::{call_bridge, LiveDesk, DEFAULT_TIMEOUT_MS};
 use august_cli::workflows;
 
-const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h] [--setup kind]|signals|ask \"<message>\"|read [n]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|resolve-signal --input f|csmf-gate --input f|trade-math --entry p --stop p --tp p[,p…]|amt-snapshot --symbol SYM [--tf-setup 30m] [--tf-trigger 15m] [--streak-wins n] [--streak-losses n]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --agent name --session id --symbol SYM --interval tf --bars n --out file --session-id id --timeout-ms n --tf-setup tf --tf-trigger tf --streak-wins n --streak-losses n";
+const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h] [--setup kind]|signals|ask \"<message>\" [--chat id|--bot name|--new-chat] [--full-analysis]|read [n] [--session-id id]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|resolve-signal --input f|csmf-gate --input f|trade-math --entry p --stop p --tp p[,p…]|amt-snapshot --symbol SYM [--tf-setup 30m] [--tf-trigger 15m] [--streak-wins n] [--streak-losses n]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --agent name --session id --symbol SYM --interval tf --bars n --out file --session-id id --timeout-ms n --tf-setup tf --tf-trigger tf --streak-wins n --streak-losses n";
 
 struct Args {
     positional: Vec<String>,
@@ -43,11 +43,11 @@ struct Args {
 
 impl Args {
     fn parse(raw: Vec<String>) -> Self {
-        const VALUED: [&str; 25] = [
+        const VALUED: [&str; 27] = [
             "agent", "session", "symbol", "session-id", "timeout-ms", "candles", "setup", "input",
             "interval", "direction", "csv", "file", "entry", "stop", "tp", "equity", "risk-pct",
             "risk-usd", "leverage", "bars", "out", "tf-setup", "tf-trigger", "streak-wins",
-            "streak-losses",
+            "streak-losses", "chat", "bot",
         ];
         let mut positional = Vec::new();
         let mut flags = Map::new();
@@ -442,6 +442,16 @@ fn run(args: Args) -> Result<u8, String> {
                 return Err("ask needs a message".into());
             }
             let mut params = json!({ "message": message });
+            for key in ["chat", "bot"] {
+                if let Some(v) = args.flag(key) {
+                    params[key] = json!(v);
+                }
+            }
+            for (flag, key) in [("new-chat", "newChat"), ("full-analysis", "fullAnalysis")] {
+                if args.has(flag) {
+                    params[key] = json!(true);
+                }
+            }
             let timeout = args.flag("timeout-ms").and_then(|t| t.parse::<u64>().ok());
             if let Some(ms) = timeout {
                 params["timeoutMs"] = json!(ms);

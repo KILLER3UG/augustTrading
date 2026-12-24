@@ -30,6 +30,7 @@ impl Desk for Scripted {
                 "ok": true,
                 "content": json!({ "ok": true, "sampleCount": 3 }).to_string()
             })),
+            ("tools.call", Some("inspect_chart_image")) => Ok(json!({ "ok": true, "content": "captured", "image": { "mimeType": "image/png", "data": "QUJD" } })),
             ("tools.call", _) => Ok(json!({ "ok": true, "content": "levels: 100 / 95" })),
             ("status", _) => Ok(json!({ "scope": "read", "user": "trader" })),
             _ => Err("unexpected".into()),
@@ -57,6 +58,13 @@ fn a_held_commit_is_never_reported_as_done() {
     assert_eq!(ok["isError"], false);
     let seen = s.desk().seen.lock().unwrap();
     assert_eq!(seen[0].1["session"], "mcp-test", "every live call carries the MCP session");
+}
+
+#[test]
+fn a_chart_picture_arrives_as_mcp_image_content() {
+    let seen = server().call_tool("inspect_chart_image", &json!({}));
+    assert_eq!(text(&seen), "captured");
+    assert_eq!(seen["content"][1], json!({ "type": "image", "data": "QUJD", "mimeType": "image/png" }));
 }
 
 #[test]

@@ -21,7 +21,7 @@ pub const SUPPORTED_PROTOCOLS: [&str; 3] = ["2025-06-18", "2025-03-26", "2024-11
 
 const INSTRUCTIONS: &str = "August is the trader's local trading desk. These tools run inside the August desktop app with the trader's notebook, journal and live market data.\n\
 The app places no exchange orders: signals, plans, watches, triggers and paper orders are the outputs. The trader decides.\n\
-Chart drawings, plan cards (present_trade) and price watches run inside August's own turn: ask for them with august_ask.\n\
+With full access you also work on the trader's screen: draw, change the timeframe or studies, see the chart (inspect_chart_image), arm watches, present plans. A proposal shows a card; only the trader accepts it.\n\
 emit_signal may come back HELD with the trader's own rules or the desk's recall record. Read the hold, then call again to commit (or change the call).\n\
 Signal procedure (prompt signal_procedure): get_market_packet → swing_structure and sr_zones → get_derivatives or derivatives_state → setup_replay or setup_base_rate → trade_math → emit_signal.\n\
 emit_signal carries direction, trigger, entry, stop (the invalidation), target and evidence naming the tool result behind each number.\n\
@@ -46,15 +46,19 @@ pub fn helper_tools() -> Vec<Value> {
     vec![
         tool("august_status", "Check the connection to August: the trader's user, the chart symbol, the access scope (read or full) and how many desk tools are available.",
             json!({ "type": "object", "properties": {}, "additionalProperties": false })),
-        tool("august_ask", "Ask August itself. The message becomes a turn in the desk thread the trader sees; August answers with its own seat, notebook and tools, and the reply is returned. Needs \"full\" access. Takes up to ~3 minutes; if it is still working, the result says pending — call august_read later.",
+        tool("august_ask", "Ask August itself. The message becomes a turn in a desk chat the trader sees; August answers with its own seat, notebook and tools, and the reply is returned. It goes to the chat on screen unless you name a chat, a bot or newChat, which opens that chat on the trader's screen. Needs \"full\" access. Takes up to ~3 minutes; if it is still working, the result says pending — call august_read later.",
             json!({ "type": "object", "properties": {
                 "message": { "type": "string", "description": "What to ask August, e.g. \"Give me a BTC 4h plan with trigger, invalidation and targets.\"" },
+                "chat": { "type": "string", "description": "A chat id from desk_state section \"chats\"." },
+                "bot": { "type": "string", "description": "A bot's id or name from desk_state section \"bots\"; the bot answers as itself, in its own chat." },
+                "newChat": { "type": "boolean", "description": "Start a new chat for this question." },
+                "fullAnalysis": { "type": "boolean", "description": "Run it as a Full analysis: August must look the market up before it answers." },
                 "timeoutMs": { "type": "number", "description": "How long to wait for the reply (10000–170000, default 170000)." }
             }, "required": ["message"], "additionalProperties": false })),
         tool("august_read", "Read the latest entries of a desk thread (the one on screen by default).",
             json!({ "type": "object", "properties": {
                 "last": { "type": "number", "description": "How many entries (1–50, default 10)." },
-                "sessionId": { "type": "string", "description": "A thread id from an earlier result; omit for the thread on screen." }
+                "sessionId": { "type": "string", "description": "A chat id from desk_state section \"chats\" or an earlier result; omit for the thread on screen." }
             }, "additionalProperties": false })),
         tool("august_analyze", "Run August's 5-step read-only analysis gather concurrently in one call (get_market_packet, swing_structure, sr_zones, get_derivatives, and setup_base_rate or setup_replay when setup is given) and return a deterministic Evidence Summary checking the >=5 sample base-rate floor before trade_math / emit_signal.",
             json!({ "type": "object", "properties": {
@@ -333,8 +337,10 @@ impl<D: Desk> McpServer<D> {
                     return text_result("august_ask needs a message", true);
                 }
                 let mut params = json!({ "message": message });
-                if let Some(ms) = args.get("timeoutMs").filter(|v| v.is_number()) {
-                    params["timeoutMs"] = ms.clone();
+                for key in ["timeoutMs", "chat", "bot", "newChat", "fullAnalysis"] {
+                    if let Some(v) = args.get(key) {
+                        params[key] = v.clone();
+                    }
                 }
                 self.desk.call("desk.ask", params, ASK_TIMEOUT_MS).map(|r| {
                     if r.get("pending").and_then(Value::as_bool) == Some(true) {
@@ -464,5 +470,12 @@ pub fn live_tool_result(name: &str, read: &Value) -> Value {
             false,
         );
     }
-    text_result(content, read.get("ok").and_then(Value::as_bool) != Some(true))
+    let mut result = text_result(content, read.get("ok").and_then(Value::as_bool) != Some(true));
+    // A picture of the chart travels as MCP image content.
+    if let (Some(data), Some(mime)) = (read.pointer("/image/data").and_then(Value::as_str), read.pointer("/image/mimeType").and_then(Value::as_str)) {
+        if let Some(parts) = result["content"].as_array_mut() {
+            parts.push(json!({ "type": "image", "data": data, "mimeType": mime }));
+        }
+    }
+    result
 }

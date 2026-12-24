@@ -21,7 +21,8 @@
  *         edits, standing triggers, background tasks, paper orders, trade
  *         journal edits — plus `desk.ask`.
  * The catalogue is the executor's own (DESK_TOOL_DEFINITIONS), plus, under
- * full, the chart, watch and plan-card tools (`AGENT_CHART_TOOLS`): they run in
+ * full, the chart, watch and plan-card tools (`AGENT_CHART_TOOLS`,
+ * `AGENT_VIEW_TOOLS`): the first run in
  * the desk panel through its registered sink (`agentChartSink`), so an agent
  * draws, arms and presents on the live chart with the panel's own executor.
  * An agent's `emit_signal` / `present_trade` is HELD until its session ran the
@@ -99,14 +100,28 @@ export const isLoggedAgentCall = (kind: string): boolean => kind === 'write' || 
  * They execute in the desk panel (`services/trade/panelToolExecutor`), not the
  * market executor, so the bridge reaches them through the panel's registered
  * sink (`agentChartSink`) — the same code path August's own turn uses.
- * FULL scope only: every one of them draws, arms or presents. Left out:
- * `inspect_chart_image` (returns a picture, not text) and the panel-only
- * trade-journal and proposal tools (the trader's own records and settings).
+ * FULL scope only: every one of them draws, arms, presents or looks at the
+ * trader's screen.
  */
 export const AGENT_CHART_TOOLS: readonly string[] = [
     'draw_on_chart', 'draw_detected', 'draw_tool_levels', 'mark_trade_levels', 'clear_chart_drawings',
-    'present_trade', 'watch_price', 'wake_me', 'cancel_watch',
+    'present_trade', 'watch_price', 'wake_me', 'cancel_watch', 'inspect_chart_image',
 ];
+
+/** Chart-turn tools the desk's own executor runs, no panel needed. FULL only. */
+export const AGENT_VIEW_TOOLS: readonly string[] = ['set_chart_timeframe', 'toggle_chart_study', 'decline_trade'];
+
+/**
+ * Proposals the trader answers on a CARD. The executor records them, but only
+ * the panel puts the card in the thread, so an agent's go through the panel's
+ * sink too: without it the trader was never asked.
+ */
+export const AGENT_CARD_TOOLS: readonly string[] = [
+    'correct_trade_outcome', 'update_trade', 'close_trade', 'propose_risk_change', 'propose_strategy_activation',
+    'propose_ai_setting_change', 'propose_session_plan', 'propose_rule_change',
+];
+export const needsTraderCard = (name: string, args: Record<string, unknown>): boolean =>
+    AGENT_CARD_TOOLS.includes(name) || (name === 'propose_self_change' && args.kind === 'setting');
 
 export const agentChartToolNames = (scope: AgentScope): string[] => (scope === 'full' ? [...AGENT_CHART_TOOLS] : []);
 

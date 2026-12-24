@@ -43,13 +43,14 @@ export const queued = await import('../../src/services/trade/queuedFollowUp');
 const { useQueuedFollowUp } = await import('../../src/hooks/useQueuedFollowUp');
 const { useDockConversationSync } = await import('../../src/hooks/useDockConversationSync');
 const { createChatTurnRunner } = await import('../../src/services/trade/chatTurnRunner');
+const { setAgentChartSink } = await import('../../src/services/infrastructure/agentChartSink');
 const { entriesForSession } = await import('../../src/services/trade/chatSessions');
 const dom = new JSDOM('<div></div>');
 Object.assign(globalThis, { document: dom.window.document });
 for (const k of ['HTMLElement', 'HTMLIFrameElement', 'Node', 'Element'] as const) {
     Object.assign(globalThis, { [k]: dom.window[k] }); Object.assign(globalThis.window, { [k]: dom.window[k] });
 }
-const { createElement, useCallback, useState, useSyncExternalStore } = await import('react');
+const { createElement, useCallback, useEffect, useState, useSyncExternalStore } = await import('react');
 const { createRoot } = await import('react-dom/client');
 
 export const provider: ProviderConfig = {
@@ -77,6 +78,14 @@ const Panel = ({ messages, open, sync, bots }: { messages: Message[]; open: stri
     };
     const session = snap.sessions.find(s => s.id === snap.activeId)!;
     live.rows = entriesForSession(session.entries, session.botId ? sync.tradeBotThread : messages).map(e => `${e.role} ${e.text}`);
+    // The panel's two agent effects: it says what it shows, and an idle chat
+    // answers the signals that are its own.
+    useEffect(() => setAgentChartSink({ run: runner.runAgentChartTool, symbol: 'BTCUSDT', interval: '1h', chat: snap.activeId, conversationId: open }));
+    useEffect(() => {
+        if (snap.running[snap.activeId]) return;
+        const mine = chatStore.takeHarnessSignals(snap.activeId);
+        if (mine.length > 0) void runner.runHarnessTurn(mine.map(s => s.text).join('\n\n'), mine.some(s => s.fullAnalysis));
+    });
     useQueuedFollowUp(session, true, { symbol: 'BTCUSDT', interval: '1h', conversationId: open }, send);
     return null;
 };

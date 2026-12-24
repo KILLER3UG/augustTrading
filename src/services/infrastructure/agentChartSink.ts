@@ -20,6 +20,9 @@ export interface AgentChartSink {
     /** The chart's symbol and interval when the sink was registered. */
     symbol: string;
     interval: string;
+    /** The chat the panel shows, and the saved conversation loaded behind it. */
+    chat?: string;
+    conversationId?: string | null;
 }
 
 let current: AgentChartSink | null = null;
@@ -34,3 +37,9 @@ export const setAgentChartSink = (sink: AgentChartSink): (() => void) => {
 };
 
 export const getAgentChartSink = (): AgentChartSink | null => current;
+
+let openedByAgent = '';
+/** An agent's question put this chat on screen: the panel keeps what the
+ *  trader is typing, where their own switch to an empty chat clears it. */
+export const noteChatOpenedByAgent = (chat: string): void => { openedByAgent = chat; };
+export const wasOpenedByAgent = (chat: string): boolean => openedByAgent === chat;

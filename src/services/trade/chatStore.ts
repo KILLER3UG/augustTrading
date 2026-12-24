@@ -123,9 +123,9 @@ export interface ChatSnapshot {
 /** One queued `[HARNESS SIGNAL …]` and the session that should receive it. */
 export interface HarnessSignal {
     text: string;
-    /** The session that owns the plan or armed the watch. Absent for a signal
-     *  with no owner (a level hit from a conversation, not the dock). */
+    /** The session that owns the plan or armed the watch; absent when none does. */
     sid?: string;
+    fullAnalysis?: boolean;
 }
 
 let sessions: LiveSession[] = [];
@@ -909,8 +909,8 @@ export const overrideAdversary = (planId: string): boolean => {
     return hit;
 };
 
-export const queueHarnessSignal = (text: string, sid?: string): void => {
-    pendingSignals = [...pendingSignals, { text, ...(sid ? { sid } : {}) }].slice(-8);
+export const queueHarnessSignal = (text: string, sid?: string, fullAnalysis = false): void => {
+    pendingSignals = [...pendingSignals, { text, ...(sid ? { sid } : {}), ...(fullAnalysis ? { fullAnalysis } : {}) }].slice(-8);
     emit();
 };
 

@@ -25,11 +25,12 @@ import type { LoggedTrade } from '../../types';
 import { getActiveUsername } from '../../utils/activeUser';
 import {
     agentChartRefusal, agentChartToolNames, agentEvidenceHold, bridgeToolKind, bridgeToolNames, formatAgentAsk,
-    isLoggedAgentCall, parseBridgeRequest,
+    AGENT_VIEW_TOOLS, isLoggedAgentCall, needsTraderCard, parseBridgeRequest,
     type AgentScope, type BridgeRequest, type BridgeResponse,
 } from './agentBridgeCore';
-import { getAgentChartSink } from './agentChartSink';
+import { getAgentChartSink, noteChatOpenedByAgent } from './agentChartSink';
 import * as cs from '../trade/chatStore';
+import { savedConversations, wholeChat } from '../trade/savedChats';
 import { noteAgentRequest } from '../learning/featureUsage';
 
 interface AgentSession {
@@ -79,7 +80,7 @@ const activeSymbol = async (): Promise<string | undefined> => {
 /** The executor's catalogue, filtered to what this scope may call. */
 const allowedFor = async (scope: AgentScope): Promise<string[]> => {
     const { DESK_TOOL_DEFINITIONS } = await import('../analysis/DeskToolsService');
-    return bridgeToolNames(scope, DESK_TOOL_DEFINITIONS.map(d => d.function.name));
+    return [...bridgeToolNames(scope, DESK_TOOL_DEFINITIONS.map(d => d.function.name)), ...(scope === 'full' ? AGENT_VIEW_TOOLS : [])];
 };
 
 const logAgentCall = async (agent: string, name: string, ok: boolean, detail: string): Promise<void> => {
@@ -107,10 +108,8 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
     const allowed = await allowedFor(req.scope);
     const chartTools = agentChartToolNames(req.scope);
     if (!allowed.includes(name) && !chartTools.includes(name)) {
-        const chartTool = /^(present_trade|decline_trade|watch_price|wake_me|cancel_watch|draw_|mark_trade_levels|clear_chart_drawings|set_chart_timeframe|toggle_chart_study|inspect_chart_image)/.test(name);
         throw new Error(`${name || '(no name)'} is not available to agents under "${req.scope}" access`
-            + (chartTool ? ' — chart, plan-card and watch tools run inside August’s own turn: use desk.ask (august_ask) and August will do it in the thread'
-                : req.scope === 'read' ? ' — writes, signals and arming need "full"' : ''));
+            + (req.scope === 'read' ? ' — writes, signals, drawing and arming need "full"' : ''));
     }
     const args = req.params.arguments && typeof req.params.arguments === 'object' && !Array.isArray(req.params.arguments)
         ? req.params.arguments as Record<string, unknown> : {};
@@ -132,20 +131,26 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
         if (recall) return { ok: false, held: true, tool: name, content: recall.content };
     }
 
-    // Chart, watch and plan-card tools run on the live canvas, through the
-    // desk panel's own executor.
-    if (chartTools.includes(name)) {
+    const trades = readTrades();
+    if (!trades && JOURNAL_TOOLS.has(name)) throw new Error(`${name} needs the trade journal, which August has not loaded yet: open August and try again in a moment`);
+
+    // Chart, watch and plan-card tools run on the live canvas, and proposals
+    // put a card in the thread: both through the desk panel's own executor.
+    if (chartTools.includes(name) || needsTraderCard(name, args)) {
         const refusal = agentChartRefusal(name, args);
         if (refusal) throw new Error(refusal);
-        if (!sink) throw new Error(`${name} needs the desk open in August: the chart lives in the desk panel`);
+        const { sessions, activeId } = cs.getSnapshot();
+        if ((name === 'present_trade' || needsTraderCard(name, args)) && sink && sessions.some(s => s.id === activeId && !isChat(s))) {
+            throw new Error(`${name} shows a card, and the group room on screen shows none: open a chat first (august_ask with newChat does)`);
+        }
+        if (!sink) throw new Error(`${name} needs the desk open in August: the chart and the trader's cards live in the desk panel`);
         const res = await sink.run(call, req.agent);
         if (res.ok) session.ran.add(name);
         void logAgentCall(req.agent, name, res.ok, typeof args.kind === 'string' ? args.kind : '');
-        return { ok: res.ok, tool: name, content: res.content };
+        const image = /^data:([\w/+.-]+);base64,(.+)$/.exec(res.imagePart?.image_url.url ?? '');
+        return { ok: res.ok, tool: name, content: res.content, ...(image ? { image: { mimeType: image[1], data: image[2] } } : {}) };
     }
 
-    const trades = readTrades();
-    if (!trades && JOURNAL_TOOLS.has(name)) throw new Error(`${name} needs the trade journal, which August has not loaded yet: open August and try again in a moment`);
     const { isMemoryWriteAllowed } = await import('../trade/autonomyEngine');
     const memoryEnabled = await isMemoryWriteAllowed(getActiveUsername());
     const [res] = await desk.executeDeskTools([call], {
@@ -166,41 +171,103 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
     return { ok: res.ok, tool: name, content: res.content };
 };
 
-const entryView = (e: { id: string; role: string; text: string; notice?: boolean; error?: string; createdAt?: number }) => ({
-    id: e.id, role: e.role, text: e.text, ...(e.notice ? { notice: true } : {}), ...(e.error ? { error: e.error } : {}), ...(e.createdAt ? { at: e.createdAt } : {}),
+// A notice keeps its words in its tool lines.
+const entryView = (e: { id: string; role: string; text: string; tools?: string[]; notice?: boolean; error?: string; createdAt?: number }) => ({
+    id: e.id, role: e.role, text: e.text || (e.notice ? (e.tools ?? []).join('\n') : ''), ...(e.notice ? { notice: true } : {}), ...(e.error ? { error: e.error } : {}), ...(e.createdAt ? { at: e.createdAt } : {}),
 });
+
+const text = (v: unknown): string => (typeof v === 'string' ? v.trim() : '');
 
 const deskRead = async (req: BridgeRequest): Promise<unknown> => {
     const snap = cs.getSnapshot();
-    const sid = typeof req.params.sessionId === 'string' && req.params.sessionId ? req.params.sessionId : snap.activeId;
-    const s = snap.sessions.find(x => x.id === sid);
-    if (!s) throw new Error(`no desk thread "${sid}"`);
+    const id = text(req.params.sessionId) || snap.activeId;
+    const saved = savedConversations();
+    const s = snap.sessions.find(x => x.id === id) ?? snap.sessions.find(x => x.conversationId === id);
+    if (!s && !saved.some(c => c.id === id)) throw new Error(`no desk thread "${id}"`);
     const last = Math.max(1, Math.min(50, Number(req.params.last) || 10));
-    return { sessionId: s.id, symbol: s.symbol ?? null, running: !!snap.running[s.id], entries: s.entries.slice(-last).map(entryView) };
+    const running = !!s && (!!snap.running[s.id] || !!(s.conversationId && snap.conversationRunning[s.conversationId]));
+    const entries = wholeChat(s ?? { entries: [], conversationId: id }, saved);
+    return { sessionId: s?.id ?? id, symbol: s?.symbol ?? null, running, entries: entries.slice(-last).map(entryView) };
 };
 
-/** Ask August: queue the message as a harness turn in the thread on screen and
- *  wait for the answer. The desk panel drains the queue when the thread is
- *  idle (TradeChatPanel), so the app must be open on the desk. */
+const isChat = (s: { kind?: string } | undefined): boolean => s?.kind === 'solo' || s?.kind === 'panel';
+const show = (chat: string): string => {
+    noteChatOpenedByAgent(chat);
+    cs.setActiveId(chat);
+    return chat;
+};
+
+/** Put the chat an ask names on screen and return its id: a chat by id, a
+ *  bot's own chat, a new chat, or the one already there. */
+const openAskedChat = async (params: Record<string, unknown>): Promise<string> => {
+    const chat = text(params.chat);
+    const botName = text(params.bot);
+    if ([chat, botName, params.newChat === true].filter(Boolean).length > 1) throw new Error('choose one: chat, bot or newChat');
+    const { sessions, activeId } = cs.getSnapshot();
+    const here = sessions.find(s => s.id === activeId);
+    const setup = { symbol: here?.symbol, interval: here?.interval };
+    if (params.newChat === true) return show(cs.addSession({ kind: 'solo', ...setup }, false));
+    if (botName) {
+        const { getBots } = await import('../agents/agentRoster');
+        const bots = getBots();
+        const byId = bots.filter(b => b.id === botName);
+        const found = byId.length ? byId : bots.filter(b => b.name.toLowerCase() === botName.toLowerCase());
+        if (found.length !== 1) {
+            throw new Error(found.length ? `${found.length} bots are named "${botName}"; use an id: ${found.map(b => b.id).join(', ')}`
+                : `no bot "${botName}"; desk_state section "bots" lists them`);
+        }
+        const open = sessions.filter(s => s.botId === found[0].id).sort((a, b) => b.updatedAt - a.updatedAt)[0];
+        return show(open?.id ?? cs.addSession({ botId: found[0].id, ...setup }, false));
+    }
+    const target = chat ? sessions.find(s => s.id === chat) ?? sessions.find(s => s.conversationId === chat) : here;
+    if (target) {
+        if (!isChat(target)) throw new Error('that is a group room; ask one of its bots instead (bot)');
+        return show(target.id);
+    }
+    if (!chat) throw new Error('no desk thread is open — open the desk in August first');
+    if (!savedConversations().some(c => c.id === chat)) throw new Error(`no chat "${chat}"; desk_state section "chats" lists them`);
+    return show(cs.addSession({ kind: 'solo', conversationId: chat, ...setup }, false));
+};
+
+/** Wait (briefly) until the panel shows the chat with its saved messages, so
+ *  August answers with the chat's history. */
+const chatShown = async (sid: string): Promise<void> => {
+    const wanted = cs.getSnapshot().sessions.find(s => s.id === sid)?.conversationId;
+    const shown = (): boolean => {
+        const sink = getAgentChartSink();
+        return !sink || (sink.chat === sid && (!wanted || sink.conversationId === wanted));
+    };
+    for (let i = 0; i < 60 && !shown(); i += 1) await new Promise(r => setTimeout(r, 50));
+};
+
+/** Ask August: queue the message as a harness turn in the asked chat and wait
+ *  for the answer. The desk panel drains the queue when the thread is idle
+ *  (TradeChatPanel), so the app must be open on the desk. */
 const deskAsk = async (req: BridgeRequest): Promise<unknown> => {
-    const message = String(req.params.message ?? '').trim();
+    const message = text(req.params.message);
     if (!message) throw new Error('message is required');
-    const start = cs.getSnapshot();
-    const sid = start.activeId;
-    const session = start.sessions.find(x => x.id === sid);
-    if (!session) throw new Error('no desk thread is open — open the desk in August first');
-    const seen = new Set(session.entries.map(e => e.id));
-    cs.queueHarnessSignal(formatAgentAsk(req.agent, message), sid);
+    const sid = await openAskedChat(req.params);
+    await chatShown(sid);
+    const asked = formatAgentAsk(req.agent, message);
+    cs.queueHarnessSignal(asked, sid, req.params.fullAnalysis === true);
     const timeout = Math.max(10_000, Math.min(ASK_TIMEOUT_MS, Number(req.params.timeoutMs) || ASK_TIMEOUT_MS));
     return new Promise((resolve) => {
+        // What the chat held when this ask left the queue: an answer that was
+        // already on its way belongs to someone else's question.
+        let seen: Set<string> | null = null;
         let sawRun = false;
         const finish = (out: unknown): void => { clearTimeout(timer); unsubscribe(); resolve(out); };
         const check = (): void => {
             const snap = cs.getSnapshot();
+            const entries = snap.sessions.find(x => x.id === sid)?.entries ?? [];
+            if (snap.signals.some(s => s.sid === sid && s.text === asked)) return;
+            seen ??= new Set(entries.map(e => e.id));
             if (snap.running[sid]) { sawRun = true; return; }
-            const s = snap.sessions.find(x => x.id === sid);
-            const fresh = (s?.entries ?? []).filter(e => !seen.has(e.id) && e.role === 'ai' && !e.notice && !e.streaming);
-            if (sawRun && fresh.length > 0) {
+            const fresh = entries.filter(e => !seen?.has(e.id) && e.role === 'ai' && !e.notice && !e.streaming);
+            // The first run after the ask left the queue is its own. One that
+            // ended without a row was stopped; the next answer is not ours.
+            if (sawRun && fresh.length === 0) finish({ sessionId: sid, reply: '', error: 'the trader stopped this turn before August answered' });
+            else if (sawRun) {
                 const reply = fresh[fresh.length - 1];
                 finish({ sessionId: sid, entryId: reply.id, reply: reply.text, ...(reply.error ? { error: reply.error } : {}) });
             }
@@ -218,8 +285,8 @@ export const handleAgentRequest = async (raw: unknown): Promise<BridgeResponse> 
     try {
         switch (req.method) {
             case 'status': {
-                const tools = await allowedFor(req.scope);
-                return { id: req.id, ok: true, result: { app: 'August Trading', user: getActiveUsername(), symbol: (await activeSymbol()) ?? null, scope: req.scope, tools: tools.length, placesOrders: false } };
+                const tools = new Set([...await allowedFor(req.scope), ...agentChartToolNames(req.scope)]);
+                return { id: req.id, ok: true, result: { app: 'August Trading', user: getActiveUsername(), symbol: (await activeSymbol()) ?? null, scope: req.scope, tools: tools.size, placesOrders: false } };
             }
             case 'tools.list': {
                 const { DESK_TOOL_DEFINITIONS } = await import('../analysis/DeskToolsService');

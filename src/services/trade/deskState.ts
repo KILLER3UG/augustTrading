@@ -198,14 +198,22 @@ const SECTIONS: Record<string, Section> = {
         },
     },
     chats: {
-        about: 'desk chats; read one with august read / august_read and its id (recall_chat searches all past chats)',
+        about: 'desk chats and saved conversations; read one with august read / august_read and its id (recall_chat searches them all)',
         files: user => [`trade_chat_sessions_v1_${user}`],
         rows: async () => {
             const snap = (await import('./chatStore')).getSnapshot();
-            return newestFirst(snap.sessions, s => s.updatedAt).map(s => ({
-                id: s.id, title: s.title, ...(s.symbol ? { coin: s.symbol } : {}), messages: s.entries.length, updatedAt: iso(s.updatedAt),
-                onScreen: s.id === snap.activeId, running: !!snap.running[s.id] || !!snap.conversationRunning[s.id],
-            }));
+            const { savedConversations, wholeChat } = await import('./savedChats');
+            const saved = savedConversations();
+            const open = new Set(snap.sessions.map(s => s.conversationId));
+            return newestFirst([
+                ...snap.sessions.map(s => ({
+                    id: s.id, title: s.title, ...(s.symbol ? { coin: s.symbol } : {}), ...(s.botId ? { bot: s.botId } : {}), messages: wholeChat(s, saved).length, at: s.updatedAt,
+                    onScreen: s.id === snap.activeId, running: !!snap.running[s.id] || !!(s.conversationId && snap.conversationRunning[s.conversationId]),
+                })),
+                ...saved.filter(c => !open.has(c.id)).map(c => ({
+                    id: c.id, title: c.title, messages: c.messages.length, at: c.timestamp, onScreen: false, running: !!snap.conversationRunning[c.id],
+                })),
+            ], c => c.at).map(({ at, ...c }) => ({ ...c, updatedAt: iso(at) }));
         },
     },
     waiting: {

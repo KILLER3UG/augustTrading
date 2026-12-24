@@ -83,7 +83,7 @@ import * as chatStore from '../../services/trade/chatStore';
 import type { LiveEntry } from '../../services/trade/chatStore';
 import { createChatTurnRunner } from '../../services/trade/chatTurnRunner';
 import { holdUntilOpen, isWorkspaceOpening } from '../../services/trade/workspaceOpening';
-import { setAgentChartSink } from '../../services/infrastructure/agentChartSink';
+import { setAgentChartSink, wasOpenedByAgent } from '../../services/infrastructure/agentChartSink';
 import type { ChatTurnRunnerDeps, PanelTurnContext } from '../../services/trade/chatTurnRunner';
 import type { ChartSnapshot } from './TradingChart';
 import type { ChartInterval } from '../../utils/chartIntervals';
@@ -865,7 +865,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // The agent bridge reaches the live chart through this panel: an external
     // agent's draw / watch / plan-card call runs in the thread on screen with
     // the panel's own executor (services/infrastructure/agentChartSink).
-    useEffect(() => setAgentChartSink({ run: runner.runAgentChartTool, getChartSnapshot, symbol, interval }), [runner, getChartSnapshot, symbol, interval]);
+    useEffect(() => setAgentChartSink({ run: runner.runAgentChartTool, getChartSnapshot, symbol, interval, chat: activeId, conversationId: activeConversationId }), [runner, getChartSnapshot, symbol, interval, activeId, activeConversationId]);
     // Slash templates ride HERE, in front of the runner: `/brief /audit /scan`
     // expand to their desk instructions; `/handoff` does NOT send — it mints a
     // fresh session whose first entry is the deterministic checkpoint.
@@ -1556,7 +1556,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         setHistoryOpen(false);
         setPanelPickerFor(null);
         setScrolledAway(false);
-        if (activeSession.entries.length === 0 && !busy && !isWorkspaceOpening()) {
+        if (activeSession.entries.length === 0 && !busy && !isWorkspaceOpening() && !wasOpenedByAgent(activeId)) {
             setDraft('');
             clearAttachments();
         }
@@ -1602,7 +1602,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         // (the 2026-10-27 audit L-7).
         const forActive = chatStore.takeHarnessSignals(activeId);
         if (forActive.length > 0) {
-            void runHarnessTurn(forActive.map(s => s.text).join('\n\n'));
+            void runHarnessTurn(forActive.map(s => s.text).join('\n\n'), forActive.some(s => s.fullAnalysis));
             return;
         }
         const owned = snap.signals.find(s => s.sid && sessions.some(x => x.id === s.sid && (x.kind === 'solo' || x.kind === 'panel')));

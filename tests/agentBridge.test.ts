@@ -103,7 +103,6 @@ test('evidence hold: an agent commit is HELD until its session ran trade_math an
 test('chart tools: full scope only, routed to the desk panel sink, never erasing the trader\'s shapes', async () => {
     assert.deepEqual(core.agentChartToolNames('read'), []);
     assert.ok(core.agentChartToolNames('full').includes('draw_on_chart'));
-    assert.ok(!core.agentChartToolNames('full').includes('inspect_chart_image'));
     const listed = await svc.handleAgentRequest(req('tools.list', {}, 'full'));
     const names = (listed as { result: { tools: Array<{ name: string }> } }).result.tools.map(t => t.name);
     assert.ok(names.includes('draw_on_chart') && names.includes('watch_price'), 'full lists the chart tools');
@@ -128,6 +127,62 @@ test('chart tools: full scope only, routed to the desk panel sink, never erasing
         unregister();
     }
     assert.equal(chartSink.getAgentChartSink(), null);
+});
+
+test('what August can do in its own turn, an agent can do: every tool is offered or excluded by name', async () => {
+    const { CHART_ACTION_TOOL_DEFS } = await import('../src/services/analysis/deskToolShared');
+    const listed = await svc.handleAgentRequest(req('tools.list'));
+    const offered = new Set((listed as { result: { tools: Array<{ name: string }> } }).result.tools.map(t => t.name));
+    const missing = [...ALL, ...CHART_ACTION_TOOL_DEFS.map(d => d.function.name)].filter(n => !offered.has(n) && !core.BRIDGE_EXCLUDED_TOOLS.has(n));
+    assert.deepEqual(missing, [], 'a new tool is offered to agents, or excluded with its reason in agentBridgeCore');
+    const status = await svc.handleAgentRequest(req('status'));
+    assert.equal((status as { result: { tools: number } }).result.tools, offered.size, 'status counts what is offered');
+});
+
+test('proposals: an agent\'s proposal goes through the panel, where its card is drawn for the trader', async () => {
+    const setting = { name: 'propose_self_change', arguments: { kind: 'setting', target: 'x' } };
+    const closed = await svc.handleAgentRequest(req('tools.call', { name: 'propose_risk_change', arguments: {} }));
+    assert.ok(!closed.ok && /desk open in August/.test(closed.error), 'without the desk no card can be drawn, so nothing is proposed');
+    const ran: string[] = [];
+    const unregister = chartSink.setAgentChartSink({
+        run: async (call) => { ran.push(call.name); return { toolCallId: call.id, name: call.name, ok: true, content: 'card' }; },
+        symbol: 'BTCUSDT', interval: '1h',
+    });
+    svc.startAgentBridge(() => []);
+    try {
+        for (const name of core.AGENT_CARD_TOOLS) await svc.handleAgentRequest(req('tools.call', { name, arguments: {} }));
+        await svc.handleAgentRequest(req('tools.call', setting));
+        assert.deepEqual(ran, [...core.AGENT_CARD_TOOLS, 'propose_self_change']);
+        await svc.handleAgentRequest(req('tools.call', { name: 'propose_self_change', arguments: { kind: 'skill' } }));
+        const read = await svc.handleAgentRequest(req('tools.call', { name: 'propose_risk_change', arguments: {} }, 'read'));
+        assert.ok(!read.ok, 'read access proposes nothing');
+        assert.equal(ran.length, core.AGENT_CARD_TOOLS.length + 1);
+    } finally { unregister(); }
+});
+
+test('chart view: an agent changes the timeframe and studies, declines a trade, and sees the chart', async () => {
+    const chatStore = await import('../src/services/trade/chatStore');
+    const sid = chatStore.addSession({ kind: 'solo', symbol: 'BTCUSDT', interval: '1h' });
+    type Result = { ok: boolean; content: string; image?: { mimeType: string; data: string } };
+    const call = async (name: string, args: Record<string, unknown>): Promise<Result> => {
+        const res = await svc.handleAgentRequest(req('tools.call', { name, arguments: args }));
+        assert.ok(res.ok, res.ok ? '' : res.error);
+        return (res as { result: Result }).result;
+    };
+    assert.equal((await call('set_chart_timeframe', { interval: '4h' })).ok, true);
+    assert.equal(chatStore.getSnapshot().sessions.find(s => s.id === sid)?.interval, '4h');
+    const study = await call('toggle_chart_study', { id: 'nope', enabled: true });
+    assert.match(study.content, /not a study this chart can draw/);
+    const declined = await call('decline_trade', { symbol: 'BTCUSDT', reason: 'no base rate' });
+    assert.doesNotMatch(declined.content, /not available/);
+
+    const unregister = chartSink.setAgentChartSink({
+        run: async (c) => ({ toolCallId: c.id, name: c.name, ok: true, content: 'captured', imagePart: { type: 'image_url', image_url: { url: 'data:image/png;base64,QUJD' } } }),
+        symbol: 'BTCUSDT', interval: '4h',
+    });
+    try {
+        assert.deepEqual((await call('inspect_chart_image', {})).image, { mimeType: 'image/png', data: 'QUJD' });
+    } finally { unregister(); }
 });
 
 test('track record: rows group by harness, older rows count as the desk, an empty ledger is unproven', async () => {

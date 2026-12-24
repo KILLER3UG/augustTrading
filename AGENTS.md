@@ -189,8 +189,8 @@ MCP server / CLI (native `crates/august-cli`: `august-mcp.exe` + `august-cli.exe
 `claude mcp add august -- "<userData>/agent/august-mcp.exe"` (Settings shows the exact line;
 `npm run august` / `npm run august:mcp` launch the native Rust binaries).
 The trader picks the scope (read or full); no scope places an exchange order. Under full, an agent
-also draws, arms watches and presents plans on the live chart (`AGENT_CHART_TOOLS`, run by the
-desk panel's sink), and its `emit_signal` / `present_trade` is HELD until its session ran
+also draws, arms watches, presents plans and looks at the live chart (`AGENT_CHART_TOOLS`, run by the
+desk panel's sink), and asks any chat or bot, and its `emit_signal` / `present_trade` is HELD until its session ran
 `trade_math` and a base rate (`agentEvidenceHold`). Every signal records its `harness` (`desk` or
 `agent:<name>`), and `signal_track_record` shows each harness's graded record. Outside agents get
 August's **signal procedure** — market packet → `swing_structure`/`sr_zones` → derivatives → a base
