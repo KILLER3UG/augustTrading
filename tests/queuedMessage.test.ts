@@ -108,7 +108,7 @@ describe('a message queued while August answers', () => {
         whileAnswering = q => { if (q === 'ASK-one') { inbox.enqueueComposerInbox('ASK-two', 'queue', sid); panelOpen = false; } };
         await runner.send('ASK-one');
         await settle(() => !chatStore.getSnapshot().running[sid]);
-        assert.deepEqual([asked, queueOf(sid)], [['ASK-one'], ['ASK-two']], 'nothing sends it from another screen');
+        assert.deepEqual([asked, queueOf(sid)], [['ASK-one'], ['ASK-two']], `nothing sends it from another screen; the chat says ${JSON.stringify(chatStore.getSnapshot().sessions.map(s => s.entries))}`);
         whileAnswering = q => { if (q === 'ASK-alert') { panelOpen = true; chatStore.abortActive(); } };
         await runner.send('ASK-alert');
         await settle(() => !chatStore.getSnapshot().running[sid]);
