@@ -82,7 +82,7 @@ import { liveMarkForSymbol } from '../../services/trade/symbolMark';
 import * as chatStore from '../../services/trade/chatStore';
 import type { LiveEntry } from '../../services/trade/chatStore';
 import { createChatTurnRunner } from '../../services/trade/chatTurnRunner';
-import { holdUntilOpen, isWorkspaceOpening } from '../../services/trade/workspaceOpening';
+import { isWorkspaceOpening } from '../../services/trade/workspaceOpening'; import { holdDockSend } from '../../services/trade/queuedFollowUp';
 import { setAgentChartSink, wasOpenedByAgent } from '../../services/infrastructure/agentChartSink';
 import type { ChatTurnRunnerDeps, PanelTurnContext } from '../../services/trade/chatTurnRunner';
 import type { ChartSnapshot } from './TradingChart';
@@ -114,7 +114,7 @@ import { useSessionGuardVerdict } from '../../hooks/useSessionGuard';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import * as watchService from '../../services/trade/watchService';
 import * as levelWatch from '../../services/trade/levelWatchService';
-import { slashTemplateOf, expandSlashTemplate, parsePlanSlashArgs } from '../../utils/composerRefs';
+import { isLocalSlash, slashTemplateOf, expandSlashTemplate, parsePlanSlashArgs } from '../../utils/composerRefs';
 import { buildHandoffCheckpoint } from '../../utils/handoffCheckpoint';
 const AutonomyControl = React.lazy(() => import('./panels/AutonomyDrawer').then(m => ({ default: m.AutonomyControl })));
 import ChatHistoryPalette from './panels/ChatHistoryPalette';
@@ -870,8 +870,8 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // expand to their desk instructions; `/handoff` does NOT send — it mints a
     // fresh session whose first entry is the deterministic checkpoint.
     const send = React.useCallback(async (raw: string, retryOf?: string, opts?: SendOptions): Promise<void> => {
-        const waiting = holdUntilOpen('dock', [raw, ...attachments.map(a => a.id)].join('|'), () => slashSendRef.current?.(raw, retryOf, { ...opts, held: attachments }));
-        if (waiting) { if (!retryOf && provider) { setDraft(''); clearAttachments(); } return waiting; }
+        const waiting = holdDockSend(raw, attachments, () => slashSendRef.current?.(raw, retryOf, { ...opts, held: attachments }));
+        if (waiting) { if (!retryOf && provider) { setDraft(''); if (!isLocalSlash(raw)) clearAttachments(); } return waiting; }
         const template = slashTemplateOf(raw);
         if (!template) return runnerSend(raw, retryOf, opts);
         const rest = raw.trim().slice(('/' + template).length);

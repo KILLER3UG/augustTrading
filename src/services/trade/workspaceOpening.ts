@@ -13,6 +13,17 @@ let open = (): void => {};
 let giveUp: ReturnType<typeof setTimeout> | undefined;
 const held = new Map<string, Promise<unknown>>();
 const lastIn = new Map<string, Promise<unknown>>();
+/** The chat each surface's first held message went to. */
+const home = new Map<string, string>();
+
+/** Where messages go: the chat on screen, and what to do with a later message
+ *  when that is no longer the chat it was written in. */
+interface HeldHome<T> {
+    where: () => string;
+    keep: (home: string) => T;
+    /** The message itself opens the chat the next ones belong to (`/handoff`). */
+    moves?: boolean;
+}
 
 export const workspaceOpened = (): void => {
     clearTimeout(giveUp);
@@ -35,13 +46,26 @@ export const workspaceOpening = (limitMs = GIVE_UP_WAITING_MS): void => {
 
 /** The pending send, or null when nothing is loading and it can go now. The same
  *  text waits once (Enter pressed twice). Different texts in one chat go in
- *  order, each after the turn before it: a chat refuses a send while it answers. */
-export const holdUntilOpen = <T>(chat: string, text: string, send: () => T | Promise<T>): Promise<T> | null => {
+ *  order, each after the turn before it: a chat refuses a send while it answers.
+ *  The turn before can take a minute. If the trader opened another chat by then,
+ *  `keep` gets the rest: they never land in a chat they were not written for. */
+export const holdUntilOpen = <T>(chat: string, text: string, send: () => T | Promise<T>, at?: HeldHome<T>): Promise<T> | null => {
     if (!opening) return null;
     const key = `${chat}:${text}`;
     const waiting = held.get(key) as Promise<T> | undefined;
     if (waiting) return waiting;
-    const next = (lastIn.get(chat) ?? opening).then(send);
+    const before = lastIn.get(chat);
+    const go = async (): Promise<T> => {
+        const result = await send();
+        if (at?.moves) home.set(chat, at.where());
+        return result;
+    };
+    const next = before
+        ? before.then(() => {
+            const first = home.get(chat);
+            return at && first && at.where() !== first ? at.keep(first) : go();
+        })
+        : opening.then(() => { if (at) home.set(chat, at.where()); return go(); });
     held.set(key, next);
     lastIn.set(chat, next.catch(() => undefined));
     return next;

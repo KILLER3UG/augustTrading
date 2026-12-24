@@ -109,6 +109,11 @@ export const slashTemplateOf = (text: string): SlashTemplate | null => {
     return m ? (m[1].toLowerCase() as SlashTemplate) : null;
 };
 
+/** A command August answers itself. It takes no picture, so one attached beside
+ *  it stays in the message box for the next message. */
+export const isLocalSlash = (text: string): boolean =>
+    ['context', 'compact', 'doctor', 'dream', 'handoff'].includes(slashTemplateOf(text) ?? '');
+
 export interface SlashSkillInvocation {
     slug: string;
     rest: string;

@@ -6,9 +6,11 @@
  * a time, through its own current send (`useQueuedFollowUp`). Until then a
  * message stays in the queue, where the trader can see, edit or remove it.
  */
+import { slashTemplateOf } from '../../utils/composerRefs';
 import { createEmitter } from '../../utils/emitter';
 import * as chatStore from './chatStore';
 import * as composerInbox from './composerInboxStore';
+import { holdUntilOpen } from './workspaceOpening';
 
 const released = new Set<string>();
 const sending = new Set<string>();
@@ -21,6 +23,22 @@ export const getQueuedVersion = (): number => version;
 
 export const holdQueued = (sid: string): void => { released.delete(sid); };
 export const releaseQueued = (sid: string): void => { released.add(sid); changed(); };
+
+/** A dock send while the workspace loads (null once it is open). A second one
+ *  whose chat has left the screen goes to that chat's queue, for when the trader
+ *  is back. The queue holds words only, so a picture is asked for again. */
+export const holdDockSend = (text: string, attachments: readonly { id: string }[], send: () => Promise<void> | undefined): Promise<void | undefined> | null =>
+    holdUntilOpen<void | undefined>('dock', [text, ...attachments.map(a => a.id)].join('|'), send, {
+        where: () => chatStore.getSnapshot().activeId,
+        moves: slashTemplateOf(text) === 'handoff',
+        keep: (home) => {
+            const { sessions, activeId } = chatStore.getSnapshot();
+            if (!sessions.some(s => s.id === home)) { composerInbox.recordComposerSendFailure(text, 'Its chat was deleted', activeId); return; }
+            if (attachments.length > 0) { composerInbox.recordComposerSendFailure(text, 'Attach the file again and resend', home); return; }
+            composerInbox.enqueueComposerInbox(text, 'queue', home);
+            releaseQueued(home);
+        },
+    });
 
 /** Send the next released message of the chat on screen, if it can go now.
  *  `send` calls `onUnsent` when the message was not asked after all. */
