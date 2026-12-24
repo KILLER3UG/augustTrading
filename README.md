@@ -114,7 +114,7 @@ Auto-updates skip the page: the agreement was accepted on first install.
 | `src/schemas/` | zod boundary schemas for AI JSON |
 | `src-tauri/` | the Tauri desktop shell (commands, verified auto-update, installer config) |
 | `crates/` | Rust: `august-core` (pure logic), `august-runtime` (store, provider wire, agent bridge, MCP), `august-cli` |
-| `agentClient/` | the Node agent client (`august-cli.cjs`, `august-mcp.cjs`) |
+| `agentClient/` | the skills an outside agent installs; the client itself is `crates/august-cli` (`august-cli.exe`, `august-mcp.exe`) |
 | `shared/` | `providerRequestPolicy.cjs`, the one JS wire policy for the renderer and dev proxy |
 
 ## Documentation
