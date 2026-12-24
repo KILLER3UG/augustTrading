@@ -32,9 +32,7 @@ export const updateCheckStatusLabel = (status: string | undefined): string => {
     switch (status) {
         case 'checking': return 'Checking…';
         case 'upToDate': return 'Up to date';
-        case 'available':
         case 'downloading':
-        case 'downloaded':
         case 'installing':
             return 'Update in progress';
         case 'error': return 'Check failed — try again';
@@ -55,7 +53,7 @@ const describeUpdatePhase = (
 ): string => {
     switch (status) {
         case 'checking': return 'Checking GitHub Releases…';
-        case 'available': return version ? `Update v${version} found — starting download` : 'Update found';
+        case 'available': return version ? `Update v${version} found` : 'Update found';
         case 'downloading': {
             const percent = downloadPercent(progress);
             const pct = percent ? ` ${percent}%` : '…';
@@ -78,7 +76,7 @@ const stripNoteFormatting = (raw: string): string[] => raw
 
 /** Settings → Profile Updates group (Electron only; browser hides cleanly). */
 const UpdatesGroup: React.FC = () => {
-    const { isElectron, appVersion, updateStatus, checkForUpdates, installUpdate } = useAutoUpdate();
+    const { isElectron, appVersion, updateStatus, checkForUpdates, downloadUpdate, installUpdate } = useAutoUpdate();
     const [busy, setBusy] = React.useState(false);
     if (!isElectron) return null;
 
@@ -115,6 +113,15 @@ const UpdatesGroup: React.FC = () => {
                     }
                     control={
                         <div className="flex shrink-0 items-center gap-2">
+                            {phase === 'available' && (
+                                <SettingsButton
+                                    testId="profile-download-update"
+                                    onClick={() => void downloadUpdate()}
+                                    ariaLabel={`Download update v${updateStatus.version ?? ''}`}
+                                >
+                                    Download
+                                </SettingsButton>
+                            )}
                             {phase === 'downloaded' && (
                                 <SettingsButton
                                     testId="profile-install-update"
@@ -124,15 +131,17 @@ const UpdatesGroup: React.FC = () => {
                                     Restart to update
                                 </SettingsButton>
                             )}
-                            <button
-                                type="button"
-                                data-testid="profile-check-updates"
-                                disabled={busy || phase === 'checking' || phase === 'downloading' || phase === 'installing'}
-                                onClick={() => { setBusy(true); void checkForUpdates().finally(() => setBusy(false)); }}
-                                className="motion-press rounded-control border border-hairline bg-surface-panel px-2.5 py-1 text-ui-dense text-zinc-300 transition-colors hover:border-line hover:text-zinc-100 disabled:opacity-50"
-                            >
-                                {buttonLabel}
-                            </button>
+                            {phase !== 'available' && phase !== 'downloaded' && (
+                                <button
+                                    type="button"
+                                    data-testid="profile-check-updates"
+                                    disabled={busy || phase === 'checking' || phase === 'downloading' || phase === 'installing'}
+                                    onClick={() => { setBusy(true); void checkForUpdates().finally(() => setBusy(false)); }}
+                                    className="motion-press rounded-control border border-hairline bg-surface-panel px-2.5 py-1 text-ui-dense text-zinc-300 transition-colors hover:border-line hover:text-zinc-100 disabled:opacity-50"
+                                >
+                                    {buttonLabel}
+                                </button>
+                            )}
                         </div>
                     }
                 />
