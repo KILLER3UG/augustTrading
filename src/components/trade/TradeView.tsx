@@ -23,7 +23,6 @@ import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useSta
 import { createPortal } from 'react-dom';
 import { ProviderConfig } from '../../types/provider';
 import { TradeAnalysis, LoggedTrade, Message, Kline } from '../../types';
-import { fetchMarkIndex, fetchFuturesTicker24h, fetchDerivativesData } from '../../services/analysis/MarketDataService';
 import { latestChartVerdict, verdictLevels } from '../../services/trade/chartData';
 import {
     loadSessionModelDrawings,
@@ -47,7 +46,9 @@ import * as watchService from '../../services/trade/watchService';
 import { ensureNotifyPermission } from '../../services/infrastructure/notify';
 import * as chatStore from '../../services/trade/chatStore';
 import { useFuturesLiveFeed } from '../../hooks/useFuturesLiveFeed';
+import { tradePriceIsFresh, useInstrumentStrip } from '../../hooks/useInstrumentStrip';
 import { useSharedTicker } from '../../hooks/useSharedTicker';
+import { useSymbolState } from '../../hooks/useSymbolState';
 import { useSymbolUniverse } from '../../hooks/useSymbolUniverse';
 import TradingChart, { type ChartHandle, type ChartScaleMode } from './TradingChart';
 import FloatingChartComposer from './FloatingChartComposer';
@@ -178,22 +179,10 @@ export interface TradeViewProps {
     leadingChrome?: React.ReactNode;
 }
 
-interface StripData {
-    markPrice: number;
-    indexPrice: number;
-    lastFundingRate: number;
-    nextFundingTime: number;
-    changePercent24h: number;
-    volume24h: number;
-    oiValue: number;
-    /** The v2 instrument tape's 24h extremes — same perp ticker the change
-     *  and volume already came from (fetchFuturesTicker24h). */
-    high24h: number;
-    low24h: number;
-}
-
 // fmtPrice now comes from utils/formatters (audit 2026-09-16 dedupe — the
 // hero/strip/ladder copy pair was byte-identical).
+
+const NO_CANDLES: Kline[] = [];
 
 /** Chart AI dock geometry — persisted like a panel, clamped to sane widths.
  *  The dock lives at the RIGHT of the chart, so dragging the separator LEFT
@@ -375,7 +364,6 @@ const TradeView: React.FC<TradeViewProps> = ({
     // Shared with the Agents surface, which needs the same picker over the same
     // list — two 60s polls for one exchange answer would be waste.
     const symbols = useSymbolUniverse();
-    const [strip, setStrip] = useState<StripData | null>(null);
     const [chartDrawings, setChartDrawings] = useState<ChartDrawing[]>([]);
     /** Shapes the MODEL drew via desk tools — rendered on the chart, never
      *  persisted into the user's drawing file, cleared on symbol change. */
@@ -384,7 +372,8 @@ const TradeView: React.FC<TradeViewProps> = ({
      *  same series and KlineService caches for 30s, so this is a cache read,
      *  not a second network call. 200 bars so a level drawn earlier has
      *  enough history to have been judged. */
-    const [levelCandles, setLevelCandles] = useState<Kline[]>([]);
+    const [ownCandles, setLevelCandles] = useSymbolState<Kline[]>(symbol);
+    const levelCandles = ownCandles ?? NO_CANDLES;
     /** The `<sid>:<symbol>` bucket modelDrawings CURRENTLY holds. A turn may
      *  only merge into React state when its bucket matches this stamp — a
      *  stream-chunk tool call landing between a session-switch store emit
@@ -532,6 +521,7 @@ const TradeView: React.FC<TradeViewProps> = ({
     // fallback, never the primary path while the socket is up.
     const feed = useFuturesLiveFeed(symbol, interval);
     const live = feed.status === 'live';
+    const strip = useInstrumentStrip(symbol, live);
 
     // ── Session-scoped chart memory ─────────────────────────────────────────
     // Each Chart AI session remembers the instrument + interval it was set up
@@ -571,97 +561,9 @@ const TradeView: React.FC<TradeViewProps> = ({
     }, []);
 
 
-    // SYMBOL SWITCH: the strip must never print the previous coin's numbers.
-    // Null it immediately, then one-shot fetch the NEW coin even while the
-    // websocket is live — the socket re-subscribes within ~1s, but without
-    // this the strip would show stale BTC prices on a ZEN chart (the data
-    // discrepancy the model flagged) for as long as the socket stays up.
-    useEffect(() => {
-        setStrip(null);
-        // Same doctrine for a chart card's level lines: the new coin starts
-        // with the new coin's canvas — no leftover BTC tags floating on ZEN.
-        setChatLevels(null);
-        let cancelled = false;
-        const load = async (): Promise<void> => {
-            try {
-                // Futures-native ticker: the strip's 24h change/volume used
-                // to come from the SPOT ticker (fetchMarketData) while the
-                // mark, oracle, funding and OI beside them are all perp-side
-                // — the cross-market-mixing class. fetchFuturesTicker24h is
-                // the perp counterpart; the live socket's <s>@ticker stream
-                // already overrides this one-shot while connected.
-                const [mi, market, deriv] = await Promise.all([
-                    fetchMarkIndex(symbol),
-                    fetchFuturesTicker24h(symbol),
-                    fetchDerivativesData(symbol),
-                ]);
-                if (!cancelled) {
-                    setStrip({
-                        markPrice: mi.markPrice,
-                        indexPrice: mi.indexPrice,
-                        lastFundingRate: mi.lastFundingRate,
-                        nextFundingTime: mi.nextFundingTime,
-                        changePercent24h: market.priceChangePercent24h ?? 0,
-                        volume24h: market.volume24h ?? 0,
-                        oiValue: deriv.openInterestValue ?? 0,
-                        high24h: market.price24hHigh ?? 0,
-                        low24h: market.price24hLow ?? 0,
-                    });
-                }
-            } catch { /* the socket or the poll will fill it */ }
-        };
-        void load();
-        return () => { cancelled = true; };
-    }, [symbol]);
-
-    // Fallback strip (only while the socket is down): 15s refresh.
-    useEffect(() => {
-        if (live) return;
-        let cancelled = false;
-        const load = async (): Promise<void> => {
-            try {
-                const [mi, market, deriv] = await Promise.all([
-                    fetchMarkIndex(symbol),
-                    fetchFuturesTicker24h(symbol),
-                    fetchDerivativesData(symbol),
-                ]);
-                if (!cancelled) {
-                    setStrip({
-                        markPrice: mi.markPrice,
-                        indexPrice: mi.indexPrice,
-                        lastFundingRate: mi.lastFundingRate,
-                        nextFundingTime: mi.nextFundingTime,
-                        changePercent24h: market.priceChangePercent24h ?? 0,
-                        volume24h: market.volume24h ?? 0,
-                        oiValue: deriv.openInterestValue ?? 0,
-                        high24h: market.price24hHigh ?? 0,
-                        low24h: market.price24hLow ?? 0,
-                    });
-                }
-            } catch { /* keep the last strip on a failed poll */ }
-        };
-        void load();
-        const poll = window.setInterval(() => void load(), 15_000);
-        return () => { cancelled = true; window.clearInterval(poll); };
-    }, [symbol, live]);
-
-    // OI has no public stream — seed/refresh it on the slow poll even when
-    // the rest of the strip is live. OI has no push stream, so it needs its
-    // OWN slow poll (the comment always claimed this; the interval did not
-    // exist — it only fetched once per [symbol, live] change, leaving OI
-    // hours-stale while live).
-    useEffect(() => {
-        let cancelled = false;
-        const load = async (): Promise<void> => {
-            try {
-                const d = await fetchDerivativesData(symbol);
-                if (!cancelled) setStrip(prev => (prev ? { ...prev, oiValue: d.openInterestValue ?? prev.oiValue } : prev));
-            } catch { /* keep last */ }
-        };
-        void load();
-        const poll = window.setInterval(() => void load(), 15_000);
-        return () => { cancelled = true; window.clearInterval(poll); };
-    }, [symbol, live]);
+    // A chart card's level lines belong to the coin it was opened on: the new
+    // coin starts with its own canvas — no leftover BTC tags floating on ZEN.
+    useEffect(() => { setChatLevels(null); }, [symbol]);
 
     // A model drawing belongs to the symbol it was drawn on — switching
     // instruments wipes the canvas and drops the PREVIOUS symbol's level
@@ -874,6 +776,9 @@ const TradeView: React.FC<TradeViewProps> = ({
     const lastClosedBarRef = useRef<number | null>(null);
     useEffect(() => {
         if (!Number.isFinite(markPrice)) return;
+        // This effect also re-runs on a candle, a timeframe or a session change:
+        // a price that was already old by then must not be ticked as new.
+        if (!tradePriceIsFresh(feed, strip)) return;
         const snap = chartHandleRef.current?.getSnapshot();
         // atr14 rides the SAME snapshot the drawing watchdog reads, so the
         // entry re-arm hysteresis (0.5 * ATR) is live instead of a dead guard.
