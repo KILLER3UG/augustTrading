@@ -20,6 +20,7 @@ pub mod paper_execution;
 pub mod policy;
 pub mod replay;
 pub mod signals;
+pub mod smc;
 pub mod sse;
 pub mod ta;
 pub mod tool_arg_coercion;

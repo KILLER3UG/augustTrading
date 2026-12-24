@@ -25,6 +25,8 @@
 
 use crate::market::{current_atr, round_trip_cost_r, to_precision, Kline};
 use crate::math::{js_round, FEE_TAKER_BPS};
+use crate::smc::{detect_equal_levels, detect_sweep_reversals, SweepReversal, SweepStatus};
+use serde::Serialize;
 
 /// The canonical setup names supported by `setup_replay`
 /// (`types/playbook.REPLAY_SUPPORTED_SETUPS`).
@@ -677,7 +679,7 @@ fn evaluate_setup_at_prefix(setup: ReplaySetupName, prefix: &[Kline], atr: f64) 
             // `detect_equal_levels` slices off its trailing candle, so pools are
             // extracted strictly BEFORE `last_bar`.
             let (equal_highs, equal_lows) = detect_equal_levels(slice, 60, 0.15);
-            let pool_levels: Vec<f64> = equal_highs.into_iter().chain(equal_lows).collect();
+            let pool_levels: Vec<f64> = equal_highs.into_iter().chain(equal_lows).map(|p| p.level).collect();
             if pool_levels.is_empty() || ctx.structure.is_none() {
                 return None;
             }
@@ -1031,24 +1033,32 @@ fn find_swings(candles: &[Kline], k: usize) -> Vec<SwingPoint> {
     swings
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SweepSide {
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "lowercase")]
+pub enum SweepSide {
     Bearish,
     Bullish,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct StructureBreak {
-    direction: SweepSide,
+/// The last close beyond an opposing swing. `BOS` goes with the previous
+/// break, `CHoCH` is the first one against it.
+#[derive(Debug, Clone, Serialize)]
+pub struct StructureBreak {
+    pub kind: &'static str,
+    pub direction: SweepSide,
+    pub level: f64,
+    pub time: f64,
 }
 
-#[derive(Debug, Clone, Copy)]
-struct StructureRead {
-    last_break: Option<StructureBreak>,
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct StructureRead {
+    pub trend: &'static str,
+    pub last_break: Option<StructureBreak>,
 }
 
-/// `swingStructureCore.readStructure`, keeping the last structural break.
-fn read_structure(candles: &[Kline]) -> Option<StructureRead> {
+/// `swingStructureCore.readStructure`: the swing trend and the last break.
+pub(crate) fn read_structure(candles: &[Kline]) -> Option<StructureRead> {
     const K: usize = 2;
     if candles.len() < (K + 1) * 2 + 4 {
         return None;
@@ -1057,26 +1067,35 @@ fn read_structure(candles: &[Kline]) -> Option<StructureRead> {
     if swings.len() < 4 {
         return None;
     }
-    let highs: Vec<SwingPoint> = swings.iter().copied().filter(|s| s.kind == SwingKind::High).collect();
-    let lows: Vec<SwingPoint> = swings.iter().copied().filter(|s| s.kind == SwingKind::Low).collect();
+    let of = |kind: SwingKind| -> Vec<SwingPoint> { swings.iter().copied().filter(|s| s.kind == kind).collect() };
+    let (highs, lows) = (of(SwingKind::High), of(SwingKind::Low));
+    // Is one of the last two steps up / not up?
+    let steps = |points: &[SwingPoint]| {
+        points.windows(2).rev().take(2).fold((false, false), |(up, down), w| {
+            let rose = w[1].price > w[0].price;
+            (up || rose, down || !rose)
+        })
+    };
+    let ((hh, lh), (hl, ll)) = (steps(&highs), steps(&lows));
+    let trend = match (hh && hl, lh && ll) {
+        (true, false) => "uptrend",
+        (false, true) => "downtrend",
+        _ => "range",
+    };
 
     let mut last_break: Option<StructureBreak> = None;
     for (i, c) in candles.iter().enumerate().skip(2) {
-        let last_high = highs.iter().rev().find(|s| s.index < i - 1);
-        let last_low = lows.iter().rev().find(|s| s.index < i - 1);
-        if let Some(last_high) = last_high {
-            if c.close > last_high.price {
-                last_break = Some(StructureBreak { direction: SweepSide::Bullish });
-                continue;
-            }
-        }
-        if let Some(last_low) = last_low {
-            if c.close < last_low.price {
-                last_break = Some(StructureBreak { direction: SweepSide::Bearish });
-            }
-        }
+        let above = highs.iter().rev().find(|s| s.index < i - 1).filter(|s| c.close > s.price);
+        let below = lows.iter().rev().find(|s| s.index < i - 1).filter(|s| c.close < s.price);
+        let (direction, level) = match (above, below) {
+            (Some(s), _) => (SweepSide::Bullish, s.price),
+            (None, Some(s)) => (SweepSide::Bearish, s.price),
+            _ => continue,
+        };
+        let kind = if last_break.as_ref().is_some_and(|b| b.direction != direction) { "CHoCH" } else { "BOS" };
+        last_break = Some(StructureBreak { kind, direction, level, time: c.time });
     }
-    Some(StructureRead { last_break })
+    Some(StructureRead { trend, last_break })
 }
 
 // ─── wyckoffCore ───────────────────────────────────────────────────────────
@@ -1386,231 +1405,8 @@ fn read_sr_zones(candles: &[Kline], atr: f64) -> Option<Vec<SrZone>> {
     Some(zones.into_iter().take(max_zones).map(|(_, z)| z).collect())
 }
 
-// ─── smcStructure (the two detectors the replay uses) ─────────────────────
-
-/// `smcStructure.detectEqualLevels`: the equal-high and equal-low pool
-/// levels (the sweeps' bait).
-fn detect_equal_levels(klines: &[Kline], lookback: usize, tol_pct: f64) -> (Vec<f64>, Vec<f64>) {
-    let ks: &[Kline] = {
-        let completed = &klines[..klines.len().saturating_sub(1)];
-        let start = completed.len().saturating_sub(lookback);
-        &completed[start..]
-    };
-    if ks.len() < 10 {
-        return (Vec::new(), Vec::new());
-    }
-
-    let mut highs: Vec<(usize, f64)> = Vec::new();
-    let mut lows: Vec<(usize, f64)> = Vec::new();
-    for i in 2..ks.len() - 2 {
-        let k = ks[i];
-        let swing_high = k.high >= ks[i - 1].high
-            && k.high >= ks[i - 2].high
-            && k.high >= ks[i + 1].high
-            && k.high >= ks[i + 2].high
-            && (k.high > ks[i - 1].high || k.high > ks[i - 2].high)
-            && (k.high > ks[i + 1].high || k.high > ks[i + 2].high);
-        let swing_low = k.low <= ks[i - 1].low
-            && k.low <= ks[i - 2].low
-            && k.low <= ks[i + 1].low
-            && k.low <= ks[i + 2].low
-            && (k.low < ks[i - 1].low || k.low < ks[i - 2].low)
-            && (k.low < ks[i + 1].low || k.low < ks[i + 2].low);
-        if swing_high {
-            highs.push((i, k.high));
-        }
-        if swing_low {
-            lows.push((i, k.low));
-        }
-    }
-
-    let pool = |extremes: &[(usize, f64)], kind: SwingKind| -> Vec<f64> {
-        let mut out = Vec::new();
-        let mut used = vec![false; extremes.len()];
-        let band = tol_pct / 100.0;
-        for a in 0..extremes.len() {
-            if used[a] {
-                continue;
-            }
-            let mut cluster = vec![extremes[a]];
-            for b in a + 1..extremes.len() {
-                if used[b] {
-                    continue;
-                }
-                if (extremes[b].1 - extremes[a].1).abs() / extremes[a].1 <= band {
-                    cluster.push(extremes[b]);
-                    used[b] = true;
-                }
-            }
-            if cluster.len() >= 2 {
-                let level = match kind {
-                    SwingKind::High => cluster.iter().map(|c| c.1).fold(f64::NEG_INFINITY, f64::max),
-                    SwingKind::Low => cluster.iter().map(|c| c.1).fold(f64::INFINITY, f64::min),
-                };
-                out.push(level);
-            }
-        }
-        out
-    };
-
-    (pool(&highs, SwingKind::High), pool(&lows, SwingKind::Low))
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum SweepStatus {
-    Confirmed,
-    Developing,
-}
-
-#[derive(Debug, Clone)]
-struct SweepReversal {
-    side: SweepSide,
-    status: SweepStatus,
-    sweep_index: usize,
-    confirm_index: Option<usize>,
-    reclaimed: bool,
-}
-
-struct SweepState {
-    level: f64,
-    extreme: f64,
-    status: SweepStatus,
-    sweep_index: usize,
-    confirm_index: Option<usize>,
-    reclaimed: bool,
-    confirmation_level: f64,
-}
-
-/// `smcStructure.detectSweepReversals`: sweep → reclaim → structure break.
-fn detect_sweep_reversals(klines: &[Kline], levels: &[f64], atr_override: Option<f64>) -> Vec<SweepReversal> {
-    const STRUCTURE_LOOKBACK: usize = 3;
-    const MIN_DISPLACEMENT_ATR: f64 = 0.2;
-    const MAX_BARS_TO_CONFIRM: usize = 12;
-    const SCAN_BARS: usize = 120;
-    const MAX_READS: usize = 3;
-
-    let ks = &klines[..klines.len().saturating_sub(1)];
-    let cand_levels: Vec<f64> = levels.iter().copied().filter(|l| l.is_finite() && *l > 0.0).collect();
-    if ks.len() < STRUCTURE_LOOKBACK + 2 || cand_levels.is_empty() {
-        return Vec::new();
-    }
-    let atr = match atr_override {
-        Some(a) if a.is_finite() => a,
-        _ => atr14(klines),
-    };
-    if !atr.is_finite() || atr <= 0.0 {
-        return Vec::new();
-    }
-
-    let min_body = MIN_DISPLACEMENT_ATR * atr;
-    let from = STRUCTURE_LOOKBACK.max(ks.len().saturating_sub(SCAN_BARS));
-    let mut out: Vec<SweepReversal> = Vec::new();
-
-    for level_price in &cand_levels {
-        let level_price = *level_price;
-        for side in [SweepSide::Bearish, SweepSide::Bullish] {
-            let mut state: Option<SweepState> = None;
-            for i in from..ks.len() {
-                let b = ks[i];
-                if ![b.open, b.high, b.low, b.close].iter().all(|v| v.is_finite()) {
-                    continue;
-                }
-                if state.is_none() {
-                    let starts_from_level = match side {
-                        SweepSide::Bearish => b.open <= level_price,
-                        SweepSide::Bullish => b.open >= level_price,
-                    };
-                    if !starts_from_level {
-                        continue;
-                    }
-                    let swept = match side {
-                        SweepSide::Bearish => b.high >= level_price,
-                        SweepSide::Bullish => b.low <= level_price,
-                    };
-                    if !swept {
-                        continue;
-                    }
-                    let prior = &ks[i - STRUCTURE_LOOKBACK..i];
-                    let conf = match side {
-                        SweepSide::Bearish => prior.iter().map(|k| k.low).fold(f64::INFINITY, f64::min),
-                        SweepSide::Bullish => prior.iter().map(|k| k.high).fold(f64::NEG_INFINITY, f64::max),
-                    };
-                    if !conf.is_finite() {
-                        continue;
-                    }
-                    state = Some(SweepState {
-                        level: level_price,
-                        extreme: match side {
-                            SweepSide::Bearish => b.high,
-                            SweepSide::Bullish => b.low,
-                        },
-                        status: SweepStatus::Developing,
-                        sweep_index: i,
-                        confirm_index: None,
-                        reclaimed: match side {
-                            SweepSide::Bearish => b.close < level_price,
-                            SweepSide::Bullish => b.close > level_price,
-                        },
-                        confirmation_level: conf,
-                    });
-                }
-
-                let st = match state.as_mut() {
-                    Some(st) => st,
-                    None => continue,
-                };
-                st.extreme = match side {
-                    SweepSide::Bearish => st.extreme.max(b.high),
-                    SweepSide::Bullish => st.extreme.min(b.low),
-                };
-                st.reclaimed = st.reclaimed
-                    || match side {
-                        SweepSide::Bearish => b.close < st.level,
-                        SweepSide::Bullish => b.close > st.level,
-                    };
-                let broke = match side {
-                    SweepSide::Bearish => b.close < st.confirmation_level,
-                    SweepSide::Bullish => b.close > st.confirmation_level,
-                };
-                let body = (b.close - b.open).abs();
-
-                if st.reclaimed && broke && body >= min_body {
-                    st.status = SweepStatus::Confirmed;
-                    st.confirm_index = Some(i);
-                    out.push(SweepReversal {
-                        side,
-                        status: st.status,
-                        sweep_index: st.sweep_index,
-                        confirm_index: st.confirm_index,
-                        reclaimed: st.reclaimed,
-                    });
-                    state = None;
-                    continue;
-                }
-                if i - st.sweep_index > MAX_BARS_TO_CONFIRM {
-                    state = None;
-                }
-            }
-
-            if let Some(st) = state {
-                out.push(SweepReversal {
-                    side,
-                    status: st.status,
-                    sweep_index: st.sweep_index,
-                    confirm_index: st.confirm_index,
-                    reclaimed: st.reclaimed,
-                });
-            }
-        }
-    }
-
-    out.sort_by_key(|b| std::cmp::Reverse(b.sweep_index));
-    out.truncate(MAX_READS.max(1));
-    out
-}
-
 /// `smcStructure.atr14`: Wilder ATR over completed candles, 0 during warm-up.
-fn atr14(klines: &[Kline]) -> f64 {
+pub(crate) fn atr14(klines: &[Kline]) -> f64 {
     let ks = &klines[..klines.len().saturating_sub(1)];
     if ks.len() <= 14 {
         return 0.0;

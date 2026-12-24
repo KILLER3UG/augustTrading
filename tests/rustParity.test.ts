@@ -400,6 +400,20 @@ test('rust parity: signals.json', () => {
     }
 });
 
+// ─── smc_structure.json (crates/august-core/src/smc.rs) ───────────────────
+
+test('rust parity: smc_structure.json', async () => {
+    const smc = await import('../src/utils/smcStructure');
+    const swing = await import('../src/services/market/swingStructureCore');
+    const { smcExpected } = await import('./helpers/smcExpected');
+    for (const c of cases('smc_structure.json')) {
+        replayCase(c.name, () => {
+            const { candles, currentPrice } = c.input as { candles: Parameters<typeof smcExpected>[2]; currentPrice: number };
+            assert.deepEqual(smcExpected(smc, swing, candles, currentPrice), c.expected);
+        });
+    }
+});
+
 // ─── market_replay.json (crates/august-core/src/market.rs + replay.rs) ────
 
 test('rust parity: market_replay.json', () => {
@@ -901,6 +915,7 @@ const COVERED_FIXTURES = new Set([
     'memory_recall.json',
     'context_window.json',
     'tool_arg_coercion.json',
+    'smc_structure.json',
 ]);
 
 const walk = (dir: string): string[] => readdirSync(dir, { withFileTypes: true }).flatMap(entry => {

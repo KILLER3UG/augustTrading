@@ -37,6 +37,9 @@ import * as mem from '../src/services/learning/memoryRecallCore';
 import * as oe from '../src/services/backtesting/outcomeEngine';
 import * as cw from '../src/utils/contextWindow';
 import * as tac from '../src/services/analysis/toolArgCoercionCore';
+import * as smc from '../src/utils/smcStructure';
+import * as swing from '../src/services/market/swingStructureCore';
+import { smcExpected } from '../tests/helpers/smcExpected';
 
 const OUT = join('crates', 'august-core', 'tests', 'fixtures');
 mkdirSync(OUT, { recursive: true });
@@ -204,6 +207,16 @@ write('market_replay.json', [
     { name: 'replay-unknown-setup', expected: replay.runSetupReplay(replayBars, { ...replayInput, setup: 'magic_unicorn' }) },
     { name: 'replay-insufficient', expected: replay.runSetupReplay(replayBars.slice(0, 39), replayInput) },
 ]);
+
+// ─── smc structure (crates/august-core/src/smc.rs) ─────────────────────────
+// Seeded tapes, 1h bars: the seeds are picked so that together they set off
+// every detector on both sides.
+const mirrored = (k: any): any => ({ ...k, open: +(200 - k.open).toFixed(4), high: +(200 - k.low).toFixed(4), low: +(200 - k.high).toFixed(4), close: +(200 - k.close).toFixed(4), takerBuyVolume: +(k.volume - k.takerBuyVolume).toFixed(2) });
+write('smc_structure.json', [1, 2, 5, -5, 13, 33, 47, 252].map(seed => {
+    const candles = seededTape(Math.abs(seed), 130).map(k => ({ ...k, time: k.time * 12 })).map(k => (seed < 0 ? mirrored(k) : k));
+    const currentPrice = candles.at(-1).close;
+    return { name: `tape${seed < 0 ? '-mirrored' : ''}-${Math.abs(seed)}`, input: { candles, currentPrice }, expected: smcExpected(smc, swing, candles, currentPrice) };
+}));
 
 // ─── paper & CSV ─────────────────────────────────────────────────────────
 const kill = paper.createPaperAccount({ startingBalanceUsd: 10_000, dailyDrawdownKillSwitchPct: 3 }, T0);
