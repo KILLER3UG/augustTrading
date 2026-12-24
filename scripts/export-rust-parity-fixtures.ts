@@ -181,13 +181,21 @@ const seededTape = (seed: number, n: number): any[] => {
     return out;
 };
 const sampleTape = seededTape(20, 500);
-const sampleCase = (setup: string) => {
+// Heavy volume that goes nowhere every 19th bar, on a tape that ranges between
+// two levels: what the absorption branch needs, and the tape above never has.
+const absorptionTape = seededTape(1, 500).map((b, i) => {
+    if (i % 19 !== 0) return b;
+    const volume = b.volume * 5;
+    return { ...b, volume: +volume.toFixed(2), close: +(b.open + 0.05).toFixed(4), high: +(b.open + 1).toFixed(4), low: +(b.open - 1).toFixed(4), takerBuyVolume: +(volume * (i % 38 === 0 ? 0.75 : 0.25)).toFixed(2) };
+});
+const sampleCase = (setup: string, tape: any[] = sampleTape) => {
     const input = { symbol: 'BTCUSDT', interval: '5m', setup, direction: 'both', lookbackBars: 500, stopAtrMult: 1.5, targetR: 2 } as any;
-    return { name: `replay-sample-${setup}`, input: { candles: sampleTape, replay: input }, expected: replay.runSetupReplay(sampleTape, input) };
+    return { name: `replay-sample-${setup}`, input: { candles: tape, replay: input }, expected: replay.runSetupReplay(tape, input) };
 };
 write('market_replay.json', [
     sampleCase('trend_pullback'),
     sampleCase('sweep_structure_shift'),
+    sampleCase('absorption_reversal', absorptionTape),
     { name: 'trade-math-blended', input: tradeInput, expected: tm.computeTradeMath(tradeInput, flat) },
     { name: 'trade-math-refuse-nan', expected: tm.computeTradeMath({ ...tradeInput, entry: NaN }, flat) },
     { name: 'trade-math-refuse-negative-stop', expected: tm.computeTradeMath({ ...tradeInput, stopLoss: -1 }, flat) },

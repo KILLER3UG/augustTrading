@@ -175,7 +175,7 @@ export const scanPlaybooks = (ctx: PlaybookContext): PlaybookMatch[] => {
         if (absorption) {
             const bar = candles.find(c => c.time === absorption.time);
             const atLevel = bar !== undefined && ctx.keyLevels.some(lvl => near(lvl, (bar.high + bar.low) / 2, 0.5 * atr));
-            const fresh = recentTime - absorption.time <= 5 * 60_000 * (candles.length > 1 ? (candles[candles.length - 1].time - candles[candles.length - 2].time) : 60_000);
+            const fresh = recentTime - absorption.time <= 5 * (candles.length > 1 ? (candles[candles.length - 1].time - candles[candles.length - 2].time) : 60_000);
             if (bar && atLevel && fresh) {
                 const short = absorption.side === 'buy'; // buys absorbed → fade longs
                 push({

@@ -424,6 +424,7 @@ test('rust parity: market_replay.json', () => {
             switch (c.name) {
                 case 'replay-sample-trend_pullback':
                 case 'replay-sample-sweep_structure_shift':
+                case 'replay-sample-absorption_reversal':
                     actual = replay.runSetupReplay(asArr(i.candles) as never, asObj(i.replay) as never);
                     break;
                 case 'trade-math-blended':

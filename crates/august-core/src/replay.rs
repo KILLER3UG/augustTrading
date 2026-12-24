@@ -802,7 +802,7 @@ fn scan_playbooks(ctx: &PlaybookContext) -> Vec<PlaybookMatch> {
             } else {
                 60_000.0
             };
-            let fresh = recent_time - absorption.time <= 5.0 * 60_000.0 * bar_ms;
+            let fresh = recent_time - absorption.time <= 5.0 * bar_ms;
             if bar.is_some() && at_level && fresh {
                 let side = if absorption.side == FlowSide::Buy { Side::Short } else { Side::Long };
                 matches.push(PlaybookMatch { playbook: PlaybookId::AbsorptionReversal, side });
@@ -1280,10 +1280,10 @@ fn flow_events(candles: &[Kline], atr: f64, window: usize) -> Option<Vec<FlowEve
             continue;
         }
         let delta_share = delta.abs() / c.volume;
-        let spread = c.high - c.low;
+        let net_move = (c.close - c.open).abs();
         if delta_share <= 0.1 {
             events.push(FlowEvent { time: c.time, kind: FlowKind::Exhaustion, side: if delta >= 0.0 { FlowSide::Buy } else { FlowSide::Sell } });
-        } else if atr > 0.0 && spread <= 0.4 * atr {
+        } else if atr > 0.0 && net_move <= 0.4 * atr {
             events.push(FlowEvent { time: c.time, kind: FlowKind::Absorption, side: if delta >= 0.0 { FlowSide::Buy } else { FlowSide::Sell } });
         }
     }
@@ -1548,7 +1548,7 @@ mod tests {
     #[test]
     fn replay_sample_cases_have_real_wins_and_losses() {
         let root = fixture();
-        for setup in ["trend_pullback", "sweep_structure_shift"] {
+        for setup in ["trend_pullback", "sweep_structure_shift", "absorption_reversal"] {
             let name = format!("replay-sample-{setup}");
             let case = case(&root, &name);
             let candles = klines_from(&case["input"]["candles"]);

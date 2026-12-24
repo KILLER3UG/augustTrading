@@ -102,13 +102,15 @@ const stdev = (xs: number[]): number => {
 
 /**
  * Absorption and exhaustion events over the recent window.
- *  - absorption: volume z ≥ 2 with a small range (≤ 0.4 × ATR) — heavy
- *    effort, no progress; `side` is the side being absorbed (the delta
+ *  - absorption: volume z ≥ 2 with a small net move (|close − open| ≤
+ *    0.4 × ATR) — heavy effort, no progress. The high-low range is the wrong
+ *    ruler: of 2,329 such bars measured on 2026-12-24 none had one under
+ *    0.5 × ATR, so that test never fired. `side` is the side being absorbed (the delta
  *    direction that failed to move price).
  *  - exhaustion: volume z ≥ 2 with near-zero |delta|/volume (≤ 0.1) — a
  *    two-sided fight at volume, no net winner.
  * ATR is passed in (price units) by the caller; a non-positive ATR disables
- * the absorption range test rather than inventing one.
+ * the absorption test rather than inventing one.
  */
 export const flowEvents = (
     candles: Kline[],
@@ -135,11 +137,11 @@ export const flowEvents = (
         const z = (c.volume - mu) / sd;
         if (z < zThreshold) continue;
         const deltaShare = Math.abs(d) / c.volume;
-        const spread = c.high - c.low;
+        const move = Math.abs(c.close - c.open);
         if (deltaShare <= 0.1) {
             events.push({ time: c.time, kind: 'exhaustion', side: d >= 0 ? 'buy' : 'sell', volumeZ: Math.round(z * 100) / 100, detail: `volume ${z.toFixed(1)}σ with |delta| ${(deltaShare * 100).toFixed(0)}% of volume`, estimate: true });
-        } else if (atr > 0 && spread <= 0.4 * atr) {
-            events.push({ time: c.time, kind: 'absorption', side: d >= 0 ? 'buy' : 'sell', volumeZ: Math.round(z * 100) / 100, detail: `volume ${z.toFixed(1)}σ into a ${(spread / atr).toFixed(2)}×ATR range`, estimate: true });
+        } else if (atr > 0 && move <= 0.4 * atr) {
+            events.push({ time: c.time, kind: 'absorption', side: d >= 0 ? 'buy' : 'sell', volumeZ: Math.round(z * 100) / 100, detail: `volume ${z.toFixed(1)}σ for a ${(move / atr).toFixed(2)}×ATR net move`, estimate: true });
         }
     }
     return { events: events.slice(-6), windowBars: n };
