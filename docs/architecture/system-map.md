@@ -1170,6 +1170,15 @@ renderer: src/services/infrastructure/agentBridgeService.ts › handleAgentReque
 - **Never exposed:** `ask_user_input`, `suggest_next`, `load_tools` and `repo_*`
   (`BRIDGE_EXCLUDED_TOOLS`). `tests/agentBridge.test.ts` fails when a tool is neither offered nor
   on that list.
+- **Several calls at once stay under the bridge's cap.** The bridge refuses a ninth open request
+  (`crates/august-runtime/src/agent_bridge.rs` › `MAX_IN_FLIGHT`), so `august_analyze` (one or up to
+  four timeframes) and `batch --parallel` open at most `crates/august-cli/src/lib.rs` › `DESK_WORKERS`.
+- **With August closed**, the `august_offline_*` tools and the CLI's `market`, `derivatives`, `scan`,
+  `watch` and `quant` read public Binance, Bybit and OKX data without a key
+  (`crates/august-cli/src/headless.rs`, `crates/august-runtime/src/market_fetch.rs`). A feed that did not
+  answer is `null` and named, never zero. Market structure is one Rust module, `setup_replay` included
+  (`crates/august-core/src/smc.rs` › `read_smc`), pinned to `src/utils/smcStructure.ts` by
+  `smc_structure.json`; draw on liquidity and calendar flags stay in the app.
 - **It outlives the window.** While Agent access is on, closing the main window hides it to a
   tray icon instead of quitting (`src-tauri/src/background.rs` › `close_action`, read from
   `agent-bridge.json` in Rust through `crates/august-runtime/src/agent_bridge.rs` › `config`);

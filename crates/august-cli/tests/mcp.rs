@@ -51,6 +51,9 @@ fn the_catalogue_answers_with_the_desk_closed() {
         "august_offline_trade_math",
         "august_offline_resolve_signal",
         "august_offline_market",
+        "august_offline_derivatives",
+        "august_offline_structure",
+        "august_offline_scan",
         "august_offline_csmf_gate",
         "august_offline_amt_snapshot",
     ] {

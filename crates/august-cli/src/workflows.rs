@@ -8,6 +8,7 @@
 use serde_json::{json, Value};
 
 use crate::rpc::Desk;
+use crate::{par_map, DESK_WORKERS};
 
 /// Minimum sample size for a valid base rate (matches `MIN_RATE_SAMPLE` in
 /// `src/services/learning/setupClusterStats.ts` and `mcpPrompts.golden.json`).
@@ -28,18 +29,32 @@ pub fn tool_exit(read: &Value) -> u8 {
 #[derive(Clone, Debug)]
 pub struct StepOutcome {
     pub name: String,
+    /// The timeframe this step read, when the run read more than one.
+    pub interval: Option<String>,
     pub code: u8,
     pub result: Value,
 }
 
 impl StepOutcome {
     pub fn to_json(&self) -> Value {
-        json!({
+        let mut out = json!({
             "name": self.name,
             "ok": self.code == 0,
             "held": self.code == 2,
             "result": self.result,
-        })
+        });
+        if let Some(interval) = &self.interval {
+            out["interval"] = json!(interval);
+        }
+        out
+    }
+
+    /// `swing_structure`, or `swing_structure 4h` in a run over several.
+    pub fn label(&self) -> String {
+        match &self.interval {
+            Some(interval) => format!("{} {interval}", self.name),
+            None => self.name.clone(),
+        }
     }
 }
 
@@ -106,6 +121,50 @@ impl EvidenceSummary {
     }
 }
 
+/// The JSON a desk tool answered with. The desk wraps it as a JSON-encoded
+/// string inside `content`, and cached tools (`setup_replay`, etc.) prepend a
+/// `[DESK CACHE — ...]\n` note, so a non-JSON preamble is stripped.
+fn tool_json(step: &StepOutcome) -> Option<Value> {
+    let text = step.result.get("content")?.as_str()?;
+    serde_json::from_str(text).ok().or_else(|| serde_json::from_str(&text[text.find('{')?..]).ok())
+}
+
+/// What `swing_structure` said on each timeframe, longest first, and whether
+/// the trends agree. `null` when the run read only one.
+pub fn timeframe_reads(steps: &[StepOutcome]) -> Value {
+    let reads: Vec<Value> = steps
+        .iter()
+        .filter(|s| s.name == "swing_structure")
+        .filter_map(|s| {
+            let interval = s.interval.as_ref()?;
+            let values = tool_json(s).filter(|_| s.code == 0).map(|mut v| v["values"].take()).unwrap_or(Value::Null);
+            Some(json!({ "interval": interval, "trend": values["trend"], "lastBreak": values["last_break"] }))
+        })
+        .collect();
+    let Some(first) = reads.first() else { return Value::Null };
+    let agree = first["trend"].is_string() && reads.iter().all(|r| r["trend"] == first["trend"]);
+    json!({ "timeframes": reads, "trendsAgree": agree })
+}
+
+/// `timeframe_reads` as lines for a person.
+pub fn timeframe_lines(steps: &[StepOutcome]) -> Vec<String> {
+    let reads = timeframe_reads(steps);
+    let Some(rows) = reads["timeframes"].as_array() else { return Vec::new() };
+    let mut lines: Vec<String> = rows
+        .iter()
+        .map(|r| {
+            let brk = &r["lastBreak"];
+            let brk = match (brk["kind"].as_str(), brk["direction"].as_str()) {
+                (Some(kind), Some(direction)) => format!("last break {kind} {direction} {}", brk["level"]),
+                _ => "no break read".to_owned(),
+            };
+            format!("  {:<4} {} · {brk}", r["interval"].as_str().unwrap_or("?"), r["trend"].as_str().unwrap_or("no trend read"))
+        })
+        .collect();
+    lines.push(format!("  trends {}", if reads["trendsAgree"] == json!(true) { "agree" } else { "do not all agree" }));
+    lines
+}
+
 /// Inspect a `setup_base_rate` or `setup_replay` tool result to extract
 /// availability, sample count, and any unavailability reason without guessing.
 fn inspect_base_rate(step: Option<&StepOutcome>) -> (bool, Option<u64>, Option<String>) {
@@ -122,19 +181,7 @@ fn inspect_base_rate(step: Option<&StepOutcome>) -> (bool, Option<u64>, Option<S
         return (false, None, Some(msg));
     }
 
-    // The desk wraps tool JSON payloads as a JSON-encoded string inside `content`,
-    // and cached desk tools (`setup_replay`, etc.) prepend a `[DESK CACHE — ...]\n`
-    // note before the JSON object. Strip any non-JSON preamble before parsing.
-    let parsed_content: Option<Value> = step
-        .result
-        .get("content")
-        .and_then(Value::as_str)
-        .and_then(|s| {
-            serde_json::from_str::<Value>(s).ok().or_else(|| {
-                let start = s.find('{')?;
-                serde_json::from_str::<Value>(&s[start..]).ok()
-            })
-        });
+    let parsed_content = tool_json(step);
     let payload = parsed_content.as_ref().unwrap_or(&step.result);
 
     // 1. Journal envelope (`setup_base_rate`): `{ data_quality: { available, reason }, values: { sample } }`
@@ -176,8 +223,8 @@ pub fn summarize_evidence(steps: &[StepOutcome], base_rate_tool: &str) -> Eviden
     let mut warnings = Vec::new();
     for s in steps {
         if s.code != 0 {
-            failed_steps.push(s.name.clone());
-            warnings.push(format!("Step \"{}\" failed — do not guess missing values.", s.name));
+            failed_steps.push(s.label());
+            warnings.push(format!("Step \"{}\" failed — do not guess missing values.", s.label()));
         }
     }
     let steps_ok = steps_total.saturating_sub(failed_steps.len());
@@ -222,43 +269,31 @@ pub fn summarize_evidence(steps: &[StepOutcome], base_rate_tool: &str) -> Eviden
     }
 }
 
-/// Run a list of `(tool_name, arguments)` calls concurrently against `desk`.
+/// Run a list of `(tool_name, timeframe, arguments)` calls concurrently against `desk`.
 fn run_parallel_steps<D: Desk>(
     desk: &D,
-    specs: &[(String, Value)],
+    specs: &[(String, Option<String>, Value)],
     session: &str,
     timeout_ms: u64,
 ) -> Vec<StepOutcome> {
-    std::thread::scope(|scope| {
-        let handles: Vec<_> = specs
-            .iter()
-            .map(|(name, arguments)| {
-                let name = name.clone();
-                let arguments = arguments.clone();
-                scope.spawn(move || {
-                    let read = desk
-                        .call(
-                            "tools.call",
-                            json!({ "name": name, "arguments": arguments, "session": session }),
-                            timeout_ms,
-                        )
-                        .unwrap_or_else(|error| json!({ "ok": false, "content": error }));
-                    let code = tool_exit(&read);
-                    StepOutcome { name, code, result: read }
-                })
+    let one = |(name, interval, arguments): &(String, Option<String>, Value)| {
+        let result = desk
+            .call("tools.call", json!({ "name": name, "arguments": arguments, "session": session }), timeout_ms)
+            .unwrap_or_else(|error| json!({ "ok": false, "content": error }));
+        StepOutcome { name: name.clone(), interval: interval.clone(), code: tool_exit(&result), result }
+    };
+    par_map(specs, DESK_WORKERS, one)
+        .into_iter()
+        .zip(specs)
+        .map(|(step, (name, interval, _))| {
+            step.unwrap_or_else(|| StepOutcome {
+                name: name.clone(),
+                interval: interval.clone(),
+                code: 1,
+                result: json!({ "ok": false, "content": "worker panicked" }),
             })
-            .collect();
-        handles
-            .into_iter()
-            .map(|h| {
-                h.join().unwrap_or_else(|_| StepOutcome {
-                    name: "unknown".into(),
-                    code: 1,
-                    result: json!({ "ok": false, "content": "worker panicked" }),
-                })
-            })
-            .collect()
-    })
+        })
+        .collect()
 }
 
 /// Run August's 5-step read-only analysis gather concurrently and attach the
@@ -267,31 +302,35 @@ fn run_parallel_steps<D: Desk>(
 /// When `setup` is provided (e.g. `"trend_pullback"`), step 5 runs
 /// `setup_replay` for that setup; otherwise step 5 runs `setup_base_rate` for
 /// the symbol's coin.
+///
+/// Structure and zones are read once per timeframe. `intervals` is longest
+/// first; the replay runs on the last, the one an entry is timed on.
 pub fn run_analyze<D: Desk>(
     desk: &D,
     symbol: &str,
-    interval: &str,
+    intervals: &[String],
     setup: Option<&str>,
     session: &str,
     timeout_ms: u64,
 ) -> (Vec<StepOutcome>, EvidenceSummary, u8) {
     let symbol = symbol.trim().to_ascii_uppercase();
-    let interval = interval.trim();
+    let entry = intervals.last().map_or("1h", |tf| tf.trim());
     let (base_rate_tool, base_rate_args) = match setup.map(str::trim).filter(|s| !s.is_empty()) {
         Some(kind) => (
             "setup_replay",
-            json!({ "symbol": symbol, "interval": interval, "setup": kind }),
+            json!({ "symbol": symbol, "interval": entry, "setup": kind }),
         ),
         None => ("setup_base_rate", json!({ "coin": symbol })),
     };
 
-    let specs = vec![
-        ("get_market_packet".to_owned(), json!({ "symbol": symbol })),
-        ("swing_structure".to_owned(), json!({ "symbol": symbol, "interval": interval })),
-        ("sr_zones".to_owned(), json!({ "symbol": symbol, "interval": interval })),
-        ("get_derivatives".to_owned(), json!({ "symbol": symbol })),
-        (base_rate_tool.to_owned(), base_rate_args),
-    ];
+    let mut specs = vec![("get_market_packet".to_owned(), None, json!({ "symbol": symbol }))];
+    for interval in intervals.iter().map(|tf| tf.trim()) {
+        let label = (intervals.len() > 1).then(|| interval.to_owned());
+        specs.push(("swing_structure".to_owned(), label.clone(), json!({ "symbol": symbol, "interval": interval })));
+        specs.push(("sr_zones".to_owned(), label, json!({ "symbol": symbol, "interval": interval })));
+    }
+    specs.push(("get_derivatives".to_owned(), None, json!({ "symbol": symbol })));
+    specs.push((base_rate_tool.to_owned(), None, base_rate_args));
 
     let outcomes = run_parallel_steps(desk, &specs, session, timeout_ms);
     let summary = summarize_evidence(&outcomes, base_rate_tool);
@@ -302,8 +341,8 @@ pub fn run_analyze<D: Desk>(
 /// Run `signal_list` and `signal_track_record` concurrently in one round trip.
 pub fn run_signals<D: Desk>(desk: &D, session: &str, timeout_ms: u64) -> (Vec<StepOutcome>, u8) {
     let specs = vec![
-        ("signal_list".to_owned(), json!({})),
-        ("signal_track_record".to_owned(), json!({})),
+        ("signal_list".to_owned(), None, json!({})),
+        ("signal_track_record".to_owned(), None, json!({})),
     ];
     let outcomes = run_parallel_steps(desk, &specs, session, timeout_ms);
     let worst = outcomes.iter().map(|s| s.code).max().unwrap_or(0);
@@ -317,6 +356,7 @@ mod tests {
     fn ok_step(name: &str, content: Value) -> StepOutcome {
         StepOutcome {
             name: name.into(),
+            interval: None,
             code: 0,
             result: json!({ "ok": true, "content": content.to_string() }),
         }
@@ -397,6 +437,7 @@ mod tests {
             ok_step("sr_zones", json!({})),
             ok_step("get_derivatives", json!({})),
             StepOutcome {
+                interval: None,
                 name: "setup_replay".into(),
                 code: 0,
                 result: json!({ "ok": true, "content": cached_content }),
@@ -406,5 +447,49 @@ mod tests {
         assert!(summary.ready_for_trade_math, "warnings: {:?}", summary.warnings);
         assert_eq!(summary.base_rate_samples, Some(9));
         assert!(summary.warnings.is_empty());
+    }
+
+    #[test]
+    fn timeframes_that_disagree_or_failed_are_never_called_agreement() {
+        let read = |tf: &str, trend: &str| StepOutcome {
+            interval: Some(tf.into()),
+            ..ok_step("swing_structure", json!({ "values": { "trend": trend, "last_break": { "kind": "BOS", "direction": "bullish", "level": 10.5 } } }))
+        };
+        assert!(timeframe_reads(&[ok_step("swing_structure", json!({}))]).is_null(), "one timeframe has nothing to compare");
+        assert_eq!(timeframe_reads(&[read("4h", "uptrend"), read("1h", "uptrend")])["trendsAgree"], true);
+        assert_eq!(timeframe_reads(&[read("4h", "uptrend"), read("1h", "range")])["trendsAgree"], false);
+        let mut failed = read("1h", "uptrend");
+        failed.code = 1;
+        let steps = [read("4h", "uptrend"), failed];
+        assert_eq!(timeframe_reads(&steps)["trendsAgree"], false);
+        assert_eq!(timeframe_lines(&steps)[..2], ["  4h   uptrend · last break BOS bullish 10.5", "  1h   no trend read · no break read"]);
+        assert_eq!(summarize_evidence(&steps, "setup_base_rate").failed_steps, ["swing_structure 1h"]);
+    }
+
+    /// A desk that refuses a ninth open call, as the real one does.
+    #[derive(Default)]
+    struct BusyDesk(std::sync::atomic::AtomicUsize);
+    impl Desk for BusyDesk {
+        fn call(&self, _: &str, _: Value, _: u64) -> Result<Value, String> {
+            use std::sync::atomic::Ordering::SeqCst;
+            let open = self.0.fetch_add(1, SeqCst) + 1;
+            std::thread::sleep(std::time::Duration::from_millis(20));
+            self.0.fetch_sub(1, SeqCst);
+            if open > 8 { Err("too many requests in flight".into()) } else { Ok(json!({ "ok": true, "content": "{}" })) }
+        }
+    }
+
+    #[test]
+    fn four_timeframes_stay_under_the_desks_limit() {
+        let tfs = ["1d", "4h", "1h", "15m"].map(str::to_owned);
+        let (steps, _, worst) = run_analyze(&BusyDesk::default(), "BTCUSDT", &tfs, None, "s", 1_000);
+        assert_eq!((steps.len(), worst), (11, 0));
+        assert_eq!(steps[1].label(), "swing_structure 1d");
+    }
+
+    #[test]
+    fn a_crash_stays_in_its_own_slot() {
+        let out = par_map(&[1, 2, 3, 4], 2, |n| if *n == 2 { panic!("boom") } else { n * 10 });
+        assert_eq!(out, [Some(10), None, Some(30), Some(40)]);
     }
 }

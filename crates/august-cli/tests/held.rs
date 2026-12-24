@@ -91,6 +91,16 @@ fn august_analyze_and_signals_gather_concurrently_with_evidence_summary() {
     assert_eq!(body["summary"]["readyForTradeMath"], true);
     assert_eq!(body["steps"].as_array().unwrap().len(), 5);
 
+    // Several timeframes: structure and zones each, everything else once.
+    let several = s.call_tool("august_analyze", &json!({ "symbol": "BTCUSDT", "timeframes": ["15m", "4h", "1h"] }));
+    let body: Value = serde_json::from_str(text(&several)).unwrap();
+    assert_eq!(body["interval"], "4h,1h,15m");
+    assert_eq!(body["summary"]["stepsOk"], 9);
+    let read: Vec<&str> = body["steps"].as_array().unwrap().iter().filter(|s| s["name"] == "swing_structure").map(|s| s["interval"].as_str().unwrap()).collect();
+    assert_eq!(read, ["4h", "1h", "15m"]);
+    assert_eq!(body["structure"]["timeframes"].as_array().unwrap().len(), 3);
+    assert_eq!(s.call_tool("august_analyze", &json!({ "symbol": "BTCUSDT", "timeframes": ["7h"] }))["isError"], true);
+
     // Passing `setup` routes step 5 to `setup_replay` and warns when sample < 5.
     let thin = s.call_tool("august_analyze", &json!({ "symbol": "ETHUSDT", "interval": "1h", "setup": "trend_pullback" }));
     assert_eq!(thin["isError"], false);

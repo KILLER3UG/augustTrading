@@ -2,13 +2,19 @@
 //!
 //! Live (the desktop app open, Agent access on):
 //!   status | where | doctor | tools [name] | call <tool> [json|k=v…]
-//!   batch <file.json|-> [--parallel] | analyze <SYMBOL> [--interval 1h] [--setup <kind>]
+//!   batch <file.json|-> [--parallel]
+//!   analyze <SYMBOL> [--interval 1h | --tf 4h,1h,15m] [--setup <kind>]   (setup replays the shortest tf)
 //!   signals | ask "<message>" | read [n]
 //! Headless public market (the app may be closed, no API key):
 //!   market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]
+//!   derivatives <SYMBOL>                 funding, open interest, crowding, Bybit and OKX
+//!   scan <SYM,SYM,…> [--interval 1h] [--setup <kind>]
+//!   watch <SYMBOL> --above <p> | --below <p> [--close] [--interval 15m] [--every <s>] [--timeout-min <n>]
+//!                                        waits; exit 0 met, 3 not met in time; places no order
 //! Offline (the app may be closed):
 //!   quant replay (--candles <f> | --live --symbol <SYM>) --setup <kind>
 //!   quant indicators (--candles <f> | --live --symbol <SYM>)
+//!   quant structure (--candles <f> | --live --symbol <SYM> [--interval 1h | --tf 4h,1h,15m])
 //!   quant csv-import <fills.csv> | quant resolve-signal --input <f> | quant csmf-gate --input <f|->
 //!   quant amt-snapshot --symbol <SYM> [--tf-setup 30m] [--tf-trigger 15m]
 //!                       [--streak-wins n] [--streak-losses n] [--json]
@@ -19,22 +25,24 @@
 //!
 //! Flags: --json, --agent <name>, --session <id>, --symbol <SYM>,
 //! --session-id <id>, --timeout-ms <n>. Exit 0 ok, 1 error or refusal,
-//! 2 a HELD commit.
+//! 2 a HELD commit, 3 a watch that ran out of time.
 
 use std::io::Read;
 use std::process::ExitCode;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use serde_json::{json, Map, Value};
 
 use august_cli::amt_snapshot;
 use august_cli::csmf_gate;
 use august_cli::discovery::{find_bridge, find_store_root, DiscoveryEnv};
+use august_cli::headless;
 use august_cli::offline;
 use august_cli::rpc::{call_bridge, LiveDesk, DEFAULT_TIMEOUT_MS};
 use august_cli::workflows;
+use august_cli::{par_map, DESK_WORKERS};
 
-const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h] [--setup kind]|signals|ask \"<message>\" [--chat id|--bot name|--new-chat] [--full-analysis]|read [n] [--session-id id]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|resolve-signal --input f|csmf-gate --input f|trade-math --entry p --stop p --tp p[,p…]|amt-snapshot --symbol SYM [--tf-setup 30m] [--tf-trigger 15m] [--streak-wins n] [--streak-losses n]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --agent name --session id --symbol SYM --interval tf --bars n --out file --session-id id --timeout-ms n --tf-setup tf --tf-trigger tf --streak-wins n --streak-losses n";
+const USAGE: &str = "usage: august-cli <status|where|doctor|tools [name]|call <tool> [json|key=value…]|batch <file|-> [--parallel]|analyze <SYMBOL> [--interval 1h|--tf 4h,1h,15m] [--setup kind]|signals|ask \"<message>\" [--chat id|--bot name|--new-chat] [--full-analysis]|read [n] [--session-id id]>\n       august-cli market <SYMBOL> [--interval 1h] [--bars 200] [--out file.json]\n       august-cli derivatives <SYMBOL>\n       august-cli scan <SYM,SYM,…> [--interval 1h] [--setup kind]\n       august-cli watch <SYMBOL> --above p|--below p [--close] [--interval 15m] [--every s] [--timeout-min n]\n       august-cli quant <replay (--candles f|--live --symbol SYM) --setup kind|csv-import f|indicators (--candles f|--live --symbol SYM)|structure (--candles f|--live --symbol SYM [--tf 4h,1h])|resolve-signal --input f|csmf-gate --input f|trade-math --entry p --stop p --tp p[,p…]|amt-snapshot --symbol SYM [--tf-setup 30m] [--tf-trigger 15m] [--streak-wins n] [--streak-losses n]>\n       august-cli store <list [prefix]|read key>\nflags: --json --parallel --live --agent name --session id --symbol SYM --interval tf --bars n --out file --session-id id --timeout-ms n --tf-setup tf --tf-trigger tf --streak-wins n --streak-losses n";
 
 struct Args {
     positional: Vec<String>,
@@ -43,11 +51,11 @@ struct Args {
 
 impl Args {
     fn parse(raw: Vec<String>) -> Self {
-        const VALUED: [&str; 27] = [
+        const VALUED: [&str; 32] = [
             "agent", "session", "symbol", "session-id", "timeout-ms", "candles", "setup", "input",
             "interval", "direction", "csv", "file", "entry", "stop", "tp", "equity", "risk-pct",
             "risk-usd", "leverage", "bars", "out", "tf-setup", "tf-trigger", "streak-wins",
-            "streak-losses", "chat", "bot",
+            "streak-losses", "chat", "bot", "tf", "above", "below", "every", "timeout-min",
         ];
         let mut positional = Vec::new();
         let mut flags = Map::new();
@@ -106,6 +114,15 @@ impl Args {
                 .map(Some)
                 .map_err(|_| format!("--{name} expects a non-negative integer (got \"{raw}\")")),
         }
+    }
+}
+
+/// The timeframes of `--tf`, or the one of `--interval`.
+fn timeframes(args: &Args, default: &str) -> Result<Vec<String>, String> {
+    match (args.flag("tf"), args.flag("interval")) {
+        (Some(_), Some(_)) => Err("give --tf or --interval, not both".into()),
+        (Some(list), None) => headless::timeframes(list),
+        (None, one) => Ok(vec![one.unwrap_or(default).to_owned()]),
     }
 }
 
@@ -301,32 +318,21 @@ fn run(args: Args) -> Result<u8, String> {
                 .collect::<Result<_, String>>()?;
             let results: Vec<(u8, Value)> = if parallel && specs.len() > 1 {
                 let bridge = find_bridge(&env)?;
-                let agent_ref = &live.agent;
-                let session_ref = &session;
-                std::thread::scope(|s| {
-                    let handles: Vec<_> = specs
-                        .iter()
-                        .map(|(name, arguments)| {
-                            let bridge = bridge.clone();
-                            s.spawn(move || {
-                                let read = call_bridge(
-                                    &bridge,
-                                    "tools.call",
-                                    json!({ "name": name, "arguments": arguments, "session": session_ref }),
-                                    agent_ref,
-                                    DEFAULT_TIMEOUT_MS,
-                                )
-                                .unwrap_or_else(|error| json!({ "ok": false, "content": error }));
-                                let code = tool_exit(&read);
-                                (code, json!({ "name": name, "ok": code == 0, "held": code == 2, "result": read }))
-                            })
-                        })
-                        .collect();
-                    handles
-                        .into_iter()
-                        .map(|h| h.join().unwrap_or_else(|_| (1, json!({ "ok": false, "held": false, "result": { "ok": false, "content": "worker panicked" } }))))
-                        .collect()
+                par_map(&specs, DESK_WORKERS, |(name, arguments)| {
+                    let read = call_bridge(
+                        &bridge,
+                        "tools.call",
+                        json!({ "name": name, "arguments": arguments, "session": session }),
+                        &live.agent,
+                        DEFAULT_TIMEOUT_MS,
+                    )
+                    .unwrap_or_else(|error| json!({ "ok": false, "content": error }));
+                    let code = tool_exit(&read);
+                    (code, json!({ "name": name, "ok": code == 0, "held": code == 2, "result": read }))
                 })
+                .into_iter()
+                .map(|r| r.unwrap_or_else(|| (1, json!({ "ok": false, "held": false, "result": { "ok": false, "content": "worker panicked" } }))))
+                .collect()
             } else {
                 specs
                     .iter()
@@ -348,28 +354,36 @@ fn run(args: Args) -> Result<u8, String> {
                 .ok_or("analyze needs a symbol (e.g. august-cli analyze BTCUSDT --interval 4h)")?
                 .trim()
                 .to_ascii_uppercase();
-            let interval = args.flag("interval").unwrap_or("1h");
+            let tfs = timeframes(&args, "1h")?;
+            let interval = tfs.join(",");
             let setup = args.flag("setup");
             // Verify bridge exists up front for a crisp error before spawning workers.
             let _ = find_bridge(&env)?;
             let desk = LiveDesk::new(env.clone(), live.agent.clone());
             let (results, summary, worst) =
-                workflows::run_analyze(&desk, &symbol, interval, setup, &session, DEFAULT_TIMEOUT_MS);
+                workflows::run_analyze(&desk, &symbol, &tfs, setup, &session, DEFAULT_TIMEOUT_MS);
             if as_json {
                 let items: Vec<Value> = results.iter().map(|s| s.to_json()).collect();
-                print(&json!({
+                let mut out = json!({
                     "symbol": symbol,
                     "interval": interval,
                     "session": session,
                     "summary": summary.to_json(),
                     "steps": items,
-                }));
+                });
+                if tfs.len() > 1 {
+                    out["structure"] = workflows::timeframe_reads(&results);
+                }
+                print(&out);
             } else {
-                println!("{}", summary.format_header(&symbol, interval, &session));
+                println!("{}", summary.format_header(&symbol, &interval, &session));
+                for line in workflows::timeframe_lines(&results) {
+                    println!("{line}");
+                }
                 for step in results {
                     let tag = if step.code == 0 { "OK" } else { "ERR" };
                     let content = step.result.get("content").and_then(Value::as_str).unwrap_or("");
-                    println!("\n=== {} [{tag}] ===\n{content}", step.name);
+                    println!("\n=== {} [{tag}] ===\n{content}", step.label());
                 }
             }
             Ok(worst)
@@ -436,6 +450,46 @@ fn run(args: Args) -> Result<u8, String> {
             }
             Ok(0)
         }
+        "derivatives" => {
+            let symbol = pos.get(1).map(String::as_str).or_else(|| args.flag("symbol"))
+                .ok_or("derivatives needs a symbol (e.g. august-cli derivatives BTCUSDT)")?;
+            print(&august_runtime::market_fetch::fetch_public_derivatives_blocking(symbol, true)?);
+            Ok(0)
+        }
+        "scan" => {
+            let list = headless::symbols(&pos[1..].join(","))?;
+            let read = headless::scan(&list, args.flag("interval").unwrap_or("1h"), args.flag("setup"))?;
+            print(&if as_json { read.clone() } else { json!(headless::scan_table(&read)) });
+            Ok(if read["ok"] == json!(true) { 0 } else { 1 })
+        }
+        "watch" => {
+            let symbol = pos.get(1).map(String::as_str).or_else(|| args.flag("symbol"))
+                .ok_or("watch needs a symbol (e.g. august-cli watch BTCUSDT --above 70000)")?;
+            let price = |name: &str| match args.flag_f64(name)? {
+                Some(p) if !(p.is_finite() && p > 0.0) => Err(format!("--{name} expects a price above 0")),
+                p => Ok(p),
+            };
+            let (above, below) = (price("above")?, price("below")?);
+            if above.is_none() && below.is_none() {
+                return Err("watch needs --above <price> or --below <price>".into());
+            }
+            if args.has("interval") && !args.has("close") {
+                return Err("--interval sets which candle must close: add --close, or drop it to watch for a touch".into());
+            }
+            let close_on = args.has("close").then(|| args.flag("interval").unwrap_or("15m"));
+            let close_on = close_on.map(august_runtime::market_fetch::validate_interval).transpose()?.map(str::to_owned);
+            let watch = headless::Watch {
+                symbol: august_runtime::market_fetch::validate_symbol(symbol)?,
+                above,
+                below,
+                close_on,
+                every: Duration::from_secs(args.flag_u32("every")?.unwrap_or(15).max(5).into()),
+                timeout: Duration::from_secs(60 * u64::from(args.flag_u32("timeout-min")?.unwrap_or(60))),
+            };
+            let read = headless::watch(&watch)?;
+            print(&read);
+            Ok(if read["met"] == json!(true) { 0 } else { 3 })
+        }
         "ask" => {
             let message = pos[1..].join(" ").trim().to_owned();
             if message.is_empty() {
@@ -495,6 +549,12 @@ fn run(args: Args) -> Result<u8, String> {
                 "csv-import" => offline::csv_import(&read_input(pos.get(2).map(String::as_str).ok_or("csv-import needs a CSV file")?)?),
                 "indicators" => offline::indicators(
                     load_candles(&args, 200, "indicators needs --candles <file.json> (or --live --symbol <SYM>)")?,
+                )?,
+                "structure" if args.has("live") => {
+                    headless::structure_live(args.flag("symbol").ok_or("--live needs --symbol <SYM>")?, &timeframes(&args, "1h")?, args.flag_usize("bars")?)?
+                }
+                "structure" => headless::structure_of(
+                    load_candles(&args, 0, "structure needs --candles <file.json> (or --live --symbol <SYM>)")?,
                 )?,
                 "resolve-signal" => offline::resolve_signal(read_json(args.flag("input").ok_or("resolve-signal needs --input <file.json>")?)?)?,
                 "csmf-gate" => csmf_gate::evaluate_csmf_gate(&read_json(args.flag("input").ok_or("csmf-gate needs --input <file.json|->")?)?)?,

@@ -9,10 +9,11 @@
 use serde_json::{json, Value};
 
 use august_core::amt::StreakState;
-use august_runtime::quant_wire;
+use august_runtime::{market_fetch, quant_wire};
 
 use crate::amt_snapshot;
 use crate::csmf_gate;
+use crate::headless;
 use crate::offline;
 use crate::rpc::Desk;
 use crate::workflows;
@@ -27,7 +28,7 @@ Signal procedure (prompt signal_procedure): get_market_packet → swing_structur
 emit_signal carries direction, trigger, entry, stop (the invalidation), target and evidence naming the tool result behind each number.\n\
 Refuse (emit no signal, say which step failed) when the evidence is thin: structure and derivatives disagree, no base rate of 5 samples or more, or trade_math marks the plan inverted.\n\
 skill_manage needs skill_index first (an earlier call) and skill_view of the target; pass the if_version it showed.\n\
-The august_offline_* tools run on your own candle data with August closed; they never touch the trader's journal.";
+The august_offline_* tools work with August closed, on your own candles or public market data; they never touch the trader's journal.";
 
 const LIVE_TIMEOUT_MS: u64 = 70_000;
 const QUICK_TIMEOUT_MS: u64 = 20_000;
@@ -64,6 +65,7 @@ pub fn helper_tools() -> Vec<Value> {
             json!({ "type": "object", "properties": {
                 "symbol": { "type": "string", "description": "Trading pair, e.g. BTCUSDT." },
                 "interval": { "type": "string", "description": "Chart timeframe for structure & S/R (default 1h)." },
+                "timeframes": { "type": "array", "items": { "type": "string" }, "maxItems": 4, "description": "Read structure & S/R on several timeframes in this one call, e.g. [\"4h\",\"1h\",\"15m\"]. Replaces interval; setup_replay runs on the shortest." },
                 "setup": { "type": "string", "description": "Optional setup name (e.g. trend_pullback, turtle_soup) to run setup_replay instead of setup_base_rate." }
             }, "required": ["symbol"], "additionalProperties": false })),
         tool("august_signals", "Inspect open signals and the graded signal track record concurrently in one call (signal_list + signal_track_record).",
@@ -105,6 +107,20 @@ pub fn helper_tools() -> Vec<Value> {
                 "interval": { "type": "string", "description": "Candle interval (1m..1w, default 1h)." },
                 "bars": { "type": "number", "description": "Number of candles (10–1500, default 200)." }
             }, "required": ["symbol"], "additionalProperties": false })),
+        tool("august_offline_derivatives", "Public derivatives read (August may be closed, no API key): funding, open interest with its 1h and 24h change, long/short accounts, top traders, taker buy/sell, and Bybit and OKX beside Binance. A feed that did not answer is null and named in missing; null is never zero.",
+            json!({ "type": "object", "properties": { "symbol": { "type": "string", "description": "Trading pair, e.g. BTCUSDT." } }, "required": ["symbol"], "additionalProperties": false })),
+        tool("august_offline_structure", "Market structure (August may be closed): swing trend and last BOS/CHoCH, equal highs and lows, fair value gaps, order blocks, premium/discount, volume delta, measured move and sweep reversals. Over YOUR candles, or live for a symbol on up to 4 timeframes.",
+            json!({ "type": "object", "properties": {
+                "symbol": { "type": "string", "description": "Trading pair to read live. Leave out when you pass candles." },
+                "timeframes": { "type": "array", "items": { "type": "string" }, "maxItems": 4, "description": "With symbol: e.g. [\"4h\",\"1h\"] (default [\"1h\"])." },
+                "candles": candles_schema()
+            }, "additionalProperties": false })),
+        tool("august_offline_scan", "Scan up to 20 symbols in one call (August may be closed, no API key): one row each with price, 24h change, ATR %, trend and last break, place in the range, nearest liquidity pools, funding, open interest change, and with setup its replayed base rate. Evidence to pick what to look at, never a signal.",
+            json!({ "type": "object", "properties": {
+                "symbols": { "type": "array", "items": { "type": "string" }, "minItems": 1, "maxItems": 20 },
+                "interval": { "type": "string", "description": "Candle interval (default 1h)." },
+                "setup": { "type": "string", "description": "Optional setup to replay on each symbol, e.g. trend_pullback." }
+            }, "required": ["symbols"], "additionalProperties": false })),
         tool("august_offline_csmf_gate", "Offline deterministic K2-CSMF-v2 trade gate: blocks DECLINE_NEUTRAL overrides, enforces direction alignment and mandatory market-neutral hedge pairing (structured hedgeLeg or rationale citation), and applies a Look-Before-You-Leap hold on declines against positive-EV signals unless a hard catalyst is cited.",
             json!({ "type": "object", "properties": {
                 "action": { "type": "string", "enum": ["present_trade", "decline_trade"], "description": "Trade action being gated." },
@@ -191,6 +207,14 @@ fn text_result(text: impl Into<String>, is_error: bool) -> Value {
 
 fn pretty(value: &Value) -> String {
     serde_json::to_string_pretty(value).unwrap_or_else(|_| value.to_string())
+}
+
+/// A list argument as `a,b,c`. Agents send an array or one string.
+fn list_arg(args: &Value, key: &str) -> Option<String> {
+    match args.get(key)? {
+        Value::Array(items) => Some(items.iter().filter_map(Value::as_str).collect::<Vec<_>>().join(",")),
+        one => one.as_str().map(str::to_owned),
+    }
 }
 
 fn str_arg<'a>(args: &'a Value, key: &str) -> Option<&'a str> {
@@ -313,6 +337,21 @@ impl<D: Desk> McpServer<D> {
                 let bars = args.get("bars").and_then(Value::as_u64).unwrap_or(200) as usize;
                 offline::market(symbol, interval, bars)
             }
+            "august_offline_derivatives" => {
+                market_fetch::fetch_public_derivatives_blocking(str_arg(args, "symbol").ok_or("symbol is required")?, true)
+            }
+            "august_offline_structure" => match (args.get("candles").filter(|c| !c.is_null()), str_arg(args, "symbol")) {
+                (Some(candles), _) => headless::structure_of(candles.clone()),
+                (None, Some(symbol)) => {
+                    headless::structure_live(symbol, &headless::timeframes(&list_arg(args, "timeframes").unwrap_or("1h".into()))?, None)
+                }
+                _ => Err("pass a symbol, or your own candles".into()),
+            },
+            "august_offline_scan" => headless::scan(
+                &headless::symbols(&list_arg(args, "symbols").ok_or("symbols is required")?)?,
+                str_arg(args, "interval").unwrap_or("1h"),
+                str_arg(args, "setup"),
+            ),
             "august_offline_csmf_gate" => csmf_gate::evaluate_csmf_gate(args),
             "august_offline_amt_snapshot" => call_amt_snapshot(args),
             other => Err(format!("no offline tool \"{other}\"")),
@@ -369,16 +408,23 @@ impl<D: Desk> McpServer<D> {
                     Some(s) => s.to_ascii_uppercase(),
                     None => return text_result("august_analyze needs a symbol (e.g. BTCUSDT)", true),
                 };
-                let interval = str_arg(args, "interval").unwrap_or("1h");
+                let tfs = match list_arg(args, "timeframes").map(|list| headless::timeframes(&list)) {
+                    Some(Ok(tfs)) => tfs,
+                    Some(Err(error)) => return text_result(error, true),
+                    None => vec![str_arg(args, "interval").unwrap_or("1h").to_owned()],
+                };
                 let setup = str_arg(args, "setup");
-                let (steps, summary, worst) = workflows::run_analyze(&self.desk, &symbol, interval, setup, &self.session, LIVE_TIMEOUT_MS);
-                let payload = json!({
+                let (steps, summary, worst) = workflows::run_analyze(&self.desk, &symbol, &tfs, setup, &self.session, LIVE_TIMEOUT_MS);
+                let mut payload = json!({
                     "symbol": symbol,
-                    "interval": interval,
+                    "interval": tfs.join(","),
                     "session": self.session,
                     "summary": summary.to_json(),
                     "steps": steps.iter().map(|s| s.to_json()).collect::<Vec<_>>(),
                 });
+                if tfs.len() > 1 {
+                    payload["structure"] = workflows::timeframe_reads(&steps);
+                }
                 Ok(text_result(pretty(&payload), worst != 0))
             }
             "august_signals" => {

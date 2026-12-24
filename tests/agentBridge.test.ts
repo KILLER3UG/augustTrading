@@ -195,7 +195,7 @@ test('track record: rows group by harness, older rows count as the desk, an empt
 
 test('every desk tool the native client asks for by name is one the app offers', () => {
     const source = fs.readFileSync(path.join('crates', 'august-cli', 'src', 'workflows.rs'), 'utf8').split('#[cfg(test)]')[0];
-    const asked = [...source.matchAll(/"([a-z_]+)"(?:\.to_owned\(\))?,\s*json!/g)].map(m => m[1]);
+    const asked = [...source.matchAll(/"([a-z_]+)"(?:\.to_owned\(\))?,\s*(?:(?:None|label(?:\.clone\(\))?),\s*)?json!/g)].map(m => m[1]);
     assert.ok(asked.includes('signal_track_record') && asked.includes('setup_replay') && asked.length >= 8, `read ${asked.join(', ')}`);
     const offered = new Set(core.bridgeToolNames('read', ALL));
     assert.deepEqual(asked.filter(name => !offered.has(name)), []);

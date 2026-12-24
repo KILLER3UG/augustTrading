@@ -5,7 +5,8 @@
 //! even when the August desktop window is closed.
 //!
 //! Security:
-//! - Hardcoded public HTTPS hosts only (`fapi.binance.com`, fallback `fapi1.binance.com`).
+//! - Hardcoded public HTTPS hosts only (`fapi.binance.com`, fallback `fapi1.binance.com`;
+//!   `api.bybit.com` and `www.okx.com` for the venue comparison).
 //! - Routed through [`crate::net::GuardedClient`] (HTTPS-only, DNS-TOCTOU safe,
 //!   SSRF-refused, capped body size, short timeout).
 //! - Read-only, zero credentials, zero order endpoints.
@@ -108,6 +109,20 @@ async fn fetch_json(client: &GuardedClient, url: &str) -> Result<Value, String> 
     serde_json::from_str(&text).map_err(|e| format!("invalid JSON from {url}: {e}"))
 }
 
+fn public_client() -> Result<GuardedClient, String> {
+    GuardedClient::new(GuardOptions {
+        allow_loopback: false,
+        max_body_bytes: 8 * 1024 * 1024,
+        timeout: Some(Duration::from_secs(15)),
+        user_agent: Some(format!("august-cli/{}", env!("CARGO_PKG_VERSION"))),
+    })
+    .map_err(|e| format!("http client: {e}"))
+}
+
+fn blocking() -> Result<tokio::runtime::Runtime, String> {
+    tokio::runtime::Builder::new_current_thread().enable_all().build().map_err(|e| format!("tokio runtime: {e}"))
+}
+
 /// The most candles Binance futures returns in one call.
 pub const MAX_BARS: usize = 1500;
 
@@ -121,15 +136,11 @@ pub async fn fetch_public_market_async(
     let interval = validate_interval(interval)?;
     let limit = bars.clamp(10, MAX_BARS);
 
-    let client = GuardedClient::new(GuardOptions {
-        allow_loopback: false,
-        max_body_bytes: 8 * 1024 * 1024,
-        timeout: Some(Duration::from_secs(15)),
-        user_agent: Some(format!("august-cli/{}", env!("CARGO_PKG_VERSION"))),
-    })
-    .map_err(|e| format!("http client: {e}"))?;
+    let client = public_client()?;
 
-    let mut last_err = String::new();
+    // The first host's reason is the real one ("Invalid symbol"); the fallback
+    // may only answer with a redirect.
+    let mut first_err: Option<String> = None;
     for host in PUBLIC_HOSTS {
         let klines_url =
             format!("https://{host}/fapi/v1/klines?symbol={symbol}&interval={interval}&limit={limit}");
@@ -138,7 +149,7 @@ pub async fn fetch_public_market_async(
                 let candles = match parse_binance_klines(&raw_klines) {
                     Ok(c) => c,
                     Err(err) => {
-                        last_err = format!("{host}: {err}");
+                        first_err.get_or_insert(format!("{host}: {err}"));
                         continue;
                     }
                 };
@@ -174,13 +185,14 @@ pub async fn fetch_public_market_async(
                 }));
             }
             Err(err) => {
-                last_err = err;
+                first_err.get_or_insert(err);
             }
         }
     }
 
     Err(format!(
-        "failed to fetch public market data for {symbol} ({interval}): {last_err}"
+        "failed to fetch public market data for {symbol} ({interval}): {}",
+        first_err.unwrap_or_default()
     ))
 }
 
@@ -193,16 +205,163 @@ pub fn fetch_public_market_blocking(
     // Validate inputs up front before creating a runtime.
     let symbol = validate_symbol(symbol)?;
     let interval = validate_interval(interval)?;
-    let rt = tokio::runtime::Builder::new_current_thread()
-        .enable_all()
-        .build()
-        .map_err(|e| format!("tokio runtime: {e}"))?;
-    rt.block_on(fetch_public_market_async(&symbol, interval, bars))
+    blocking()?.block_on(fetch_public_market_async(&symbol, interval, bars))
+}
+
+// ─── derivatives ────────────────────────────────────────────────────────────
+
+/// Feeds from another exchange may be blocked where the trader lives. They
+/// must not hold up the answer.
+const VENUE_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// The reason on a venue feed the caller chose to leave out.
+pub const NOT_ASKED: &str = "not asked";
+
+type Feed = Result<Value, String>;
+
+/// The raw replies behind one derivatives read.
+struct DerivativeFeeds {
+    ticker: Feed,
+    premium: Feed,
+    oi_history: Feed,
+    accounts: Feed,
+    top_accounts: Feed,
+    taker: Feed,
+    bybit: Feed,
+    okx_funding: Feed,
+    okx_oi: Feed,
+}
+
+/// One read from the replies. A feed that failed, or answered without its
+/// number, is `null` here and named in `missing` — never a zero.
+fn derivatives_json(symbol: &str, feeds: &DerivativeFeeds) -> Result<Value, String> {
+    let mut missing: Vec<Value> = Vec::new();
+    let mut read = |name: &str, feed: &Feed, path: &str| -> Option<f64> {
+        let (value, reason) = match feed {
+            Ok(v) => (as_num(v.pointer(path)), "the reply carried no value".to_owned()),
+            Err(e) => (None, e.chars().take(160).collect()),
+        };
+        if value.is_none() {
+            missing.push(json!({ "feed": name, "reason": reason }));
+        }
+        value
+    };
+    let funding = read("funding", &feeds.premium, "/lastFundingRate");
+    let mark = read("mark price", &feeds.premium, "/markPrice");
+    let day = read("24h price change", &feeds.ticker, "/priceChangePercent");
+    let last = feeds.oi_history.as_ref().ok().and_then(Value::as_array).map_or(0, |rows| rows.len().saturating_sub(1));
+    let oi_usd = read("open interest", &feeds.oi_history, &format!("/{last}/sumOpenInterestValue"));
+    let accounts = read("long/short accounts", &feeds.accounts, "/0/longShortRatio");
+    let top = read("top trader long/short", &feeds.top_accounts, "/0/longShortRatio");
+    let taker = read("taker buy/sell", &feeds.taker, "/0/buySellRatio");
+    let bybit_funding = read("Bybit funding", &feeds.bybit, "/result/list/0/fundingRate");
+    let bybit_oi = read("Bybit open interest", &feeds.bybit, "/result/list/0/openInterestValue");
+    let okx_funding = read("OKX funding", &feeds.okx_funding, "/data/0/fundingRate");
+    let okx_oi = read("OKX open interest", &feeds.okx_oi, "/data/0/oiUsd");
+    if funding.is_none() && oi_usd.is_none() {
+        return Err(format!("no derivatives for {symbol}: {}", json!(missing)));
+    }
+    // Change in CONTRACTS: the dollar value also moves with the price.
+    let contracts = |i: usize| as_num(feeds.oi_history.as_ref().ok()?.pointer(&format!("/{i}/sumOpenInterest")));
+    let change = |hours: usize| {
+        let (now, then) = (contracts(last)?, contracts(last.checked_sub(hours)?)?);
+        (then > 0.0).then(|| (now / then - 1.0) * 100.0)
+    };
+    let premium = feeds.premium.as_ref().ok();
+    Ok(json!({
+        "ok": true,
+        "source": "public exchange endpoints (no key)",
+        "symbol": symbol,
+        "markPrice": mark,
+        "change24hPct": day,
+        "funding": { "lastRate": funding, "nextFundingTimeMs": premium.and_then(|p| p.get("nextFundingTime")).and_then(Value::as_i64) },
+        "openInterest": { "usd": oi_usd, "change1hPct": change(1), "change24hPct": change(24) },
+        "crowding": { "longShortAccounts": accounts, "topTraderLongShort": top, "takerBuySell": taker, "window": "5m" },
+        "venues": {
+            "bybit": { "fundingRate": bybit_funding, "openInterestUsd": bybit_oi },
+            "okx": { "fundingRate": okx_funding, "openInterestUsd": okx_oi },
+        },
+        "missing": missing,
+        "note": "null means unknown, never zero: the feed is named in missing, or a change has too little history.",
+    }))
+}
+
+/// Funding, open interest and crowding for one symbol. `venues` also asks
+/// Bybit and OKX; without it they are null and named as not asked.
+pub async fn fetch_public_derivatives_async(symbol: &str, venues: bool) -> Result<Value, String> {
+    let symbol = validate_symbol(symbol)?;
+    let client = public_client()?;
+    let client = &client;
+    let binance = |path: String| async move {
+        let mut first = None;
+        for host in PUBLIC_HOSTS {
+            match fetch_json(client, &format!("https://{host}{path}")).await {
+                Ok(v) => return Ok(v),
+                Err(e) => {
+                    first.get_or_insert(e);
+                }
+            }
+        }
+        Err(first.unwrap_or_default())
+    };
+    let venue = |url: String| async move {
+        if !venues {
+            return Err(NOT_ASKED.into());
+        }
+        tokio::time::timeout(VENUE_TIMEOUT, fetch_json(client, &url)).await.unwrap_or_else(|_| Err("no answer in 5 s".into()))
+    };
+    let ratio = |name: &str| binance(format!("/futures/data/{name}?symbol={symbol}&period=5m&limit=1"));
+    // OKX names a swap BTC-USDT-SWAP. Another quote has no instrument there,
+    // and OKX then answers with no row.
+    let okx = format!("{}-USDT-SWAP", symbol.strip_suffix("USDT").unwrap_or(&symbol));
+    let (ticker, premium, oi_history, accounts, top_accounts, taker, bybit, okx_funding, okx_oi) = tokio::join!(
+        binance(format!("/fapi/v1/ticker/24hr?symbol={symbol}")),
+        binance(format!("/fapi/v1/premiumIndex?symbol={symbol}")),
+        binance(format!("/futures/data/openInterestHist?symbol={symbol}&period=1h&limit=25")),
+        ratio("globalLongShortAccountRatio"),
+        ratio("topLongShortAccountRatio"),
+        ratio("takerlongshortRatio"),
+        venue(format!("https://api.bybit.com/v5/market/tickers?category=linear&symbol={symbol}")),
+        venue(format!("https://www.okx.com/api/v5/public/funding-rate?instId={okx}")),
+        venue(format!("https://www.okx.com/api/v5/public/open-interest?instType=SWAP&instId={okx}")),
+    );
+    derivatives_json(&symbol, &DerivativeFeeds { ticker, premium, oi_history, accounts, top_accounts, taker, bybit, okx_funding, okx_oi })
+}
+
+pub fn fetch_public_derivatives_blocking(symbol: &str, venues: bool) -> Result<Value, String> {
+    blocking()?.block_on(fetch_public_derivatives_async(symbol, venues))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_dead_feed_is_null_and_named_never_zero() {
+        let dead = || Err::<Value, String>("no answer in 5 s".into());
+        let rows: Vec<Value> = (0..25).map(|i| json!({ "sumOpenInterest": format!("{}", 1000 + i * 10), "sumOpenInterestValue": "5000" })).collect();
+        let mut feeds = DerivativeFeeds {
+            ticker: Ok(json!({ "priceChangePercent": "-1.5" })),
+            premium: Ok(json!({ "lastFundingRate": "0.00010000", "markPrice": "100.5", "nextFundingTime": 7 })),
+            oi_history: Ok(json!(rows)),
+            accounts: Ok(json!([{ "longShortRatio": "2.5" }])),
+            top_accounts: Ok(json!([])),
+            taker: dead(), bybit: dead(), okx_funding: dead(), okx_oi: dead(),
+        };
+        let read = derivatives_json("BTCUSDT", &feeds).unwrap();
+        assert_eq!(read["change24hPct"], -1.5);
+        assert_eq!(read["funding"], json!({ "lastRate": 0.0001, "nextFundingTimeMs": 7 }));
+        assert!((read["openInterest"]["change24hPct"].as_f64().unwrap() - 24.0).abs() < 1e-9);
+        assert_eq!(read["crowding"]["longShortAccounts"], 2.5);
+        assert!(read["crowding"]["topTraderLongShort"].is_null() && read["venues"]["okx"]["openInterestUsd"].is_null());
+        let named: Vec<&str> = read["missing"].as_array().unwrap().iter().map(|m| m["feed"].as_str().unwrap()).collect();
+        assert_eq!(named, ["top trader long/short", "taker buy/sell", "Bybit funding", "Bybit open interest", "OKX funding", "OKX open interest"]);
+
+        feeds.oi_history = Ok(json!(rows[20..]));
+        assert!(derivatives_json("BTCUSDT", &feeds).unwrap()["openInterest"]["change24hPct"].is_null(), "five hours are not a day");
+        (feeds.premium, feeds.oi_history) = (dead(), dead());
+        assert!(derivatives_json("BTCUSDT", &feeds).is_err(), "nothing answered");
+    }
 
     #[test]
     fn symbol_and_interval_validation_guards_inputs() {

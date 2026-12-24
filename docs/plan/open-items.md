@@ -56,11 +56,6 @@ to still be true; it is the thing to read first.
 
 | # | item | source | status | evidence at HEAD | covered by |
 |---|---|---|---|---|---|
-| O-171 | **One analyze call reads one timeframe.** `august-cli analyze` and the `august_analyze` tool take a single `interval`, so an agent that wants 4h, 1h and 15m makes three calls and lines them up itself. Wanted: several timeframes in one call, e.g. `--tf 4h,1h,15m`. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Analysis.** OPEN | `crates/august-cli/src/workflows.rs` › `run_analyze` takes one interval | **—** |
-| O-172 | **No watchlist scan from the shell.** Checking several symbols means one `analyze` per symbol. Wanted: `august-cli scan` over a list of symbols, one summary row each. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Signals.** OPEN | `crates/august-cli/src/bin/august_cli.rs` › `USAGE` names no `scan` | **—** |
-| O-173 | **With August closed, derivatives stop at funding.** The headless market read returns mark, index, last funding and the next funding time. Open interest, long/short ratios and other exchanges are missing. A feed that fails must read as unknown, never as zero. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Analysis.** OPEN | `crates/august-runtime/src/market_fetch.rs` › `fetch_public_market_async` | **—** |
-| O-174 | **Only part of the structure module runs without the app.** The Rust replay ports `detectEqualLevels`, `detectSweepReversals` and `atr14`. The rest of `src/utils/smcStructure.ts` has no Rust version, so an offline read cannot give the desk's full structure. Wanted: the port in `august-core`, pinned to the TypeScript by shared cases. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Analysis.** OPEN | `crates/august-core/src/replay.rs`, the `smcStructure` section | **—** |
-| O-175 | **No way to wait on a level from the shell.** Wanted: `august-cli watch`, which reports when a condition is met. It places no order. | `HANDOFF.md` (2026-12-21) backlog, deleted 2026-12-24 with its main work done | **Signals.** OPEN | `crates/august-cli/src/bin/august_cli.rs` › `USAGE` names no `watch` | **—** |
 ### 1.6 UX, accessibility and the design system
 
 | # | item | source | status | evidence at HEAD | covered by |
