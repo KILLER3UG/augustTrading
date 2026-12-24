@@ -1,6 +1,4 @@
 import { useEffect } from 'react';
-import { listTriggers, subscribeTriggers } from '../services/trade/triggerService';
-import { readTasks, subscribeTasks } from '../services/trade/backgroundTasks';
 import * as watchService from '../services/trade/watchService';
 import * as levelWatch from '../services/trade/levelWatchService';
 import { raiseAlert, subscribeAlerts } from '../services/infrastructure/alertService';
@@ -36,14 +34,23 @@ export function useWatchNotifications(toast: ReturnType<typeof useToastActions>)
     }, []);
     // While a standing alert or a background task runs, closing the window hides August to the
     // tray instead of quitting: a quit would end it without a word.
+    // Loaded after the first paint: both pull the replay engine in behind them.
     useEffect(() => {
-        const tell = (): void => {
-            void window.electronAPI?.setKeepRunning?.(listTriggers().some(t => t.condition.kind !== 'before_commit') || readTasks().some(t => t.status === 'running'));
-        };
-        tell();
-        const untrigger = subscribeTriggers(tell);
-        const untask = subscribeTasks(tell);
-        return () => { untrigger(); untask(); };
+        let stop: (() => void) | null = null;
+        let gone = false;
+        void Promise.all([
+            import('../services/trade/triggerService'), import('../services/trade/backgroundTasks'),
+        ]).then(([{ listTriggers, subscribeTriggers }, { readTasks, subscribeTasks }]) => {
+            if (gone) return;
+            const tell = (): void => {
+                void window.electronAPI?.setKeepRunning?.(listTriggers().some(t => t.condition.kind !== 'before_commit') || readTasks().some(t => t.status === 'running'));
+            };
+            tell();
+            const untrigger = subscribeTriggers(tell);
+            const untask = subscribeTasks(tell);
+            stop = () => { untrigger(); untask(); };
+        });
+        return () => { gone = true; stop?.(); };
     }, []);
     useEffect(() => subscribeAlerts(({ title, body, symbol }) => {
         toast.info(title, body, symbol ? {
