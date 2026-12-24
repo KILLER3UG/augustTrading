@@ -113,6 +113,7 @@ import {
 } from '../../utils/chartIntervals';
 import { chartColor, chartFont } from '../../utils/themeColors';
 import { fmtUsd as fmtUsdForChart } from '../../utils/formatters';
+import { chartPaperLimit, placeChartPaperLimit } from './chartPaperLimit';
 import { axisPriceFormat, fmtChartPrice as fmtPriceForChart } from '../../utils/axisPriceFormat';
 import { toneClass, TONE } from '../../utils/runStatus';
 import { TradeAnalysis } from '../../types';
@@ -1242,20 +1243,9 @@ const TradingChart: React.FC<TradingChartProps> = ({
             return;
         }
         const atr = computeAtr14(chartRowsRef.current.slice(-200));
-        const riskDist = atr && atr > 0 ? atr : Math.max(price * 0.01, 1e-6);
-        const stopLoss = side === 'long' ? Math.max(1e-8, price - riskDist) : price + riskDist;
-        const takeProfit = side === 'long' ? price + riskDist * 2 : Math.max(1e-8, price - riskDist * 2);
-        const receipt = await submitPaperOrder({
-            action: 'open_limit',
-            symbol,
-            side,
-            entry_price: price,
-            stop_loss: stopLoss,
-            take_profits: [takeProfit],
-            thesis: `Chart limit ${side} @ $${fmtPriceForChart(price)}`,
-        });
+        const { receipt, cut } = await placeChartPaperLimit(chartPaperLimit(symbol, price, side, atr, harnessSizingRef.current));
         if (receipt.ok) {
-            showChartNotice(`Staged Paper Limit ${side.toUpperCase()} @ $${fmtPriceForChart(price)}`);
+            showChartNotice(`Staged Paper Limit ${side.toUpperCase()} @ $${fmtPriceForChart(price)}${cut}`);
         } else {
             showChartNotice(`Paper refused: ${receipt.reason ?? receipt.error ?? 'blocked'}`);
         }
