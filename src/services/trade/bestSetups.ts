@@ -18,6 +18,7 @@
  * Pure and dependency-free: check-contracts can pin the arithmetic.
  */
 
+import { priceDecimals } from '../../utils/formatters';
 import type { ScreenerRow } from './screener';
 
 export type SetupDirection = 'long' | 'short';
@@ -216,7 +217,7 @@ export const rankBestSetups = (rows: ScreenerRow[], options: RankBestOptions = {
     return { ranked: scored.slice(0, limit), scanned: rows.length, withSetups, eligible: scored.length };
 };
 
-const fmt = (n: number): string => n.toLocaleString('en-US', { maximumFractionDigits: n >= 1000 ? 2 : 6 });
+const fmt = (n: number): string => n.toLocaleString('en-US', { maximumFractionDigits: Math.max(n >= 1000 ? 2 : 6, priceDecimals(n)) });
 
 /** The model-facing digest. A quiet market says so plainly instead of
  *  promoting the least-bad row to "best". */

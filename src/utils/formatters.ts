@@ -39,13 +39,19 @@ export const fmtPrice = (n: number): string => {
     });
 };
 
+/** Decimals that keep four figures of a price: a coin under a cent must not print as "0.01". */
+export const priceDecimals = (price: number): number => {
+    const p = Math.abs(price);
+    return !(p > 0) || !Number.isFinite(p) || p >= 10 ? 2 : p >= 1 ? 4 : Math.min(12, Math.ceil(-Math.log10(p)) + 3);
+};
+
 /**
- * A grouped price without the column padding: whole numbers at ≥1000, at most
- * 2 decimals below. The scanner evidence and the projection receipt print
+ * A grouped price without the column padding: whole numbers at ≥1000, four
+ * figures below a dollar. The scanner evidence and the projection receipt print
  * inline numbers with it; `fmtPrice` is the aligned-column variant.
  */
 export const fmtPriceShort = (n: number): string =>
-    n.toLocaleString('en-US', { maximumFractionDigits: n >= 1000 ? 0 : 2 });
+    n.toLocaleString('en-US', { maximumFractionDigits: n >= 1000 ? 0 : priceDecimals(n) });
 
 /**
  * Percent readout → `66.7%`. Takes the value ALREADY in percent units

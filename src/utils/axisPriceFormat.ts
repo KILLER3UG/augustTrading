@@ -1,4 +1,4 @@
-import { fmtPrice } from './formatters';
+import { fmtPrice, priceDecimals } from './formatters';
 
 /**
  * The price axis's step, from the coin's own price.
@@ -8,10 +8,7 @@ import { fmtPrice } from './formatters';
  * rounded past the move being read.
  */
 export const axisPriceFormat = (price: number): { type: 'price'; precision: number; minMove: number } => {
-    const precision = !(price > 0) || !Number.isFinite(price) || price >= 10 ? 2
-        : price >= 1 ? 4
-            // Four figures after the leading zeros.
-            : Math.min(12, Math.ceil(-Math.log10(price)) + 3);
+    const precision = priceDecimals(Math.max(0, price));
     return { type: 'price', precision, minMove: Number((10 ** -precision).toFixed(precision)) };
 };
 

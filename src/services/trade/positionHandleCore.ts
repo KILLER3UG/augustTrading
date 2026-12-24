@@ -14,6 +14,7 @@ import type { DrawPoint } from './chartDrawings';
 import { computePositionBoxMetrics, type PositionBoxKind } from './positionBoxMath';
 import type { TradeProposal } from './proposedTrade';
 import { roundTripCostR, stopDistancePercent } from '../../utils/netRiskReward';
+import { fmtChartPrice } from '../../utils/axisPriceFormat';
 import { fmtSignedR } from '../../utils/riskReward';
 import { isolatedLiquidationPrice, type PaperPosition } from '../paper/paperCore';
 
@@ -382,7 +383,7 @@ export const buildPositionBoxAuditPrompt = (
     const riskPart = readout.riskUsd !== null && readout.qty !== null
         ? `, Risk ${fmtUsdCompact(readout.riskUsd)}, Qty ${fmtQtyCompact(readout.qty)}`
         : '';
-    return `Audit ${tag}${symbol} ${readout.direction} position: Entry ${readout.entry.toFixed(2)}, SL ${readout.stopLoss.toFixed(2)}, TP ${readout.takeProfit.toFixed(2)} (Net ${readout.netRR.toFixed(2)}R${riskPart}). Check structure, liquidity, and invalidation.`;
+    return `Audit ${tag}${symbol} ${readout.direction} position: Entry ${fmtChartPrice(readout.entry)}, SL ${fmtChartPrice(readout.stopLoss)}, TP ${fmtChartPrice(readout.takeProfit)} (Net ${readout.netRR.toFixed(2)}R${riskPart}). Check structure, liquidity, and invalidation.`;
 };
 
 /** The three levels a Trade Plan Card tile can spotlight on the chart. */

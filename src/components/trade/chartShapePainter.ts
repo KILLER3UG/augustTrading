@@ -6,6 +6,7 @@
  * live beside `drawingGeometry` instead of inside the chart component. The
  * chart still owns WHEN to paint and the draw order.
  */
+import { priceDecimals } from '../../utils/formatters';
 import { chartFont } from '../../utils/themeColors';
 import { FIB_RATIOS, type DrawKind } from '../../services/trade/chartDrawings';
 import { computePositionBoxMetrics } from '../../services/trade/positionBoxMath';
@@ -46,7 +47,7 @@ const priceLabel = (paint: ShapePaintContext, at: { x: number; y: number }, stro
     ctx.fillRect(at.x - 2, at.y + 2, 58, 13);
     ctx.fillStyle = stroke;
     ctx.font = chartFont(10);
-    ctx.fillText(dp >= 1000 ? dp.toFixed(0) : dp.toFixed(2), at.x + 1, at.y + 12);
+    ctx.fillText(dp >= 1000 ? dp.toFixed(0) : dp.toFixed(priceDecimals(dp)), at.x + 1, at.y + 12);
 };
 
 export const drawShape = (
@@ -127,7 +128,7 @@ export const drawShape = (
                 ctx.stroke();
                 ctx.setLineDash([]);
                 const dp = paint.priceAt(y);
-                const price = Number.isFinite(dp) ? ` ${dp >= 1000 ? dp.toFixed(0) : dp.toFixed(2)}` : '';
+                const price = Number.isFinite(dp) ? ` ${dp >= 1000 ? dp.toFixed(0) : dp.toFixed(priceDecimals(dp))}` : '';
                 ctx.fillStyle = stroke;
                 ctx.fillText(`${(r * 100).toFixed(1)}%${price}`, left + 3, Math.max(8, y - 3));
             }
