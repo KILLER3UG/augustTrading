@@ -82,7 +82,7 @@ import { liveMarkForSymbol } from '../../services/trade/symbolMark';
 import * as chatStore from '../../services/trade/chatStore';
 import type { LiveEntry } from '../../services/trade/chatStore';
 import { createChatTurnRunner } from '../../services/trade/chatTurnRunner';
-import { holdUntilOpen } from '../../services/trade/workspaceOpening';
+import { holdUntilOpen, isWorkspaceOpening } from '../../services/trade/workspaceOpening';
 import { setAgentChartSink } from '../../services/infrastructure/agentChartSink';
 import type { ChatTurnRunnerDeps, PanelTurnContext } from '../../services/trade/chatTurnRunner';
 import type { ChartSnapshot } from './TradingChart';
@@ -107,7 +107,8 @@ import { buildProfileMemoryIndex } from '../../services/learning/profileMemory';
 import { buildCuratedMemoryPromptBlock, getCachedCuratedMemorySnapshot } from '../../services/learning/curatedMemory';
 import { buildGoalsIndex } from '../../services/goals/GoalService';
 import type { ReasoningEffort } from '../../services/providers/reasoningControls';
-import { useChatAttachments } from '../../hooks/useChatAttachments';
+import { useChatAttachments, type SendOptions } from '../../hooks/useChatAttachments';
+import { useQueuedFollowUp } from '../../hooks/useQueuedFollowUp';
 import { useSessionGuardVerdict } from '../../hooks/useSessionGuard';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import * as watchService from '../../services/trade/watchService';
@@ -818,11 +819,9 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // buildContextBlock / runSeatTurn / maybeReviewSessions callbacks became
     // internal to the factory), with `effort`, `symbol` and `interval` now
     // explicit instead of arriving only transitively through them.
-    // A queued follow-up flushes through the SLASH-AWARE send below, not the
-    // runner's raw one. The runner is built before that wrapper exists, so it
-    // reaches it through a ref the wrapper refreshes every render.
-    const slashSendRef = useRef<((raw: string, retryOf?: string) => Promise<void>) | null>(null);
-    const sendQueued = useCallback((raw: string): Promise<void> | void => slashSendRef.current?.(raw), []);
+    // The runner is built before the SLASH-AWARE send below: a ref reaches it.
+    const slashSendRef = useRef<((raw: string, retryOf?: string, opts?: SendOptions) => Promise<void>) | null>(null);
+    const sendQueued = useCallback((raw: string, opts?: SendOptions): Promise<void> | void => slashSendRef.current?.(raw, undefined, opts), []);
     const runner = useMemo(() => createChatTurnRunner({
         symbol,
         interval,
@@ -870,11 +869,11 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // Slash templates ride HERE, in front of the runner: `/brief /audit /scan`
     // expand to their desk instructions; `/handoff` does NOT send — it mints a
     // fresh session whose first entry is the deterministic checkpoint.
-    const send = React.useCallback(async (raw: string, retryOf?: string): Promise<void> => {
-        const waiting = holdUntilOpen('dock', raw, () => slashSendRef.current?.(raw, retryOf));
-        if (waiting) return waiting;
+    const send = React.useCallback(async (raw: string, retryOf?: string, opts?: SendOptions): Promise<void> => {
+        const waiting = holdUntilOpen('dock', [raw, ...attachments.map(a => a.id)].join('|'), () => slashSendRef.current?.(raw, retryOf, { ...opts, held: attachments }));
+        if (waiting) { if (!retryOf && provider) { setDraft(''); clearAttachments(); } return waiting; }
         const template = slashTemplateOf(raw);
-        if (!template) return runnerSend(raw, retryOf);
+        if (!template) return runnerSend(raw, retryOf, opts);
         const rest = raw.trim().slice(('/' + template).length);
         if (template === 'plan') {
             // `/plan <request>` runs ONE read-only turn: execution, watches and
@@ -885,14 +884,14 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             const sid = activeSession.id;
             chatStore.setPlanMode(true, sid);
             try {
-                await runnerSend(parsed.request, retryOf);
+                await runnerSend(parsed.request, retryOf, opts);
             } finally {
                 chatStore.setPlanMode(false, sid);
             }
             return;
         }
         if (template === 'context') {
-            setDraft('');
+            if (!opts?.held) setDraft('');
             const sid = activeSession.id;
             const snapshot = collectContextDiagnostic({
                 systemPromptText: systemPromptFor(boundBot),
@@ -918,7 +917,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             return;
         }
         if (template === 'compact') {
-            setDraft('');
+            if (!opts?.held) setDraft('');
             const [
                 { compactConversationEntries },
                 { saveCompactUndo },
@@ -1015,7 +1014,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             return;
         }
         if (template === 'doctor') {
-            setDraft('');
+            if (!opts?.held) setDraft('');
             const { collectDoctorDiagnostic } = await import('../../services/trade/diagnosticsRuntime');
             const sid = activeSession.id;
             const snap = getChartSnapshot?.();
@@ -1049,7 +1048,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             return;
         }
         if (template === 'dream') {
-            setDraft('');
+            if (!opts?.held) setDraft('');
             const { runMemoryDream, formatDreamResultSummary, buildDreamUndoPayload } = await import('../../services/learning/memoryDream');
             const { saveToolPayload } = await import('../../services/trade/toolPayloadStore');
             const user = getActiveUsername() || 'default';
@@ -1106,8 +1105,8 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
             }));
             return;
         }
-        return runnerSend(expandSlashTemplate(template, { symbol, interval }, rest), retryOf);
-    }, [runnerSend, getChartSnapshot, symbol, interval, activeSession, systemPromptFor, boundBot, entries, provider, effort, modelDrawings]);
+        return runnerSend(expandSlashTemplate(template, { symbol, interval }, rest), retryOf, opts);
+    }, [runnerSend, getChartSnapshot, symbol, interval, activeSession, systemPromptFor, boundBot, entries, provider, effort, modelDrawings, attachments, clearAttachments]);
     slashSendRef.current = send;
 
     // ── Per-session composer memory ─────────────────────────────────────────
@@ -1547,8 +1546,8 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     }, [symbol, activeId]);
 
     // Switching sessions (via New chat, history palette, or sidebar) must close
-    // transient popovers, reset scroll-away state, and clear composer remnants
-    // when landing on an unused empty solo thread.
+    // transient popovers, reset scroll-away state, and clear composer remnants on
+    // an unused empty solo thread. (Not when the opening workspace switched it.)
     const prevSessionSwitchRef = useRef(activeId);
     useEffect(() => {
         if (prevSessionSwitchRef.current === activeId) return;
@@ -1557,7 +1556,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
         setHistoryOpen(false);
         setPanelPickerFor(null);
         setScrolledAway(false);
-        if (activeSession.entries.length === 0 && !busy) {
+        if (activeSession.entries.length === 0 && !busy && !isWorkspaceOpening()) {
             setDraft('');
             clearAttachments();
         }
@@ -1675,6 +1674,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     };
 
     const ready = !!provider && (activeSession.kind !== 'panel' || (activeSession.panelModels?.length ?? 0) >= 2);
+    useQueuedFollowUp(activeSession, ready, { symbol, interval, conversationId: activeConversationId }, send);
     /** Journal's one-tap stats trigger (P-5): the analytics tab's button asks
      *  the desk here, where the tools live, and the VERIFIED StatsCard renders
      *  from the tool receipt — the card the parity probe walks, never a

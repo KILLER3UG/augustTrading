@@ -59,7 +59,7 @@ import { autopsyRowsFromSignals, classifyUtcSession } from '../learning/executio
 import { getCachedCuratedMemorySnapshot } from '../learning/curatedMemory';
 import { listProfileMemories } from '../learning/profileMemory';
 import { skillFormatIssues } from '../../utils/skillFrontmatter';
-import { parseComposerRefs, focusLineForRefs, parseSlashSkillInvocation, routeQueuedInput } from '../../utils/composerRefs';
+import { parseComposerRefs, focusLineForRefs, parseSlashSkillInvocation } from '../../utils/composerRefs';
 import * as levelWatch from './levelWatchService';
 import { describePlanForModel, type WatchPlan } from './tradePlanLevels';
 
@@ -90,12 +90,12 @@ import type { AgentBot } from '../agents/agentRoster';
 import { formatModelDisplayName } from '../../utils/providerUtils';
 import { TASK_BUDGETS } from '../providers/taskBudgets';
 import { resolveComposerEffort, type ReasoningEffort } from '../providers/reasoningControls';
-import type { Attachment } from '../../hooks/useChatAttachments';
+import type { Attachment, SendOptions } from '../../hooks/useChatAttachments';
 import { recordToolTurnUsage } from '../../utils/sessionUsage';
 import { noteTraderTurn } from '../learning/featureUsage';
 import { createDeltaCoalescer } from '../../utils/streamCoalescerCore';
 import { prepareStableSystemPrompt } from './systemPrefixCore';
-import { createRunCoordinator } from './runCoordinator';
+import { holdQueued, releaseQueued } from './queuedFollowUp';
 import { commitTurnRevert, splitAtRevert, stageTurnRevert } from './turnRevertStore';
 
 export type { PanelTurnContext };
@@ -270,18 +270,15 @@ export interface ChatTurnRunnerDeps {
      *  error bubble once it is running, so the only silent failures left are the
      *  pre-flight ones, and a button that does nothing reads as broken. */
     onAnalysisError?: (message: string) => void;
-    /** Where a QUEUED follow-up or steer lands once the turn settles. The
-     *  shell passes its slash-aware send, so a queued `/plan`, `/compact` or
-     *  `/doctor` runs as the command it is instead of reaching the model as
-     *  raw text. Absent, every queued line goes through the runner's send. */
-    sendQueued?: (raw: string) => Promise<void> | void;
+    /** The shell's slash-aware send: a bot chat's Full analysis is that send. */
+    sendQueued?: (raw: string, opts?: SendOptions) => Promise<void> | void;
 }
 
 /** The three entry points the shell drives: the composer's send (and the
  *  retry chips' re-send), the Full-analysis button, and the harness-signal
  *  drain effect. */
 interface ChatTurnRunner {
-    send: (raw: string, retryOf?: string) => Promise<void>;
+    send: (raw: string, retryOf?: string, opts?: SendOptions) => Promise<void>;
     runFullAnalysis: () => Promise<void>;
     runHarnessTurn: (signalText: string) => Promise<void>;
     /** One chart, watch or plan-card tool for an external agent (the agent
@@ -339,7 +336,9 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
     /** End a run ONLY if the store still holds THIS run's controller — the rule
      *  itself lives in chatStore beside the controller map it reads, because a
      *  queued harness flush racing this run can REPLACE the slot. */
-    const endRunOwned = chatStore.endRunOwned;
+    // A new run, or a Stop at any point of one, keeps the chat's queue waiting.
+    const beginRun = (sid: string, run: AbortController): void => { holdQueued(sid); chatStore.beginRun(sid, run); };
+    const endRunOwned = (sid: string, run: AbortController): void => { if (run.signal.aborted) holdQueued(sid); chatStore.endRunOwned(sid, run); };
 
     /**
      * AFTER a turn has settled: ask the configured background model to name
@@ -507,11 +506,11 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         /** The trader's raw question text before context/manifest wrapping. */
         rawTraderQuestion?: string;
         /** True when the turn carries the live-market grounding mandate. */
-        requireTools?: boolean;
+        requireTools?: boolean; fullAnalysis?: boolean;
         /** Skills deterministically pre-opened for this turn (e.g. `/<skill-slug>`). */
         initialViewedSkills?: Array<{ slug: string; body: string; version?: string }>;
     }): Promise<string> => {
-        const { sid, entryId, config, messages, mailboxSeat, mailbox, onMailSent, onAction, hidePass, rawTraderQuestion, requireTools, initialViewedSkills } = params;
+        const { sid, entryId, config, messages, mailboxSeat, mailbox, onMailSent, onAction, hidePass, rawTraderQuestion, requireTools, fullAnalysis, initialViewedSkills } = params;
         const controller = chatStore.getController(sid);
         if (!controller) return '';
         // One snapshot per seat turn feeds BOTH stamps (live mark + forming
@@ -728,7 +727,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         const cutOff = outcome.recoveredFromTruncation ? '' : truncationNotice(summary);
         const ungrounded = !cutOff
             ? groundingNotice({
-                fullAnalysis: false,
+                fullAnalysis: fullAnalysis === true,
                 requireTools: requireTools === true,
                 sawMarketTool,
                 interrupted: outcome.interrupted,
@@ -815,22 +814,8 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                 }, outcome.interrupted ? 'stopped' : 'completed');
             }),
         }));
-        // Two-speed input tail via doorbell RunCoordinator: serializes queued
-        // follow-ups and unpolled steers per session without idle/wake races.
-        if (!outcome.interrupted) {
-            const followUp = composerInbox.takeFollowUp(sid);
-            const unpollutedSteer = outcome.steered ? null : composerInbox.takeSteering(sid);
-            const next = followUp ?? unpollutedSteer;
-            if (next) {
-                const coord = createRunCoordinator<string>({
-                    drain: async () => {
-                        if (routeQueuedInput(next) === 'slash' && deps.sendQueued) await deps.sendQueued(next);
-                        else await send(next);
-                    },
-                });
-                coord.wake(sid, followUp ? 'input' : 'steer');
-            }
-        }
+        // What the trader queued may go out once the whole run has ended.
+        if (!outcome.interrupted) releaseQueued(sid);
         return outcome.carry;
     };
 
@@ -898,7 +883,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
      *  entry whose answer should be regenerated. The stale answer(s) after
      *  that bubble are dropped and the turn re-runs with the same text/image
      *  and fresh live context. */
-    const send = async (raw: string, retryOf?: string): Promise<void> => {
+    const send = async (raw: string, retryOf?: string, { fullAnalysis = false, held, onUnsent }: SendOptions = {}): Promise<void> => {
         // A trader message answering a trigger's or a task's wake counts as
         // that feature being worth answering (learning/featureUsage).
         if (!retryOf) noteTraderTurn();
@@ -945,7 +930,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         const modelQuestionText = invokedSkill
             ? (slashSkillInv?.rest || `Apply /${invokedSkill.slug} to ${symbol} ${interval}.`)
             : text;
-        const requireTools = shouldRequireTools(modelQuestionText, false);
+        const requireTools = shouldRequireTools(modelQuestionText, fullAnalysis);
         const refFocusLine = parsedInput ? focusLineForRefs(parsedInput.refs) : '';
         const planModeTail = chatStore.getPlanMode(sid) ? PLAN_MODE_MANDATE : '';
         const snapForRules = getChartSnapshot?.() ?? null;
@@ -1061,14 +1046,14 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         ].filter(Boolean).join('\n\n');
         const sentAttachments: Attachment[] = retryEntry
             ? (retryEntry.image ? [{ id: newId('at'), kind: 'image', name: 'chart.png', payload: retryEntry.image }] : [])
-            : attachments;
-        if ((!text && sentAttachments.length === 0 && !retryEntry) || live.running[sid]) return;
+            : (held ?? attachments);
+        if ((!text && sentAttachments.length === 0 && !retryEntry) || live.running[sid]) return onUnsent?.();
         // A run belongs to the thread, not to the surface that typed it. While
         // the Agents surface is answering IN THIS CONVERSATION, a second send from
         // the dock would put two writers on one answer — so the dock refuses,
         // exactly as it refuses against its own running session above.
-        if (session0.conversationId && chatStore.isConversationRunning(session0.conversationId)) return;
-        if (!provider) return;
+        if (session0.conversationId && chatStore.isConversationRunning(session0.conversationId)) return onUnsent?.();
+        if (!provider) return onUnsent?.();
         if (retryEntry) {
             // Drop the stale answer(s) AFTER the original user bubble — the
             // branch restarts from that message.
@@ -1076,7 +1061,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                 const idx = s.entries.findIndex(e => e.id === retryEntry.id);
                 return idx < 0 ? s : { ...s, updatedAt: Date.now(), entries: s.entries.slice(0, idx + 1) };
             });
-        } else {
+        } else if (!held) {
             setDraft('');
             clearAttachments();
         }
@@ -1172,7 +1157,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         // network-bound packet pull already kills the turn — and so the run
         // keeps streaming into the store even if the panel unmounts.
         const controller = new AbortController();
-        chatStore.beginRun(sid, controller);
+        beginRun(sid, controller);
         // The SAME controller, registered under the CONVERSATION too. The two
         // homes key their run registries differently on purpose (a session id
         // and a conversation id must not collide), but a thread that is
@@ -1229,7 +1214,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             if (registersConversation && turnConversationId) {
                 chatStore.endConversationRunOwned(turnConversationId, controller);
             }
-            return;
+            return onUnsent?.();
         }
         const userText = composeUserTurnMessage({
             contextBlock,
@@ -1309,7 +1294,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             ];
             const messages = pruneHistoryImages(rawMessages, DEFAULT_MAX_HISTORY_IMAGES).messages;
             try {
-                await runSeatTurn({ sid, entryId: aiEntry.id, config: soloProvider, messages, mailboxSeat: '', rawTraderQuestion: modelQuestionText, requireTools, initialViewedSkills });
+                await runSeatTurn({ sid, entryId: aiEntry.id, config: soloProvider, messages, mailboxSeat: '', rawTraderQuestion: modelQuestionText, requireTools, fullAnalysis, initialViewedSkills });
             } catch (e) {
                 // An explicit Stop throws a transport AbortError — that is a
                 // user action, not a failure: the bubble keeps what streamed
@@ -1603,11 +1588,13 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
      *  its streaming answer to the conversation, and the dock renders that
      *  conversation through `entriesForSession`. What it keeps is the session's
      *  run slot — that flag is what turns the composer's send into Stop and
-     *  blocks a second send while the first is still in flight. */
+     *  blocks a second send while the first is still in flight. A bot's chat is
+     *  not a conversation: there the bot itself answers, under its persona. */
     const runFullAnalysis = async (): Promise<void> => {
         const text = draft.trim();
         // Fresh store read, same double-submit defense as send().
         if (!text || !onRunAnalysis || chatStore.getSnapshot().running[activeId]) return;
+        if (bots.some(b => b.id === sessions.find(s => s.id === activeId)?.botId)) return deps.sendQueued?.(text, { fullAnalysis: true });
         setDraft('');
         const sentAttachments = attachments;
         const images = attachedImages();
@@ -1617,7 +1604,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             .join('');
         const sid = activeId;
         const controller = new AbortController();
-        chatStore.beginRun(sid, controller);
+        beginRun(sid, controller);
         try {
             await onRunAnalysis(text + fileNote, images);
         } catch (e) {
@@ -1660,7 +1647,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         const harnessStartedAt: number | undefined = aiEntry.at;
         mutate(sid, s => ({ ...s, updatedAt: Date.now(), entries: [...s.entries, noticeEntry, aiEntry] }));
         const controller = new AbortController();
-        chatStore.beginRun(sid, controller);
+        beginRun(sid, controller);
         const contextBlock = await buildContextBlock(sid);
         if (controller.signal.aborted) {
             mutate(sid, s => ({ ...s, entries: s.entries.filter(e => e.id !== aiEntry.id) }));

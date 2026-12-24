@@ -22,6 +22,10 @@ export const workspaceOpened = (): void => {
     open();
 };
 
+/** True while the load may still switch the chat by itself: what the trader has
+ *  typed or attached by then is theirs, not left over from another chat. */
+export const isWorkspaceOpening = (): boolean => opening !== null;
+
 /** Called once, before the app mounts. A load that never ends must not keep a
  *  message forever, so the wait has a limit. */
 export const workspaceOpening = (limitMs = GIVE_UP_WAITING_MS): void => {

@@ -179,7 +179,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
 
     const dispatchSend = (raw: string): void => {
         const trimmed = raw.trim();
-        if (!trimmed) return;
+        if (!trimmed || attachments.some(a => a.loading)) return;
         // A staged rewind is NOT committed here. The turn runner's send is its
         // one consumer (turnRevertStore): committing here consumed the staged
         // row first, so the runner's trim never ran and the rewound turns stayed
@@ -286,10 +286,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
     <div className={isChatFocus ? (embedded ? 'mx-auto w-full max-w-[740px] shrink-0 pb-5 pt-2' : 'mx-auto w-full max-w-[740px] shrink-0 px-6 pb-5 pt-2') : 'shrink-0 px-4 pb-3.5 pt-2'}>
         <ModelFallbackBanner modelIssue={modelIssue} provider={provider} />
         {attachments.length > 0 && (
-            <ChatAttachmentStrip
-                attachments={attachments}
-                onRemove={removeAttachment}
-            />
+            <ChatAttachmentStrip attachments={attachments} onRemove={removeAttachment} />
         )}
         {quickChoice && (
             <QuickChoiceStrip
@@ -314,6 +311,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
             onRemove={id => composerInbox.removeComposerInbox(id, targetSid)}
             onUndoRemove={() => composerInbox.undoRemoveComposerInbox(targetSid)}
             onRetryFailed={(item: OutboxFailedItem) => {
+                if (attachments.some(a => a.loading)) return;
                 composerInbox.dismissComposerSendFailure(item.id, targetSid);
                 dispatchSend(item.text);
             }}
@@ -517,7 +515,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                                 <div aria-hidden="true" className="my-1 border-t border-hairline" />
                                 <button type="button" data-testid="composer-full-analysis"
                                         onClick={() => { setShowAttachMenu(false); void runFullAnalysis(); }}
-                                        disabled={busy || !draft.trim()}
+                                        disabled={busy || !draft.trim() || attachments.some(a => a.loading)}
                                         title={draft.trim()
                                             ? 'Run the full analysis (live market data + tools + trade plan) on this request'
                                             : 'Type a request to run the full analysis'}
@@ -587,7 +585,7 @@ const ChatComposer: React.FC<ChatComposerProps> = ({
                             onStopRun?.();
                             chatStore.abortActive();
                         }}
-                        disabled={!ready && !busy}
+                        disabled={(!ready || attachments.some(a => a.loading)) && !busy}
                         aria-label={busy ? 'Stop' : 'Send'}
                         className={`flex h-8 w-8 shrink-0 items-center justify-center rounded-full transition-colors disabled:opacity-35 ${
                             busy

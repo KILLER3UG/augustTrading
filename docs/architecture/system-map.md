@@ -59,7 +59,7 @@ flowchart TD
         DC["src/components/trade/panels/ChatComposer.tsx "] --> D2{"chatTurnRunner.send src/services/trade/chatTurnRunner.ts — branches on seats"}
         D2 -->|solo| SO["runSeatTurn called src/services/trade/chatTurnRunner.ts, defined "]
         D2 -->|panel, 2+ seats| PN["per-seat src/services/trade/chatTurnRunner.ts + createPanelMailbox + planPanelTurn"]
-        D2 -->|Full analysis button| FA["runFullAnalysis src/components/trade/TradeChatPanel.tsx → the SAME src/hooks/useRunAnalysisFromChat.ts wrapper — it holds the session run slot and writes no row"]
+        D2 -->|Full analysis button| FA["runFullAnalysis src/components/trade/TradeChatPanel.tsx → the SAME src/hooks/useRunAnalysisFromChat.ts wrapper — it holds the session run slot and writes no row; in a bot chat the bot answers instead, through runSeatTurn"]
     end
     SO --> TT["runToolTurn — src/services/trade/toolTurn.ts"]
     PN --> TT
@@ -1234,7 +1234,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 11 | dock bot session → the bot's answer | a bot-bound session answers through `chatTurnRunner src/services/trade/chatTurnRunner.ts › createChatTurnRunner` with the roster persona |
 | 12 | bot branch → useBotMailbox | autonomous DMs: `runBotTurn src/hooks/useBotMailbox.ts › useBotMailbox` wakes the one thread |
 | 13 | dock composer → analysis branch | `onRunAnalysis src/components/trade/TradeView.tsx › TradeView` → `handleRunAnalysisFromChat src/hooks/useRunAnalysisFromChat.ts › useRunAnalysisFromChat` — the Full-analysis button reaches the SAME wrapper |
-| 14 | dock Full analysis → the run slot | `runFullAnalysis src/components/trade/TradeChatPanel.tsx › TradeChatPanel` → `beginRun`/`endRunOwned`; it writes **no row**, the pipeline's own messages are projected into the session |
+| 14 | dock Full analysis → the run slot | `runFullAnalysis src/components/trade/TradeChatPanel.tsx › TradeChatPanel` → `beginRun`/`endRunOwned`; it writes **no row**, the pipeline's own messages are projected into the session. In a bot chat it is the bot's own send with the full-analysis mandate, so the persona answers in that chat |
 | 15 | ChatComposer → chatTurnRunner.send | key `Enter src/components/trade/panels/ChatComposer.tsx › ChatComposer` / button `src/components/trade/panels/ChatComposer.tsx › ChatComposer` → `src/services/trade/chatTurnRunner.ts › createChatTurnRunner` |
 | 16 | solo → runSeatTurn | `src/services/trade/chatTurnRunner.ts › createChatTurnRunner` (definition `runSeatTurn src/services/trade/chatTurnRunner.ts › createChatTurnRunner`) |
 | 17 | runSeatTurn → the ONE turn executor | `runToolTurn src/services/trade/toolTurn.ts › runToolTurn` → `streamChatWithDeskTools src/services/trade/toolTurn.ts › runToolTurn` → `DeskToolsService` → `streamChatRequest` |

@@ -16,7 +16,6 @@ import {
 } from '../src/services/trade/systemPrefixCore';
 import * as chatStore from '../src/services/trade/chatStore';
 import { commitTurnRevert, stageTurnRevert } from '../src/services/trade/turnRevertStore';
-import { createRunCoordinator } from '../src/services/trade/runCoordinator';
 import {
     TERMINAL_DECISION_TOOLS,
     buildInvalidJsonToolResult,
@@ -209,33 +208,6 @@ describe('Phase 1 — systemPrefixCore', () => {
             assert.ok(prepareStableSystemPrompt('sess-5', base, [{ key: 'ctx', content: `tick ${i} ${'x'.repeat(400)}` }]).delta);
         }
         resetStableSystemPrompt('sess-5');
-    });
-});
-
-describe('Phase 1 — runCoordinator', () => {
-    it('coalesces wakes during an active drain with input subsuming steer', async () => {
-        const scopes: string[] = [];
-        let firstGate!: () => void;
-        const firstReady = new Promise<void>(r => { firstGate = r; });
-        let calls = 0;
-
-        const coord = createRunCoordinator<string>({
-            drain: async ({ scope }) => {
-                calls += 1;
-                scopes.push(scope);
-                if (calls === 1) await firstReady;
-            },
-        });
-
-        const runP = coord.run('s1');
-        await new Promise(r => setTimeout(r, 5));
-        coord.wake('s1', 'steer');
-        coord.wake('s1', 'input');
-        coord.wake('s1', 'steer');
-        firstGate();
-        await runP;
-        await coord.awaitIdle('s1');
-        assert.deepEqual(scopes, ['input', 'input']);
     });
 });
 

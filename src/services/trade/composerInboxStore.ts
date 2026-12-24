@@ -94,6 +94,12 @@ const takeByDelivery = (delivery: QueueDelivery, sid?: string): string | null =>
 export const takeSteering = (sid?: string): string | null => takeByDelivery('steer', sid);
 export const takeFollowUp = (sid?: string): string | null => takeByDelivery('queue', sid);
 
+/** A message that left the queue but was not sent goes back to its front. */
+export const putBackComposerInbox = (text: string, sid: string): void => updateComposerInbox(sid, prev => {
+    const added = enqueueInboxItem(prev, { id: `q-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, text, delivery: 'queue' });
+    return { ...added, items: [...added.items.slice(-1), ...added.items.slice(0, -1)] };
+});
+
 export const clearComposerInbox = (): void => {
     if (inboxBySid.size === 0) return;
     inboxBySid.clear();

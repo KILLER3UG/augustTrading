@@ -3,6 +3,7 @@ import type { ImageMetadata } from '../types';
 import type { ProviderConfig } from '../types/provider';
 import type { useAnalysisPipeline } from './useAnalysisPipeline';
 import * as chatStore from '../services/trade/chatStore';
+import { holdQueued, releaseQueued } from '../services/trade/queuedFollowUp';
 
 /**
  * The instrument the active chat session is bound to. Both surfaces pass this
@@ -52,6 +53,8 @@ export function useRunAnalysisFromChat({
         // it active — the analysis lands where the Agents surface can see it, and
         // the earlier chart-only chat stays in the rail as itself.
         if (activeConversationId) chatStore.bindConversation(activeConversationId);
+        const chat = chatStore.getActiveId();
+        holdQueued(chat);
         const images: ImageMetadata[] = chatImages.map(img => ({
             file: new File([], img.name, { type: 'image/png' }),
             dataURL: img.dataURL,
@@ -70,6 +73,8 @@ export function useRunAnalysisFromChat({
         // covers a finished run AND a deliberate stop, and a stop is not a
         // failure worth reporting.
         if (!outcome?.ok) throw new Error('the analysis ended without a verdict (rate limit, quota, or a pre-run block)');
+        // What was queued in this chat meanwhile may go now.
+        if (!outcome.unanswered) releaseQueued(chat);
     }, [isAnalysisInProgress, readyProviders, handleSendMessage, activeConversationId]);
     return handleRunAnalysisFromChat;
 }

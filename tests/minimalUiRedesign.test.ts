@@ -27,7 +27,6 @@ installDocumentShim();
 
 import type React from 'react';
 import { listCursorFor } from '../src/utils/listKeyboard';
-import { routeQueuedInput } from '../src/utils/composerRefs';
 import { greetingFor, WORKSPACE_STARTERS } from '../src/components/trade/WorkspaceHome';
 import { conversationDayGroup } from '../src/components/shell/ConversationGroups';
 import { resolveTurnPlanKeys, getTurnPlanForKeys, setTurnPlan, clearAllTurnPlans } from '../src/services/trade/turnPlan';
@@ -80,11 +79,6 @@ describe('phase 1 — shell and chat', () => {
         setTurnPlan('c1', [{ id: 'b', label: 'Conversation plan', status: 'pending' }]);
         assert.equal(getTurnPlanForKeys(['c1', 's1'])?.steps[0].label, 'Conversation plan');
         clearAllTurnPlans();
-    });
-
-    it('routes a queued slash command to the slash path, prose to the model', () => {
-        assert.equal(routeQueuedInput('/compact'), 'slash');
-        assert.equal(routeQueuedInput('is BTC clean here?'), 'model');
     });
 });
 

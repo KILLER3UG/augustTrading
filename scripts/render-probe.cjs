@@ -1266,8 +1266,21 @@ async function main() {
         // send honest: it must be made while the workspace is still loading.
         const stillLoading = await page.evaluate(() => localStorage.getItem('last_active_user') === null);
         check('the first message is sent while the workspace is still loading', stillLoading, `loading=${stillLoading}`);
+        // With a picture: the load switched the chat and that emptied the tray.
+        await page.locator('input[type="file"]').first().setInputFiles({
+            name: 'early.png', mimeType: 'image/png',
+            buffer: Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==', 'base64'),
+        });
+        await page.waitForSelector('[data-testid="chat-attachment"][data-attachment-loading="false"]', { timeout: 8000 });
+        // What is typed after that send belongs to the next message.
+        setTimeout(() => { page.locator('textarea').first().fill('LATER').catch(() => {}); }, 1200);
         setTimeout(finishLoading, 2500);
         const first = await sendInDock(page, 'ROW ONE', netIssues, 1);
+        const earlyPictures = await page.locator('[data-testid="chat-entry-user"] img').count();
+        check('a picture attached while the workspace loads goes out with its message', earlyPictures === 1, `pictures=${earlyPictures}`);
+        const laterDraft = await page.locator('textarea').first().inputValue();
+        check('a draft typed while that message waits is kept', laterDraft === 'LATER', `draft=${JSON.stringify(laterDraft)}`);
+        await page.locator('textarea').first().fill('');
         // Playwright aborts every favicon.ico while a route is set, and the seeds
         // below navigate there.
         await page.unroute(heldModule);
@@ -2810,6 +2823,32 @@ async function main() {
                 await sleep(250);
             }
         };
+
+        // ── A message queued while August answers ────────────────────────
+        // It used to leave the queue and never be sent.
+        await navTo('Analyze'); await settleSurface('Analyze');
+        const queueBox = page.locator('[data-testid="composer-input"]:visible').first();
+        const stopShown = () => page.evaluate(() => !!window.__probeStopButton());
+        await queueBox.fill('PROBE_SLOW_STREAM answer slowly'); await queueBox.press('Enter');
+        const answering = await pollFor(stopShown, 15000);
+        await queueBox.fill('QUEUED WHILE ANSWERING'); await queueBox.press('Enter');
+        await queueBox.fill('STILL TYPING');
+        const queuedSent = await pollFor(async () => (await page.locator('[data-testid="chat-entry-user"]', { hasText: 'QUEUED WHILE ANSWERING' }).count()) === 1, 40000);
+        const stillTyping = await queueBox.inputValue();
+        check('a message queued while August answers is sent after, and the draft stays',
+            answering && queuedSent && stillTyping === 'STILL TYPING', JSON.stringify({ answering, queuedSent, stillTyping }));
+        await queueBox.fill('');
+        await pollFor(async () => !(await stopShown()), 20000);
+
+        // Stopping a Full analysis used to leave its chat busy for good.
+        await queueBox.fill('PROBE_SLOW_STREAM full read');
+        await page.locator('[aria-label="Attach to this message"]:visible').first().click();
+        await page.locator('[data-testid="composer-full-analysis"]').click({ timeout: 8000 });
+        const analysing = await pollFor(async () => page.evaluate(() => !!document.querySelector('[aria-label="Stop"]')), 15000);
+        await sleep(1500);
+        await page.evaluate(() => { window.__probeStopButton()?.click(); });
+        const freed = await pollFor(async () => !(await stopShown()), 10000);
+        check('a stopped Full analysis frees its chat', analysing && freed, JSON.stringify({ analysing, freed }));
 
         if (stopAfterPhase('core')) { await finishPartial('core'); return; }
 

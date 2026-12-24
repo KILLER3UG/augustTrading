@@ -26,6 +26,18 @@ export interface Attachment {
     loading?: boolean;
 }
 
+/** What a send carries besides its words. */
+export interface SendOptions {
+    /** The trader pressed Full analysis: the turn must look things up. */
+    fullAnalysis?: boolean;
+    /** The tray as it was when Send was pressed, for a send that had to wait.
+     *  The composer was emptied then, so what is in it now belongs to the next. */
+    held?: Attachment[];
+    /** Called when the send came to nothing: refused, or stopped before the
+     *  question was asked. Its words are in no chat, so the caller keeps them. */
+    onUnsent?: () => void;
+}
+
 /** What the analysis pipeline takes for a vision run. */
 interface PipelineImage {
     name: string;

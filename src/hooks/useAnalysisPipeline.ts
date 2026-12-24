@@ -90,7 +90,7 @@ import { notify } from '../services/infrastructure/notify';
  * offline branch that re-queued the analysis as a FRESH item.
  */
 export interface ChatRunOutcome {
-    ok: boolean;
+    ok: boolean; /** No answer yet: stopped, or put off until online. */ unanswered?: boolean;
 }
 
 // ─── Per-conversation run ownership (E-45) ───────────────────────────────────
@@ -414,6 +414,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
         run.loadingMessage = null;
         runsRef.current.delete(key);
         if (run.conversationId) abortConversationRun(run.conversationId);
+        if (run.conversationId) endConversationRunOwned(run.conversationId, run.controller);
         setLoadingFor(run.conversationId, null);
         syncProgressFlag();
     };
@@ -1505,7 +1506,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
             // Stop (or a superseded run) is NOT a retryable failure —
             // ok:true lets a queued replay of it dequeue instead of fighting
             // the user with a backoff retry.
-            if (cancelled) return { ok: true };
+            if (cancelled) return { ok: true, unanswered: true };
 
             const failureKind = classifyRunFailure(error);
             // Rate limits first — isQuotaError also claims status === 429, so
@@ -1544,7 +1545,7 @@ export function useAnalysisPipeline(params: UseAnalysisPipelineParams) {
                     updateRequestMessages(prev => [...prev, { id: `err-${Date.now()}`, role: MessageRole.SYSTEM, createdAt: new Date().toISOString(), text: "You're offline — this analysis was queued and will run automatically when you're back online." }]);
                     // Re-queued as a FRESH item — this attempt is done; let
                     // the replayed original dequeue (no duplicate retry).
-                    return { ok: true };
+                    return { ok: true, unanswered: true };
                 } catch (queueErr) {
                     console.warn('[Pipeline] Failed to queue offline request:', queueErr);
                 }

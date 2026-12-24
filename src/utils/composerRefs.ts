@@ -109,13 +109,6 @@ export const slashTemplateOf = (text: string): SlashTemplate | null => {
     return m ? (m[1].toLowerCase() as SlashTemplate) : null;
 };
 
-/** Where a queued composer line goes when the turn queue flushes: a built-in
- *  slash template (`/plan`, `/compact`, `/doctor`, …) belongs to the command
- *  parser; anything else is model text. One rule, so the live composer and
- *  the queue flush can never disagree about what a slash line means. */
-export const routeQueuedInput = (text: string): 'slash' | 'model' =>
-    slashTemplateOf(text) ? 'slash' : 'model';
-
 export interface SlashSkillInvocation {
     slug: string;
     rest: string;
