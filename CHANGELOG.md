@@ -3,6 +3,36 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.12.0 — 2026-12-24
+
+Range: `v1.11.5..main`. August watches every USDT perp and tells you when a coin has a setup to check, with a banner
+and a sound.
+
+### Market watch and alerts
+
+- Ask August "watch the market and tell me when there is a tradable setup", or press **Watch and alert me** in the
+  screener. After each closed candle (15m, 1h or 4h) it reads every USDT perp and names the few that pass. An agent
+  with full access can start the same watch.
+- An alert is a banner and a sound inside August when you are using it, and a Windows notification when you are not.
+  Click the notification to bring August back. Settings → Analysis turns each off and has a test button.
+- While an alert or a background task is running, closing the window hides August to the tray, so it keeps watching.
+- An alert is a setup to read, not a proven trade. Tested on about 14,000 past setups, no filter made money reliably
+  after fees. When the exchange does not answer for enough coins, August says the result is unknown.
+
+### Screener
+
+- The screener is back, in the foot of the coin picker, and reads every coin.
+- When you ask August or an agent for the best setups now, the whole market is read, in about 12 seconds. It stopped
+  at the 30 to 100 biggest coins before.
+
+### Fixes
+
+- August's chat could not use three of its own tools: standing alerts, background tasks and the next-step buttons.
+- The absorption reversal setup never triggered, because its rule asked for a candle that does not occur. It now looks
+  at how far price moved from open to close.
+- A second message sent while August starts waits for its own chat if you open another one, and a picture beside a
+  command such as `/context` stays in the message box.
+
 ## v1.11.5 — 2026-12-24
 
 Range: `v1.11.4..main`. Agents can read several timeframes at once and work while August is closed, and the trade
