@@ -58,8 +58,8 @@ export const provider: ProviderConfig = {
     apiFormat: 'chat_completions', isEnabled: true, isBuiltIn: false, models: ['m1'], selectedModel: 'm1', retryPolicy: 'off',
 };
 type Send = (raw: string, retryOf?: string, opts?: SendOptions) => Promise<void>;
-let currentSend!: Send;
-export const send: Send = (...args) => currentSend(...args);
+let currentSend: Send | null = null;
+export const send: Send = (...args) => currentSend!(...args);
 type Sync = ReturnType<typeof useDockConversationSync>;
 const Panel = ({ messages, open, sync, bots }: { messages: Message[]; open: string; sync: Sync; bots: AgentBot[] }): null => {
     const snap = useSyncExternalStore(chatStore.subscribe, chatStore.getSnapshot, chatStore.getSnapshot);
@@ -113,8 +113,9 @@ export const busy = (sid: string): boolean => !!chatStore.getSnapshot().running[
 export const queueOf = (sid: string): string[] => inbox.getComposerInbox(sid).items.map(i => i.text);
 export const withPanel = async (initial: Conversation[], first: string, body: () => Promise<void>, bots: AgentBot[] = []): Promise<void> => {
     const root = createRoot(document.createElement('div'));
+    currentSend = null;
     root.render(createElement(App, { initial, first, bots }));
-    await sleep(100);
+    await until(() => currentSend !== null);
     try { await body(); } finally { root.unmount(); }
 };
 export const resetPanel = (): void => { chatStore.__resetForTests(); inbox.clearComposerInbox(); asked.length = 0; live.answering = null; live.rows = []; };
