@@ -3,6 +3,31 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.11.4 — 2026-12-24
+
+Range: `v1.11.3..main`. Bot chats show each message once, queued messages go out, and an agent can use everything
+August can do in its own turn.
+
+### Chat
+
+- A chat with a bot shows each question and answer once. It showed both twice, and the bot read its history twice.
+  Chats saved before this version show correctly too.
+- A message you queue while August is answering is sent when the answer is done: once, in its own chat. It waits
+  if you press Stop, or if the answer fails.
+- Stopping a Full analysis no longer leaves its chat locked.
+- A picture you attach in the first seconds after August starts goes out with its message.
+- Full analysis in a bot chat is answered by the bot, with its own instructions.
+
+### Agents (with full access)
+
+- An agent can change the chart's timeframe and studies, record a declined trade, and see the chart as a picture.
+- An agent can ask a chat or bot it names, start a new chat and run a Full analysis. The chat it asks opens on your
+  screen, and what you were typing stays.
+- An agent can read whole chats, with what was said on the Chat page.
+- When an agent proposes a change (risk, a setting, a strategy, a rule, a session plan or a trade), you see its card.
+  Before, the agent was told you would, and nothing showed. Only you can accept it.
+- If you stop an agent's question, the agent is told so. It used to wait, and could get your next answer instead.
+
 ## v1.11.3 — 2026-12-23
 
 Range: `v1.11.2..main`. Refreshing models also removes the old ones, private notes stay private, and agents can see
