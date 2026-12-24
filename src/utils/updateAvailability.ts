@@ -81,3 +81,9 @@ export const shouldShowUpdateButton = (
     }
     return false;
 };
+
+/** The whole percent of a download worth showing, or null before the first one. */
+export const downloadPercent = (progress: number | undefined): number | null => {
+    const whole = Math.floor(progress ?? NaN);
+    return whole > 0 ? whole : null;
+};

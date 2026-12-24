@@ -35,6 +35,7 @@ import { parseKeyLevels, type MessageLevelLines } from '../../../services/trade/
 import type { TradeProposal } from '../../../services/trade/proposedTrade';
 import { formatSeatLabel } from '../../../utils/providerUtils';
 import ChatWorkTimeline from './ChatWorkTimeline';
+import { ProvLine } from './ProvLine';
 import TradeProposalCard, { TradeProposalLoggedRow, TradeProposalPendingRow } from './TradeProposalCard';
 import SettlementCorrectionCard from './SettlementCorrectionCard';
 import RiskChangeCard from './RiskChangeCard';
@@ -71,13 +72,11 @@ import SignalCard, { DeskScorecard, signalIdFromActions, signalRowById } from '.
 import Disclosure from '../../shared/Disclosure';
 import { JUMP_AWAY_PX } from '../../shared/JumpToLatestFab';
 import { parsePrice } from '../../../utils/parsePrice';
-import { ageMinutes } from '../../../utils/relativeTime';
-import { formatAssistantFooterMeta, summarizeCollapsiblePrompt } from '../../../utils/uiFormatting';
+import { summarizeCollapsiblePrompt } from '../../../utils/uiFormatting';
 import { harnessNoticeDisplay, stripInternalContextMarks } from '../../../utils/chatDisplay';
 import { proposalStateOf as sharedProposalStateOf, rememberProposalState, forgetProposalState, proposalSlotOf } from '../../../services/trade/proposalDisposition';
 import { markUndoWindow, undoWindowOf, clearUndoWindow } from '../../../services/trade/tradeDecision';
 import { CopyChip, PinChip, RetryChip } from '../../shared/chatChips';
-import { effortChoiceOf } from '../../shared/effortScale';
 import AnswerBody from '../../shared/AnswerBody';
 import ChatFailureRow from '../../shared/ChatFailureRow';
 import { BotFace } from '../../chat/BotFace';
@@ -115,30 +114,6 @@ const AttachmentImage: React.FC<{ src: string }> = ({ src }) => {
             className="max-h-40 rounded-bubble border border-hairline object-contain"
         />
     );
-};
-
-/** Prov line: short session id · model short · thinking tier · notebook
- *  count · relative time. CODE-CALCULATED only — never "Mock" in real UI,
- *  never invented numbers.
- *
- *  CACHED per entry object, bucketed by the minute it prints. Every other part
- *  of the line is fixed for the life of the entry, and the relative time is
- *  printed at minute resolution — so rebuilding it for every rendered row on
- *  every streaming chunk was the same string join thousands of times an
- *  answer. The bucket is the ROUNDED age in minutes, which is exactly the
- *  quantity the label prints: the cache expires on the tick the text would
- *  change (now → 1m ago → … → 1h ago), never a minute late, and no timer is
- *  needed to roll it. A WeakMap so a dropped conversation is collected with
- *  its rows. The printed format is unchanged. */
-const provLineCache = new WeakMap<LiveEntry, { mins: number; line: string | null }>();
-const provLine = (e: LiveEntry): string | null => {
-    const mins = e.at ? Math.max(0, Math.round(ageMinutes(e.at))) : -1;
-    const hit = provLineCache.get(e);
-    if (hit && hit.mins === mins) return hit.line;
-    const effortLabel = e.effort ? effortChoiceOf(e.effort).label : undefined;
-    const line = formatAssistantFooterMeta({ speaker: e.speaker, effortLabel, at: e.at });
-    provLineCache.set(e, { mins, line });
-    return line;
 };
 
 /** Per-entry disposition of a model proposal card ('logged' / 'dismissed')
@@ -616,12 +591,7 @@ const TranscriptRow = React.memo<TranscriptRowProps>(({
                             {act.onToggleWatch && analysisId && hasPinnedSet && (
                                 <PinChip pinned={pinned} onToggle={() => act.onToggleWatch?.(analysisId)} />
                             )}
-                            {(() => {
-                                const prov = provLine(e);
-                                return prov ? (
-                                    <span className="ml-1 font-figure text-ui-2xs tabular-nums text-zinc-600" data-testid="prov-line">{prov}</span>
-                                ) : null;
-                            })()}
+                            <ProvLine entry={e} />
                         </div>
                     )}
                     {!shownText && !e.streaming && deskSpeaker && (

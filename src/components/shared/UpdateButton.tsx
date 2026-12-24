@@ -2,7 +2,7 @@ import React from 'react';
 import { Download } from './Icons';
 import { useAutoUpdate } from '../../hooks/useAutoUpdate';
 import { DONE } from '../../utils/runStatus';
-import { shouldShowUpdateButton } from '../../utils/updateAvailability';
+import { downloadPercent, shouldShowUpdateButton } from '../../utils/updateAvailability';
 
 /**
  * Header-level entry point for the desktop auto-update flow.
@@ -23,7 +23,8 @@ export const useUpdateStatusDot = (): React.ReactNode => {
     const { isElectron, appVersion, updateStatus } = useAutoUpdate();
     if (!isElectron || !shouldShowUpdateButton(updateStatus, appVersion)) return null;
 
-    const { status, version, progress } = updateStatus;
+    const { status, version } = updateStatus;
+    const percent = downloadPercent(updateStatus.progress);
     const dot = (label: string, className: string) => (
         <span
             aria-hidden
@@ -37,7 +38,7 @@ export const useUpdateStatusDot = (): React.ReactNode => {
     }
     if (status === 'downloading') {
         return dot(
-            Number.isFinite(progress) && progress > 0 ? `Downloading update — ${progress}%` : 'Downloading update…',
+            percent ? `Downloading update — ${percent}%` : 'Downloading update…',
             'bg-zinc-300',
         );
     }
@@ -54,7 +55,8 @@ export const UpdateButton: React.FC<{ className?: string }> = ({ className = '' 
         return null;
     }
 
-    const { status, version, progress } = updateStatus;
+    const { status, version } = updateStatus;
+    const percent = downloadPercent(updateStatus.progress);
     const baseClasses =
         'inline-flex h-6 items-center justify-center gap-1.5 rounded-control px-2 text-ui-2xs font-medium transition-colors duration-[150ms] ease-[var(--ease-snappy)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400';
 
@@ -86,7 +88,7 @@ export const UpdateButton: React.FC<{ className?: string }> = ({ className = '' 
                 title={`Downloading update${version ? ` v${version}` : ''}`}
             >
                 <Download className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
-                <span>{Number.isFinite(progress) && progress > 0 ? `↓ ${progress}%` : 'Downloading…'}</span>
+                <span>{percent ? `↓ ${percent}%` : 'Downloading…'}</span>
             </div>
         );
     }

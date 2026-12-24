@@ -13,6 +13,7 @@ import type { SettingsTab } from '../SettingsMenu';
 import type { SettingsTabProps } from './types';
 import { isProviderReady } from '../../../utils/providerUtils';
 import { ageMinutes, healthLabel } from '../../../utils/relativeTime';
+import { downloadPercent } from '../../../utils/updateAvailability';
 
 export interface ProfileTabProps extends SettingsTabProps {
     onSwitchUser?: () => void;
@@ -56,7 +57,8 @@ const describeUpdatePhase = (
         case 'checking': return 'Checking GitHub Releases…';
         case 'available': return version ? `Update v${version} found — starting download` : 'Update found';
         case 'downloading': {
-            const pct = Number.isFinite(progress) && (progress ?? 0) > 0 ? ` ${progress}%` : '…';
+            const percent = downloadPercent(progress);
+            const pct = percent ? ` ${percent}%` : '…';
             return `Downloading${version ? ` v${version}` : ''}${pct}`;
         }
         case 'downloaded': return version ? `Ready to install v${version}` : 'Ready to install';
