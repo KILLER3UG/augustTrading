@@ -3,6 +3,8 @@
 interface TimeScale {
     width?: () => number;
     setVisibleLogicalRange?: (range: { from: number; to: number }) => void;
+    subscribeSizeChange?: (handler: () => void) => void;
+    unsubscribeSizeChange?: (handler: () => void) => void;
 }
 
 const BAR_PX = 6;
@@ -17,7 +19,22 @@ export const recentBarsRange = (bars: number, widthPx: number): { from: number; 
     to: bars + RIGHT_PAD,
 });
 
-export const showRecentBars = (scale: TimeScale | undefined, bars: number): void => {
-    if (bars === 0) return;
-    scale?.setVisibleLogicalRange?.(recentBarsRange(bars, scale.width?.() || 600));
+/** A chart loaded while hidden (August restarted on the Chat page) has no width,
+ *  and a range set then squeezes every candle to the library's thinnest size for
+ *  good. So it waits for the first real width.
+ *  Returns a cleanup that drops the wait, for a load that gets replaced. */
+export const openOnRecentBars = (scale: TimeScale | undefined, bars: () => number): (() => void) | undefined => {
+    const open = (): boolean => {
+        const width = scale?.width?.() ?? 0;
+        if (width <= 0) return false;
+        if (bars() > 0) scale?.setVisibleLogicalRange?.(recentBarsRange(bars(), width));
+        return true;
+    };
+    if (open()) return undefined;
+    const onSize = (): void => { if (open()) stop(); };
+    const stop = (): void => {
+        try { scale?.unsubscribeSizeChange?.(onSize); } catch { /* chart removed */ }
+    };
+    scale?.subscribeSizeChange?.(onSize);
+    return stop;
 };

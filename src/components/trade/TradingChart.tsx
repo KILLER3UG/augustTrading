@@ -152,7 +152,7 @@ import {
     findCandleIndexByTime,
 } from './candleHoverAnimation';
 import { drawShape } from './chartShapePainter';
-import { showRecentBars } from './chartRecentView';
+import { openOnRecentBars } from './chartRecentView';
 import { useCandleHoverFocus } from './useCandleHoverFocus';
 import { useLastPriceTag } from './useLastPriceTag';
 import ChartBarCountdown from './ChartBarCountdown';
@@ -1622,7 +1622,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
     // Tracks symbol flips inside the data-lifecycle effect below (it also
     // re-runs on `live` toggles, which must NOT blank the chart).
     const dataSymbolRef = useRef(symbol);
-    const fittedViewRef = useRef(''); // the coin and timeframe already fitted: a feed drop keeps the trader's zoom
+    const fittedViewRef = useRef(''); // the coin and timeframe whose history the chart holds: a feed drop keeps the trader's zoom
 
     /**
      * The window the user is actually looking at, read from the live chart.
@@ -1711,6 +1711,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             candlesRef.current?.setData([]);
             volumeRef.current?.setData([]);
             chartRowsRef.current = [];
+            fittedViewRef.current = '';
             syncPrimitive();
             lastTickRef.current = Date.now();
         }
@@ -1720,7 +1721,8 @@ const TradingChart: React.FC<TradingChartProps> = ({
         // In-flight flag: the stall watchdog fires every 5 s while a fetch is
         // still pending — without this guard the stalled loads pile up.
         let inFlight = false;
-        const load = async (isInitial: boolean): Promise<void> => {
+        const view = `${symbol}|${interval}`;
+        const load = async (mayUseCache: boolean): Promise<void> => {
             if (cancelled || inFlight) return;
             inFlight = true;
             try {
@@ -1728,7 +1730,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 // the 15 s poll and the live-stall watchdog re-fetch the same
                 // snapshot and the chart advances at ~30 s, half its cadence.
                 // The initial (mount/coin-switch) load still rides the cache.
-                const klines = await fetchKlines(symbol, toKlineInterval(interval), HISTORY_BARS, isInitial ? undefined : { noCache: true });
+                const klines = await fetchKlines(symbol, toKlineInterval(interval), HISTORY_BARS, mayUseCache ? undefined : { noCache: true });
                 if (cancelled) return;
                 const cs = candlesRef.current;
                 const vs = volumeRef.current;
@@ -1739,7 +1741,8 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 cs.setData(candles.map(c => ({ ...c, time: c.time as UTCTimestamp })));
                 vs.setData(toVolumes(klines).map(v => ({ ...v, time: v.time as UTCTimestamp })));
                 setStatus('live');
-                if (isInitial) { fittedViewRef.current = `${symbol}|${interval}`; setLoadSeq(n => n + 1); } else refreshIndicatorsRef.current(true);
+                // Asked here, not by the caller: when the first download fails, a retry is the one that opens the view.
+                if (fittedViewRef.current !== view) { fittedViewRef.current = view; setLoadSeq(n => n + 1); } else refreshIndicatorsRef.current(true);
                 lastTickRef.current = Date.now();
                 // The primitive projects the drawings through THIS row array —
                 // the load replaces it, so re-publish before the repaint below.
@@ -1762,7 +1765,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 inFlight = false;
             }
         };
-        void load(fittedViewRef.current !== `${symbol}|${interval}`);
+        void load(fittedViewRef.current !== view);
         retryLoadRef.current = () => void load(false);
         if (live) {
             // Stall watchdog: any gap in the push stream gets healed by a
@@ -2101,7 +2104,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
 
     // After the studies above, so no series still holds the timeframe being left.
     useEffect(() => {
-        if (loadSeq > 0) showRecentBars(chartRef.current?.timeScale(), chartRowsRef.current.length);
+        if (loadSeq > 0) return openOnRecentBars(chartRef.current?.timeScale(), () => chartRowsRef.current.length);
     }, [loadSeq]);
 
     // The live tape drives REFRESH: every tick re-places the studies' last
