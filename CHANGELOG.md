@@ -3,9 +3,31 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.12.3 — 2026-12-25
+
+Range: `v1.12.2..main`. Paper trades show on the chart and in a live panel, and August no longer claims an alert it did not set.
+
+### Added
+
+- Paper trades are marked on the chart: where each one opened and closed, a win or loss tag with the money and the
+  percentage, and the live profit on the entry line while it is open.
+- A Paper trades panel under the chart shows the unrealized profit in dollars and as a percentage of the margin, with
+  tabs for open trades, waiting limits and history.
+
+### Fixes
+
+- When August says an alert is armed and it is not, the reply now carries an "alert not set" notice.
+- The price check no longer reads a drawing id ("#D20") or a distance in points as a price.
+- `paper_account` prices every held coin. An open trade used to read $0 profit for agents.
+
+### Faster
+
+- Live order-book updates no longer redraw the whole trade screen.
+- The checks before a release run side by side on GitHub.
+
 ## v1.12.2 — 2026-12-25
 
-Range: `v1.12.1..main`. The chart always opens on the recent candles, and no longer crashes on a timeframe switch.
+Range: `v1.12.1..v1.12.2`. The chart always opens on the recent candles, and no longer crashes on a timeframe switch.
 
 ### Fixes
 
