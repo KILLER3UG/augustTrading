@@ -22,6 +22,7 @@ import {
 } from './paperCore';
 import { isSimulatedTrade } from '../tracking/paperExecution';
 import { TradeOutcome } from '../../types/enums';
+import { plannedRiskRewardSigned } from '../../utils/riskReward';
 
 export type PaperSource = 'paper' | 'live';
 
@@ -33,6 +34,29 @@ export const paperSourceOf = (
 /** Kept as an explicit named export so a probe can pin the backward-compat rule. */
 export const legacyRowsAreLive = (): PaperSource => paperSourceOf({}) ;
 
+/** Planned R:R from the broker's own levels (nearest target ÷ stop). Returns
+ *  `undefined` when stop/targets are absent or the stop sits on the profit side. */
+const paperPlannedRr = (
+    settlement: Pick<PaperSettledTrade, 'side' | 'entryPrice' | 'stopLoss' | 'takeProfits'>,
+): number | undefined => {
+    if (
+        settlement.stopLoss === undefined
+        || !Number.isFinite(settlement.entryPrice)
+        || !Number.isFinite(settlement.stopLoss)
+        || settlement.entryPrice <= 0
+        || settlement.stopLoss <= 0
+    ) {
+        return undefined;
+    }
+    const { ratio } = plannedRiskRewardSigned({
+        entry: settlement.entryPrice,
+        stopLoss: settlement.stopLoss,
+        takeProfits: settlement.takeProfits ?? [],
+        direction: settlement.side === 'long' ? 'Long' : 'Short',
+    });
+    return ratio > 0 ? ratio : undefined;
+};
+
 /** One settled broker row → one journal row, with the broker's numbers verbatim. */
 export const paperSettlementToLoggedTrade = (settlement: PaperSettledTrade): LoggedTrade => {
     const exitIsMaker = settlement.exitReason === 'tp';
@@ -43,6 +67,7 @@ export const paperSettlementToLoggedTrade = (settlement: PaperSettledTrade): Log
     const slippageBps = settlement.exitReason === 'sl' ? PAPER_STOP_SLIPPAGE_BPS : 0;
     const createdAt = new Date(settlement.openedAt).toISOString();
     const closedAt = new Date(settlement.closedAt).toISOString();
+    const rrRatio = paperPlannedRr(settlement);
     return {
         id: `paper-${settlement.positionId}-${settlement.exitReason}-${settlement.closedAt}`,
         analysis: {
@@ -58,6 +83,7 @@ export const paperSettlementToLoggedTrade = (settlement: PaperSettledTrade): Log
             entryPoints: [{ description: 'Paper fill', price: String(settlement.entryPrice) }],
             stopLoss: settlement.stopLoss !== undefined ? String(settlement.stopLoss) : '—',
             takeProfit: (settlement.takeProfits ?? []).map(price => ({ price: String(price) })),
+            ...(rrRatio !== undefined ? { rrRatio } : {}),
             marketConditions: {
                 pattern: 'locally simulated paper execution',
                 candleBehavior: 'not observed by a model',
@@ -97,15 +123,32 @@ export const paperSettlementToLoggedTrade = (settlement: PaperSettledTrade): Log
 /**
  * Merge the broker's settled ledger into a journal list without duplicates.
  * Called once on App mount (for settlements that closed while no surface was
- * mounted) and on every live settlement through the registered sink.
+ * mounted) and on every live settlement through the registered sink. Also
+ * backfills `analysis.rrRatio` on already-saved paper rows that predate it.
  */
 export const mergePaperSettlements = (
-    trades: readonly LoggedTrade[],
+    trades: LoggedTrade[],
     settlements: readonly PaperSettledTrade[],
 ): LoggedTrade[] => {
-    const seen = new Set(
-        trades.filter(t => t.paper).map(t => `${t.paper?.positionId}|${t.paper?.exitReason}|${t.paper?.closedAt}`),
-    );
+    const byKey = new Map<string, PaperSettledTrade>();
+    for (const settlement of settlements) {
+        byKey.set(`${settlement.positionId}|${settlement.exitReason}|${settlement.closedAt}`, settlement);
+    }
+    const seen = new Set<string>();
+    let backfilled = false;
+    const mergedExisting = trades.map(trade => {
+        if (!trade.paper) return trade;
+        const key = `${trade.paper.positionId}|${trade.paper.exitReason}|${trade.paper.closedAt}`;
+        seen.add(key);
+        if (trade.analysis && trade.analysis.rrRatio == null) {
+            const rrRatio = paperPlannedRr(byKey.get(key) ?? trade.paper);
+            if (rrRatio !== undefined) {
+                backfilled = true;
+                return { ...trade, analysis: { ...trade.analysis, rrRatio } };
+            }
+        }
+        return trade;
+    });
     const additions: LoggedTrade[] = [];
     for (const settlement of settlements) {
         const key = `${settlement.positionId}|${settlement.exitReason}|${settlement.closedAt}`;
@@ -113,5 +156,6 @@ export const mergePaperSettlements = (
         seen.add(key);
         additions.push(paperSettlementToLoggedTrade(settlement));
     }
-    return additions.length > 0 ? [...trades, ...additions] : [...trades];
+    if (additions.length > 0) return [...mergedExisting, ...additions];
+    return backfilled ? mergedExisting : trades;
 };

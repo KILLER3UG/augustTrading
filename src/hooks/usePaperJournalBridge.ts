@@ -29,7 +29,14 @@ export function usePaperJournalBridge(
         // the ones the running app actually exercises.
         const stopMonitor = startPaperTickMonitor();
         getPaperSettlements(activeUsername)
-            .then(settlements => merge(settlements))
+            // Always run once on mount even when the broker ledger is empty
+            // (e.g. after a paper reset) so already-saved paper rows still
+            // backfill missing `analysis.rrRatio`; `mergePaperSettlements`
+            // returns `prev` unchanged when nothing updates.
+            .then(settlements => {
+                if (!alive) return;
+                setLoggedTrades(prev => mergePaperSettlements(prev, settlements));
+            })
             .catch(() => { /* an unreadable paper ledger must not break the journal */ });
         return () => { alive = false; stopMonitor(); };
     // setLoggedTrades is a useState setter, so listing it never re-runs this.

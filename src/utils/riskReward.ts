@@ -19,6 +19,7 @@
  */
 
 import { sanitizeLevelOrdering } from './levelOrder';
+import { parsePrice } from './parsePrice';
 
 const finiteOrNull = (v: unknown): number | null =>
     typeof v === 'number' && Number.isFinite(v) ? v : null;
@@ -232,6 +233,49 @@ export const riskRewardDistances = (input: {
         reward,
         ratio: risk > 0 && reward > 0 ? Math.round((reward / risk) * 100) / 100 : 0,
     };
+};
+
+export interface AnalysisLevelsForRr {
+    direction?: string;
+    rrRatio?: number | null;
+    entryPoints?: Array<{ price?: string } | null | undefined>;
+    stopLoss?: string;
+    takeProfit?: Array<{ price?: string } | null | undefined>;
+}
+
+/**
+ * Planned R:R for a stored or rendered trade analysis: honours a stored finite
+ * `rrRatio` (preserving an explicit `0` as uncomputable), otherwise derives it
+ * from `entryPoints[0]`, `stopLoss`, and the nearest `takeProfit` through the
+ * canonical direction-aware formula above. Returns `undefined` when direction
+ * is non-tradeable (`Neutral`/missing), levels are missing or non-positive, or
+ * levels are inverted relative to direction.
+ */
+export const plannedRiskRewardFromAnalysis = (
+    analysis: AnalysisLevelsForRr | null | undefined,
+): number | undefined => {
+    if (!analysis) return undefined;
+    if (typeof analysis.rrRatio === 'number' && Number.isFinite(analysis.rrRatio)) {
+        return analysis.rrRatio > 0 ? analysis.rrRatio : undefined;
+    }
+    if (analysis.direction !== 'Long' && analysis.direction !== 'Short') return undefined;
+    const entry = parsePrice(analysis.entryPoints?.[0]?.price ?? '');
+    const stopLoss = parsePrice(analysis.stopLoss ?? '');
+    if (!Number.isFinite(entry) || !Number.isFinite(stopLoss) || entry <= 0 || stopLoss <= 0) {
+        return undefined;
+    }
+    const rawTargets = Array.isArray(analysis.takeProfit) ? analysis.takeProfit : [];
+    const takeProfits = rawTargets
+        .map(tp => parsePrice(tp?.price ?? ''))
+        .filter(n => Number.isFinite(n) && n > 0);
+    if (takeProfits.length === 0) return undefined;
+    const { ratio } = plannedRiskRewardSigned({
+        entry,
+        stopLoss,
+        takeProfits,
+        direction: analysis.direction,
+    });
+    return ratio > 0 ? ratio : undefined;
 };
 
 /**

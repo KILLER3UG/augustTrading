@@ -13,7 +13,7 @@ import { ChevronRightIcon } from '../shared/Icons';
 import StatusPill, { VerdictReviewPill, type PillTone } from '../ui/StatusPill';
 import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
 import { tradeTaughtLesson } from '../../utils/journalProvenance';
-import { fmtRiskReward } from '../../utils/riskReward';
+import { fmtRiskReward, plannedRiskRewardFromAnalysis } from '../../utils/riskReward';
 import { phtDayYear } from '../../utils/timezone';
 import { formatLevel } from '../../utils/verdictLevels';
 import { isSimulatedTrade } from '../../services/tracking/paperExecution';
@@ -83,6 +83,7 @@ const TradeLogRowImpl: React.FC<{
     const stop = analysis?.stopLoss;
     const target = analysis?.takeProfit?.[0]?.price;
     const hasPlan = Boolean(entry || stop || target);
+    const displayRr = plannedRiskRewardFromAnalysis(analysis);
 
     return (
         <div className={`flex items-center gap-3 px-5 py-3 transition-colors hover:bg-zinc-800/80 ${isSelected ? 'bg-zinc-800' : ''}`}>
@@ -119,7 +120,7 @@ const TradeLogRowImpl: React.FC<{
                         <span className="flex w-12 flex-col items-end">
                             <span className="text-ui-2xs text-zinc-600">R:R</span>
                             <span className="font-figure text-ui-dense tabular-nums text-zinc-300">
-                                {analysis?.rrRatio ? fmtRiskReward(analysis.rrRatio, 1) : '—'}
+                                {displayRr !== undefined ? fmtRiskReward(displayRr, 1) : '—'}
                             </span>
                         </span>
                     </span>
