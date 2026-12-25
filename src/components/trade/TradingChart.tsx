@@ -1291,6 +1291,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             risk_pct: harnessSizingRef.current.riskPercent,
             leverage: harnessSizingRef.current.leverage,
             thesis: `Position box ${sel.shortId ?? ''} (${readout.direction} Net ${readout.netRR.toFixed(2)}R)`.trim(),
+            notes: { strategy: 'Position box drawn on the chart' },
         });
         if (receipt.ok) {
             showChartNotice(`Staged Paper ${readout.direction} @ $${fmtPriceForChart(readout.entry)} (SL $${fmtPriceForChart(readout.stopLoss)})`);

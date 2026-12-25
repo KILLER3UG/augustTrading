@@ -21,6 +21,7 @@ import type { OrderBookData } from '../analysis/MarketDataService';
 import { estimateBookSlippage } from '../analysis/MarketDataService';
 import { computePaperExitFill } from '../tracking/paperExecution';
 import type { PaperTradeRecord } from '../../types/trade';
+import { carryNotes, openingNotes, withChange, type PaperTradeNotes } from './paperNotes';
 
 // ── constants ───────────────────────────────────────────────────────────────
 
@@ -107,10 +108,10 @@ export const normalizePaperConfig = (input?: Partial<PaperAccountConfig> | null)
 
 export type PaperSide = 'long' | 'short';
 export type PaperExitReason = PaperTradeRecord['exitReason'];
-export type PaperOrderAction = 'open_market' | 'open_limit' | 'modify_sl_tp' | 'close' | 'cancel';
+export type PaperOrderAction = 'open_market' | 'open_limit' | 'modify_sl_tp' | 'close' | 'cancel' | 'annotate';
 
 export const PAPER_ORDER_ACTIONS: readonly PaperOrderAction[] = Object.freeze([
-    'open_market', 'open_limit', 'modify_sl_tp', 'close', 'cancel',
+    'open_market', 'open_limit', 'modify_sl_tp', 'close', 'cancel', 'annotate',
 ]);
 
 export interface PaperPosition {
@@ -138,6 +139,7 @@ export interface PaperPosition {
     closedQty: number;
     skillSlug?: string;
     thesis?: string;
+    notes?: PaperTradeNotes;
 }
 
 export interface PaperPendingOrder {
@@ -153,11 +155,13 @@ export interface PaperPendingOrder {
     createdAt: number;
     skillSlug?: string;
     thesis?: string;
+    notes?: PaperTradeNotes;
 }
 
 export interface PaperSettledTrade extends PaperTradeRecord {
     symbol: string;
     leverage: number;
+    notes?: PaperTradeNotes;
 }
 
 export interface PaperAccount {
@@ -169,6 +173,8 @@ export interface PaperAccount {
     pendingOrders: PaperPendingOrder[];
     /** Authoritative closed ledger, newest first. */
     closedTrades: PaperSettledTrade[];
+    /** Finished trades from before a reset: kept for their records, in no figure. */
+    pastTrades?: PaperSettledTrade[];
     /** UTC day (YYYY-MM-DD) the kill-switch window starts from. */
     dayKey: string;
     dayStartEquityUsd: number;
@@ -284,8 +290,9 @@ export const paperAccountView = (
         realizedPnlToday: round2(realizedPnlToday),
         dailyDrawdownPct: round2(drawdownPct),
         killSwitchActive: sameDay ? account.killSwitchActive : false,
-        openPositions: account.positions.map(p => ({ ...p })),
-        pendingOrders: account.pendingOrders.map(o => ({ ...o })),
+        // The full notes live in the trade record; a whole plan here would crowd out the numbers.
+        openPositions: account.positions.map(p => ({ ...p, notes: p.notes?.strategy ? { strategy: p.notes.strategy } : undefined })),
+        pendingOrders: account.pendingOrders.map(o => ({ ...o, notes: o.notes?.strategy ? { strategy: o.notes.strategy } : undefined })),
         riskLimits: { ...account.config },
     };
 };
@@ -315,6 +322,7 @@ export interface PaperOrderInput {
     order_id?: string;
     skill_slug?: string;
     thesis?: string;
+    notes?: PaperTradeNotes;
 }
 
 export interface PaperEvent {
@@ -549,8 +557,7 @@ export const settlePosition = (
         leverage: position.leverage,
         stopLoss: position.stopLoss,
         takeProfits: [...position.takeProfits],
-        ...(position.skillSlug ? { skillSlug: position.skillSlug } : {}),
-        ...(position.thesis ? { thesis: position.thesis } : {}),
+        ...carryNotes(position),
     };
 };
 
@@ -837,8 +844,7 @@ export const evaluatePaperTick = (
             fundingPaidUsd: 0,
             lastFundingSlotMs: nowMs,
             closedQty: 0,
-            ...(order.skillSlug ? { skillSlug: order.skillSlug } : {}),
-            ...(order.thesis ? { thesis: order.thesis } : {}),
+            ...carryNotes(order),
         };
         // Maker rebate is a cost here: reduce the wallet by the fee.
         next.cashBalanceUsd -= entryFeeUsd;
@@ -1024,7 +1030,7 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
             stopLoss: input.stop_loss ?? position.stopLoss,
             takeProfits: input.take_profits ?? position.takeProfits,
         };
-        next.positions = next.positions.map(p => p.id === position.id ? updated : p);
+        next.positions = next.positions.map(p => p.id === position.id ? { ...updated, ...withChange(updated, nowMs) } : p);
         events.push({
             type: 'modify', symbol: position.symbol, positionId: position.id, at: nowMs,
             line: `Paper ${position.side.toUpperCase()} ${position.symbol} · SL ${roundPrice(updated.stopLoss)} · TP ${updated.takeProfits.map(roundPrice).join('/') || '—'}`,
@@ -1116,8 +1122,7 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
             qty: size.value.qty, stopLoss: input.stop_loss as number,
             takeProfits: input.take_profits ?? [], leverage: size.value.leverage,
             riskUsd: size.value.riskUsd, createdAt: nowMs,
-            ...(input.skill_slug ? { skillSlug: input.skill_slug } : {}),
-            ...(input.thesis ? { thesis: input.thesis } : {}),
+            ...openingNotes(input, { entry: input.entry_price as number, stopLoss: input.stop_loss as number, takeProfits: input.take_profits ?? [], qty: size.value.qty, riskUsd: size.value.riskUsd }, nowMs),
         };
         next.pendingOrders.push(order);
         events.push({
@@ -1167,8 +1172,7 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         fundingPaidUsd: 0,
         lastFundingSlotMs: nowMs,
         closedQty: 0,
-        ...(input.skill_slug ? { skillSlug: input.skill_slug } : {}),
-        ...(input.thesis ? { thesis: input.thesis } : {}),
+        ...openingNotes(input, { entry: fill.price, stopLoss: input.stop_loss as number, takeProfits: input.take_profits ?? [], qty: filled.value.qty, riskUsd: filled.value.riskUsd }, nowMs),
     };
     next.cashBalanceUsd -= position.entryFeeUsd;
     next.positions.push(position);

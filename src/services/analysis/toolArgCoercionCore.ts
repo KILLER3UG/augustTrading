@@ -295,6 +295,7 @@ export const coerceToolArguments = (
             ['positionId', 'position_id'],
             ['orderId', 'order_id'],
             ['skillSlug', 'skill_slug'],
+            ['cancelIf', 'cancel_if'],
         ], coercions);
         coerceNumericFields(out, ['entry_price', 'stop_loss', 'risk_pct', 'notional_usd', 'leverage'], coercions);
         coerceNumberArrayField(out, 'take_profits', coercions);

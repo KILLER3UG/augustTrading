@@ -11,7 +11,7 @@ import { phtDayKey, phtDayYear, phtFullStamp } from './timezone';
 
 const dateStamp = (): string => phtDayKey();
 
-function downloadBlob(content: string, filename: string, type: string): void {
+export function downloadBlob(content: string, filename: string, type: string): void {
     const blob = new Blob([content], { type });
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
@@ -24,7 +24,7 @@ function downloadBlob(content: string, filename: string, type: string): void {
 }
 
 /** Escape a value for CSV (quoted, embedded quotes doubled). */
-const csvCell = (value: unknown): string =>
+export const csvCell = (value: unknown): string =>
     `"${String(value ?? '').replace(/"/g, '""')}"`;
 
 /**

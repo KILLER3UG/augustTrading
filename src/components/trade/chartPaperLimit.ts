@@ -23,6 +23,7 @@ export const chartPaperLimit = (
         stop_loss: Math.max(1e-8, price - away * riskDist),
         take_profits: [Math.max(1e-8, price + away * riskDist * 2)],
         thesis: `Chart limit ${side} @ $${fmtChartPrice(price)}`,
+        notes: { strategy: 'Limit placed on the chart' },
     };
 };
 

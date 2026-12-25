@@ -26,7 +26,14 @@ export const buildPaperOrderFromProposal = (
     stop_loss: proposal.stopLoss,
     take_profits: proposal.takeProfits.slice(0, 3),
     ...(proposal.skillSlug ? { skill_slug: proposal.skillSlug } : {}),
-    ...(proposal.rationale ? { thesis: proposal.rationale.slice(0, 240) } : {}),
+    ...(proposal.rationale ? { thesis: proposal.rationale } : {}),
+    notes: {
+        strategy: proposal.playbookId?.replace(/[_-]+/g, ' ') ?? proposal.skillSlug?.replace(/[_-]+/g, ' ') ?? 'August plan',
+        openedBy: proposal.proposedBy ?? 'August',
+        ...(proposal.interval ? { timeframe: proposal.interval } : {}),
+        ...(proposal.invalidation ? { cancelIf: proposal.invalidation } : {}),
+        ...(proposal.adversary?.objections.length ? { evidence: `Against it: ${proposal.adversary.objections.join(' ')}` } : {}),
+    },
 });
 
 interface PaperExecutionOptions {

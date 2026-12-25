@@ -306,9 +306,9 @@ describe('hard execution gates refuse with zero mutation', () => {
 // ─── anti-reward-hacking + journal isolation ────────────────────────────────
 
 describe('anti-reward-hacking and Trade Log isolation', () => {
-    it('the order vocabulary has exactly five actions and no equity/reset action', () => {
+    it('the order vocabulary has exactly six actions and no equity/reset action', () => {
         assert.deepEqual([...PAPER_ORDER_ACTIONS],
-            ['open_market', 'open_limit', 'modify_sl_tp', 'close', 'cancel']);
+            ['open_market', 'open_limit', 'modify_sl_tp', 'close', 'cancel', 'annotate']);
         const exported = Object.keys(core).join('|');
         assert.equal(/reset|setEquity|deleteClosed|editFee/i.test(exported), false,
             'the pure core exports no balance/reset/delete surface');

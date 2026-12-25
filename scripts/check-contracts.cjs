@@ -8611,14 +8611,14 @@ const checkPaperBroker = () => {
     const skill = read('src/services/learning/skillManage.ts');
     const rejected = read('src/services/learning/rejectedFingerprints.ts');
 
-    // Pure numbers and the five-action vocabulary.
+    // Pure numbers and the six-action vocabulary.
     ok('paper: fee constants are maker 0.02% / taker 0.05%',
         /PAPER_MAKER_FEE_BPS\s*=\s*2\b/.test(core) && /PAPER_TAKER_FEE_BPS\s*=\s*5\b/.test(core));
     ok('paper: default risk walls are 1% / 10x / 3 positions / 3% daily kill-switch',
         /maxRiskPerTradePct:\s*1\.0/.test(core) && /maxLeverage:\s*10\b/.test(core)
         && /maxConcurrentPositions:\s*3\b/.test(core) && /dailyDrawdownKillSwitchPct:\s*3\.0/.test(core));
-    ok('paper: the order vocabulary has exactly five actions',
-        /'open_market',\s*'open_limit',\s*'modify_sl_tp',\s*'close',\s*'cancel'/.test(core));
+    ok('paper: the order vocabulary has exactly six actions',
+        /'open_market',\s*'open_limit',\s*'modify_sl_tp',\s*'close',\s*'cancel',\s*'annotate',\s*\]/.test(core));
     ok('paper: no equity edit / reset / closed-trade delete action exists',
         !/resetPaper|setEquity|deleteClosed|editClosed|action:\s*'reset'/.test(desk));
 

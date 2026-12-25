@@ -20,6 +20,7 @@ import { fallbackAdversaryVerdict } from '../trade/adversaryReview';
 import { getCachedRegime } from '../trade/marketReadCache';
 import { readPaperFunding } from './paperFunding';
 import { flagCorrupt } from './paperCorruption';
+import { annotatePaperTrade, readPaperNotes } from './paperNotes';
 import {
     getPaperLiveFrame, consumePaperLiveFrame,
     subscribePaperLiveTicks, registerLivePaperFeed as registerLiveFeedOwner,
@@ -146,6 +147,7 @@ const normalizeStoredAccount = async (
             closedQty: numOr(p.closedQty, 0, 0),
             ...(typeof p.skillSlug === 'string' ? { skillSlug: p.skillSlug } : {}),
             ...(typeof p.thesis === 'string' ? { thesis: p.thesis } : {}),
+            ...readPaperNotes(p.notes),
         });
     }
 
@@ -168,25 +170,28 @@ const normalizeStoredAccount = async (
             createdAt: numOr(o.createdAt, nowMs, 0),
             ...(typeof o.skillSlug === 'string' ? { skillSlug: o.skillSlug } : {}),
             ...(typeof o.thesis === 'string' ? { thesis: o.thesis } : {}),
+            ...readPaperNotes(o.notes),
         });
     }
 
     // The closed ledger is authoritative and append-only: never fabricate a
     // settlement row. A row missing any field used downstream is refused.
-    const closedTrades: PaperAccount['closedTrades'] = [];
-    for (const t of (Array.isArray(parsed.closedTrades) ? parsed.closedTrades : []) as unknown as Array<Record<string, unknown> | null>) {
+    const readClosed = (stored: unknown): PaperSettledTrade[] => ((Array.isArray(stored) ? stored : []) as Array<Record<string, unknown> | null>).flatMap(t => {
         const ok = t && typeof t.positionId === 'string' && typeof t.symbol === 'string'
             && (t.side === 'long' || t.side === 'short')
             && [t.qty, t.entryPrice, t.exitPrice, t.grossPnlUsd, t.feesUsd, t.fundingPaidUsd,
                 t.netPnlUsd, t.rMultiple, t.openedAt, t.closedAt, t.leverage].every(isFiniteNum)
             && ['sl', 'tp', 'manual_close', 'liquidation'].includes(String(t.exitReason));
-        if (!ok) { issues.push('a closed settlement failed validation and was dropped'); continue; }
-        closedTrades.push({
-            ...(t as unknown as PaperAccount['closedTrades'][number]), // validated field by field above
+        if (!ok) { issues.push('a closed settlement failed validation and was dropped'); return []; }
+        return [{
+            ...(t as unknown as PaperSettledTrade), // validated field by field above
+            notes: readPaperNotes(t.notes).notes,
             closedQty: numOr(t.closedQty, t.qty as number, 0),
             takeProfits: tpList(t.takeProfits, issues, `settlement ${String(t.positionId)} takeProfits`),
-        });
-    }
+        }];
+    });
+    const closedTrades = readClosed(parsed.closedTrades);
+    const pastTrades = readClosed(parsed.pastTrades);
 
     if (issues.length > 0) await flagCorrupt(raw, username, storeKey(username), issues.join('; '));
     return {
@@ -195,6 +200,7 @@ const normalizeStoredAccount = async (
         positions,
         pendingOrders,
         closedTrades,
+        ...(pastTrades.length > 0 ? { pastTrades } : {}),
         dayKey: typeof parsed.dayKey === 'string' ? parsed.dayKey : fresh.dayKey,
         dayStartEquityUsd: numOr(parsed.dayStartEquityUsd, fresh.dayStartEquityUsd),
         killSwitchActive: parsed.killSwitchActive === true,
@@ -460,6 +466,13 @@ export const submitPaperOrder = async (
 
     return withPaperWriteLock(async () => {
         const account = await getPaperAccount(username, nowMs);
+        // Writing in a trade's record places nothing, so it works with Paper Mode off.
+        if (input.action === 'annotate') {
+            const noted = annotatePaperTrade(account, input);
+            if (!noted) return { ok: false, error: 'trade_not_found', reason: 'no paper trade has that position_id or order_id' };
+            await persistAccount(noted, username);
+            return { ok: true, action: input.action, message: 'Saved to the trade record.' };
+        }
         if (!account.config.enabled) {
             return { ok: false, error: 'paper_mode_disabled', reason: 'Paper Mode is off in Settings — no order was placed' };
         }
@@ -810,7 +823,7 @@ export const resetPaperAccountForUser = async (
     const user = username ?? getActiveUsername() ?? 'default';
     return withPaperWriteLock(async () => {
         const existing = await getPaperAccount(user, nowMs);
-        const next = createPaperAccount(existing.config, nowMs);
+        const next = { ...createPaperAccount(existing.config, nowMs), pastTrades: [...existing.closedTrades, ...(existing.pastTrades ?? [])] };
         await persistAccount(next, user);
         return next;
     });

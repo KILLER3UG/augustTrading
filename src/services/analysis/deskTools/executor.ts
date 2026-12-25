@@ -28,6 +28,8 @@ import { RECENT_TRADES_WINDOW, buildRecentTradesBrief, selectRecentTrades, tally
 import { dataUnavailable, isDataUnavailable } from '../../../utils/harnessMarks';
 import { filterTradesBySimulationMode, countSimulatedTrades, isSimulatedTrade, type SimulationStatsMode } from '../../tracking/paperExecution';
 import { getPaperAccount, paperAccountSnapshot, submitPaperOrder } from '../../paper/PaperBrokerService';
+import { notesFromTool, undocumentedOrder } from '../../paper/paperNotes';
+import { recentTradesForAgent } from '../../journal/tradeRecords';
 import { paperEquity, type PaperOrderAction, type PaperSide } from '../../paper/paperCore';
 import { CHART_ACTION_TOOL_DEFS } from '.././deskToolShared';
 import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } from '.././toolArgCoercionCore';
@@ -1953,7 +1955,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     markPrices[context.defaultSymbol] = context.liveMarkPrice;
                 }
                 const view = await paperAccountSnapshot(undefined, markPrices, Date.now());
-                content = JSON.stringify({ ok: true, kind: 'paper_account', ...view }, null, 2);
+                content = JSON.stringify({ ok: true, kind: 'paper_account', ...view, recentTrades: recentTradesForAgent(await getPaperAccount()) });
                 break;
             }
             case 'paper_order': {
@@ -1969,8 +1971,9 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     ? context.skillSlugsRead[context.skillSlugsRead.length - 1]
                     : '';
                 const resolvedSkillSlug = explicitSkillSlug || latestViewed;
-                const receipt = await submitPaperOrder({
+                const receipt = undocumentedOrder(a) ?? await submitPaperOrder({
                     action: a.action as PaperOrderAction,
+                    ...notesFromTool(a, context.sessionId),
                     ...(typeof a.symbol === 'string' ? { symbol: a.symbol } : {}),
                     ...(side ? { side } : {}),
                     ...(typeof a.risk_pct === 'number' ? { risk_pct: a.risk_pct } : {}),
