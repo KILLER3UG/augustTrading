@@ -1,5 +1,5 @@
 name: Verify
-description: The one gate ladder. Run by ci.yml on every push/PR and by release.yml before it packages anything.
+description: One part of the gate ladder. verify.yml runs every part, for ci.yml on every push/PR and for release.yml before it publishes anything.
 
 # ONE DEFINITION, TWO CALLERS.
 #
@@ -8,14 +8,18 @@ description: The one gate ladder. Run by ci.yml on every push/PR and by release.
 # skill-approval probe, and neither ran the guard steps the other did. A
 # release that skips a gate is a release nobody proved.
 #
-# A composite action rather than a reusable workflow on purpose: the release
-# job must PACKAGE the dist this build produces, and a separate workflow job
-# would need an artifact round-trip (or a second build) to hand it over. A
-# composite runs inside the caller's job, so one build reaches the packager.
+# The parts are independent, so .github/workflows/verify.yml runs each in its own
+# job at the same time. Every step names its part; tests/verifyParts.test.ts fails
+# on a step with no part and on a part that verify.yml does not run.
 #
 # Every run step declares `shell: bash`. This action runs on ubuntu (CI) and
 # windows (release), so the shell is never the runner's default by luck.
 # scripts/check-workflow-shells.cjs enforces that on this file too.
+
+inputs:
+  part:
+    description: static, unit, rust, bundle, or render-<lane> (scripts/render-lanes.cjs)
+    required: true
 
 runs:
   using: composite
@@ -23,26 +27,31 @@ runs:
     # Cheap, and the last release failed here after every expensive gate had
     # gone green: a POSIX step without a declared shell on a Windows runner.
     - name: Workflow steps declare their shell
+      if: inputs.part == 'static'
       shell: bash
       run: node scripts/check-workflow-shells.cjs
 
     - name: Type check
+      if: inputs.part == 'static'
       shell: bash
       run: npm run typecheck
 
     - name: Type check scripts
+      if: inputs.part == 'static'
       shell: bash
       run: npm run typecheck:scripts
 
     # tsc cannot see the CommonJS the app ships (shared/*.cjs);
     # a syntax break there only surfaces when the Vite proxy or renderer loads it.
     - name: Shipped CommonJS parses
+      if: inputs.part == 'static'
       shell: bash
       run: npm run typecheck:cjs
 
     # Links resolve, symbol citations exist, gate names are real, and no
     # line-number citation has crept back into the live docs.
     - name: Docs
+      if: inputs.part == 'static'
       shell: bash
       run: npm run check:docs
 
@@ -51,6 +60,7 @@ runs:
     # compaction, AI-boundary coercion, skill authoring, index budget, policy
     # tables) — plain node, no suite.
     - name: Contract checks
+      if: inputs.part == 'static'
       shell: bash
       run: npm run check:contracts
 
@@ -60,6 +70,7 @@ runs:
     # script's own reach control runs before the tree, and its population
     # floor fails a scan that collapsed.
     - name: Import boundaries
+      if: inputs.part == 'static'
       shell: bash
       run: npm run check:boundaries
 
@@ -67,12 +78,14 @@ runs:
     # backdrop blur, ratcheted at 0. It is a static scan, so it runs beside
     # the other cheap structural gates rather than after the build.
     - name: Palette ratchet (monochrome chrome)
+      if: inputs.part == 'static'
       shell: bash
       run: npm run check:palette
 
     # The probe scripts are the gates; a syntax error in one is otherwise
     # invisible until a machine runs it and silently reports nothing.
     - name: Probe and tooling scripts parse
+      if: inputs.part == 'static'
       shell: bash
       run: |
         set -euo pipefail
@@ -83,10 +96,12 @@ runs:
 
     # The same scripts, linted with error-level correctness rules only.
     - name: Probe scripts lint
+      if: inputs.part == 'static'
       shell: bash
       run: npx eslint --config scripts/eslint.config.mjs "scripts/*.cjs"
 
     - name: Lint
+      if: inputs.part == 'static'
       shell: bash
       run: npm run lint
 
@@ -94,6 +109,7 @@ runs:
     # the desk loop's guards). It ran only in local `verify:fast` before, so a
     # regression only these tests catch could merge green.
     - name: Unit tests
+      if: inputs.part == 'unit'
       shell: bash
       run: npm run test:fast
 
@@ -105,6 +121,7 @@ runs:
     # rustup is preinstalled on both runners; release.yml takes the same
     # no-third-party-action path.
     - name: Rust toolchain (stable)
+      if: inputs.part == 'rust'
       shell: bash
       run: |
         rustup toolchain install stable --profile minimal --no-self-update
@@ -112,15 +129,18 @@ runs:
         cargo --version
 
     - name: Rust tests (core, runtime, cli)
+      if: inputs.part == 'rust'
       shell: bash
       run: cargo test --locked -p august-core -p august-runtime -p august-cli
 
     - name: Production build
+      if: inputs.part == 'bundle'
       shell: bash
       run: npm run build
 
     # Source maps expose the whole source tree in the shipped artifact.
     - name: Reject public source maps
+      if: inputs.part == 'bundle'
       shell: bash
       run: |
         if find dist -type f -name '*.map' | grep -q .; then
@@ -144,6 +164,7 @@ runs:
     # went static: what services/analysis imports now rides the desk-engine
     # manual chunk (scripts/check-bundle.cjs mirrors this step locally).
     - name: Startup chunk stays under the ratchet
+      if: inputs.part == 'bundle'
       shell: bash
       run: |
         set -euo pipefail
@@ -165,19 +186,33 @@ runs:
           exit 1
         fi
 
-    # The probes drive real Chromium; the unit and e2e suites are gone.
-    - name: Install Chromium for the probes
+    # The probes drive real Chromium, always headless, so only the headless shell
+    # is downloaded.
+    - name: Install Chromium for the probes (Linux)
+      if: runner.os == 'Linux' && (inputs.part == 'bundle' || startsWith(inputs.part, 'render-'))
       shell: bash
-      run: npx playwright install --with-deps chromium
+      run: npx playwright install --with-deps --only-shell chromium
+
+    # No --with-deps on Windows: there it installs one thing, the Media Foundation
+    # server feature (205 of this step's 220 seconds), which Chromium needs only to
+    # play video. If the browser could not start, the probe below would fail.
+    - name: Install Chromium for the probes (Windows)
+      if: runner.os == 'Windows' && (inputs.part == 'bundle' || startsWith(inputs.part, 'render-'))
+      shell: bash
+      run: npx playwright install --only-shell chromium
 
     # boot-probe asks "does the production bundle start"; it cannot see a row.
     - name: Boot probe (production bundle)
+      if: inputs.part == 'bundle'
       shell: bash
       run: npm run boot-probe
 
     # The only gate that can see a rendered row, an inert control, or a
-    # pageerror on any surface.
+    # pageerror on any surface. One lane per part; an unknown lane is refused by
+    # the probe itself.
     - name: Render probe (rendered rows, inert controls, zero pageerrors)
+      if: startsWith(inputs.part, 'render-')
       shell: bash
-      run: npm run render-probe
-
+      env:
+        PART: ${{ inputs.part }}
+      run: PROBE_LANE="${PART#render-}" npm run render-probe

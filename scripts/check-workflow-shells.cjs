@@ -35,10 +35,11 @@ const yaml = require('js-yaml');
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
 const ACTIONS = path.join(__dirname, '..', '.github', 'actions');
 
-/** Windows runner labels. `windows-latest` and the pinned `-2022` style. */
+/** Windows runner labels. `windows-latest` and the pinned `-2022` style. A runner
+ *  given by an expression may be windows (verify.yml takes it as an input). */
 const isWindowsRunner = (runsOn) => {
     const labels = Array.isArray(runsOn) ? runsOn : [runsOn];
-    return labels.some(l => typeof l === 'string' && /^windows/i.test(l));
+    return labels.some(l => typeof l === 'string' && /^windows|\$\{\{/i.test(l));
 };
 
 /**

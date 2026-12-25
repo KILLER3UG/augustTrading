@@ -1,0 +1,49 @@
+# The gate ladder as parallel jobs. ci.yml calls it on ubuntu and release.yml on
+# windows, so both run the same parts: what a part runs is in
+# .github/actions/verify/action.yml, and tests/verifyParts.test.ts fails when a
+# part or a render lane is missing here.
+name: Verify
+
+on:
+  workflow_call:
+    inputs:
+      os:
+        description: The runner every part uses
+        type: string
+        required: true
+
+permissions:
+  contents: read
+
+jobs:
+  part:
+    name: ${{ matrix.part }}
+    runs-on: ${{ inputs.os }}
+    timeout-minutes: 30
+    strategy:
+      # One run shows every red gate, not only the first.
+      fail-fast: false
+      matrix:
+        part: [static, unit, rust, bundle, render-core, render-records, render-journal]
+    env:
+      # A fresh checkout never reuses incremental state; writing it only costs time.
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09  # v5
+
+      - name: Setup Node.js
+        if: matrix.part != 'rust'
+        uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444  # v5
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Install dependencies
+        if: matrix.part != 'rust'
+        run: npm ci
+
+      - name: Verify
+        uses: ./.github/actions/verify
+        with:
+          part: ${{ matrix.part }}

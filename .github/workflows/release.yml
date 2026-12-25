@@ -2,9 +2,11 @@
 # moved by whoever owns it, and these files build and sign what users install.
 name: Build & Release
 
-# Verify gates are duplicated here on purpose: release.yml can be dispatched
-# manually (workflow_dispatch) without ever having passed CI, and publishing
-# to every updater is irreversible. Tag must still match package.json
+# Three jobs: `verify` (the whole gate ladder, on windows) and `package` (the
+# installer, its signature and its smoke test) run at the same time, and
+# `publish` needs BOTH green. Verify runs here as well as in CI on purpose:
+# release.yml can be dispatched manually (workflow_dispatch) without ever having
+# passed CI, and publishing to every updater is irreversible. Tag must still match package.json
 # (e.g. tag v1.0.24 === version 1.0.24 in package.json).
 #
 # DRY RUN. Anything that is not a `v*` tag is a dry run: the whole path runs
@@ -30,6 +32,7 @@ on:
       - 'scripts/make-update-manifest.cjs'
       - 'scripts/verify-release-signature.cjs'
       - '.github/workflows/release.yml'
+      - '.github/workflows/verify.yml'
   workflow_dispatch:
 
 # One dry run per ref at a time; a newer push supersedes an older dry run.
@@ -42,14 +45,27 @@ permissions:
   contents: read
 
 jobs:
-  build:
+  # THE gate ladder — one definition, shared with ci.yml. It includes the docs
+  # gate, contracts, the build, the source-map rejection, the bundle ratchet and
+  # the browser probes. Release used to re-implement the list by hand and had
+  # already drifted; it no longer does.
+  verify:
     if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
-    # Tauri packaging + the Chromium probes; the 6h default is too long to
-    # wait out a hang.
+    uses: ./.github/workflows/verify.yml
+    with:
+      os: windows-latest
+
+  package:
+    if: startsWith(github.ref, 'refs/tags/v') || github.ref == 'refs/heads/main'
+    # Tauri packaging; the 6h default is too long to wait out a hang.
     timeout-minutes: 60
     runs-on: windows-latest
-    permissions:
-      contents: write
+    env:
+      # Incremental state is never reused here; it only grew the cache.
+      CARGO_INCREMENTAL: 0
+    outputs:
+      signed: ${{ steps.win-signing.outputs.present }}
+      checksums: ${{ steps.checksums.outputs.sha256 }}
 
     steps:
       - name: Checkout repository
@@ -119,13 +135,6 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      # THE gate ladder — one definition, shared with ci.yml. It includes the
-      # docs gate, contracts, the build, the source-map rejection, the bundle
-      # ratchet and all three browser probes. Release used to re-implement the
-      # list by hand and had already drifted; it no longer does.
-      - name: Verify (the same ladder CI runs)
-        uses: ./.github/actions/verify
-
       # The native agent clients (crates/august-cli: august-cli.exe and
       # august-mcp.exe) ship inside the installer as bundle resources
       # (src-tauri/tauri.native.conf.json), and Agent access installs them in
@@ -142,7 +151,8 @@ jobs:
       # The Rust deps and build tree, keyed on Cargo.lock. Never the bundle
       # folder: a cached installer from an older run would be staged and
       # published as this one. Restore and save are split so the save runs
-      # right after the build even when a later gate fails.
+      # right after the build even when a later gate fails — but not after a
+      # cancel, where it held the next push back for another 2.5 minutes.
       - name: Restore the Rust build cache
         id: cargo-cache
         uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
@@ -225,7 +235,7 @@ jobs:
           if ($LASTEXITCODE -ne 0) { throw "tauri build failed with exit code $LASTEXITCODE" }
 
       - name: Save the Rust build cache
-        if: always() && steps.cargo-cache.outputs.cache-matched-key != format('cargo-release-{0}-{1}-{2}', runner.os, hashFiles('Cargo.lock'), github.sha)
+        if: ${{ !cancelled() && steps.cargo-cache.outputs.cache-matched-key != format('cargo-release-{0}-{1}-{2}', runner.os, hashFiles('Cargo.lock'), github.sha) }}
         uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
         with:
           path: |
@@ -259,16 +269,66 @@ jobs:
       - name: Stage assets and the updater manifest
         run: node scripts/make-update-manifest.cjs "target/release/bundle/nsis" "release-assets" "${{ steps.release-tag.outputs.release_tag }}" "${{ github.repository }}"
 
+      # The publish job must upload exactly these bytes: the checksums travel as a
+      # job output, not beside the files they vouch for.
+      - name: Checksum the assets
+        id: checksums
+        shell: pwsh
+        run: |
+          $sums = [ordered]@{}
+          Get-ChildItem release-assets -File | Sort-Object Name | ForEach-Object { $sums[$_.Name] = (Get-FileHash $_.FullName -Algorithm SHA256).Hash }
+          "sha256=$($sums | ConvertTo-Json -Compress)" >> $env:GITHUB_OUTPUT
+
+      # A dry run hands over the manifest only: it proves the hand-over without
+      # leaving a signed installer nobody released on a public run page.
+      - name: Hand the assets to the publish job
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9  # v7.0.2
+        with:
+          name: release-assets
+          path: ${{ startsWith(github.ref, 'refs/tags/v') && 'release-assets/*' || 'release-assets/latest.json' }}
+          if-no-files-found: error
+          retention-days: 1
+
+  # The only job that may write to the repository. A red gate or a red package
+  # skips it.
+  publish:
+    needs: [verify, package]
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    permissions:
+      contents: write
+    steps:
+      - name: Fetch the assets the package job built
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333  # v8.0.2
+        with:
+          name: release-assets
+          path: release-assets
+
+      - name: The bytes are the ones the package job checked
+        shell: pwsh
+        env:
+          CHECKSUMS: ${{ needs.package.outputs.checksums }}
+        run: |
+          $sums = $env:CHECKSUMS | ConvertFrom-Json -AsHashtable
+          $files = @(Get-ChildItem release-assets -File)
+          if ($files.Count -eq 0) { throw 'No assets arrived from the package job.' }
+          foreach ($file in $files) {
+            $actual = (Get-FileHash $file.FullName -Algorithm SHA256).Hash
+            if ($sums[$file.Name] -ne $actual) { throw "$($file.Name) is not the file the package job checked (sha256 $actual)." }
+            Write-Host "$($file.Name) $actual"
+          }
+
       - name: Publish the verified installer
         if: startsWith(github.ref, 'refs/tags/v')
         shell: pwsh
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
           VERIFIED_TAG: ${{ github.ref_name }}
         run: |
           $paths = @(Get-ChildItem release-assets -File | ForEach-Object { $_.FullName })
           if ($paths.Count -ne 2) { throw "Expected the installer and latest.json in release-assets, found $($paths.Count). Refusing to publish." }
-          if ("${{ steps.win-signing.outputs.present }}" -eq "true") {
+          if ("${{ needs.package.outputs.signed }}" -eq "true") {
             $sigNote = "Installer is code-signed (Authenticode verified before upload). Updates are verified against the release key."
           } else {
             $sigNote = "!! UNSIGNED INSTALLER (no Authenticode). It passed only because ALLOW_UNSIGNED_RELEASE is set. Updates are still verified against the release key."

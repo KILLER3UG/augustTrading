@@ -48,18 +48,23 @@ not gates. `replay:plans` is a read-only drift harness.
 
 ## CI and release
 
-**One gate definition:** `.github/actions/verify/action.yml`. Both callers run it.
+**One gate definition:** `.github/actions/verify/action.yml`, split into parts that do not depend on
+each other. `.github/workflows/verify.yml` runs every part in its own job at the same time, and both
+callers use it. A part or a render lane that no job runs would be skipped and green, so
+`tests/verifyParts.test.ts` fails on one.
 
-- **CI** (`.github/workflows/ci.yml`) — every push to `main` and every PR: one ubuntu job that
-  installs deps and runs the shared action. That is the whole difference between local and CI.
-- **Release** (`.github/workflows/release.yml`) — a `v*` tag, on `windows-latest`. It runs the
-  SAME action, then builds the Tauri installer (refusing without the updater signing key), checks
-  the bundled native clients, runs `installer-smoke` on the packaged exe, verifies the
-  Authenticode signature, writes the signed `latest.json`, and only then uploads.
+- **CI** (`.github/workflows/ci.yml`) — every push to `main` and every PR, on ubuntu.
+- **Release** (`.github/workflows/release.yml`) — a `v*` tag, on `windows-latest`. `verify` runs the
+  SAME parts while `package` builds the Tauri installer (refusing without the updater signing key),
+  checks the bundled native clients, runs `installer-smoke` on the packaged exe, verifies the
+  Authenticode signature and writes the signed `latest.json`. `publish` starts only when BOTH are
+  green, checks the files against the checksums `package` reported, and uploads. A push to `main`
+  runs all of it except the upload.
 
-A composite action, not a reusable workflow, so the release job packages the exact dist the gates
-verified — no artifact round-trip, no second build. Every run step declares `shell: bash`; the
-action runs on both ubuntu and windows, so the shell is never the runner's default by luck.
+`tauri build` makes its own web build (`beforeBuildCommand`), so the packaged bundle was never the
+one the gates measured; `installer-smoke` is what covers the packaged one. Every run step declares
+`shell: bash`; the action runs on both ubuntu and windows, so the shell is never the runner's default
+by luck.
 
 The release gate is the authoritative one; a local tag or a local upload skips it. `npm run
 tauri:release` refuses locally on purpose.
@@ -81,6 +86,9 @@ tauri:release` refuses locally on purpose.
    `PROBE_ONLY=core npm run render-probe` (dock + Chat + shell) or one of `settings`, `stale`,
    `sweep`, `skilldoc`, `postmortem`, `journal`, `composer`, `phone`. Unset = the full run, which
    remains the pre-push gate — a partial run cannot see a later surface.
+   `PROBE_LANE=<lane>` runs one of the independent parts in `scripts/render-lanes.cjs` instead. The
+   lanes together are the full run: CI gives each its own job, and `probe:fast` runs them at the same
+   time when the machine has the room.
 7. **Do not add another contract without saying why the existing ones cannot reach it.** The list
    is deliberately small; it is not a test suite waiting to grow.
 
