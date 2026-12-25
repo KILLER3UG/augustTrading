@@ -16,7 +16,11 @@
  *      PROBE_PORT and run scripts/boot-probe.cjs against it.
  *   4. Phase "render": start the vite DEV server + the mock provider (the
  *      dev server is deliberate — see render-probe.cjs — the provider calls
- *      are same-origin under the dev proxy) and run scripts/render-probe.cjs.
+ *      are same-origin under the dev proxy) and run scripts/render-probe.cjs,
+ *      one process per lane (scripts/render-lanes.cjs) at the same time: each
+ *      lane has its own page and its own mock provider (MOCK_PORT, +1, +2).
+ *      Fewer than 8 CPU threads, less than 4 GB of free memory, or --one-lane:
+ *      the whole probe in one page.
  *   5. Print per-phase timings and exit non-zero if the build, either probe,
  *      or any pageerror failed (each probe already exits non-zero on its own
  *      failures; this runner only propagates them).
@@ -34,7 +38,10 @@ const { spawn } = require('child_process');
 const fs = require('fs');
 const net = require('net');
 const path = require('path');
+const readline = require('readline');
+const os = require('os');
 const { chromium } = require('@playwright/test');
+const { RENDER_LANES } = require('./render-lanes.cjs');
 
 const ROOT = path.join(__dirname, '..');
 const VITE_BIN = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
@@ -42,6 +49,10 @@ const PORT = process.env.PROBE_PORT ? Number(process.env.PROBE_PORT) : 4183;
 const MOCK_PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8787;
 const BASE = `http://127.0.0.1:${PORT}`;
 const forceRebuild = process.argv.includes('--rebuild');
+// Three pages, one dev server and one Chromium need room; on a small or busy
+// machine they would only turn the probe's own waits into failures.
+const roomForLanes = os.cpus().length >= 8 && os.freemem() >= 4 * 1024 ** 3;
+const lanes = roomForLanes && !process.argv.includes('--one-lane') ? RENDER_LANES : ['all'];
 
 // Same DNS-level third-party block the individual probes use (see
 // boot-probe.cjs): the shared Chromium never resolves a market-data host, so
@@ -131,13 +142,19 @@ const spawnVite = (args, label) => {
     return child;
 };
 
-const runProbeScript = (script, extraEnv) => new Promise((resolve) => {
+/** `prefix` marks every line of a child that runs beside others. */
+const runProbeScript = (script, extraEnv, prefix = '') => new Promise((resolve) => {
     const child = spawn(process.execPath, [path.join(ROOT, 'scripts', script)], {
         cwd: ROOT,
         env: { ...process.env, ...extraEnv },
-        stdio: 'inherit',
+        stdio: prefix ? ['ignore', 'pipe', 'pipe'] : 'inherit',
         windowsHide: true,
     });
+    if (prefix) {
+        for (const [from, to] of [[child.stdout, console.log], [child.stderr, console.error]]) {
+            readline.createInterface({ input: from }).on('line', (line) => to(`${prefix}${line}`));
+        }
+    }
     child.on('close', (code) => resolve(code ?? 1));
 });
 
@@ -196,22 +213,32 @@ const runProbeScript = (script, extraEnv) => new Promise((resolve) => {
         // render-probe.cjs: the provider calls are same-origin under the dev
         // proxy, which the prod preview cannot offer).
         const dev = spawnVite(['--port', String(PORT), '--strictPort'], 'vite dev');
-        const mock = spawn(process.execPath, [path.join(ROOT, 'scripts', 'mock-provider.cjs'), String(MOCK_PORT)], {
-            cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
-        });
+        const mockPorts = lanes.map((_, i) => MOCK_PORT + i);
+        const mocks = mockPorts.map((port) => spawn(process.execPath, [path.join(ROOT, 'scripts', 'mock-provider.cjs'), String(port)], {
+            cwd: ROOT, stdio: ['ignore', 'ignore', 'ignore'], windowsHide: true,
+        }));
         const renderT0 = Date.now();
         try {
-            if (!(await waitForServer(BASE)) || !(await waitForServer(`http://127.0.0.1:${MOCK_PORT}/models`))) {
-                console.error(`[probe:fast] dev server or mock provider never came up (base=${BASE} mock=${MOCK_PORT})\n${dev.childOut()}`);
+            const up = await Promise.all([BASE, ...mockPorts.map((p) => `http://127.0.0.1:${p}/models`)].map((url) => waitForServer(url)));
+            if (up.includes(false)) {
+                console.error(`[probe:fast] dev server or mock provider never came up (base=${BASE} mocks=${mockPorts.join(',')})\n${dev.childOut()}`);
                 renderCode = 1;
             } else {
-                renderCode = await runProbeScript('render-probe.cjs', { ...sharedEnv, PROBE_REUSE: '1' });
+                const codes = await Promise.all(lanes.map(async (lane, i) => {
+                    const laneT0 = Date.now();
+                    const env = { ...sharedEnv, PROBE_REUSE: '1', MOCK_PORT: String(mockPorts[i]) };
+                    const code = lane === 'all'
+                        ? await runProbeScript('render-probe.cjs', env)
+                        : await runProbeScript('render-probe.cjs', { ...env, PROBE_LANE: lane }, `[${lane}] `);
+                    if (lane !== 'all') phases.push(`  render lane ${lane}: ${((Date.now() - laneT0) / 1000).toFixed(2)}s (exit=${code})`);
+                    return code;
+                }));
+                renderCode = codes.find((code) => code !== 0) ?? 0;
             }
         } finally {
             dev.kill('SIGTERM');
-            mock.kill('SIGTERM');
-            await waitForPortFree(PORT);
-            await waitForPortFree(MOCK_PORT);
+            for (const mock of mocks) mock.kill('SIGTERM');
+            for (const port of [PORT, ...mockPorts]) await waitForPortFree(port);
         }
         phases.push(`render-probe: ${((Date.now() - renderT0) / 1000).toFixed(2)}s (exit=${renderCode})`);
     } finally {

@@ -31,6 +31,7 @@ const os = require('os');
 const path = require('path');
 const { mkdirSync, rmSync } = require('fs');
 const { chromium } = require('@playwright/test');
+const { RENDER_LANES } = require('./render-lanes.cjs');
 
 const PORT = process.env.PROBE_PORT ? Number(process.env.PROBE_PORT) : 4183;
 const MOCK_PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8787;
@@ -1055,7 +1056,8 @@ const check = (name, ok, detail) => {
     if (!ok) {
         failures.push(`${name}${detail ? ` — ${detail}` : ''}`);
         if (activePage) {
-            const file = `fail-${failures.length}.png`;
+            const lane = process.env.PROBE_LANE ? `${process.env.PROBE_LANE}-` : '';
+            const file = `fail-${lane}${failures.length}.png`;
             try { mkdirSync(SHOT_DIR, { recursive: true }); } catch { /* exists */ }
             // Tracked, not fired-and-forgotten: `browser.close()` used to win
             // the race and no PNG was ever written, so the "capture" produced
@@ -1211,6 +1213,20 @@ async function main() {
             return;
         }
         const stopAfterPhase = (phase) => STOP_AT === phase;
+        // PROBE_LANE=<lane> runs ONE part on its own freshly seeded page, so the
+        // parts can run side by side. Every check belongs to exactly one lane.
+        const LANE = (process.env.PROBE_LANE || 'all').trim().toLowerCase();
+        if (LANE !== 'all' && !RENDER_LANES.includes(LANE)) {
+            console.error(`RENDER PROBE: unknown PROBE_LANE "${LANE}" — expected one of ${RENDER_LANES.join(', ')} (or all)`);
+            process.exitCode = 1;
+            return;
+        }
+        if (LANE !== 'all' && STOP_AT !== 'all') {
+            console.error('RENDER PROBE: PROBE_LANE and PROBE_ONLY do not combine — pick one');
+            process.exitCode = 1;
+            return;
+        }
+        const inLane = (lane) => LANE === 'all' || LANE === lane;
         const finishPartial = async (phase) => {
             check(`zero pageerrors across the ${phase} run`, pageErrors.length === 0,
                 pageErrors.length ? `\n---\n${pageErrors.join('\n---\n').slice(0, 3000)}` : '');
@@ -1231,7 +1247,7 @@ async function main() {
         let finishLoading = () => {};
         const loadMayFinish = new Promise((resolve) => { finishLoading = resolve; });
         const heldModule = '**/src/services/learning/bundledSkills.ts*';
-        await page.route(heldModule, async (route) => {
+        if (inLane('core')) await page.route(heldModule, async (route) => {
             await loadMayFinish;
             await route.continue();
         });
@@ -1255,6 +1271,217 @@ async function main() {
         if (await aiTab.count()) await aiTab.click();
         await sleep(500);
 
+        // ── Shared by every lane ─────────────────────────────────────────
+        /** Poll a predicate instead of sleeping a fixed time. Every fixed sleep
+         *  in this sweep eventually read a surface mid-mount and called it blank,
+         *  which is a worse failure than a slow test: it blames the app. */
+        const pollFor = async (fn, deadlineMs = 12000) => {
+            const until = Date.now() + deadlineMs;
+            for (;;) {
+                const value = await fn();
+                if (value) return value;
+                if (Date.now() >= until) return value;
+                await sleep(250);
+            }
+        };
+
+        const openAgents = async () => {
+            // Direct rail-row click. The rows carry the surface name in their
+            // accessible name in BOTH rail widths (the collapsed 56px row has
+            // no visible label at all), so matching on aria-label is what makes
+            // one click work at any width. Post-merge the row is a ROUTE onto
+            // this same workspace, so the dock panel — not a second view —
+            // must be what appears.
+            await page.evaluate(() => {
+                const hit = document.querySelector('[data-testid="layout-pill-chat"]');
+                if (hit) hit.click();
+            });
+            await page.waitForSelector('[data-testid="trade-chat-panel"]', { timeout: 20000 });
+            await sleep(800);
+        };
+        const surfaces = [
+            { label: 'Analyze', switchId: 'trade', expect: '[data-testid="trade-view"]' },
+            { label: 'Trade Log', switchId: 'journal', expect: null },
+            // Skills IS in the rail now — the b3d830c9 v4 migration re-added it
+            // as a real surface (the check at switchCount === 6 below counts
+            // it). The Strategy Studio remains the Skills SETTINGS tab inside
+            // it; the older note here that said 'Skills is gone from the rail'
+            // described the pre-v4 IA and contradicted the count it sat over.
+            // The Agents row is a ROUTE onto the workspace now — the same
+            // TradeView the Analyze row shows. Its mount expectation is the
+            // workspace, not a deleted second page.
+            { label: 'Agents', switchId: 'agents', expect: '[data-testid="trade-view"]' },
+            // The Approvals row used to open a fixed OVERLAY mounted outside
+            // <main>, which is why an entry like this asserts the overlay's own
+            // root: measuring <main> re-reported whatever surface was open before
+            // and passed vacuously — one run printed an Approvals byte count
+            // identical to Agents for exactly that reason. The lesson stays:
+            // assert the thing the click actually changes.
+            // Approvals had an entry here while it was a rail row that routed
+            // into Learn's inbox tab. The row is gone — the queue is a tab of the
+            // Learning surface, which the entry below visits and sweeps.
+            { label: 'Learning', switchId: 'learn', expect: '[data-testid="learn-view"]' },
+        ];
+        /** Some menu entries open a dialog rather than switch a surface (the
+         *  approvals inbox does). A dialog leaves a full-screen backdrop that
+         *  swallows the next click, so every visit ends by dismissing it —
+         *  otherwise this probe fails on its own housekeeping, not on the app. */
+        const dismissOverlays = async () => {
+            await page.keyboard.press('Escape');
+            await page.evaluate(() => {
+                const backdrop = [...document.querySelectorAll('[data-testid="rail-backdrop"], [data-testid="chat-history-backdrop"]')];
+                backdrop.forEach(b => b.dispatchEvent(new MouseEvent('click', { bubbles: true })));
+                // Escape does not reach every dialog: a drawer whose keydown
+                // handling needs focus inside it stayed open after the press
+                // above, and every later press on that surface was then judged
+                // against an already-open overlay. Dialogs carry their own
+                // close controls — use them.
+                const closers = [...document.querySelectorAll(
+                    '[role="dialog"] [aria-label*="close" i], [role="dialog"] [aria-label*="Close" i], '
+                    // The Activity drawer is a fixed aside, not a role=dialog:
+                    // its own close control is reachable ONLY by its testid. A
+                    // dismissal that skipped it left the drawer open, so every
+                    // later press on the surface was judged against an
+                    // already-open overlay and read as inert.
+                    + '[data-testid="activity-drawer"] [aria-label*="close" i]',
+                )];
+                closers.forEach(b => { try { b.click(); } catch { /* detached */ } });
+            });
+            await sleep(250);
+        };
+        /** Navigate through the rail, at any width.
+         *
+         *  The four-tab fallback is DELETED: when the rail is away there is no
+         *  switch on screen, and the only route back is the expand button (or
+         *  the Agents drawer's opener on a phone). This opens that affordance,
+         *  then presses the destination inside the rail — the path a person
+         *  actually takes. Clicking an off-canvas switch directly would pass
+         *  while the visible UI had no route at all. */
+        const closeRailOverlayAtPhone = async () => {
+            const phone = await page.evaluate(() => window.innerWidth < 1024);
+            if (!phone) return;
+            await page.evaluate(() =>
+                document.querySelector('[data-testid="shell-rail-backdrop"]')?.click());
+            await sleep(120);
+        };
+        const navTo = async (label, warm = false) => {
+            const IDS = { Analyze: 'trade', Journal: 'journal', 'Trade Log': 'journal', Agents: 'agents', Learning: 'learn', Skills: 'skills', Memory: 'memory' };
+            const id = IDS[label];
+            if (!id) return 'not found';
+            // The four record surfaces are SECTIONS of the Settings modal —
+            // the rail's Settings entry opens the modal and the modal's
+            // sidebar entry picks the section. The two desk modes remain
+            // rail switches.
+            if (id !== 'trade' && id !== 'agents') {
+                await page.evaluate(() => {
+                    const railEntry = document.querySelector('[data-testid="surface-switch-settings"]');
+                    const gear = document.querySelector('[data-testid="nav-settings"]');
+                    (railEntry || gear)?.click();
+                });
+                if (warm) await page.waitForSelector('[data-testid^="settings-section-"]', { timeout: 5000 }).catch(() => {});
+                else await sleep(600);
+                const picked = await page.evaluate((sectionId) => {
+                    const map = { journal: 'journal', learn: 'learning-accuracy', skills: 'skills', memory: 'memory' };
+                    const el = document.querySelector(`[data-testid="settings-section-${map[sectionId] || sectionId}"]`);
+                    if (!el) return 'missing';
+                    el.click();
+                    return 'clicked';
+                }, id);
+                if (!warm) await sleep(900);
+                return picked === 'clicked' ? 'clicked' : 'not found';
+            }
+            const clickSwitch = () => page.evaluate((surfaceId) => {
+                // Ruling 1.2: the icon strip is gone; the [Desk | Chat] pill's
+                // segments ARE the two desk-mode switches now. The pill also
+                // flips the layout to match the segment — the same thing the
+                // old icons did through selectSurface.
+                const PILL = { trade: 'layout-pill-desk', agents: 'layout-pill-chat' };
+                const el = document.querySelector(`[data-testid="${PILL[surfaceId] || `surface-switch-${surfaceId}`}"]`);
+                if (!el) return 'missing';
+                const cs = window.getComputedStyle(el);
+                if (cs.visibility === 'hidden' || cs.display === 'none' || el.getClientRects().length === 0) {
+                    return 'hidden';
+                }
+                el.click();
+                return 'clicked';
+            }, id);
+            await page.evaluate(() => {
+                const close = Array.prototype.slice.call(document.querySelectorAll('button'))
+                    .find(b => (b.getAttribute('aria-label') || '') === 'Close settings');
+                if (close) close.click();
+            });
+            await sleep(400);
+            const first = await clickSwitch();
+            if (first === 'clicked') { await closeRailOverlayAtPhone(); return 'clicked'; }
+            // The rail is put away. Open it from whichever affordance this
+            // surface has: the content bar's expand button, or the Agents
+            // drawer's opener below md.
+            const revealed = await page.evaluate(() => {
+                const visible = (el) => {
+                    if (!el) return false;
+                    const cs = window.getComputedStyle(el);
+                    return cs.visibility !== 'hidden' && cs.display !== 'none'
+                        && el.getClientRects().length > 0;
+                };
+                const toggle = [...document.querySelectorAll(
+                    '[data-testid="nav-rail-toggle-header"], [data-testid="rail-open"]')]
+                    .find(visible);
+                if (!toggle) return 'no reveal control';
+                toggle.click();
+                return 'clicked';
+            });
+            if (revealed !== 'clicked') return 'not found';
+            await page.waitForFunction((surfaceId) => {
+                const PILL = { trade: 'layout-pill-desk', agents: 'layout-pill-chat' };
+                const el = document.querySelector(`[data-testid="${PILL[surfaceId] || `surface-switch-${surfaceId}`}"]`);
+                if (!el) return false;
+                const cs = window.getComputedStyle(el);
+                return cs.visibility !== 'hidden' && cs.display !== 'none' && el.getClientRects().length > 0;
+            }, id, { timeout: 5000 }).catch(() => {});
+            const second = await clickSwitch();
+            if (second !== 'clicked') return 'not found';
+            await closeRailOverlayAtPhone();
+            return 'clicked';
+        };
+        /** Wait for the route the switch promises, instead of a fixed sleep. */
+        const settleSurface = async (label) => {
+            const sel = { Analyze: 'trade-view', Journal: 'journal-view', Agents: 'trade-view', Learning: 'learn-view', Skills: 'learn-view', Memory: 'learn-view' }[label];
+            if (sel) await page.waitForSelector(`[data-testid="${sel}"]`, { timeout: 8000 }).catch(() => null);
+        };
+        /** The rail width animates (150ms); the surface mounts before it lands.
+         *  Wait for two equal reads so a measurement is not taken mid-slide. */
+        const settleRailWidth = async () => {
+            await page.evaluate(() => { window.__probeRailW = -1; });
+            await page.waitForFunction(() => {
+                const el = document.querySelector('[data-testid="shell-rail"]');
+                if (!el) return false;
+                const w = Math.round(el.getBoundingClientRect().width);
+                const prev = window.__probeRailW;
+                window.__probeRailW = w;
+                return prev === w;
+            }, null, { timeout: 4000, polling: 100 }).catch(() => null);
+        };
+        /** The rail is always on screen, so there is no menu to open — this now
+         *  only asserts the rail exists and, if the window is narrow enough to
+         *  have forced it collapsed, expands it so the wide sweep is measuring
+         *  what a desktop user sees. */
+        const openMenu = async () => page.evaluate(() => {
+            const rail = document.querySelector('[data-testid="shell-rail"]');
+            if (rail && rail.offsetParent !== null) return 'already expanded';
+            // D2 amendment: the collapsed rail is 0px and inert, so the expand
+            // affordance lives in the content bar.
+            const headerToggle = document.querySelector('[data-testid="nav-rail-toggle-header"]');
+            if (headerToggle) { headerToggle.click(); return 'expanded'; }
+            const toggle = document.querySelector('[data-testid="nav-rail-toggle"]');
+            if (!toggle) return 'no toggle';
+            toggle.click();
+            return 'expanded';
+        });
+        // A lane that starts past the first messages still needs the profile the
+        // seed below writes into: the load has ended once this key exists.
+        if (!inLane('core')) await page.waitForFunction(() => localStorage.getItem('last_active_user') !== null, null, { timeout: 25000 });
+
+        if (inLane('core')) {
         // ── The regression this probe was written for ────────────────────
         // Three exchanges, censused after EACH one. A transcript that loses a
         // row when a later one arrives passes "is the text anywhere" and fails
@@ -2068,20 +2295,6 @@ async function main() {
         // (Row counters for a second transcript died with the second home; the
         // remaining transcript claims are walked via transcriptCensus below.)
 
-        const openAgents = async () => {
-            // Direct rail-row click. The rows carry the surface name in their
-            // accessible name in BOTH rail widths (the collapsed 56px row has
-            // no visible label at all), so matching on aria-label is what makes
-            // one click work at any width. Post-merge the row is a ROUTE onto
-            // this same workspace, so the dock panel — not a second view —
-            // must be what appears.
-            await page.evaluate(() => {
-                const hit = document.querySelector('[data-testid="layout-pill-chat"]');
-                if (hit) hit.click();
-            });
-            await page.waitForSelector('[data-testid="trade-chat-panel"]', { timeout: 20000 });
-            await sleep(800);
-        };
         await openAgents();
         // The route swap must land on the SAME dock thread: the earlier dock
         // turns are on screen with no second store to sync. The transcript is
@@ -2098,6 +2311,8 @@ async function main() {
         // to isolate. What remains below is the coverage that has no other
         // home: seeded verdict rows, the audit and the settled thinking row.
 
+        } // lane: core, before the seed
+
         // ── Seeded verdict rows ────────────────────────────────────────
         // The live-chat phase never renders a verdict card, so this is the only
         // browser coverage of the decline explanation and of a stored row that
@@ -2110,6 +2325,7 @@ async function main() {
         await page.waitForFunction(() => !!document.querySelector('[data-testid="layout-pill-chat"]'),
             null, { timeout: 25000 }).catch(() => null);
         await openAgents();
+        if (inLane('core')) {
         // The transcript is VIRTUALIZED: a mounted-window count or innerText
         // sees only the tail. Walk it, then judge the seeded rows by CONTENT —
         // the dock's session may also carry its own earlier entries beside the
@@ -2169,184 +2385,6 @@ async function main() {
         // suite covers the nav that mounts them. Each is checked for content
         // AND for a pageerror delta, so a surface that renders then throws is
         // caught at the surface that caused it rather than at the end.
-        const surfaces = [
-            { label: 'Analyze', switchId: 'trade', expect: '[data-testid="trade-view"]' },
-            { label: 'Trade Log', switchId: 'journal', expect: null },
-            // Skills IS in the rail now — the b3d830c9 v4 migration re-added it
-            // as a real surface (the check at switchCount === 6 below counts
-            // it). The Strategy Studio remains the Skills SETTINGS tab inside
-            // it; the older note here that said 'Skills is gone from the rail'
-            // described the pre-v4 IA and contradicted the count it sat over.
-            // The Agents row is a ROUTE onto the workspace now — the same
-            // TradeView the Analyze row shows. Its mount expectation is the
-            // workspace, not a deleted second page.
-            { label: 'Agents', switchId: 'agents', expect: '[data-testid="trade-view"]' },
-            // The Approvals row used to open a fixed OVERLAY mounted outside
-            // <main>, which is why an entry like this asserts the overlay's own
-            // root: measuring <main> re-reported whatever surface was open before
-            // and passed vacuously — one run printed an Approvals byte count
-            // identical to Agents for exactly that reason. The lesson stays:
-            // assert the thing the click actually changes.
-            // Approvals had an entry here while it was a rail row that routed
-            // into Learn's inbox tab. The row is gone — the queue is a tab of the
-            // Learning surface, which the entry below visits and sweeps.
-            { label: 'Learning', switchId: 'learn', expect: '[data-testid="learn-view"]' },
-        ];
-        /** Some menu entries open a dialog rather than switch a surface (the
-         *  approvals inbox does). A dialog leaves a full-screen backdrop that
-         *  swallows the next click, so every visit ends by dismissing it —
-         *  otherwise this probe fails on its own housekeeping, not on the app. */
-        const dismissOverlays = async () => {
-            await page.keyboard.press('Escape');
-            await page.evaluate(() => {
-                const backdrop = [...document.querySelectorAll('[data-testid="rail-backdrop"], [data-testid="chat-history-backdrop"]')];
-                backdrop.forEach(b => b.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-                // Escape does not reach every dialog: a drawer whose keydown
-                // handling needs focus inside it stayed open after the press
-                // above, and every later press on that surface was then judged
-                // against an already-open overlay. Dialogs carry their own
-                // close controls — use them.
-                const closers = [...document.querySelectorAll(
-                    '[role="dialog"] [aria-label*="close" i], [role="dialog"] [aria-label*="Close" i], '
-                    // The Activity drawer is a fixed aside, not a role=dialog:
-                    // its own close control is reachable ONLY by its testid. A
-                    // dismissal that skipped it left the drawer open, so every
-                    // later press on the surface was judged against an
-                    // already-open overlay and read as inert.
-                    + '[data-testid="activity-drawer"] [aria-label*="close" i]',
-                )];
-                closers.forEach(b => { try { b.click(); } catch { /* detached */ } });
-            });
-            await sleep(250);
-        };
-        /** Navigate through the rail, at any width.
-         *
-         *  The four-tab fallback is DELETED: when the rail is away there is no
-         *  switch on screen, and the only route back is the expand button (or
-         *  the Agents drawer's opener on a phone). This opens that affordance,
-         *  then presses the destination inside the rail — the path a person
-         *  actually takes. Clicking an off-canvas switch directly would pass
-         *  while the visible UI had no route at all. */
-        const closeRailOverlayAtPhone = async () => {
-            const phone = await page.evaluate(() => window.innerWidth < 1024);
-            if (!phone) return;
-            await page.evaluate(() =>
-                document.querySelector('[data-testid="shell-rail-backdrop"]')?.click());
-            await sleep(120);
-        };
-        const navTo = async (label, warm = false) => {
-            const IDS = { Analyze: 'trade', Journal: 'journal', 'Trade Log': 'journal', Agents: 'agents', Learning: 'learn', Skills: 'skills', Memory: 'memory' };
-            const id = IDS[label];
-            if (!id) return 'not found';
-            // The four record surfaces are SECTIONS of the Settings modal —
-            // the rail's Settings entry opens the modal and the modal's
-            // sidebar entry picks the section. The two desk modes remain
-            // rail switches.
-            if (id !== 'trade' && id !== 'agents') {
-                await page.evaluate(() => {
-                    const railEntry = document.querySelector('[data-testid="surface-switch-settings"]');
-                    const gear = document.querySelector('[data-testid="nav-settings"]');
-                    (railEntry || gear)?.click();
-                });
-                if (warm) await page.waitForSelector('[data-testid^="settings-section-"]', { timeout: 5000 }).catch(() => {});
-                else await sleep(600);
-                const picked = await page.evaluate((sectionId) => {
-                    const map = { journal: 'journal', learn: 'learning-accuracy', skills: 'skills', memory: 'memory' };
-                    const el = document.querySelector(`[data-testid="settings-section-${map[sectionId] || sectionId}"]`);
-                    if (!el) return 'missing';
-                    el.click();
-                    return 'clicked';
-                }, id);
-                if (!warm) await sleep(900);
-                return picked === 'clicked' ? 'clicked' : 'not found';
-            }
-            const clickSwitch = () => page.evaluate((surfaceId) => {
-                // Ruling 1.2: the icon strip is gone; the [Desk | Chat] pill's
-                // segments ARE the two desk-mode switches now. The pill also
-                // flips the layout to match the segment — the same thing the
-                // old icons did through selectSurface.
-                const PILL = { trade: 'layout-pill-desk', agents: 'layout-pill-chat' };
-                const el = document.querySelector(`[data-testid="${PILL[surfaceId] || `surface-switch-${surfaceId}`}"]`);
-                if (!el) return 'missing';
-                const cs = window.getComputedStyle(el);
-                if (cs.visibility === 'hidden' || cs.display === 'none' || el.getClientRects().length === 0) {
-                    return 'hidden';
-                }
-                el.click();
-                return 'clicked';
-            }, id);
-            await page.evaluate(() => {
-                const close = Array.prototype.slice.call(document.querySelectorAll('button'))
-                    .find(b => (b.getAttribute('aria-label') || '') === 'Close settings');
-                if (close) close.click();
-            });
-            await sleep(400);
-            const first = await clickSwitch();
-            if (first === 'clicked') { await closeRailOverlayAtPhone(); return 'clicked'; }
-            // The rail is put away. Open it from whichever affordance this
-            // surface has: the content bar's expand button, or the Agents
-            // drawer's opener below md.
-            const revealed = await page.evaluate(() => {
-                const visible = (el) => {
-                    if (!el) return false;
-                    const cs = window.getComputedStyle(el);
-                    return cs.visibility !== 'hidden' && cs.display !== 'none'
-                        && el.getClientRects().length > 0;
-                };
-                const toggle = [...document.querySelectorAll(
-                    '[data-testid="nav-rail-toggle-header"], [data-testid="rail-open"]')]
-                    .find(visible);
-                if (!toggle) return 'no reveal control';
-                toggle.click();
-                return 'clicked';
-            });
-            if (revealed !== 'clicked') return 'not found';
-            await page.waitForFunction((surfaceId) => {
-                const PILL = { trade: 'layout-pill-desk', agents: 'layout-pill-chat' };
-                const el = document.querySelector(`[data-testid="${PILL[surfaceId] || `surface-switch-${surfaceId}`}"]`);
-                if (!el) return false;
-                const cs = window.getComputedStyle(el);
-                return cs.visibility !== 'hidden' && cs.display !== 'none' && el.getClientRects().length > 0;
-            }, id, { timeout: 5000 }).catch(() => {});
-            const second = await clickSwitch();
-            if (second !== 'clicked') return 'not found';
-            await closeRailOverlayAtPhone();
-            return 'clicked';
-        };
-        /** Wait for the route the switch promises, instead of a fixed sleep. */
-        const settleSurface = async (label) => {
-            const sel = { Analyze: 'trade-view', Journal: 'journal-view', Agents: 'trade-view', Learning: 'learn-view', Skills: 'learn-view', Memory: 'learn-view' }[label];
-            if (sel) await page.waitForSelector(`[data-testid="${sel}"]`, { timeout: 8000 }).catch(() => null);
-        };
-        /** The rail width animates (150ms); the surface mounts before it lands.
-         *  Wait for two equal reads so a measurement is not taken mid-slide. */
-        const settleRailWidth = async () => {
-            await page.evaluate(() => { window.__probeRailW = -1; });
-            await page.waitForFunction(() => {
-                const el = document.querySelector('[data-testid="shell-rail"]');
-                if (!el) return false;
-                const w = Math.round(el.getBoundingClientRect().width);
-                const prev = window.__probeRailW;
-                window.__probeRailW = w;
-                return prev === w;
-            }, null, { timeout: 4000, polling: 100 }).catch(() => null);
-        };
-        /** The rail is always on screen, so there is no menu to open — this now
-         *  only asserts the rail exists and, if the window is narrow enough to
-         *  have forced it collapsed, expands it so the wide sweep is measuring
-         *  what a desktop user sees. */
-        const openMenu = async () => page.evaluate(() => {
-            const rail = document.querySelector('[data-testid="shell-rail"]');
-            if (rail && rail.offsetParent !== null) return 'already expanded';
-            // D2 amendment: the collapsed rail is 0px and inert, so the expand
-            // affordance lives in the content bar.
-            const headerToggle = document.querySelector('[data-testid="nav-rail-toggle-header"]');
-            if (headerToggle) { headerToggle.click(); return 'expanded'; }
-            const toggle = document.querySelector('[data-testid="nav-rail-toggle"]');
-            if (!toggle) return 'no toggle';
-            toggle.click();
-            return 'expanded';
-        });
         // ── The Agents switch is a ROUTE onto the one workspace ───────────
         // The merge removed the second page: pressing the Agents row must land
         // on the SAME workspace — chart, dock and the live thread included —
@@ -2816,19 +2854,6 @@ async function main() {
                 `blocks=${shown} resting=${resting}`);
         }
 
-        /** Poll a predicate instead of sleeping a fixed time. Every fixed sleep
-         *  in this sweep eventually read a surface mid-mount and called it blank,
-         *  which is a worse failure than a slow test: it blames the app. */
-        const pollFor = async (fn, deadlineMs = 12000) => {
-            const until = Date.now() + deadlineMs;
-            for (;;) {
-                const value = await fn();
-                if (value) return value;
-                if (Date.now() >= until) return value;
-                await sleep(250);
-            }
-        };
-
         // ── A message queued while August answers ────────────────────────
         // It used to leave the queue and never be sent.
         await navTo('Analyze'); await settleSurface('Analyze');
@@ -2856,6 +2881,9 @@ async function main() {
         check('a stopped Full analysis frees its chat', analysing && freed, JSON.stringify({ analysing, freed }));
 
         if (stopAfterPhase('core')) { await finishPartial('core'); return; }
+        } // lane: core
+
+        if (inLane('records')) {
 
         // ── The Learning surface IS the Health panel now, and its read-only
         //    panels mount lazily. This is the check that notices a wiring that
@@ -3587,6 +3615,7 @@ async function main() {
             `${withoutStale.how} · still reading: ${String(withoutStale.text).slice(0, 120)}`);
 
         if (stopAfterPhase('stale')) { await finishPartial('stale'); return; }
+        } // lane: records, before the sweep
 
         // ── Dead-control sweep ───────────────────────────────────────────
         // Mounting a surface proves the surface renders, not that its buttons
@@ -3890,6 +3919,7 @@ async function main() {
                     .slice(0, 400));
         };
 
+        if (inLane('records')) {
         // ── The skill document round trip ────────────────────────────────
         // The sweep presses a library row and credits it if the surface moved.
         // That proves the click did SOMETHING; this proves the thing it did is
@@ -3963,6 +3993,9 @@ async function main() {
         await sweepSurface('Memory', 12, []);
         await sweepSurface('Learning', 18, []);
         if (stopAfterPhase('sweep')) { await finishPartial('sweep'); return; }
+        } // lane: records
+
+        if (inLane('journal')) {
 
         // Precondition, checked not assumed: if the seeded journal had not
         // loaded, every filter chip would look inert and the sweep would fail
@@ -5212,8 +5245,9 @@ async function main() {
         });
         await sleep(400);
 
+        } // lane: journal
 
-        check('zero pageerrors across the whole run', pageErrors.length === 0,
+        check(LANE === 'all' ? 'zero pageerrors across the whole run' : `zero pageerrors across the ${LANE} lane`, pageErrors.length === 0,
             pageErrors.length ? `\n---\n${pageErrors.join('\n---\n').slice(0, 3000)}` : '');
 
         // Let every failure capture finish while the page is still alive.
@@ -5265,6 +5299,11 @@ async function main() {
         // Green run: the evidence shots were written to tmpdir and are never
         // tracked — remove them so a passing probe leaves nothing behind.
         try { rmSync(EVIDENCE_DIR, { recursive: true, force: true }); } catch { /* best-effort */ }
+    }
+    const lane = (process.env.PROBE_LANE || 'all').trim().toLowerCase();
+    if (lane !== 'all') {
+        console.log(`\nRENDER PROBE OK (lane: ${lane}) — the other lanes (${RENDER_LANES.filter(l => l !== lane).join(', ')}) run on their own.`);
+        return;
     }
     console.log('\nRENDER PROBE OK — every exchange renders and keeps the earlier rows in both'
         + ' conversation surfaces, settled verdicts and malformed persisted audit data render without'
