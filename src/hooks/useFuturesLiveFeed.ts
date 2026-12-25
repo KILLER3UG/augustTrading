@@ -20,14 +20,15 @@
  * silently, so a stale connection is treated as closed.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     parseDepth, parseKline, unwrapCombined, publishMarketFrame, registerLivePaperFeed,
     marketStreamUrl, depthStreamUrl, klineStreamUrl,
-    type LiveMarkIndex, type LiveTicker, type LiveDepth, type LiveKline,
+    type LiveMarkIndex, type LiveTicker, type LiveKline,
 } from '../services/trade/futuresStreams';
 import { fetchMarkIndex, fetchFuturesTicker24h } from '../services/analysis/MarketDataService';
 import { PRICE_POLL_INTERVAL_MS } from '../services/trade/levelWatchService';
+import { createLiveDepthFeed, type LiveDepthFeed } from '../services/trade/liveDepthFeed';
 import { useSymbolState } from './useSymbolState';
 
 type FeedStatus = 'connecting' | 'live' | 'polling';
@@ -73,7 +74,9 @@ const POLL_ARM_MS = 2000;
 interface FuturesLiveFeed {
     markIndex: LiveMarkIndex | null;
     ticker: LiveTicker | null;
-    depth: LiveDepth | null;
+    /** The order book, as a store its own components subscribe to: ten pushes a
+     *  second must not re-render whoever holds this feed. */
+    depthFeed: LiveDepthFeed;
     kline: LiveKline | null;
     status: FeedStatus;
     /** Epoch ms when depth went silent (no level-2 push frames). Null while
@@ -81,10 +84,6 @@ interface FuturesLiveFeed {
      *  endpoint, so the only honest answer is "stale since X" — the surface
      *  can render that or omit the column. Diagnostic-only addition. */
     depthStaleSince: number | null;
-    /** Whether the depth20 push itself is current. Deliberately NOT the same
-     *  question as `status`: the book has its own socket and address, and one
-     *  can be silent while the other flows. */
-    depthLive: boolean;
     /** Diagnostic only — see PollSource. Lets surfaces and the TradingView
      *  mark line distinguish "fresh from REST" from "fresh from WS push"
      *  without parsing `status`. */
@@ -100,12 +99,12 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
     // caller's fallback is a price from whenever the coin was opened.
     const [markIndex, setMarkIndex] = useSymbolState<LiveMarkIndex>(symbol);
     const [ticker, setTicker] = useSymbolState<LiveTicker>(symbol);
-    const [depth, setDepth] = useSymbolState<LiveDepth>(symbol);
+    // Keyed by the coin: a new one gets a new, empty book in the same render.
+    const depthFeed = useMemo(createLiveDepthFeed, [symbol]);
     const [kline, setKline] = useState<LiveKline | null>(null);
     const [status, setStatus] = useState<FeedStatus>('connecting');
     const [depthStaleSince, setDepthStaleSince] = useState<number | null>(null);
     const [pollSource, setPollSource] = useState<PollSource>('live');
-    const [depthLive, setDepthLive] = useState(false);
     const markSeenAt = useRef(0);
     const markIsFresh = useCallback(() => Date.now() - markSeenAt.current < PRICE_POLL_INTERVAL_MS, []);
 
@@ -119,7 +118,7 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
         setStatus('connecting');
         setDepthStaleSince(null);
         setPollSource('live');
-        setDepthLive(false);
+        depthFeed.setLive(false);
 
         let closed = false;
         const sockets = new Set<WebSocket>();
@@ -246,7 +245,7 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
         });
         open(depthStreamUrl(symbol), 'depth', msg => {
             const dp = parseDepth(msg); if (dp) {
-                setDepth(dp);
+                depthFeed.publish(dp);
                 // Track the last depth frame so the surface can render
                 // "stale since X" honestly when only the REST fallback is
                 // updating mark/ticker. Depth alone does not prove mark/ticker
@@ -254,7 +253,6 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
                 // not keep the REST poll disarmed.
                 depthSeenAt.current = Date.now();
                 setDepthStaleSince(null);
-                setDepthLive(true);
             }
         });
         open(klineStreamUrl(symbol, interval), 'candle', msg => {
@@ -345,7 +343,7 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
             if (closed) return;
             // Depth liveness is answered here rather than by `status`: this
             // watcher runs whether or not the mark/ticker path ever goes live.
-            setDepthLive(depthSeenAt.current > 0
+            depthFeed.setLive(depthSeenAt.current > 0
                 && Date.now() - depthSeenAt.current < DEPTH_LIVE_FRESH_MS);
             // Already running? Nothing to do — the interval will keep firing.
             if (pollHandle.current) return;
@@ -393,5 +391,5 @@ export const useFuturesLiveFeed = (symbol: string, interval: string): FuturesLiv
         };
     }, [symbol, interval]);
 
-    return { markIndex, ticker, depth, kline, status, depthStaleSince, depthLive, pollSource, markIsFresh };
+    return { markIndex, ticker, depthFeed, kline, status, depthStaleSince, pollSource, markIsFresh };
 };

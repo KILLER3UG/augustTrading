@@ -57,7 +57,7 @@ import { toKlineInterval, intervalSeconds, type ChartInterval } from '../../util
 import type { MessageLevelLines } from '../../services/trade/keyLevels';
 import { fetchKlines } from '../../services/analysis/KlineService';
 import { LevelAccuracyBadge } from './LevelAccuracyBadge';
-import OrderBookPanel from './OrderBookPanel';
+import { LiveOrderBook, OrderBookStrip } from './LiveOrderBook';
 import { getWorkspaceLayout, subscribeWorkspaceLayout } from '../../utils/workspaceLayout';
 import TradeChatPanel, { ChartAiDockRail } from './TradeChatPanel';
 import RightPanel from '../shell/RightPanel';
@@ -655,21 +655,6 @@ const TradeView: React.FC<TradeViewProps> = ({
     const nextFundingTime = feed.markIndex?.nextFundingTime ?? strip?.nextFundingTime;
     const changePct = feed.ticker?.changePercent24h ?? strip?.changePercent24h;
     const lastPrice = feed.ticker?.lastPrice ?? markPrice;
-    // The strip's one fact (mock v3): spread and book imbalance over the
-    // resting ladder. Imbalance is size-weighted, the same number the desk's
-    // depth tool reports — a wall of asks and a wall of bids are not equal
-    // evidence just because they have the same number of rows.
-    const bookMetrics = useMemo(() => {
-        const bids = feed.depth?.bids ?? [];
-        const asks = feed.depth?.asks ?? [];
-        if (!bids.length || !asks.length) return '';
-        const spread = Math.max(0, (asks[0]?.price ?? 0) - (bids[0]?.price ?? 0));
-        const bidVol = bids.reduce((n, l) => n + (l.qty || 0), 0);
-        const askVol = asks.reduce((n, l) => n + (l.qty || 0), 0);
-        const total = bidVol + askVol;
-        const imbalance = total > 0 ? Math.round(((bidVol - askVol) / total) * 100) : 0;
-        return `spread ${spread.toFixed(2)} · imbalance ${imbalance >= 0 ? '+' : ''}${imbalance}%`;
-    }, [feed.depth]);
 
     // Order-book drawer: 28px footer strip closed by default, expands on demand.
     const [bookOpen, setBookOpen] = useState(false);
@@ -691,6 +676,9 @@ const TradeView: React.FC<TradeViewProps> = ({
     }, []);
     // Full-Chart Focus mode (`Ctrl+\`): hides the right dock and mounts a slim floating composer.
     const [chartFocus, setChartFocus] = useState(false);
+    // Stable, like the dock's toggles below: TradingChart is React.memo'd, and an
+    // inline arrow here re-rendered it on every market tick.
+    const toggleChartFocus = useCallback(() => setChartFocus(v => !v), []);
     const [chartScaleMode, setChartScaleMode] = useState<ChartScaleMode>('normal');
     const [chartAutoScale, setChartAutoScale] = useState(true);
     const resetChartViewRef = useRef<(() => void) | null>(null);
@@ -1241,7 +1229,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                         onRemoveModelShape={removeModelShape}
                         onReplaceModelDrawings={setModelDrawings}
                         chartFocus={chartFocus}
-                        onToggleChartFocus={() => setChartFocus(v => !v)}
+                        onToggleChartFocus={toggleChartFocus}
                         scaleMode={chartScaleMode}
                         onScaleModeChange={setChartScaleMode}
                         autoScale={chartAutoScale}
@@ -1286,11 +1274,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                                 data-testid="orderbook-drawer-strip"
                                 className="flex h-full min-w-0 flex-1 items-center gap-2 px-1 text-ui-dense text-zinc-400 transition-colors hover:text-zinc-200"
                             >
-                                <span className={`beacon ${feed.depthLive ? '' : 'is-quiet'}`.trim()} aria-hidden="true" />
-                                <span className="shrink-0">Order book · <span className="text-zinc-500">live</span></span>
-                                <span className="truncate font-figure tabular-nums text-zinc-500" data-testid="orderbook-drawer-spread">
-                                    {bookMetrics || '—'}
-                                </span>
+                                <OrderBookStrip feed={feed.depthFeed} />
                                 <span className="text-zinc-500">{bookOpen ? '▾' : '▴'}</span>
                             </button>
                             <div className="flex shrink-0 items-center gap-0.5">
@@ -1362,7 +1346,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                             <div>
                                 {bookOpen && (
                                     <div style={{ height: BOOK_DRAWER_HEIGHT }} className="overflow-hidden">
-                                        <OrderBookPanel bare symbol={symbol} live={feed.depthLive} liveDepth={feed.depth} />
+                                        <LiveOrderBook symbol={symbol} feed={feed.depthFeed} />
                                     </div>
                                 )}
                             </div>
@@ -1376,7 +1360,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                         data-testid="trade-sidebar"
                         className={mode === 'book' ? 'min-h-0 w-full flex-1' : 'hidden'}
                     >
-                        <OrderBookPanel bare symbol={symbol} live={feed.depthLive} liveDepth={feed.depth} />
+                        <LiveOrderBook symbol={symbol} feed={feed.depthFeed} />
                     </div>
                 )}
                 </div>
