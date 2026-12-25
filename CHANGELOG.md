@@ -3,9 +3,22 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.12.4 — 2026-12-25
+
+Range: `v1.12.3..main`. The chart's price labels no longer cover your paper trades.
+
+### Fixes
+
+- The high and low price labels on the chart no longer cover a paper trade's marks, its live profit or its result tag,
+  and those marks stay inside the chart.
+
+### Project rules
+
+- Real orders may now be built, and the trader approves each one. Nothing is built yet: August still places no orders.
+
 ## v1.12.3 — 2026-12-25
 
-Range: `v1.12.2..main`. Paper trades show on the chart and in a live panel, and August no longer claims an alert it did not set.
+Range: `v1.12.2..v1.12.3`. Paper trades show on the chart and in a live panel, and August no longer claims an alert it did not set.
 
 ### Added
 
