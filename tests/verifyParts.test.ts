@@ -9,13 +9,23 @@ import fs from 'node:fs';
 import { createRequire } from 'node:module';
 
 const require = createRequire(import.meta.url);
-const yaml = require('js-yaml') as { load: (text: string) => any };
+interface Step { name: string; if?: string; run: string }
+interface Job {
+    uses?: string;
+    needs?: string[];
+    if?: string;
+    permissions?: { contents?: string };
+    strategy?: { matrix: { part: string[] } };
+    steps?: Step[];
+}
+const yaml = require('js-yaml') as { load: (text: string) => unknown };
 const { RENDER_LANES } = require('../scripts/render-lanes.cjs') as { RENDER_LANES: string[] };
-const load = (file: string) => yaml.load(fs.readFileSync(file, 'utf8'));
+const load = <T>(file: string): T => yaml.load(fs.readFileSync(file, 'utf8')) as T;
+const jobs = (file: string): Record<string, Job> => load<{ jobs: Record<string, Job> }>(file).jobs;
 
-const steps = load('.github/actions/verify/action.yml').runs.steps as Array<{ name: string; if?: string; run: string }>;
-const matrix = load('.github/workflows/verify.yml').jobs.part.strategy.matrix.part as string[];
-const release = load('.github/workflows/release.yml').jobs;
+const steps = load<{ runs: { steps: Step[] } }>('.github/actions/verify/action.yml').runs.steps;
+const matrix = jobs('.github/workflows/verify.yml').part!.strategy!.matrix.part;
+const release = jobs('.github/workflows/release.yml');
 
 /** The parts that run a step, read from its `if`. */
 const partsOf = (condition = ''): string[] => [
@@ -56,12 +66,12 @@ describe('the parallel gate ladder', () => {
     });
 
     it('publishes only after the gates and the package are green, and only from a tag', () => {
-        assert.deepEqual(release.publish.needs, ['verify', 'package']);
-        assert.equal(release.publish.if, undefined, 'a condition here could run publish past a red gate');
-        assert.equal(release.verify.uses, './.github/workflows/verify.yml');
-        const writers = Object.entries<any>(release).filter(([, job]) => job.permissions?.contents === 'write').map(([name]) => name);
+        assert.deepEqual(release.publish!.needs, ['verify', 'package']);
+        assert.equal(release.publish!.if, undefined, 'a condition here could run publish past a red gate');
+        assert.equal(release.verify!.uses, './.github/workflows/verify.yml');
+        const writers = Object.entries(release).filter(([, job]) => job.permissions?.contents === 'write').map(([name]) => name);
         assert.deepEqual(writers, ['publish']);
-        const publish = release.publish.steps.at(-1);
+        const publish = release.publish!.steps!.at(-1)!;
         assert.match(publish.run, /gh release create/);
         assert.equal(publish.if, "startsWith(github.ref, 'refs/tags/v')");
     });
