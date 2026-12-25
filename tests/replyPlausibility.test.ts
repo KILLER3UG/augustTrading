@@ -55,3 +55,16 @@ test('a bare confidence number is flagged; with a ladder word it is not', () => 
     assert.match(plausibilityIssues({ answer: 'Confidence 65%.', mark: null })[0], /bare 65%/);
     assert.deepEqual(plausibilityIssues({ answer: 'Confidence: Low (35%).', mark: null }), []);
 });
+
+test('a drawing id and a distance in points are not read as prices', () => {
+    // Both came from real answers on 2026-12-25, with BTC at 50,061: "stop 20 is
+    // 100% below" and "entry 5,250 is 89% below" the live price.
+    const id = 'The sentinel flagged my own stop line, #D20 at 50,200, being crossed from below.';
+    const distance = 'Rejected (45k VWAP-fade short, entry 5,250 pts below price).';
+    for (const answer of [id, distance]) {
+        assert.deepEqual(plausibilityIssues({ answer, mark: 50061.36, symbol: 'BTCUSDT' }), [], answer);
+    }
+    assert.deepEqual(labelledLevels('Stop #D20 is at 50,200. Stop: $49,690.'), [{ label: 'stop', value: 49690 }]);
+    // A currency code or a bare "#" in front of a number is still a price.
+    assert.deepEqual(labelledLevels('Entry USD49,960. Target USDT5,180. Stop #5,250.').map(l => l.value), [49960, 5180, 5250]);
+});

@@ -35,10 +35,11 @@ const LABEL = String.raw`(entry|stop[\s-]?loss|stop|sl|invalidation|target|tp\d?
 /** An ordinal after the label ("Target 1: 53,000", "Entry #2 -") is skipped. */
 const ORDINAL = String.raw`(?:\s*#?\d(?![\d.,]*\d)\s*[:.)\-]?)?`;
 /** What a number next to a label is when it is NOT a price. */
-const NOT_A_PRICE = String.raw`(?![\d.,]*\s*(?:%|r\b|x\b|atr|:\d|[mhdw]\b|candles?|closes?|bars?|hours?|days?|minutes?|sessions?|times?|ticks?|levels?|points?|bps|sigma|std))`;
+const NOT_A_PRICE = String.raw`(?![\d.,]*\s*(?:%|r\b|x\b|atr|:\d|[mhdw]\b|candles?|closes?|bars?|hours?|days?|minutes?|sessions?|times?|ticks?|levels?|points?|pts?\b|pips?\b|bps|sigma|std))`;
 /** A label, an optional ordinal, up to 24 non-digit characters ("price:",
- *  "=", "at ~"), then a number that is a price, not a count or a ratio. */
-const LEVEL_RE = new RegExp(String.raw`\b${LABEL}\b${ORDINAL}[^\d\n]{0,24}?${NUM}${NOT_A_PRICE}`, 'gi');
+ *  "=", "at ~"), then a number that is a price, not a count or a ratio. Digits
+ *  glued to a letter, or in an id like "#D20", are a name ("my stop line, #D20"), never a price. */
+const LEVEL_RE = new RegExp(String.raw`\b${LABEL}\b${ORDINAL}[^\d\n]{0,24}?(?<!#[a-z]{1,2})${NUM}${NOT_A_PRICE}`, 'gi');
 
 const toNumber = (raw: string): number => Number(raw.replace(/,/g, ''));
 
