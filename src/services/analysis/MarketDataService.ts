@@ -1024,7 +1024,7 @@ export const fetchFundingRateHistory = async (
  * covering (weak). Returns oldest→newest for easy trend math.
  */
 export const fetchOpenInterestHistory = async (
-    symbol: string, period = '1h', limit = 24,
+    symbol: string, period = '1h', limit = 25, // a 24h change needs 25 hourly points
 ): Promise<{ t: number; oi: number; value: number }[]> => {
     const normalizedSymbol = normalizeSymbol(symbol);
     await ensureKnownSymbol(normalizedSymbol);

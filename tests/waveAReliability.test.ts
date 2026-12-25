@@ -665,6 +665,18 @@ describe('Wave A/B/C audit pins — universe gate, fib OTE parity, adversary Sho
         });
     });
 
+    it('derivatives_state reads the 24h open-interest change, which takes 25 hourly points', async () => {
+        const market = marketHandler();
+        await withMockedFetch((url) => {
+            if (!url.includes('/futures/data/openInterestHist')) return market(url);
+            const limit = Number(urlParam(url, 'limit'));
+            return { json: Array.from({ length: limit }, (_, i) => ({ timestamp: NOW - (limit - 1 - i) * 3_600_000, sumOpenInterest: String(1000 + (i === limit - 1 ? 50 : 0)), sumOpenInterestValue: '1' })) };
+        }, async () => {
+            const parsed = JSON.parse(await runDerivativesStateTool('BTCUSDT', NOW));
+            assert.equal(parsed.values.oi_price_state.oiChange['24h'], 5);
+        });
+    });
+
     it('FIB_RATIOS in chartDrawings includes 0.705 OTE', () => {
         assert.ok((DRAW_FIB_RATIOS as readonly number[]).includes(0.705));
     });

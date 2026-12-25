@@ -1069,7 +1069,7 @@ export const runDerivativesStateTool = async (
         // envelope says so per-read — a missing series never blocks the others.
         const candles = await fetchRecent(symbol, '1h', 30, asofMs).catch(() => [] as Kline[]);
         const [oiHist, fundingHist, mark, taker, topTrader, retail, oiNow, liq] = await Promise.all([
-            fetchOpenInterestHistory(symbol, '1h', 24).catch(() => []),
+            fetchOpenInterestHistory(symbol).catch(() => []),
             fetchFundingRateHistory(symbol, 21).catch(() => [] as Array<{ t: number; rate: number }>),
             fetchMarkIndex(symbol).catch(() => ({ markPrice: 0, indexPrice: 0, lastFundingRate: 0, nextFundingTime: 0, available: false })),
             fetchTakerBuySellRatio(symbol).catch(() => null),
