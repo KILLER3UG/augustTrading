@@ -38,25 +38,11 @@ const net = require('node:net');
 const { spawn, spawnSync } = require('node:child_process');
 const { chromium } = require('@playwright/test');
 const { sanitizeEnv } = require('./probe-process.cjs');
+const { isBenign } = require('./smoke-console.cjs');
 
 const ROOT = path.resolve(__dirname, '..');
 const PROBE_TIMEOUT_MS = Number(process.env.INSTALLER_SMOKE_TIMEOUT_MS) || 120000;
 const LIVE_SAMPLE_MS = 3000;
-
-const BENIGN_CONSOLE_PATTERNS = [
-    /fapi[12]?\.binance\.com.*(?:CORS|ERR_FAILED)/i,
-    /data-api\.binance\.vision.*(?:CORS|ERR_FAILED)/i,
-    /net::ERR_(?:FAILED|ABORTED|CONNECTION_REFUSED|TIMED_OUT|INTERNET_DISCONNECTED|BLOCKED_BY_CLIENT|NAME_NOT_RESOLVED)/i,
-    /^Failed to load resource: net::ERR_(?:FAILED|BLOCKED_BY_CLIENT)$/,
-    /Blocked by client/i,
-    /^All fetch attempts failed for /i,
-    /^WebSocket connection to '(?:wss?|https?):\/\/[^']+'.* failed:/i,
-    /^Failed to fetch futures ticker for /i,
-    // Exchanges geo-block GitHub's US runners (Binance answers 403/451); a
-    // refused market-data host is the runner's network, not an app defect.
-    /^Failed to load resource: the server responded with a status of 4(?:03|51) \(\) \[https:\/\/[^\]]*(?:binance|bybit|okx|coingecko|deribit|coinbase|kraken)[^\]]*\]$/i,
-];
-const isBenign = (text) => BENIGN_CONSOLE_PATTERNS.some((pattern) => pattern.test(text));
 
 const pageErrors = [];
 const consoleErrors = [];

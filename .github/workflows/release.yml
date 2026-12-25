@@ -29,6 +29,7 @@ on:
       - 'build/**'
       - 'agentClient/**'
       - 'scripts/installer-smoke.cjs'
+      - 'scripts/smoke-console.cjs'
       - 'scripts/make-update-manifest.cjs'
       - 'scripts/verify-release-signature.cjs'
       - '.github/workflows/release.yml'
