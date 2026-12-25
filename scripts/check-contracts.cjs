@@ -5028,6 +5028,9 @@ const checkSkillWrites = async () => {
         && dv.oiPriceState(pr([100, 99.5, 98]), or([1000, 950, 900])).quadrant === 'long_liquidation');
     ok('derivatives: inside the declared deadband the quadrant is flat, not forced',
         dv.oiPriceState(pr([100, 100.02, 100.05]), or([1000, 1000, 1000])).quadrant === 'flat');
+    ok('quadrant: a price move on unchanged open interest is flat, never a liquidation',
+        dv.oiPriceState(pr([100, 102, 104.34]), or([1000, 1000.2, 1000.5])).quadrant === 'flat'
+        && dv.oiPriceState(pr([100, 98, 95.66]), or([1000, 999.8, 999.5])).quadrant === 'flat');
     const oiLong = dv.oiPriceState(pr(Array.from({ length: 25 }, (_, i) => 100)), or(Array.from({ length: 25 }, (_, i) => 1000 + i * 10)));
     ok('derivatives: OI change over the standard horizons matches the hand arithmetic',
         oiLong !== null && oiLong.oiChange['24h'] === 24 && Math.abs(oiLong.oiChange['4h'] - 3.33) < 0.01

@@ -47,7 +47,8 @@ const pct = (a: number, b: number): number => b !== 0 ? ((a - b) / b) * 100 : 0;
  * The price/OI quadrant read. Both series ascend; the window is the tail
  * where they overlap (matched by index from the end). The quadrant names
  * who is acting: price↑/OI↑ new longs, price↓/OI↑ new shorts, price↑/OI↓
- * short covering, price↓/OI↓ long liquidation — inside the deadband, flat.
+ * short covering, price↓/OI↓ long liquidation — flat when either one is
+ * inside the deadband: nobody measurably came in or left.
  */
 export const oiPriceState = (
     prices: PriceRow[],
@@ -70,7 +71,7 @@ export const oiPriceState = (
     const priceDown = priceChangePct < -deadbandPct;
     const oiUp = oiChangePct > deadbandPct;
     const oiDown = oiChangePct < -deadbandPct;
-    const quadrant: OiPriceQuadrant = !priceUp && !priceDown ? 'flat'
+    const quadrant: OiPriceQuadrant = (!priceUp && !priceDown) || (!oiUp && !oiDown) ? 'flat'
         : priceUp && oiUp ? 'new_longs'
             : priceDown && oiUp ? 'new_shorts'
                 : priceUp && oiDown ? 'short_covering'

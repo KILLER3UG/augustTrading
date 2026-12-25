@@ -707,7 +707,7 @@ pub fn oi_price_state(prices: &[PriceRow], oi: &[OiRow], options: OiPriceOptions
     let price_down = price_change_pct < -deadband_pct;
     let oi_up = oi_change_pct > deadband_pct;
     let oi_down = oi_change_pct < -deadband_pct;
-    let quadrant = if !price_up && !price_down {
+    let quadrant = if (!price_up && !price_down) || (!oi_up && !oi_down) {
         OiPriceQuadrant::Flat
     } else if price_up && oi_up {
         OiPriceQuadrant::NewLongs
@@ -1738,6 +1738,9 @@ mod tests {
         let flat_oi = vec![OiRow { t: 0.0, oi: 1000.0 }, OiRow { t: 1.0, oi: 1000.0 }, OiRow { t: 2.0, oi: 1000.0 }];
         assert_eq!(oi_price_state(&flat_prices, &flat_oi, OiPriceOptions::default()).unwrap().quadrant, OiPriceQuadrant::Flat);
         assert_eq!(oi_price_state(&flat_prices[..2], &flat_oi, OiPriceOptions::default()), None);
+        // A price move on unchanged open interest is flat, never a liquidation.
+        assert_eq!(oi_price_state(&prices[..3], &flat_oi, OiPriceOptions::default()).unwrap().quadrant, OiPriceQuadrant::Flat);
+        assert_eq!(oi_price_state(&falling_prices[..3], &flat_oi, OiPriceOptions::default()).unwrap().quadrant, OiPriceQuadrant::Flat);
     }
 
     #[test]
