@@ -38,14 +38,22 @@ If the answer is "it shows the trader their P&L", it is not the current product.
   **tentative skill** from three agreeing outcomes is deleted (2026-11-05): a skill is a document
   the desk or the trader writes, not a record the loop stamps. The diagnosis still reaches the next
   read — see [the learning loop](../architecture/learning-loop.md).
-- **Execution, broker keys and order placement.** Not now, and never without an owner ruling.
 - **Breadth for its own sake** — multi-market equities, fundamentals, options chains, alpha zoos.
   August trades the tape it can see; depth on that tape beats a second market.
+
+## Real orders (owner ruling, 2026-12-25)
+
+The owner lifted the ban on order placement: August may be built to place real trades beside paper
+ones. Nothing is built yet, so every page that says August places no orders is still true.
+
+- **The trader approves every real order** in the app, one at a time. August and outside agents may
+  prepare an order; neither may send it or approve it.
+- **The exchange is not chosen.** The owner accepts any exchange that can take a real order.
+- Sending orders automatically, even within limits, needs a new owner ruling.
 
 ## What this does not change
 
 - **The agent proposes; deterministic code checks; the trader decides.** Still the invariant.
-- **No order placement, no account access, no API trading key.** Still the non-goal.
 - **One trader, one seat, one notebook, local-first.** Still the product.
 - **A label is a promise.** If a feature says "signal", it must carry direction, invalidation and
   evidence; if it says "accuracy", it must show the sample and the base rate.

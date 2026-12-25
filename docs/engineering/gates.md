@@ -111,7 +111,8 @@ They are the repo's copy of the `prove-it` skill, applied to the tools this repo
    - Pushing or merging to `main`, and pushing any branch another session made.
    - A `v*` tag: it starts the release (`npm run tauri:release` refuses locally for this reason).
    - Raising any ceiling (lint cap, bundle ratchet, file-size ceilings, palette ceiling).
-   - Order placement or exchange keys: no change adds them without an owner ruling.
+   - Real orders: the trader approves each one in the app (owner ruling, 2026-12-25). An agent never
+     sends or approves one, and sending without that approval needs a new owner ruling.
    - The desk's own permanent actions. Each already has a gate in code; a change may not weaken it,
      and an agent driving the desk does not take one without the trader's yes:
      deleting a skill (`src/services/learning/SkillFileService.ts` › `deleteSkillFile`, a confirm

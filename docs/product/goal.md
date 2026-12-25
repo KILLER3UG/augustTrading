@@ -28,15 +28,17 @@ prep → scan → plan → manage → journal → review → improve
 
 **The agent proposes. Deterministic code checks. The trader decides.**
 
-The model never places an order, never writes to an exchange, and never overrides a gate. A plan is
+The model never sends or approves an order, never writes to an exchange, and never overrides a gate. A plan is
 the model's reading of a chart. The trader presses the button. This is the line every feature is
 measured against: if a change moves a decision from the trader to the model, it is not an
 improvement.
 
 ## Non-goals
 
-- **No order placement.** No exchange account access, no API trading key; every Binance call is a
-  public market-data endpoint. A plan is never an instruction to an exchange.
+- **No automatic orders.** Real orders may be built (owner ruling, 2026-12-25), and the trader
+  approves each one: see [focus.md](focus.md). Until then there is no exchange account access and no
+  API trading key, and every Binance call is a public market-data endpoint. A plan is never an
+  instruction to an exchange.
 - **Not financial advice.**
 - **Not multi-user, not a team product.** One trader, one seat, one notebook. No roles, no review
   queues for other people.

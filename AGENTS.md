@@ -21,8 +21,9 @@ August Trading is a **local-first trading work harness for one trader**: prep �
 manage → journal → review → improve, around a single AI seat that reasons over the trader's notebook
 and live market data through a bounded set of tools.
 
-**The agent proposes. Deterministic code checks. The trader decides.** The app places no trades, has
-no exchange account access and no API trading key. Full statement:
+**The agent proposes. Deterministic code checks. The trader decides.** Today the app places no
+trades, has no exchange account access and no API trading key. Real orders are allowed to be built
+(owner ruling, 2026-12-25), and the trader approves each one. Full statement:
 [docs/product/goal.md](docs/product/goal.md).
 
 ## Current focus (owner, 2026-10-29)
@@ -36,8 +37,8 @@ must improve one of three things:
 3. **Signals** — a decision with direction, trigger, invalidation, targets and evidence.
 
 Point the learning loop at **signals and price outcomes**, not only at logged trades. Do not make
-P&L, settlement or the session guard a priority; do not add order placement or exchange keys
-without an owner ruling. Full statement: [docs/product/focus.md](docs/product/focus.md).
+P&L, settlement or the session guard a priority; real orders follow the 2026-12-25
+owner ruling: the trader approves each one in the app, and no agent sends one. Full statement: [docs/product/focus.md](docs/product/focus.md).
 
 ## Commands
 
