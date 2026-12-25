@@ -31,9 +31,9 @@ import { openSkillsHome } from '../chat/skillDeepLink';
 import { getActiveUsername } from '../../utils/activeUser';
 import { toneClass } from '../../utils/runStatus';
 import { display } from '../../utils/symbol';
-import { getPaperAccount, submitPaperOrder, subscribePaperAccount } from '../../services/paper/PaperBrokerService';
-import { paperAccountView, paperEquity, paperUnrealizedPnl, type PaperAccount } from '../../services/paper/paperCore';
-import { getPaperLiveFrame, subscribePaperLiveTicks } from '../../services/trade/futuresStreams';
+import { usePaperBook } from '../../hooks/usePaperBook';
+import { paperAccountView, paperEquity } from '../../services/paper/paperCore';
+import { openPaperReadout, signedPct, signedR, signedUsd } from '../../services/paper/paperReadout';
 
 const emptyCounters: CuratedMemorySnapshot = {
     userMd: '', memoryMd: '', userChars: 0, memoryChars: 0,
@@ -68,10 +68,9 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
     const [dreamUndo, setDreamUndo] = useState<DreamUndoPayload | null>(() => getLastDreamUndo(user));
     const [busy, setBusy] = useState(false);
     const [note, setNote] = useState<string | null>(null);
-    const [paperAccount, setPaperAccount] = useState<PaperAccount | null>(null);
-    const [, setPaperTick] = useState(0);
-    const [closingPaperId, setClosingPaperId] = useState<string | null>(null);
-    const [paperActionNote, setPaperActionNote] = useState<string | null>(null);
+    const {
+        account: paperAccount, marks: livePaperMarks, closingId: closingPaperId, note: paperActionNote, close: closePaperPosition,
+    } = usePaperBook(user, open);
 
     const snap = useSyncExternalStore(
         chatStore.subscribe, chatStore.getSnapshot, chatStore.getSnapshot);
@@ -103,57 +102,14 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
         return () => window.removeEventListener('august-memory-refresh', onRefresh);
     }, [refreshCounters]);
 
-    // The paper barometer is a view of the one authoritative account. Subscribe
-    // for fills/config writes, and take one async snapshot on mount.
-    useEffect(() => {
-        let alive = true;
-        const unsubscribe = subscribePaperAccount(account => { if (alive) setPaperAccount(account); });
-        void getPaperAccount(user)
-            .then(account => { if (alive) setPaperAccount(account); })
-            .catch(() => { /* no readable paper account yet — show the empty state */ });
-        return () => { alive = false; unsubscribe(); };
-    }, [user]);
-
-    useEffect(() => {
-        if (!open || section !== 'paper') return;
-        return subscribePaperLiveTicks(() => setPaperTick(t => t + 1));
-    }, [open, section]);
-
-    const livePaperMarks: Record<string, number> = {};
-    if (paperAccount) {
-        for (const p of paperAccount.positions) {
-            const frame = getPaperLiveFrame(p.symbol, 300_000);
-            const livePrice = frame?.mark ?? frame?.last;
-            if (typeof livePrice === 'number' && Number.isFinite(livePrice) && livePrice > 0) {
-                livePaperMarks[p.symbol] = livePrice;
-            }
-        }
-    }
     const paperView = paperAccount ? paperAccountView(paperAccount, livePaperMarks) : null;
     const paperEquityUsd = paperAccount ? paperEquity(paperAccount, livePaperMarks) : 0;
-    const closePaperPosition = async (positionId: string, symbol: string): Promise<void> => {
-        if (closingPaperId) return;
-        setClosingPaperId(positionId);
-        setPaperActionNote(null);
-        try {
-            const receipt = await submitPaperOrder(
-                { action: 'close', symbol, position_id: positionId },
-                { username: user },
-            );
-            setPaperActionNote(receipt.ok
-                ? `Closed ${display(symbol)}${receipt.message ? ` — ${receipt.message}` : ''}`
-                : `Close refused — ${receipt.reason ?? receipt.error ?? 'error'}`);
-        } catch (err) {
-            setPaperActionNote(err instanceof Error ? err.message : String(err));
-        } finally {
-            setClosingPaperId(null);
-        }
-    };
     const paperStartUsd = paperView?.riskLimits.startingBalanceUsd ?? 0;
     const paperPct = paperStartUsd > 0
         ? ((paperEquityUsd - paperStartUsd) / paperStartUsd) * 100
         : 0;
-    const paperStatus = `Paper · $${Math.round(paperEquityUsd).toLocaleString('en-US')} · ${paperPct >= 0 ? '+' : ''}${paperPct.toFixed(1)}% · ${paperView?.openPositions.length ?? 0} open`;
+    const paperPriced = !paperAccount || paperAccount.positions.every(p => livePaperMarks[p.symbol] !== undefined);
+    const paperStatus = !paperPriced ? 'Paper · waiting for a live price' : `Paper · $${Math.round(paperEquityUsd).toLocaleString('en-US')} · ${paperPct >= 0 ? '+' : ''}${paperPct.toFixed(1)}% · ${paperView?.openPositions.length ?? 0} open`;
 
     const consolidate = (): void => {
         setBusy(true);
@@ -300,13 +256,7 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                     ) : (
                         <div className="space-y-1.5 font-figure text-ui-2xs text-zinc-400">
                             {paperView.openPositions.map(position => {
-                                const mark = livePaperMarks[position.symbol] ?? position.entryPrice;
-                                const unrealizedUsd = paperUnrealizedPnl(position, mark);
-                                const unrealizedR = position.riskUsd > 0 ? unrealizedUsd / position.riskUsd : null;
-                                const signedUsd = `${unrealizedUsd >= 0 ? '+' : '-'}$${Math.abs(unrealizedUsd).toFixed(2)}`;
-                                const signedR = unrealizedR !== null
-                                    ? `${unrealizedR >= 0 ? '+' : ''}${unrealizedR.toFixed(2)}R`
-                                    : '—';
+                                const readout = openPaperReadout(position, livePaperMarks[position.symbol]);
                                 const isClosing = closingPaperId === position.id;
                                 return (
                                     <div
@@ -333,9 +283,9 @@ const UtilityRail: React.FC<UtilityRailProps> = ({
                                             <span>SL {position.stopLoss.toFixed(2)}</span>
                                             <span
                                                 data-testid={`utility-paper-pnl-${position.id}`}
-                                                className={unrealizedUsd >= 0 ? toneClass('positive') : toneClass('negative')}
+                                                className={readout ? toneClass(readout.outcome === 'loss' ? 'negative' : 'positive') : undefined}
                                             >
-                                                {signedR} · {signedUsd}
+                                                {readout ? `${signedR(readout.r)} · ${signedPct(readout.roePct)} · ${signedUsd(readout.usd)}` : 'no live price'}
                                             </span>
                                         </div>
                                     </div>

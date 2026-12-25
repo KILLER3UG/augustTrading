@@ -1,0 +1,253 @@
+/**
+ * PaperPositionsPanel — the exchange-style paper book under the chart: one
+ * strip that always shows the live profit, and a drawer with the open trades,
+ * the resting limits and the finished ones (win or loss, and why it closed).
+ *
+ * The percentage is ROE, profit over the margin, as OKX and Binance show it.
+ * Every number comes from `paperReadout`, which the chart marks use too.
+ */
+import React, { useState } from 'react';
+import { usePaperBook } from '../../hooks/usePaperBook';
+import type { PaperPosition } from '../../services/paper/paperCore';
+import {
+    EXIT_LABEL, openPaperReadout, OUTCOME_LABEL, paperTradeResults, progressToTarget,
+    signedPct, signedR, signedUsd, type PaperOutcome, type PaperTradeResult,
+} from '../../services/paper/paperReadout';
+import { fmtPrice, priceDecimals } from '../../utils/formatters';
+import { toneClass } from '../../utils/runStatus';
+import { display } from '../../utils/symbol';
+
+const HISTORY_ROWS = 50;
+type Tab = 'open' | 'orders' | 'history';
+
+const outcomeText = (o: PaperOutcome | undefined): string =>
+    (o === 'win' ? toneClass('positive') : o === 'loss' ? toneClass('negative') : 'text-zinc-400');
+const outcomeChip = (o: PaperOutcome): string =>
+    (o === 'win' ? `${toneClass('positive', 'surface')} ${toneClass('positive')}`
+        : o === 'loss' ? `${toneClass('negative', 'surface')} ${toneClass('negative')}` : 'bg-zinc-800 text-zinc-300');
+const usd = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+/** A coin under a cent keeps four figures, so two close prices never print the same. */
+const price = (n: number): string => (n > 0 && n < 0.01 ? n.toFixed(priceDecimals(n)) : fmtPrice(n));
+const when = (ms: number): string => new Date(ms).toLocaleString('en-US', {
+    month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+});
+
+const Field: React.FC<{ label: string; children: React.ReactNode; className?: string; wide?: boolean }> = ({ label, children, className = 'text-zinc-300', wide = false }) => (
+    <div className={`min-w-0 ${wide ? 'col-span-2' : ''}`.trim()}>
+        <dt className="text-ui-2xs text-zinc-500">{label}</dt>
+        <dd className={`truncate font-figure text-ui-xs ${className}`}>{children}</dd>
+    </div>
+);
+
+const Side: React.FC<{ side: 'long' | 'short'; leverage: number }> = ({ side, leverage }) => (
+    <span className={`rounded-badge px-1.5 py-0.5 text-ui-2xs ${side === 'long' ? outcomeChip('win') : outcomeChip('loss')}`}>
+        {side === 'long' ? 'Long' : 'Short'} {leverage}x
+    </span>
+);
+
+interface OpenRowProps {
+    position: PaperPosition;
+    mark: number | undefined;
+    closing: boolean;
+    busy: boolean;
+    onClose: () => void;
+    onShow: () => void;
+}
+
+const OpenRow: React.FC<OpenRowProps> = ({ position: p, mark, closing, busy, onClose, onShow }) => {
+    const readout = openPaperReadout(p, mark);
+    const progress = progressToTarget(p, mark);
+    return (
+        <li data-testid={`paper-position-${p.id}`} className="border-b border-hairline px-3 py-2.5 last:border-b-0">
+            <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
+                <div className="flex min-w-0 items-center gap-2">
+                    <button
+                        type="button"
+                        title="Show this coin on the chart"
+                        onClick={onShow}
+                        className="h-6 rounded-control px-1 text-ui-dense font-semibold text-zinc-100 transition-colors hover:bg-white/[0.06]"
+                    >
+                        {display(p.symbol)}
+                    </button>
+                    <Side side={p.side} leverage={p.leverage} />
+                </div>
+                <div className="flex items-center gap-4">
+                    <div className={`text-right font-figure ${outcomeText(readout?.outcome)}`} data-testid={`paper-position-pnl-${p.id}`}>
+                        {readout ? (
+                            <>
+                                <span className="text-ui-base font-semibold" title="Unrealized profit, before fees and funding">{signedUsd(readout.usd)}</span>
+                                <span className="ml-2 text-ui-base font-semibold" title="Profit compared with the margin you put in">
+                                    {signedPct(readout.roePct)}
+                                </span>
+                                <span className="ml-2 text-ui-2xs text-zinc-500" title="Profit compared with the amount at risk">{signedR(readout.r)}</span>
+                            </>
+                        ) : <span className="text-ui-xs">Waiting for a live price</span>}
+                    </div>
+                    <button
+                        type="button"
+                        data-testid={`paper-position-close-${p.id}`}
+                        aria-label={`Close ${display(p.symbol)} ${p.side}`}
+                        disabled={busy}
+                        onClick={onClose}
+                        className="h-6 shrink-0 rounded-control bg-zinc-800 px-2 text-ui-2xs text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+                    >
+                        {closing ? 'Closing…' : 'Close'}
+                    </button>
+                </div>
+            </div>
+            <dl className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(92px,1fr))] gap-x-4 gap-y-2">
+                <Field label="Entry">{price(p.entryPrice)}</Field>
+                <Field label="Price now">{mark === undefined ? '—' : price(mark)}</Field>
+                <Field label="Stop" className={toneClass('negative')}>{price(p.stopLoss)}</Field>
+                <Field label="Targets" wide className={toneClass('positive')}>{p.takeProfits.map(price).join(' / ') || '—'}</Field>
+                <Field label="Size">{usd(p.qty * p.entryPrice)}</Field>
+                <Field label="Margin">{usd(p.marginUsd)}</Field>
+                <Field label="Liquidation">{price(p.liquidationPrice)}</Field>
+                <Field label="To next target">{progress === null ? '—' : `${progress.toFixed(0)}%`}</Field>
+            </dl>
+        </li>
+    );
+};
+
+const HistoryRow: React.FC<{ trade: PaperTradeResult; onShow: () => void }> = ({ trade, onShow }) => {
+    const last = trade.exits[0];
+    const parts = trade.exits.length;
+    return (
+        <li className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-3 py-2 last:border-b-0" data-testid="paper-history-row">
+            <span className={`rounded-badge px-1.5 py-0.5 text-ui-2xs font-semibold ${trade.stillOpen ? 'bg-zinc-800 text-zinc-300' : outcomeChip(trade.outcome)}`}>
+                {trade.stillOpen ? 'Part closed' : OUTCOME_LABEL[trade.outcome]}
+            </span>
+            <button
+                type="button"
+                title="Show this coin on the chart"
+                onClick={onShow}
+                className="h-6 rounded-control px-1 text-ui-xs text-zinc-200 transition-colors hover:bg-white/[0.06]"
+            >
+                {display(last.symbol)}
+            </button>
+            <span className="text-ui-2xs text-zinc-500">{last.side === 'long' ? 'Long' : 'Short'} {last.leverage}x</span>
+            <span className="font-figure text-ui-xs text-zinc-400">{price(last.entryPrice)} → {price(trade.exitPrice)}{parts > 1 ? ' average' : ''}</span>
+            <span className="text-ui-2xs text-zinc-500">{EXIT_LABEL[last.exitReason]}{parts > 1 ? ` · ${parts} exits` : ''} · {when(last.closedAt)}</span>
+            <span className={`ml-auto font-figure text-ui-xs font-semibold ${outcomeText(trade.outcome)}`}>
+                {signedUsd(trade.usd)} · {signedPct(trade.roePct)}
+            </span>
+        </li>
+    );
+};
+
+interface PaperPositionsPanelProps {
+    username: string;
+    onChangeSymbol: (symbol: string) => void;
+}
+
+const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onChangeSymbol }) => {
+    const { account, marks, closingId, note, close } = usePaperBook(username);
+    const [open, setOpen] = useState(false);
+    const [tab, setTab] = useState<Tab>('open');
+    if (!account) return null;
+    const { positions, pendingOrders, closedTrades } = account;
+    // Paper never used and switched off: no strip to explain.
+    if (!account.config.enabled && positions.length + pendingOrders.length + closedTrades.length === 0) return null;
+
+    const readouts = positions.map(p => openPaperReadout(p, marks[p.symbol]));
+    const priced = readouts.every(r => r !== null);
+    const total = readouts.reduce((sum, r) => sum + (r?.usd ?? 0), 0);
+    const margin = positions.reduce((sum, p) => sum + p.marginUsd, 0);
+    const history = paperTradeResults(account);
+    const finished = history.filter(t => !t.stillOpen);
+    const wins = finished.filter(t => t.outcome === 'win').length;
+    const losses = finished.filter(t => t.outcome === 'loss').length;
+    const tabs: Array<{ id: Tab; label: string }> = [
+        { id: 'open', label: `Open (${positions.length})` },
+        { id: 'orders', label: `Waiting limits (${pendingOrders.length})` },
+        { id: 'history', label: `History (${history.length})` },
+    ];
+    const empty = (text: string): React.ReactNode => <p className="px-3 py-4 text-ui-xs text-zinc-500">{text}</p>;
+
+    return (
+        <section aria-label="Paper trades" data-testid="paper-positions" className="shrink-0 border-t border-hairline bg-surface-page">
+            <button
+                type="button"
+                onClick={() => setOpen(v => !v)}
+                aria-expanded={open}
+                data-testid="paper-positions-strip"
+                className="flex h-[28px] w-full items-center gap-2 px-3 text-ui-dense text-zinc-400 transition-colors hover:text-zinc-200"
+            >
+                <span className="shrink-0">Paper trades · <span className="text-zinc-500">{positions.length} open</span></span>
+                {positions.length > 0 && (
+                    <span className={`truncate font-figure ${priced ? outcomeText(total > 0 ? 'win' : total < 0 ? 'loss' : 'even') : 'text-zinc-500'}`} data-testid="paper-positions-total">
+                        {priced ? `${signedUsd(total)} (${signedPct(margin > 0 ? (total / margin) * 100 : null)})` : 'waiting for a live price'}
+                    </span>
+                )}
+                <span className="text-zinc-500" aria-hidden="true">{open ? '▾' : '▴'}</span>
+            </button>
+            <div className="motion-accordion" data-open={open ? 'true' : 'false'}>
+                <div>
+                    {open && (
+                        <div className="flex max-h-[260px] flex-col border-t border-hairline" data-testid="paper-positions-drawer">
+                            <div className="flex shrink-0 flex-wrap items-center gap-1 px-2 py-1.5">
+                                {tabs.map(t => (
+                                    <button
+                                        key={t.id}
+                                        type="button"
+                                        aria-pressed={tab === t.id}
+                                        data-testid={`paper-tab-${t.id}`}
+                                        onClick={() => setTab(t.id)}
+                                        className={`h-6 rounded-control px-2 text-ui-xs transition-colors ${tab === t.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}
+                                    >
+                                        {t.label}
+                                    </button>
+                                ))}
+                                {finished.length > 0 && (
+                                    <span className="ml-auto px-1 font-figure text-ui-2xs text-zinc-500" data-testid="paper-win-loss">
+                                        {wins} {wins === 1 ? 'win' : 'wins'} · {losses} {losses === 1 ? 'loss' : 'losses'}
+                                    </span>
+                                )}
+                            </div>
+                            {note && <p role="status" className="shrink-0 px-3 pb-1.5 text-ui-2xs text-zinc-400" data-testid="paper-positions-note">{note}</p>}
+                            <div className="min-h-0 overflow-y-auto custom-scrollbar">
+                                {tab === 'open' && (positions.length === 0 ? empty('No open paper trades.') : (
+                                    <ul>
+                                        {positions.map(p => (
+                                            <OpenRow
+                                                key={p.id}
+                                                position={p}
+                                                mark={marks[p.symbol]}
+                                                closing={closingId === p.id}
+                                                busy={closingId !== null}
+                                                onClose={() => { void close(p.id, p.symbol); }}
+                                                onShow={() => onChangeSymbol(p.symbol)}
+                                            />
+                                        ))}
+                                    </ul>
+                                ))}
+                                {tab === 'orders' && (pendingOrders.length === 0 ? empty('No limits waiting to fill.') : (
+                                    <ul>
+                                        {pendingOrders.map(o => (
+                                            <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-3 py-2 last:border-b-0">
+                                                <span className="text-ui-xs text-zinc-200">{display(o.symbol)}</span>
+                                                <Side side={o.side} leverage={o.leverage} />
+                                                <span className="font-figure text-ui-xs text-zinc-400">
+                                                    Limit {price(o.limitPrice)} · stop {price(o.stopLoss)} · targets {o.takeProfits.map(price).join(' / ') || '—'}
+                                                </span>
+                                            </li>
+                                        ))}
+                                    </ul>
+                                ))}
+                                {tab === 'history' && (history.length === 0 ? empty('No finished paper trades yet.') : (
+                                    <ul>
+                                        {history.slice(0, HISTORY_ROWS).map(t => (
+                                            <HistoryRow key={t.positionId} trade={t} onShow={() => onChangeSymbol(t.exits[0].symbol)} />
+                                        ))}
+                                    </ul>
+                                ))}
+                            </div>
+                        </div>
+                    )}
+                </div>
+            </div>
+        </section>
+    );
+};
+
+export default React.memo(PaperPositionsPanel);

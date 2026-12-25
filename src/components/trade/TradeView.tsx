@@ -58,6 +58,7 @@ import type { MessageLevelLines } from '../../services/trade/keyLevels';
 import { fetchKlines } from '../../services/analysis/KlineService';
 import { LevelAccuracyBadge } from './LevelAccuracyBadge';
 import { LiveOrderBook, OrderBookStrip } from './LiveOrderBook';
+import PaperPositionsPanel from './PaperPositionsPanel';
 import { getWorkspaceLayout, subscribeWorkspaceLayout } from '../../utils/workspaceLayout';
 import TradeChatPanel, { ChartAiDockRail } from './TradeChatPanel';
 import RightPanel from '../shell/RightPanel';
@@ -496,6 +497,7 @@ const TradeView: React.FC<TradeViewProps> = ({
     }, [modeRequest, applyMode]);
     // Profile switch: the persisted mode is per-user — re-read it so B gets
     // B's layout instead of inheriting A's until a reload (audit R6 #23).
+    const paperUser = activeUsername ?? getActiveUsername() ?? 'default';
     const prevModeUserRef = useRef<string | undefined>(activeUsername);
     useEffect(() => {
         if (prevModeUserRef.current === activeUsername) return;
@@ -1218,7 +1220,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                             : 'relative min-h-[420px] flex-1 lg:min-h-0 lg:min-w-0')}
                 >
                     <ErrorBoundary pane label="The chart" resetKey={`${symbol}:${interval}`}>
-                    <TradingChart symbol={symbol} interval={interval} onIntervalChange={changeInterval} sessionId={chatSnap.activeId ?? 'analyze'} verdict={chartVerdict} live={live} liveKline={feed.kline}
+                    <TradingChart paperUser={paperUser} symbol={symbol} interval={interval} onIntervalChange={changeInterval} sessionId={chatSnap.activeId ?? 'analyze'} verdict={chartVerdict} live={live} liveKline={feed.kline}
                         lastPrice={Number.isFinite(lastPrice) ? lastPrice : null}
                         markPrice={Number.isFinite(markPrice) ? markPrice : null}
                         chatLevels={chatLevels}
@@ -1258,6 +1260,7 @@ const TradeView: React.FC<TradeViewProps> = ({
                         />
                     )}
                 </div>
+                {!chatLayout && (!isBelowLg || mode === 'chart') && <PaperPositionsPanel username={paperUser} onChangeSymbol={changeSymbol} />}
                 {/* Bottom Chart Footer (28px): Left = Order book drawer strip, Right = Clock + % / Log / Auto + Reset */}
                 {!isBelowLg && !chatLayout && (
                     <div

@@ -138,6 +138,7 @@ import {
     type MeasureMetrics,
 } from '../../services/trade/chartDeckCore';
 import { ChartDrawingsPrimitive, paperDrawingsFromAccount } from './drawingsPrimitive';
+import { PaperTradesPrimitive } from './paperTradesPrimitive';
 import { DrawingInspectorPopover } from './DrawingInspectorPopover';
 import {
     hitTestDrawings,
@@ -385,6 +386,8 @@ interface TradingChartProps {
     /** The header's Plan / Guide toggles: shaded plan bands and plain-English
      *  plan-line names, painted by the drawings primitive (no React layer). */
     planOverlay?: PlanOverlayOptions;
+    /** Whose paper trades to draw; a profile switch re-reads them. */
+    paperUser?: string;
 }
 
 /** The chart's own candle row, WITH its weight fields. `series.data()` is not
@@ -427,6 +430,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
     autoScale: controlledAutoScale, onAutoScaleChange,
     onResetViewRef,
     planOverlay,
+    paperUser = 'default',
 }) => {
     const hostRef = useRef<HTMLDivElement | null>(null);
     const chartRef = useRef<IChartApi | null>(null);
@@ -764,6 +768,9 @@ const TradingChart: React.FC<TradingChartProps> = ({
     const visibilityScopeRef = useRef<DrawingVisibilityScope>(visibilityScope);
     visibilityScopeRef.current = visibilityScope;
     const drawingsHidden = visibilityScope === 'hide_all';
+    // Paper fills, results and live profit; it reads the paper account itself.
+    const [paperTrades] = useState(() => new PaperTradesPrimitive());
+    useEffect(() => { paperTrades.show(symbol, drawingsHidden, paperUser); }, [paperTrades, symbol, drawingsHidden, paperUser]);
     /** The "N lower-TF hidden" pill's temporary reveal: when true, drawings the
      *  active timeframe would hide render anyway until the trader closes the
      *  pill. Plan levels (persistAcrossTf) are never hidden, so they never
@@ -973,11 +980,11 @@ const TradingChart: React.FC<TradingChartProps> = ({
         const unsubscribe = subscribePaperAccount(account => {
             if (alive) applyAccount(account);
         });
-        void getPaperAccount().then(account => {
+        void getPaperAccount(paperUser).then(account => {
             if (alive) applyAccount(account);
         }).catch(() => { /* no readable paper account — overlay stays empty */ });
         return () => { alive = false; unsubscribe(); };
-    }, [symbol]);
+    }, [symbol, paperUser]);
 
     // Sync the native lightweight-charts ISeriesPrimitive with current drawings/selection/scale.
     const syncPrimitive = useCallback((overrides?: {
@@ -1518,6 +1525,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
         try {
             candles.attachPrimitive(drawingsPrimitive);
             candles.attachPrimitive(lastTagWatcher);
+            candles.attachPrimitive(paperTrades);
             primitiveRef.current = drawingsPrimitive;
         } catch {
             primitiveRef.current = null;
@@ -1596,6 +1604,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 crossFrame = null;
             }
             chart.unsubscribeCrosshairMove(onCrosshair);
+            try { candles.detachPrimitive(paperTrades); } catch { /* chart removed */ }
             if (primitiveRef.current) {
                 try { candles.detachPrimitive(primitiveRef.current); } catch { /* chart removed */ }
                 primitiveRef.current = null;
@@ -1613,7 +1622,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
             // next mount's diff recreates instead of applyOptions-ing ghosts.
             chatLevelLinesRef.current = new Map();
         };
-    }, [measureAxis, setHoveredCandle, stopHoverAnimation, hoverReadout, setHoveredCandleAttr, lastTagWatcher]);
+    }, [measureAxis, setHoveredCandle, stopHoverAnimation, hoverReadout, setHoveredCandleAttr, lastTagWatcher, paperTrades]);
 
     // Data lifecycle: the history load always runs (the stream only pushes
     // the CURRENT bar). Refresh cadence after that: while live the websocket

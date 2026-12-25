@@ -29,6 +29,7 @@ prefix.
 | Chart toolbar | above the plot | `chart-candle-style`, `rail-undo`, `rail-redo`, `chart-object-tree-btn`, `chart-snapshot-btn`, `chart-focus-toggle`, `chart-settings-btn` |
 | Drawing tools | left of the plot | `chart-tool-rail`, `rail-tool-cursor`, `rail-tool-trend`, `rail-tool-fib`, `rail-tool-rect`, `rail-tool-long-position`, `rail-tool-measure`, `rail-magnet`, `rail-lock-all`, `rail-trash-menu` |
 | Price scale | right edge, bottom | `price-scale-pct`, `price-scale-toggle`, `price-scale-auto`, `chart-reset-view` |
+| Paper trades | strip under the chart; marks on the candles | `paper-positions-strip`, `paper-positions-drawer`, `paper-positions-total`, `paper-history-row`, `paper-win-loss` |
 | Order book strip | under the chart | `orderbook-drawer-strip`, `orderbook-drawer-spread` |
 | Chart AI dock | right | `trade-dock`, `trade-chat-panel`, `autonomy-control`, `bias-chips`, `session-chip` |
 
