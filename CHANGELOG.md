@@ -13,6 +13,8 @@ Range: `v1.12.1..main`. The chart always opens on the recent candles, and no lon
   history.
 - When the first candle download fails, the chart opens on the recent candles once a retry works. It used to sit on the
   oldest candle and look empty.
+- The positioning read no longer says "long liquidation" when open interest has not changed. It says flat, and
+  the 24-hour change in open interest is filled in.
 - Switching to a longer timeframe no longer breaks the chart when the live price arrives before the candles do.
 
 ## v1.12.1 — 2026-12-25
