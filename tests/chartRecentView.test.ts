@@ -2,7 +2,7 @@
 import { it } from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { openOnRecentBars, recentBarsRange } from '../src/components/trade/chartRecentView';
+import { openOnRecentBars, recentBarsRange, takesLiveBar } from '../src/components/trade/chartRecentView';
 
 it('the view ends at the newest bar and fills the width', () => {
     assert.deepEqual(recentBarsRange(500, 600), { from: 395, to: 502 });
@@ -71,4 +71,23 @@ it('any load that succeeds first opens the view, a retry included', () => {
     const load = chart.slice(chart.indexOf('const load = async ('), chart.indexOf('void load(fittedViewRef.current'));
     assert.match(load, /if \(fittedViewRef\.current !== view\) \{ fittedViewRef\.current = view; setLoadSeq\(/);
     assert.equal(chart.match(/setLoadSeq\(/g)?.length, 1, 'one place opens the view');
+});
+
+it('a live bar waits for its own history and never lands behind the last bar', () => {
+    assert.equal(takesLiveBar('SOL|15m', 'SOL|15m', 900, 900), true, 'the forming bar updates in place');
+    assert.equal(takesLiveBar('SOL|15m', 'SOL|15m', 900, 1800), true, 'the next bar opens');
+    assert.equal(takesLiveBar('SOL|15m', 'SOL|15m', 900, 0), false, 'a late tick for a bar already passed');
+    assert.equal(takesLiveBar('SOL|5m', 'SOL|15m', 900, 1800), false, 'still showing the timeframe being left');
+    assert.equal(takesLiveBar('', 'ETH|15m', undefined, 900), false, 'a coin whose history has not arrived');
+});
+
+it('every live update of the candles asks first, and a cleared chart holds nothing', () => {
+    const chart = readFileSync(new URL('../src/components/trade/TradingChart.tsx', import.meta.url), 'utf8');
+    const live = chart.slice(chart.indexOf('// Live kline stream: patch'), chart.indexOf('// The last-price line: DOTTED'));
+    const pieces = live.split(/(?:candlesRef\.current|\bcs)\.update\(/);
+    assert.equal(pieces.length, 3);
+    for (const before of pieces.slice(0, -1)) assert.match(before, /if \(!takesLiveBar\(/);
+    assert.ok(live.indexOf('lastTickRef.current = Date.now()') > live.indexOf('if (!takesLiveBar('), 'a refused bar must not quiet the stall watchdog');
+    const clear = chart.slice(chart.indexOf('candlesRef.current?.setData([]);'));
+    assert.ok(clear.indexOf("fittedViewRef.current = '';") < clear.indexOf('let cancelled'));
 });

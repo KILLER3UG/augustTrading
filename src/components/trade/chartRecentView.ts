@@ -1,4 +1,4 @@
-/** Where a chart opens: the newest bars at the default width. */
+/** Where a chart opens: the newest bars at the default width; and which live bars it may take. */
 
 interface TimeScale {
     width?: () => number;
@@ -38,3 +38,10 @@ export const openOnRecentBars = (scale: TimeScale | undefined, bars: () => numbe
     scale?.subscribeSizeChange?.(onSize);
     return stop;
 };
+
+/** A live bar goes on the chart only when the chart holds that same coin and
+ *  timeframe's history, and never behind its last bar: the library throws on an
+ *  older bar, which took the whole chart down when a 15m tick beat the 15m
+ *  history onto a chart still showing 5m. */
+export const takesLiveBar = (chartHolds: string, barView: string, lastTime: number | undefined, time: number): boolean =>
+    chartHolds === barView && (lastTime === undefined || time >= lastTime);

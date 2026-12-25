@@ -152,7 +152,7 @@ import {
     findCandleIndexByTime,
 } from './candleHoverAnimation';
 import { drawShape } from './chartShapePainter';
-import { openOnRecentBars } from './chartRecentView';
+import { openOnRecentBars, takesLiveBar } from './chartRecentView';
 import { useCandleHoverFocus } from './useCandleHoverFocus';
 import { useLastPriceTag } from './useLastPriceTag';
 import ChartBarCountdown from './ChartBarCountdown';
@@ -1724,6 +1724,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
         const view = `${symbol}|${interval}`;
         const load = async (mayUseCache: boolean): Promise<void> => {
             if (cancelled || inFlight) return;
+            window.clearTimeout(timer); // one retry pending at a time, whoever asked
             inFlight = true;
             try {
                 // Refreshes (non-initial) bypass the 30 s kline cache — with it
@@ -1780,8 +1781,10 @@ const TradingChart: React.FC<TradingChartProps> = ({
     // Live kline stream: patch the last bar in place (sub-second ticks).
     useEffect(() => {
         if (!liveKline || liveKline === staleKlineRef.current || !candlesRef.current || !volumeRef.current) return;
-        lastTickRef.current = Date.now();
         const t = Math.floor(liveKline.openTime / 1000);
+        const view = `${symbol}|${interval}`;
+        if (!takesLiveBar(fittedViewRef.current, view, chartRowsRef.current.at(-1)?.time, t)) return;
+        lastTickRef.current = Date.now(); // only a bar the chart took: refused ones must not quiet the stall watchdog
         candlesRef.current.update({
             time: t as UTCTimestamp,
             open: liveKline.open, high: liveKline.high, low: liveKline.low, close: liveKline.close,
@@ -1810,6 +1813,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                 if (kl.length === 0 || cs.data().length === 0) return;
                 const last = kl[kl.length - 1];
                 const tClosed = Math.floor(last.time / 1000);
+                if (!takesLiveBar(fittedViewRef.current, view, chartRowsRef.current.at(-1)?.time, tClosed)) return;
                 cs.update({ time: tClosed as UTCTimestamp, open: last.open, high: last.high, low: last.low, close: last.close });
                 {
                     const rows = chartRowsRef.current;
