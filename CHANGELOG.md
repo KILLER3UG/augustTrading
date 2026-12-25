@@ -3,6 +3,18 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.12.2 — 2026-12-25
+
+Range: `v1.12.1..main`. The chart always opens on the recent candles, and no longer crashes on a timeframe switch.
+
+### Fixes
+
+- The chart opens on the recent candles when August starts on the Chat page. It used to open squeezed onto its whole
+  history.
+- When the first candle download fails, the chart opens on the recent candles once a retry works. It used to sit on the
+  oldest candle and look empty.
+- Switching to a longer timeframe no longer breaks the chart when the live price arrives before the candles do.
+
 ## v1.12.1 — 2026-12-25
 
 Range: `v1.12.0..main`. Live prices and liquidations work again, and switching coins is safe.
