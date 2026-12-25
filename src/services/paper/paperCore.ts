@@ -21,6 +21,7 @@ import type { OrderBookData } from '../analysis/MarketDataService';
 import { estimateBookSlippage } from '../analysis/MarketDataService';
 import { computePaperExitFill } from '../tracking/paperExecution';
 import type { PaperTradeRecord } from '../../types/trade';
+import { priceDecimals } from '../../utils/formatters';
 
 // ── constants ───────────────────────────────────────────────────────────────
 
@@ -703,7 +704,10 @@ const applyExit = (
     });
 };
 
-const roundPrice = (n: number): number => Math.round(n * 100) / 100;
+/** A price as a receipt line prints it: ungrouped, and never rounded to another tick. */
+const roundPrice = (n: number): string => n.toLocaleString('en-US', {
+    useGrouping: false, maximumFractionDigits: n >= 1000 ? 2 : Math.max(4, priceDecimals(n)),
+});
 const signedUsd = (n: number): string => `${n >= 0 ? '+' : '-'}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 /**
