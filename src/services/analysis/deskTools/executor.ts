@@ -9,6 +9,7 @@ import { runGoalTool } from './handlers/goalHandlers';
 import { runJournalTool } from './handlers/journalHandlers';
 import { runMemoryWriteTool } from './handlers/memoryWriteHandlers';
 import { runSimulationTool } from './handlers/simulationHandlers';
+import { paperAccountContent, paperOrderContent } from './paperToolContent';
 import { toolDeadlineMs, withinToolDeadline } from './turnBudget';
 /**
  * Desk tools — live lookups analysts can call before writing the trade brief.
@@ -1953,7 +1954,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     markPrices[context.defaultSymbol] = context.liveMarkPrice;
                 }
                 const view = await paperAccountSnapshot(undefined, markPrices, Date.now());
-                content = JSON.stringify({ ok: true, kind: 'paper_account', ...view }, null, 2);
+                content = paperAccountContent(view);
                 break;
             }
             case 'paper_order': {
@@ -2006,7 +2007,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     })) as Record<string, unknown>;
                     return rejectedResult(call, JSON.stringify({ ...toolReceipt, ...typed }, null, 2));
                 }
-                content = JSON.stringify(toolReceipt, null, 2);
+                content = paperOrderContent(toolReceipt);
                 break;
             }
             default:
@@ -2026,7 +2027,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
             // get_key_levels' publish fence is the whole point of the call: the
             // shaper sheds session_levels and the arrays before it ever drops
             // the block the model must copy.
-            call.name === 'get_key_levels' ? ['keyLevelsBlock', 'publish'] : []);
+            call.name === 'get_key_levels' ? ['keyLevelsBlock', 'publish'] : call.name === 'paper_order' ? ['events'] : []);
         // A failure sentinel must not be cached — that would freeze an
         // outage into the TTL even after the source recovers. Only the
         // whitelisted network reads cache at all (see CACHEABLE_TOOLS).

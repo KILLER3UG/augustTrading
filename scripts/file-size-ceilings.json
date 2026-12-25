@@ -34,7 +34,6 @@
   "src/services/analysis/NumericChartService.ts": 627,
   "src/services/analysis/TechnicalAnalysisService.ts": 1532,
   "src/services/analysis/deskTools/executor.ts": 2148,
-  "src/services/analysis/deskTools/guards.ts": 519,
   "src/services/analysis/deskTools/handlers/marketHandlers.ts": 706,
   "src/services/analysis/journalTools.ts": 807,
   "src/services/analysis/marketTools.ts": 2169,

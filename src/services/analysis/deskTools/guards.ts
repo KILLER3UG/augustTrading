@@ -16,6 +16,7 @@ import { clipNote, clipReceipt, harnessNoteLegend, MINIMAL_CLIP_NOTE } from '../
 // grows it for every boot). Types are erased, so they may import statically.
 
 /** The one lazy door to the market-structure tool adapters. */
+import { GIVE_WAY, clipWithinBudget, withheldItems } from './clipToolResult';
 import { RECEIPT_CHARS, isReadBackTool, storeToolArtifact } from '.././toolArtifactStore';
 import { type SeatToolGrant } from '../../../utils/toolKinds';
 import * as cb from '../../learning/caseBook';
@@ -198,99 +199,6 @@ export const seatAllows = (grant: SeatToolGrant | undefined, name: string): bool
 export const seatAllowsMcp = (grant: SeatToolGrant | undefined): boolean =>
     grant === undefined || grant === 'all';
 
-/**
- * Cut `body` to at most `visible` characters without breaking it.
- *
- * A raw `slice` can land mid-object and hand the model syntactically broken
- * JSON — the one outcome it cannot recover from, because it cannot tell a
- * clipped result from a broken one, so it never re-reads the rest. The
- * order-book path avoids this by down-sampling its own arrays before the cap
- * is applied; every other tool that outgrows the cap reaches here, so for a
- * JSON object we shed whole top-level fields and trim arrays, recording what
- * went in `_omitted` and the notice in `_clip`. Non-reshapable payloads keep
- * the long-standing text cut, and the caller appends the notice after.
- */
-function clipWithinBudget(body: string, visible: number, noteText: string, keepKeys: readonly string[] = []): string {
-    if (body.length <= visible) return body;
-    if (visible <= 0) return '';
-    try {
-        const parsed = JSON.parse(body) as unknown;
-        if (parsed && typeof parsed === 'object' && !Array.isArray(parsed)) {
-            const obj = { ...(parsed as Record<string, unknown>) };
-            const dropped: Record<string, number> = { ...(obj._omitted as Record<string, number> | undefined ?? {}) };
-            /** Fields the caller cannot lose (a publish fence the model must
-             *  copy verbatim): they are never the smallest-field victim. */
-            const protectedKeys = new Set(keepKeys);
-            // Track "we actually changed the shape" explicitly. Comparing the
-            // shaped string against a re-serialization of the object we just
-            // mutated used to decide this, which was true for the wrong reason.
-            let changed = false;
-            let shaped = JSON.stringify(obj, null, 2);
-            while (shaped.length > visible) {
-                const keys = Object.keys(obj).filter(k => k !== '_omitted');
-                if (keys.length === 0) break;
-                if (keys.length === 1) {
-                    // Last field standing. Halve its largest array before
-                    // dropping it — the study the model asked for is the whole
-                    // point of the call, and the spill receipt pages the rest
-                    // anyway, so a degraded answer beats an empty one.
-                    const only = keys[0];
-                    const holder = obj[only];
-                    if (holder && typeof holder === 'object' && !Array.isArray(holder)) {
-                        const record = holder as Record<string, unknown>;
-                        const arrKey = Object.keys(record)
-                            .filter(k => Array.isArray(record[k]) && (record[k] as unknown[]).length > 1)
-                            .sort((a, b) => (record[b] as unknown[]).length - (record[a] as unknown[]).length)[0];
-                        if (arrKey) {
-                            const arr = [...(record[arrKey] as unknown[])];
-                            const keep = Math.ceil(arr.length / 2);
-                            dropped[`${only}.${arrKey}`] = arr.length - keep;
-                            arr.length = keep;
-                            record[arrKey] = arr;
-                            changed = true;
-                            shaped = JSON.stringify({ ...obj, _omitted: dropped }, null, 2);
-                            continue;
-                        }
-                    }
-                }
-                // Drop the SMALLEST field: the payload is almost always the
-                // biggest key (that is why the result overflowed), and the
-                // small metadata around it (symbol, interval, bars) is what
-                // gives way.
-                const droppable = keys.filter(k => !protectedKeys.has(k));
-                if (droppable.length === 0) break;
-                let smallest = droppable[0];
-                for (const k of droppable) {
-                    if (JSON.stringify(obj[k] ?? null).length < JSON.stringify(obj[smallest] ?? null).length) smallest = k;
-                }
-                dropped[smallest] = JSON.stringify(obj[smallest] ?? null).length;
-                delete obj[smallest];
-                changed = true;
-                shaped = JSON.stringify({ ...obj, _omitted: dropped }, null, 2);
-            }
-            // Prefer the shape-preserving result whenever it actually reshaped
-            // something. An earlier version also required it to fit `visible`,
-            // and that condition abandoned a VALID result for a truncated one
-            // the moment the `_clip`/`_omitted` metadata pushed it a few
-            // characters over — trading a parseable body for broken JSON,
-            // which is the exact failure this function exists to prevent.
-            // Slightly over the visible budget is the caller's to bound.
-            if (changed) {
-                return JSON.stringify({ ...obj, _clip: noteText, _omitted: dropped }, null, 2);
-            }
-            // Nothing could be reshaped (e.g. one huge scalar like
-            // `{"blob": "…"}`): the honest clip is the raw cut plus the
-            // trailing notice the caller appends — the long-standing contract
-            // for that case.
-        }
-    } catch {
-        // Not a JSON object — fall through to the line-boundary cut.
-    }
-    const head = body.slice(0, visible);
-    const lastBreak = head.lastIndexOf('\n');
-    return lastBreak > 0 ? head.slice(0, lastBreak) : head;
-}
-
 export const budgetToolContent = (
     name: string,
     content: string,
@@ -303,16 +211,18 @@ export const budgetToolContent = (
     if (name === 'skill_index' || name === 'skill_view' || name === 'skill_reader' || name === 'read_skill') return content;
     const spillable = canReadBack && !isReadBackTool(name);
     let out = content;
+    const fullLengths = new Map<string, number>();
     if (name === 'get_order_book' || name === 'get_liquidations') {
         try {
             const parsed = JSON.parse(out) as Record<string, unknown>;
             // How many levels/records the down-samples below discarded. The
             // model must be able to tell "the book is thin" from "you are
             // showing me 8 of 100 levels".
-            const dropped: Record<string, number> = {};
+            const dropped: Record<string, string> = {};
             const countDropped = (key: string, arr: unknown, kept: number): void => {
                 if (Array.isArray(arr) && arr.length > kept) {
-                    dropped[key] = arr.length - kept;
+                    dropped[key] = withheldItems(arr.length - kept, arr.length);
+                    fullLengths.set(key, arr.length);
                 }
             };
             const topByUsd = (arr: unknown, n: number): unknown =>
@@ -375,7 +285,7 @@ export const budgetToolContent = (
         // size `tailReserve` so their own stamps survive inside the budget, and
         // a trailer that overflowed the cap would defeat exactly that.
         const visible = Math.max(0, cap - note(cap).length);
-        const clipped = clipWithinBudget(out, visible, note(visible).slice(1), keepKeys);
+        const clipped = clipWithinBudget(out, visible, note(visible).slice(1), keepKeys, fullLengths, GIVE_WAY[name]);
         // The clip is parseable JSON when the clipper could reshape it (it
         // carries the notice as `_clip`); otherwise it is a text body and gets
         // the notice as a trailer. Decide by whether it PARSES, not by its
@@ -392,7 +302,7 @@ export const budgetToolContent = (
             if (isJson) {
                 try {
                     const obj = JSON.parse(out) as Record<string, unknown>;
-                    out = JSON.stringify({ ...obj, _clip: MINIMAL_CLIP_NOTE }, null, 2);
+                    out = JSON.stringify({ ...obj, _clip: MINIMAL_CLIP_NOTE }, null, out.includes('\n') ? 2 : undefined);
                 } catch {
                     out = `${out.slice(0, visible)}\n${MINIMAL_CLIP_NOTE}`;
                 }
