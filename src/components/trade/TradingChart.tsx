@@ -139,6 +139,7 @@ import {
 } from '../../services/trade/chartDeckCore';
 import { ChartDrawingsPrimitive, paperDrawingsFromAccount } from './drawingsPrimitive';
 import { PaperTradesPrimitive } from './paperTradesPrimitive';
+import { visibleRangeTags } from './visibleRangeTags';
 import { DrawingInspectorPopover } from './DrawingInspectorPopover';
 import {
     hitTestDrawings,
@@ -2679,50 +2680,35 @@ const TradingChart: React.FC<TradingChartProps> = ({
         const markRange = candlesRef.current;
         const markTs = chartRef.current?.timeScale();
         if (markRange && markTs && typeof markTs.getVisibleLogicalRange === 'function') {
-            const range = markTs.getVisibleLogicalRange();
             const bars = (markRange.data?.() ?? []) as readonly { high: number; low: number }[];
-            if (range && bars.length > 0) {
-                const first = Math.max(0, Math.floor(Number(range.from)));
-                const last = Math.min(bars.length - 1, Math.ceil(Number(range.to)));
-                let hi = -1;
-                let lo = -1;
-                for (let i = first; i <= last; i += 1) {
-                    if (hi < 0 || bars[i].high > bars[hi].high) hi = i;
-                    if (lo < 0 || bars[i].low < bars[lo].low) lo = i;
-                }
-                const tag = (idx: number, price: number, kind: 'high' | 'low'): void => {
-                    const x = markTs.logicalToCoordinate(idx as never);
-                    const y = markRange.priceToCoordinate(price as never);
-                    if (x === null || x === undefined || y === null || y === undefined) return;
-                    const label = fmtPriceForChart(price);
-                    ctx.font = chartFont(10);
-                    const w = ctx.measureText(label).width + 16;
-                    const top = kind === 'high' ? Number(y) - 16 : Number(y) + 4;
-                    // Beside the pane's left edge the label moves to the bar's
-                    // right: clipped, 44,413.90 reads as another price.
-                    const flip = Number(x) - w - 6 < 0;
-                    const left = flip ? Number(x) + 6 : Number(x) - w - 6;
-                    ctx.fillStyle = chartColor('--color-surface-raised', '#2a2a2a');
-                    ctx.fillRect(left, top - 1, w, 14);
-                    ctx.fillStyle = kind === 'high'
-                        ? chartColor('--color-zinc-400', '#a1a1aa')
-                        : chartColor('--color-zinc-300', '#d4d4d8');
-                    ctx.fillText(label, left + 8, top + 9);
-                    // A drawn triangle, not a glyph: a canvas font has
-                    // no guarantee of an arrow, and a missing glyph prints as a
-                    // box or a fallback that reads as a plus sign.
-                    const ax = Number(x) + (flip ? 1 : -1);
-                    const back = flip ? 4 : -4;
-                    const ay = top + 6;
-                    ctx.beginPath();
-                    ctx.moveTo(ax + back, ay - 3);
-                    ctx.lineTo(ax, ay);
-                    ctx.lineTo(ax + back, ay + 3);
-                    ctx.closePath();
-                    ctx.fill();
-                };
-                if (hi >= 0) tag(hi, bars[hi].high, 'high');
-                if (lo >= 0) tag(lo, bars[lo].low, 'low');
+            const at = (v: unknown): number | null => (v === null || v === undefined ? null : Number(v));
+            ctx.font = chartFont(10);
+            for (const { kind, label, barX, flip, rect } of visibleRangeTags({
+                range: markTs.getVisibleLogicalRange() as { from: number; to: number } | null,
+                barAt: i => bars[i],
+                xOf: i => at(markTs.logicalToCoordinate(i as never)),
+                yOf: p => at(markRange.priceToCoordinate(p as never)),
+                format: fmtPriceForChart,
+                textWidth: text => ctx.measureText(text).width,
+            })) {
+                ctx.fillStyle = chartColor('--color-surface-raised', '#2a2a2a');
+                ctx.fillRect(rect.x, rect.y, rect.w, rect.h);
+                ctx.fillStyle = kind === 'high'
+                    ? chartColor('--color-zinc-400', '#a1a1aa')
+                    : chartColor('--color-zinc-300', '#d4d4d8');
+                ctx.fillText(label, rect.x + 8, rect.y + 10);
+                // A drawn triangle, not a glyph: a canvas font has
+                // no guarantee of an arrow, and a missing glyph prints as a
+                // box or a fallback that reads as a plus sign.
+                const ax = barX + (flip ? 1 : -1);
+                const back = flip ? 4 : -4;
+                const ay = rect.y + 7;
+                ctx.beginPath();
+                ctx.moveTo(ax + back, ay - 3);
+                ctx.lineTo(ax, ay);
+                ctx.lineTo(ax + back, ay + 3);
+                ctx.closePath();
+                ctx.fill();
             }
         }
 
