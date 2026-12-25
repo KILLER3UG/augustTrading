@@ -3,9 +3,26 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.12.5 — 2026-12-25
+
+Range: `v1.12.4..main`. August no longer reports paper orders that do not exist.
+
+### Fixes
+
+- A tool result that is too long now says what was held back and how much. An empty order list used to come back as
+  "pendingOrders: 2", and the desk told the trader two orders were waiting.
+- The paper account keeps your balance and every open trade in view when it is shortened. Written reasons and risk
+  limits are held back first, and an agent can still read them in full.
+- An order receipt keeps its fill line, the trade it just touched, and one funding total instead of a line per slot.
+- Paper receipts print the real price on cheap coins. An entry at 1.235 read 1.24, and one at 0.00001111 read 0.
+
+### Releases
+
+- An outside price website being down no longer stops a release.
+
 ## v1.12.4 — 2026-12-25
 
-Range: `v1.12.3..main`. The chart's price labels no longer cover your paper trades.
+Range: `v1.12.3..v1.12.4`. The chart's price labels no longer cover your paper trades.
 
 ### Fixes
 
