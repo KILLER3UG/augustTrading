@@ -556,14 +556,37 @@ export const submitPaperOrder = async (
     });
 };
 
-/** Read-only `paper_account` receipt. */
+/** Longest a `paper_account` read waits for a REST mark before saying unpriced. */
+const SNAPSHOT_MARK_WAIT_MS = 4_000;
+
+/** Read-only `paper_account` receipt. Every held coin is priced: the live frame
+ *  first, the caller's mark second, one REST mark last. The caller knows only
+ *  the chart's coin and an outside agent knows none, and an unpriced position
+ *  is valued at entry, so an open trade read "unrealized 0" (2026-12-25). A coin
+ *  no source can price is NAMED: that zero is unknown, not flat. */
 export const paperAccountSnapshot = async (
     username?: string,
     markPrices: Readonly<Record<string, number>> = {},
     nowMs: number = Date.now(),
-): Promise<PaperAccountView> => {
-    const account = await getPaperAccount(username, nowMs);
-    return paperAccountView(account, markPrices, nowMs);
+): Promise<PaperAccountView & { unpricedSymbols?: string[] }> => {
+    let account = await getPaperAccount(username, nowMs);
+    const held = [...new Set(account.positions.map(p => p.symbol))];
+    const marks: Record<string, number> = { ...markPrices, ...livePaperMarks(held, '', null) };
+    const isPriced = (s: string): boolean => Number.isFinite(marks[s]) && marks[s] > 0;
+    const missing = held.filter(s => !isPriced(s));
+    if (missing.length > 0) {
+        await Promise.all(missing.map(async s => {
+            const info = await Promise.race([
+                fetchMarkIndex(s).catch(() => null),
+                new Promise<null>(done => { setTimeout(() => done(null), SNAPSHOT_MARK_WAIT_MS); }),
+            ]);
+            if (info?.available && info.markPrice > 0) marks[s] = info.markPrice;
+        }));
+        // A stop or target may have filled during that wait.
+        account = await getPaperAccount(username, nowMs);
+    }
+    const unpricedSymbols = [...new Set(account.positions.map(p => p.symbol))].filter(s => !isPriced(s));
+    return { ...paperAccountView(account, marks, nowMs), ...(unpricedSymbols.length > 0 ? { unpricedSymbols } : {}) };
 };
 
 /** The deterministic tick monitor, wrapped with the same lock + journal bridge. */

@@ -379,6 +379,31 @@ describe('PaperBrokerService — persistence and loud refusals', () => {
         assert.equal(view.riskLimits.maxRiskPerTradePct, 1);
     });
 
+    it('the account receipt prices an open position itself, or names it as unpriced', async () => {
+        // 2026-12-25: a long 180 points in profit read "unrealizedPnl: 0" to an
+        // outside agent, because only the chat passed a mark for the chart coin.
+        const svc = await import('../src/services/paper/PaperBrokerService');
+        const { __futuresRateLimitTestHooks: net } = await import('../src/services/analysis/marketDataFetch');
+        const position = (await svc.getPaperAccount(user, NOW)).positions[0];
+        const answer = (markPrice: string | null) => async (url: string): Promise<Response> => {
+            if (markPrice && url.includes('premiumIndex')) {
+                return new Response(JSON.stringify({ symbol: SYMBOL, markPrice, indexPrice: markPrice, lastFundingRate: '0.0001', nextFundingTime: 0 }), { status: 200 });
+            }
+            throw new Error('offline');
+        };
+        try {
+            net.setFetchImpl(answer(null));
+            const blind = await svc.paperAccountSnapshot(user, {}, NOW);
+            assert.deepEqual(blind.unpricedSymbols, [SYMBOL], 'a zero nobody could price is said to be unknown');
+            net.setFetchImpl(answer('110'));
+            const view = await svc.paperAccountSnapshot(user, {}, NOW);
+            const expected = Math.round((110 - position.entryPrice) * position.qty * 100) / 100;
+            assert.ok(expected > 0);
+            assert.equal(view.unrealizedPnl, expected);
+            assert.equal(view.unpricedSymbols, undefined);
+        } finally { net.reset(); }
+    });
+
     it('Settings-only reset restores equity, and autonomous watch stays OFF', async () => {
         const svc = await import('../src/services/paper/PaperBrokerService');
         const before = await svc.getPaperAccount(user, NOW);
