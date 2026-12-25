@@ -29,15 +29,21 @@ Object.assign(globalThis, { WebSocket: FakeSocket });
 const { act, createElement } = await import('react');
 const { createRoot } = await import('react-dom/client');
 const { useFuturesLiveFeed } = await import('../src/hooks/useFuturesLiveFeed');
+const { OrderBookStrip } = await import('../src/components/trade/LiveOrderBook');
 
 let renders = 0;
 let feed: ReturnType<typeof useFuturesLiveFeed>;
-const Screen = ({ symbol }: { symbol: string }): null => { renders += 1; feed = useFuturesLiveFeed(symbol, '15m'); return null; };
+const Screen = ({ symbol }: { symbol: string }) => {
+    renders += 1;
+    feed = useFuturesLiveFeed(symbol, '15m');
+    return createElement(OrderBookStrip, { feed: feed.depthFeed });
+};
+const strip = (): string => dom.window.document.querySelector('[data-testid="orderbook-drawer-spread"]')!.textContent!;
 const root = createRoot(dom.window.document.querySelector('div')!);
 const show = (symbol: string): void => act(() => root.render(createElement(Screen, { symbol })));
 const push = (symbol: string, bid: number): void => act(() => {
     const book = sockets.filter(s => s.readyState === 1 && s.url.includes(`${symbol.toLowerCase()}@depth20`)).at(-1);
-    book!.onmessage!({ data: JSON.stringify({ e: 'depthUpdate', b: [[String(bid), '2']], a: [[String(bid + 1), '1']] }) });
+    book!.onmessage!({ data: JSON.stringify({ e: 'depthUpdate', b: [[String(bid), '2']], a: [[String(bid + 1), String(bid - 99)]] }) });
 });
 after(() => act(() => root.unmount()));
 
@@ -51,11 +57,21 @@ it('a book update reaches the book, not the screen that owns the feed', () => {
     assert.equal(feed.depthFeed.getSnapshot().live, true);
 });
 
+it('the book on screen follows every push', () => {
+    // Bid size stays 2; the ask size is the bid price minus 99.
+    push('BTCUSDT', 100);
+    assert.equal(strip(), 'spread 1.00 · imbalance +33%');
+    push('BTCUSDT', 105);
+    assert.equal(strip(), 'spread 1.00 · imbalance -50%');
+});
+
 it('a new coin starts with an empty book, never the last coin\'s', () => {
     show('ETHUSDT');
     assert.deepEqual(feed.depthFeed.getSnapshot(), { depth: null, live: false });
-    push('ETHUSDT', 50);
-    assert.equal(feed.depthFeed.getSnapshot().depth?.bids[0]?.price, 50);
+    assert.equal(strip(), '—');
+    push('ETHUSDT', 103);
+    assert.equal(feed.depthFeed.getSnapshot().depth?.bids[0]?.price, 103);
+    assert.equal(strip(), 'spread 1.00 · imbalance -33%');
 });
 
 it('the memoised chart gets no inline function, which would re-render it on every tick', () => {
