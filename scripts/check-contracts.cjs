@@ -160,6 +160,49 @@ const readDeskModule = (rel) => readSource('src/services/analysis/deskTools/' + 
 // Compiled bundle BYTES per (entry, exposes) pair — see loadModule below.
 const bundleTextCache = new Map();
 
+const entrySource = (from, rel, expose) => `export * from '${from}/${rel}';\n` + Object.entries(expose)
+    .map(([name, file]) => `export * as ${name} from '${from}/${file}';`).join('\n');
+const bundleKey = (rel, expose) => `${rel}::${Object.entries(expose).map(([k, v]) => `${k}=${v}`).join(',')}`;
+
+/** Bundle every module this file names in ONE esbuild run, on the first load.
+ *  The entries share most of the source tree: one run parses each file once,
+ *  where one run per entry parsed it about 150 times and took half of this
+ *  check. It only fills `bundleTextCache`. A call it cannot read here (a rel in
+ *  a variable), or a run that fails, is bundled on its own in loadModule. */
+const prebundle = (esbuild) => {
+    const own = fs.readFileSync(__filename, 'utf8');
+    const wanted = new Map();
+    for (const [, rel, body = ''] of own.matchAll(/\bloadModule\(\s*'([^']+)'\s*(?:,\s*\{([^}]*)\}\s*)?\)/g)) {
+        const expose = Object.fromEntries([...body.matchAll(/(\w+):\s*'([^']+)'/g)].map(([, k, v]) => [k, v]));
+        wanted.set(bundleKey(rel, expose), { rel, expose });
+    }
+    const dir = fs.mkdtempSync(path.join(CACHE_DIR, 'entries-'));
+    try {
+        const from = ROOT.replace(/\\/g, '/');
+        const keys = [...wanted.keys()];
+        const entryPoints = keys.map((key, i) => {
+            const file = path.join(dir, `e${i}.ts`);
+            fs.writeFileSync(file, entrySource(from, wanted.get(key).rel, wanted.get(key).expose));
+            return file;
+        });
+        const built = esbuild.buildSync({ ...BUNDLE_OPTIONS, entryPoints, outdir: dir, absWorkingDir: ROOT, logLevel: 'silent' });
+        for (const out of built.outputFiles) {
+            const at = /^e(\d+)\.js$/.exec(path.basename(out.path));
+            if (at) bundleTextCache.set(keys[Number(at[1])], out.text);
+        }
+    } catch { /* each load bundles its own module and reports its own error */ } finally {
+        fs.rmSync(dir, { recursive: true, force: true });
+    }
+};
+const BUNDLE_OPTIONS = {
+    bundle: true,
+    // External deps: node compiles each one once, not inside all 101 bundles.
+    packages: 'external',
+    platform: 'node',
+    format: 'cjs',
+    write: false,
+};
+
 const loadModule = (rel, expose = {}) => {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
     // A run that CRASHED left its tmp bundles behind (the cleanup below is a
@@ -192,28 +235,26 @@ const loadModule = (rel, expose = {}) => {
     // still executes the module fresh (require.cache is cleared around each
     // require), so each block keeps its own shims and module state. Only the
     // redundant esbuild work is skipped.
-    const cacheKey = `${rel}::${Object.entries(expose).map(([k, v]) => `${k}=${v}`).join(',')}`;
+    const cacheKey = bundleKey(rel, expose);
+    const esbuild = require(path.join(ROOT, 'node_modules', 'esbuild'));
+    if (!loadModule.prebundled) {
+        loadModule.prebundled = true;
+        prebundle(esbuild);
+    }
     let bundled = bundleTextCache.get(cacheKey);
     if (bundled === undefined) {
-        const esbuild = require(path.join(ROOT, 'node_modules', 'esbuild'));
         // Through esbuild's JS API, never the CLI bin: on Linux the npm install
         // REPLACES node_modules/esbuild/bin/esbuild with the ELF binary itself,
         // and `node <ELF>` dies with "Invalid or unexpected token" (it worked on
         // Windows only because there the bin path is a JS shim).
         const result = esbuild.buildSync({
             stdin: {
-                contents: `export * from './${rel}';\n` + Object.entries(expose)
-                    .map(([name, file]) => `export * as ${name} from './${file}';`).join('\n'),
+                contents: entrySource('.', rel, expose),
                 resolveDir: ROOT,
                 sourcefile: 'contract-entry.ts',
                 loader: 'ts',
             },
-            bundle: true,
-            // External deps: node compiles each one once, not inside all 101 bundles.
-            packages: 'external',
-            platform: 'node',
-            format: 'cjs',
-            write: false,
+            ...BUNDLE_OPTIONS,
             logLevel: 'error',
         });
         bundled = result.outputFiles[0].text;
