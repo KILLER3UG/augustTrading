@@ -1288,7 +1288,7 @@ export async function runDeskToolLoop(params: {
                     readOnlyConvergeSent = true;
                     appendTurnNotice(
                         messages,
-                        'CONVERGE — you have completed 4 consecutive read-only tool rounds without a decision. Synthesize your verdict now from the evidence above, or call present_trade / decline_trade / Wait.',
+                        'CONVERGE — you have completed 4 consecutive read-only tool rounds without a decision. Synthesize your verdict now from the evidence above, or call present_trade / decline_trade / Wait. An alert exists only once watch_price or wake_me has returned its id; never write that one is armed without it.',
                     );
                     onToolEvent?.('desk guard · 4 read-only rounds — asking for verdict now');
                 }

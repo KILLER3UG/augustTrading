@@ -39,6 +39,7 @@ import { maybeRunAgentLearningPass, maybeRunMemoryDreamIfDue } from '../learning
 import { CHART_ACTION_TOOL_DEFS, isMarketReadTool } from '../analysis/deskToolShared';
 import { chartDrawGroundingNotice, FULL_ANALYSIS_MANDATE, groundingNotice, shouldRequireTools } from './chatSurfaceTurn';
 import { plausibilityNotice } from './replyPlausibility';
+import { startAlertClaimCheck } from './alertClaimCheck';
 import { liveMarkForSymbol } from './symbolMark';
 import { focusedGoal } from '../goals/GoalService';
 import { buildTier0UserTurnContext, buildTradeChatContext, composeUserTurnMessage, describeChartSnapshotForModel, extractTraderQuestion } from './tradeChatContext';
@@ -583,6 +584,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
         // characters are ever dropped or reordered.
         let sawMarketTool = false;
         let sawDrawTool = false;
+        const alertClaim = startAlertClaimCheck();
         const deltaCoalescer = createDeltaCoalescer({
             onFlush: batch => {
                 patch(e => ({
@@ -598,6 +600,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             addToolCall: name => {
                 deltaCoalescer.flush();
                 if (isMarketReadTool(name)) sawMarketTool = true;
+                alertClaim.look();
                 if (name === 'draw_on_chart' || name === 'mark_trade_levels' || name === 'draw_tool_levels' || name === 'draw_detected') {
                     sawDrawTool = true;
                 }
@@ -742,6 +745,8 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
                 answer: outcome.text,
             })
             : null;
+        // "Armed: below 49,800" with nothing armed is a ping that never comes.
+        const unarmed = cutOff ? null : await alertClaim.settle({ answer: outcome.text, interrupted: outcome.interrupted });
         // The numbers in the prose, checked in code against the live mark and
         // the stated direction (O-162). Silent unless something is plainly wrong.
         // The levels are judged against the coin they are about: a plan this
@@ -786,7 +791,7 @@ export const createChatTurnRunner = (deps: ChatTurnRunnerDeps): ChatTurnRunner =
             updatedAt: Date.now(),
             entries: s.entries.map(e => {
                 if (e.id !== entryId) return e;
-                const extraNotices = [outcome.notice, ungrounded, ungroundedDraw, implausible, cutOff].filter((n): n is string => Boolean(n));
+                const extraNotices = [outcome.notice, ungrounded, ungroundedDraw, unarmed, implausible, cutOff].filter((n): n is string => Boolean(n));
                 return settleDockEntry({
                     ...e,
                     trace: { ...trace, gateRefusals: e.tools.filter(t => t.includes('rejected')).length, microCompactChars: outcome.microCompactChars },
