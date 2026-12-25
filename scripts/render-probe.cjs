@@ -1172,8 +1172,13 @@ async function main() {
         // inert. Playwright dismisses dialogs by default; record that one
         // appeared and dismiss it, so the press is credited WITHOUT letting a
         // destructive confirm (the skill reader's Delete) actually run.
-        let nativeDialogSeen = false;
-        page.on('dialog', async (d) => { nativeDialogSeen = true; await d.dismiss(); });
+        // A file picker, a download and a new window are the same kind of fact:
+        // the press worked, and nothing inside the page moved to show it.
+        let browserReacted = false;
+        page.on('dialog', async (d) => { browserReacted = true; await d.dismiss(); });
+        page.on('filechooser', () => { browserReacted = true; });
+        page.on('download', () => { browserReacted = true; });
+        page.on('popup', () => { browserReacted = true; });
         // "Connection error" from the app is a summary of a fetch that failed;
         // the reason is on the wire, so keep it. Without this a probe failure
         // forces a choice between guessing and a second debugging harness.
@@ -3648,7 +3653,7 @@ async function main() {
                 // clicking it later measured nothing on a tabbed surface: half
                 // the names had unmounted by the time their turn came, and a
                 // sweep that clicks nothing reports "zero inert controls".
-                nativeDialogSeen = false;
+                browserReacted = false;
                 const picked = await page.evaluate((skip) => {
                     // A Settings-modal section is swept INSIDE the pane: the
                     // document's <main> still holds the chart surface behind
@@ -3781,15 +3786,28 @@ async function main() {
                             const byId = main.querySelector(`[data-testid="${p.ownTestId}"]`);
                             if (byId) renamed = (byId.getAttribute('aria-label') || byId.textContent || '').trim() !== p.ownLabel;
                         }
-                        return (main.innerText || '').trim() !== p.before.text
+                        // The toggle's own flip, as the verdict below reads it.
+                        // Without it every working switch waited out the whole
+                        // deadline and passed anyway: 7.5s a press.
+                        let flipped = false;
+                        if (p.ownChecked !== null || p.ownPressed !== null) {
+                            const again = [...main.querySelectorAll('button, [role="switch"]')]
+                                .find(b => ((b.getAttribute('aria-label') || b.textContent || '').trim()) === p.name);
+                            if (again) {
+                                flipped = (p.ownChecked !== null && again.getAttribute('aria-checked') !== p.ownChecked)
+                                    || (p.ownPressed !== null && again.getAttribute('aria-pressed') !== p.ownPressed);
+                            }
+                        }
+                        return flipped
+                            || (main.innerText || '').trim() !== p.before.text
                             || main.querySelectorAll('input, textarea, [contenteditable="true"]').length !== p.before.fields
                             || window.location.hash !== p.before.hash
                             || (overlay && !p.before.overlay)
                             || renamed;
                     }, picked);
-                    if (moved || nativeDialogSeen) break;
+                    if (moved || browserReacted) break;
                 }
-                if (!moved) await sleep(600); // one last frame before the verdict
+                if (!moved && !browserReacted) await sleep(600); // one last frame before the verdict
                 const after = await page.evaluate((p) => {
                     const pane = document.querySelector('[data-testid="settings-content-pane"]');
                     const main = (pane && (pane.innerText || '').trim().length > 40) ? pane : (document.querySelector('main') || document.body);
@@ -3832,7 +3850,7 @@ async function main() {
                             || renamed,
                     };
                 }, picked);
-                if (!after.moved && !nativeDialogSeen) {
+                if (!after.moved && !browserReacted) {
                     const viaBrowserChrome = /export|import|download|copy|save|print/i
                         .test(picked.name);
                     if (viaBrowserChrome) unverifiable.push(picked.name);
