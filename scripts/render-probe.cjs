@@ -1174,13 +1174,13 @@ async function main() {
         // inert. Playwright dismisses dialogs by default; record that one
         // appeared and dismiss it, so the press is credited WITHOUT letting a
         // destructive confirm (the skill reader's Delete) actually run.
-        // A file picker, a download and a new window are the same kind of fact:
-        // the press worked, and nothing inside the page moved to show it.
-        let browserReacted = false;
-        page.on('dialog', async (d) => { browserReacted = true; await d.dismiss(); });
-        page.on('filechooser', () => { browserReacted = true; });
-        page.on('download', () => { browserReacted = true; });
-        page.on('popup', () => { browserReacted = true; });
+        let nativeDialogSeen = false;
+        page.on('dialog', async (d) => { nativeDialogSeen = true; await d.dismiss(); });
+        // A file picker, a download and a new window only END the sweep's wait, and
+        // only for a control it already lists as not judgeable (Export, Import…).
+        // They never pass one: a late download would credit the next control.
+        let leftThePage = false;
+        for (const event of ['filechooser', 'download', 'popup']) page.on(event, () => { leftThePage = true; });
         // "Connection error" from the app is a summary of a fetch that failed;
         // the reason is on the wire, so keep it. Without this a probe failure
         // forces a choice between guessing and a second debugging harness.
@@ -3668,6 +3668,7 @@ async function main() {
             const tried = new Set();
             const inert = [];
             const unverifiable = [];
+            const FLIP_HOLD_MS = 1000;
             // A tabbed surface keeps everything off its default tab OUT of the
             // DOM, so pressing only the tab buttons would sweep one view and
             // call the other panels judged. Enter each tab and sweep what it
@@ -3682,7 +3683,8 @@ async function main() {
                 // clicking it later measured nothing on a tabbed surface: half
                 // the names had unmounted by the time their turn came, and a
                 // sweep that clicks nothing reports "zero inert controls".
-                browserReacted = false;
+                nativeDialogSeen = false;
+                leftThePage = false;
                 const picked = await page.evaluate((skip) => {
                     // A Settings-modal section is swept INSIDE the pane: the
                     // document's <main> still holds the chart surface behind
@@ -3798,7 +3800,9 @@ async function main() {
                 // chunk was still in flight.
                 // Read the same element as before the press (the pane, when there is
                 // one): comparing the pane with the whole page always "moved".
-                let moved = false;
+                const viaBrowserChrome = /export|import|download|copy|save|print/i.test(picked.name);
+                let moved = '';
+                let flipSince = 0;
                 const settleDeadline = Date.now() + 7000;
                 while (Date.now() < settleDeadline) {
                     await sleep(100);
@@ -3827,16 +3831,20 @@ async function main() {
                                     || (p.ownPressed !== null && again.getAttribute('aria-pressed') !== p.ownPressed);
                             }
                         }
-                        return flipped
-                            || (main.innerText || '').trim() !== p.before.text
+                        const elsewhere = (main.innerText || '').trim() !== p.before.text
                             || main.querySelectorAll('input, textarea, [contenteditable="true"]').length !== p.before.fields
                             || window.location.hash !== p.before.hash
                             || (overlay && !p.before.overlay)
                             || renamed;
+                        return elsewhere ? 'page' : flipped ? 'flip' : '';
                     }, picked);
-                    if (moved || browserReacted) break;
+                    if (moved === 'page' || nativeDialogSeen || (leftThePage && viaBrowserChrome)) break;
+                    // A flip has to HOLD: a switch whose save fails flips back.
+                    if (moved !== 'flip') flipSince = 0;
+                    else if (!flipSince) flipSince = Date.now();
+                    else if (Date.now() - flipSince >= FLIP_HOLD_MS) break;
                 }
-                if (!moved && !browserReacted) await sleep(600); // one last frame before the verdict
+                if (!moved && !(leftThePage && viaBrowserChrome)) await sleep(600); // one last frame before the verdict
                 const after = await page.evaluate((p) => {
                     const pane = document.querySelector('[data-testid="settings-content-pane"]');
                     const main = (pane && (pane.innerText || '').trim().length > 40) ? pane : (document.querySelector('main') || document.body);
@@ -3879,9 +3887,7 @@ async function main() {
                             || renamed,
                     };
                 }, picked);
-                if (!after.moved && !browserReacted) {
-                    const viaBrowserChrome = /export|import|download|copy|save|print/i
-                        .test(picked.name);
+                if (!after.moved && !nativeDialogSeen) {
                     if (viaBrowserChrome) unverifiable.push(picked.name);
                     else {
                         // A targeted trace for the one press whose target mounts

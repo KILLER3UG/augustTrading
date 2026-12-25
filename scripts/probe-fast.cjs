@@ -52,7 +52,8 @@ const forceRebuild = process.argv.includes('--rebuild');
 // Three pages, one dev server and one Chromium need room; on a small or busy
 // machine they would only turn the probe's own waits into failures.
 const roomForLanes = os.cpus().length >= 8 && os.freemem() >= 4 * 1024 ** 3;
-const lanes = roomForLanes && !process.argv.includes('--one-lane') ? RENDER_LANES : ['all'];
+// PROBE_ONLY names blocks across lanes, so it runs in one page too.
+const lanes = roomForLanes && !process.env.PROBE_ONLY && !process.argv.includes('--one-lane') ? RENDER_LANES : ['all'];
 
 // Same DNS-level third-party block the individual probes use (see
 // boot-probe.cjs): the shared Chromium never resolves a market-data host, so
