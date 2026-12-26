@@ -77,10 +77,11 @@ export const AftermathSection: React.FC<{ aftermath: TradeAftermath }> = ({ afte
 export const TradeRecordsCorpusBar: React.FC<{
     username: string;
     trades: readonly LoggedTrade[];
-    onOverlaysUpdated: (map: Map<string, ArchiveOverlay>) => void;
+    onOverlaysUpdated: (map: Map<string, ArchiveOverlay>, archived: UnifiedTrainingRecord[]) => void;
+    onOpenAuditor: () => void;
     status: string | null;
     onStatus: (msg: string | null) => void;
-}> = ({ username, trades, onOverlaysUpdated, onStatus }) => {
+}> = ({ username, trades, onOverlaysUpdated, onOpenAuditor, onStatus }) => {
     const [backfilling, setBackfilling] = useState(false);
     const [exportingMl, setExportingMl] = useState(false);
     const [includeReplay, setIncludeReplay] = useState(true);
@@ -114,7 +115,7 @@ export const TradeRecordsCorpusBar: React.FC<{
             if (genRef.current !== myGen) return;
             const archived = await readTrainingArchive(targetUser);
             if (genRef.current !== myGen) return;
-            onOverlaysUpdated(buildArchiveOverlayMap(archived));
+            onOverlaysUpdated(buildArchiveOverlayMap(archived), archived);
             const totalFilled = res.entryIndicatorsFilled + res.exitIndicatorsFilled + res.aftermathsFilled;
             onStatus(
                 totalFilled > 0
@@ -195,6 +196,9 @@ export const TradeRecordsCorpusBar: React.FC<{
             >
                 Replay: {includeReplay ? 'On' : 'Off'}
             </button>
+            <Button data-testid="trade-records-dataset-audit" title="Inspect corpus completeness, class balance, 70/15/15 chronological splits, and exports" onClick={onOpenAuditor}>
+                Dataset auditor
+            </Button>
             <Button data-testid="trade-records-backfill" disabled={backfilling} title="Fill missing historical entry/exit indicators and post-exit aftermath from closed candles" onClick={() => void handleBackfill()}>
                 {backfilling ? 'Backfilling…' : 'Backfill indicators'}
             </Button>

@@ -11,6 +11,7 @@ import { MIN_TRADES_TO_JUDGE, NOT_RECORDED, strategyScores, type TradeRecord } f
 import { analyzeTradeOutcomePatterns } from '../../services/paper/paperIndicatorAttribution';
 import { signedPct, signedR, signedUsd } from '../../services/paper/paperReadout';
 import type { LoggedTrade } from '../../types/trade';
+import type { UnifiedTrainingRecord } from '../../types/training';
 import { fmtChartPrice } from '../../utils/axisPriceFormat';
 import { outcomeChip, outcomeText } from '../../utils/outcomeTone';
 import { display } from '../../utils/symbol';
@@ -29,6 +30,9 @@ import {
     TradeRecordsCorpusBar,
     type ArchiveOverlay,
 } from './TradeRecordsCorpusBar';
+import { PatternEdgeCard } from './PatternEdgeCard';
+
+const TrainingDatasetModal = React.lazy(() => import('./TrainingDatasetModal'));
 
 type Filter = 'all' | TradeRecord['result'];
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
@@ -247,6 +251,8 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
     const { records, loading, write } = useTradeRecords(username, trades);
     const [filter, setFilter] = useState<Filter>('all');
     const [overlays, setOverlays] = useState<Map<string, ArchiveOverlay>>(() => new Map());
+    const [archivedCorpus, setArchivedCorpus] = useState<UnifiedTrainingRecord[]>([]);
+    const [auditorOpen, setAuditorOpen] = useState(false);
     const [corpusStatus, setCorpusStatus] = useState<string | null>(null);
     const scores = useMemo(() => strategyScores(records), [records]);
     const shown = filter === 'all' ? records : records.filter(r => r.result === filter);
@@ -254,12 +260,19 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
     const recordsSig = useMemo(() => records.map(r => `${r.id}:${r.result}:${r.closedAt ?? ''}`).join('|'), [records]);
 
     useEffect(() => {
-        let alive = true;
         setOverlays(new Map());
+        setArchivedCorpus([]);
+    }, [username]);
+
+    useEffect(() => {
+        let alive = true;
         void import('../../services/learning/trainingArchive')
             .then(m => m.readTrainingArchive(username))
             .then(archived => {
-                if (alive) setOverlays(buildArchiveOverlayMap(archived));
+                if (alive) {
+                    setOverlays(buildArchiveOverlayMap(archived));
+                    setArchivedCorpus(archived);
+                }
             })
             .catch(() => {});
         return () => { alive = false; };
@@ -286,7 +299,11 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
                         <TradeRecordsCorpusBar
                             username={username}
                             trades={trades}
-                            onOverlaysUpdated={setOverlays}
+                            onOverlaysUpdated={(map, archived) => {
+                                setOverlays(map);
+                                setArchivedCorpus(archived);
+                            }}
+                            onOpenAuditor={() => setAuditorOpen(true)}
                             status={corpusStatus}
                             onStatus={setCorpusStatus}
                         />
@@ -303,6 +320,7 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
                         {corpusStatus}
                     </p>
                 )}
+                {archivedCorpus.length > 0 && <PatternEdgeCard records={archivedCorpus} />}
                 {scores.length > 0 && (
                     <section data-testid="trade-records-strategies">
                         <SectionLabel as="h3">By strategy, finished trades</SectionLabel>
@@ -332,6 +350,15 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
                     </div>
                 )}
             </div>
+            {auditorOpen && (
+                <React.Suspense fallback={null}>
+                    <TrainingDatasetModal
+                        username={username}
+                        trades={trades}
+                        onClose={() => setAuditorOpen(false)}
+                    />
+                </React.Suspense>
+            )}
         </div>
     );
 };
