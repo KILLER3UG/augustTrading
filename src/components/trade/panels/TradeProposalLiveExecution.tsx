@@ -15,6 +15,7 @@ import type {
     RealOrderDraft,
     RealOrderPreview,
     RealOrderReceipt,
+    StopLossStatus,
 } from '../../../types/exchange';
 import {
     buildRealOrderDraftFromProposal,
@@ -218,6 +219,12 @@ export const LiveExecuteButton: React.FC<{
     );
 };
 
+const STOP_STATUS_TEXT: Record<StopLossStatus, string> = {
+    confirmed: 'Stop-loss is live on the exchange.',
+    unconfirmed: 'Stop-loss not confirmed. Check it on the exchange.',
+    missing: 'No stop-loss on this position. Set one on the exchange now.',
+};
+
 export const LiveExecutionDrawer: React.FC<{
     live: ReturnType<typeof useLiveExchangeExecution>;
 }> = ({ live }) => {
@@ -322,6 +329,11 @@ export const LiveExecutionDrawer: React.FC<{
                                 {live.preview.stopLoss !== undefined ? ` · SL ${formatLevel(live.preview.stopLoss)}` : ''}
                                 {live.preview.takeProfit !== undefined ? ` · TP ${formatLevel(live.preview.takeProfit)}` : ''}
                             </p>
+                            {live.preview.venue === 'binance' && live.preview.orderType === 'limit' && live.preview.takeProfit !== undefined && (
+                                <p className="text-ui-2xs text-zinc-400" data-testid="proposal-live-limit-tp-note">
+                                    August sends the stop-loss with this order. Add the take-profit on Binance after it fills.
+                                </p>
+                            )}
                             <div className="flex items-center gap-2">
                                 <button
                                     type="button"
@@ -361,6 +373,15 @@ export const LiveExecutionDrawer: React.FC<{
                     {live.receipt.ok
                         ? `Submitted · ${EXCHANGE_VENUES[live.receipt.venue].shortName} (${live.receipt.mode.toUpperCase()}) #${live.receipt.orderId}${live.receipt.warnings.length ? ` — ${live.receipt.warnings.join('; ')}` : ''}`
                         : `Refused · ${live.receipt.error ?? 'Order rejected'}`}
+                </p>
+            )}
+            {live.receipt?.ok && live.receipt.stopLossStatus && (
+                <p
+                    data-testid="proposal-live-stop-status"
+                    role={live.receipt.stopLossStatus === 'confirmed' ? 'status' : 'alert'}
+                    className={`font-figure text-ui-2xs ${live.receipt.stopLossStatus === 'confirmed' ? 'text-zinc-400' : toneClass('negative', 'softText')}`}
+                >
+                    {STOP_STATUS_TEXT[live.receipt.stopLossStatus]}
                 </p>
             )}
         </div>

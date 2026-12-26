@@ -144,7 +144,7 @@ fn last4(raw: &str) -> String {
     }
 }
 
-fn random_hex(bytes: usize) -> String {
+pub(super) fn random_hex(bytes: usize) -> String {
     let mut buf = vec![0u8; bytes];
     rand::thread_rng().fill_bytes(&mut buf);
     hex::encode(buf)
@@ -504,6 +504,10 @@ impl ExchangeVault {
             ));
         }
         if !draft.reduce_only {
+            // Binance takes the stop as its own order, so an entry without one is unprotected.
+            if creds.venue == ExchangeVenue::Binance && draft.stop_loss.is_none() {
+                return Err("a Binance entry needs a stop-loss".into());
+            }
             if let Some(sl) = draft.stop_loss {
                 if !sl.is_finite() || sl <= 0.0 {
                     return Err("stop_loss must be finite and positive".into());

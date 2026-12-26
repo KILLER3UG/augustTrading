@@ -10,10 +10,11 @@ import {
     realOrderReceiptToLoggedTrade,
     validateRealOrderDraft,
 } from '../src/services/exchange/exchangeCore';
-import type { ExchangeConnectionMeta, RealOrderReceipt } from '../src/types/exchange';
+import type { ExchangeConnectionMeta, RealOrderReceipt, StopLossStatus } from '../src/types/exchange';
+import { LiveExecutionDrawer, type useLiveExchangeExecution } from '../src/components/trade/panels/TradeProposalLiveExecution';
 import type { TradeProposal } from '../src/services/trade/proposedTrade';
 import { TradeOutcome } from '../src/types/enums';
-import { RealExchangesSection } from '../src/components/settings/tabs/RealExchangesSection';
+import { ExchangeSyncNotes, RealExchangesSection } from '../src/components/settings/tabs/RealExchangesSection';
 import { RealExchangeForm } from '../src/components/settings/tabs/RealExchangeForm';
 import { publishRealOrderTrade, registerRealOrderJournalSink } from '../src/services/exchange/ExchangeService';
 
@@ -138,6 +139,39 @@ describe('real exchange core — Bitget, Binance Futures, and OKX', () => {
         unreg();
         publishRealOrderTrade(demoTrade);
         assert.deepEqual(received, [liveTrade.id]);
+    });
+
+    it('refuses a Binance entry with no stop-loss, and still allows a close', () => {
+        const c = conn({ venue: 'binance' });
+        const draft = { connectionId: c.id, symbol: 'BTCUSDT', side: 'buy', orderType: 'limit', quantity: 0.01, price: 50_000, leverage: 5 } as const;
+        const res = validateRealOrderDraft(draft, c);
+        assert.equal(res.ok, false);
+        assert.match(res.ok ? '' : res.reason, /needs a stop-loss/);
+        assert.equal(validateRealOrderDraft({ ...draft, stopLoss: 49_000 }, c).ok, true);
+        assert.equal(validateRealOrderDraft({ ...draft, reduceOnly: true }, c).ok, true);
+    });
+
+    it('says on the receipt whether the stop-loss is really there', () => {
+        const render = (stopLossStatus?: StopLossStatus): string => {
+            const receipt: RealOrderReceipt = {
+                ok: true, connectionId: 'b', venue: 'binance', mode: 'demo', symbol: 'BTCUSDT', side: 'buy',
+                orderType: 'limit', orderId: '1', status: 'new', quantity: 0.01, warnings: [], executedAt: 0, stopLossStatus,
+            };
+            const live = { drawerOpen: false, receipt } as unknown as ReturnType<typeof useLiveExchangeExecution>;
+            return renderToStaticMarkup(React.createElement(LiveExecutionDrawer, { live }));
+        };
+        assert.match(render('confirmed'), /role="status"[^>]*>Stop-loss is live/);
+        assert.match(render('unconfirmed'), /role="alert"[^>]*>Stop-loss not confirmed/);
+        assert.match(render('missing'), /role="alert"[^>]*>No stop-loss on this position/);
+        assert.doesNotMatch(render(), /proposal-live-stop-status/);
+    });
+
+    it('shows what a sync removed, and says in Settings that a sync removes leftovers', () => {
+        const render = (notes?: string[]): string => renderToStaticMarkup(React.createElement(ExchangeSyncNotes, { notes }));
+        assert.match(render(['BTCUSDT: removed 2 stop or target orders left from a closed trade.']), /exchange-sync-notes[^]*removed 2 stop or target orders/);
+        assert.equal(render([]), '');
+        assert.equal(render(), '');
+        assert.match(renderToStaticMarkup(React.createElement(RealExchangesSection)), /sync also removes stops and targets August left behind/);
     });
 
     it('exposes Bitget, Binance Futures, and OKX venue metadata accurately', () => {

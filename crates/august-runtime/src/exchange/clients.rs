@@ -7,6 +7,8 @@ use std::time::Duration;
 use reqwest::header::{HeaderMap, HeaderValue, CONTENT_TYPE};
 use serde_json::{json, Value};
 
+use super::binance_leftovers;
+use super::binance_orders::{self, BinanceApi, BinanceFailure};
 use super::hmac::{format_iso_utc_ms, sign_base64, sign_hex};
 use super::vault::{now_ms, DecryptedCredentials};
 use super::{
@@ -142,7 +144,7 @@ fn http_client() -> Result<reqwest::Client, String> {
         .map_err(|e| format!("failed creating HTTP client: {e}"))
 }
 
-fn parse_f64(v: Option<&Value>) -> f64 {
+pub(super) fn parse_f64(v: Option<&Value>) -> f64 {
     match v {
         Some(Value::Number(n)) => n.as_f64().unwrap_or(0.0),
         Some(Value::String(s)) => s.trim().parse::<f64>().unwrap_or(0.0),
@@ -150,7 +152,7 @@ fn parse_f64(v: Option<&Value>) -> f64 {
     }
 }
 
-fn fmt_num(n: f64) -> String {
+pub(super) fn fmt_num(n: f64) -> String {
     let s = format!("{n:.8}");
     let trimmed = s.trim_end_matches('0').trim_end_matches('.');
     if trimmed.is_empty() || trimmed == "-0" {
@@ -374,6 +376,7 @@ async fn bitget_snapshot(
         equity_usd: if equity > 0.0 { equity } else { wallet + unrealized },
         positions,
         open_orders,
+        notes: Vec::new(),
         fetched_at: now_ms(),
     })
 }
@@ -457,6 +460,7 @@ async fn bitget_place_order(
         status: "submitted".into(),
         quantity: draft.quantity,
         price: draft.price.or(draft.reference_price),
+        stop_loss_status: None,
         warnings,
         executed_at: now_ms(),
         error: None,
@@ -488,6 +492,28 @@ async fn bitget_cancel_order(
 
 // ── Binance USDT-M Futures ───────────────────────────────────────────────────
 
+/// The signed Binance transport behind `binance_orders`.
+struct BinanceHttp<'a> {
+    client: &'a reqwest::Client,
+    creds: &'a DecryptedCredentials,
+}
+
+impl BinanceApi for BinanceHttp<'_> {
+    async fn call(
+        &self,
+        method: &str,
+        path: &str,
+        params: &[(&str, String)],
+    ) -> Result<Value, BinanceFailure> {
+        binance_call(self.client, self.creds, method, path, params).await
+    }
+
+    fn entry_lock(&self) -> &tokio::sync::Mutex<()> {
+        static PLACING: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+        &PLACING
+    }
+}
+
 async fn binance_request(
     client: &reqwest::Client,
     creds: &DecryptedCredentials,
@@ -495,6 +521,18 @@ async fn binance_request(
     path: &str,
     params: &[(&str, String)],
 ) -> Result<Value, String> {
+    binance_call(client, creds, method, path, params)
+        .await
+        .map_err(|e| e.to_string())
+}
+
+async fn binance_call(
+    client: &reqwest::Client,
+    creds: &DecryptedCredentials,
+    method: &str,
+    path: &str,
+    params: &[(&str, String)],
+) -> Result<Value, BinanceFailure> {
     let mut parts: Vec<String> = params
         .iter()
         .map(|(k, v)| format!("{}={}", percent_encode_param(k), percent_encode_param(v)))
@@ -510,36 +548,49 @@ async fn binance_request(
         query,
         sig
     );
-    verify_allowed_url(&url)?;
+    verify_allowed_url(&url).map_err(BinanceFailure::NotSent)?;
     let mut headers = HeaderMap::new();
     headers.insert(
         "X-MBX-APIKEY",
-        HeaderValue::from_str(&creds.api_key).map_err(|_| "invalid API key characters")?,
+        HeaderValue::from_str(&creds.api_key)
+            .map_err(|_| BinanceFailure::NotSent("invalid API key characters".into()))?,
     );
     let req = match method {
         "GET" => client.get(&url).headers(headers),
         "POST" => client.post(&url).headers(headers),
         "DELETE" => client.delete(&url).headers(headers),
-        _ => return Err(format!("unsupported Binance method {method}")),
+        _ => return Err(BinanceFailure::NotSent(format!("unsupported Binance method {method}"))),
     };
     let resp = req
         .send()
         .await
-        .map_err(|e| format!("Binance network error: {}", e.without_url()))?;
+        .map_err(|e| {
+            // A connection that never opened cannot have carried the request;
+            // anything later (timeout, reset) may have reached Binance.
+            let never_sent = e.is_connect();
+            let text = format!("Binance network error: {}", e.without_url());
+            if never_sent {
+                BinanceFailure::NotSent(text)
+            } else {
+                BinanceFailure::Unknown(text)
+            }
+        })?;
     let status = resp.status();
     let text = resp
         .text()
         .await
-        .map_err(|e| format!("Binance response read failed: {}", e.without_url()))?;
+        .map_err(|e| {
+            BinanceFailure::Unknown(format!("Binance response read failed: {}", e.without_url()))
+        })?;
     let json: Value = serde_json::from_str(&text)
-        .map_err(|_| format!("Binance returned non-JSON (HTTP {status})"))?;
+        .map_err(|_| BinanceFailure::Unknown(format!("Binance returned non-JSON (HTTP {status})")))?;
     if !status.is_success() || json.get("code").and_then(Value::as_i64).is_some_and(|c| c < 0) {
         let code = json.get("code").and_then(Value::as_i64).unwrap_or(status.as_u16() as i64);
         let msg = json
             .get("msg")
             .and_then(Value::as_str)
             .unwrap_or("request rejected");
-        return Err(format!("Binance error ({code}): {msg}"));
+        return Err(BinanceFailure::from_reply(status.as_u16(), code, msg));
     }
     Ok(json)
 }
@@ -631,161 +682,9 @@ async fn binance_snapshot(
         equity_usd: if equity > 0.0 { equity } else { wallet + unrealized },
         positions,
         open_orders,
+        notes: Vec::new(),
         fetched_at: now_ms(),
     })
-}
-
-async fn binance_place_order(
-    client: &reqwest::Client,
-    creds: &DecryptedCredentials,
-    draft: &RealOrderDraft,
-) -> Result<RealOrderReceipt, String> {
-    let symbol = validate_symbol(&draft.symbol)?;
-    let mut warnings = Vec::new();
-    if !draft.reduce_only {
-        if let Some(lev) = draft.leverage {
-            let lev_res = binance_request(
-                client,
-                creds,
-                "POST",
-                "/fapi/v1/leverage",
-                &[("symbol", symbol.clone()), ("leverage", lev.to_string())],
-            )
-            .await;
-            if let Err(err) = lev_res {
-                warnings.push(format!("Leverage update warning: {err}"));
-            }
-        }
-    }
-
-    let side = match draft.side {
-        RealOrderSide::Buy => "BUY",
-        RealOrderSide::Sell => "SELL",
-    };
-    let mut params = vec![
-        ("symbol", symbol.clone()),
-        ("side", side.to_owned()),
-        (
-            "type",
-            match draft.order_type {
-                RealOrderType::Market => "MARKET".to_owned(),
-                RealOrderType::Limit => "LIMIT".to_owned(),
-            },
-        ),
-        ("quantity", fmt_num(draft.quantity)),
-    ];
-    if matches!(draft.order_type, RealOrderType::Limit) {
-        if let Some(px) = draft.price {
-            params.push(("price", fmt_num(px)));
-            params.push(("timeInForce", "GTC".to_owned()));
-        }
-    }
-    if draft.reduce_only {
-        params.push(("reduceOnly", "true".to_owned()));
-    }
-
-    let res = binance_request(client, creds, "POST", "/fapi/v1/order", &params).await?;
-    let order_id = res
-        .get("orderId")
-        .map(|v| v.to_string().trim_matches('"').to_owned())
-        .unwrap_or_default();
-    let avg_px = parse_f64(res.get("avgPrice"));
-    let close_side = match draft.side {
-        RealOrderSide::Buy => "SELL",
-        RealOrderSide::Sell => "BUY",
-    };
-    if !draft.reduce_only && (draft.stop_loss.is_some() || draft.take_profit.is_some()) {
-        if matches!(draft.order_type, RealOrderType::Limit) {
-            warnings.push(
-                "Binance limit order placed without pre-armed closePosition brackets; set SL/TP once filled.".into(),
-            );
-        } else {
-            if let Some(sl) = draft.stop_loss {
-                let sl_res = binance_request(
-                    client,
-                    creds,
-                    "POST",
-                    "/fapi/v1/algoOrder",
-                    &[
-                        ("algoType", "CONDITIONAL".to_owned()),
-                        ("symbol", symbol.clone()),
-                        ("side", close_side.to_owned()),
-                        ("type", "STOP_MARKET".to_owned()),
-                        ("triggerPrice", fmt_num(sl)),
-                        ("closePosition", "true".to_owned()),
-                    ],
-                )
-                .await;
-                if let Err(err) = sl_res {
-                    warnings.push(format!("Stop-loss bracket not attached: {err}"));
-                }
-            }
-            if let Some(tp) = draft.take_profit {
-                let tp_res = binance_request(
-                    client,
-                    creds,
-                    "POST",
-                    "/fapi/v1/algoOrder",
-                    &[
-                        ("algoType", "CONDITIONAL".to_owned()),
-                        ("symbol", symbol.clone()),
-                        ("side", close_side.to_owned()),
-                        ("type", "TAKE_PROFIT_MARKET".to_owned()),
-                        ("triggerPrice", fmt_num(tp)),
-                        ("closePosition", "true".to_owned()),
-                    ],
-                )
-                .await;
-                if let Err(err) = tp_res {
-                    warnings.push(format!("Take-profit bracket not attached: {err}"));
-                }
-            }
-        }
-    }
-
-    Ok(RealOrderReceipt {
-        ok: true,
-        connection_id: creds.id.clone(),
-        venue: creds.venue,
-        mode: creds.mode,
-        symbol: draft.symbol.clone(),
-        side: draft.side,
-        order_type: draft.order_type,
-        order_id,
-        status: res
-            .get("status")
-            .and_then(Value::as_str)
-            .unwrap_or("SUBMITTED")
-            .to_lowercase(),
-        quantity: draft.quantity,
-        price: if avg_px > 0.0 {
-            Some(avg_px)
-        } else {
-            draft.price.or(draft.reference_price)
-        },
-        warnings,
-        executed_at: now_ms(),
-        error: None,
-    })
-}
-
-async fn binance_cancel_order(
-    client: &reqwest::Client,
-    creds: &DecryptedCredentials,
-    symbol: &str,
-    order_id: &str,
-) -> Result<(), String> {
-    let clean_sym = validate_symbol(symbol)?;
-    let clean_id = validate_order_id(order_id)?;
-    binance_request(
-        client,
-        creds,
-        "DELETE",
-        "/fapi/v1/order",
-        &[("symbol", clean_sym), ("orderId", clean_id)],
-    )
-    .await?;
-    Ok(())
 }
 
 // ── OKX v5 ───────────────────────────────────────────────────────────────────
@@ -976,6 +875,7 @@ async fn okx_snapshot(
         equity_usd: equity,
         positions,
         open_orders,
+        notes: Vec::new(),
         fetched_at: now_ms(),
     })
 }
@@ -1078,6 +978,7 @@ async fn okx_place_order(
         status: "submitted".into(),
         quantity: actual_base_qty,
         price: draft.price.or(draft.reference_price),
+        stop_loss_status: None,
         warnings,
         executed_at: now_ms(),
         error: None,
@@ -1129,6 +1030,18 @@ pub async fn fetch_account_snapshot(
     }
 }
 
+/// The account, after removing exits August left behind on Binance. A disabled
+/// connection is only read.
+pub async fn sync_account(creds: &DecryptedCredentials) -> Result<ExchangeAccountSnapshot, String> {
+    let mut snapshot = fetch_account_snapshot(creds).await?;
+    if creds.venue == ExchangeVenue::Binance && creds.enabled {
+        let client = http_client()?;
+        let api = BinanceHttp { client: &client, creds };
+        snapshot.notes = binance_leftovers::clear_on_sync(&api).await;
+    }
+    Ok(snapshot)
+}
+
 pub async fn send_order(
     creds: &DecryptedCredentials,
     draft: &RealOrderDraft,
@@ -1136,7 +1049,10 @@ pub async fn send_order(
     let client = http_client()?;
     match creds.venue {
         ExchangeVenue::Bitget => bitget_place_order(&client, creds, draft).await,
-        ExchangeVenue::Binance => binance_place_order(&client, creds, draft).await,
+        ExchangeVenue::Binance => {
+            let api = BinanceHttp { client: &client, creds };
+            binance_orders::place_order(&api, creds, draft, &binance_orders::new_order_tag()).await
+        }
         ExchangeVenue::Okx => okx_place_order(&client, creds, draft).await,
     }
 }
@@ -1149,7 +1065,10 @@ pub async fn cancel_open_order(
     let client = http_client()?;
     match creds.venue {
         ExchangeVenue::Bitget => bitget_cancel_order(&client, creds, symbol, order_id).await,
-        ExchangeVenue::Binance => binance_cancel_order(&client, creds, symbol, order_id).await,
+        ExchangeVenue::Binance => {
+            let api = BinanceHttp { client: &client, creds };
+            binance_orders::cancel_order(&api, symbol, order_id).await
+        }
         ExchangeVenue::Okx => okx_cancel_order(&client, creds, symbol, order_id).await,
     }
 }

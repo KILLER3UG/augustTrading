@@ -147,6 +147,9 @@ export const validateRealOrderDraft = (
     if (!draft.reduceOnly && notional > connection.maxNotionalUsd) {
         return { ok: false, reason: `Estimated notional $${notional.toFixed(2)} exceeds the $${connection.maxNotionalUsd.toFixed(2)} cap.` };
     }
+    if (!draft.reduceOnly && connection.venue === 'binance' && draft.stopLoss === undefined) {
+        return { ok: false, reason: 'A Binance entry needs a stop-loss.' };
+    }
     if (!draft.reduceOnly && draft.stopLoss !== undefined) {
         const slOk = draft.side === 'buy' ? draft.stopLoss < refPx : draft.stopLoss > refPx;
         if (!finitePos(draft.stopLoss) || !slOk) {

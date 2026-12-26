@@ -5,6 +5,8 @@
 //! vault (`<appData>/exchange-vault.json`) and every order requires a single-use
 //! 60-second confirmation token minted by `preview_order`.
 
+mod binance_leftovers;
+mod binance_orders;
 pub mod clients;
 pub mod hmac;
 pub mod vault;
@@ -131,6 +133,9 @@ pub struct ExchangeAccountSnapshot {
     pub equity_usd: f64,
     pub positions: Vec<ExchangePosition>,
     pub open_orders: Vec<ExchangeOpenOrder>,
+    /// What a sync removed or could not settle, in the trader's words.
+    #[serde(default)]
+    pub notes: Vec<String>,
     pub fetched_at: u64,
 }
 
@@ -173,6 +178,18 @@ pub struct RealOrderPreview {
     pub reduce_only: bool,
 }
 
+/// What is known about the stop-loss after an entry was placed.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum StopLossStatus {
+    /// Read back from the exchange as live.
+    Confirmed,
+    /// Accepted, but it could not be read back.
+    Unconfirmed,
+    /// The position has no stop.
+    Missing,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct RealOrderReceipt {
@@ -187,6 +204,9 @@ pub struct RealOrderReceipt {
     pub status: String,
     pub quantity: f64,
     pub price: Option<f64>,
+    /// Set for venues whose stop is a separate order (Binance); others attach it to the entry.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stop_loss_status: Option<StopLossStatus>,
     pub warnings: Vec<String>,
     pub executed_at: u64,
     pub error: Option<String>,
@@ -354,5 +374,43 @@ mod tests {
             })
             .unwrap();
         assert!(vault.consume_confirmation(&token_before_edit, now + 1000).is_err());
+    }
+
+    #[test]
+    fn a_binance_entry_without_a_stop_is_refused_at_preview() {
+        let dir = tempdir().unwrap();
+        let vault = ExchangeVault::new_for_test(dir.path());
+        let meta = vault
+            .save_connection(SaveExchangeConnectionInput {
+                id: None,
+                venue: ExchangeVenue::Binance,
+                mode: ExchangeMode::Demo,
+                label: None,
+                api_key: Some("bn_key_12345678".into()),
+                api_secret: Some("bn_secret".into()),
+                passphrase: None,
+                enabled: Some(true),
+                max_risk_pct: Some(1.0),
+                max_leverage: Some(10),
+                max_notional_usd: Some(1_000.0),
+            })
+            .unwrap();
+        let draft = |stop_loss, reduce_only| RealOrderDraft {
+            connection_id: meta.id.clone(),
+            symbol: "BTCUSDT".into(),
+            side: RealOrderSide::Buy,
+            order_type: RealOrderType::Limit,
+            quantity: 0.01,
+            price: Some(50_000.0),
+            reference_price: None,
+            leverage: Some(5),
+            stop_loss,
+            take_profit: None,
+            reduce_only,
+        };
+        let err = vault.preview_order(draft(None, false), 1).unwrap_err();
+        assert!(err.contains("needs a stop-loss"), "{err}");
+        assert!(vault.preview_order(draft(Some(49_000.0), false), 1).is_ok());
+        assert!(vault.preview_order(draft(None, true), 1).is_ok());
     }
 }

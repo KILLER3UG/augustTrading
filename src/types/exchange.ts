@@ -71,6 +71,8 @@ export interface ExchangeAccountSnapshot {
     equityUsd: number;
     positions: ExchangePosition[];
     openOrders: ExchangeOpenOrder[];
+    /** What a sync removed or could not settle (Binance leftover stops). */
+    notes?: string[];
     fetchedAt: number;
 }
 
@@ -108,6 +110,9 @@ export interface RealOrderPreview {
     reduceOnly: boolean;
 }
 
+/** After an entry: read back as live, accepted but not read back, or not there. */
+export type StopLossStatus = 'confirmed' | 'unconfirmed' | 'missing';
+
 export interface RealOrderReceipt {
     ok: boolean;
     connectionId: string;
@@ -120,6 +125,8 @@ export interface RealOrderReceipt {
     status: string;
     quantity: number;
     price?: number;
+    /** Set for venues whose stop is a separate order (Binance). */
+    stopLossStatus?: StopLossStatus;
     warnings: string[];
     executedAt: number;
     error?: string;

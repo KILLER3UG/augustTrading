@@ -53,7 +53,7 @@ pub async fn exchange_test_connection(
         Ok(c) => c,
         Err(error) => return Ok(json!({ "ok": false, "error": error })),
     };
-    Ok(match clients::fetch_account_snapshot(&creds).await {
+    Ok(match clients::sync_account(&creds).await {
         Ok(snapshot) => json!({ "ok": true, "snapshot": snapshot }),
         Err(error) => json!({ "ok": false, "error": error }),
     })

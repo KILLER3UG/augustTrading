@@ -39,6 +39,13 @@ import { TONE, toneClass } from '../../../utils/runStatus';
 const fmtUsd = (n: number): string =>
     `${n < 0 ? '-' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
+/** Leftover stops and targets a sync removed, or that need the trader. */
+export const ExchangeSyncNotes: React.FC<{ notes?: string[] }> = ({ notes }) => (notes?.length ? (
+    <ul className="space-y-0.5 text-ui-2xs text-zinc-400" data-testid="exchange-sync-notes">
+        {notes.map(note => <li key={note}>{note}</li>)}
+    </ul>
+) : null);
+
 export const RealExchangesSection: React.FC = () => {
     const { confirm, ConfirmDialogComponent } = useConfirmDialog();
     const desktopAvailable = isExchangeBridgeAvailable();
@@ -153,12 +160,15 @@ export const RealExchangesSection: React.FC = () => {
         try {
             const receipt = await executeApprovedRealOrder(target.confirmationToken);
             setPendingClose(null);
-            setStatusNote(`Close submitted on ${EXCHANGE_VENUES[receipt.venue].shortName} (${receipt.mode}) · #${receipt.orderId}`);
+            setStatusNote(`Close submitted on ${EXCHANGE_VENUES[receipt.venue].shortName} (${receipt.mode}) · #${receipt.orderId}${receipt.warnings.length ? ` — ${receipt.warnings.join(' ')}` : ''}`);
             const refreshed = await testExchangeConnection(target.connectionId).catch(() => null);
             if (refreshed) setSnapshots(prev => ({ ...prev, [target.connectionId]: refreshed }));
         } catch (err) {
             setErrorNote(err instanceof Error ? err.message : String(err));
             setPendingClose(null);
+            // The close may still have gone through; show what the exchange says now.
+            const refreshed = await testExchangeConnection(target.connectionId).catch(() => null);
+            if (refreshed) setSnapshots(prev => ({ ...prev, [target.connectionId]: refreshed }));
         } finally {
             setBusyId(null);
         }
@@ -183,7 +193,7 @@ export const RealExchangesSection: React.FC = () => {
         <div className="space-y-4" data-testid="settings-real-exchanges">
             <SettingsGroup
                 title="Real exchanges (Bitget · Binance Futures · OKX)"
-                description="Paper and real trading side by side. Create Read + Trade ONLY API keys (never enable Withdrawals). Credentials are encrypted in the desktop Windows DPAPI vault and never visible to AI models or backups. Every real order requires your 2-step approval in August."
+                description="Paper and real trading side by side. Create Read + Trade ONLY API keys (never enable Withdrawals). Credentials are encrypted in the desktop Windows DPAPI vault and never visible to AI models or backups. Every real order requires your 2-step approval in August. On Binance, Test & sync also removes stops and targets August left behind after a trade closed."
             >
                 <div className="space-y-3 p-4">
                     {!desktopAvailable && (
@@ -268,6 +278,8 @@ export const RealExchangesSection: React.FC = () => {
                                                 </span>
                                             </div>
                                         </div>
+
+                                        <ExchangeSyncNotes notes={snap.notes} />
 
                                         {snap.positions.length > 0 && (
                                             <div className="space-y-1 pt-1">
