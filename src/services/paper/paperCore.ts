@@ -22,6 +22,7 @@ import { estimateBookSlippage } from '../analysis/MarketDataService';
 import { computePaperExitFill } from '../tracking/paperExecution';
 import type { PaperTradeRecord } from '../../types/trade';
 import { priceDecimals } from '../../utils/formatters';
+import { finalizeExcursion, trackPaperExcursion } from './paperExcursion';
 
 // ── constants ───────────────────────────────────────────────────────────────
 
@@ -137,6 +138,8 @@ export interface PaperPosition {
     lastFundingSlotMs: number;
     /** Qty already closed by partial TP scale-outs. Migration-safe: default 0. */
     closedQty: number;
+    highPrice?: number;
+    lowPrice?: number;
     skillSlug?: string;
     thesis?: string;
 }
@@ -550,6 +553,7 @@ export const settlePosition = (
         leverage: position.leverage,
         stopLoss: position.stopLoss,
         takeProfits: [...position.takeProfits],
+        ...finalizeExcursion(position, exitPrice),
         ...(position.skillSlug ? { skillSlug: position.skillSlug } : {}),
         ...(position.thesis ? { thesis: position.thesis } : {}),
     };
@@ -683,14 +687,10 @@ const applyExit = (
     const exitNotional = exitPrice * position.qty;
     const exitFeeUsd = exitNotional * (feeBps / 10_000);
     const settled = settlePosition(position, exitPrice, exitFeeUsd, reason, nowMs);
-    // The wallet is debited ONCE per cost: the entry fee left at entry, the
-    // funding left at each 8h accrual boundary. The close adds only the price
-    // move minus the EXIT fee — adding `netPnlUsd` here would subtract the
-    // entry fee and the funding a second time.
+    // The wallet is debited ONCE per cost (entry fee at entry, funding at each
+    // 8h boundary), so close adds only gross price move minus exit fee.
     account.cashBalanceUsd += settled.grossPnlUsd - exitFeeUsd;
     account.positions = account.positions.filter(p => p.id !== position.id);
-    // Authoritative ledger: NEVER cap. Settlement 251 is as real as #1; a
-    // capped VIEW belongs to the UI, not to the settlement path.
     account.closedTrades = [settled, ...account.closedTrades];
     settlements.push(settled);
     events.push({
@@ -841,6 +841,8 @@ export const evaluatePaperTick = (
             fundingPaidUsd: 0,
             lastFundingSlotMs: nowMs,
             closedQty: 0,
+            highPrice: fillPrice,
+            lowPrice: fillPrice,
             ...(order.skillSlug ? { skillSlug: order.skillSlug } : {}),
             ...(order.thesis ? { thesis: order.thesis } : {}),
         };
@@ -887,6 +889,10 @@ export const evaluatePaperTick = (
         const low = Number.isFinite(tick.low) ? tick.low as number : tick.price;
         const high = Number.isFinite(tick.high) ? tick.high as number : tick.price;
         if (!finitePositive(low) || !finitePositive(high)) continue;
+        const filledNow = position.openedAt === nowMs && finitePositive(tick.price);
+        const obsLo = filledNow ? tick.price as number : low;
+        const obsHi = filledNow ? tick.price as number : high;
+        Object.assign(position, trackPaperExcursion(position, obsLo, obsHi));
 
         const stopHit = position.side === 'long' ? low <= position.stopLoss : high >= position.stopLoss;
         if (stopHit) {
@@ -917,10 +923,7 @@ export const evaluatePaperTick = (
 
         // Resting TP limits: maker fee, strict cross only. The NEAREST crossed
         // target fills first, and later targets scale out the remaining qty.
-        // A limit filled in this very tick may have had its high or low before
-        // the fill, so only the last price can pay its target.
-        const filledNow = position.openedAt === nowMs && finitePositive(tick.price);
-        const hitTp = nearestCrossedTp(position, filledNow ? tick.price as number : low, filledNow ? tick.price as number : high);
+        const hitTp = nearestCrossedTp(position, obsLo, obsHi);
         if (hitTp !== undefined) {
             applyPartialTp(next, position, hitTp, nowMs, events, settlements);
         }
@@ -1137,8 +1140,7 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
     if (!fill) {
         return refuse('quote_unavailable', 'no live bid/ask/mark quote — refusing to price a market fill');
     }
-    // Re-solve sizing at the REAL fill price so the 1 % risk cap is enforced
-    // on the number that will actually be paid, not on the caller's estimate.
+    // Re-solve sizing at the REAL fill price so the 1 % risk cap holds on actual fill.
     const filled = resolvePaperSizing({
         entryPrice: fill.price,
         stopLoss: input.stop_loss as number,
@@ -1151,9 +1153,7 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         limits: next.config,
     });
     if (!filled.ok) return refuse(filled.error, filled.reason);
-    // The entry check above used the REQUESTED price; a market order fills at
-    // the L2 price, so a target that sat beyond the request can be through the
-    // actual fill. Re-validate against the price that will be paid.
+    // Re-validate targets against the actual market fill price.
     if (!validateTakeProfits(fill.price, input.side, input.take_profits)) {
         return refuse('inverted_target', 'take_profits must sit beyond the ACTUAL fill price on the right side');
     }
@@ -1171,6 +1171,8 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         fundingPaidUsd: 0,
         lastFundingSlotMs: nowMs,
         closedQty: 0,
+        highPrice: fill.price,
+        lowPrice: fill.price,
         ...(input.skill_slug ? { skillSlug: input.skill_slug } : {}),
         ...(input.thesis ? { thesis: input.thesis } : {}),
     };

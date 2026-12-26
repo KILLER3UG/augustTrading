@@ -41,10 +41,18 @@ interface JournalStats {
 // R-based stats (they still count toward win rate/streaks).
 const pnlOf = (t: LoggedTrade): number => (typeof t.pnlPercent === 'number' ? t.pnlPercent : NaN);
 
-const groupBy = (trades: LoggedTrade[], keyOf: (t: LoggedTrade) => string): JournalGroupStats[] => {
+const LEGACY_PAPER_STRATEGY = 'paper_broker_simulation';
+
+const groupBy = (
+  trades: LoggedTrade[],
+  keyOf: (t: LoggedTrade) => string,
+  skipBlank: boolean = false,
+): JournalGroupStats[] => {
   const map = new Map<string, { trades: number; wins: number; pnl: number }>();
   for (const t of trades) {
-    const key = keyOf(t) || 'Unknown';
+    const raw = keyOf(t).trim();
+    if (skipBlank && !raw) continue;
+    const key = raw || 'Unknown';
     const entry = map.get(key) ?? { trades: 0, wins: 0, pnl: 0 };
     entry.trades++;
     if (t.outcome === TradeOutcome.WIN) entry.wins++;
@@ -103,7 +111,14 @@ export const computeJournalStats = (trades: LoggedTrade[]): JournalStats => {
     currentStreak: decided.length ? run : 0,
     bestWinStreak,
     bestLossStreak,
-    perStrategy: groupBy(decided, t => t.analysis?.strategy || 'Unknown'),
+    perStrategy: groupBy(
+      decided,
+      t => {
+        const s = (t.analysis?.strategy || '').trim();
+        return s === LEGACY_PAPER_STRATEGY ? '' : s;
+      },
+      true,
+    ),
     perSymbol: groupBy(decided, t => t.analysis?.coinName || 'Unknown'),
   };
 };

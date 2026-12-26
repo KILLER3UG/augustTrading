@@ -144,6 +144,8 @@ const normalizeStoredAccount = async (
             fundingPaidUsd: numOr(p.fundingPaidUsd, 0),
             lastFundingSlotMs,
             closedQty: numOr(p.closedQty, 0, 0),
+            ...(isFiniteNum(p.highPrice) && p.highPrice > 0 ? { highPrice: p.highPrice } : {}),
+            ...(isFiniteNum(p.lowPrice) && p.lowPrice > 0 ? { lowPrice: p.lowPrice } : {}),
             ...(typeof p.skillSlug === 'string' ? { skillSlug: p.skillSlug } : {}),
             ...(typeof p.thesis === 'string' ? { thesis: p.thesis } : {}),
         });
@@ -185,6 +187,8 @@ const normalizeStoredAccount = async (
             ...(t as unknown as PaperAccount['closedTrades'][number]), // validated field by field above
             closedQty: numOr(t.closedQty, t.qty as number, 0),
             takeProfits: tpList(t.takeProfits, issues, `settlement ${String(t.positionId)} takeProfits`),
+            ...(isFiniteNum(t.highPrice) && t.highPrice > 0 ? { highPrice: t.highPrice } : {}),
+            ...(isFiniteNum(t.lowPrice) && t.lowPrice > 0 ? { lowPrice: t.lowPrice } : {}),
         });
     }
 
@@ -614,14 +618,15 @@ export const evaluatePaperTick = async (
             day: account.dayKey,
             equity: account.dayStartEquityUsd,
         };
+        const extremesBefore = account.positions.map(p => `${p.id}:${p.highPrice ?? ''}:${p.lowPrice ?? ''}`).join('|');
         const outcome = evaluateTickCore(account, fullTick);
         const guardChanged = outcome.account.killSwitchActive !== guardBefore.kill
             || outcome.account.dayKey !== guardBefore.day
             || outcome.account.dayStartEquityUsd !== guardBefore.equity;
-        // A guard mutation (drawdown trip, UTC day rollover, day-start equity) is
-        // state the next tick and the UI read even when no trade event fired.
-        // Returning before the persist lost it on reload.
-        if (outcome.events.length === 0 && !guardChanged) return outcome;
+        const extremesChanged = outcome.account.positions.map(p => `${p.id}:${p.highPrice ?? ''}:${p.lowPrice ?? ''}`).join('|') !== extremesBefore;
+        // A guard or price-extreme mutation is state the next tick and the UI
+        // read even when no trade event fired; returning early would lose it.
+        if (outcome.events.length === 0 && !guardChanged && !extremesChanged) return outcome;
         await persistAccount(outcome.account, user);
         if (outcome.settlements.length) publishSettlements(outcome.settlements);
         return outcome;

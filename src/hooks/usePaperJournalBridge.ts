@@ -1,16 +1,21 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import type { LoggedTrade } from '../types';
-import { registerPaperJournalSink, getPaperSettlements, startPaperTickMonitor } from '../services/paper/PaperBrokerService';
+import {
+    getPaperAccount,
+    registerPaperJournalSink,
+    startPaperTickMonitor,
+    subscribePaperAccount,
+} from '../services/paper/PaperBrokerService';
 import { mergePaperSettlements } from '../services/paper/paperJournal';
-import type { PaperSettledTrade } from '../services/paper/paperCore';
+import type { PaperAccount, PaperSettledTrade } from '../services/paper/paperCore';
 
 /**
  * Pass 3: the paper broker's closed ledger is the AUTHORITATIVE copy; the
- * Trade Log receives each settlement through this one bridge. Replay the
- * ledger on mount/username change (a close that happened while no surface was
- * mounted still lands), then merge live settlements as they settle.
- * `mergePaperSettlements` is idempotent, so a replay can never duplicate.
- * Lifted out of `App` (O-105) unchanged.
+ * Trade Log receives each position's settlements through this one bridge.
+ * Replays the account on mount/username change (including open position IDs so
+ * partial closes stay Open/Pending instead of inflating W/L counts) and keeps
+ * in sync on every account mutation. `mergePaperSettlements` returns `prev`
+ * unchanged when nothing differs, so no-op replays trigger zero re-renders.
  */
 export function usePaperJournalBridge(
     activeUsername: string | null | undefined,
@@ -19,26 +24,31 @@ export function usePaperJournalBridge(
     useEffect(() => {
         if (!activeUsername) return undefined;
         let alive = true;
-        const merge = (settlements: PaperSettledTrade[]) => {
-            if (!alive || settlements.length === 0) return;
-            setLoggedTrades(prev => mergePaperSettlements(prev, settlements));
+        const syncAccount = (account: PaperAccount) => {
+            if (!alive) return;
+            const openIds = new Set(account.positions.map(p => p.id));
+            setLoggedTrades(prev => mergePaperSettlements(prev, account.closedTrades, openIds));
         };
-        registerPaperJournalSink(merge);
-        // The monitor settles SL/TP/liquidation and accrues funding against
-        // live public marks — the mechanics the deterministic core pins are
-        // the ones the running app actually exercises.
+        const mergeLive = (settlements: PaperSettledTrade[]) => {
+            if (!alive || settlements.length === 0) return;
+            void getPaperAccount(activeUsername)
+                .then(syncAccount)
+                .catch(() => {
+                    if (alive) setLoggedTrades(prev => mergePaperSettlements(prev, settlements));
+                });
+        };
+        const unregSink = registerPaperJournalSink(mergeLive);
+        const unsubAccount = subscribePaperAccount(syncAccount);
         const stopMonitor = startPaperTickMonitor();
-        getPaperSettlements(activeUsername)
-            // Always run once on mount even when the broker ledger is empty
-            // (e.g. after a paper reset) so already-saved paper rows still
-            // backfill missing `analysis.rrRatio`; `mergePaperSettlements`
-            // returns `prev` unchanged when nothing updates.
-            .then(settlements => {
-                if (!alive) return;
-                setLoggedTrades(prev => mergePaperSettlements(prev, settlements));
-            })
+        getPaperAccount(activeUsername)
+            .then(syncAccount)
             .catch(() => { /* an unreadable paper ledger must not break the journal */ });
-        return () => { alive = false; stopMonitor(); };
+        return () => {
+            alive = false;
+            unregSink();
+            unsubAccount();
+            stopMonitor();
+        };
     // setLoggedTrades is a useState setter, so listing it never re-runs this.
     }, [activeUsername, setLoggedTrades]);
 }

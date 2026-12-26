@@ -2,18 +2,18 @@
  * paperJournal — the one bridge from the broker's authoritative closed ledger
  * to the Trade Log.
  *
+ * One broker position = ONE Trade Log row, even when it scales out across
+ * multiple partial TP/SL slices. If part of a position is still open in the
+ * broker, the row stays `PENDING` (`paperStillOpen: true`) so partial closes
+ * never inflate the finished win/loss tally.
+ *
  * The paper/live axis is the EXISTING `simulated?: boolean` field, read through
  * `isSimulatedTrade`. `TradeSource` stays what it means ('manual'|'imported'|
  * 'signal' — row provenance); overloading it with 'paper'|'live' would create
- * a second source of truth for the same distinction. Callers that want the
- * brief's wording use `paperSourceOf()`: absent `simulated` ⇒ 'live', so every
- * legacy row is backward-compatible with zero migration.
- *
- * Paper rows are stamped `simulated: true`, so `filterTradesBySimulationMode`
- * keeps them OUT of live win-rate / expectancy / calibration by default.
+ * a second source of truth for the same distinction.
  */
 
-import type { LoggedTrade } from '../../types/trade';
+import type { LoggedTrade, PaperTradeRecord } from '../../types/trade';
 import type { PaperSettledTrade } from './paperCore';
 import {
     PAPER_MAKER_FEE_BPS,
@@ -22,9 +22,13 @@ import {
 } from './paperCore';
 import { isSimulatedTrade } from '../tracking/paperExecution';
 import { TradeOutcome } from '../../types/enums';
-import { plannedRiskRewardSigned } from '../../utils/riskReward';
+import { plannedRiskRewardSigned, targetsByDistance } from '../../utils/riskReward';
+import { computePaperExcursion, humanHoldingDuration } from './paperExcursion';
 
 export type PaperSource = 'paper' | 'live';
+
+/** Legacy placeholder strategy string written before skill-slug attribution. */
+export const LEGACY_PAPER_STRATEGY = 'paper_broker_simulation';
 
 /** The derived Paper|Live label. Legacy/human rows default to live. */
 export const paperSourceOf = (
@@ -32,12 +36,17 @@ export const paperSourceOf = (
 ): PaperSource => isSimulatedTrade(trade) ? 'paper' : 'live';
 
 /** Kept as an explicit named export so a probe can pin the backward-compat rule. */
-export const legacyRowsAreLive = (): PaperSource => paperSourceOf({}) ;
+export const legacyRowsAreLive = (): PaperSource => paperSourceOf({});
+
+const round2 = (n: number): number => Math.round(n * 100) / 100;
+const round4 = (n: number): number => Math.round(n * 10000) / 10000;
+const round6 = (n: number): number => Math.round(n * 1_000_000) / 1_000_000;
+const finitePos = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
 /** Planned R:R from the broker's own levels (nearest target ÷ stop). Returns
  *  `undefined` when stop/targets are absent or the stop sits on the profit side. */
 const paperPlannedRr = (
-    settlement: Pick<PaperSettledTrade, 'side' | 'entryPrice' | 'stopLoss' | 'takeProfits'>,
+    settlement: Pick<PaperTradeRecord, 'side' | 'entryPrice' | 'stopLoss' | 'takeProfits'>,
 ): number | undefined => {
     if (
         settlement.stopLoss === undefined
@@ -57,32 +66,171 @@ const paperPlannedRr = (
     return ratio > 0 ? ratio : undefined;
 };
 
-/** One settled broker row → one journal row, with the broker's numbers verbatim. */
-export const paperSettlementToLoggedTrade = (settlement: PaperSettledTrade): LoggedTrade => {
-    const exitIsMaker = settlement.exitReason === 'tp';
+type SliceWithSymbol = PaperTradeRecord & { symbol?: string; leverage?: number };
+
+const sliceKey = (s: PaperTradeRecord): string =>
+    `${s.positionId}|${s.exitReason}|${s.closedAt}|${s.closedQty ?? s.qty}|${s.exitPrice}`;
+
+const normalizeSlices = (slices: readonly SliceWithSymbol[]): SliceWithSymbol[] => {
+    const seen = new Set<string>();
+    const out: SliceWithSymbol[] = [];
+    for (const s of slices) {
+        const key = sliceKey(s);
+        if (seen.has(key)) continue;
+        seen.add(key);
+        out.push(s);
+    }
+    return out.sort((a, b) => a.closedAt - b.closedAt);
+};
+
+const outcomeForPaper = (netPnlUsd: number, stillOpen: boolean): TradeOutcome => {
+    if (stillOpen) return TradeOutcome.PENDING;
+    if (Math.abs(netPnlUsd) < 0.005) return TradeOutcome.BREAKEVEN;
+    return netPnlUsd > 0 ? TradeOutcome.WIN : TradeOutcome.LOSS;
+};
+
+/** Aggregate one or more broker exit slices for ONE position into ONE journal row. */
+export const paperPositionToLoggedTrade = (
+    rawExits: readonly SliceWithSymbol[],
+    stillOpen: boolean = false,
+    fallback?: { coinName?: string; leverage?: number; existing?: LoggedTrade; existingRows?: readonly LoggedTrade[] },
+): LoggedTrade => {
+    const exits = normalizeSlices(rawExits);
+    const first = exits[0];
+    const last = exits[exits.length - 1];
+
+    const symbol = exits.find(e => e.symbol)?.symbol || fallback?.coinName || 'Unknown';
+    const leverage = exits.find(e => finitePos(e.leverage))?.leverage ?? fallback?.leverage;
+    const totalClosedQty = round6(exits.reduce((sum, e) => sum + (e.closedQty ?? e.qty), 0));
+    const weightedExitPrice = totalClosedQty > 0
+        ? exits.reduce((sum, e) => sum + e.exitPrice * (e.closedQty ?? e.qty), 0) / totalClosedQty
+        : last.exitPrice;
+    const grossPnlUsd = round2(exits.reduce((sum, e) => sum + e.grossPnlUsd, 0));
+    const feesUsd = round2(exits.reduce((sum, e) => sum + e.feesUsd, 0));
+    const fundingPaidUsd = round2(exits.reduce((sum, e) => sum + e.fundingPaidUsd, 0));
+    const netPnlUsd = round2(exits.reduce((sum, e) => sum + e.netPnlUsd, 0));
+
+    const stopLoss = exits.find(e => finitePos(e.stopLoss))?.stopLoss;
+    const allTargets = targetsByDistance(
+        first.entryPrice,
+        exits.flatMap(e => e.takeProfits ?? []),
+    );
+    // Use the broker's qty-weighted slice R as primary: `paperCore` measures
+    // each slice against original entry `riskUsd` (invariant across partial
+    // scale-outs and immune to later stop trails). Fall back to price-derived
+    // stop distance only when slices carry no risk-derived R and stop is valid.
+    const hasSliceR = exits.some(e => typeof e.rMultiple === 'number' && Number.isFinite(e.rMultiple) && e.rMultiple !== 0);
+    const weightedSliceR = totalClosedQty > 0
+        ? exits.reduce((sum, e) => sum + (Number.isFinite(e.rMultiple) ? e.rMultiple : 0) * (e.closedQty ?? e.qty), 0) / totalClosedQty
+        : (Number.isFinite(last.rMultiple) ? last.rMultiple : 0);
+    const validLossStop = finitePos(stopLoss)
+        && (first.side === 'long' ? (stopLoss as number) < first.entryPrice : (stopLoss as number) > first.entryPrice);
+    const totalRiskUsd = validLossStop && totalClosedQty > 0
+        ? Math.abs(first.entryPrice - (stopLoss as number)) * totalClosedQty
+        : 0;
+    const rMultiple = round4(
+        hasSliceR ? weightedSliceR : (totalRiskUsd > 0 ? netPnlUsd / totalRiskUsd : weightedSliceR),
+    );
+
+    const highs = exits.map(e => e.highPrice).filter(finitePos);
+    const lows = exits.map(e => e.lowPrice).filter(finitePos);
+    const anchors = [first.entryPrice, ...exits.map(e => e.exitPrice)].filter(finitePos);
+    const highPrice = highs.length > 0 ? Math.max(...highs, ...anchors) : undefined;
+    const lowPrice = lows.length > 0 ? Math.min(...lows, ...anchors) : undefined;
+
+    const skillSlug = exits.find(e => e.skillSlug?.trim())?.skillSlug?.trim();
+    const thesis = exits.find(e => e.thesis?.trim())?.thesis?.trim();
+    const openedAt = Math.min(...exits.map(e => e.openedAt));
+    const closedAt = Math.max(...exits.map(e => e.closedAt));
+
+    const combinedPaper: PaperTradeRecord & { symbol?: string; leverage?: number } = {
+        positionId: first.positionId,
+        side: first.side,
+        qty: totalClosedQty,
+        closedQty: totalClosedQty,
+        entryPrice: first.entryPrice,
+        exitPrice: weightedExitPrice,
+        grossPnlUsd,
+        feesUsd,
+        fundingPaidUsd,
+        netPnlUsd,
+        rMultiple,
+        exitReason: last.exitReason,
+        ...(stopLoss !== undefined ? { stopLoss } : {}),
+        ...(allTargets.length > 0 ? { takeProfits: allTargets } : {}),
+        openedAt,
+        closedAt,
+        ...(highPrice !== undefined ? { highPrice } : {}),
+        ...(lowPrice !== undefined ? { lowPrice } : {}),
+        ...(skillSlug ? { skillSlug } : {}),
+        ...(thesis ? { thesis } : {}),
+        ...(symbol !== 'Unknown' ? { symbol } : {}),
+        ...(leverage !== undefined ? { leverage } : {}),
+    };
+
+    const exitIsMaker = last.exitReason === 'tp';
     const feeBps = exitIsMaker ? PAPER_MAKER_FEE_BPS : PAPER_TAKER_FEE_BPS;
-    // The assumptions describe the EXIT leg the journal row settles: a stop
-    // really did pay adverse slippage, a resting TP really did not. The ENTRY
-    // leg's fee is inside `paper.feesUsd` (the row's total).
-    const slippageBps = settlement.exitReason === 'sl' ? PAPER_STOP_SLIPPAGE_BPS : 0;
-    const createdAt = new Date(settlement.openedAt).toISOString();
-    const closedAt = new Date(settlement.closedAt).toISOString();
-    const rrRatio = paperPlannedRr(settlement);
-    return {
-        id: `paper-${settlement.positionId}-${settlement.exitReason}-${settlement.closedAt}`,
+    const slippageBps = last.exitReason === 'sl' ? PAPER_STOP_SLIPPAGE_BPS : 0;
+    const createdAt = new Date(openedAt).toISOString();
+    const closedIso = new Date(closedAt).toISOString();
+
+    const existingRows = fallback?.existingRows && fallback.existingRows.length > 0
+        ? fallback.existingRows
+        : (fallback?.existing ? [fallback.existing] : []);
+    // Preserve an explicit stored 0 (e.g. inverted SL); otherwise compute from levels.
+    const existingRr = existingRows.find(r => typeof r.analysis?.rrRatio === 'number' && Number.isFinite(r.analysis.rrRatio))?.analysis?.rrRatio;
+    const rrRatio = existingRr !== undefined ? existingRr : paperPlannedRr(combinedPaper);
+
+    const existingStrategy = existingRows
+        .map(r => r.analysis?.strategy)
+        .find(s => Boolean(s && s !== LEGACY_PAPER_STRATEGY));
+    const strategy = skillSlug ?? existingStrategy ?? '';
+
+    // Preserve a genuine post-mortem written by a review on ANY collapsed row,
+    // while stripping the old legacy copy where `paperJournal` stuffed `thesis` into `postMortem`.
+    const postMortemHost = existingRows.find(r =>
+        Boolean(r.postMortem?.trim()
+            && (r.postMortemCreatedAt || r.postMortemModel || r.postMortem.trim() !== thesis)),
+    );
+
+    const excursion = computePaperExcursion({ paper: combinedPaper, paperExits: exits });
+    const levFactor = finitePos(leverage) ? leverage : 1;
+    const leveragedMfePct = excursion ? round2(excursion.mfePct * levFactor) : undefined;
+    const leveragedMaePct = excursion ? round2(excursion.maePct * levFactor) : undefined;
+    const durationMs = Math.max(0, closedAt - openedAt);
+    const durationText = humanHoldingDuration(openedAt, closedAt);
+
+    // Spread all existing rows (oldest -> newest priority on primary) so user
+    // corrections, discipline tags, rootCauseClass, tradeType, etc. survive re-sync.
+    const preserved: Partial<LoggedTrade> = {};
+    for (let i = existingRows.length - 1; i >= 0; i--) {
+        Object.assign(preserved, existingRows[i]);
+    }
+    delete preserved.postMortem;
+    delete preserved.postMortemCreatedAt;
+    delete preserved.postMortemModel;
+    if (stillOpen) delete preserved.outcomeResolvedAt;
+    if (postMortemHost) {
+        preserved.postMortem = postMortemHost.postMortem;
+        if (postMortemHost.postMortemCreatedAt) preserved.postMortemCreatedAt = postMortemHost.postMortemCreatedAt;
+        if (postMortemHost.postMortemModel) preserved.postMortemModel = postMortemHost.postMortemModel;
+    }
+
+    const userCorrected = preserved.resolutionSource === 'correction';
+
+    const base: LoggedTrade = {
+        ...preserved,
+        id: `paper-${first.positionId}`,
         analysis: {
-            // A paper fill is NOT a model verdict. Low confidence + probability 0
-            // make that explicit instead of smuggling a fabricated grade into
-            // any stats a trader might enable on the simulated filter.
-            coinName: settlement.symbol,
-            direction: settlement.side === 'long' ? 'Long' : 'Short',
+            coinName: symbol,
+            direction: first.side === 'long' ? 'Long' : 'Short',
             confidence: 'Low',
             probability: 0,
-            strategy: 'paper_broker_simulation',
-            activeStrategies: [],
-            entryPoints: [{ description: 'Paper fill', price: String(settlement.entryPrice) }],
-            stopLoss: settlement.stopLoss !== undefined ? String(settlement.stopLoss) : '—',
-            takeProfit: (settlement.takeProfits ?? []).map(price => ({ price: String(price) })),
+            strategy,
+            activeStrategies: strategy ? [strategy] : [],
+            entryPoints: [{ description: 'Paper fill', price: String(first.entryPrice) }],
+            stopLoss: stopLoss !== undefined ? String(stopLoss) : '—',
+            takeProfit: allTargets.map(price => ({ price: String(price) })),
             ...(rrRatio !== undefined ? { rrRatio } : {}),
             marketConditions: {
                 pattern: 'locally simulated paper execution',
@@ -92,70 +240,161 @@ export const paperSettlementToLoggedTrade = (settlement: PaperSettledTrade): Log
                 macd: 'not observed by a model',
                 sentiment: 'not observed by a model',
             },
-            historicalCorrelation: 'not applicable — simulated execution',
+            historicalCorrelation: thesis || 'not applicable — simulated execution',
             createdAt,
         },
-        // A paper close always pays fees, so an exactly-0 net is a theoretical
-        // boundary; the enum has no scratch state and PENDING would misread an
-        // unsettled row, so the boundary books conservatively as a LOSS.
-        outcome: settlement.netPnlUsd > 0 ? TradeOutcome.WIN : TradeOutcome.LOSS,
-        timestamp: closedAt,
+        outcome: userCorrected && preserved.outcome ? preserved.outcome : outcomeForPaper(netPnlUsd, stillOpen),
+        timestamp: closedIso,
         decidedAt: createdAt,
-        outcomeResolvedAt: closedAt,
-        resolutionSource: 'tracker',
+        ...(stillOpen ? {} : { outcomeResolvedAt: closedIso }),
+        resolutionSource: userCorrected ? 'correction' : 'tracker',
         simulated: true,
+        ...(leverage !== undefined ? { leverage } : {}),
         fillAssumptions: {
             feeBps,
             spreadBps: 0,
             slippageBps,
             gapFillMode: 'gap_open',
         },
-        paper: settlement,
-        pnlAmount: settlement.netPnlUsd,
-        rMultiple: settlement.rMultiple,
-        realizedR: settlement.rMultiple,
-        netR: settlement.rMultiple,
+        paper: combinedPaper,
+        paperExits: exits,
+        paperStillOpen: stillOpen,
+        pnlAmount: netPnlUsd,
+        rMultiple,
+        realizedR: rMultiple,
+        netR: rMultiple,
         slippageModeled: false,
-        ...(settlement.thesis ? { postMortem: settlement.thesis } : {}),
+        ...(excursion && leveragedMfePct !== undefined && leveragedMaePct !== undefined ? {
+            maxFavorableExcursion: leveragedMfePct,
+            maxAdverseExcursion: leveragedMaePct,
+            excursionSource: 'tracker' as const,
+            resolutionRecord: {
+                mfePercent: leveragedMfePct,
+                maePercent: leveragedMaePct,
+                ...(excursion.mfeR !== null ? { mfeR: excursion.mfeR } : {}),
+                ...(excursion.maeR !== null ? { maeR: -excursion.maeR } : {}),
+                timeToResolutionMs: durationMs,
+                ...(durationText ? { timeToResolution: durationText } : {}),
+            },
+        } : {}),
     } as LoggedTrade;
+
+    return base;
+};
+
+/** One settled broker row → one journal row, with the broker's numbers verbatim. */
+export const paperSettlementToLoggedTrade = (settlement: PaperSettledTrade): LoggedTrade =>
+    paperPositionToLoggedTrade([settlement], false);
+
+const paperRowEquivalent = (a: LoggedTrade, b: LoggedTrade): boolean => {
+    if (a.id !== b.id || a.outcome !== b.outcome || a.paperStillOpen !== b.paperStillOpen) return false;
+    if (a.pnlAmount !== b.pnlAmount || a.rMultiple !== b.rMultiple) return false;
+    if (a.analysis?.rrRatio !== b.analysis?.rrRatio) return false;
+    if (a.analysis?.strategy !== b.analysis?.strategy) return false;
+    if (a.postMortem !== b.postMortem) return false;
+    if (a.maxFavorableExcursion !== b.maxFavorableExcursion || a.maxAdverseExcursion !== b.maxAdverseExcursion) return false;
+    const aExits = a.paperExits ?? [];
+    const bExits = b.paperExits ?? [];
+    if (aExits.length !== bExits.length) return false;
+    for (let i = 0; i < aExits.length; i++) {
+        if (sliceKey(aExits[i]) !== sliceKey(bExits[i])) return false;
+        if (aExits[i].highPrice !== bExits[i].highPrice || aExits[i].lowPrice !== bExits[i].lowPrice) return false;
+        if (aExits[i].thesis !== bExits[i].thesis || aExits[i].skillSlug !== bExits[i].skillSlug) return false;
+    }
+    return true;
 };
 
 /**
- * Merge the broker's settled ledger into a journal list without duplicates.
- * Called once on App mount (for settlements that closed while no surface was
- * mounted) and on every live settlement through the registered sink. Also
- * backfills `analysis.rrRatio` on already-saved paper rows that predate it.
+ * Merge the broker's settled ledger into the journal list:
+ *  - collapses partial exit slices sharing a `positionId` into ONE trade row;
+ *  - keeps half-closed positions `PENDING` (`paperStillOpen: true`) while the
+ *    broker still holds them open (and never turns them into a finished win on
+ *    an account reset where `settlements` is empty);
+ *  - backfills `analysis.rrRatio`, strips legacy `paper_broker_simulation`, and
+ *    detaches entry `thesis` from `postMortem` on already-saved rows;
+ *  - returns the exact original `trades` reference on a no-op replay.
  */
 export const mergePaperSettlements = (
     trades: LoggedTrade[],
     settlements: readonly PaperSettledTrade[],
+    openPositionIds?: ReadonlySet<string>,
 ): LoggedTrade[] => {
-    const byKey = new Map<string, PaperSettledTrade>();
-    for (const settlement of settlements) {
-        byKey.set(`${settlement.positionId}|${settlement.exitReason}|${settlement.closedAt}`, settlement);
+    const incomingByPos = new Map<string, PaperSettledTrade[]>();
+    for (const s of settlements) {
+        const list = incomingByPos.get(s.positionId);
+        if (list) list.push(s);
+        else incomingByPos.set(s.positionId, [s]);
     }
-    const seen = new Set<string>();
-    let backfilled = false;
-    const mergedExisting = trades.map(trade => {
-        if (!trade.paper) return trade;
-        const key = `${trade.paper.positionId}|${trade.paper.exitReason}|${trade.paper.closedAt}`;
-        seen.add(key);
-        if (trade.analysis && trade.analysis.rrRatio == null) {
-            const rrRatio = paperPlannedRr(byKey.get(key) ?? trade.paper);
-            if (rrRatio !== undefined) {
-                backfilled = true;
-                return { ...trade, analysis: { ...trade.analysis, rrRatio } };
-            }
+
+    const existingByPos = new Map<string, LoggedTrade[]>();
+    for (const t of trades) {
+        if (!t.paper) continue;
+        const pid = t.paper.positionId;
+        const list = existingByPos.get(pid);
+        if (list) list.push(t);
+        else existingByPos.set(pid, [t]);
+    }
+
+    const allPositionIds = new Set<string>([...existingByPos.keys(), ...incomingByPos.keys()]);
+    if (allPositionIds.size === 0) return trades;
+
+    const builtByPos = new Map<string, LoggedTrade>();
+    for (const pid of allPositionIds) {
+        const prevRows = existingByPos.get(pid) ?? [];
+        const incoming = incomingByPos.get(pid) ?? [];
+        const prevSlices: SliceWithSymbol[] = prevRows.flatMap(r =>
+            r.paperExits && r.paperExits.length > 0 ? r.paperExits : (r.paper ? [r.paper] : []),
+        );
+        // Authoritative broker slices come FIRST so richer fields (`highPrice`,
+        // `lowPrice`, `thesis`, `skillSlug`, `symbol`, `leverage`) win over stale saved slices.
+        const allSlices = [...incoming, ...prevSlices];
+        if (allSlices.length === 0) continue;
+
+        const prevStillOpen = prevRows.some(r => r.paperStillOpen === true);
+        let stillOpen: boolean;
+        if (openPositionIds !== undefined) {
+            if (openPositionIds.has(pid)) stillOpen = true;
+            // Only mark a previously-open position closed when the broker still
+            // owns its ledger (i.e. `incoming.length > 0`), never because a
+            // paper-account reset wiped both `positions` and `closedTrades`.
+            else if (incoming.length > 0) stillOpen = false;
+            else stillOpen = prevStillOpen;
+        } else {
+            stillOpen = prevStillOpen;
         }
-        return trade;
-    });
-    const additions: LoggedTrade[] = [];
-    for (const settlement of settlements) {
-        const key = `${settlement.positionId}|${settlement.exitReason}|${settlement.closedAt}`;
-        if (seen.has(key)) continue;
-        seen.add(key);
-        additions.push(paperSettlementToLoggedTrade(settlement));
+
+        const primaryExisting = prevRows[0];
+        builtByPos.set(pid, paperPositionToLoggedTrade(allSlices, stillOpen, {
+            coinName: primaryExisting?.analysis?.coinName,
+            leverage: primaryExisting?.leverage,
+            existing: primaryExisting,
+            existingRows: prevRows,
+        }));
     }
-    if (additions.length > 0) return [...mergedExisting, ...additions];
-    return backfilled ? mergedExisting : trades;
+
+    const emitted = new Set<string>();
+    const next: LoggedTrade[] = [];
+    for (const t of trades) {
+        if (!t.paper) {
+            next.push(t);
+            continue;
+        }
+        const pid = t.paper.positionId;
+        if (emitted.has(pid)) continue;
+        emitted.add(pid);
+        const built = builtByPos.get(pid);
+        if (built) next.push(built);
+    }
+    for (const [pid, built] of builtByPos) {
+        if (emitted.has(pid)) continue;
+        emitted.add(pid);
+        next.push(built);
+    }
+
+    if (next.length === trades.length && next.every((row, i) =>
+        row === trades[i] || (row.paper && trades[i].paper && paperRowEquivalent(trades[i], row)),
+    )) {
+        return trades;
+    }
+    return next;
 };

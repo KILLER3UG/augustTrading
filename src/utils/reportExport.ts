@@ -54,9 +54,9 @@ export const exportTradesCSV = (trades: LoggedTrade[]): void => {
             t.pnlAmount ?? '',
             t.pnlPercent ?? '',
             a.detectedPatternFamily || '',
-            a.strategy || '',
+            a.strategy === 'paper_broker_simulation' ? '' : (a.strategy || ''),
             a.confidence || '',
-            (t.postMortem || '').slice(0, 300),
+            (t.postMortem || t.paper?.thesis || '').slice(0, 300),
         ];
     });
     const csv = [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
@@ -115,7 +115,7 @@ export const exportTradesHTML = (trades: LoggedTrade[]): void => {
             <td>${escapeHtml(t.leverage) || '—'}x</td>
             <td>${t.pnlAmount !== undefined ? t.pnlAmount.toFixed(2) : (t.pnlPercent !== undefined ? `${t.pnlPercent >= 0 ? '+' : ''}${t.pnlPercent.toFixed(1)}%` : '—')}</td>
             <td>${escapeHtml(a.detectedPatternFamily) || '—'}</td>
-            <td>${escapeHtml(a.strategy) || '—'}</td>
+            <td>${escapeHtml(a.strategy === 'paper_broker_simulation' ? '' : a.strategy) || '—'}</td>
         </tr>`;
     }).join('');
 
@@ -201,7 +201,7 @@ export const trainingRecordFor = (t: LoggedTrade): Record<string, unknown> => {
     const decision = {
         symbol: t.analysis?.coinName ?? null,
         direction: t.analysis?.direction ?? null,
-        strategy: t.analysis?.strategy ?? null,
+        strategy: t.analysis?.strategy === 'paper_broker_simulation' ? null : (t.analysis?.strategy ?? null),
         strategyFamily: t.analysis?.strategyFamily ?? null,
         verdictProbability: typeof t.analysis?.probability === 'number' ? t.analysis.probability : null,
         entry: t.analysis?.entryPoints?.[0]?.price ?? null,

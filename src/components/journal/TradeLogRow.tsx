@@ -13,14 +13,17 @@ import { ChevronRightIcon } from '../shared/Icons';
 import StatusPill, { VerdictReviewPill, type PillTone } from '../ui/StatusPill';
 import { captureEfficiencyPct } from '../../utils/disciplineAnalytics';
 import { tradeTaughtLesson } from '../../utils/journalProvenance';
-import { fmtRiskReward, plannedRiskRewardFromAnalysis } from '../../utils/riskReward';
+import { fmtRiskReward, fmtSignedR, plannedRiskRewardFromAnalysis } from '../../utils/riskReward';
 import { phtDayYear } from '../../utils/timezone';
 import { formatLevel } from '../../utils/verdictLevels';
 import { isSimulatedTrade } from '../../services/tracking/paperExecution';
+import { LEGACY_PAPER_STRATEGY } from '../../services/paper/paperJournal';
+import { summarizePaperOutcome } from '../../services/paper/paperExcursion';
 
 const OUTCOME_PILL: { [key in TradeOutcome]?: { tone: PillTone; text: string } } = {
     [TradeOutcome.WIN]: { tone: 'up', text: 'Win' },
     [TradeOutcome.LOSS]: { tone: 'down', text: 'Loss' },
+    [TradeOutcome.BREAKEVEN]: { tone: 'neutral', text: 'Break-even' },
     [TradeOutcome.PENDING]: { tone: 'info', text: 'Open' },
     [TradeOutcome.ENTRY_NOT_HIT]: { tone: 'neutral', text: 'No entry' },
     [TradeOutcome.SKIPPED]: { tone: 'neutral', text: 'Skipped' },
@@ -54,11 +57,23 @@ const TradeLogRowImpl: React.FC<{
     // by eye. Same glyph the chips use, one vocabulary.
     const tradeType = trade.tradeType || analysis?.tradeType;
     const rawStrategy = (analysis?.activeStrategies || [])[0] || analysis?.strategy || '';
-    const strategy = rawStrategy && !/\*\*|FINAL TRADE PLAN|#\s/.test(rawStrategy)
-        ? rawStrategy
+    const cleanedStrategy = rawStrategy === LEGACY_PAPER_STRATEGY ? '' : rawStrategy;
+    const strategy = cleanedStrategy && !/\*\*|FINAL TRADE PLAN|#\s/.test(cleanedStrategy)
+        ? cleanedStrategy
         : (analysis?.detectedPatternFamily || '');
     const pnlLabel = pnlAmount !== undefined
-        ? signed(pnlAmount, pnlAmount.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }))
+        ? (() => {
+            const abs = Math.abs(pnlAmount);
+            const digits = abs < 100 ? 2 : 0;
+            const formatted = abs.toLocaleString('en-US', {
+                style: 'currency',
+                currency: 'USD',
+                minimumFractionDigits: digits,
+                maximumFractionDigits: digits,
+            });
+            const sign = Number(abs.toFixed(digits)) === 0 ? '' : pnlAmount > 0 ? '+' : '-';
+            return `${sign}${formatted}`;
+        })()
         : pnlPercent !== undefined
             ? signed(pnlPercent, `${pnlPercent.toLocaleString('en-US', { maximumFractionDigits: 1 })}%`)
             : null;
@@ -69,12 +84,19 @@ const TradeLogRowImpl: React.FC<{
         : null;
     // How much of the move was kept; only once a measured excursion exists.
     const capture = captureEfficiencyPct(trade);
+    const paperSummary = trade.paper ? summarizePaperOutcome(trade) : null;
+    const paperR = trade.paper && !trade.paperStillOpen && typeof trade.realizedR === 'number' && Number.isFinite(trade.realizedR)
+        ? fmtSignedR(trade.realizedR)
+        : null;
+    const thesisPreview = trade.paper?.thesis?.trim() || '';
     const meta = [
         direction,
         tradeType ? `${tradeType === 'scalp' ? '◆' : '◇'} ${tradeType}` : null,
         strategy || null,
+        paperSummary?.rowTag || null,
         phtDayYear(timestamp),
         pnlLabel,
+        paperR,
         alphaLabel,
         capture !== null ? `cap ${capture.toFixed(0)}%` : null,
     ].filter(Boolean).join(' · ');
@@ -99,6 +121,14 @@ const TradeLogRowImpl: React.FC<{
                     <span className="flex min-w-0 items-center gap-2">
                         <span className="truncate text-ui-base font-medium text-zinc-100" title={coinName}>{coinName}</span>
                         <OutcomeBadge outcome={outcome} />
+                        {trade.paperStillOpen && (
+                            <span
+                                data-testid="trade-log-partial-badge"
+                                className="rounded-control border border-hairline bg-white/[0.04] px-1.5 py-0.5 font-figure text-ui-2xs text-zinc-300"
+                            >
+                                Partial
+                            </span>
+                        )}
                         {isSimulatedTrade(trade) && (
                             <span
                                 data-testid="trade-log-simulated-badge"
@@ -111,6 +141,11 @@ const TradeLogRowImpl: React.FC<{
                         {isInsight && <span className="text-ui-xs first-letter:uppercase text-zinc-500">memory</span>}
                     </span>
                     <span className="mt-0.5 block truncate text-ui-sm tabular-nums text-zinc-500" title={meta}>{meta}</span>
+                    {thesisPreview && (
+                        <span className="mt-0.5 block truncate text-ui-xs text-zinc-400" title={thesisPreview}>
+                            {thesisPreview}
+                        </span>
+                    )}
                 </span>
                 {hasPlan && (
                     <span data-testid="trade-log-plan" className="hidden shrink-0 items-center gap-3 md:flex">

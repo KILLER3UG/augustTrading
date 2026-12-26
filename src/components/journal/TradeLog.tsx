@@ -20,6 +20,7 @@ import { SurfaceTitle } from '../ui/SurfaceTitle';
 import { Button } from '../ui/Button';
 import { TradeLessons } from './TradeLessons';
 import { OutcomeBadge, TradeLogRow } from './TradeLogRow';
+import { PaperTradeBreakdown } from './PaperTradeBreakdown';
 interface TradeLogContentProps {
     trades: LoggedTrade[];
     onDeleteTrades: (ids: string[]) => void;
@@ -112,7 +113,7 @@ const TradeDetailView: React.FC<{
                             {formatPaperFillAssumptions(trade.fillAssumptions ?? analysis?.fillAssumptions)} · {PAPER_EXECUTION_SCOPE}
                         </p>
                     )}
-
+                    <PaperTradeBreakdown trade={trade} />
                     <details className="mt-10 group">
                         <summary className="cursor-pointer text-ui-base text-zinc-400 hover:text-zinc-200 list-none flex items-center gap-2">
                             <ChevronDownIcon className="w-4 h-4 transition-transform group-open:rotate-180" aria-hidden="true" />

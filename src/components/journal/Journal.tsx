@@ -314,9 +314,17 @@ const JournalAnalyticsSummary: React.FC<{ trades: LoggedTrade[] }> = ({ trades }
   }, [trades.length]);
   if (stats.total === 0) return null;
   const top = stats.perStrategy[0];
+  const decided = stats.wins + stats.losses;
+  const openCount = trades.filter(t => t.outcome === TradeOutcome.PENDING).length;
+  const winRateValue = decided > 0 ? `${stats.winRate}%` : '—';
+  const winRateSub = openCount > 0
+    ? `${stats.wins}W / ${stats.losses}L · ${openCount} open`
+    : decided < stats.total
+      ? `${stats.wins}W / ${stats.losses}L of ${decided} decided`
+      : `${stats.wins}W / ${stats.losses}L of ${stats.total}`;
   return (
     <div className="grid grid-cols-2 gap-6 sm:grid-cols-4">
-      <Stat label="Win rate" value={`${stats.winRate}%`} sub={`${stats.wins}W / ${stats.losses}L of ${stats.total}`} />
+      <Stat label="Win rate" value={winRateValue} sub={winRateSub} />
       <Stat label="Expectancy" value={`${stats.expectancyR > 0 ? '+' : ''}${stats.expectancyR}R`} sub={`avg win ${stats.avgWinR}R · avg loss ${stats.avgLossR}R`} />
       <Stat
         label="Streak"
