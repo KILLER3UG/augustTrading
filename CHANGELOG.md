@@ -3,6 +3,19 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.13.1 — 2026-12-26
+
+Range: `v1.13.0..main`. Trade Log entry/exit indicator snapshots with win/loss pattern attribution, safer Binance Futures stop-loss sequencing and leftover exit cleanup, and faster tests + cached Rust CI.
+
+### Added
+
+- **Entry & exit indicator snapshots + win/loss pattern attribution:** captures zero-lookahead closed-candle technical, volume/orderflow, multi-timeframe, and derivatives indicators at entry (`decision.indicatorsAtEntry`) and exit (`outcome.indicatorsAtExit`), computes entry→exit shifts (`indicatorDeltas`), derives deterministic win/loss pattern tags (`patternTags` + `whyWonOrLost`), displays a monochrome Entry → Exit comparison table in **Trade Log** and **Journal → Records**, and exports them in JSONL, CSV, and Markdown.
+- **Safer Binance Futures orders & leftover stop cleanup:** arms the Binance stop-loss *before* sending the entry order, verifies stop status (`confirmed` / `unconfirmed` / `missing`) on the receipt, refuses a Binance entry without a stop-loss, and automatically sweeps August-tagged leftover stop/target orders on close and on **Test & sync**.
+
+### Performance & Reliability
+
+- **9× faster unit tests & 6× faster Rust runtime tests:** replaced real wall-clock sleeps in Binance Rust tests with a virtual clock, parallelized Windows loopback port checks in `agent_bridge`, built native test binaries once per run, shimmed `requestIdleCallback` in compaction tests, and added Cargo caching for `verify / rust` in CI.
+
 ## v1.13.0 — 2026-12-26
 
 Range: `v1.12.5..main`. Real exchanges alongside Paper Trading, detailed Trade Records with CSV/MD/JSONL exports, and early trade closing.
