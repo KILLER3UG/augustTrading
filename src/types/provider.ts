@@ -9,8 +9,9 @@
  * - messages: Anthropic-style /v1/messages
  * - responses: OpenAI Responses API /responses
  * - google: Gemini generateContent (generativelanguage.googleapis.com)
+ * - local_cli: Desktop allowlisted local CLI subscription bridge (claude/codex/gemini)
  */
-export type ApiFormat = 'chat_completions' | 'messages' | 'responses' | 'google';
+export type ApiFormat = 'chat_completions' | 'messages' | 'responses' | 'google' | 'local_cli';
 
 /**
  * Harness-level reasoning effort — the thinking tier a request was sent under.
@@ -211,10 +212,11 @@ export const API_FORMAT_LABELS: Record<ApiFormat, string> = {
   messages: 'Messages (/v1/messages)',
   responses: 'Responses (/responses)',
   google: 'Google Gemini (generateContent)',
+  local_cli: 'Local CLI subscription (desktop)',
 };
 
 export const parseApiFormat = (value: unknown): ApiFormat => {
-  if (value === 'messages' || value === 'responses' || value === 'google' || value === 'chat_completions') {
+  if (value === 'messages' || value === 'responses' || value === 'google' || value === 'chat_completions' || value === 'local_cli') {
     return value;
   }
   return 'chat_completions';

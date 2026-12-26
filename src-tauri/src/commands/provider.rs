@@ -110,6 +110,23 @@ pub async fn provider_chat(
     request: Value,
 ) -> Result<Value, String> {
     let request = provider_request(&request);
+    if request.config.api_format == "local_cli" {
+        let (sender, mut receiver) = tokio::sync::mpsc::unbounded_channel::<ProviderChunk>();
+        let forward = tauri::async_runtime::spawn(async move {
+            while let Some(chunk) = receiver.recv().await {
+                let _ = app.emit("provider:chunk", &chunk);
+            }
+        });
+        let result =
+            august_runtime::cli_provider::run_cli_chat(&request, &state.cancellations, Some(&sender))
+                .await;
+        drop(sender);
+        let _ = forward.await;
+        return Ok(match result {
+            Ok(response) => provider_success(response),
+            Err(error) => provider_failure(error),
+        });
+    }
     let client = match guarded_client(&request.config.base_url) {
         Ok(client) => client,
         Err(message) => return Ok(json!({ "ok": false, "message": message })),
@@ -151,6 +168,9 @@ pub async fn provider_discover(config: Value) -> Value {
             .map(str::to_owned),
         thinking_capable: None,
     };
+    if config.api_format == "local_cli" {
+        return json!({ "ok": true, "status": 200, "body": "{\"data\":[]}" });
+    }
     let client = match guarded_client(&config.base_url) {
         Ok(client) => client,
         Err(message) => return json!({ "ok": false, "message": message }),

@@ -168,7 +168,7 @@ export const useModelCatalogRefresh = (
             let cutOff = 0;
             try {
                 const targets = configsRef.current.filter(
-                    p => p.isEnabled && (p.baseUrl || '').trim().length > 0 && ((p.apiKey || '').trim().length > 0 || isLocalBaseUrl(p.baseUrl))
+                    p => p.isEnabled && p.apiFormat !== 'local_cli' && (p.baseUrl || '').trim().length > 0 && ((p.apiKey || '').trim().length > 0 || isLocalBaseUrl(p.baseUrl))
                         && (!opts.providerId || p.id === opts.providerId),
                 );
                 const results = await Promise.allSettled(

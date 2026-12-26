@@ -13,6 +13,7 @@ import {
     serverAddressFor, supportsPull,
     type LocalServerState,
 } from '../../services/providers/localModelServers';
+import { LocalCliProviderCard } from './LocalCliProviderCard';
 
 const BUTTON = 'min-h-[28px] rounded-control border border-hairline px-3 py-1.5 text-ui-xs font-semibold transition-colors disabled:cursor-not-allowed disabled:opacity-50';
 const QUIET = `${BUTTON} bg-surface-panel text-zinc-200 hover:border-line hover:bg-zinc-800`;
@@ -222,6 +223,7 @@ export const LocalModelsCard: React.FC<Props> = ({ configs, onAddCustomProvider,
                 </div>
             )}
             {note && <p className="mt-2 text-ui-xs leading-4 text-zinc-400" role="status" data-testid="local-models-note">{note}</p>}
+            <LocalCliProviderCard configs={configs} onAddCustomProvider={onAddCustomProvider} onUpdateProvider={onUpdateProvider} />
         </section>
     );
 };

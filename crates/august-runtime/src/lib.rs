@@ -3,6 +3,7 @@
 //! drive them without a window.
 
 pub mod agent_bridge;
+pub mod cli_provider;
 mod client_files;
 pub mod exchange;
 pub mod market_fetch;

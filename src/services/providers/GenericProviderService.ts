@@ -57,6 +57,7 @@ import { extractTokenUsage, TokenUsage } from '../../utils/tokenUsage';
 import { observePromptRatio } from '../../utils/tokenEstimate';
 import type { ElectronUpdateStatus } from '../../types/electron';
 import { chatMessagesToGemini, googleGenerateUrl, parseGeminiResponse } from '../../utils/googleGeminiFormat';
+import { localCliWebFallbackTransport } from './localCliProvider';
 import { createThinkingStreamGate, extractAndStripThinkBlocks } from '../../utils/thinkingSplit';
 import { REASONING_CHANNEL_PROMPT } from '../../constants/prompts/chatPrompts';
 
@@ -1468,12 +1469,11 @@ const withRequestTimeout = (call: StringTransport): StringTransport =>
  *  where one path learns about a new format and the other silently returns ''.
  *  Keep both call paths going through `stringTransportFor`. */
 const STRING_TRANSPORTS: Record<ProviderConfig['apiFormat'], StringTransport> = {
-    // chatCompletionsCall applies its own per-attempt timeout internally
-    // (needed for its jsonMode retry), so it is NOT wrapped.
     chat_completions: chatCompletionsCall,
     messages: withRequestTimeout(messagesCall),
     responses: withRequestTimeout(responsesCall),
     google: withRequestTimeout(googleCall),
+    local_cli: (config) => localCliWebFallbackTransport(config),
 };
 
 export const stringTransportFor = (format: ProviderConfig['apiFormat']): StringTransport => {
@@ -1632,7 +1632,7 @@ async function sendChatRequestOnce(
                         options?.signal?.removeEventListener('abort', cancelRequest);
                     });
                 }
-                if (usesDevProviderProxy()) {
+                if (usesDevProviderProxy() && effectiveConfig.apiFormat !== 'local_cli') {
                     const patch = reasoningPatchFor(effectiveConfig, options);
                     return fetch(DEV_PROVIDER_PROXY_PATH, {
                         method: 'POST',
@@ -1791,7 +1791,7 @@ async function sendChatTurnOnce(
                         options?.signal?.removeEventListener('abort', cancelRequest);
                     }
                 }
-                if (usesDevProviderProxy()) {
+                if (usesDevProviderProxy() && effectiveConfig.apiFormat !== 'local_cli') {
                     const patch = reasoningPatchFor(effectiveConfig, options);
                     const response = await fetch(DEV_PROVIDER_PROXY_PATH, {
                         method: 'POST',
@@ -2169,7 +2169,7 @@ async function* streamChatRequestOnce(
         // Dev browser on localhost: route through the CORS-avoiding Vite
         // provider proxy, which passes SSE through. Direct SDK streaming from
         // the browser fails for providers without CORS headers (e.g. opencode).
-        if (usesDevProviderProxy()) {
+        if (usesDevProviderProxy() && effectiveConfig.apiFormat !== 'local_cli') {
             const canStreamFormat = effectiveConfig.apiFormat === 'chat_completions'
                 || (!options?.jsonMode && (
                     effectiveConfig.apiFormat === 'messages'
