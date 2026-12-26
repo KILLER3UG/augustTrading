@@ -4,8 +4,8 @@ import { TradeOutcome } from './enums';
 import { TradeAnalysis } from './analysis';
 import { Message, DebateTurn, PatternMemoryGateView } from './message';
 import { RootCauseClass } from './learning';
-import type { PaperEntryContext } from './paper';
-export type { PaperEntryContext };
+import type { PaperEntryContext, TradeIndicatorSnapshot, TradeOutcomeAttribution } from './paper';
+export type { PaperEntryContext, TradeIndicatorSnapshot, TradeOutcomeAttribution };
 
 /**
  * Benchmark-relative alpha settled at outcome time (skill vs tide): the
@@ -355,6 +355,8 @@ export interface LoggedTrade {
   paper?: PaperTradeRecord;
   paperExits?: PaperTradeRecord[];
   paperStillOpen?: boolean;
+  indicatorsAtEntry?: TradeIndicatorSnapshot;
+  indicatorsAtExit?: TradeIndicatorSnapshot;
 }
 
 /** The broker facts a settled paper row carries beside the generic journal
@@ -381,6 +383,7 @@ export interface PaperTradeRecord {
   highPrice?: number;
   lowPrice?: number;
   entryContext?: PaperEntryContext;
+  indicatorsAtExit?: TradeIndicatorSnapshot;
   skillSlug?: string;
   thesis?: string;
 }

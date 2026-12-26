@@ -19,6 +19,7 @@ import type {
     PaperPosition,
     PaperSettledTrade,
 } from './paperCore';
+import { sanitizeIndicatorSnapshot } from './paperIndicatorAttribution';
 
 export interface PaperTradePlan {
     entry: number;
@@ -386,8 +387,9 @@ export const readStoredClosedTrades = (
             t.netPnlUsd, t.rMultiple, t.openedAt, t.closedAt, t.leverage].every(helpers.isFiniteNum)
         && ['sl', 'tp', 'manual_close', 'liquidation'].includes(String(t.exitReason));
     if (!ok) { issues.push('a closed settlement failed validation and was dropped'); return []; }
-    const { entryContext: rawEntryCtx, ...rawRest } = t as Record<string, unknown>;
+    const { entryContext: rawEntryCtx, indicatorsAtExit: rawExitInd, ...rawRest } = t as Record<string, unknown>;
     const cleanClosedCtx = helpers.sanitizeEntryContext(rawEntryCtx);
+    const cleanExitInd = sanitizeIndicatorSnapshot(rawExitInd);
     return [{
         ...(rawRest as unknown as PaperSettledTrade),
         ...readPaperNotes(t.notes),
@@ -396,6 +398,7 @@ export const readStoredClosedTrades = (
         ...(helpers.isFiniteNum(t.highPrice) && t.highPrice > 0 ? { highPrice: t.highPrice } : {}),
         ...(helpers.isFiniteNum(t.lowPrice) && t.lowPrice > 0 ? { lowPrice: t.lowPrice } : {}),
         ...(cleanClosedCtx ? { entryContext: cleanClosedCtx } : {}),
+        ...(cleanExitInd ? { indicatorsAtExit: cleanExitInd } : {}),
     }];
 });
 

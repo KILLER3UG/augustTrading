@@ -24,6 +24,7 @@ import { isSimulatedTrade } from '../tracking/paperExecution';
 import { TradeOutcome } from '../../types/enums';
 import { plannedRiskRewardSigned, targetsByDistance } from '../../utils/riskReward';
 import { computePaperExcursion, humanHoldingDuration } from './paperExcursion';
+import { formatEntryIndicatorsForMarketConditions } from './paperIndicatorAttribution';
 
 export type PaperSource = 'paper' | 'live';
 
@@ -110,7 +111,9 @@ export const paperPositionToLoggedTrade = (
     const fundingPaidUsd = round2(exits.reduce((sum, e) => sum + e.fundingPaidUsd, 0));
     const netPnlUsd = round2(exits.reduce((sum, e) => sum + e.netPnlUsd, 0));
 
-    const entryContext = exits.find(e => e.entryContext)?.entryContext;
+    const entryContext = exits.find(e => e.entryContext?.indicatorsAtEntry)?.entryContext ?? exits.find(e => e.entryContext)?.entryContext;
+    const indicatorsAtEntry = entryContext?.indicatorsAtEntry;
+    const indicatorsAtExit = stillOpen ? undefined : last.indicatorsAtExit;
     const stopLoss = entryContext?.initialStopLoss ?? exits.find(e => finitePos(e.stopLoss))?.stopLoss;
     const allTargets = targetsByDistance(
         first.entryPrice,
@@ -169,6 +172,7 @@ export const paperPositionToLoggedTrade = (
         ...(highPrice !== undefined ? { highPrice } : {}),
         ...(lowPrice !== undefined ? { lowPrice } : {}),
         ...(entryContext ? { entryContext } : {}),
+        ...(indicatorsAtExit ? { indicatorsAtExit } : {}),
         ...(skillSlug ? { skillSlug } : {}),
         ...(thesis ? { thesis } : {}),
         ...(symbol !== 'Unknown' ? { symbol } : {}),
@@ -229,6 +233,7 @@ export const paperPositionToLoggedTrade = (
     const tfAlignment = entryContext?.regimesByTf
         ? Object.entries(entryContext.regimesByTf).map(([tf, r]) => `${tf}: ${r}`).join(' · ')
         : '';
+    const mcFromInd = formatEntryIndicatorsForMarketConditions(indicatorsAtEntry);
     const canonicalRegime = (() => {
         const r = (entryContext?.regime ?? '').toLowerCase();
         if (r === 'trending' || r.startsWith('trending_')) return 'trending' as const;
@@ -254,12 +259,13 @@ export const paperPositionToLoggedTrade = (
             takeProfit: allTargets.map(price => ({ price: String(price) })),
             ...(rrRatio !== undefined ? { rrRatio } : {}),
             marketConditions: {
-                pattern: entryContext?.regime || 'locally simulated paper execution',
+                pattern: entryContext?.regime || indicatorsAtEntry?.adxRegime || 'locally simulated paper execution',
                 candleBehavior: 'not observed by a model',
-                timeframeAlignment: tfAlignment || 'not observed by a model',
-                rsi: 'not observed by a model',
-                macd: 'not observed by a model',
-                sentiment: entryContext?.spotVsPerp || 'not observed by a model',
+                timeframeAlignment: tfAlignment || mcFromInd.timeframeAlignment || 'not observed by a model',
+                rsi: mcFromInd.rsi || 'not observed by a model',
+                macd: mcFromInd.macd || 'not observed by a model',
+                sentiment: entryContext?.spotVsPerp || mcFromInd.sentiment || 'not observed by a model',
+                ...(mcFromInd.atr !== undefined ? { atr: mcFromInd.atr } : {}),
             },
             historicalCorrelation: thesis || 'not applicable — simulated execution',
             createdAt,
@@ -281,6 +287,8 @@ export const paperPositionToLoggedTrade = (
         paper: combinedPaper,
         paperExits: exits,
         paperStillOpen: stillOpen,
+        ...(indicatorsAtEntry ? { indicatorsAtEntry } : {}),
+        ...(indicatorsAtExit ? { indicatorsAtExit } : {}),
         pnlAmount: netPnlUsd,
         ...(pnlPercent !== undefined ? { pnlPercent } : {}),
         rMultiple,
@@ -315,6 +323,7 @@ const paperRowEquivalent = (a: LoggedTrade, b: LoggedTrade): boolean => {
     if (a.pnlAmount !== b.pnlAmount || a.pnlPercent !== b.pnlPercent || a.rMultiple !== b.rMultiple) return false;
     if (a.costR !== b.costR || a.marketRegime !== b.marketRegime) return false;
     if (JSON.stringify(a.paper?.entryContext ?? null) !== JSON.stringify(b.paper?.entryContext ?? null)) return false;
+    if (JSON.stringify(a.paper?.indicatorsAtExit ?? null) !== JSON.stringify(b.paper?.indicatorsAtExit ?? null)) return false;
     if (a.analysis?.rrRatio !== b.analysis?.rrRatio) return false;
     if (a.analysis?.strategy !== b.analysis?.strategy) return false;
     if (a.postMortem !== b.postMortem) return false;
@@ -326,6 +335,7 @@ const paperRowEquivalent = (a: LoggedTrade, b: LoggedTrade): boolean => {
         if (sliceKey(aExits[i]) !== sliceKey(bExits[i])) return false;
         if (aExits[i].highPrice !== bExits[i].highPrice || aExits[i].lowPrice !== bExits[i].lowPrice) return false;
         if (aExits[i].thesis !== bExits[i].thesis || aExits[i].skillSlug !== bExits[i].skillSlug) return false;
+        if (JSON.stringify(aExits[i].indicatorsAtExit ?? null) !== JSON.stringify(bExits[i].indicatorsAtExit ?? null)) return false;
     }
     return true;
 };

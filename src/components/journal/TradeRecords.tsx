@@ -21,6 +21,7 @@ import Disclosure from '../shared/Disclosure';
 import { FileSpreadsheet, FileText } from '../shared/Icons';
 import { Button } from '../ui/Button';
 import { SectionLabel } from '../ui/SectionLabel';
+import { TradeIndicatorComparison } from './TradeIndicatorComparison';
 
 type Filter = 'all' | TradeRecord['result'];
 const FILTERS: ReadonlyArray<{ id: Filter; label: string }> = [
@@ -172,6 +173,7 @@ const Details: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'] 
             </section>
         )}
         {/* A real trade's lesson is its post-mortem, which History edits. */}
+        <TradeIndicatorComparison entry={r.indicatorsAtEntry} exit={r.indicatorsAtExit} attribution={r.attribution} compact />
         {r.editable ? <WriteLesson key={r.id} record={r} write={write} /> : <Words title="Lesson" text={r.lesson} />}
     </div>
 );

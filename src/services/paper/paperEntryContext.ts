@@ -4,10 +4,11 @@
  * Pure: no network, no clock reads, no DOM.
  */
 
-import type { PaperEntryContext } from '../../types/paper';
+import type { PaperEntryContext, TradeIndicatorSnapshot } from '../../types/paper';
 import type { PaperOrderInput, PaperPendingOrder, PaperPosition, PaperQuote } from './paperCore';
 import { getCachedRegimesByTf, getCachedReplayStats, getCachedSpotVsPerp } from '../trade/marketReadCache';
 import { plannedRiskRewardSigned, targetsByDistance } from '../../utils/riskReward';
+import { sanitizeIndicatorSnapshot } from './paperIndicatorAttribution';
 
 const finite = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n);
 const finitePos = (n: unknown): n is number => finite(n) && n > 0;
@@ -47,6 +48,7 @@ export interface BuildPaperEntryContextInput {
     spotVsPerp?: string | null;
     replayBaseRate?: { sampleCount: number; winRate?: number | null; expectancyR?: number | null } | null;
     orderCreatedAt?: number;
+    indicatorsAtEntry?: TradeIndicatorSnapshot;
 }
 
 export const buildPaperEntryContext = (input: BuildPaperEntryContextInput): PaperEntryContext => {
@@ -117,6 +119,7 @@ export const buildPaperEntryContext = (input: BuildPaperEntryContextInput): Pape
         ...(input.spotVsPerp?.trim() ? { spotVsPerp: input.spotVsPerp.trim() } : {}),
         ...(cleanReplay ? { replayBaseRate: cleanReplay } : {}),
         ...(finitePos(input.orderCreatedAt) ? { orderCreatedAt: input.orderCreatedAt } : {}),
+        ...(input.indicatorsAtEntry ? { indicatorsAtEntry: input.indicatorsAtEntry } : {}),
         sessionUtc: utcSessionOf(input.openedAt),
         entryHourUtc: dt.getUTCHours(),
         entryDayOfWeekUtc: dt.getUTCDay(),
@@ -152,6 +155,7 @@ export const sanitizeEntryContext = (raw: unknown): PaperEntryContext | undefine
         && finite(repRaw.winRate) && finite(repRaw.expectancyR)
         ? { sampleCount: repRaw.sampleCount, winRate: repRaw.winRate, expectancyR: repRaw.expectancyR }
         : undefined;
+    const cleanIndicators = sanitizeIndicatorSnapshot(r.indicatorsAtEntry);
     return {
         orderType,
         ...(fillSrc ? { entryFillSource: fillSrc } : {}),
@@ -178,6 +182,7 @@ export const sanitizeEntryContext = (raw: unknown): PaperEntryContext | undefine
         ...(typeof r.spotVsPerp === 'string' && r.spotVsPerp.trim() ? { spotVsPerp: r.spotVsPerp.trim() } : {}),
         ...(replayBaseRate ? { replayBaseRate } : {}),
         ...(finitePos(r.orderCreatedAt) ? { orderCreatedAt: r.orderCreatedAt } : {}),
+        ...(cleanIndicators ? { indicatorsAtEntry: cleanIndicators } : {}),
         sessionUtc,
         entryHourUtc: r.entryHourUtc as number,
         entryDayOfWeekUtc: r.entryDayOfWeekUtc as number,
@@ -225,6 +230,7 @@ export const refreshEntryContextOnFill = (
         delete next.markPriceAtEntry;
         delete next.basisBps;
     }
+    delete next.indicatorsAtEntry;
     if (finite(params.fundingRate)) next.fundingRateAtEntry = params.fundingRate;
     return next;
 };
@@ -244,8 +250,9 @@ export const attachPaperEntryContext = (params: {
     mark: number | null;
     fundingRate: number | null;
     regime: string | null;
+    indicatorsAtEntry?: TradeIndicatorSnapshot;
 }): void => {
-    const { input, symbol, builtPos, builtOrder, builtRiskUsd, equity, openPositionsAtEntry, nowMs, fillFallback, quote, mark, fundingRate, regime } = params;
+    const { input, symbol, builtPos, builtOrder, builtRiskUsd, equity, openPositionsAtEntry, nowMs, fillFallback, quote, mark, fundingRate, regime, indicatorsAtEntry } = params;
     const target = builtPos ?? builtOrder;
     if (!target) return;
     target.entryContext = buildPaperEntryContext({
@@ -272,5 +279,6 @@ export const attachPaperEntryContext = (params: {
         spotVsPerp: getCachedSpotVsPerp(symbol, nowMs),
         replayBaseRate: getCachedReplayStats(symbol, nowMs),
         ...(builtOrder ? { orderCreatedAt: builtOrder.createdAt } : {}),
+        ...(indicatorsAtEntry ? { indicatorsAtEntry } : {}),
     });
 };

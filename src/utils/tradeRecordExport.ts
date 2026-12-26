@@ -36,37 +36,53 @@ const withPostHocTag = (r: Pick<TradeRecord, 'postHocFields'>, field: PostHocFie
     return r.postHocFields.includes(field) ? `${value} (added after close)` : value;
 };
 
+const safeCsvOptional = (value: string | null | undefined): string => {
+    if (!value) return '';
+    return /^\s*[=+\-@\t\r]/.test(value) ? `'${value}` : value;
+};
+
 export const tradeRecordsCsv = (records: readonly TradeRecord[]): string => {
     const header = [
         'Trade', 'Result', 'Coin', 'Side', 'Strategy', 'Timeframe', 'Account', 'Opened by', 'Order', 'Opened (PHT)', 'Closed (PHT)', 'Held',
         'Entry', 'Average exit', 'Stop', 'Targets', 'Leverage', 'Size (coins)', 'Risk (USD)', 'Gross (USD)', 'Fees (USD)', 'Funding (USD)',
         'Net (USD)', 'Net (R)', 'Return on margin (%)', 'Best move (R)', 'Worst move (R)',
         'Why this trade', 'Evidence', 'Cancel if', 'Plan changes', 'Exits', 'How it ended', 'Lesson',
+        'Entry RSI14', 'Entry ADX', 'Entry RVOL', 'Entry Stop (ATR)', 'Entry EMA Stack', 'Entry CVD', 'Entry HTF Aligned', 'Exit RSI14', 'Pattern tags', 'Why it won/lost',
     ];
-    const rows = records.map(r => [
-        r.number,
-        resultLabel(r),
-        safeCsvText(r.coin),
-        sideLabel(r),
-        safeCsvText(withPostHocTag(r, 'strategy', r.strategy)),
-        safeCsvText(withPostHocTag(r, 'timeframe', r.timeframe)),
-        r.kind === 'paper' ? 'Paper' : 'Real',
-        safeCsvText(r.openedBy),
-        r.orderType ?? NOT_RECORDED,
-        stamp(r.openedAt),
-        r.closedAt === null ? '' : stamp(r.closedAt),
-        heldFor(r),
-        num(r.entry, 8), num(r.exit, 8), num(r.stop, 8), r.targets.map(t => num(t, 8)).join(' / '), num(r.leverage, 2), num(r.qty, 8),
-        num(r.riskUsd, 2), num(r.grossUsd, 2), num(r.feesUsd, 2), num(r.fundingUsd, 2), num(r.netUsd, 2), num(r.netR, 2),
-        num(r.returnOnMarginPct, 2), num(r.bestR, 2), num(r.worstR, 2),
-        safeCsvText(withPostHocTag(r, 'thesis', r.why)),
-        safeCsvText(withPostHocTag(r, 'evidence', r.evidence)),
-        safeCsvText(withPostHocTag(r, 'cancelIf', r.cancelIf)),
-        safeCsvText(r.changes.map(c => `${stamp(c.at)}: stop ${num(c.stopLoss, 8)}, targets ${c.takeProfits.map(t => num(t, 8)).join(' / ')}`).join('; ')),
-        safeCsvText(r.exits.map(e => `${stamp(e.at)}: ${e.reason} at ${num(e.price, 8)}, net ${num(e.netUsd, 2)}`).join('; ')),
-        safeCsvText(r.story),
-        safeCsvText(r.lesson),
-    ]);
+    const rows = records.map(r => {
+        const ei = r.indicatorsAtEntry;
+        const xi = r.indicatorsAtExit;
+        return [
+            r.number,
+            resultLabel(r),
+            safeCsvText(r.coin),
+            sideLabel(r),
+            safeCsvText(withPostHocTag(r, 'strategy', r.strategy)),
+            safeCsvText(withPostHocTag(r, 'timeframe', r.timeframe)),
+            r.kind === 'paper' ? 'Paper' : 'Real',
+            safeCsvText(r.openedBy),
+            r.orderType ?? NOT_RECORDED,
+            stamp(r.openedAt),
+            r.closedAt === null ? '' : stamp(r.closedAt),
+            heldFor(r),
+            num(r.entry, 8), num(r.exit, 8), num(r.stop, 8), r.targets.map(t => num(t, 8)).join(' / '), num(r.leverage, 2), num(r.qty, 8),
+            num(r.riskUsd, 2), num(r.grossUsd, 2), num(r.feesUsd, 2), num(r.fundingUsd, 2), num(r.netUsd, 2), num(r.netR, 2),
+            num(r.returnOnMarginPct, 2), num(r.bestR, 2), num(r.worstR, 2),
+            safeCsvText(withPostHocTag(r, 'thesis', r.why)),
+            safeCsvText(withPostHocTag(r, 'evidence', r.evidence)),
+            safeCsvText(withPostHocTag(r, 'cancelIf', r.cancelIf)),
+            safeCsvText(r.changes.map(c => `${stamp(c.at)}: stop ${num(c.stopLoss, 8)}, targets ${c.takeProfits.map(t => num(t, 8)).join(' / ')}`).join('; ')),
+            safeCsvText(r.exits.map(e => `${stamp(e.at)}: ${e.reason} at ${num(e.price, 8)}, net ${num(e.netUsd, 2)}`).join('; ')),
+            safeCsvText(r.story),
+            safeCsvText(r.lesson),
+            num(ei?.rsi14 ?? null, 1), num(ei?.adx ?? null, 1), num(ei?.rvol ?? null, 2), num(ei?.stopInAtr ?? null, 2),
+            safeCsvOptional(ei?.emaStack), safeCsvOptional(ei?.cvdTrend),
+            ei?.htfAlignedWithSide === undefined ? '' : (ei.htfAlignedWithSide ? 'yes' : 'no'),
+            num(xi?.rsi14 ?? null, 1),
+            safeCsvOptional(r.attribution?.patternTags.join('; ')),
+            safeCsvOptional(r.attribution?.summary),
+        ];
+    });
     // The BOM tells Excel the file is UTF-8.
     return `\uFEFF${[header, ...rows].map(row => row.map(csvCell).join(',')).join('\r\n')}`;
 };
@@ -109,6 +125,7 @@ const section = (r: TradeRecord): string[] => [
     ...(r.exits.length > 0 ? ['**Exits**', '', ...table(['When', 'How', 'Price', 'Size', 'Net', 'R'],
         r.exits.map(e => [stamp(e.at), e.reason, fmtChartPrice(e.price), num(e.qty, 6), signedUsd(e.netUsd), signedR(e.r)]))] : []),
     ...words('How it ended', r.story),
+    ...(r.attribution ? words('Indicator patterns (why it won/lost)', `${r.attribution.summary}${r.attribution.patternTags.length > 0 ? `\nTags: ${r.attribution.patternTags.join(', ')}` : ''}`) : []),
     ...words('Lesson', r.lesson),
 ];
 

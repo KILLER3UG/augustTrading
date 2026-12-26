@@ -6,10 +6,11 @@
  * recorded": nothing is filled in after the fact, and any pre-trade field
  * backfilled after a close is explicitly tagged in `postHocFields`.
  */
-import type { LoggedTrade } from '../../types/trade';
+import type { LoggedTrade, TradeIndicatorSnapshot, TradeOutcomeAttribution } from '../../types/trade';
 import { TradeOutcome } from '../../types/enums';
 import type { PaperAccount, PaperSettledTrade } from '../paper/paperCore';
 import type { PaperTradeNotes, PostHocField } from '../paper/paperNotes';
+import { analyzeTradeOutcomePatterns } from '../paper/paperIndicatorAttribution';
 import { tickPriceMoveOf } from '../paper/paperPriceMove';
 import { EXIT_LABEL, paperTradeResults, type PaperOutcome } from '../paper/paperReadout';
 import { isSimulatedTrade } from '../tracking/paperExecution';
@@ -73,6 +74,9 @@ export interface TradeRecord {
     exits: TradeExit[];
     /** How it was won or lost, from the saved numbers only. */
     story: string;
+    indicatorsAtEntry: TradeIndicatorSnapshot | null;
+    indicatorsAtExit: TradeIndicatorSnapshot | null;
+    attribution: TradeOutcomeAttribution | null;
     lesson: string | null;
 }
 
@@ -164,15 +168,34 @@ const paperRecord = (
     const moveSource = move ? (move.source ?? (tickMove ? 'ticks' : 'candles')) : null;
     const movePartial = move ? (move.partial ?? (moveSource === 'candles')) : false;
 
+    const indicatorsAtEntry = base.entryContext?.indicatorsAtEntry ?? ordered.find(e => e.entryContext?.indicatorsAtEntry)?.entryContext?.indicatorsAtEntry ?? null;
+    const indicatorsAtExit = stillOpen ? null : (ordered[ordered.length - 1]?.indicatorsAtExit ?? null);
     const netUsd = result ? result.usd : null;
+    const bestR = moved(long ? move?.high : move?.low, 1);
+    const worstR = moved(long ? move?.low : move?.high, -1);
+    const closeReason = notes.closeReason ?? ordered.find(e => e.notes?.closeReason)?.notes?.closeReason ?? null;
+    const resKey: 'win' | 'loss' | 'even' | 'open' = stillOpen || !result ? 'open' : result.outcome;
+    const grossUsd = result ? sum(exits.map(e => e.grossPnlUsd)) : null;
+    const attribution = analyzeTradeOutcomePatterns({
+        side: base.side,
+        outcome: resKey,
+        grossPnlUsd: grossUsd,
+        netPnlUsd: netUsd,
+        exitReason: ordered[ordered.length - 1]?.exitReason ?? null,
+        closeReason,
+        mfeR: movePartial ? null : bestR,
+        maeR: movePartial ? null : worstR,
+        entryIndicators: indicatorsAtEntry ?? undefined,
+        exitIndicators: indicatorsAtExit ?? undefined,
+    }) ?? null;
     const draft: Omit<TradeRecord, 'story' | 'number'> = {
         id, kind: 'paper', editable: false, coin: base.symbol, side: base.side,
-        result: stillOpen || !result ? 'open' : result.outcome,
+        result: resKey,
         strategy: notes.strategy ?? null,
         timeframe: notes.timeframe ?? null,
         openedBy: notes.openedBy ?? null,
         closedBy: notes.closedBy ?? ordered.find(e => e.notes?.closedBy)?.notes?.closedBy ?? null,
-        closeReason: notes.closeReason ?? ordered.find(e => e.notes?.closeReason)?.notes?.closeReason ?? null,
+        closeReason,
         orderType: notes.orderType ?? null,
         openedAt: base.openedAt,
         closedAt: stillOpen ? null : ordered[ordered.length - 1]?.closedAt ?? null,
@@ -186,14 +209,14 @@ const paperRecord = (
         qty: notes.plan?.qty ?? closedQty + (open?.qty ?? 0),
         leverage: base.leverage,
         riskUsd: riskUsd > 0 ? riskUsd : null,
-        grossUsd: result ? sum(exits.map(e => e.grossPnlUsd)) : null,
+        grossUsd,
         feesUsd: result ? sum(exits.map(e => e.feesUsd)) : null,
         fundingUsd: result ? sum(exits.map(e => e.fundingPaidUsd)) : null,
         netUsd,
         netR: netUsd !== null && riskUsd > 0 ? netUsd / riskUsd : null,
         returnOnMarginPct: result?.roePct ?? null,
-        bestR: moved(long ? move?.high : move?.low, 1),
-        worstR: moved(long ? move?.low : move?.high, -1),
+        bestR,
+        worstR,
         moveSource,
         movePartial,
         why: base.thesis ?? null,
@@ -210,6 +233,9 @@ const paperRecord = (
             feesUsd: e.feesUsd,
             r: Number.isFinite(e.rMultiple) ? e.rMultiple : null,
         })),
+        indicatorsAtEntry,
+        indicatorsAtExit,
+        attribution,
         lesson: notes.lesson ?? null,
     };
     return { ...draft, story: storyOf(draft) };
@@ -232,6 +258,17 @@ const loggedRecord = (t: LoggedTrade): Omit<TradeRecord, 'number'> => {
         : t.outcome === TradeOutcome.BREAKEVEN
             ? 'even'
             : 'loss';
+    const indicatorsAtEntry = t.indicatorsAtEntry ?? null;
+    const indicatorsAtExit = t.indicatorsAtExit ?? null;
+    const attribution = analyzeTradeOutcomePatterns({
+        side: a?.direction === 'Short' ? 'short' : 'long',
+        outcome: result,
+        netPnlUsd: t.pnlAmount ?? null,
+        mfeR: t.resolutionRecord?.mfeR ?? null,
+        maeR: t.resolutionRecord?.maeR !== undefined ? Math.abs(t.resolutionRecord.maeR) : null,
+        entryIndicators: indicatorsAtEntry ?? undefined,
+        exitIndicators: indicatorsAtExit ?? undefined,
+    }) ?? null;
     const draft: Omit<TradeRecord, 'story' | 'number'> = {
         id: t.id, kind: 'real', editable: false,
         coin: a?.coinName || NOT_RECORDED,
@@ -254,6 +291,9 @@ const loggedRecord = (t: LoggedTrade): Omit<TradeRecord, 'number'> => {
         bestR: null, worstR: null, moveSource: null, movePartial: false,
         why: null, evidence: null, cancelIf: null, postHocFields: [],
         changes: [], exits: [],
+        indicatorsAtEntry,
+        indicatorsAtExit,
+        attribution,
         lesson: t.postMortem ?? null,
     };
     const mistakes = (t.mistakeTags ?? []).map(tag => tag.replace(/_/g, ' '));

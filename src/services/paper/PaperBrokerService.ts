@@ -19,6 +19,7 @@ import { evaluatePlanLocalSync } from '../trade/proposalGate';
 import { fallbackAdversaryVerdict } from '../trade/adversaryReview';
 import { getCachedRegime } from '../trade/marketReadCache';
 import { attachPaperEntryContext, sanitizeEntryContext } from './paperEntryContext';
+import { enrichOrderIndicators, enrichTickIndicators, type IndicatorSnapshotProvider } from './paperIndicatorCapture';
 import { readPaperFunding } from './paperFunding';
 import { flagCorrupt } from './paperCorruption';
 import { annotatePaperTrade, archiveFinishedTrades, readPaperNotes, readStoredClosedTrades } from './paperNotes';
@@ -406,6 +407,7 @@ export interface SubmitPaperOrderDeps {
     preTradeHooks?: PreTradeHooksSettings;
     regime?: string | null;
     betaOverrides?: Readonly<Record<string, number>>;
+    indicatorProvider?: IndicatorSnapshotProvider;
 }
 
 /**
@@ -452,7 +454,7 @@ export const submitPaperOrder = async (
         const frame = cutPaperLiveFrame(symbol);
         const { positions, pendingOrders } = await getPaperAccount(username, nowMs);
         if (frame && [...positions, ...pendingOrders].some(held => held.symbol === symbol)) {
-            await evaluatePaperTick(symbol, frameTick(frame, Date.now(), await readPaperFunding(symbol)), username);
+            await evaluatePaperTick(symbol, frameTick(frame, Date.now(), await readPaperFunding(symbol)), username, { captureLiveIndicators: !deps.quoteProvider && !deps.knownSymbol && !deps.markPrices && typeof document !== 'undefined' });
         }
     }
 
@@ -555,6 +557,7 @@ export const submitPaperOrder = async (
             const liveMarkForCtx = input.action === 'open_limit' ? (getPaperLiveFrame(tradedSymbol, PAPER_FRAME_FRESH_MS, nowMs)?.mark ?? null) : mark;
             attachPaperEntryContext({ input, symbol: tradedSymbol, builtPos, builtOrder, builtRiskUsd, equity, openPositionsAtEntry: account.positions.length, nowMs, fillFallback: receipt.fillFallback, quote, mark: liveMarkForCtx, fundingRate: effectiveFunding, regime });
         }
+        await enrichOrderIndicators({ action: input.action, account: receipt.account, positionId: receipt.positionId, orderId: receipt.orderId, settlements: receipt.settlements, nowMs, provider: deps.indicatorProvider, liveCapture: !deps.quoteProvider && !deps.knownSymbol && !deps.markPrices && typeof document !== 'undefined', ops: { username, withWriteLock: withPaperWriteLock, getAccount: getPaperAccount, persistAccount, publishSettlements } });
         await persistAccount(receipt.account, username);
         if (receipt.settlements?.length) publishSettlements(receipt.settlements);
         return {
@@ -603,6 +606,7 @@ export const evaluatePaperTick = async (
     symbol: string,
     tick: Omit<PaperTick, 'symbol'>,
     username?: string,
+    deps?: { indicatorProvider?: IndicatorSnapshotProvider; captureLiveIndicators?: boolean },
 ): Promise<PaperTickOutcome> => {
     const user = username ?? getActiveUsername() ?? 'default';
     return withPaperWriteLock(async () => {
@@ -632,6 +636,7 @@ export const evaluatePaperTick = async (
         // A guard or price-extreme mutation is state the next tick and the UI
         // read even when no trade event fired; returning early would lose it.
         if (outcome.events.length === 0 && !guardChanged && !extremesChanged) return outcome;
+        await enrichTickIndicators({ outcome, timestamp: tick.timestamp, provider: deps?.indicatorProvider, liveCapture: deps?.captureLiveIndicators === true, ops: { username: user, withWriteLock: withPaperWriteLock, getAccount: getPaperAccount, persistAccount, publishSettlements } });
         await persistAccount(outcome.account, user);
         if (outcome.settlements.length) publishSettlements(outcome.settlements);
         return outcome;
@@ -741,7 +746,7 @@ const drainPendingWsTicks = async (): Promise<void> => {
             const fundingFrames = await readPaperFunding(sym);
             const frame = consumePaperLiveFrame(sym, PAPER_FRAME_FRESH_MS, Date.now());
             if (!frame) continue;
-            await evaluatePaperTick(sym, frameTick(frame, Date.now(), fundingFrames));
+            await evaluatePaperTick(sym, frameTick(frame, Date.now(), fundingFrames), undefined, { captureLiveIndicators: typeof document !== 'undefined' });
         }
     } catch { /* live WS errors recover on next tick or 30s REST fallback */ }
 };
@@ -764,7 +769,7 @@ const runPaperTickSweep = async (): Promise<void> => {
             const tick = await livePaperTick(symbol, Date.now(), true);
             if (!tick) continue;
             const { symbol: _ignored, ...fields } = tick;
-            await evaluatePaperTick(symbol, fields);
+            await evaluatePaperTick(symbol, fields, undefined, { captureLiveIndicators: typeof document !== 'undefined' });
         }
         await sweepCandleInvalidations(await getPaperAccount(), { submitClose: inp => submitPaperOrder(inp) });
     } catch { /* a failed sweep is retried on the next interval */ }

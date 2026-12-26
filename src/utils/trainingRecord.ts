@@ -15,6 +15,7 @@
 import { LoggedTrade, TradeOutcome } from '../types';
 import { computePaperExcursion } from '../services/paper/paperExcursion';
 import { utcSessionOf } from '../services/paper/paperEntryContext';
+import { analyzeTradeOutcomePatterns } from '../services/paper/paperIndicatorAttribution';
 import { captureEfficiencyPct } from './disciplineAnalytics';
 import { parsePrice } from './parsePrice';
 import { plannedRiskRewardFromAnalysis } from './riskReward';
@@ -85,6 +86,9 @@ export const trainingRecordFor = (t: LoggedTrade): Record<string, unknown> => {
         sessionVwap: mc.sessionVwap ?? null,
     } : null;
 
+    const entryIndicators = ctx?.indicatorsAtEntry ?? t.indicatorsAtEntry ?? null;
+    const rawExitIndicators = p?.indicatorsAtExit ?? t.indicatorsAtExit ?? null;
+
     const decision = {
         symbol: t.analysis?.coinName ?? null,
         direction: t.analysis?.direction ?? null,
@@ -127,6 +131,7 @@ export const trainingRecordFor = (t: LoggedTrade): Record<string, unknown> => {
         entryHourUtc: ctx?.entryHourUtc ?? (hasOpenTime ? new Date(openedMs).getUTCHours() : null),
         entryDayOfWeekUtc: ctx?.entryDayOfWeekUtc ?? (hasOpenTime ? new Date(openedMs).getUTCDay() : null),
         marketConditions: cleanedMc,
+        indicatorsAtEntry: entryIndicators,
         invalidationCriteria: t.analysis?.invalidationCriteria ?? [],
         /** The tape's anchor: analysis/open time, not log time. */
         analysisCreatedAt: t.analysis?.createdAt ?? null,
@@ -162,7 +167,32 @@ export const trainingRecordFor = (t: LoggedTrade): Record<string, unknown> => {
         netPnlUsd: e.netPnlUsd,
         rMultiple: e.rMultiple,
         closedAt: new Date(e.closedAt).toISOString(),
+        indicatorsAtExit: e.indicatorsAtExit ?? null,
     }));
+
+    const exitIndicators = stillOpen ? null : rawExitIndicators;
+    const closeReason = ((t.paperExits && t.paperExits.length > 0 ? t.paperExits : p ? [p] : []) as Array<{ notes?: { closeReason?: string } }>)
+        .find(e => e.notes?.closeReason)?.notes?.closeReason ?? null;
+    const mfeRVal = paperExcursion?.mfeR ?? t.resolutionRecord?.mfeR ?? null;
+    const maeRVal = paperExcursion?.maeR !== null && paperExcursion?.maeR !== undefined
+        ? -paperExcursion.maeR
+        : (t.resolutionRecord?.maeR ?? null);
+    const side: 'long' | 'short' = p?.side ?? (t.analysis?.direction === 'Short' ? 'short' : 'long');
+    const outcomeKey: 'win' | 'loss' | 'even' | 'open' = stillOpen
+        ? 'open'
+        : t.outcome === TradeOutcome.WIN ? 'win' : t.outcome === TradeOutcome.BREAKEVEN ? 'even' : 'loss';
+    const attribution = analyzeTradeOutcomePatterns({
+        side,
+        outcome: outcomeKey,
+        grossPnlUsd: p && finite(p.grossPnlUsd) ? p.grossPnlUsd : null,
+        netPnlUsd: finite(t.pnlAmount) ? t.pnlAmount : null,
+        exitReason: p?.exitReason ?? null,
+        closeReason,
+        mfeR: mfeRVal,
+        maeR: maeRVal !== null ? Math.abs(maeRVal) : null,
+        entryIndicators: entryIndicators ?? undefined,
+        exitIndicators: exitIndicators ?? undefined,
+    });
 
     const outcome = {
         outcome: t.outcome,
@@ -191,14 +221,16 @@ export const trainingRecordFor = (t: LoggedTrade): Record<string, unknown> => {
         maxFavorableExcursion: finite(t.maxFavorableExcursion) ? t.maxFavorableExcursion : null,
         unleveragedMfePct: paperExcursion?.mfePct ?? null,
         unleveragedMaePct: paperExcursion?.maePct ?? null,
-        mfeR: paperExcursion?.mfeR ?? t.resolutionRecord?.mfeR ?? null,
-        maeR: paperExcursion?.maeR !== null && paperExcursion?.maeR !== undefined
-            ? -paperExcursion.maeR
-            : (t.resolutionRecord?.maeR ?? null),
+        mfeR: mfeRVal,
+        maeR: maeRVal,
         captureEfficiencyPct: captureEfficiencyPct(t),
         excursionSource: t.excursionSource ?? null,
         extendedSLZoneBreach: t.extendedSLZoneBreach ?? false,
         benchmarkAlphaPct: t.benchmark && finite(t.benchmark.alphaPct) ? t.benchmark.alphaPct : null,
+        indicatorsAtExit: exitIndicators,
+        indicatorDeltas: attribution?.deltas ?? null,
+        patternTags: attribution?.patternTags ?? [],
+        whyWonOrLost: attribution?.summary ?? null,
     };
 
     const lesson = {

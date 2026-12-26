@@ -6,7 +6,7 @@
  */
 
 import React, { useEffect, useState } from 'react';
-import type { LoggedTrade } from '../../types';
+import { TradeOutcome, type LoggedTrade } from '../../types';
 import {
     computePaperExcursion,
     measureCandleExcursion,
@@ -19,6 +19,8 @@ import { formatLevel } from '../../utils/verdictLevels';
 import { fmtSignedR } from '../../utils/riskReward';
 import { phtStamp } from '../../utils/timezone';
 import { TONE, toneClass } from '../../utils/runStatus';
+import { analyzeTradeOutcomePatterns } from '../../services/paper/paperIndicatorAttribution';
+import { TradeIndicatorComparison } from './TradeIndicatorComparison';
 
 const EXIT_LABEL: Record<'tp' | 'sl' | 'manual_close' | 'liquidation', string> = {
     tp: 'Target hit',
@@ -114,6 +116,28 @@ export const PaperTradeBreakdown: React.FC<{ trade: LoggedTrade }> = ({ trade })
         ? Math.round((((paper.side === 'long' ? paper.exitPrice - paper.entryPrice : paper.entryPrice - paper.exitPrice) / paper.entryPrice) * 100) * 100) / 100
         : null;
     const ctx = paper.entryContext;
+    const entryInd = ctx?.indicatorsAtEntry ?? trade.indicatorsAtEntry ?? null;
+    const exitInd = trade.paperStillOpen ? null : (paper.indicatorsAtExit ?? trade.indicatorsAtExit ?? null);
+    const outcomeKey: 'win' | 'loss' | 'even' | 'open' = trade.paperStillOpen || trade.outcome === TradeOutcome.PENDING
+        ? 'open'
+        : trade.outcome === TradeOutcome.WIN ? 'win'
+            : trade.outcome === TradeOutcome.LOSS ? 'loss'
+                : trade.outcome === TradeOutcome.BREAKEVEN ? 'even'
+                    : (Math.abs(paper.netPnlUsd) < 0.005 ? 'even' : paper.netPnlUsd > 0 ? 'win' : 'loss');
+    const closeReason = ((trade.paperExits && trade.paperExits.length > 0 ? trade.paperExits : [paper]) as Array<{ notes?: { closeReason?: string } }>)
+        .find(e => e.notes?.closeReason)?.notes?.closeReason ?? null;
+    const attribution = analyzeTradeOutcomePatterns({
+        side: paper.side,
+        outcome: outcomeKey,
+        grossPnlUsd: paper.grossPnlUsd,
+        netPnlUsd: paper.netPnlUsd,
+        exitReason: paper.exitReason,
+        closeReason,
+        mfeR: excursion?.mfeR ?? null,
+        maeR: excursion?.maeR ?? null,
+        entryIndicators: entryInd ?? undefined,
+        exitIndicators: exitInd ?? undefined,
+    }) ?? null;
     const sliceRoe = (slice: typeof summary.exits[number]): string | null => {
         if (!leverage || leverage <= 0 || slice.entryPrice <= 0) return null;
         const sMargin = ((slice.closedQty ?? slice.qty) * slice.entryPrice) / leverage;
@@ -293,6 +317,8 @@ export const PaperTradeBreakdown: React.FC<{ trade: LoggedTrade }> = ({ trade })
                     </div>
                 </section>
             )}
+
+            <TradeIndicatorComparison entry={entryInd} exit={exitInd} attribution={attribution} />
         </div>
     );
 };
