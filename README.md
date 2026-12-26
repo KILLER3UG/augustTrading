@@ -117,7 +117,7 @@ Auto-updates skip the page: the agreement was accepted on first install.
 | `src-tauri/` | the Tauri desktop shell (commands, verified auto-update, installer config) |
 | `crates/` | Rust: `august-core` (pure logic), `august-runtime` (store, provider wire, agent bridge, MCP), `august-cli` |
 | `agentClient/` | the skills an outside agent installs; the client itself is `crates/august-cli` (`august-cli.exe`, `august-mcp.exe`) |
-| `shared/` | `providerRequestPolicy.cjs`, the one JS wire policy for the renderer and dev proxy |
+| `shared/` | `providerRequestPolicy.cjs`, the one JS wire policy for the renderer and dev proxy, with its Claude half in `claudeRequestPolicy.cjs` and `anthropicMessages.cjs` |
 
 ## Documentation
 

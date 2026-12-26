@@ -1,47 +1,18 @@
 /**
  * Per-provider request mappers: the app-level `ChatMessage` shape → the wire
  * shape each provider's request body expects. The Google mapper lives in
- * `utils/googleGeminiFormat` (`chatMessagesToGemini`); this module owns the
- * Anthropic `messages` and OpenAI `responses` shapes plus the system-message
- * join they share. Moved verbatim out of GenericProviderService, which
+ * `utils/googleGeminiFormat` (`chatMessagesToGemini`) and the Anthropic one in
+ * `shared/anthropicMessages.cjs`; this module owns the OpenAI `responses` shape
+ * plus the system-message join. Moved verbatim out of GenericProviderService, which
  * re-exports them so its public surface is unchanged.
  */
 
 import type { ChatMessage, ContentPart } from './GenericProviderService';
 
-/** One Anthropic `messages` content block, as this module emits them. */
-export type AnthropicContentBlock =
-    | { type: 'text'; text: string }
-    | { type: 'image'; source: { type: 'base64'; media_type: string; data: string } | { type: 'url'; url: string } };
-
 /** One OpenAI `responses` input item (system rows travel in `instructions`). */
 export interface ResponsesInputItem {
     role: ChatMessage['role'];
     content: string | Array<{ type: 'input_text'; text: string } | { type: 'input_image'; image_url: string }>;
-}
-
-/** Convert a ChatMessage's content to Anthropic message content blocks. */
-export function toAnthropicContent(content: string | ContentPart[] | null): AnthropicContentBlock[] {
-    if (content == null) return [];
-    if (typeof content === 'string') {
-        return content ? [{ type: 'text', text: content }] : [];
-    }
-    return content.map((part): AnthropicContentBlock => {
-        if (part.type === 'text') return { type: 'text', text: part.text };
-        const url = part.image_url.url;
-        const commaIdx = url.indexOf(',');
-        if (url.startsWith('data:') && commaIdx !== -1) {
-            // data:image/png;base64,<payload> — carry the real media type
-            // (JPEG/WebP screenshots were previously hardcoded as PNG).
-            const header = url.slice(5, commaIdx);
-            const mimeMatch = header.match(/^image\/(png|jpeg|webp|gif)\b/i);
-            const mediaType = mimeMatch ? mimeMatch[1].toLowerCase() : 'png';
-            return { type: 'image', source: { type: 'base64', media_type: `image/${mediaType}`, data: url.slice(commaIdx + 1) } };
-        }
-        // Non-data URL — pass through as a URL source instead of silently
-        // emitting an empty base64 payload.
-        return { type: 'image', source: { type: 'url', url } };
-    });
 }
 
 /** Every system message, in order, joined ONCE. The messages and responses

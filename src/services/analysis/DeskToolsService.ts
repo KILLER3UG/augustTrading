@@ -16,7 +16,7 @@ import {
 import { looksTruncatedToolCall, malformedToolCallReason, parseTextToolCalls, stripTextToolCalls } from './deskTools/parsers';
 import { TOOL_CACHE_TTL_MS, chartCacheScope, clearDeskToolCache, inFlightPrewarm, isRepeatGatedTool, prewarmKey, repeatCallNotice, toolCacheKey } from './deskTools/toolCache';
 import { digestToolResult, isActionableToolResult, toolActionFromResult } from './deskTools/digest';
-/** * Desk tools — live lookups analysts can call before writing the trade brief. * Uses existing market services + a keyless web search (DuckDuckGo). * Confirmed ToolForge tools (model-authored HTTP recipes, services/tools/ * toolForge) merge into the same loop via their own hardened executor. */ import type { ProviderConfig } from '../../types/provider';
+/** * Desk tools — live lookups analysts can call before writing the trade brief. * Uses existing market services + a keyless web search (DuckDuckGo). * Confirmed ToolForge tools (model-authored HTTP recipes, services/tools/ * toolForge) merge into the same loop via their own hardened executor. */ import { hasNativeTools, type ProviderConfig } from '../../types/provider';
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { CACHEABLE_TOOLS, isBlockedInPlanMode, toolLabel, UNTRUSTED_RESULT_TOOLS } from '../../utils/toolKinds';
 import { dataUnavailable, findArtifactIdIn, findClipIn, harnessTurn, isDataUnavailable } from '../../utils/harnessMarks';
@@ -193,7 +193,7 @@ export async function runDeskToolLoop(params: {
         onToolPayload,
         onToolAction,
         speaker = '',
-        nativeTools = config.apiFormat === 'chat_completions',
+        nativeTools = hasNativeTools(config.apiFormat),
         allowedTools,
         memoryEnabled,
         lastUserMessage,
@@ -1430,7 +1430,7 @@ export async function* streamChatWithDeskTools(
         }
     }
 
-    const nativeTools = config.apiFormat === 'chat_completions';
+    const nativeTools = hasNativeTools(config.apiFormat);
     const {
         defaultSymbol,
         memoryEnabled,
@@ -1599,7 +1599,7 @@ export async function* streamChatWithDeskTools(
 
     // Quiet until a real tool runs — a status banner via onReasoning made
     // empty-stream paths look non-empty and polluted Thinking cards.
-    // LIVE PATH (chat_completions): every loop round streams through the
+    // LIVE PATH (native tools): every loop round streams through the
     // queue below, so the answer renders progressively in the chat while
     // tool rounds run — instead of appearing all at once after the loop.
     // Non-native formats keep the collect-then-stream shape (their wire
