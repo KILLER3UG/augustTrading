@@ -31,6 +31,13 @@ export function usePaperJournalBridge(
                 if (!alive) return;
                 const openIds = new Set(account.positions.map(p => p.id));
                 setLoggedTrades(prev => journal.mergePaperSettlements(prev, account.closedTrades, openIds));
+                const allSlices = [...account.closedTrades, ...(account.pastTrades ?? [])];
+                if (allSlices.length > 0) {
+                    const archivedPaper = journal.mergePaperSettlements([], allSlices, openIds);
+                    void import('../services/learning/trainingArchive')
+                        .then(m => m.upsertTrainingRecords(archivedPaper.map(t => m.trainingRecordFromLoggedTrade(t)), activeUsername))
+                        .catch(() => {});
+                }
             };
             const mergeLive = (settlements: PaperSettledTrade[]) => {
                 if (!alive || settlements.length === 0) return;

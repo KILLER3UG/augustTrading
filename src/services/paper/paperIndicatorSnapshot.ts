@@ -337,8 +337,11 @@ export const captureLiveIndicatorSnapshot: IndicatorSnapshotProvider = async (re
     const interval = req.interval ?? '15m';
     const isNearWallClock = Math.abs(Date.now() - req.asOfMs) <= LIVE_WALL_CLOCK_MAX_SKEW_MS;
     const isBtc = symbol === 'BTCUSDT' || symbol === 'BTC';
-    const [k15, k1h, k4h, deriv, book, mark, oiHist, btc1h, btc4h, btcMark] = await Promise.all([
-        withTimeout(fetchFuturesOHLCV(symbol, interval, 220), CAPTURE_TIMEOUT_MS),
+    // Fetch the symbol's primary series first; if offline or unavailable, bail out
+    // cleanly without firing secondary derivatives or BTCUSDT context requests.
+    const k15 = await withTimeout(fetchFuturesOHLCV(symbol, interval, 220), CAPTURE_TIMEOUT_MS);
+    if (!k15 || k15.length < MIN_BARS) return undefined;
+    const [k1h, k4h, deriv, book, mark, oiHist, btc1h, btc4h, btcMark] = await Promise.all([
         withTimeout(fetchFuturesOHLCV(symbol, '1h', 220), CAPTURE_TIMEOUT_MS),
         withTimeout(fetchFuturesOHLCV(symbol, '4h', 220), CAPTURE_TIMEOUT_MS),
         isNearWallClock ? withTimeout(fetchDerivativesData(symbol), CAPTURE_TIMEOUT_MS) : Promise.resolve(null),
@@ -349,7 +352,6 @@ export const captureLiveIndicatorSnapshot: IndicatorSnapshotProvider = async (re
         !isBtc ? withTimeout(fetchFuturesOHLCV('BTCUSDT', '4h', 220), CAPTURE_TIMEOUT_MS) : Promise.resolve(null),
         !isBtc && isNearWallClock ? withTimeout(fetchMarkIndex('BTCUSDT'), CAPTURE_TIMEOUT_MS) : Promise.resolve(null),
     ]);
-    if (!k15 || k15.length < MIN_BARS) return undefined;
     const derivOk = deriv && deriv.available !== false;
     const bookOk = book && book.available === true && finite(book.depthImbalance);
     return computeIndicatorSnapshotFromKlines({

@@ -33,6 +33,7 @@ import {
     subscribeExchangeConnections,
 } from '../../../services/exchange/ExchangeService';
 import { formatLevel } from '../../../utils/verdictLevels';
+import { getActiveUsername } from '../../../utils/activeUser';
 import { TONE, toneClass } from '../../../utils/runStatus';
 
 export interface LiveExecutionOptions {
@@ -155,10 +156,26 @@ export const useLiveExchangeExecution = (opts: LiveExecutionOptions) => {
             const res = await executeApprovedRealOrder(preview.confirmationToken);
             setReceipt(res);
             if (res.ok && previewDraft) {
-                publishRealOrderTrade(realOrderReceiptToLoggedTrade(res, previewDraft, {
+                const logged = realOrderReceiptToLoggedTrade(res, previewDraft, {
                     strategy: opts.proposal.skillSlug,
                     thesis: opts.proposal.rationale,
-                }));
+                });
+                const targetUser = getActiveUsername();
+                publishRealOrderTrade(logged);
+                void Promise.all([
+                    import('../../../services/paper/paperIndicatorSnapshot'),
+                    import('../../../services/learning/trainingArchive'),
+                ]).then(async ([snapMod, archMod]) => {
+                    const snap = await snapMod.captureLiveIndicatorSnapshot({
+                        symbol: res.symbol,
+                        side: res.side === 'buy' ? 'long' : 'short',
+                        refPrice: res.price ?? previewDraft.price ?? previewDraft.referencePrice,
+                        stopLoss: previewDraft.stopLoss,
+                        asOfMs: res.executedAt,
+                    });
+                    const enriched = snap ? { ...logged, indicatorsAtEntry: snap } : logged;
+                    await archMod.upsertTrainingRecords([archMod.trainingRecordFromLoggedTrade(enriched)], targetUser);
+                }).catch(() => { /* best-effort entry snapshot archival */ });
             }
             setPreview(null);
             setPreviewDraft(null);
