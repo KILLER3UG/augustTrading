@@ -4,10 +4,11 @@ August Trading is a **local-first** desktop/web app. Your journal, your charts a
 your notebooks live on your machine. This document describes the places data does
 leave it, and what never leaves at all.
 
-Last reviewed: 2026-10-07. Five outbound paths exist: public market data, the AI
+Last reviewed: 2026-12-26. Up to six outbound paths exist: public market data, the AI
 providers you configure, the GitHub update check, the keyless web search a model
-can call, and HTTPS tools you or a model authored — the last two only ever run on
-something you approved.
+can call, HTTPS tools you or a model authored, and (desktop only, opt-in) signed
+requests to an exchange you explicitly connected — the last three only ever run
+on something you approved.
 
 ## What never leaves your machine
 
@@ -20,8 +21,11 @@ something you approved.
   rest with the operating system's keychain (`safeStorage`); in the browser they
   are plaintext in your browser's local storage, which is why the app is meant to
   be run locally or on a machine you trust.
-- **Your exchange account** — the app has no exchange account access at all. It
-  cannot read your balance or positions, and it cannot place or sign a trade.
+- **Your exchange API keys (desktop, opt-in)** — if you connect Bitget, Binance
+  Futures, or OKX in Settings → Paper Trading, credentials are stored separately
+  in `exchange-vault.json` encrypted via Windows DPAPI, never included in journal
+  backups, and never accessible to AI models, desk tools, or MCP agents. Without
+  adding a key, August makes zero authenticated exchange requests.
 
 ## What leaves your machine
 
@@ -37,10 +41,9 @@ The app reads **public** market data to draw charts and compute indicators:
 | `fapi.binance.com/fapi/v1/premium` | funding rate, open interest basis |
 | `stream.binance.com`, `fstream.binance.com` | live price/depth websockets |
 
-These requests carry **no API key, no signature, and no account information**.
+These market-data requests carry **no API key, no signature, and no account information**.
 They are the same requests any price widget on the web makes, and they reveal
-nothing about you beyond an ordinary IP connection. You can verify this: search
-the source for `X-MBX-APIKEY` or any signed endpoint — there is none.
+nothing about you beyond an ordinary IP connection.
 
 ### 2. Your prompts and chart context, to the AI providers *you* configure
 
@@ -86,12 +89,24 @@ on every run: `https` only, private/loopback and cloud-metadata hosts refused,
 and a redirect re-validated against the same rules rather than trusted because
 the first request was.
 
+### 6. Direct signed exchange requests (desktop only, opt-in)
+
+If you explicitly add a Read + Trade API key in **Settings → Paper Trading → Real
+exchanges**, the Rust desktop backend signs direct HTTPS requests (redirects
+disabled, strict host allowlist) only to the venue you configured:
+`api.bitget.com` (Bitget Live/Demo), `fapi.binance.com` / `demo-fapi.binance.com`
+(Binance Futures Live/Demo), or `www.okx.com` (OKX Live/Demo). Requests fire only
+when you click **Test & sync**, cancel an order, or complete the 2-step in-app
+order approval (preview → single-use 60s token → confirm). AI models and MCP
+agents have no code path to these commands.
+
 ## Analytics and tracking
 
 There are none. No telemetry, no crash reporting, no usage analytics, no
-third-party scripts. Everything that leaves the machine is one of the five paths
+third-party scripts. Everything that leaves the machine is one of the six paths
 above: a public market-data request, a message you sent on purpose, the update
-check, a search a model asked for, or a tool you approved.
+check, a search a model asked for, a tool you approved, or an exchange action you
+explicitly triggered.
 
 ## Deleting your data
 

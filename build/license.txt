@@ -45,9 +45,11 @@ PART 2 - TRADING AND FINANCIAL RISK DISCLOSURE
    or simply wrong, even when it looks precise or confident. Verify every
    number and claim yourself before acting on it.
 
-3. You decide, and you act. August Trading places no orders and holds no
-   exchange account access or trading keys. Every trading decision, and every
-   order you place elsewhere, is yours alone, made at your own risk.
+3. You decide, and you act. Every trading decision — whether placed elsewhere
+   or submitted through an optional exchange API key you connect in the desktop
+   app — is yours alone, made at your own risk. No AI model or automated agent
+   can submit or approve a real order; every real order requires your explicit
+   2-step approval inside August.
 
 4. Trading carries substantial risk of loss. Trading futures, derivatives,
    leveraged products and digital assets involves a high risk of losing some,

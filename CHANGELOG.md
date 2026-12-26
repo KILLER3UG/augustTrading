@@ -3,9 +3,20 @@
 All notable releases of August Trading. A release is a `v*` tag on `main`; CI builds and
 verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
+## v1.13.0 — 2026-12-26
+
+Range: `v1.12.5..main`. Real exchanges alongside Paper Trading, detailed Trade Records with CSV/MD/JSONL exports, and early trade closing.
+
+### Added
+
+- **Real exchanges alongside Paper Trading (desktop):** connect Bitget (v2 USDT-M Futures), Binance (USDT-M Futures), or OKX (v5 USDT Perpetual Swaps) in Demo/Testnet or Live mode under **Settings → Paper Trading**. Credentials are encrypted at rest via Windows DPAPI, unreachable by AI models or MCP agents, and every order requires explicit 2-step in-app approval (Preview & arm → Confirm).
+- **Trade Records tab (`Journal → Records`):** one record per trade collapsing partial closes, strategy scoreboards, CSV and Markdown exports, post-hoc annotation tags (`(added after close)`), and editable lessons.
+- **Richer Trade Log & AI training dataset:** planned R:R computed and backfilled on paper rows, profit in both dollars (`$`) and margin `%`, live tick excursions (MFE/MAE), factual exit/cost breakdown, leak-free `PaperEntryContext`, and one-click `JSONL` export.
+- **Early trade closing:** partial early closes (`close_pct` 1–100%), break-even and trailing stop updates when in profit (`SL → BE`), automatic `profit_fade` protection on live ticks, automatic completed-candle `candle_invalidation` exits (e.g. 1h close below a level), and one-click `SL → BE` / `50%` buttons in the Paper trades panel.
+
 ## v1.12.5 — 2026-12-25
 
-Range: `v1.12.4..main`. August no longer reports paper orders that do not exist.
+Range: `v1.12.4..v1.12.5`. August no longer reports paper orders that do not exist.
 
 ### Fixes
 

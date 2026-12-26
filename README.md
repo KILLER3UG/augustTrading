@@ -12,12 +12,14 @@ human-confirmed today.
 Code lives under [`src/`](src/). The full goal and the non-goals are in
 [docs/product/goal.md](docs/product/goal.md).
 
-## What it is not
+## What it is (and what it is not)
 
-August Trading **places no trades**. It has no exchange account access, no API trading key, and no
-order-placement code path: every Binance call is a public market-data endpoint. It reads, analyses,
-proposes, records and journals — a plan is the model's reading of a chart, never an instruction to an
-exchange. It is not financial advice.
+August Trading combines **local Paper Trading** with optional, **trader-approved real/demo exchange
+execution** on desktop (Bitget, Binance Futures, and OKX). Exchange API keys are encrypted at rest
+in the local Windows DPAPI vault (`exchange-vault.json`) and are never included in backups or
+readable by AI models or external agents. **No AI agent or MCP tool can access exchange keys or
+place/approve a real order** — every real order requires your explicit 2-step preview and confirm
+click inside the app. All market-data calls remain public endpoints. It is not financial advice.
 
 Your journal, notebooks and drawings stay on your machine. When you send a message, that message plus
 the market context for the instrument you are looking at is sent to **the AI provider you
