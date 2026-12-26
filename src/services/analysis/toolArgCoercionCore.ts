@@ -297,8 +297,11 @@ export const coerceToolArguments = (
             ['skillSlug', 'skill_slug'],
             ['cancelIf', 'cancel_if'],
             ['closeReason', 'close_reason'],
+            ['closePct', 'close_pct'],
+            ['profitFade', 'profit_fade'],
+            ['candleInvalidation', 'candle_invalidation'],
         ], coercions);
-        coerceNumericFields(out, ['entry_price', 'stop_loss', 'risk_pct', 'notional_usd', 'leverage'], coercions);
+        coerceNumericFields(out, ['entry_price', 'stop_loss', 'risk_pct', 'notional_usd', 'leverage', 'close_pct'], coercions);
         coerceNumberArrayField(out, 'take_profits', coercions);
         if (typeof out.side === 'string') {
             const lower = out.side.trim().toLowerCase();

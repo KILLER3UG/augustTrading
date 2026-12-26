@@ -13,6 +13,7 @@ import {
     EXIT_LABEL, openPaperReadout, OUTCOME_LABEL, paperTradeResults, progressToTarget,
     signedPct, signedR, signedUsd, type PaperTradeResult,
 } from '../../services/paper/paperReadout';
+import { evaluateOpenPositionHealth } from '../../services/paper/paperEarlyExit';
 import { fmtPrice, priceDecimals } from '../../utils/formatters';
 import { outcomeChip, outcomeText } from '../../utils/outcomeTone';
 import { toneClass } from '../../utils/runStatus';
@@ -46,13 +47,15 @@ interface OpenRowProps {
     mark: number | undefined;
     closing: boolean;
     busy: boolean;
-    onClose: () => void;
+    onClose: (closePct?: number, closeReason?: string) => void;
+    onMoveToBe: () => void;
     onShow: () => void;
 }
 
-const OpenRow: React.FC<OpenRowProps> = ({ position: p, mark, closing, busy, onClose, onShow }) => {
+const OpenRow: React.FC<OpenRowProps> = ({ position: p, mark, closing, busy, onClose, onMoveToBe, onShow }) => {
     const readout = openPaperReadout(p, mark);
     const progress = progressToTarget(p, mark);
+    const health = evaluateOpenPositionHealth(p, mark);
     return (
         <li data-testid={`paper-position-${p.id}`} className="border-b border-hairline px-3 py-2.5 last:border-b-0">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
@@ -79,18 +82,58 @@ const OpenRow: React.FC<OpenRowProps> = ({ position: p, mark, closing, busy, onC
                             </>
                         ) : <span className="text-ui-xs">Waiting for a live price</span>}
                     </div>
-                    <button
-                        type="button"
-                        data-testid={`paper-position-close-${p.id}`}
-                        aria-label={`Close ${display(p.symbol)} ${p.side}`}
-                        disabled={busy}
-                        onClick={onClose}
-                        className="h-6 shrink-0 rounded-control bg-zinc-800 px-2 text-ui-2xs text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
-                    >
-                        {closing ? 'Closing…' : 'Close'}
-                    </button>
+                    <div className="flex items-center gap-1.5">
+                        {health.canMoveToBreakEven && (
+                            <button
+                                type="button"
+                                data-testid={`paper-position-be-${p.id}`}
+                                aria-label={`Move ${display(p.symbol)} stop to break-even`}
+                                title="Move stop loss to entry price (break-even)"
+                                disabled={busy}
+                                onClick={onMoveToBe}
+                                className="h-6 shrink-0 rounded-control border border-hairline bg-surface-panel px-2 text-ui-2xs text-zinc-200 transition-colors hover:bg-zinc-800 disabled:cursor-not-allowed disabled:opacity-40"
+                            >
+                                SL → BE
+                            </button>
+                        )}
+                        <button
+                            type="button"
+                            data-testid={`paper-position-close-half-${p.id}`}
+                            aria-label={`Close 50% of ${display(p.symbol)} ${p.side}`}
+                            title="Trim 50% early at current market price"
+                            disabled={busy}
+                            onClick={() => onClose(50, health.profitFading ? 'Profit fading before TP' : 'Early partial close')}
+                            className="h-6 shrink-0 rounded-control border border-hairline bg-surface-panel px-2 text-ui-2xs text-zinc-300 transition-colors hover:bg-zinc-800 hover:text-zinc-100 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                            50%
+                        </button>
+                        <button
+                            type="button"
+                            data-testid={`paper-position-close-${p.id}`}
+                            aria-label={`Close ${display(p.symbol)} ${p.side}`}
+                            disabled={busy}
+                            onClick={() => onClose()}
+                            className="h-6 shrink-0 rounded-control bg-zinc-800 px-2 text-ui-2xs text-zinc-200 transition-colors hover:bg-zinc-700 disabled:cursor-not-allowed disabled:opacity-40"
+                        >
+                            {closing ? 'Closing…' : 'Close'}
+                        </button>
+                    </div>
                 </div>
             </div>
+            {(health.profitFading || health.armedRules.length > 0) && (
+                <div className="mt-1.5 flex flex-wrap items-center gap-2 font-figure text-ui-2xs">
+                    {health.profitFading && health.peakR !== null && health.givebackPct !== null && (
+                        <span className={`rounded-badge px-1.5 py-0.5 ${toneClass('negative', 'surface')} ${toneClass('negative')}`}>
+                            Profit fading · peak +{health.peakR.toFixed(1)}R (−{health.givebackPct}%)
+                        </span>
+                    )}
+                    {health.armedRules.map(rule => (
+                        <span key={rule} className="rounded-badge border border-hairline bg-surface-panel px-1.5 py-0.5 text-zinc-400">
+                            Auto-exit: {rule}
+                        </span>
+                    ))}
+                </div>
+            )}
             <dl className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(92px,1fr))] gap-x-4 gap-y-2">
                 <Field label="Entry">{price(p.entryPrice)}</Field>
                 <Field label="Price now">{mark === undefined ? '—' : price(mark)}</Field>
@@ -137,7 +180,7 @@ interface PaperPositionsPanelProps {
 }
 
 const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onChangeSymbol }) => {
-    const { account, marks, closingId, note, close } = usePaperBook(username);
+    const { account, marks, closingId, note, close, moveStopToBreakEven } = usePaperBook(username);
     const [open, setOpen] = useState(false);
     const [tab, setTab] = useState<Tab>('open');
     if (!account) return null;
@@ -211,7 +254,8 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
                                                 mark={marks[p.symbol]}
                                                 closing={closingId === p.id}
                                                 busy={closingId !== null}
-                                                onClose={() => { void close(p.id, p.symbol); }}
+                                                onClose={(pct, reason) => { void close(p.id, p.symbol, pct, reason); }}
+                                                onMoveToBe={() => { void moveStopToBreakEven(p.id, p.symbol, p.entryPrice); }}
                                                 onShow={() => onChangeSymbol(p.symbol)}
                                             />
                                         ))}

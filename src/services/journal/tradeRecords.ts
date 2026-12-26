@@ -101,7 +101,9 @@ const riskOf = (exit: PaperSettledTrade): number =>
 const exitLabelOf = (exit: PaperSettledTrade): string => {
     if (exit.exitReason === 'manual_close') {
         const who = exit.notes?.closedBy?.trim();
-        const base = who && who !== 'trader' ? `Closed by ${who}` : EXIT_LABEL.manual_close;
+        const base = who === 'early_exit_rule'
+            ? 'Early exit'
+            : (who && who !== 'trader' ? `Closed by ${who}` : EXIT_LABEL.manual_close);
         const why = exit.notes?.closeReason?.trim();
         return why ? `${base} (${why})` : base;
     }

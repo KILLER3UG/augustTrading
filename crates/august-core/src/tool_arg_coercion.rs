@@ -1065,6 +1065,9 @@ pub fn coerce_tool_arguments(tool_name: &str, raw_args: Option<&JsValue>) -> Coe
                     ("skillSlug", "skill_slug"),
                     ("cancelIf", "cancel_if"),
                     ("closeReason", "close_reason"),
+                    ("closePct", "close_pct"),
+                    ("profitFade", "profit_fade"),
+                    ("candleInvalidation", "candle_invalidation"),
                 ],
                 &mut coercions,
             );
@@ -1076,6 +1079,7 @@ pub fn coerce_tool_arguments(tool_name: &str, raw_args: Option<&JsValue>) -> Coe
                     "risk_pct",
                     "notional_usd",
                     "leverage",
+                    "close_pct",
                 ],
                 &mut coercions,
             );

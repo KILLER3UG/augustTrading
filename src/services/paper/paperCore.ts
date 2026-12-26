@@ -25,6 +25,7 @@ import { priceDecimals } from '../../utils/formatters';
 import { finalizeExcursion, trackPaperExcursion } from './paperExcursion';
 import { refreshEntryContextOnFill } from './paperEntryContext';
 import { annotatePaperTrade, carryNotes, mergeActionNotes, openingNotes, withChange, type PaperTradeNotes } from './paperNotes';
+import { applyPartialManualClose, clearTriggeredEarlyExitRule, evaluateProfitFadeTrigger, normalizeClosePct, validateModifiedStop } from './paperEarlyExit';
 
 // ── constants ───────────────────────────────────────────────────────────────
 
@@ -35,14 +36,7 @@ export const PAPER_TAKER_FEE_BPS = 5;    // 0.05 %
 export const PAPER_MAINTENANCE_MARGIN_RATE = 0.005;
 /** Adverse price slippage applied to a stop-market fill, in bps. */
 export const PAPER_STOP_SLIPPAGE_BPS = 5;
-/**
- * Declared, capped liquidation slippage (10 bps). A liquidation exits at the
- * position's OWN isolated liquidation price adjusted by at most this much,
- * NEVER at the gapped mark print that triggered it. At 125x the worst case is
- * ~0.4 % price loss + ~0.1 % fees < the 0.8 % isolated margin, so the trader
- * can never realize more than the margin they isolated, however far the next
- * print gaps through the level.
- */
+/** Declared, capped liquidation slippage (10 bps) on the isolated liquidation price. */
 export const PAPER_LIQUIDATION_SLIPPAGE_BPS = 10;
 /** Conservative spread+impact fallback when depth is unavailable. */
 export const PAPER_FALLBACK_SPREAD_BPS = 4;
@@ -324,6 +318,8 @@ export interface PaperOrderInput {
     order_id?: string;
     skill_slug?: string;
     thesis?: string;
+    close_pct?: number;
+    clear_early_exit?: 'profit_fade' | 'candle_invalidation';
     notes?: PaperTradeNotes;
 }
 
@@ -784,12 +780,9 @@ const nearestCrossedTp = (position: PaperPosition, low: number, high: number): n
 };
 
 /**
- * Evaluate one mark/tick against the account. Pure: returns a NEW account.
- * - limit entry: strict cross only (buy if low < limit, sell if high > limit);
- * - SL: adverse high/low with slippage + taker fee;
- * - TP: strict cross of a resting maker level, maker fee;
- * - liquidation: MARK price only, breaching isolated liquidation price;
- * - funding: every crossed 00:00/08:00/16:00 UTC slot on full notional.
+ * Evaluate one mark/tick against the account (pure: returns a NEW account).
+ * Limit fill = strict cross; SL = adverse + slippage; TP = strict cross maker;
+ * liquidation = MARK breach; funding = 00/08/16 UTC slots; profitFade = early exit.
  */
 export const evaluatePaperTick = (
     account: PaperAccount,
@@ -874,10 +867,7 @@ export const evaluatePaperTick = (
             position.side === 'long' ? mark <= position.liquidationPrice : mark >= position.liquidationPrice
         );
         if (liquidated && mark !== undefined) {
-            // Exit at the position's OWN liquidation level with only a DECLARED
-            // capped slippage — NEVER at the gapped mark print. A 10x long
-            // liquidating at ~90.5 that next prints 80k must not realize 2×
-            // margin; max loss stays inside the isolated margin.
+            // Exit at liquidation level with declared capped slippage (never gapped mark).
             const slip = PAPER_LIQUIDATION_SLIPPAGE_BPS / 10_000;
             const exitPrice = position.side === 'long'
                 ? position.liquidationPrice * (1 - slip)
@@ -926,6 +916,17 @@ export const evaluatePaperTick = (
         const hitTp = nearestCrossedTp(position, obsLo, obsHi);
         if (hitTp !== undefined) {
             applyPartialTp(next, position, hitTp, nowMs, events, settlements);
+            continue;
+        }
+        const fadeHit = evaluateProfitFadeTrigger(position, tickMark);
+        if (fadeHit && finitePositive(tickMark)) {
+            const cleared = clearTriggeredEarlyExitRule(position.notes, 'profit_fade');
+            const fadedPos: PaperPosition = { ...position, notes: { ...cleared, closedBy: 'early_exit_rule', closeReason: fadeHit.reason } };
+            next.positions = next.positions.map(p => (p.id === fadedPos.id ? fadedPos : p));
+            const partial = fadeHit.closePct < 100
+                ? applyPartialManualClose(next, fadedPos, fadeHit.closePct, tickMark, next.config.takerFeeBps, nowMs, events, settlements, settlePosition, 'Paper EARLY EXIT', cleared)
+                : null;
+            if (!partial) applyExit(next, fadedPos, tickMark, next.config.takerFeeBps, 'manual_close', nowMs, events, settlements, 'Paper EARLY EXIT');
         }
     }
 
@@ -945,28 +946,17 @@ export interface PlaceOrderEnv {
     input: PaperOrderInput;
     quote: PaperQuote;
     nowMs: number;
-    /** Supplied by the live service after ensureKnownSymbol; injected in tests. */
     isKnownSymbol?: (symbol: string) => boolean;
-    /** Deterministic id factory; injected in tests. */
     nextId?: (prefix: string) => string;
-    /** Optional deterministic plan/adversary gate; injected in tests. */
     planAllowed?: (input: PaperOrderInput) => { ok: boolean; reason?: string };
-    /** Live funding rate from the quote provider / WS cache. Applied to a
-     *  manual close BEFORE pricing so crossed 8h slots are never skipped. */
     fundingRate?: number | null;
-    /** Per-slot funding frames, injected from the shared WS frame cache. */
     fundingFrames?: ReadonlyArray<PaperFundingFrame>;
-    /** Live marks for EVERY held symbol — sizing must value open positions at
-     *  the mark, never at their entry. */
     markPrices?: Readonly<Record<string, number>>;
 }
 
 const makeId = (prefix: string): string => `${prefix}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
 
-/**
- * Place one paper order. No mutation of the passed account: the receipt
- * carries the NEXT account, which the service persists only on `ok: true`.
- */
+/** Place one paper order (pure; returns the next account on ok: true). */
 export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
     const { account, input, quote, nowMs } = env;
     const next = cloneAccount(account);
@@ -1024,10 +1014,9 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         const position = next.positions.find(p => p.id === input.position_id);
         if (!position) return refuse('position_not_found', `no open paper position ${input.position_id}`);
         if (input.stop_loss !== undefined) {
-            if (!finitePositive(input.stop_loss)) return refuse('invalid_stop', 'stop_loss must be a finite positive price');
-            if (position.side === 'long' ? input.stop_loss >= position.entryPrice : input.stop_loss <= position.entryPrice) {
-                return refuse('inverted_stop', 'a modification cannot put the stop through entry');
-            }
+            const refMark = env.markPrices?.[position.symbol] ?? (position.symbol === symbol ? quote.last : undefined);
+            const stopCheck = validateModifiedStop(position, input.stop_loss, refMark);
+            if (!stopCheck.ok) return refuse(finitePositive(input.stop_loss) ? 'inverted_stop' : 'invalid_stop', stopCheck.reason);
         }
         if (!validateTakeProfits(position.entryPrice, position.side, input.take_profits)) {
             return refuse('inverted_target', 'take_profits must sit beyond entry on the right side');
@@ -1036,7 +1025,7 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
             ...position,
             stopLoss: input.stop_loss ?? position.stopLoss,
             takeProfits: input.take_profits ?? position.takeProfits,
-        }, input, false);
+        }, input, false, nowMs);
         next.positions = next.positions.map(p => p.id === position.id ? { ...updated, ...withChange(updated, nowMs) } : p);
         events.push({
             type: 'modify', symbol: position.symbol, positionId: position.id, at: nowMs,
@@ -1063,14 +1052,21 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         if (last === undefined) {
             return refuse('quote_unavailable', `no live mark for ${position.symbol} — refusing to price a manual close from another symbol's quote`);
         }
-        // Accrue due funding first, then price the exit so wallet invariant holds.
+        const closePct = normalizeClosePct(input.close_pct);
+        if (closePct === null) return refuse('invalid_close_pct', 'close_pct must be between 1 and 100');
+        if (closePct < 100 && position.qty * (closePct / 100) <= 1e-9) {
+            return refuse('close_slice_too_small', 'partial close size is too small to settle — close 100% instead');
+        }
         const closeEvents: PaperEvent[] = [];
         accruePaperFunding(next, nowMs, env.fundingRate, env.fundingFrames, last, closeEvents, position.symbol);
         events.push(...closeEvents);
-        const notedClose = mergeActionNotes(position, input, true);
+        const notedClose = mergeActionNotes(position, input, true, nowMs);
+        const remNotes = input.clear_early_exit ? clearTriggeredEarlyExitRule(notedClose.notes, input.clear_early_exit) : notedClose.notes;
         next.positions = next.positions.map(p => p.id === notedClose.id ? notedClose : p);
-        applyExit(next, notedClose, last, next.config.takerFeeBps, 'manual_close', nowMs, events, [], 'Paper CLOSE');
-        const settled = next.closedTrades[0];
+        const partial = closePct < 100
+            ? applyPartialManualClose(next, notedClose, closePct, last, next.config.takerFeeBps, nowMs, events, [], settlePosition, 'Paper CLOSE', remNotes)
+            : null;
+        const settled = partial ?? (applyExit(next, notedClose, last, next.config.takerFeeBps, 'manual_close', nowMs, events, [], 'Paper CLOSE'), next.closedTrades[0]);
         return {
             ok: true, action: input.action, kind: 'paper_close', events,
             settlements: [settled], account: next, positionId: position.id,

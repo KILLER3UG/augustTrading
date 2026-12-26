@@ -1987,6 +1987,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         : {}),
                     ...(typeof a.position_id === 'string' ? { position_id: a.position_id } : {}),
                     ...(typeof a.order_id === 'string' ? { order_id: a.order_id } : {}),
+                    ...(typeof a.close_pct === 'number' ? { close_pct: a.close_pct } : {}),
                     ...(resolvedSkillSlug ? { skill_slug: resolvedSkillSlug } : {}),
                     ...(typeof a.thesis === 'string' ? { thesis: a.thesis } : {}),
                 });

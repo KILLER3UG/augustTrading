@@ -22,7 +22,8 @@ export interface PaperBook {
     marks: Record<string, number>;
     closingId: string | null;
     note: string | null;
-    close: (positionId: string, symbol: string) => Promise<void>;
+    close: (positionId: string, symbol: string, closePct?: number, closeReason?: string) => Promise<void>;
+    moveStopToBreakEven: (positionId: string, symbol: string, entryPrice: number) => Promise<void>;
 }
 
 export const usePaperBook = (username?: string | null, live: boolean = true): PaperBook => {
@@ -75,14 +76,26 @@ export const usePaperBook = (username?: string | null, live: boolean = true): Pa
         if (price !== null) marks[symbol] = price;
     }
 
-    const close = useCallback(async (positionId: string, symbol: string): Promise<void> => {
+    const close = useCallback(async (
+        positionId: string,
+        symbol: string,
+        closePct?: number,
+        closeReason?: string,
+    ): Promise<void> => {
         if (closingId) return;
         setClosingId(positionId);
         setNote(null);
         try {
-            const receipt = await submitPaperOrder({ action: 'close', symbol, position_id: positionId }, { username: user });
+            const receipt = await submitPaperOrder({
+                action: 'close',
+                symbol,
+                position_id: positionId,
+                ...(closePct !== undefined ? { close_pct: closePct } : {}),
+                notes: { closedBy: 'trader', ...(closeReason ? { closeReason } : {}) },
+            }, { username: user });
+            const label = closePct && closePct < 100 ? `Trimmed ${closePct}% of ${display(symbol)}` : `Closed ${display(symbol)}`;
             setNote(receipt.ok
-                ? `Closed ${display(symbol)}${receipt.message ? ` — ${receipt.message}` : ''}`
+                ? `${label}${receipt.message ? ` — ${receipt.message}` : ''}`
                 : `Close refused — ${receipt.reason ?? receipt.error ?? 'error'}`);
         } catch (err) {
             setNote(err instanceof Error ? err.message : String(err));
@@ -91,5 +104,30 @@ export const usePaperBook = (username?: string | null, live: boolean = true): Pa
         }
     }, [closingId, user]);
 
-    return { account, marks, closingId, note, close };
+    const moveStopToBreakEven = useCallback(async (
+        positionId: string,
+        symbol: string,
+        entryPrice: number,
+    ): Promise<void> => {
+        if (closingId) return;
+        setClosingId(positionId);
+        setNote(null);
+        try {
+            const receipt = await submitPaperOrder({
+                action: 'modify_sl_tp',
+                symbol,
+                position_id: positionId,
+                stop_loss: entryPrice,
+            }, { username: user });
+            setNote(receipt.ok
+                ? `Moved ${display(symbol)} stop to break-even`
+                : `Stop update refused — ${receipt.reason ?? receipt.error ?? 'error'}`);
+        } catch (err) {
+            setNote(err instanceof Error ? err.message : String(err));
+        } finally {
+            setClosingId(null);
+        }
+    }, [closingId, user]);
+
+    return { account, marks, closingId, note, close, moveStopToBreakEven };
 };

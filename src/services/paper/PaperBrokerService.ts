@@ -22,6 +22,7 @@ import { attachPaperEntryContext, sanitizeEntryContext } from './paperEntryConte
 import { readPaperFunding } from './paperFunding';
 import { flagCorrupt } from './paperCorruption';
 import { annotatePaperTrade, archiveFinishedTrades, readPaperNotes, readStoredClosedTrades } from './paperNotes';
+import { sweepCandleInvalidations } from './paperEarlyExitMonitor';
 import {
     getPaperLiveFrame, consumePaperLiveFrame,
     subscribePaperLiveTicks, registerLivePaperFeed as registerLiveFeedOwner,
@@ -421,26 +422,26 @@ export const submitPaperOrder = async (
     if (!PAPER_ORDER_ACTIONS.includes(input.action)) {
         return { ok: false, error: 'unknown_action', reason: `unsupported paper_order action "${String(input.action)}"` };
     }
-    // The position names the coin, whatever symbol the caller typed.
-    const held = input.action === 'close' ? (await getPaperAccount(username, nowMs)).positions.find(p => p.id === input.position_id) : undefined;
+    const held = input.action === 'close' || input.action === 'modify_sl_tp'
+        ? (await getPaperAccount(username, nowMs)).positions.find(p => p.id === input.position_id) : undefined;
     if (held) input = { ...input, symbol: held.symbol };
     const needsQuote = input.action === 'open_market' || input.action === 'close';
+    const wantsOptionalMark = input.action === 'modify_sl_tp' && held && input.stop_loss !== undefined;
     let quote: PaperQuote = {};
     let mark: number | null = null;
     let fundingRate: number | null | undefined = deps.fundingRate;
     let fundingFrames: ReadonlyArray<PaperFundingFrame> | undefined = deps.fundingFrames;
     if (needsQuote) {
         const symbol = String(input.symbol ?? '').trim().toUpperCase();
-        const provided = deps.quoteProvider
-            ? await deps.quoteProvider(symbol).catch(() => null)
-            : await livePaperQuote(symbol).catch(() => null);
-        if (!provided) {
-            return { ok: false, error: 'quote_unavailable', reason: 'live market quote unavailable — refusing to price a fill' };
-        }
+        const provided = await (deps.quoteProvider ? deps.quoteProvider(symbol) : livePaperQuote(symbol)).catch(() => null);
+        if (!provided) return { ok: false, error: 'quote_unavailable', reason: 'live market quote unavailable — refusing to price a fill' };
         quote = provided.quote;
         mark = provided.mark;
         if (fundingRate === undefined) fundingRate = provided.fundingRate;
         if (fundingFrames === undefined) fundingFrames = provided.fundingFrames;
+    } else if (wantsOptionalMark) {
+        const provided = await (deps.quoteProvider ? deps.quoteProvider(held.symbol) : livePaperQuote(held.symbol)).catch(() => null);
+        if (provided) { quote = provided.quote; mark = provided.mark; }
     } else if (Number.isFinite(input.entry_price)) {
         mark = input.entry_price as number;
     }
@@ -485,7 +486,9 @@ export const submitPaperOrder = async (
                 };
             }
         }
-        const gate = paperPlanGate(input, mark);
+        const gate = input.action === 'open_market' || input.action === 'open_limit'
+            ? paperPlanGate(input, mark)
+            : { ok: true, warnings: [] as string[] };
         if (!gate.ok) return { ok: false, error: 'plan_refused', reason: gate.reason };
 
         const tradedSymbol = String(input.symbol ?? '').trim().toUpperCase();
@@ -732,10 +735,7 @@ const drainPendingWsTicks = async (): Promise<void> => {
         const cached = cachedPaperAccount?.username === (getActiveUsername() || 'default') ? cachedPaperAccount.account : null;
         const account = cached ?? await getPaperAccount();
         if (!account.config.enabled) return;
-        const exposed = new Set<string>([
-            ...account.positions.map(p => p.symbol.trim().toUpperCase()),
-            ...account.pendingOrders.map(o => o.symbol.trim().toUpperCase()),
-        ]);
+        const exposed = new Set<string>([...account.positions, ...account.pendingOrders].map(x => x.symbol.trim().toUpperCase()));
         for (const sym of symbolsToCheck) {
             if (!exposed.has(sym)) continue;
             const fundingFrames = await readPaperFunding(sym);
@@ -766,6 +766,7 @@ const runPaperTickSweep = async (): Promise<void> => {
             const { symbol: _ignored, ...fields } = tick;
             await evaluatePaperTick(symbol, fields);
         }
+        await sweepCandleInvalidations(await getPaperAccount(), { submitClose: inp => submitPaperOrder(inp) });
     } catch { /* a failed sweep is retried on the next interval */ }
     finally { monitorBusy = false; }
 };

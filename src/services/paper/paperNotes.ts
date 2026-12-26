@@ -40,6 +40,26 @@ export interface PaperPriceMove {
 
 export type PostHocField = 'strategy' | 'timeframe' | 'evidence' | 'cancelIf' | 'thesis';
 
+export interface ProfitFadeRule {
+    activateAtR: number;
+    givebackPct: number;
+    closePct?: number;
+}
+
+export interface CandleInvalidationRule {
+    interval: '5m' | '15m' | '1h' | '4h';
+    direction: 'below' | 'above';
+    price: number;
+    closePct?: number;
+    /** Timestamp when this rule was armed; bars closing before `armedAt` never trigger it. */
+    armedAt?: number;
+}
+
+export interface PaperEarlyExitConfig {
+    profitFade?: ProfitFadeRule;
+    candleInvalidation?: CandleInvalidationRule;
+}
+
 export interface PaperTradeNotes {
     /** The setup in plain words: "Trendline retest", "Sweep and reclaim". */
     strategy?: string;
@@ -52,7 +72,7 @@ export interface PaperTradeNotes {
     lesson?: string;
     /** 'trader', 'August' or the outside agent's name. */
     openedBy?: string;
-    /** Who executed a manual/early close: 'trader', 'August', or an agent's name. */
+    /** Who executed a manual/early close: 'trader', 'August', 'early_exit_rule', or an agent's name. */
     closedBy?: string;
     /** Why a trade was closed early (profit fade, invalidation, etc.). */
     closeReason?: string;
@@ -63,6 +83,8 @@ export interface PaperTradeNotes {
     changes?: Array<{ at: number; stopLoss: number; takeProfits: number[] }>;
     /** Highest and lowest price while it was open. */
     move?: PaperPriceMove;
+    /** Deterministic early-exit rules (profit-fade protection / closed-candle invalidation). */
+    earlyExit?: PaperEarlyExitConfig;
     /** Pre-trade fields filled via annotate AFTER a trade already had a closed exit. */
     postHocFields?: PostHocField[];
 }
@@ -74,11 +96,45 @@ const PRE_TRADE_NOTE_FIELDS: readonly Exclude<PostHocField, 'thesis'>[] = [
     'strategy', 'timeframe', 'evidence', 'cancelIf',
 ];
 const VALID_POST_HOC = new Set<string>(['strategy', 'timeframe', 'evidence', 'cancelIf', 'thesis']);
+const VALID_EARLY_INTERVALS = new Set<string>(['5m', '15m', '1h', '4h']);
 const MAX_TEXT = 4_000;
 const isNum = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 const nums = (v: unknown): number[] => (Array.isArray(v) ? v.filter(isNum) : []);
 const rec = (v: unknown): Record<string, unknown> | null =>
     (v && typeof v === 'object' && !Array.isArray(v) ? v as Record<string, unknown> : null);
+
+export const readEarlyExitConfig = (raw: unknown): PaperEarlyExitConfig | undefined => {
+    const r = rec(raw);
+    if (!r) return undefined;
+    const out: PaperEarlyExitConfig = {};
+    const pf = rec(r.profitFade ?? r.profit_fade);
+    if (pf) {
+        const activateAtR = pf.activateAtR ?? pf.activate_at_r;
+        const givebackPct = pf.givebackPct ?? pf.giveback_pct;
+        const closePct = pf.closePct ?? pf.close_pct;
+        if (isNum(activateAtR) && activateAtR > 0 && isNum(givebackPct) && givebackPct >= 5 && givebackPct <= 95) {
+            out.profitFade = { activateAtR, givebackPct, ...(isNum(closePct) && closePct >= 1 && closePct <= 100 ? { closePct } : {}) };
+        }
+    }
+    const ci = rec(r.candleInvalidation ?? r.candle_invalidation);
+    if (ci) {
+        const interval = typeof ci.interval === 'string' ? ci.interval.trim() : '';
+        const direction = ci.direction === 'below' || ci.direction === 'above' ? ci.direction : null;
+        const price = ci.price;
+        const closePct = ci.closePct ?? ci.close_pct;
+        const armedAt = ci.armedAt;
+        if (VALID_EARLY_INTERVALS.has(interval) && direction && isNum(price) && price > 0) {
+            out.candleInvalidation = {
+                interval: interval as CandleInvalidationRule['interval'],
+                direction,
+                price,
+                ...(isNum(closePct) && closePct >= 1 && closePct <= 100 ? { closePct } : {}),
+                ...(isNum(armedAt) && armedAt > 0 ? { armedAt } : {}),
+            };
+        }
+    }
+    return out.profitFade || out.candleInvalidation ? out : undefined;
+};
 
 /** Read stored notes field by field: a damaged field is dropped, never the trade. */
 export const readPaperNotes = (raw: unknown): { notes?: PaperTradeNotes } => {
@@ -116,6 +172,8 @@ export const readPaperNotes = (raw: unknown): { notes?: PaperTradeNotes } => {
             ...(move.partial === true ? { partial: true } : {}),
         };
     }
+    const earlyExit = readEarlyExitConfig(r.earlyExit);
+    if (earlyExit) notes.earlyExit = earlyExit;
     if (Array.isArray(r.postHocFields)) {
         const clean = [...new Set(r.postHocFields.filter((f): f is PostHocField => typeof f === 'string' && VALID_POST_HOC.has(f)))];
         if (clean.length > 0) notes.postHocFields = clean;
@@ -168,6 +226,7 @@ export const mergeActionNotes = (
     position: PaperPosition,
     input: PaperOrderInput,
     isClose: boolean,
+    nowMs?: number,
 ): PaperPosition => {
     const added = readPaperNotes(input.notes).notes;
     const rawThesis = input.thesis?.trim();
@@ -184,6 +243,16 @@ export const mergeActionNotes = (
             }
         }
         if (added.lesson) nextNotes.lesson = added.lesson;
+        if (added.earlyExit && !isClose) {
+            const stampedCi = added.earlyExit.candleInvalidation
+                ? { ...added.earlyExit.candleInvalidation, armedAt: added.earlyExit.candleInvalidation.armedAt ?? nowMs }
+                : undefined;
+            nextNotes.earlyExit = {
+                ...prev.earlyExit,
+                ...added.earlyExit,
+                ...(stampedCi ? { candleInvalidation: stampedCi } : {}),
+            };
+        }
         if (isClose) {
             if (added.closedBy) nextNotes.closedBy = added.closedBy;
             if (added.closeReason) nextNotes.closeReason = added.closeReason;
@@ -256,6 +325,13 @@ export const annotatePaperTrade = (account: PaperAccount, input: PaperOrderInput
         if (added.move && !prev.move) {
             nextNotes.move = added.move;
             rowChanged = true;
+        }
+        if (added.earlyExit && !afterClose) {
+            const merged = { ...prev.earlyExit, ...added.earlyExit };
+            if (JSON.stringify(merged) !== JSON.stringify(prev.earlyExit)) {
+                nextNotes.earlyExit = merged;
+                rowChanged = true;
+            }
         }
         let nextThesis = row.thesis;
         if (thesis && !row.thesis) {
@@ -340,9 +416,14 @@ export const notesFromTool = (args: Record<string, unknown>, sessionId?: string 
     const opening = args.action === 'open_market' || args.action === 'open_limit';
     const closing = args.action === 'close';
     const fallbackReason = closing && !args.close_reason && typeof args.reason === 'string' ? args.reason : undefined;
+    const earlyExit = readEarlyExitConfig({
+        profit_fade: args.profit_fade,
+        candle_invalidation: args.candle_invalidation,
+    });
     return readPaperNotes({
         ...Object.fromEntries(TOOL_FIELDS.map(([from, to]) => [to, args[from]])),
         ...(fallbackReason ? { closeReason: fallbackReason } : {}),
+        ...(earlyExit ? { earlyExit } : {}),
         ...(opening ? { openedBy: actorName(sessionId) } : {}),
         ...(closing ? { closedBy: actorName(sessionId) } : {}),
     });
