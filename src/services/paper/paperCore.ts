@@ -837,7 +837,7 @@ export const evaluatePaperTick = (
             closedQty: 0,
             highPrice: fillPrice,
             lowPrice: fillPrice,
-            ...(order.entryContext ? { entryContext: refreshEntryContextOnFill(order.entryContext, { fillPrice, riskUsd: order.riskUsd, equityAtFillUsd: paperEquity(next, tickMarks), openPositionsAtFill: next.positions.length, filledAt: nowMs, orderCreatedAt: order.createdAt, markPrice: tick.markPrice, fundingRate: tick.fundingRate }) } : {}),
+            ...(order.entryContext ? { entryContext: refreshEntryContextOnFill(order.entryContext, { fillPrice, riskUsd: order.riskUsd, equityAtFillUsd: paperEquity(next, tickMarks), openPositionsAtFill: next.positions.length, openPositions: next.positions.map(p => ({ symbol: p.symbol, side: p.side, riskUsd: p.riskUsd })), candidate: { symbol: order.symbol, side: order.side, riskUsd: order.riskUsd }, filledAt: nowMs, orderCreatedAt: order.createdAt, markPrice: tick.markPrice, fundingRate: tick.fundingRate }) } : {}),
             ...carryNotes(order),
         };
         // Maker rebate is a cost here: reduce the wallet by the fee.

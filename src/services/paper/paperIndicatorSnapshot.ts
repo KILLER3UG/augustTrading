@@ -23,8 +23,11 @@ import {
     fetchDerivativesData,
     fetchFuturesOHLCV,
     fetchMarkIndex,
+    fetchOpenInterestHistory,
     fetchOrderBookDepth,
 } from '../analysis/MarketDataService';
+import { oiPriceState } from '../market/derivativesCore';
+import { btcRelative } from '../market/crossMarketCore';
 
 const INTERVAL_MS: Record<'15m' | '1h' | '4h', number> = {
     '15m': 15 * 60_000,
@@ -78,6 +81,7 @@ const trendDirOf = (klines: readonly Kline[]): 'bullish' | 'bearish' | 'neutral'
 };
 
 export interface ComputeIndicatorSnapshotInput {
+    symbol?: string;
     klines: readonly Kline[];
     interval?: '15m' | '1h' | '4h';
     asOfMs: number;
@@ -86,8 +90,15 @@ export interface ComputeIndicatorSnapshotInput {
     stopLoss?: number;
     source?: 'live_candles' | 'backfill_candles';
     htfKlines?: Partial<Record<'15m' | '1h' | '4h', readonly Kline[]>>;
+    oiHistory?: readonly { t: number; oi: number }[];
+    btcContext?: {
+        klines1h?: readonly Kline[];
+        klines4h?: readonly Kline[];
+        fundingRate?: number | null;
+    };
     derivatives?: {
         fundingRate?: number | null;
+        nextFundingTime?: number | null;
         oiUsd?: number | null;
         oiChange24hPct?: number | null;
         longShortRatio?: number | null;
@@ -176,6 +187,54 @@ export const computeIndicatorSnapshotFromKlines = (
     const hasRoc5 = closed.length > 5;
     const d = input.derivatives;
 
+    // Exchange-reported funding countdown (works for 1h, 4h, and 8h contracts — never hardcoded 8h)
+    const minutesToNextFunding = d?.nextFundingTime !== null && d?.nextFundingTime !== undefined
+        && finitePos(d.nextFundingTime) && d.nextFundingTime > input.asOfMs
+        ? Math.round((d.nextFundingTime - input.asOfMs) / 60_000)
+        : undefined;
+
+    // OI x Price quadrant via canonical derivativesCore (strictly <= asOfMs)
+    const closed1h = input.htfKlines?.['1h']
+        ? filterClosedKlines(input.htfKlines['1h'], '1h', input.asOfMs)
+        : (interval === '1h' ? closed : []);
+    const closedOi = (input.oiHistory ?? [])
+        .filter(row => finitePos(row.t) && row.t <= input.asOfMs && finitePos(row.oi))
+        .sort((a, b) => a.t - b.t)
+        .map(row => ({ t: row.t, oi: row.oi }));
+    const oiQuad = closed1h.length >= 3 && closedOi.length >= 3
+        ? oiPriceState(closed1h.map(k => ({ t: k.time, close: k.close })), closedOi)?.quadrant
+        : undefined;
+
+    // BTC tide & return-based beta via canonical crossMarketCore (strictly <= asOfMs; omitted on BTCUSDT)
+    const cleanSym = (input.symbol ?? '').trim().toUpperCase();
+    const isBtc = cleanSym === 'BTCUSDT' || cleanSym === 'BTC';
+    let btcTrend1h: 'bullish' | 'bearish' | 'neutral' | undefined;
+    let btcTrend4h: 'bullish' | 'bearish' | 'neutral' | undefined;
+    let btcRsi14: number | undefined;
+    let btcChange1hPct: number | undefined;
+    let btcFundingRate: number | undefined;
+    let symbolBetaToBtc: number | undefined;
+    if (!isBtc && input.btcContext) {
+        const btc1h = input.btcContext.klines1h ? filterClosedKlines(input.btcContext.klines1h, '1h', input.asOfMs) : [];
+        const btc4h = input.btcContext.klines4h ? filterClosedKlines(input.btcContext.klines4h, '4h', input.asOfMs) : [];
+        if (btc1h.length >= MIN_BARS) {
+            btcTrend1h = trendDirOf(btc1h);
+            const btcInd = calculateIndicators(btc1h);
+            if (finite(btcInd.rsi.rsi14)) btcRsi14 = round2(btcInd.rsi.rsi14);
+            const lastB = btc1h[btc1h.length - 1];
+            const prevB = btc1h[btc1h.length - 2];
+            if (prevB && finitePos(prevB.close)) {
+                btcChange1hPct = round2(((lastB.close - prevB.close) / prevB.close) * 100);
+            }
+            if (closed1h.length >= 10) {
+                const rel = btcRelative(closed1h.map(k => k.close), btc1h.map(k => k.close), null, 30);
+                if (rel && finite(rel.betaBtc) && rel.betaBtc !== 0) symbolBetaToBtc = round2(rel.betaBtc);
+            }
+        }
+        if (btc4h.length >= MIN_BARS) btcTrend4h = trendDirOf(btc4h);
+        if (finite(input.btcContext.fundingRate)) btcFundingRate = round6(input.btcContext.fundingRate);
+    }
+
     return {
         interval,
         capturedAt: Math.round(input.asOfMs),
@@ -225,11 +284,19 @@ export const computeIndicatorSnapshotFromKlines = (
         ...(Object.keys(tfTrends).length > 0 ? { tfTrends } : {}),
         ...(htfAlignedWithSide !== undefined ? { htfAlignedWithSide } : {}),
         ...(finite(d?.fundingRate) ? { fundingRate: round6(d!.fundingRate!) } : {}),
+        ...(minutesToNextFunding !== undefined ? { minutesToNextFunding } : {}),
         ...(finitePos(d?.oiUsd) ? { oiUsd: round2(d!.oiUsd!) } : {}),
         ...(finite(d?.oiChange24hPct) ? { oiChange24hPct: round2(d!.oiChange24hPct!) } : {}),
+        ...(oiQuad ? { oiPriceQuadrant: oiQuad } : {}),
         ...(finitePos(d?.longShortRatio) ? { longShortRatio: round4(d!.longShortRatio!) } : {}),
         ...(finitePos(d?.topTraderRatio) ? { topTraderRatio: round4(d!.topTraderRatio!) } : {}),
         ...(finitePos(d?.takerBuySellRatio) ? { takerBuySellRatio: round4(d!.takerBuySellRatio!) } : {}),
+        ...(btcTrend1h ? { btcTrend1h } : {}),
+        ...(btcTrend4h ? { btcTrend4h } : {}),
+        ...(btcRsi14 !== undefined ? { btcRsi14 } : {}),
+        ...(btcChange1hPct !== undefined ? { btcChange1hPct } : {}),
+        ...(btcFundingRate !== undefined ? { btcFundingRate } : {}),
+        ...(symbolBetaToBtc !== undefined ? { symbolBetaToBtc } : {}),
     };
 };
 
@@ -269,18 +336,24 @@ export const captureLiveIndicatorSnapshot: IndicatorSnapshotProvider = async (re
     if (!symbol) return undefined;
     const interval = req.interval ?? '15m';
     const isNearWallClock = Math.abs(Date.now() - req.asOfMs) <= LIVE_WALL_CLOCK_MAX_SKEW_MS;
-    const [k15, k1h, k4h, deriv, book, mark] = await Promise.all([
+    const isBtc = symbol === 'BTCUSDT' || symbol === 'BTC';
+    const [k15, k1h, k4h, deriv, book, mark, oiHist, btc1h, btc4h, btcMark] = await Promise.all([
         withTimeout(fetchFuturesOHLCV(symbol, interval, 220), CAPTURE_TIMEOUT_MS),
         withTimeout(fetchFuturesOHLCV(symbol, '1h', 220), CAPTURE_TIMEOUT_MS),
         withTimeout(fetchFuturesOHLCV(symbol, '4h', 220), CAPTURE_TIMEOUT_MS),
         isNearWallClock ? withTimeout(fetchDerivativesData(symbol), CAPTURE_TIMEOUT_MS) : Promise.resolve(null),
         isNearWallClock ? withTimeout(fetchOrderBookDepth(symbol), CAPTURE_TIMEOUT_MS) : Promise.resolve(null),
         isNearWallClock ? withTimeout(fetchMarkIndex(symbol), CAPTURE_TIMEOUT_MS) : Promise.resolve(null),
+        withTimeout(fetchOpenInterestHistory(symbol, '1h', 25), CAPTURE_TIMEOUT_MS),
+        !isBtc ? withTimeout(fetchFuturesOHLCV('BTCUSDT', '1h', 220), CAPTURE_TIMEOUT_MS) : Promise.resolve(null),
+        !isBtc ? withTimeout(fetchFuturesOHLCV('BTCUSDT', '4h', 220), CAPTURE_TIMEOUT_MS) : Promise.resolve(null),
+        !isBtc && isNearWallClock ? withTimeout(fetchMarkIndex('BTCUSDT'), CAPTURE_TIMEOUT_MS) : Promise.resolve(null),
     ]);
     if (!k15 || k15.length < MIN_BARS) return undefined;
     const derivOk = deriv && deriv.available !== false;
     const bookOk = book && book.available === true && finite(book.depthImbalance);
     return computeIndicatorSnapshotFromKlines({
+        symbol,
         klines: k15,
         interval,
         asOfMs: req.asOfMs,
@@ -292,9 +365,18 @@ export const captureLiveIndicatorSnapshot: IndicatorSnapshotProvider = async (re
             ...(k1h && k1h.length >= MIN_BARS ? { '1h': k1h } : {}),
             ...(k4h && k4h.length >= MIN_BARS ? { '4h': k4h } : {}),
         },
+        ...(oiHist && oiHist.length >= 3 ? { oiHistory: oiHist } : {}),
+        ...(!isBtc && (btc1h || btc4h || btcMark) ? {
+            btcContext: {
+                ...(btc1h && btc1h.length >= MIN_BARS ? { klines1h: btc1h } : {}),
+                ...(btc4h && btc4h.length >= MIN_BARS ? { klines4h: btc4h } : {}),
+                fundingRate: btcMark?.available ? btcMark.lastFundingRate : null,
+            },
+        } : {}),
         ...(isNearWallClock ? {
             derivatives: {
                 fundingRate: mark?.available ? mark.lastFundingRate : null,
+                nextFundingTime: mark?.available ? mark.nextFundingTime : null,
                 oiUsd: derivOk ? (deriv.openInterestValue ?? null) : null,
                 oiChange24hPct: derivOk ? (deriv.oiChange24h ?? null) : null,
                 longShortRatio: derivOk ? (deriv.longShortRatio?.ratio ?? null) : null,

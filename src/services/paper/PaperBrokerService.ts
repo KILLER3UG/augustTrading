@@ -555,7 +555,7 @@ export const submitPaperOrder = async (
                 };
             }
             const liveMarkForCtx = input.action === 'open_limit' ? (getPaperLiveFrame(tradedSymbol, PAPER_FRAME_FRESH_MS, nowMs)?.mark ?? null) : mark;
-            attachPaperEntryContext({ input, symbol: tradedSymbol, builtPos, builtOrder, builtRiskUsd, equity, openPositionsAtEntry: account.positions.length, nowMs, fillFallback: receipt.fillFallback, quote, mark: liveMarkForCtx, fundingRate: effectiveFunding, regime });
+            attachPaperEntryContext({ input, symbol: tradedSymbol, builtPos, builtOrder, builtRiskUsd, equity, openPositionsAtEntry: account.positions.length, correlatedBetaHeatPct: hookEval.heat.projectedNetBetaHeatPct, nowMs, fillFallback: receipt.fillFallback, quote, mark: liveMarkForCtx, fundingRate: effectiveFunding, regime });
         }
         await enrichOrderIndicators({ action: input.action, account: receipt.account, positionId: receipt.positionId, orderId: receipt.orderId, settlements: receipt.settlements, nowMs, provider: deps.indicatorProvider, liveCapture: !deps.quoteProvider && !deps.knownSymbol && !deps.markPrices && typeof document !== 'undefined', ops: { username, withWriteLock: withPaperWriteLock, getAccount: getPaperAccount, persistAccount, publishSettlements } });
         await persistAccount(receipt.account, username);

@@ -82,12 +82,33 @@ const buildRows = (
         x?.longShortRatio !== undefined || x?.takerBuySellRatio !== undefined
             ? `L/S ${fmtNum(x?.longShortRatio, 2)} · Taker ${fmtNum(x?.takerBuySellRatio, 2)}` : '—',
     );
-    add('OI 24h / Book',
-        e?.oiChange24hPct !== undefined || e?.bookImbalancePct !== undefined
-            ? `OI ${fmtSigned(e?.oiChange24hPct, 1, '%')} · Book ${fmtSigned(e?.bookImbalancePct, 0, '%')}` : '—',
-        x?.oiChange24hPct !== undefined || x?.bookImbalancePct !== undefined
-            ? `OI ${fmtSigned(x?.oiChange24hPct, 1, '%')} · Book ${fmtSigned(x?.bookImbalancePct, 0, '%')}` : '—',
+    add('OI 24h / Quadrant / Book',
+        e?.oiChange24hPct !== undefined || e?.oiPriceQuadrant || e?.bookImbalancePct !== undefined
+            ? [
+                e?.oiChange24hPct !== undefined ? `OI ${fmtSigned(e.oiChange24hPct, 1, '%')}` : '',
+                e?.oiPriceQuadrant ? fmtLabel(e.oiPriceQuadrant) : '',
+                e?.bookImbalancePct !== undefined ? `Book ${fmtSigned(e.bookImbalancePct, 0, '%')}` : '',
+            ].filter(Boolean).join(' · ') : '—',
+        x?.oiChange24hPct !== undefined || x?.oiPriceQuadrant || x?.bookImbalancePct !== undefined
+            ? [
+                x?.oiChange24hPct !== undefined ? `OI ${fmtSigned(x.oiChange24hPct, 1, '%')}` : '',
+                x?.oiPriceQuadrant ? fmtLabel(x.oiPriceQuadrant) : '',
+                x?.bookImbalancePct !== undefined ? `Book ${fmtSigned(x.bookImbalancePct, 0, '%')}` : '',
+            ].filter(Boolean).join(' · ') : '—',
         d?.oiChangePct !== undefined ? fmtSigned(d.oiChangePct, 1, '%') : undefined,
+    );
+    add('BTC Tide (1h / 4h)',
+        e?.btcTrend1h || e?.btcTrend4h
+            ? `${fmtLabel(e?.btcTrend1h)} / ${fmtLabel(e?.btcTrend4h)}${e?.symbolBetaToBtc !== undefined ? ` (β ${fmtNum(e.symbolBetaToBtc, 2)})` : ''}` : '—',
+        x?.btcTrend1h || x?.btcTrend4h
+            ? `${fmtLabel(x?.btcTrend1h)} / ${fmtLabel(x?.btcTrend4h)}` : '—',
+    );
+    add('Funding / Countdown',
+        e?.fundingRate !== undefined || e?.minutesToNextFunding !== undefined
+            ? `${e?.fundingRate !== undefined ? fmtSigned(e.fundingRate * 100, 4, '%') : '—'}${e?.minutesToNextFunding !== undefined ? ` (${e.minutesToNextFunding}m)` : ''}` : '—',
+        x?.fundingRate !== undefined
+            ? fmtSigned(x.fundingRate * 100, 4, '%') : '—',
+        d?.fundingDelta !== undefined ? fmtSigned(d.fundingDelta * 100, 4, '%') : undefined,
     );
 
     return rows;
