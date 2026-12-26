@@ -6,6 +6,12 @@ resolver = "2"
 version = "1.13.0"
 edition = "2021"
 
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+debug = false
+
 [profile.release]
 lto = true
 codegen-units = 1

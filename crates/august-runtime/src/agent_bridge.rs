@@ -705,25 +705,38 @@ mod tests {
     const TOKEN: &str = "0123456789abcdef0123456789abcdef";
 
     /// A refused loopback connect can take seconds on Windows; a listener
-    /// answers in microseconds, so a short bound is enough to tell them apart.
-    fn is_listening(port: u16) -> bool {
-        std::net::TcpStream::connect_timeout(
-            &SocketAddr::from(([127, 0, 0, 1], port)),
-            Duration::from_millis(200),
+    /// answers in microseconds, so checking all candidate ports concurrently
+    /// with a short timeout catches any leaked listener in ~50ms instead of 4s.
+    async fn is_listening(port: u16) -> bool {
+        tokio::time::timeout(
+            Duration::from_millis(50),
+            tokio::net::TcpStream::connect(SocketAddr::from(([127, 0, 0, 1], port))),
         )
-        .is_ok()
+        .await
+        .is_ok_and(|res| res.is_ok())
     }
 
     fn free_port() -> u16 {
         static USED: OnceLock<std::sync::Mutex<HashSet<u16>>> = OnceLock::new();
         let used = USED.get_or_init(|| std::sync::Mutex::new(HashSet::new()));
+        let mut held = Vec::new();
         loop {
             let listener = StdTcpListener::bind(("127.0.0.1", 0)).expect("ephemeral port");
             let port = listener.local_addr().expect("local addr").port();
-            drop(listener);
-            if used.lock().expect("port set").insert(port) {
+            let mut set = used.lock().expect("port set");
+            let range_free = port <= u16::MAX - PORT_TRIES
+                && (0..PORT_TRIES).all(|o| !set.contains(&(port + o)));
+            if range_free {
+                for o in 0..PORT_TRIES {
+                    set.insert(port + o);
+                }
+                drop(set);
+                drop(listener);
+                drop(held);
                 return port;
             }
+            drop(set);
+            held.push(listener);
         }
     }
 
@@ -901,9 +914,14 @@ mod tests {
         }
 
         assert!(bridge.status().await.listening);
-        let listening: Vec<u16> = (0..PORT_TRIES)
-            .map(|offset| base.saturating_add(offset))
-            .filter(|port| is_listening(*port))
+        let probes = (0..PORT_TRIES).map(|offset| {
+            let port = base.saturating_add(offset);
+            async move { (port, is_listening(port).await) }
+        });
+        let listening: Vec<u16> = futures::future::join_all(probes)
+            .await
+            .into_iter()
+            .filter_map(|(port, open)| open.then_some(port))
             .collect();
         assert_eq!(listening.len(), 1, "exactly one listener expected, found {listening:?}");
 
@@ -917,9 +935,12 @@ mod tests {
         }
 
         assert!(!bridge.status().await.listening);
-        for offset in 0..PORT_TRIES {
+        let after_probes = (0..PORT_TRIES).map(|offset| {
             let port = base.saturating_add(offset);
-            assert!(!is_listening(port), "port {port} still accepting after stop");
+            async move { (port, is_listening(port).await) }
+        });
+        for (port, open) in futures::future::join_all(after_probes).await {
+            assert!(!open, "port {port} still accepting after stop");
         }
     }
 

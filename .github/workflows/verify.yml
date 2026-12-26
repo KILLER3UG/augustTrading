@@ -43,6 +43,21 @@ jobs:
         if: matrix.part != 'rust'
         run: npm ci
 
+      - name: Cache Rust dependencies and test artifacts
+        if: matrix.part == 'rust'
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9  # v6.1.0
+        with:
+          path: |
+            ~/.cargo/registry/index
+            ~/.cargo/registry/cache
+            ~/.cargo/git/db
+            target/debug/deps
+            target/debug/build
+            target/debug/.fingerprint
+          key: cargo-verify-${{ runner.os }}-${{ hashFiles('Cargo.lock') }}
+          restore-keys: |
+            cargo-verify-${{ runner.os }}-
+
       - name: Verify
         uses: ./.github/actions/verify
         with:
