@@ -72,6 +72,7 @@ import ScreenerPanel from './ScreenerPanel';
 import type { AgentBot } from '../../services/agents/agentRoster';
 
 const ReplayPracticePanel = React.lazy(() => import('./ReplayPracticePanel'));
+const RealPositionsBar = React.lazy(() => import('./RealPositionsBar'));
 
 export interface TradeViewProps {
     /** The Settings memory toggle, forwarded to the dock's seat prompt. */
@@ -1269,7 +1270,14 @@ const TradeView: React.FC<TradeViewProps> = ({
                         <ReplayPracticePanel symbol={symbol} username={paperUser} onClose={() => setReplayOpen(false)} />
                     </React.Suspense>
                 )}
-                {!chatLayout && (!isBelowLg || mode === 'chart') && <PaperPositionsPanel username={paperUser} onChangeSymbol={changeSymbol} />}
+                {!chatLayout && (!isBelowLg || mode === 'chart') && (
+                    <>
+                        <React.Suspense fallback={null}>
+                            <RealPositionsBar onChangeSymbol={changeSymbol} />
+                        </React.Suspense>
+                        <PaperPositionsPanel username={paperUser} onChangeSymbol={changeSymbol} />
+                    </>
+                )}
                 {/* Bottom Chart Footer (28px): Left = Order book drawer strip, Right = Clock + % / Log / Auto + Reset */}
                 {!isBelowLg && !chatLayout && (
                     <div

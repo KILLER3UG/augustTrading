@@ -9,7 +9,10 @@
 
 import type { TradeProposal } from '../trade/proposedTrade';
 import type {
+    ExchangeAccountSnapshot,
+    ExchangeClosedFill,
     ExchangeConnectionMeta,
+    ExchangePosition,
     ExchangeVenue,
     RealOrderDraft,
     RealOrderReceipt,
@@ -147,8 +150,8 @@ export const validateRealOrderDraft = (
     if (!draft.reduceOnly && notional > connection.maxNotionalUsd) {
         return { ok: false, reason: `Estimated notional $${notional.toFixed(2)} exceeds the $${connection.maxNotionalUsd.toFixed(2)} cap.` };
     }
-    if (!draft.reduceOnly && connection.venue === 'binance' && draft.stopLoss === undefined) {
-        return { ok: false, reason: 'A Binance entry needs a stop-loss.' };
+    if (!draft.reduceOnly && draft.stopLoss === undefined) {
+        return { ok: false, reason: `A ${EXCHANGE_VENUES[connection.venue].shortName} entry needs a stop-loss.` };
     }
     if (!draft.reduceOnly && draft.stopLoss !== undefined) {
         const slOk = draft.side === 'buy' ? draft.stopLoss < refPx : draft.stopLoss > refPx;
@@ -215,6 +218,100 @@ export const realOrderReceiptToLoggedTrade = (
             },
             historicalCorrelation: thesis || `${EXCHANGE_VENUES[receipt.venue].shortName} (${receipt.mode}) order #${receipt.orderId}`,
             createdAt: atIso,
+        },
+    } as LoggedTrade;
+};
+
+/** Build a 2-step reduce-only partial/full close draft for a live exchange position. */
+export const buildRealPartialCloseDraft = (
+    connectionId: string,
+    pos: ExchangePosition,
+    closeFraction: 0.25 | 0.5 | 1.0,
+): RealOrderDraft => {
+    const qty = round6(Math.max(0, pos.quantity * closeFraction));
+    const refPx = finitePos(pos.markPrice) ? pos.markPrice : pos.entryPrice;
+    return {
+        connectionId,
+        symbol: pos.symbol.trim().toUpperCase(),
+        side: pos.side === 'long' ? 'sell' : 'buy',
+        orderType: 'market',
+        quantity: qty,
+        referencePrice: refPx,
+        leverage: Math.max(1, Math.floor(pos.leverage || 1)),
+        reduceOnly: true,
+    };
+};
+
+/**
+ * Convert one exchange-synced closed fill/position into a deduplicated
+ * `LoggedTrade` (`id: real-fill-${venue}-${mode}-${fillId}`).
+ *
+ * ZERO LEAKAGE:
+ *  - Post-close `exitPrice` is NEVER placed into `analysis.takeProfit`
+ *    (which represents entry-time planned targets `decision.takeProfits`).
+ *  - Unknown exchange fill side (e.g. Binance income ledger) maps to `'Neutral'`
+ *    rather than falsely labeling Shorts as Longs.
+ */
+export const closedFillToLoggedTrade = (
+    fill: ExchangeClosedFill,
+    snapshot: Pick<ExchangeAccountSnapshot, 'venue' | 'mode'>,
+): LoggedTrade => {
+    const netUsd = Math.round(fill.realizedPnlUsd * 100) / 100;
+    const outcome = netUsd > 0.01 ? TradeOutcome.WIN : netUsd < -0.01 ? TradeOutcome.LOSS : TradeOutcome.BREAKEVEN;
+    const closedMs = typeof fill.closedAt === 'number' && Number.isFinite(fill.closedAt) && fill.closedAt > 0
+        ? fill.closedAt : Date.now();
+    const closedIso = new Date(closedMs).toISOString();
+    const openedIso = typeof fill.openedAt === 'number' && Number.isFinite(fill.openedAt) && fill.openedAt > 0
+        ? new Date(fill.openedAt).toISOString() : undefined;
+    const sideLower = (fill.side ?? '').trim().toLowerCase();
+    const direction = sideLower === 'short' ? 'Short' : sideLower === 'long' ? 'Long' : 'Neutral';
+    const entryPx = finitePos(fill.entryPrice) ? fill.entryPrice : undefined;
+    const exitPx = finitePos(fill.exitPrice) ? fill.exitPrice : undefined;
+    const lev = fill.leverage && fill.leverage >= 1 ? fill.leverage : 1;
+    const marginUsd = entryPx && finitePos(fill.quantity) ? (entryPx * fill.quantity) / lev : 0;
+    const pnlPercent = marginUsd > 0 ? Math.round((netUsd / marginUsd) * 10_000) / 100 : undefined;
+    const feeParts = [
+        exitPx !== undefined ? `exit ${exitPx}` : null,
+        Number.isFinite(fill.feesUsd) && fill.feesUsd !== 0 ? `fees $${fill.feesUsd.toFixed(2)}` : null,
+        Number.isFinite(fill.fundingUsd) && fill.fundingUsd !== 0 ? `funding $${fill.fundingUsd.toFixed(2)}` : null,
+    ].filter(Boolean).join(' · ');
+
+    return {
+        id: `real-fill-${snapshot.venue}-${snapshot.mode}-${fill.fillId}`,
+        source: 'imported',
+        venue: `${snapshot.venue}:${snapshot.mode}`,
+        simulated: snapshot.mode === 'demo',
+        outcome,
+        timestamp: closedIso,
+        ...(openedIso ? { decidedAt: openedIso } : {}),
+        outcomeResolvedAt: closedIso,
+        resolutionSource: 'manual',
+        leverage: lev,
+        pnlAmount: netUsd,
+        ...(pnlPercent !== undefined ? { pnlPercent } : {}),
+        analysis: {
+            coinName: fill.symbol.trim().toUpperCase(),
+            direction,
+            confidence: 'Medium',
+            probability: 0,
+            strategy: '',
+            activeStrategies: [],
+            entryPoints: [{
+                description: `${EXCHANGE_VENUES[snapshot.venue].shortName} ${snapshot.mode} synced fill`,
+                price: entryPx !== undefined ? String(entryPx) : '—',
+            }],
+            stopLoss: '—',
+            takeProfit: [],
+            marketConditions: {
+                pattern: '—',
+                candleBehavior: '—',
+                timeframeAlignment: '—',
+                rsi: '—',
+                macd: '—',
+                sentiment: '—',
+            },
+            historicalCorrelation: `Synced closed fill #${fill.fillId} (${EXCHANGE_VENUES[snapshot.venue].shortName} ${snapshot.mode}${feeParts ? ` · ${feeParts}` : ''})`,
+            ...(openedIso ? { createdAt: openedIso } : {}),
         },
     } as LoggedTrade;
 };
