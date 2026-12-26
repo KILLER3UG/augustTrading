@@ -79,9 +79,12 @@ describe('Tauri updater — verified channel pins (offline)', () => {
         for (const status of published) assert.ok(known.has(status), `update.rs publishes unknown status ${status}`);
     });
 
-    it('registers the updater plugin and its state in the Tauri builder', () => {
+    it('registers the updater plugin, state, and automatic background check+download in the Tauri builder', () => {
         const lib = fs.readFileSync(path.resolve('src-tauri/src/lib.rs'), 'utf8');
         assert.match(lib, /tauri_plugin_updater::Builder::new\(\)\.build\(\)/);
         assert.match(lib, /manage\(commands::update::UpdaterState::default\(\)\)/);
+        assert.match(lib, /commands::update::start_background_updater\(/);
+        assert.match(updateRs, /pub fn start_background_updater\(/);
+        assert.match(updateRs, /AUGUST_SMOKE_TEST/);
     });
 });

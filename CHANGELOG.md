@@ -9,6 +9,7 @@ Range: `v1.13.0..main`. Trade Log entry/exit indicator snapshots with win/loss p
 
 ### Added
 
+- **Automatic background update fetch & download (desktop):** August now checks GitHub Releases automatically 10 seconds after launch and every 30 minutes while running, verifies and downloads new signed updates in the background, and lights up **Update vX.Y.Z · Restart** in the title bar so you only need to click **Restart**.
 - **Entry & exit indicator snapshots + win/loss pattern attribution:** captures zero-lookahead closed-candle technical, volume/orderflow, multi-timeframe, and derivatives indicators at entry (`decision.indicatorsAtEntry`) and exit (`outcome.indicatorsAtExit`), computes entry→exit shifts (`indicatorDeltas`), derives deterministic win/loss pattern tags (`patternTags` + `whyWonOrLost`), displays a monochrome Entry → Exit comparison table in **Trade Log** and **Journal → Records**, and exports them in JSONL, CSV, and Markdown.
 - **Safer Binance Futures orders & leftover stop cleanup:** arms the Binance stop-loss *before* sending the entry order, verifies stop status (`confirmed` / `unconfirmed` / `missing`) on the receipt, refuses a Binance entry without a stop-loss, and automatically sweeps August-tagged leftover stop/target orders on close and on **Test & sync**.
 

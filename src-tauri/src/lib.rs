@@ -211,6 +211,7 @@ pub fn run() {
             });
             build_main_window(app, launch)?;
             commands::repo::auto_start(app.handle());
+            commands::update::start_background_updater(app.handle().clone());
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
