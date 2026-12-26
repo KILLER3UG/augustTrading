@@ -19,6 +19,9 @@ const require = createRequire(import.meta.url);
 const { JSDOM } = require('jsdom');
 
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
+(dom.window as unknown as Record<string, unknown>).requestIdleCallback = (cb: (d: { timeRemaining: () => number }) => void) =>
+    dom.window.setTimeout(() => cb({ timeRemaining: () => 50 }), 5);
+(dom.window as unknown as Record<string, unknown>).cancelIdleCallback = (id: number) => dom.window.clearTimeout(id);
 const g = globalThis as unknown as Record<string, unknown>;
 g.window = dom.window;
 g.document = dom.window.document;
@@ -100,8 +103,7 @@ describe('background compaction wiring', () => {
         dom.window.document.body.appendChild(container);
         const root = createRoot(container);
         await act(async () => { root.render(React.createElement(Harness)); });
-        // jsdom has no requestIdleCallback, so the hook runs on a 1.5s timer.
-        await act(async () => { await new Promise(r => setTimeout(r, 1_800)); });
+        await act(async () => { await new Promise(r => setTimeout(r, 60)); });
         const conv = latest.find(c => c.id === thread.id);
         act(() => { root.unmount(); });
         assert.ok(conv, 'the seeded conversation is in the store');
@@ -129,13 +131,13 @@ describe('background compaction wiring', () => {
         const settle = async (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
 
         await act(async () => { root.render(React.createElement(Probe, { messages: turns(12) })); });
-        await settle(1_700);
+        await settle(60);
         assert.equal(calls, 1, 'the precompute reaches the model below the 90% trigger');
         assert.equal(landed.length, 0, 'nothing is applied before the trigger');
 
         // Another turn still below the trigger must neither drop nor repeat it.
         await act(async () => { root.render(React.createElement(Probe, { messages: turns(14) })); });
-        await settle(1_700);
+        await settle(60);
         assert.equal(calls, 1);
 
         await act(async () => { root.render(React.createElement(Probe, { messages: turns(24) })); });
@@ -165,13 +167,13 @@ describe('background compaction wiring', () => {
         const settle = async (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
 
         await act(async () => { root.render(React.createElement(Probe, { messages: turns(12) })); });
-        await settle(1_700);
+        await settle(60);
         assert.equal(summarized.length, 1, 'the precompute ran over turns 0..3');
 
         // Rewound to turn 2, then a different branch grows past the trigger.
         const branched = [...turns(2), ...Array.from({ length: 22 }, (_, i) => row('branch', i + 2))];
         await act(async () => { root.render(React.createElement(Probe, { messages: branched })); });
-        await settle(1_700);
+        await settle(60);
         act(() => { root.unmount(); });
         assert.equal(summarized.length, 2, 'the held digest of rewound turns is not used; a fresh one is made');
         assert.ok(summarized[1].includes('branch 2'), 'the fresh digest covers the new branch');
@@ -193,13 +195,13 @@ describe('background compaction wiring', () => {
         const root = createRoot(dom.window.document.createElement('div'));
         const settle = async (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
         await act(async () => { root.render(React.createElement(Probe, { messages: turns(12) })); });
-        await settle(1_700);
+        await settle(60);
         assert.equal(calls, 1);
         // Turn 10 was in the kept-recent tail, not in the digest; regenerating it
         // does not make the digest wrong.
         const edited = turns(24).map((m, i) => (i === 10 ? { ...m, content: 'regenerated '.padEnd(200, 'y') } : m));
         await act(async () => { root.render(React.createElement(Probe, { messages: edited })); });
-        await settle(1_700);
+        await settle(60);
         act(() => { root.unmount(); });
         assert.equal(calls, 1, 'the held digest is used; no second call');
     });
@@ -216,7 +218,7 @@ describe('background compaction wiring', () => {
         // trader rewinds and crosses the trigger.
         const complete = async (): Promise<string> => {
             calls += 1;
-            if (calls === 1) { await new Promise(r => setTimeout(r, 2_500)); return OLD; }
+            if (calls === 1) { await new Promise(r => setTimeout(r, 120)); return OLD; }
             return DIGEST;
         };
         const landed: string[] = [];
@@ -231,11 +233,11 @@ describe('background compaction wiring', () => {
         const settle = async (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
 
         await act(async () => { root.render(React.createElement(Probe, { messages: turns(12) })); });
-        await settle(1_700);
+        await settle(60);
         assert.equal(calls, 1, 'the precompute is running');
         const branched = [...turns(2), ...Array.from({ length: 22 }, (_, i) => row('branch', i + 2))];
         await act(async () => { root.render(React.createElement(Probe, { messages: branched })); });
-        await settle(4_000);
+        await settle(220);
         act(() => { root.unmount(); });
         assert.deepEqual(landed, [DIGEST], 'only the digest of the current rows lands');
     });
@@ -257,7 +259,7 @@ describe('background compaction wiring', () => {
         const settle = async (ms: number) => act(async () => { await new Promise(r => setTimeout(r, ms)); });
         for (const n of [9, 10, 11, 12]) {
             await act(async () => { root.render(React.createElement(Probe, { messages: turns(n) })); });
-            await settle(1_700);
+            await settle(60);
         }
         act(() => { root.unmount(); });
         assert.equal(calls, 1, 'the first thread long enough to summarize still gets its precompute');

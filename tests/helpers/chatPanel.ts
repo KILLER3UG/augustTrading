@@ -17,7 +17,7 @@ const { storage } = installStorageShim();
 installWindowShim({ localStorage: storage, animationFrame: true, forwardTimerArgs: true });
 installDocumentShim({ visibilityState: true });
 // Market data fails, but not at once: there is time to press Stop.
-(globalThis as { fetch: typeof fetch }).fetch = async () => { await new Promise(r => setTimeout(r, 60)); return new Response('{}', { status: 500 }); };
+(globalThis as { fetch: typeof fetch }).fetch = async () => { await new Promise(r => setTimeout(r, 10)); return new Response('{}', { status: 500 }); };
 const quiet = { warn: console.warn, error: console.error, log: console.log };
 Object.assign(console, { warn: () => {}, error: () => {}, log: () => {} });
 
@@ -31,7 +31,7 @@ const server = http.createServer((req, res) => {
         const question = [...raw.matchAll(/ASK-\w+/g)].at(-1)?.[0] ?? '';
         if (!raw.includes('You name trading conversations')) { asked.push({ question, raw }); live.answering?.(question); }
         res.writeHead(200, { 'content-type': 'text/event-stream' });
-        setTimeout(() => res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: 'assistant', content: `RE ${question}` }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`), 40);
+        setTimeout(() => res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: 'assistant', content: `RE ${question}` }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`), 15);
     });
 });
 await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
@@ -108,7 +108,7 @@ export const conversation = (id: string, texts: string[] = []): Conversation => 
 } as unknown as Conversation);
 export const chat = (conversationId: string): string => chatStore.addSession({ kind: 'solo', conversationId, symbol: 'BTCUSDT', interval: '1h' });
 export const sleep = (ms: number) => new Promise(r => setTimeout(r, ms));
-export const until = async (done: () => boolean): Promise<void> => { for (let i = 0; i < 500 && !done(); i += 1) await sleep(20); await sleep(150); };
+export const until = async (done: () => boolean): Promise<void> => { for (let i = 0; i < 500 && !done(); i += 1) await sleep(10); await sleep(40); };
 export const busy = (sid: string): boolean => !!chatStore.getSnapshot().running[sid];
 export const queueOf = (sid: string): string[] => inbox.getComposerInbox(sid).items.map(i => i.text);
 export const withPanel = async (initial: Conversation[], first: string, body: () => Promise<void>, bots: AgentBot[] = []): Promise<void> => {

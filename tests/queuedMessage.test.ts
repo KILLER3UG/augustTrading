@@ -30,7 +30,7 @@ const server = http.createServer((req, res) => {
         const isTitle = raw.includes('You name trading conversations');
         if (!isTitle) { asked.push(question); whileAnswering?.(question); }
         res.writeHead(200, { 'content-type': 'text/event-stream' });
-        setTimeout(() => res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: 'assistant', content: `RE ${question}` }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`), 40);
+        setTimeout(() => res.end(`data: ${JSON.stringify({ choices: [{ index: 0, delta: { role: 'assistant', content: `RE ${question}` }, finish_reason: 'stop' }] })}\n\ndata: [DONE]\n\n`), 15);
     });
 });
 await new Promise<void>(resolve => server.listen(0, '127.0.0.1', () => resolve()));
@@ -59,8 +59,8 @@ let panelSend = (text: string): Promise<void> => runner.send(text, undefined, { 
 const look = (): void => { if (panelOpen) setTimeout(() => { if (panelOpen) queued.sendReleased(chatStore.getActiveId(), t => panelSend(t)); }, 0); };
 queued.subscribeQueued(look);
 const settle = async (until: () => boolean): Promise<void> => {
-    for (let i = 0; i < 500 && !until(); i += 1) await new Promise(r => setTimeout(r, 20));
-    await new Promise(r => setTimeout(r, 120));
+    for (let i = 0; i < 500 && !until(); i += 1) await new Promise(r => setTimeout(r, 10));
+    await new Promise(r => setTimeout(r, 40));
 };
 const queueOf = (sid: string) => inbox.getComposerInbox(sid).items.map(i => i.text);
 const textsOf = (sid: string) => chatStore.getSnapshot().sessions.find(s => s.id === sid)?.entries.map(e => e.text);

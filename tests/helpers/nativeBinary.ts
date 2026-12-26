@@ -4,10 +4,12 @@
  * sources under `crates/` — so local edits to `crates/` can never silently pass
  * against a stale `target/release` binary.
  */
+import { execFileSync } from 'node:child_process';
 import fs from 'node:fs';
 import path from 'node:path';
 
 let cachedNewestSourceMs: number | null = null;
+let builtOnce = false;
 
 const newestMtimeMs = (dir: string): number => {
     let newest = 0;
@@ -34,19 +36,37 @@ const newestCrateSourceMs = (): number => {
     return cachedNewestSourceMs;
 };
 
-export const resolveFreshNativeBinary = (
-    bin: 'august-cli' | 'august-mcp',
-): { cmd: string; args: string[]; isCargoRun: boolean } => {
+const findFreshBinary = (bin: 'august-cli' | 'august-mcp', srcNewest: number): string | null => {
     const suffix = process.platform === 'win32' ? '.exe' : '';
-    const srcNewest = newestCrateSourceMs();
     const candidates = ['debug', 'release']
         .map(profile => path.join('target', profile, `${bin}${suffix}`))
         .filter(p => fs.existsSync(p))
         .map(p => ({ p, mtimeMs: fs.statSync(p).mtimeMs }))
         .filter(c => c.mtimeMs >= srcNewest)
         .sort((a, b) => b.mtimeMs - a.mtimeMs);
-    if (candidates.length > 0) {
-        return { cmd: candidates[0].p, args: [], isCargoRun: false };
+    return candidates[0]?.p ?? null;
+};
+
+export const resolveFreshNativeBinary = (
+    bin: 'august-cli' | 'august-mcp',
+): { cmd: string; args: string[]; isCargoRun: boolean } => {
+    const srcNewest = newestCrateSourceMs();
+    const existing = findFreshBinary(bin, srcNewest);
+    if (existing) {
+        return { cmd: existing, args: [], isCargoRun: false };
+    }
+    // Build both native binaries once instead of spawning `cargo run` per CLI/MCP call.
+    if (!builtOnce) {
+        builtOnce = true;
+        try {
+            execFileSync('cargo', ['build', '--quiet', '-p', 'august-cli', '--bins'], { stdio: 'inherit' });
+        } catch {
+            // Fall back to `cargo run` below if cargo build fails or is unavailable.
+        }
+    }
+    const built = findFreshBinary(bin, srcNewest);
+    if (built) {
+        return { cmd: built, args: [], isCargoRun: false };
     }
     return {
         cmd: 'cargo',

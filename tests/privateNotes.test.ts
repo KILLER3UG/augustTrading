@@ -31,16 +31,16 @@ describe('private and deleted notes stay out of bulk lists', () => {
         rememberProfileMemory({ slug: 'zqx-deleted', kind: 'user', description: 'zqx gone', body: 'zqx deleted body' });
         rememberProfileMemory({ slug: 'likes-retests', kind: 'user', description: 'likes retests', body: 'Prefers a retest entry' });
         const saved = (): string[] => getMemoryFiles().files.filter(f => /zqx|likes-retests/.test(f.name)).map(f => f.name);
-        for (let i = 0; i < 120 && saved().length < 3; i += 1) await new Promise(res => setTimeout(res, 25)); // the writes are queued
+        for (let i = 0; i < 120 && saved().length < 3; i += 1) await new Promise(res => setTimeout(res, 10)); // the writes are queued
         assert.equal(saved().length, 3, 'all three notes are saved, so a list that lacks one is hiding it');
         forgetProfileMemory('zqx-deleted');
-        await new Promise(res => setTimeout(res, 300));
+        await new Promise(res => setTimeout(res, 80));
         startAgentBridge(() => []);
         // No market data here, and its tools wait between tries. Every wait is
-        // twenty times shorter, so their order and time limits still hold.
+        // scaled down so their order and time limits still hold without stalling tests.
         globalThis.fetch = async () => new Response('{}', { status: 404 });
         const wait = globalThis.setTimeout;
-        globalThis.setTimeout = ((fn: () => void, ms = 0, ...rest: []) => wait(fn, ms / 20, ...rest)) as typeof setTimeout;
+        globalThis.setTimeout = ((fn: () => void, ms = 0, ...rest: []) => wait(fn, Math.floor(ms / 100), ...rest)) as typeof setTimeout;
     });
 
     it('the notebook map an agent reads lists the ordinary note only', async () => {
