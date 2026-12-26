@@ -28,7 +28,7 @@ const csvCell = (value: unknown): string => {
 /** Strictly flat tabular columns: X_* strictly from decision, y_* strictly from outcome. */
 export const TABULAR_COLUMNS: readonly string[] = [
     // Identity & chronological split key
-    'id', 'recordType', 'timestamp', 'atMs', 'symbol', 'direction', 'simulated',
+    'id', 'recordType', 'source', 'timestamp', 'atMs', 'symbol', 'direction', 'simulated',
     // X_* — strictly knowable at decision time
     'X_strategy', 'X_plannedRr', 'X_stopDistancePct', 'X_leverage', 'X_riskPctOfEquity',
     'X_correlatedBetaHeatPct', 'X_sessionUtc', 'X_entryHourUtc', 'X_entryDayOfWeekUtc',
@@ -52,20 +52,42 @@ const aftermathPointPct = (a: TradeAftermath | null | undefined, horizon: '1h' |
     return pt ? pt.movePctFromExit : null;
 };
 
+export interface TrainingExportOptions {
+    /** Include anonymized/frozen replay practice drills (default: true). */
+    includeReplayPractice?: boolean;
+}
+
+const filterForExport = (
+    records: readonly UnifiedTrainingRecord[],
+    opts?: TrainingExportOptions,
+): readonly UnifiedTrainingRecord[] => {
+    if (opts?.includeReplayPractice === false) {
+        return records.filter(r => r.provenance?.source !== 'replay_practice' && r.decision?.replayPractice !== true);
+    }
+    return records;
+};
+
 /** Export unified training records as newline-delimited JSON (`training-corpus.jsonl`). */
-export const formatTrainingCorpusJsonl = (records: readonly UnifiedTrainingRecord[]): string =>
-    records.map(r => JSON.stringify(r)).join('\n');
+export const formatTrainingCorpusJsonl = (
+    records: readonly UnifiedTrainingRecord[],
+    opts?: TrainingExportOptions,
+): string =>
+    filterForExport(records, opts).map(r => JSON.stringify(r)).join('\n');
 
 /** Export unified training records as a flat X_/y_ matrix (`training-tabular.csv`). */
-export const formatTrainingTabularCsv = (records: readonly UnifiedTrainingRecord[]): string => {
+export const formatTrainingTabularCsv = (
+    records: readonly UnifiedTrainingRecord[],
+    opts?: TrainingExportOptions,
+): string => {
     const lines: string[] = [TABULAR_COLUMNS.join(',')];
-    for (const r of records) {
+    for (const r of filterForExport(records, opts)) {
         const d = r.decision;
         const o = r.outcome;
         const ind = (d.indicatorsAtEntry ?? null) as TradeIndicatorSnapshot | null;
         const aft = (o.aftermath ?? null) as TradeAftermath | null;
+        const sourceLabel = typeof r.provenance?.source === 'string' ? r.provenance.source : r.recordType;
         const row: unknown[] = [
-            r.id, r.recordType, r.timestamp, r.atMs, r.symbol, r.direction, d.simulated,
+            r.id, r.recordType, sourceLabel, r.timestamp, r.atMs, r.symbol, r.direction, d.simulated,
             d.strategy, d.plannedRr, d.stopDistancePct, d.leverage, d.riskPctOfEquity,
             d.correlatedBetaHeatPct, d.sessionUtc, d.entryHourUtc, d.entryDayOfWeekUtc,
             d.marketRegime, d.conviction, ind?.source ?? null,
@@ -116,9 +138,12 @@ const isWinningOutcome = (r: UnifiedTrainingRecord): boolean => {
  *  - Post-decision labels (`realizedR`, `outcome`, `aftermathClass`, `whyWonOrLost`)
  *    live strictly inside `metadata` for reward modeling, DPO, or winner-only filtering.
  */
-export const formatTrainingSftJsonl = (records: readonly UnifiedTrainingRecord[]): string => {
+export const formatTrainingSftJsonl = (
+    records: readonly UnifiedTrainingRecord[],
+    opts?: TrainingExportOptions,
+): string => {
     const lines: string[] = [];
-    for (const r of records) {
+    for (const r of filterForExport(records, opts)) {
         if (r.outcome.resolved !== true) continue;
         const outcomeLabel = String(r.outcome.outcome ?? 'unknown');
         // Never-triggered signals never tested the thesis — exclude from take/pass SFT pairs
@@ -167,6 +192,7 @@ export const formatTrainingSftJsonl = (records: readonly UnifiedTrainingRecord[]
             metadata: {
                 schemaVersion: r.schemaVersion,
                 recordType: r.recordType,
+                source: typeof r.provenance?.source === 'string' ? r.provenance.source : r.recordType,
                 id: r.id,
                 atMs: r.atMs,
                 symbol: r.symbol,

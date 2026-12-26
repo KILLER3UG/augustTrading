@@ -83,6 +83,7 @@ export const TradeRecordsCorpusBar: React.FC<{
 }> = ({ username, trades, onOverlaysUpdated, onStatus }) => {
     const [backfilling, setBackfilling] = useState(false);
     const [exportingMl, setExportingMl] = useState(false);
+    const [includeReplay, setIncludeReplay] = useState(true);
     const genRef = useRef(0);
 
     useEffect(() => {
@@ -150,23 +151,26 @@ export const TradeRecordsCorpusBar: React.FC<{
                 return;
             }
             const stamp = new Date().toISOString().slice(0, 10);
+            const expOpts = { includeReplayPractice: includeReplay };
             const content = format === 'corpus'
-                ? fmt.formatTrainingCorpusJsonl(all)
+                ? fmt.formatTrainingCorpusJsonl(all, expOpts)
                 : format === 'tabular'
-                    ? fmt.formatTrainingTabularCsv(all)
-                    : fmt.formatTrainingSftJsonl(all);
+                    ? fmt.formatTrainingTabularCsv(all, expOpts)
+                    : fmt.formatTrainingSftJsonl(all, expOpts);
             const filename = format === 'corpus'
                 ? `training-corpus-${stamp}.jsonl`
                 : format === 'tabular'
                     ? `training-tabular-${stamp}.csv`
                     : `training-sft-${stamp}.jsonl`;
-            if (!content.trim()) {
-                onStatus('No resolved records available for SFT export yet.');
+            const exportedCount = format === 'tabular'
+                ? Math.max(0, content.split('\n').filter(Boolean).length - 1)
+                : content.split('\n').filter(Boolean).length;
+            if (exportedCount === 0) {
+                onStatus(format === 'sft'
+                    ? 'No resolved records available for SFT export yet.'
+                    : 'No matching records after current replay filter.');
                 return;
             }
-            const exportedCount = format === 'sft'
-                ? content.split('\n').filter(Boolean).length
-                : all.length;
             const out = await exp.exportTextAsFile(content, filename);
             if (genRef.current !== myGen) return;
             onStatus(out.success ? `Exported ${exportedCount} records to ${filename}.` : (out.error ?? 'Export failed.'));
@@ -181,6 +185,16 @@ export const TradeRecordsCorpusBar: React.FC<{
 
     return (
         <>
+            <button
+                type="button"
+                aria-pressed={includeReplay}
+                data-testid="trade-records-ml-replay-toggle"
+                title="Include or exclude Replay Practice drills in ML corpus exports"
+                onClick={() => setIncludeReplay(v => !v)}
+                className={`h-7 rounded-control border border-hairline px-2 text-ui-xs transition-colors ${includeReplay ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}
+            >
+                Replay: {includeReplay ? 'On' : 'Off'}
+            </button>
             <Button data-testid="trade-records-backfill" disabled={backfilling} title="Fill missing historical entry/exit indicators and post-exit aftermath from closed candles" onClick={() => void handleBackfill()}>
                 {backfilling ? 'Backfilling…' : 'Backfill indicators'}
             </Button>

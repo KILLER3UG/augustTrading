@@ -71,6 +71,8 @@ import SymbolPicker from './SymbolPicker';
 import ScreenerPanel from './ScreenerPanel';
 import type { AgentBot } from '../../services/agents/agentRoster';
 
+const ReplayPracticePanel = React.lazy(() => import('./ReplayPracticePanel'));
+
 export interface TradeViewProps {
     /** The Settings memory toggle, forwarded to the dock's seat prompt. */
     memoryEnabled?: boolean;
@@ -666,6 +668,7 @@ const TradeView: React.FC<TradeViewProps> = ({
     useEscapeClose(detailsOpen, () => setDetailsOpen(false));
     const [planBands, setPlanBands] = useState(true);
     const [guideLabels, setGuideLabels] = useState(false);
+    const [replayOpen, setReplayOpen] = useState(false);
     const planOverlay = useMemo(() => ({ guide: guideLabels, bands: planBands }), [guideLabels, planBands]);
     // EMA reads and writes the chart's own indicator store, so the header pill
     // and the chart's Studies menu are one switch, never two.
@@ -972,6 +975,7 @@ const TradeView: React.FC<TradeViewProps> = ({
         { id: 'plan', label: 'Plan', on: planBands, onClick: () => setPlanBands(v => !v), title: 'Shade the plan: entry→stop and entry→target' },
         { id: 'ema', label: 'EMA', on: emaOn, onClick: toggleEma, title: 'EMA 20 on the chart' },
         { id: 'guide', label: 'Guide', on: guideLabels, onClick: () => setGuideLabels(v => !v), title: 'Plain-English names on plan lines: Buy zone, Safety exit, Profit target' },
+        { id: 'replay', label: 'Replay', on: replayOpen, onClick: () => setReplayOpen(v => !v), title: 'Bar-by-bar frozen replay practice (zero lookahead)' },
     ] as const;
     return (
         <div className="flex h-full min-h-0 flex-col bg-surface-page" data-testid="trade-view">
@@ -1260,6 +1264,11 @@ const TradeView: React.FC<TradeViewProps> = ({
                         />
                     )}
                 </div>
+                {replayOpen && !chatLayout && (!isBelowLg || mode === 'chart') && (
+                    <React.Suspense fallback={null}>
+                        <ReplayPracticePanel symbol={symbol} username={paperUser} onClose={() => setReplayOpen(false)} />
+                    </React.Suspense>
+                )}
                 {!chatLayout && (!isBelowLg || mode === 'chart') && <PaperPositionsPanel username={paperUser} onChangeSymbol={changeSymbol} />}
                 {/* Bottom Chart Footer (28px): Left = Order book drawer strip, Right = Clock + % / Log / Auto + Reset */}
                 {!isBelowLg && !chatLayout && (
