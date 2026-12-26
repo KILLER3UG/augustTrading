@@ -12,6 +12,10 @@
  */
 export type ApiFormat = 'chat_completions' | 'messages' | 'responses' | 'google';
 
+/** The formats whose requests carry native tool definitions and whose answers
+ *  carry native tool calls. The others use the text tool protocol. */
+export const hasNativeTools = (format: ApiFormat): boolean => format === 'chat_completions' || format === 'messages';
+
 /**
  * Harness-level reasoning effort — the thinking tier a request was sent under.
  *  - 'off'   = explicitly ask the model NOT to think (composer toggle)

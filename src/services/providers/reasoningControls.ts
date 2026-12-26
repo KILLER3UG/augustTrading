@@ -18,11 +18,10 @@
  *  - DeepSeek chat_completions: `thinking` is top-level JSON with the same
  *    enabled/disabled shape, plus `reasoning_effort`; long thinking bodies
  *    need a raised max_tokens floor.
- *  - Anthropic messages: thinking is SHIM-OWNED — the request body's
- *    `thinking.budget_tokens` is assembled by GenericProviderService
- *    (see shouldRequestExtendedThinking), never here. Effort only raises
- *    the requested budget; the shim applies the Anthropic constraint
- *    (1024 <= budget_tokens < max_tokens).
+ *  - Anthropic messages: thinking is POLICY-OWNED — `thinking` and
+ *    `output_config.effort` are decided in shared/claudeRequestPolicy.cjs
+ *    (adaptive on the current models, `budget_tokens` on the older ones) and
+ *    applied by anthropicRequest.ts, the dev proxy and the Rust port, never here.
  *  - OpenAI responses: `reasoning: { effort }` = 'low' | 'medium' | 'high'.
  *  - Google generateContent: no effort knob — fail closed (no body change).
  *
@@ -449,17 +448,16 @@ export const buildReasoningPatch = (
         };
     }
     if (caps.anthropicThinking) {
-        // The messages body's thinking block is shim-owned (budget_tokens
-        // assembly lives in GenericProviderService). Effort only signals the
-        // intended tier; the shim decides eligibility. Report the intent so
-        // the audit line explains a no-think rebuttal (budget below floor).
+        // The messages body's thinking settings are policy-owned
+        // (claudeRequestPolicy.cjs). Effort only signals the intended tier;
+        // the policy decides eligibility, and the transport audits what it sent.
         return {
             patch: {},
             audit: {
                 route: 'anthropic-thinking',
                 effort,
                 applied: false,
-                reason: `shim-owned: effort=${effort} honored by thinking gate (budget_tokens route)`,
+                reason: `policy-owned: effort=${effort} honored by the Claude thinking policy`,
             },
         };
     }

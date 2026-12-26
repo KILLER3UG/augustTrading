@@ -16,6 +16,7 @@ use std::collections::{HashMap, HashSet};
 use std::future::Future;
 use std::time::{Duration, Instant};
 
+use august_core::anthropic_messages;
 use august_core::policy::{self, AnthropicThinkingInput};
 use august_core::sse::{create_sse_parser, SseEvent, SseParser};
 use futures_util::{Stream, StreamExt};
@@ -491,6 +492,7 @@ pub fn provider_request_details(request: &ProviderRequest) -> Result<RequestDeta
                     body.insert("tool_choice".to_string(), choice);
                 }
             }
+            policy::drop_unsupported_claude_params(&mut body);
         }
         "messages" => {
             url = format!("{base_url}/messages");
@@ -516,21 +518,15 @@ pub fn provider_request_details(request: &ProviderRequest) -> Result<RequestDeta
                 "max_tokens".to_string(),
                 json!(request.max_tokens.unwrap_or(4096)),
             );
-            body.insert(
-                "messages".to_string(),
-                Value::Array(
-                    messages
-                        .iter()
-                        .filter(|message| {
-                            message.get("role").and_then(Value::as_str) != Some("system")
-                        })
-                        .map(|message| {
-                            json!({
-                                "role": message.get("role").cloned().unwrap_or(Value::Null),
-                                "content": to_anthropic_content(message.get("content").unwrap_or(&Value::Null)),
-                            })
-                        })
-                        .collect(),
+            let tool_continuation = anthropic_messages::insert_conversation(
+                &mut body,
+                messages,
+                request.tools.as_deref().unwrap_or_default(),
+                request.tool_choice.as_ref(),
+                policy::can_force_tool_call(
+                    Some(&model),
+                    config.name.as_deref(),
+                    config.thinking_capable,
                 ),
             );
             if !system_text.is_empty() {
@@ -547,12 +543,16 @@ pub fn provider_request_details(request: &ProviderRequest) -> Result<RequestDeta
                 temperature: request.temperature,
                 json_mode: request.json_mode,
                 reasoning_effort: request.reasoning_effort.as_deref(),
+                tool_continuation,
             });
             if let Some(temperature) = thinking.temperature {
                 body.insert("temperature".to_string(), json!(temperature));
             }
             if let Some(thinking) = thinking.thinking {
                 body.insert("thinking".to_string(), thinking);
+            }
+            if let Some(output_config) = thinking.output_config {
+                body.insert("output_config".to_string(), output_config);
             }
         }
         "responses" => {
@@ -841,46 +841,6 @@ fn to_gemini_parts(content: &Value) -> Vec<Value> {
             })
             .collect(),
         _ => Vec::new(),
-    }
-}
-
-fn to_anthropic_content(content: &Value) -> Value {
-    match content {
-        Value::String(text) => json!([{ "type": "text", "text": text }]),
-        Value::Array(parts) => Value::Array(
-            parts
-                .iter()
-                .map(|part| {
-                    if part.get("type").and_then(Value::as_str) == Some("text") {
-                        return json!({
-                            "type": "text",
-                            "text": part.get("text").cloned().unwrap_or(Value::Null),
-                        });
-                    }
-                    let url = part
-                        .get("image_url")
-                        .and_then(|image| image.get("url"))
-                        .and_then(Value::as_str)
-                        .unwrap_or("");
-                    if let Some((header, data)) = data_url_parts(url) {
-                        json!({
-                            "type": "image",
-                            "source": {
-                                "type": "base64",
-                                "media_type": image_mime(header, false),
-                                "data": data,
-                            }
-                        })
-                    } else {
-                        json!({
-                            "type": "image",
-                            "source": { "type": "url", "url": url },
-                        })
-                    }
-                })
-                .collect(),
-        ),
-        _ => json!([]),
     }
 }
 
@@ -1666,6 +1626,8 @@ async fn send_provider_request_inner(
 
     let mut text = String::new();
     let mut reasoning = String::new();
+    // OpenAI-shaped, whichever format the answer came in.
+    let mut raw_tool_calls: Vec<Value> = Vec::new();
     match request.config.api_format.as_str() {
         "messages" => {
             text = match data.get("content") {
@@ -1701,6 +1663,7 @@ async fn send_provider_request_inner(
                 }
                 reasoning = thinking_blocks.join("\n");
             }
+            raw_tool_calls = anthropic_messages::tool_calls(data.get("content"));
         }
         "responses" => {
             if let Some(output_text) = data.get("output_text").and_then(Value::as_str) {
@@ -1785,59 +1748,31 @@ async fn send_provider_request_inner(
             let fields = policy::extract_reasoning_fields(&message);
             reasoning =
                 policy::merge_reasoning_parts(&[fields.as_str(), split.reasoning.as_str()], "\n");
-            if let Some(tool_calls) = message.get("tool_calls").and_then(Value::as_array) {
-                if !tool_calls.is_empty() {
-                    let mapped = tool_calls
-                        .iter()
-                        .enumerate()
-                        .map(|(index, call)| {
-                            let raw_arguments = call
-                                .pointer("/function/arguments")
-                                .and_then(Value::as_str)
-                                .unwrap_or("");
-                            let arguments = if raw_arguments.is_empty() {
-                                json!({})
-                            } else {
-                                serde_json::from_str(raw_arguments)
-                                    .unwrap_or_else(|_| json!({ "raw": raw_arguments }))
-                            };
-                            let arguments = if arguments.is_object() || arguments.is_array() {
-                                arguments
-                            } else {
-                                json!({})
-                            };
-                            ToolCall {
-                                id: call
-                                    .get("id")
-                                    .and_then(Value::as_str)
-                                    .filter(|id| !id.is_empty())
-                                    .map(str::to_string)
-                                    .unwrap_or_else(|| format!("call_{index}")),
-                                name: call
-                                    .pointer("/function/name")
-                                    .and_then(Value::as_str)
-                                    .unwrap_or("")
-                                    .to_string(),
-                                arguments,
-                            }
-                        })
-                        .filter(|call| !call.name.is_empty())
-                        .collect();
-                    return Ok(ProviderResponse {
-                        text: text.clone(),
-                        reasoning: reasoning.clone(),
-                        usage: extract_token_usage(&data),
-                        finish_reason: extract_stop_reason(&data),
-                        tool_calls: mapped,
-                        assistant_message: Some(json!({
-                            "role": "assistant",
-                            "content": text,
-                            "tool_calls": message.get("tool_calls").cloned().unwrap_or(Value::Null),
-                        })),
-                    });
-                }
+            if let Some(calls) = message.get("tool_calls").and_then(Value::as_array) {
+                raw_tool_calls = calls.clone();
             }
         }
+    }
+
+    if !raw_tool_calls.is_empty() {
+        let tool_calls = raw_tool_calls
+            .iter()
+            .enumerate()
+            .map(|(index, call)| read_tool_call(index, call))
+            .filter(|call| !call.name.is_empty())
+            .collect();
+        return Ok(ProviderResponse {
+            text: text.clone(),
+            reasoning,
+            usage: extract_token_usage(&data),
+            finish_reason: extract_stop_reason(&data),
+            tool_calls,
+            assistant_message: Some(json!({
+                "role": "assistant",
+                "content": text,
+                "tool_calls": raw_tool_calls,
+            })),
+        });
     }
 
     Ok(ProviderResponse {
@@ -1848,6 +1783,37 @@ async fn send_provider_request_inner(
         tool_calls: Vec::new(),
         assistant_message: None,
     })
+}
+
+/// One OpenAI-shaped tool call, its argument string parsed.
+fn read_tool_call(index: usize, call: &Value) -> ToolCall {
+    let raw_arguments = call
+        .pointer("/function/arguments")
+        .and_then(Value::as_str)
+        .unwrap_or("");
+    let arguments = if raw_arguments.is_empty() {
+        json!({})
+    } else {
+        serde_json::from_str(raw_arguments).unwrap_or_else(|_| json!({ "raw": raw_arguments }))
+    };
+    ToolCall {
+        id: call
+            .get("id")
+            .and_then(Value::as_str)
+            .filter(|id| !id.is_empty())
+            .map(str::to_string)
+            .unwrap_or_else(|| format!("call_{index}")),
+        name: call
+            .pointer("/function/name")
+            .and_then(Value::as_str)
+            .unwrap_or("")
+            .to_string(),
+        arguments: if arguments.is_object() || arguments.is_array() {
+            arguments
+        } else {
+            json!({})
+        },
+    }
 }
 
 // ─── Local model pull ──────────────────────────────────────────────────────
@@ -2108,6 +2074,7 @@ mod tests {
     async fn spawn() -> std::net::SocketAddr {
         let app = Router::new()
             .route("/ok/chat/completions", post(ok_chat))
+            .route("/ok/messages", post(ok_messages))
             .route("/stream/chat/completions", post(stream_chat))
             .route("/jsonstream/chat/completions", post(json_stream))
             .route("/slow/chat/completions", post(slow))
@@ -2150,6 +2117,18 @@ mod tests {
                 "finish_reason": "tool_calls"
             }],
             "usage": { "prompt_tokens": 3, "completion_tokens": 2, "total_tokens": 5 }
+        }))
+    }
+
+    async fn ok_messages() -> Json<Value> {
+        Json(json!({
+            "content": [
+                { "type": "thinking", "thinking": "why" },
+                { "type": "text", "text": "Checking." },
+                { "type": "tool_use", "id": "toolu_1", "name": "lookup", "input": { "q": 1 } },
+            ],
+            "stop_reason": "tool_use",
+            "usage": { "input_tokens": 3, "output_tokens": 2 }
         }))
     }
 
@@ -2357,6 +2336,49 @@ mod tests {
             json!({ "type": "enabled", "budget_tokens": 1433 })
         );
         assert!(body.get("temperature").is_none());
+    }
+
+    #[test]
+    fn messages_details_send_current_claude_its_own_settings_and_tools() {
+        let request = ProviderRequest {
+            config: ProviderConfig {
+                base_url: "https://api.anthropic.com/v1".to_string(),
+                api_key: "sk-ant".to_string(),
+                api_format: "messages".to_string(),
+                selected_model: "claude-opus-5-6".to_string(),
+                ..ProviderConfig::default()
+            },
+            messages: vec![json!({ "role": "user", "content": "Read BTC" })],
+            max_tokens: Some(16384),
+            reasoning_effort: Some("high".to_string()),
+            tools: Some(vec![json!({
+                "type": "function",
+                "function": {
+                    "name": "get_quote",
+                    "description": "Quote",
+                    "parameters": { "type": "object", "properties": {} },
+                },
+            })]),
+            tool_choice: Some(json!("required")),
+            ..ProviderRequest::default()
+        };
+        let body = provider_request_details(&request).unwrap().body;
+        assert_eq!(
+            body["thinking"],
+            json!({ "type": "adaptive", "display": "summarized" })
+        );
+        assert_eq!(body["output_config"], json!({ "effort": "high" }));
+        assert!(body.get("temperature").is_none());
+        assert_eq!(body["tool_choice"], json!({ "type": "auto" }));
+        assert_eq!(
+            body["tools"],
+            json!([{
+                "name": "get_quote",
+                "description": "Quote",
+                "input_schema": { "type": "object", "properties": {} },
+                "cache_control": { "type": "ephemeral" },
+            }])
+        );
     }
 
     #[test]
@@ -2606,6 +2628,32 @@ mod tests {
         );
         assert!(response.assistant_message.is_some());
         assert!(!registry.is_active("r1"));
+    }
+
+    #[tokio::test]
+    async fn non_streaming_messages_return_native_tool_calls() {
+        let addr = spawn().await;
+        let mut request = chat_request(&format!("http://{addr}/ok"));
+        request.config.api_format = "messages".to_string();
+        let registry = CancellationRegistry::new();
+        let response = send_provider_request(&client(), &request, None, &registry)
+            .await
+            .unwrap();
+        assert_eq!(response.text, "Checking.");
+        assert_eq!(response.reasoning, "why");
+        assert_eq!(response.finish_reason.as_deref(), Some("tool_use"));
+        assert_eq!(
+            response.tool_calls,
+            vec![ToolCall {
+                id: "toolu_1".to_string(),
+                name: "lookup".to_string(),
+                arguments: json!({ "q": 1 }),
+            }]
+        );
+        assert_eq!(
+            response.assistant_message.unwrap()["tool_calls"][0]["function"]["name"],
+            "lookup"
+        );
     }
 
     #[tokio::test]
