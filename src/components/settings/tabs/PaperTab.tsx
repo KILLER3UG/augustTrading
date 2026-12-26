@@ -37,6 +37,7 @@ import {
     type PaperCorruptionWarning,
 } from '../../../services/paper/PaperBrokerService';
 import type { SettingsTabProps } from './types';
+import { RealExchangesSection } from './RealExchangesSection';
 import { toneClass, TONE } from '../../../utils/runStatus';
 
 export type PaperTabProps = SettingsTabProps;
@@ -331,6 +332,8 @@ const PaperTab: React.FC<{ tab: PaperTabProps }> = ({ tab }) => {
                     />
                 </SettingsGroup>
             </div>
+
+            <RealExchangesSection />
 
             <SettingsGroup title="Account actions">
                 <SettingsRow

@@ -17,6 +17,7 @@ mod state;
 use std::sync::Arc;
 
 use august_runtime::agent_bridge::{AgentBridge, BridgeHost, ChannelHost};
+use august_runtime::exchange::ExchangeVault;
 use august_runtime::mcp::McpHost;
 use august_runtime::provider::CancellationRegistry;
 use august_runtime::store::Store;
@@ -179,6 +180,7 @@ pub fn run() {
             let (channel_host, mut requests) = ChannelHost::new();
             let channel_host = Arc::new(channel_host);
             let host: Arc<dyn BridgeHost> = channel_host.clone();
+            let exchange = ExchangeVault::new(&data_dir);
             let mut agent_bridge = AgentBridge::new(data_dir, host);
             // The MCP server and CLI ship as bundle resources; when present,
             // the bridge reports their real paths to the renderer.
@@ -205,6 +207,7 @@ pub fn run() {
                 mcp: McpHost::new(),
                 agent_bridge,
                 channel_host,
+                exchange,
             });
             build_main_window(app, launch)?;
             commands::repo::auto_start(app.handle());
@@ -260,6 +263,14 @@ pub fn run() {
             commands::quant::quant_indicators,
             commands::quant::quant_amt_snapshot,
             commands::paper_desk::paper_desk_status,
+            commands::exchange::exchange_list_connections,
+            commands::exchange::exchange_save_connection,
+            commands::exchange::exchange_delete_connection,
+            commands::exchange::exchange_test_connection,
+            commands::exchange::exchange_account_snapshot,
+            commands::exchange::exchange_preview_order,
+            commands::exchange::exchange_execute_order,
+            commands::exchange::exchange_cancel_order,
         ])
         .build(context)
         .expect("error while building the August Trading Tauri app");

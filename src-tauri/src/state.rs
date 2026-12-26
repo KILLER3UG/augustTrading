@@ -3,6 +3,7 @@
 use std::sync::Arc;
 
 use august_runtime::agent_bridge::{AgentBridge, ChannelHost};
+use august_runtime::exchange::ExchangeVault;
 use august_runtime::mcp::McpHost;
 use august_runtime::provider::CancellationRegistry;
 use august_runtime::store::Store;
@@ -20,4 +21,6 @@ pub struct AppState {
     /// The desk side of the bridge: requests are forwarded to the webview and
     /// answered through `agent_bridge_response`.
     pub channel_host: Arc<ChannelHost>,
+    /// Encrypted exchange API key vault & single-use order confirmation store.
+    pub exchange: ExchangeVault,
 }

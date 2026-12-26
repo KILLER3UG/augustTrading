@@ -38,6 +38,16 @@ export function usePaperJournalBridge(
                 });
         };
         const unregSink = registerPaperJournalSink(mergeLive);
+        let unregReal: (() => void) | null = null;
+        void import('../services/exchange/ExchangeService')
+            .then(({ registerRealOrderJournalSink }) => {
+                if (!alive) return;
+                unregReal = registerRealOrderJournalSink(trade => {
+                    if (!alive) return;
+                    setLoggedTrades(prev => (prev.some(t => t.id === trade.id) ? prev : [trade, ...prev]));
+                });
+            })
+            .catch(() => { /* optional exchange journal bridge */ });
         const unsubAccount = subscribePaperAccount(syncAccount);
         const stopMonitor = startPaperTickMonitor();
         getPaperAccount(activeUsername)
@@ -46,6 +56,7 @@ export function usePaperJournalBridge(
         return () => {
             alive = false;
             unregSink();
+            unregReal?.();
             unsubAccount();
             stopMonitor();
         };

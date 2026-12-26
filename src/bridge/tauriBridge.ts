@@ -20,6 +20,7 @@
  */
 
 import type { ElectronUpdateStatus } from '../types/electron';
+import type { TauriExchangeBridge } from './exchangeBridge';
 
 /** The marker Tauri injects into the webview before any app script runs. */
 export const TAURI_INTERNALS_KEY = '__TAURI_INTERNALS__';
@@ -226,6 +227,8 @@ export interface TauriBridgeAdapter {
     quant?: TauriQuantBridge;
     /** Read-only paper desk status file reader. */
     paperDesk: TauriPaperDeskBridge;
+    /** Encrypted Rust exchange vault and trader-approved order execution. */
+    exchange: TauriExchangeBridge;
     onProviderChunk: (callback: (chunk: { requestId: string; type: 'text' | 'reasoning'; delta: string }) => void) => TauriUnsubscribe;
     onUpdateStatus: (callback: (status: ElectronUpdateStatus) => void) => TauriUnsubscribe;
 }
@@ -248,22 +251,25 @@ const detectPlatform = (): string =>
 interface TauriApis {
     invoke: InvokeFn;
     listen: ListenFn;
+    createExchangeBridge: typeof import('./exchangeBridge').createExchangeBridge;
 }
 
 /** Dynamic on purpose: this is the only reference to `@tauri-apps/api` in the
  *  renderer, and it is executed only inside a Tauri webview. */
 const loadTauriApis = async (): Promise<TauriApis> => {
-    const [core, event] = await Promise.all([
+    const [core, event, exch] = await Promise.all([
         import('@tauri-apps/api/core'),
         import('@tauri-apps/api/event'),
+        import('./exchangeBridge'),
     ]);
     return {
         invoke: core.invoke as InvokeFn,
         listen: event.listen as ListenFn,
+        createExchangeBridge: exch.createExchangeBridge,
     };
 };
 
-const createAdapter = ({ invoke, listen }: TauriApis): TauriBridgeAdapter => {
+const createAdapter = ({ invoke, listen, createExchangeBridge }: TauriApis): TauriBridgeAdapter => {
     const command = <T>(name: string, args?: Record<string, unknown>): Promise<T> => invoke<T>(name, args);
 
     /** Fire-and-forget, like `ipcRenderer.send`: a failure is logged, never an
@@ -405,6 +411,8 @@ const createAdapter = ({ invoke, listen }: TauriApis): TauriBridgeAdapter => {
         paperDesk: {
             status: () => command(TAURI_COMMANDS['paper-desk:status']),
         },
+
+        exchange: createExchangeBridge(command),
 
         onProviderChunk: (callback) => subscribe(TAURI_EVENTS['provider:chunk'], callback),
         onUpdateStatus: (callback) => subscribe(TAURI_EVENTS['update-status'], callback),

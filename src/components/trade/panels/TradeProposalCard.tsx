@@ -48,6 +48,7 @@ import {
 import { formatProposalR } from '../../../utils/proposalFormatCore';
 import { fmtPrice } from '../../../utils/formatters';
 import { PaperExecuteButton, PaperReceiptLine, usePaperExecution } from './TradeProposalPaperExecution';
+import { LiveExecuteButton, LiveExecutionDrawer, useLiveExchangeExecution } from './TradeProposalLiveExecution';
 import { csmfRefusalReason, evaluateProposalCsmf } from '../../../services/trade/csmfGateCore';
 import { TradeProposalCsmfPair } from './TradeProposalCsmfPair';
 
@@ -253,6 +254,10 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
         leverage: lev,
         paperEnabled,
         onPaperExecute,
+    });
+    const liveExec = useLiveExchangeExecution({
+        proposal, planMode, refused, guardBlock,
+        equityUsd: settings.equityUsd ?? 0, riskPercent: sizingInputs.riskPercent, leverage: lev, liveMark,
     });
 
     const secondsLeft = undo ? Math.max(1, Math.ceil(undo.msLeft / 1000)) : 0;
@@ -653,6 +658,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                         paperReceipt={paperReceipt}
                         onExecute={handlePaperExecute}
                     />
+                    <LiveExecuteButton planMode={planMode} refused={refused} guardBlock={guardBlock} live={liveExec} />
                     {planMode && onUnlockPlanMode && (
                         <button
                             type="button"
@@ -682,6 +688,7 @@ const TradeProposalCard: React.FC<TradeProposalCardProps> = ({
                     </span>
                 </div>
                 {paperReceipt && <PaperReceiptLine receipt={paperReceipt} />}
+                <LiveExecutionDrawer live={liveExec} />
             </div>
         )}
     </div>

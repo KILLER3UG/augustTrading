@@ -11,6 +11,7 @@ use serde_json::Value;
 pub mod agent_bridge;
 pub mod app;
 pub mod crypto;
+pub mod exchange;
 pub mod local_models;
 pub mod mcp;
 pub mod mcp_connect;
