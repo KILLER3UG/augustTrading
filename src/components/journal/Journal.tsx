@@ -8,7 +8,7 @@ import { MonthlyReportCard } from './MonthlyReportCard';
 import SignalFeed from './SignalFeed';
 import {HistoryIcon, ChartBarIcon, FileSpreadsheet, FileText, TargetIcon} from '../shared/Icons';
 
-import { exportTradesCSV, exportTradesHTML } from '../../utils/reportExport';
+import { exportTradesCSV, exportTradesHTML, exportTrainingDataJSONL } from '../../utils/reportExport';
 import { LoggedTrade, TradeOutcome } from '../../types';
 import { computeJournalStats } from '../../utils/journalAnalytics';
 import { getActiveUsername } from '../../utils/activeUser';
@@ -102,6 +102,17 @@ const ExportTray: React.FC<{ trades: LoggedTrade[] }> = ({ trades }) => {
             >
                 <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                 Report
+            </button>
+            <button
+                type="button"
+                onClick={() => exportTrainingDataJSONL(trades)}
+                disabled={empty}
+                title={empty ? 'Log a trade to export' : 'Export full leak-free AI training dataset (JSONL)'}
+                aria-label="Export training dataset as JSONL"
+                className={cls}
+            >
+                <FileText className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                JSONL
             </button>
         </>
     );

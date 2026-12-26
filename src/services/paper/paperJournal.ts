@@ -110,10 +110,11 @@ export const paperPositionToLoggedTrade = (
     const fundingPaidUsd = round2(exits.reduce((sum, e) => sum + e.fundingPaidUsd, 0));
     const netPnlUsd = round2(exits.reduce((sum, e) => sum + e.netPnlUsd, 0));
 
-    const stopLoss = exits.find(e => finitePos(e.stopLoss))?.stopLoss;
+    const entryContext = exits.find(e => e.entryContext)?.entryContext;
+    const stopLoss = entryContext?.initialStopLoss ?? exits.find(e => finitePos(e.stopLoss))?.stopLoss;
     const allTargets = targetsByDistance(
         first.entryPrice,
-        exits.flatMap(e => e.takeProfits ?? []),
+        [...(entryContext?.initialTakeProfits ?? []), ...exits.flatMap(e => e.takeProfits ?? [])],
     );
     // Use the broker's qty-weighted slice R as primary: `paperCore` measures
     // each slice against original entry `riskUsd` (invariant across partial
@@ -143,6 +144,11 @@ export const paperPositionToLoggedTrade = (
     const openedAt = Math.min(...exits.map(e => e.openedAt));
     const closedAt = Math.max(...exits.map(e => e.closedAt));
 
+    const closedNotional = totalClosedQty * first.entryPrice;
+    const closedMargin = finitePos(leverage) && closedNotional > 0 ? closedNotional / leverage : 0;
+    const pnlPercent = closedMargin > 0 ? round2((netPnlUsd / closedMargin) * 100) : undefined;
+    const costR = totalRiskUsd > 0 ? round4((feesUsd + fundingPaidUsd) / totalRiskUsd) : undefined;
+
     const combinedPaper: PaperTradeRecord & { symbol?: string; leverage?: number } = {
         positionId: first.positionId,
         side: first.side,
@@ -162,6 +168,7 @@ export const paperPositionToLoggedTrade = (
         closedAt,
         ...(highPrice !== undefined ? { highPrice } : {}),
         ...(lowPrice !== undefined ? { lowPrice } : {}),
+        ...(entryContext ? { entryContext } : {}),
         ...(skillSlug ? { skillSlug } : {}),
         ...(thesis ? { thesis } : {}),
         ...(symbol !== 'Unknown' ? { symbol } : {}),
@@ -218,6 +225,18 @@ export const paperPositionToLoggedTrade = (
 
     const userCorrected = preserved.resolutionSource === 'correction';
 
+    const tfAlignment = entryContext?.regimesByTf
+        ? Object.entries(entryContext.regimesByTf).map(([tf, r]) => `${tf}: ${r}`).join(' · ')
+        : '';
+    const canonicalRegime = (() => {
+        const r = (entryContext?.regime ?? '').toLowerCase();
+        if (r === 'trending' || r.startsWith('trending_')) return 'trending' as const;
+        if (r === 'ranging' || r === 'chop' || r === 'range') return 'ranging' as const;
+        if (r === 'volatile' || r.includes('volatile')) return 'volatile' as const;
+        if (r === 'compression' || r.includes('squeeze')) return 'compression' as const;
+        return undefined;
+    })();
+
     const base: LoggedTrade = {
         ...preserved,
         id: `paper-${first.positionId}`,
@@ -230,19 +249,21 @@ export const paperPositionToLoggedTrade = (
             activeStrategies: strategy ? [strategy] : [],
             entryPoints: [{ description: 'Paper fill', price: String(first.entryPrice) }],
             stopLoss: stopLoss !== undefined ? String(stopLoss) : '—',
+            ...(entryContext?.stopDistancePct !== undefined ? { stopLossPercentage: `-${round2(entryContext.stopDistancePct * levFactor).toFixed(2)}%` } : {}),
             takeProfit: allTargets.map(price => ({ price: String(price) })),
             ...(rrRatio !== undefined ? { rrRatio } : {}),
             marketConditions: {
-                pattern: 'locally simulated paper execution',
+                pattern: entryContext?.regime || 'locally simulated paper execution',
                 candleBehavior: 'not observed by a model',
-                timeframeAlignment: 'not observed by a model',
+                timeframeAlignment: tfAlignment || 'not observed by a model',
                 rsi: 'not observed by a model',
                 macd: 'not observed by a model',
-                sentiment: 'not observed by a model',
+                sentiment: entryContext?.spotVsPerp || 'not observed by a model',
             },
             historicalCorrelation: thesis || 'not applicable — simulated execution',
             createdAt,
         },
+        ...(canonicalRegime ? { marketRegime: canonicalRegime, marketRegimeSource: 'snapshot' as const } : {}),
         outcome: userCorrected && preserved.outcome ? preserved.outcome : outcomeForPaper(netPnlUsd, stillOpen),
         timestamp: closedIso,
         decidedAt: createdAt,
@@ -252,7 +273,7 @@ export const paperPositionToLoggedTrade = (
         ...(leverage !== undefined ? { leverage } : {}),
         fillAssumptions: {
             feeBps,
-            spreadBps: 0,
+            spreadBps: entryContext?.spreadBps ?? 0,
             slippageBps,
             gapFillMode: 'gap_open',
         },
@@ -260,8 +281,10 @@ export const paperPositionToLoggedTrade = (
         paperExits: exits,
         paperStillOpen: stillOpen,
         pnlAmount: netPnlUsd,
+        ...(pnlPercent !== undefined ? { pnlPercent } : {}),
         rMultiple,
         realizedR: rMultiple,
+        ...(costR !== undefined ? { costR } : {}),
         netR: rMultiple,
         slippageModeled: false,
         ...(excursion && leveragedMfePct !== undefined && leveragedMaePct !== undefined ? {
@@ -288,7 +311,9 @@ export const paperSettlementToLoggedTrade = (settlement: PaperSettledTrade): Log
 
 const paperRowEquivalent = (a: LoggedTrade, b: LoggedTrade): boolean => {
     if (a.id !== b.id || a.outcome !== b.outcome || a.paperStillOpen !== b.paperStillOpen) return false;
-    if (a.pnlAmount !== b.pnlAmount || a.rMultiple !== b.rMultiple) return false;
+    if (a.pnlAmount !== b.pnlAmount || a.pnlPercent !== b.pnlPercent || a.rMultiple !== b.rMultiple) return false;
+    if (a.costR !== b.costR || a.marketRegime !== b.marketRegime) return false;
+    if (JSON.stringify(a.paper?.entryContext ?? null) !== JSON.stringify(b.paper?.entryContext ?? null)) return false;
     if (a.analysis?.rrRatio !== b.analysis?.rrRatio) return false;
     if (a.analysis?.strategy !== b.analysis?.strategy) return false;
     if (a.postMortem !== b.postMortem) return false;

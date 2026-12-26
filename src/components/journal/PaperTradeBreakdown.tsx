@@ -33,8 +33,14 @@ const signedUsd = (n: number): string => {
     return `${sign}$${abs.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 };
 
+const signedPct = (n: number): string => {
+    const abs = Math.abs(n);
+    const sign = abs < 0.005 ? '' : n > 0 ? '+' : '-';
+    return `${sign}${abs.toFixed(2)}%`;
+};
+
 const pnlTone = (n: number): string =>
-    n > 0 ? toneClass('positive', 'softText') : n < 0 ? toneClass('negative', 'softText') : 'text-zinc-300';
+    Math.abs(n) < 0.005 ? 'text-zinc-300' : n > 0 ? toneClass('positive', 'softText') : toneClass('negative', 'softText');
 
 export const PaperTradeBreakdown: React.FC<{ trade: LoggedTrade }> = ({ trade }) => {
     const paper = trade.paper;
@@ -101,7 +107,19 @@ export const PaperTradeBreakdown: React.FC<{ trade: LoggedTrade }> = ({ trade })
     const leverage = trade.leverage;
     const closedNotional = (paper.closedQty ?? paper.qty) * paper.entryPrice;
     const margin = leverage && leverage > 0 ? closedNotional / leverage : 0;
-    const roePct = margin > 0 ? (paper.netPnlUsd / margin) * 100 : null;
+    const roePct = typeof trade.pnlPercent === 'number' && Number.isFinite(trade.pnlPercent)
+        ? trade.pnlPercent
+        : (margin > 0 ? Math.round((paper.netPnlUsd / margin) * 10000) / 100 : null);
+    const priceReturnPct = paper.entryPrice > 0 && paper.exitPrice > 0
+        ? Math.round((((paper.side === 'long' ? paper.exitPrice - paper.entryPrice : paper.entryPrice - paper.exitPrice) / paper.entryPrice) * 100) * 100) / 100
+        : null;
+    const ctx = paper.entryContext;
+    const sliceRoe = (slice: typeof summary.exits[number]): string | null => {
+        if (!leverage || leverage <= 0 || slice.entryPrice <= 0) return null;
+        const sMargin = ((slice.closedQty ?? slice.qty) * slice.entryPrice) / leverage;
+        if (sMargin <= 0) return null;
+        return signedPct((slice.netPnlUsd / sMargin) * 100);
+    };
 
     return (
         <div className="mt-6 space-y-6" data-testid="paper-trade-breakdown">
@@ -132,10 +150,21 @@ export const PaperTradeBreakdown: React.FC<{ trade: LoggedTrade }> = ({ trade })
 
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1 font-figure tabular-nums">
                     <div className="rounded-control border border-hairline bg-surface-page p-3">
-                        <span className="block text-ui-2xs text-zinc-500">Net PnL</span>
+                        <span className="block text-ui-2xs text-zinc-500">Profit ($)</span>
                         <span className={`text-ui-base font-semibold ${pnlTone(paper.netPnlUsd)}`}>
                             {signedUsd(paper.netPnlUsd)}
                         </span>
+                    </div>
+                    <div className="rounded-control border border-hairline bg-surface-page p-3">
+                        <span className="block text-ui-2xs text-zinc-500">Profit (%)</span>
+                        <span className={`text-ui-base font-semibold ${roePct !== null ? pnlTone(roePct) : 'text-zinc-300'}`}>
+                            {roePct !== null ? signedPct(roePct) : '—'}
+                        </span>
+                        {priceReturnPct !== null && (
+                            <span className="block text-ui-2xs text-zinc-500 mt-0.5">
+                                {signedPct(priceReturnPct)} price
+                            </span>
+                        )}
                     </div>
                     <div className="rounded-control border border-hairline bg-surface-page p-3">
                         <span className="block text-ui-2xs text-zinc-500">Realized R</span>
@@ -147,12 +176,6 @@ export const PaperTradeBreakdown: React.FC<{ trade: LoggedTrade }> = ({ trade })
                         <span className="block text-ui-2xs text-zinc-500">Fees & funding</span>
                         <span className="text-ui-base font-semibold text-zinc-300">
                             {signedUsd(-(paper.feesUsd + paper.fundingPaidUsd))}
-                        </span>
-                    </div>
-                    <div className="rounded-control border border-hairline bg-surface-page p-3">
-                        <span className="block text-ui-2xs text-zinc-500">ROE (closed)</span>
-                        <span className="text-ui-base font-semibold text-zinc-300">
-                            {roePct !== null ? `${roePct >= 0 ? '+' : ''}${roePct.toFixed(2)}%` : '—'}
                         </span>
                     </div>
                 </div>
@@ -177,6 +200,7 @@ export const PaperTradeBreakdown: React.FC<{ trade: LoggedTrade }> = ({ trade })
                                     <span className="text-zinc-500">fees ${slice.feesUsd.toFixed(2)}</span>
                                     <span className={`font-semibold ${pnlTone(slice.netPnlUsd)}`}>
                                         {signedUsd(slice.netPnlUsd)}
+                                        {sliceRoe(slice) ? ` (${sliceRoe(slice)})` : ''}
                                     </span>
                                 </span>
                             </li>
@@ -236,6 +260,39 @@ export const PaperTradeBreakdown: React.FC<{ trade: LoggedTrade }> = ({ trade })
                     </p>
                 )}
             </section>
+
+            {ctx && (
+                <section
+                    className="rounded-bubble border border-hairline bg-surface-panel/50 p-5 space-y-3"
+                    data-testid="paper-trade-entry-context"
+                >
+                    <h3 className="text-ui-base font-semibold text-zinc-100 tracking-tight">Entry snapshot (training features)</h3>
+                    <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 font-figure text-ui-xs tabular-nums">
+                        <div className="rounded-control border border-hairline bg-surface-page p-2.5">
+                            <span className="block text-ui-2xs text-zinc-500">Order / Session</span>
+                            <span className="text-zinc-200">{ctx.orderType} · {ctx.sessionUtc} ({String(ctx.entryHourUtc).padStart(2, '0')}h UTC)</span>
+                        </div>
+                        <div className="rounded-control border border-hairline bg-surface-page p-2.5">
+                            <span className="block text-ui-2xs text-zinc-500">Regime</span>
+                            <span className="text-zinc-200">{ctx.regime ?? '—'}</span>
+                        </div>
+                        <div className="rounded-control border border-hairline bg-surface-page p-2.5">
+                            <span className="block text-ui-2xs text-zinc-500">Risk / Heat</span>
+                            <span className="text-zinc-200">
+                                {ctx.riskPctOfEquity !== undefined ? `${ctx.riskPctOfEquity.toFixed(2)}%` : '—'}
+                                {ctx.openPositionsAtEntry !== undefined ? ` · ${ctx.openPositionsAtEntry} open` : ''}
+                            </span>
+                        </div>
+                        <div className="rounded-control border border-hairline bg-surface-page p-2.5">
+                            <span className="block text-ui-2xs text-zinc-500">Funding / Spread</span>
+                            <span className="text-zinc-200">
+                                {ctx.fundingRateAtEntry !== undefined ? `${(ctx.fundingRateAtEntry * 100).toFixed(4)}%` : '—'}
+                                {ctx.spreadBps !== undefined ? ` · ${ctx.spreadBps.toFixed(1)} bps` : ''}
+                            </span>
+                        </div>
+                    </div>
+                </section>
+            )}
         </div>
     );
 };

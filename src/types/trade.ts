@@ -4,6 +4,8 @@ import { TradeOutcome } from './enums';
 import { TradeAnalysis } from './analysis';
 import { Message, DebateTurn, PatternMemoryGateView } from './message';
 import { RootCauseClass } from './learning';
+import type { PaperEntryContext } from './paper';
+export type { PaperEntryContext };
 
 /**
  * Benchmark-relative alpha settled at outcome time (skill vs tide): the
@@ -378,6 +380,7 @@ export interface PaperTradeRecord {
   /** Observed price extremes while the position was open (tick-tracked). */
   highPrice?: number;
   lowPrice?: number;
+  entryContext?: PaperEntryContext;
   skillSlug?: string;
   thesis?: string;
 }

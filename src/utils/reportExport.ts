@@ -4,10 +4,12 @@
  * profile's conversations into a CSV or Markdown transcript.
  */
 
-import { LoggedTrade } from '../types';
-import { TradeOutcome } from '../types';
-import { Conversation, Message } from '../types';
+import { LoggedTrade, TradeOutcome, Conversation, Message } from '../types';
 import { phtDayKey, phtDayYear, phtFullStamp } from './timezone';
+import { plannedRiskRewardFromAnalysis } from './riskReward';
+import { humanHoldingDuration } from '../services/paper/paperExcursion';
+import { trainingRecordFor } from './trainingRecord';
+export { trainingRecordFor };
 
 const dateStamp = (): string => phtDayKey();
 
@@ -33,7 +35,9 @@ const csvCell = (value: unknown): string =>
 export const exportTradesCSV = (trades: LoggedTrade[]): void => {
     const header = [
         'Date', 'Coin', 'Direction', 'Outcome', 'Entry', 'Stop Loss', 'Take Profits',
-        'Leverage', 'PnL (USD)', 'PnL (%)', 'Family', 'Strategy', 'Confidence', 'Post-Mortem',
+        'R:R', 'Leverage', 'Profit ($)', 'Profit (%)', 'Realized R', 'Gross ($)',
+        'Fees ($)', 'Funding ($)', 'Best MFE (%)', 'Worst MAE (%)', 'Exit Reason',
+        'Held', 'Regime', 'Session', 'Family', 'Strategy', 'Confidence', 'Thesis', 'Post-Mortem',
     ];
     /** A journal row written before import validation rejected `analysis: null`
      *  still belongs in the trader's export. Empty plan cells, not a throw and not a
@@ -42,6 +46,9 @@ export const exportTradesCSV = (trades: LoggedTrade[]): void => {
     const MISSING_PLAN = {} as LoggedTrade['analysis'];
     const rows = trades.map(t => {
         const a = t.analysis ?? MISSING_PLAN;
+        const p = t.paper;
+        const rr = plannedRiskRewardFromAnalysis(a);
+        const held = p ? (humanHoldingDuration(p.openedAt, p.closedAt) ?? '') : '';
         return [
             t.timestamp,
             a.coinName || '',
@@ -50,13 +57,25 @@ export const exportTradesCSV = (trades: LoggedTrade[]): void => {
             a.entryPoints?.[0]?.price || '',
             a.stopLoss || '',
             (a.takeProfit || []).map(tp => tp.price).join(' / '),
+            rr !== undefined ? rr.toFixed(2) : '',
             t.leverage ?? '',
             t.pnlAmount ?? '',
             t.pnlPercent ?? '',
+            t.realizedR ?? t.rMultiple ?? '',
+            p?.grossPnlUsd ?? '',
+            p?.feesUsd ?? '',
+            p?.fundingPaidUsd ?? '',
+            t.maxFavorableExcursion ?? '',
+            t.maxAdverseExcursion ?? '',
+            p?.exitReason ?? '',
+            held,
+            t.marketRegime ?? p?.entryContext?.regime ?? '',
+            p?.entryContext?.sessionUtc ?? '',
             a.detectedPatternFamily || '',
             a.strategy === 'paper_broker_simulation' ? '' : (a.strategy || ''),
             a.confidence || '',
-            (t.postMortem || t.paper?.thesis || '').slice(0, 300),
+            (p?.thesis || '').slice(0, 300),
+            (t.postMortem || '').slice(0, 300),
         ];
     });
     const csv = [header, ...rows].map(r => r.map(csvCell).join(',')).join('\r\n');
@@ -113,7 +132,13 @@ export const exportTradesHTML = (trades: LoggedTrade[]): void => {
             <td>${escapeHtml(a.stopLoss) || '—'}</td>
             <td>${escapeHtml((a.takeProfit || []).map(tp => tp.price).join(' / ')) || '—'}</td>
             <td>${escapeHtml(t.leverage) || '—'}x</td>
-            <td>${t.pnlAmount !== undefined ? t.pnlAmount.toFixed(2) : (t.pnlPercent !== undefined ? `${t.pnlPercent >= 0 ? '+' : ''}${t.pnlPercent.toFixed(1)}%` : '—')}</td>
+            <td>${(() => {
+                const hasAmt = typeof t.pnlAmount === 'number' && Number.isFinite(t.pnlAmount);
+                const hasPct = typeof t.pnlPercent === 'number' && Number.isFinite(t.pnlPercent);
+                const amt = hasAmt ? `${(t.pnlAmount as number) > 0 ? '+' : (t.pnlAmount as number) < 0 ? '-' : ''}$${Math.abs(t.pnlAmount as number).toFixed(2)}` : '';
+                const pct = hasPct ? `${(t.pnlPercent as number) > 0 ? '+' : (t.pnlPercent as number) < 0 ? '-' : ''}${Math.abs(t.pnlPercent as number).toFixed(2)}%` : '';
+                return hasAmt && hasPct ? `${amt} (${pct})` : (amt || pct || '—');
+            })()}</td>
             <td>${escapeHtml(a.detectedPatternFamily) || '—'}</td>
             <td>${escapeHtml(a.strategy === 'paper_broker_simulation' ? '' : a.strategy) || '—'}</td>
         </tr>`;
@@ -168,113 +193,9 @@ export const exportTradesHTML = (trades: LoggedTrade[]): void => {
     setTimeout(() => URL.revokeObjectURL(url), 60_000);
 };
 
-const TRAINING_SCHEMA_VERSION = 1;
-
 /**
- * One model-ready training record for a logged trade.
- *
- * Shape rules, in the order they matter:
- *  - STABLE: every key exists on every line, `null` where the app never learned
- *    the fact, and `schemaVersion` on the record itself — absence must never be
- *    ambiguous between "not recorded" and "older schema".
- *  - THREE NESTS THAT MUST NOT BE FLATTENED TOGETHER: `decision` is what the
- *    model knew AT ENTRY TIME, `outcome` is what the market said later, `lesson`
- *    is the post-hoc reading. Training a verdict on its own outcome is leaking
- *    the answer into the input, and the fields that make that possible
- *    (`outcomeResolvedAt`, `postMortem`, `rootCauseClass`) sit away from inputs.
- *  - UNRESOLVED and METRIC-LESS rows are INCLUDED and FLAGGED (`incomplete`,
- *    `missing[]`). Dropping them biases the corpus toward trades that happened to
- *    settle; writing 0 for a missing R teaches that the exit landed on the entry.
- *  - UNITS ARE NEVER MERGED: `pnlAmount` is captured dollars, `pnlPercent` is a
- *    leveraged position percent (an autopilot read). Nothing here converts one
- *    into the other, because a derived figure would be indistinguishable from a
- *    captured one.
- *
- * Entry-time candles are RECONSTRUCTABLE rather than stored: `decision` carries
- * the symbol, the analysis-time timestamp (`analysisCreatedAt`) and the entry
- * price — exactly what `fetchFuturesOHLCVFromTime(symbol, tf, analysisCreatedAt)`
- * takes, the same tape path the post-mortem's candle validation walks. The bars
- * themselves are megabytes per trade and are reachable by
- * `provenance.sourceRunId`, not by line.
- */
-export const trainingRecordFor = (t: LoggedTrade): Record<string, unknown> => {
-    const decision = {
-        symbol: t.analysis?.coinName ?? null,
-        direction: t.analysis?.direction ?? null,
-        strategy: t.analysis?.strategy === 'paper_broker_simulation' ? null : (t.analysis?.strategy ?? null),
-        strategyFamily: t.analysis?.strategyFamily ?? null,
-        verdictProbability: typeof t.analysis?.probability === 'number' ? t.analysis.probability : null,
-        entry: t.analysis?.entryPoints?.[0]?.price ?? null,
-        stopLoss: t.analysis?.stopLoss ?? null,
-        takeProfits: (t.analysis?.takeProfit ?? []).map(tp => tp.price),
-        leverage: t.leverage ?? null,
-        tradeType: t.tradeType ?? null,
-        marketRegime: t.marketRegime ?? null,
-        /** The tape's anchor: analysis time, not log time. */
-        analysisCreatedAt: t.analysis?.createdAt ?? null,
-        planId: t.planId ?? null,
-        checklist: t.checklistCompleted ?? null,
-        followedPlan: typeof t.followedPlan === 'boolean' ? t.followedPlan : null,
-    };
-    const resolved = t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS;
-    const outcome = {
-        outcome: t.outcome,
-        resolved,
-        outcomeResolvedAt: t.outcomeResolvedAt ?? null,
-        pnlAmount: typeof t.pnlAmount === 'number' ? t.pnlAmount : null,
-        pnlPercent: typeof t.pnlPercent === 'number' ? t.pnlPercent : null,
-        /** The canonical outcome label (price levels only). `rMultiple` is the
-         *  older leveraged-percent derivation: kept for history, not preferred. */
-        realizedR: typeof t.realizedR === 'number' ? t.realizedR : null,
-        rMultiple: typeof t.rMultiple === 'number' ? t.rMultiple : null,
-        rSource: t.rSource ?? null,
-        maxAdverseExcursion: typeof t.maxAdverseExcursion === 'number' ? t.maxAdverseExcursion : null,
-        maxFavorableExcursion: typeof t.maxFavorableExcursion === 'number' ? t.maxFavorableExcursion : null,
-        excursionSource: t.excursionSource ?? null,
-        extendedSLZoneBreach: t.extendedSLZoneBreach ?? false,
-    };
-    const lesson = {
-        mistakeTags: t.mistakeTags ?? [],
-        emotionalState: t.emotionalState ?? null,
-        planDeviationNote: t.planDeviationNote ?? null,
-        rootCauseClass: t.rootCauseClass ?? null,
-        postMortem: t.postMortem ?? null,
-    };
-    return {
-        schemaVersion: TRAINING_SCHEMA_VERSION,
-        id: t.id,
-        loggedAt: t.timestamp,
-        incomplete: !resolved || outcome.realizedR === null
-            || (outcome.pnlAmount === null && outcome.pnlPercent === null)
-            || outcome.maxAdverseExcursion === null || lesson.postMortem === null
-            || decision.checklist === null,
-        missing: [
-            ...(!resolved ? ['outcome'] : []),
-            ...(outcome.realizedR === null ? ['realizedR'] : []),
-            ...(outcome.pnlAmount === null && outcome.pnlPercent === null ? ['pnl'] : []),
-            ...(outcome.maxAdverseExcursion === null ? ['excursions'] : []),
-            ...(lesson.postMortem === null ? ['postMortem'] : []),
-            ...(decision.checklist === null ? ['checklist'] : []),
-        ],
-        decision,
-        outcome,
-        lesson,
-        provenance: {
-            modelsUsed: t.modelsUsed ?? null,
-            moderator: t.moderatorModel ? { provider: t.moderatorProvider ?? null, model: t.moderatorModel } : null,
-            sourceRunId: t.sourceRunId ?? null,
-            // Size discipline: the transcript belongs in the reasoning export.
-            // Count it; the bodies stay behind the run id.
-            debateTurnCount: t.debateTurns?.length ?? 0,
-        },
-    };
-};
-
-/**
- * Export the journal as JSONL — one training record per line — for offline
- * fine-tuning. Deliberately includes UNRESOLVED rows with `outcome` telling you
- * so: dropping them would silently bias the corpus toward trades that settled,
- * which is a different question than the one a finetune answers.
+ * Export the journal as JSONL — one leak-free training record per line (schemaVersion 2,
+ * built by `utils/trainingRecord.ts` › `trainingRecordFor`) for offline fine-tuning.
  */
 export const exportTrainingDataJSONL = (trades: LoggedTrade[]): void => {
     const body = trades.map(t => JSON.stringify(trainingRecordFor(t))).join('\n');

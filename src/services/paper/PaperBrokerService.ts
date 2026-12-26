@@ -18,6 +18,7 @@ import { ensureKnownSymbol, fetchMarkIndex, fetchOrderBookDepth, fetchFuturesTic
 import { evaluatePlanLocalSync } from '../trade/proposalGate';
 import { fallbackAdversaryVerdict } from '../trade/adversaryReview';
 import { getCachedRegime } from '../trade/marketReadCache';
+import { attachPaperEntryContext, sanitizeEntryContext } from './paperEntryContext';
 import { readPaperFunding } from './paperFunding';
 import { flagCorrupt } from './paperCorruption';
 import {
@@ -131,6 +132,7 @@ const normalizeStoredAccount = async (
         if (!(isFiniteNum(p.lastFundingSlotMs) && p.lastFundingSlotMs > 0)) {
             issues.push(`position ${p.id} was missing lastFundingSlotMs — resumed from openedAt`);
         }
+        const cleanPosCtx = sanitizeEntryContext(p.entryContext);
         positions.push({
             id: p.id, symbol: p.symbol, side: p.side,
             qty: p.qty, entryPrice: p.entryPrice, liquidationPrice: liq,
@@ -146,11 +148,11 @@ const normalizeStoredAccount = async (
             closedQty: numOr(p.closedQty, 0, 0),
             ...(isFiniteNum(p.highPrice) && p.highPrice > 0 ? { highPrice: p.highPrice } : {}),
             ...(isFiniteNum(p.lowPrice) && p.lowPrice > 0 ? { lowPrice: p.lowPrice } : {}),
+            ...(cleanPosCtx ? { entryContext: cleanPosCtx } : {}),
             ...(typeof p.skillSlug === 'string' ? { skillSlug: p.skillSlug } : {}),
             ...(typeof p.thesis === 'string' ? { thesis: p.thesis } : {}),
         });
     }
-
     const pendingOrders: PaperAccount['pendingOrders'] = [];
     for (const o of (Array.isArray(parsed.pendingOrders) ? parsed.pendingOrders : []) as unknown as Array<Record<string, unknown> | null>) {
         if (!o || typeof o.id !== 'string' || !o.id || typeof o.symbol !== 'string' || !o.symbol
@@ -161,6 +163,7 @@ const normalizeStoredAccount = async (
             issues.push('a resting order failed structural validation and was dropped');
             continue;
         }
+        const cleanOrdCtx = sanitizeEntryContext(o.entryContext);
         pendingOrders.push({
             id: o.id, symbol: o.symbol, side: o.side, limitPrice: o.limitPrice, qty: o.qty,
             stopLoss: o.stopLoss,
@@ -168,6 +171,7 @@ const normalizeStoredAccount = async (
             leverage: o.leverage,
             riskUsd: numOr(o.riskUsd, 0, 0),
             createdAt: numOr(o.createdAt, nowMs, 0),
+            ...(cleanOrdCtx ? { entryContext: cleanOrdCtx } : {}),
             ...(typeof o.skillSlug === 'string' ? { skillSlug: o.skillSlug } : {}),
             ...(typeof o.thesis === 'string' ? { thesis: o.thesis } : {}),
         });
@@ -183,15 +187,17 @@ const normalizeStoredAccount = async (
                 t.netPnlUsd, t.rMultiple, t.openedAt, t.closedAt, t.leverage].every(isFiniteNum)
             && ['sl', 'tp', 'manual_close', 'liquidation'].includes(String(t.exitReason));
         if (!ok) { issues.push('a closed settlement failed validation and was dropped'); continue; }
+        const { entryContext: rawEntryCtx, ...rawRest } = t as Record<string, unknown>;
+        const cleanClosedCtx = sanitizeEntryContext(rawEntryCtx);
         closedTrades.push({
-            ...(t as unknown as PaperAccount['closedTrades'][number]), // validated field by field above
+            ...(rawRest as unknown as PaperAccount['closedTrades'][number]),
             closedQty: numOr(t.closedQty, t.qty as number, 0),
             takeProfits: tpList(t.takeProfits, issues, `settlement ${String(t.positionId)} takeProfits`),
             ...(isFiniteNum(t.highPrice) && t.highPrice > 0 ? { highPrice: t.highPrice } : {}),
             ...(isFiniteNum(t.lowPrice) && t.lowPrice > 0 ? { lowPrice: t.lowPrice } : {}),
+            ...(cleanClosedCtx ? { entryContext: cleanClosedCtx } : {}),
         });
     }
-
     if (issues.length > 0) await flagCorrupt(raw, username, storeKey(username), issues.join('; '));
     return {
         ...fresh,
@@ -549,6 +555,8 @@ export const submitPaperOrder = async (
                     view: paperAccountView(account, markPrices, nowMs),
                 };
             }
+            const liveMarkForCtx = input.action === 'open_limit' ? (getPaperLiveFrame(tradedSymbol, PAPER_FRAME_FRESH_MS, nowMs)?.mark ?? null) : mark;
+            attachPaperEntryContext({ input, symbol: tradedSymbol, builtPos, builtOrder, builtRiskUsd, equity, openPositionsAtEntry: account.positions.length, nowMs, fillFallback: receipt.fillFallback, quote, mark: liveMarkForCtx, fundingRate: effectiveFunding, regime });
         }
         await persistAccount(receipt.account, username);
         if (receipt.settlements?.length) publishSettlements(receipt.settlements);

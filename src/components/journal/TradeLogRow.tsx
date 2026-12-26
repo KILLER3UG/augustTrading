@@ -61,22 +61,41 @@ const TradeLogRowImpl: React.FC<{
     const strategy = cleanedStrategy && !/\*\*|FINAL TRADE PLAN|#\s/.test(cleanedStrategy)
         ? cleanedStrategy
         : (analysis?.detectedPatternFamily || '');
-    const pnlLabel = pnlAmount !== undefined
-        ? (() => {
-            const abs = Math.abs(pnlAmount);
-            const digits = abs < 100 ? 2 : 0;
-            const formatted = abs.toLocaleString('en-US', {
-                style: 'currency',
-                currency: 'USD',
-                minimumFractionDigits: digits,
-                maximumFractionDigits: digits,
-            });
-            const sign = Number(abs.toFixed(digits)) === 0 ? '' : pnlAmount > 0 ? '+' : '-';
-            return `${sign}${formatted}`;
-        })()
-        : pnlPercent !== undefined
-            ? signed(pnlPercent, `${pnlPercent.toLocaleString('en-US', { maximumFractionDigits: 1 })}%`)
-            : null;
+    const effectivePnlPct = (() => {
+        if (typeof pnlPercent === 'number' && Number.isFinite(pnlPercent)) return pnlPercent;
+        const p = trade.paper;
+        const lev = trade.leverage;
+        if (!p || typeof lev !== 'number' || !Number.isFinite(lev) || lev <= 0) return undefined;
+        const closedQty = p.closedQty ?? p.qty;
+        const margin = closedQty > 0 && p.entryPrice > 0 ? (closedQty * p.entryPrice) / lev : 0;
+        return margin > 0 ? Math.round((p.netPnlUsd / margin) * 10000) / 100 : undefined;
+    })();
+    const fmtDollar = (amt: number): string => {
+        const abs = Math.abs(amt);
+        const digits = abs < 100 ? 2 : 0;
+        const formatted = abs.toLocaleString('en-US', {
+            style: 'currency',
+            currency: 'USD',
+            minimumFractionDigits: digits,
+            maximumFractionDigits: digits,
+        });
+        const sign = Number(abs.toFixed(digits)) === 0 ? '' : amt > 0 ? '+' : '-';
+        return `${sign}${formatted}`;
+    };
+    const fmtPct = (pct: number): string => {
+        const abs = Math.abs(pct);
+        const digits = abs > 0 && abs < 1 ? 2 : 1;
+        const sign = Number(abs.toFixed(digits)) === 0 ? '' : pct > 0 ? '+' : '-';
+        return `${sign}${abs.toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}%`;
+    };
+    const finitePnlAmount = typeof pnlAmount === 'number' && Number.isFinite(pnlAmount) ? pnlAmount : undefined;
+    const pnlLabel = finitePnlAmount !== undefined && effectivePnlPct !== undefined
+        ? `${fmtDollar(finitePnlAmount)} (${fmtPct(effectivePnlPct)})`
+        : finitePnlAmount !== undefined
+            ? fmtDollar(finitePnlAmount)
+            : effectivePnlPct !== undefined
+                ? fmtPct(effectivePnlPct)
+                : null;
     // Skill vs tide: alpha against holding the benchmark over the same window.
     // Only rendered when the settle actually produced a number.
     const alphaLabel = trade.benchmark && Number.isFinite(trade.benchmark.alphaPct)

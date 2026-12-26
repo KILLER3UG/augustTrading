@@ -20,9 +20,10 @@
 import type { OrderBookData } from '../analysis/MarketDataService';
 import { estimateBookSlippage } from '../analysis/MarketDataService';
 import { computePaperExitFill } from '../tracking/paperExecution';
-import type { PaperTradeRecord } from '../../types/trade';
+import type { PaperEntryContext, PaperTradeRecord } from '../../types/trade';
 import { priceDecimals } from '../../utils/formatters';
 import { finalizeExcursion, trackPaperExcursion } from './paperExcursion';
+import { refreshEntryContextOnFill } from './paperEntryContext';
 
 // ── constants ───────────────────────────────────────────────────────────────
 
@@ -140,6 +141,7 @@ export interface PaperPosition {
     closedQty: number;
     highPrice?: number;
     lowPrice?: number;
+    entryContext?: PaperEntryContext;
     skillSlug?: string;
     thesis?: string;
 }
@@ -155,6 +157,7 @@ export interface PaperPendingOrder {
     leverage: number;
     riskUsd: number;
     createdAt: number;
+    entryContext?: PaperEntryContext;
     skillSlug?: string;
     thesis?: string;
 }
@@ -527,10 +530,7 @@ export const settlePosition = (
     const feesUsd = position.entryFeeUsd + exitFeeUsd;
     const fundingPaidUsd = position.fundingPaidUsd;
     const netPnlUsd = grossPnlUsd - feesUsd - fundingPaidUsd;
-    // R is measured against the position's OWN planned risk — the distance to
-    // the stop it was opened with — so the receipt, the journal row and the
-    // wallet cannot disagree about what one R means. A shared helper here
-    // would re-derive R from prices and drop the funding the position paid.
+    // R is measured against the position's original planned risk so receipt, journal and wallet agree.
     const rMultiple = position.riskUsd > 0 ? netPnlUsd / position.riskUsd : 0;
     return {
         positionId: position.id,
@@ -554,6 +554,7 @@ export const settlePosition = (
         stopLoss: position.stopLoss,
         takeProfits: [...position.takeProfits],
         ...finalizeExcursion(position, exitPrice),
+        ...(position.entryContext ? { entryContext: position.entryContext } : {}),
         ...(position.skillSlug ? { skillSlug: position.skillSlug } : {}),
         ...(position.thesis ? { thesis: position.thesis } : {}),
     };
@@ -808,9 +809,7 @@ export const evaluatePaperTick = (
     };
     dayRollover(next, nowMs, tickMarks);
 
-    // 1. Resting entry limits — strict cross, maker fee. A daily kill-switch
-    //    halts ENTRIES: a resting limit is left resting (never canceled) and
-    //    can fill once the window resets at 00:00 UTC.
+    // 1. Resting entry limits (strict cross, maker fee; kill-switch halts entries).
     for (const order of next.killSwitchActive ? [] : [...next.pendingOrders]) {
         if (order.symbol !== tick.symbol) continue;
         const low = Number.isFinite(tick.low) ? tick.low as number : tick.price;
@@ -843,6 +842,7 @@ export const evaluatePaperTick = (
             closedQty: 0,
             highPrice: fillPrice,
             lowPrice: fillPrice,
+            ...(order.entryContext ? { entryContext: refreshEntryContextOnFill(order.entryContext, { fillPrice, riskUsd: order.riskUsd, equityAtFillUsd: paperEquity(next, tickMarks), openPositionsAtFill: next.positions.length, filledAt: nowMs, orderCreatedAt: order.createdAt, markPrice: tick.markPrice, fundingRate: tick.fundingRate }) } : {}),
             ...(order.skillSlug ? { skillSlug: order.skillSlug } : {}),
             ...(order.thesis ? { thesis: order.thesis } : {}),
         };
@@ -861,8 +861,7 @@ export const evaluatePaperTick = (
         });
     }
 
-    // 2. Funding accrual — before exits, so the settled receipt includes
-    //    every payment owed up to the close.
+    // 2. Funding accrual — before exits, so receipts include due funding.
     accruePaperFunding(next, nowMs, tick.fundingRate, tick.fundingFrames,
         finitePositive(tick.markPrice) ? tick.markPrice as number : undefined, events, tick.symbol);
 

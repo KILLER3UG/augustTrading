@@ -39,7 +39,16 @@ interface JournalStats {
 // stores percents (pnlPercent). Averaging the two would mix units — a $150
 // manual win would count as 150R. Dollar-only trades are excluded from the
 // R-based stats (they still count toward win rate/streaks).
-const pnlOf = (t: LoggedTrade): number => (typeof t.pnlPercent === 'number' ? t.pnlPercent : NaN);
+const pnlOf = (t: LoggedTrade): number =>
+  typeof t.pnlPercent === 'number' && Number.isFinite(t.pnlPercent) ? t.pnlPercent : NaN;
+
+// Prefer realized R (or rMultiple) for R-based expectancy so leveraged ROE%
+// never masquerades as R; fall back to pnlPercent only on legacy autopilot rows.
+const rOf = (t: LoggedTrade): number => {
+  if (typeof t.realizedR === 'number' && Number.isFinite(t.realizedR)) return t.realizedR;
+  if (typeof t.rMultiple === 'number' && Number.isFinite(t.rMultiple)) return t.rMultiple;
+  return pnlOf(t);
+};
 
 const LEGACY_PAPER_STRATEGY = 'paper_broker_simulation';
 
@@ -84,9 +93,9 @@ export const computeJournalStats = (trades: LoggedTrade[]): JournalStats => {
   const sum = (arr: number[]) => arr.reduce((a, b) => a + b, 0);
   const avg = (arr: number[]) => (arr.length ? sum(arr) / arr.length : 0);
 
-  const winPnls = wins.map(pnlOf).filter(v => !Number.isNaN(v));
-  const lossPnls = losses.map(pnlOf).filter(v => !Number.isNaN(v));
-  const allPnls = decided.map(pnlOf).filter(v => !Number.isNaN(v));
+  const winPnls = wins.map(rOf).filter(v => !Number.isNaN(v));
+  const lossPnls = losses.map(rOf).filter(v => !Number.isNaN(v));
+  const allPnls = decided.map(rOf).filter(v => !Number.isNaN(v));
 
   // Streaks over the log order (trades are appended chronologically).
   let run = 0;
