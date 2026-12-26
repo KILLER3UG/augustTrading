@@ -1,10 +1,8 @@
 # Current focus — a trading harness, not a P&L tracker
 
-**Owner directive, 2026-10-29.** This page outranks the roadmap when they disagree.
+**Owner directive, 2026-10-29 (updated 2026-12-26 for real orders).** This page outranks the roadmap when they disagree.
 
-August cannot place an order yet. It has no exchange account and no API trading key, so **P&L,
-settlement and "how much did I win or lose" are accounting, not trading** — they are not the product
-line. Until execution exists, every enhancement must make the trader better at one of three things:
+August is a **trading work harness, not a P&L tracker**. Real exchange execution (Bitget, Binance Futures, OKX) shipped in `v1.13.0` behind explicit trader-only 2-step in-app approval, while AI models and agents still have zero order-placement access. Every enhancement must make the trader better at one of three things:
 
 1. **Market analysis** — reading structure, liquidity, derivatives context, sessions and catalysts.
 2. **Accuracy** — making every number and every claim more verifiable, better grounded, or easier to
@@ -41,15 +39,17 @@ If the answer is "it shows the trader their P&L", it is not the current product.
 - **Breadth for its own sake** — multi-market equities, fundamentals, options chains, alpha zoos.
   August trades the tape it can see; depth on that tape beats a second market.
 
-## Real orders (owner ruling, 2026-12-25)
+## Real orders (owner ruling, 2026-12-25; shipped in `v1.13.0`)
 
-The owner lifted the ban on order placement: August may be built to place real trades beside paper
-ones. Nothing is built yet, so every page that says August places no orders is still true.
+The owner lifted the ban on order placement: August now connects to **Bitget (v2 USDT-M Futures)**,
+**Binance (USDT-M Futures)**, and **OKX (v5 USDT Perpetual Swaps)** in Demo/Testnet and Live modes
+beside Paper Trading, with credentials encrypted via Windows DPAPI and unreachable by AI models or
+MCP agents.
 
-- **The trader approves every real order** in the app, one at a time. August and outside agents may
-  prepare an order; neither may send it or approve it.
-- **The exchange is not chosen.** The owner accepts any exchange that can take a real order.
-- Sending orders automatically, even within limits, needs a new owner ruling.
+- **The trader approves every real order** in the app, one at a time, through a single-use 60-second
+  confirmation token. August and outside agents may prepare a plan; neither may send or approve a
+  real order.
+- Sending orders automatically, even within limits, still needs a new owner ruling.
 
 ## What this does not change
 
