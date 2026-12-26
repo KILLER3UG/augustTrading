@@ -11,20 +11,16 @@ import { usePaperBook } from '../../hooks/usePaperBook';
 import type { PaperPosition } from '../../services/paper/paperCore';
 import {
     EXIT_LABEL, openPaperReadout, OUTCOME_LABEL, paperTradeResults, progressToTarget,
-    signedPct, signedR, signedUsd, type PaperOutcome, type PaperTradeResult,
+    signedPct, signedR, signedUsd, type PaperTradeResult,
 } from '../../services/paper/paperReadout';
 import { fmtPrice, priceDecimals } from '../../utils/formatters';
+import { outcomeChip, outcomeText } from '../../utils/outcomeTone';
 import { toneClass } from '../../utils/runStatus';
 import { display } from '../../utils/symbol';
 
 const HISTORY_ROWS = 50;
 type Tab = 'open' | 'orders' | 'history';
 
-const outcomeText = (o: PaperOutcome | undefined): string =>
-    (o === 'win' ? toneClass('positive') : o === 'loss' ? toneClass('negative') : 'text-zinc-400');
-const outcomeChip = (o: PaperOutcome): string =>
-    (o === 'win' ? `${toneClass('positive', 'surface')} ${toneClass('positive')}`
-        : o === 'loss' ? `${toneClass('negative', 'surface')} ${toneClass('negative')}` : 'bg-zinc-800 text-zinc-300');
 const usd = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** A coin under a cent keeps four figures, so two close prices never print the same. */
 const price = (n: number): string => (n > 0 && n < 0.01 ? n.toFixed(priceDecimals(n)) : fmtPrice(n));

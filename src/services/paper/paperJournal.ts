@@ -66,7 +66,7 @@ const paperPlannedRr = (
     return ratio > 0 ? ratio : undefined;
 };
 
-type SliceWithSymbol = PaperTradeRecord & { symbol?: string; leverage?: number };
+type SliceWithSymbol = PaperTradeRecord & { symbol?: string; leverage?: number; notes?: { strategy?: string } };
 
 const sliceKey = (s: PaperTradeRecord): string =>
     `${s.positionId}|${s.exitReason}|${s.closedAt}|${s.closedQty ?? s.qty}|${s.exitPrice}`;
@@ -188,10 +188,11 @@ export const paperPositionToLoggedTrade = (
     const existingRr = existingRows.find(r => typeof r.analysis?.rrRatio === 'number' && Number.isFinite(r.analysis.rrRatio))?.analysis?.rrRatio;
     const rrRatio = existingRr !== undefined ? existingRr : paperPlannedRr(combinedPaper);
 
+    const notedStrategy = exits.find(e => e.notes?.strategy?.trim())?.notes?.strategy?.trim();
     const existingStrategy = existingRows
         .map(r => r.analysis?.strategy)
         .find(s => Boolean(s && s !== LEGACY_PAPER_STRATEGY));
-    const strategy = skillSlug ?? existingStrategy ?? '';
+    const strategy = notedStrategy ?? skillSlug ?? existingStrategy ?? '';
 
     // Preserve a genuine post-mortem written by a review on ANY collapsed row,
     // while stripping the old legacy copy where `paperJournal` stuffed `thesis` into `postMortem`.

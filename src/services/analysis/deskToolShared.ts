@@ -381,7 +381,7 @@ export const DESK_TOOLS_PROMPT = deskToolsMandateFor();
  */
 export const PAPER_TRADING_PROMPT = [
     'PAPER TRADING (local simulation, no exchange keys):',
-    'Call `paper_account` before sizing; `paper_order` takes open_market, open_limit (fills strictly past limit), modify_sl_tp, close, cancel.',
+    'Call `paper_account` before sizing; `paper_order` takes open_market, open_limit (fills strictly past limit), modify_sl_tp, close, cancel, annotate. An entry needs `strategy` and `thesis`.',
     'Fills are deterministic (L2 depth, 0.02%/0.05% fees, mark-price liquidation); risk/leverage/drawdown walls enforced in code (report refusals plainly; simulated rows stay under Journal → Paper).',
 ].join('\n');
 

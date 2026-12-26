@@ -60,5 +60,6 @@ lower-case and dashed). The Journal, Learning, Skills and Memory sections live h
 |---|---|
 | Frame | `settings-content-pane`, `settings-back`, `settings-back-to-app`, `settings-help` |
 | Journal | `journal-view`, `journal-stats-trigger`, `journal-empty-import` |
+| Journal › Records | `trade-records`, `trade-record`, `trade-record-details`, `trade-record-save`, `trade-records-strategies`, `trade-records-csv`, `trade-records-md` |
 | Learning | `learn-view`, `learn-signals`, `learn-skills`, `learn-memory`, `learn-analytics` |
 | Memory | `memory-topics`, `memory-folder-cards`, `memory-export` |

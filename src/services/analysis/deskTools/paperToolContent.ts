@@ -26,11 +26,15 @@ const lists = (view: PaperAccountView, receipt?: Pick<PaperReceipt, 'positionId'
     pendingOrders: touchedFirst(view.pendingOrders, receipt?.orderId).map(o => without(o, 'thesis')),
 });
 
-export const paperAccountContent = (view: PaperAccountView): string => {
+export const paperAccountContent = (
+    view: PaperAccountView,
+    recentTrades?: ReadonlyArray<Record<string, unknown>>,
+): string => {
     const reasons = Object.fromEntries([...view.openPositions, ...view.pendingOrders]
         .flatMap(row => row.thesis ? [[row.id, row.thesis]] : []));
     return compact({
         ok: true, kind: 'paper_account', ...view, ...lists(view),
+        ...(recentTrades && recentTrades.length > 0 ? { recentTrades } : {}),
         ...(Object.keys(reasons).length > 0 ? { reasons } : {}),
     });
 };

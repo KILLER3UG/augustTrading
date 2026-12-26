@@ -21,6 +21,7 @@ import { getCachedRegime } from '../trade/marketReadCache';
 import { attachPaperEntryContext, sanitizeEntryContext } from './paperEntryContext';
 import { readPaperFunding } from './paperFunding';
 import { flagCorrupt } from './paperCorruption';
+import { annotatePaperTrade, archiveFinishedTrades, readPaperNotes, readStoredClosedTrades } from './paperNotes';
 import {
     getPaperLiveFrame, consumePaperLiveFrame,
     subscribePaperLiveTicks, registerLivePaperFeed as registerLiveFeedOwner,
@@ -151,6 +152,7 @@ const normalizeStoredAccount = async (
             ...(cleanPosCtx ? { entryContext: cleanPosCtx } : {}),
             ...(typeof p.skillSlug === 'string' ? { skillSlug: p.skillSlug } : {}),
             ...(typeof p.thesis === 'string' ? { thesis: p.thesis } : {}),
+            ...readPaperNotes(p.notes),
         });
     }
     const pendingOrders: PaperAccount['pendingOrders'] = [];
@@ -174,30 +176,13 @@ const normalizeStoredAccount = async (
             ...(cleanOrdCtx ? { entryContext: cleanOrdCtx } : {}),
             ...(typeof o.skillSlug === 'string' ? { skillSlug: o.skillSlug } : {}),
             ...(typeof o.thesis === 'string' ? { thesis: o.thesis } : {}),
+            ...readPaperNotes(o.notes),
         });
     }
 
-    // The closed ledger is authoritative and append-only: never fabricate a
-    // settlement row. A row missing any field used downstream is refused.
-    const closedTrades: PaperAccount['closedTrades'] = [];
-    for (const t of (Array.isArray(parsed.closedTrades) ? parsed.closedTrades : []) as unknown as Array<Record<string, unknown> | null>) {
-        const ok = t && typeof t.positionId === 'string' && typeof t.symbol === 'string'
-            && (t.side === 'long' || t.side === 'short')
-            && [t.qty, t.entryPrice, t.exitPrice, t.grossPnlUsd, t.feesUsd, t.fundingPaidUsd,
-                t.netPnlUsd, t.rMultiple, t.openedAt, t.closedAt, t.leverage].every(isFiniteNum)
-            && ['sl', 'tp', 'manual_close', 'liquidation'].includes(String(t.exitReason));
-        if (!ok) { issues.push('a closed settlement failed validation and was dropped'); continue; }
-        const { entryContext: rawEntryCtx, ...rawRest } = t as Record<string, unknown>;
-        const cleanClosedCtx = sanitizeEntryContext(rawEntryCtx);
-        closedTrades.push({
-            ...(rawRest as unknown as PaperAccount['closedTrades'][number]),
-            closedQty: numOr(t.closedQty, t.qty as number, 0),
-            takeProfits: tpList(t.takeProfits, issues, `settlement ${String(t.positionId)} takeProfits`),
-            ...(isFiniteNum(t.highPrice) && t.highPrice > 0 ? { highPrice: t.highPrice } : {}),
-            ...(isFiniteNum(t.lowPrice) && t.lowPrice > 0 ? { lowPrice: t.lowPrice } : {}),
-            ...(cleanClosedCtx ? { entryContext: cleanClosedCtx } : {}),
-        });
-    }
+    const closedHelpers = { isFiniteNum, numOr, tpList, sanitizeEntryContext };
+    const closedTrades = readStoredClosedTrades(parsed.closedTrades, issues, closedHelpers);
+    const pastTrades = readStoredClosedTrades(parsed.pastTrades, issues, closedHelpers);
     if (issues.length > 0) await flagCorrupt(raw, username, storeKey(username), issues.join('; '));
     return {
         ...fresh,
@@ -205,6 +190,7 @@ const normalizeStoredAccount = async (
         positions,
         pendingOrders,
         closedTrades,
+        ...(pastTrades.length > 0 ? { pastTrades } : {}),
         dayKey: typeof parsed.dayKey === 'string' ? parsed.dayKey : fresh.dayKey,
         dayStartEquityUsd: numOr(parsed.dayStartEquityUsd, fresh.dayStartEquityUsd),
         killSwitchActive: parsed.killSwitchActive === true,
@@ -243,12 +229,12 @@ const persistAccount = async (
 ): Promise<void> => {
     cachedPaperAccount = { username, account };
     await setPreference(storeKey(username), JSON.stringify(account));
-    notifySubscribers(account);
+    notifySubscribers(account, username);
 };
 
 // ── UI barometer ────────────────────────────────────────────────────────────
 
-type PaperListener = (account: PaperAccount) => void;
+type PaperListener = (account: PaperAccount, username?: string) => void;
 const subscribers = new Set<PaperListener>();
 
 export const subscribePaperAccount = (fn: PaperListener): (() => void) => {
@@ -256,15 +242,16 @@ export const subscribePaperAccount = (fn: PaperListener): (() => void) => {
     return () => { subscribers.delete(fn); };
 };
 
-const notifySubscribers = (account: PaperAccount): void => {
+const notifySubscribers = (account: PaperAccount, username?: string): void => {
     for (const fn of subscribers) {
-        try { fn(account); } catch { /* a subscriber must not break a write */ }
+        try { fn(account, username); } catch { /* a subscriber must not break a write */ }
     }
 };
 
 /** Ask every subscriber to re-read (e.g. after an external config change). */
 export const refreshPaperAccount = async (username?: string): Promise<void> => {
-    notifySubscribers(await getPaperAccount(username));
+    const user = username ?? getActiveUsername() ?? 'default';
+    notifySubscribers(await getPaperAccount(user), user);
 };
 
 // ── journal settlement bridge ───────────────────────────────────────────────
@@ -470,6 +457,13 @@ export const submitPaperOrder = async (
 
     return withPaperWriteLock(async () => {
         const account = await getPaperAccount(username, nowMs);
+        if (input.action === 'annotate') {
+            const res = annotatePaperTrade(account, input);
+            if (!res.found) return { ok: false, error: 'trade_not_found', reason: 'no paper trade has that position_id or order_id' };
+            if (!res.changed) return { ok: false, error: 'no_changes', reason: 'nothing changed — those fields are already recorded (only the lesson can be updated)' };
+            await persistAccount(res.account, username);
+            return { ok: true, action: input.action, message: 'Saved to the trade record.' };
+        }
         if (!account.config.enabled) {
             return { ok: false, error: 'paper_mode_disabled', reason: 'Paper Mode is off in Settings — no order was placed' };
         }
@@ -823,7 +817,8 @@ export const resetPaperAccountForUser = async (
     const user = username ?? getActiveUsername() ?? 'default';
     return withPaperWriteLock(async () => {
         const existing = await getPaperAccount(user, nowMs);
-        const next = createPaperAccount(existing.config, nowMs);
+        const pastTrades = archiveFinishedTrades(existing);
+        const next: PaperAccount = { ...createPaperAccount(existing.config, nowMs), ...(pastTrades.length > 0 ? { pastTrades } : {}) };
         await persistAccount(next, user);
         return next;
     });

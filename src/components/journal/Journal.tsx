@@ -6,7 +6,8 @@ import { HarnessOptimizationCard } from './HarnessOptimizationCard';
 import { askDesk } from '../../utils/askDesk';
 import { MonthlyReportCard } from './MonthlyReportCard';
 import SignalFeed from './SignalFeed';
-import {HistoryIcon, ChartBarIcon, FileSpreadsheet, FileText, TargetIcon} from '../shared/Icons';
+import TradeRecords from './TradeRecords';
+import {HistoryIcon, ChartBarIcon, FileSpreadsheet, FileText, BookOpen, TargetIcon} from '../shared/Icons';
 
 import { exportTradesCSV, exportTradesHTML, exportTrainingDataJSONL } from '../../utils/reportExport';
 import { LoggedTrade, TradeOutcome } from '../../types';
@@ -52,7 +53,7 @@ interface JournalProps {
 }
 
 // Tab configuration
-type TabId = 'log' | 'signals' | 'analytics';
+type TabId = 'log' | 'records' | 'signals' | 'analytics';
 
 interface TabConfig {
     id: TabId;
@@ -65,10 +66,11 @@ interface TabConfig {
  *  merge; 'models' and 'reasoning' were deleted outright on 2026-10-07 —
  *  a stale hash or old bookmark lands on the trades, never a blank panel. */
 const resolveTab = (tab: string): TabId =>
-    tab === 'analytics' ? 'analytics' : tab === 'signals' ? 'signals' : 'log';
+    tab === 'analytics' || tab === 'signals' || tab === 'records' ? tab : 'log';
 
 const TABS: TabConfig[] = [
     { id: 'log', label: 'History', icon: <HistoryIcon className="w-4 h-4 shrink-0" aria-hidden="true" /> },
+    { id: 'records', label: 'Records', icon: <BookOpen className="w-4 h-4 shrink-0" aria-hidden="true" /> },
     { id: 'signals', label: 'Signals', icon: <TargetIcon className="w-4 h-4 shrink-0" aria-hidden="true" /> },
     { id: 'analytics', label: 'Stats', icon: <ChartBarIcon className="w-4 h-4 shrink-0" aria-hidden="true" /> },
 ];
@@ -197,6 +199,8 @@ const JournalInner: React.FC<JournalProps> = ({
                 username={activeUsername}
                 onDocumentOpenChange={setDocumentOpen}
             />
+        ) : activeTab === 'records' ? (
+            <TradeRecords username={activeUsername} trades={trades} />
         ) : activeTab === 'signals' ? (
             <SignalFeed user={activeUsername} />
         ) : activeTab === 'analytics' ? (
@@ -244,13 +248,17 @@ const JournalInner: React.FC<JournalProps> = ({
                 <div className="min-w-0">
                     <h2 className="font-serif text-ui-display font-medium tracking-[-0.025em] text-zinc-100">Trade Log</h2>
                     {!documentOpen && (
-                        <p className="text-ui-caption text-zinc-500 mt-2">{trades.length} {trades.length === 1 ? 'trade' : 'trades'} · decisions, outcomes, and evidence</p>
+                        <p className="text-ui-caption text-zinc-500 mt-2">
+                            {activeTab === 'records'
+                                ? 'One record per trade: the plan, how it ended, and the lesson'
+                                : `${trades.length} ${trades.length === 1 ? 'trade' : 'trades'} · decisions, outcomes, and evidence`}
+                        </p>
                     )}
                 </div>
                 {/* CSV / printable-report export — these buttons used to
                     live only in the removed overlay branch, so the
                     embedded journal silently lost trade export. */}
-                {!documentOpen && (
+                {!documentOpen && activeTab !== 'records' && (
                     <div className="shrink-0 flex items-center gap-2 pt-1">
                         <ExportTray trades={trades} />
                     </div>

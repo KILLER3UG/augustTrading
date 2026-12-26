@@ -1,12 +1,5 @@
 import { useEffect, type Dispatch, type SetStateAction } from 'react';
 import type { LoggedTrade } from '../types';
-import {
-    getPaperAccount,
-    registerPaperJournalSink,
-    startPaperTickMonitor,
-    subscribePaperAccount,
-} from '../services/paper/PaperBrokerService';
-import { mergePaperSettlements } from '../services/paper/paperJournal';
 import type { PaperAccount, PaperSettledTrade } from '../services/paper/paperCore';
 
 /**
@@ -16,6 +9,9 @@ import type { PaperAccount, PaperSettledTrade } from '../services/paper/paperCor
  * partial closes stay Open/Pending instead of inflating W/L counts) and keeps
  * in sync on every account mutation. `mergePaperSettlements` returns `prev`
  * unchanged when nothing differs, so no-op replays trigger zero re-renders.
+ *
+ * Loaded lazily inside `useEffect` so the paper broker and exchange bridges
+ * never bloat the initial startup chunk before a profile mounts.
  */
 export function usePaperJournalBridge(
     activeUsername: string | null | undefined,
@@ -24,41 +20,47 @@ export function usePaperJournalBridge(
     useEffect(() => {
         if (!activeUsername) return undefined;
         let alive = true;
-        const syncAccount = (account: PaperAccount) => {
+        const cleanups: Array<() => void> = [];
+
+        void Promise.all([
+            import('../services/paper/PaperBrokerService'),
+            import('../services/paper/paperJournal'),
+        ]).then(([broker, journal]) => {
             if (!alive) return;
-            const openIds = new Set(account.positions.map(p => p.id));
-            setLoggedTrades(prev => mergePaperSettlements(prev, account.closedTrades, openIds));
-        };
-        const mergeLive = (settlements: PaperSettledTrade[]) => {
-            if (!alive || settlements.length === 0) return;
-            void getPaperAccount(activeUsername)
+            const syncAccount = (account: PaperAccount) => {
+                if (!alive) return;
+                const openIds = new Set(account.positions.map(p => p.id));
+                setLoggedTrades(prev => journal.mergePaperSettlements(prev, account.closedTrades, openIds));
+            };
+            const mergeLive = (settlements: PaperSettledTrade[]) => {
+                if (!alive || settlements.length === 0) return;
+                void broker.getPaperAccount(activeUsername)
+                    .then(syncAccount)
+                    .catch(() => {
+                        if (alive) setLoggedTrades(prev => journal.mergePaperSettlements(prev, settlements));
+                    });
+            };
+            cleanups.push(broker.registerPaperJournalSink(mergeLive));
+            cleanups.push(broker.subscribePaperAccount(syncAccount));
+            cleanups.push(broker.startPaperTickMonitor());
+            broker.getPaperAccount(activeUsername)
                 .then(syncAccount)
-                .catch(() => {
-                    if (alive) setLoggedTrades(prev => mergePaperSettlements(prev, settlements));
-                });
-        };
-        const unregSink = registerPaperJournalSink(mergeLive);
-        let unregReal: (() => void) | null = null;
+                .catch(() => { /* an unreadable paper ledger must not break the journal */ });
+        }).catch(() => { /* optional paper journal bridge */ });
+
         void import('../services/exchange/ExchangeService')
             .then(({ registerRealOrderJournalSink }) => {
                 if (!alive) return;
-                unregReal = registerRealOrderJournalSink(trade => {
+                cleanups.push(registerRealOrderJournalSink(trade => {
                     if (!alive) return;
                     setLoggedTrades(prev => (prev.some(t => t.id === trade.id) ? prev : [trade, ...prev]));
-                });
+                }));
             })
             .catch(() => { /* optional exchange journal bridge */ });
-        const unsubAccount = subscribePaperAccount(syncAccount);
-        const stopMonitor = startPaperTickMonitor();
-        getPaperAccount(activeUsername)
-            .then(syncAccount)
-            .catch(() => { /* an unreadable paper ledger must not break the journal */ });
+
         return () => {
             alive = false;
-            unregSink();
-            unregReal?.();
-            unsubAccount();
-            stopMonitor();
+            for (const fn of cleanups) fn();
         };
     // setLoggedTrades is a useState setter, so listing it never re-runs this.
     }, [activeUsername, setLoggedTrades]);

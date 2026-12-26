@@ -301,7 +301,7 @@ export const ACTION_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'paper_account',
             description:
-                'READ-ONLY snapshot of the LOCAL simulated paper account: equity, cash, free margin, unrealized PnL, realized PnL today, daily drawdown %, kill-switch state, open positions, pending limits and risk limits. Nothing here is a real exchange balance — August holds no keys and places no orders. Returns zero state change.',
+                'READ-ONLY snapshot of the LOCAL simulated paper account: equity, cash, free margin, unrealized PnL, realized PnL today, daily drawdown %, kill-switch state, open positions, pending limits, risk limits and `recentTrades` (the last finished trades by close time; one whose `lesson` is missing needs paper_order annotate). Nothing here is a real exchange balance — August holds no keys and places no orders. Returns zero state change.',
             parameters: { type: 'object', properties: {}, additionalProperties: false },
         },
     },
@@ -310,11 +310,11 @@ export const ACTION_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'paper_order',
             description:
-                'Place ONE order in the LOCAL simulated paper broker. Actions: open_market, open_limit, modify_sl_tp, close, cancel — nothing else. The broker fills from public L2 depth (or a flagged conservative fallback), charges maker 0.02%/taker 0.05% on full notional, enforces a 1% risk cap, 10x leverage cap, 3 concurrent positions and a 3% daily drawdown kill-switch, and refuses any violation with a structured receipt and ZERO state change. You CANNOT edit equity, risk caps, closed trades or reset the account — only the trader can, in Settings. A mere limit touch never fills; liquidation needs a MARK-price breach. Use paper_account first to size against live equity. This is a simulation, never a real execution.',
+                'Place ONE order in the LOCAL simulated paper broker. Actions: open_market, open_limit, modify_sl_tp, close, cancel, annotate — nothing else. Every trade is documented: an entry needs `strategy` and `thesis`, and should carry `timeframe`, `evidence` and `cancel_if`. After a trade ends, use annotate with its position_id to write the `lesson`; annotate only fills blanks (and marks pre-trade fields added after close), so a saved reason cannot be rewritten. The broker fills from public L2 depth (or a flagged conservative fallback), charges maker 0.02%/taker 0.05% on full notional, enforces a 1% risk cap, 10x leverage cap, 3 concurrent positions and a 3% daily drawdown kill-switch, and refuses any violation with a structured receipt and ZERO state change. You CANNOT edit equity, risk caps, closed trades or reset the account — only the trader can, in Settings. A mere limit touch never fills; liquidation needs a MARK-price breach. Use paper_account first to size against live equity. This is a simulation, never a real execution.',
             parameters: {
                 type: 'object',
                 properties: {
-                    action: { type: 'string', enum: ['open_market', 'open_limit', 'modify_sl_tp', 'close', 'cancel'], description: 'The one operation to perform.' },
+                    action: { type: 'string', enum: ['open_market', 'open_limit', 'modify_sl_tp', 'close', 'cancel', 'annotate'], description: 'The one operation to perform.' },
                     symbol: { type: 'string', description: 'USDT perpetual symbol, e.g. BTCUSDT. Validated against the live universe.' },
                     side: { type: 'string', enum: ['long', 'short'], description: 'Direction for open_market / open_limit.' },
                     risk_pct: { type: 'number', description: 'Percent of paper equity to risk at the stop. Cannot exceed the 1% cap.' },
@@ -323,10 +323,16 @@ export const ACTION_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                     entry_price: { type: 'number', description: 'Reference entry for market orders, or the exact resting price for open_limit.' },
                     stop_loss: { type: 'number', description: 'Required on entries. Must be below entry for long, above for short.' },
                     take_profits: { type: 'array', items: { type: 'number' }, description: 'Optional resting maker targets, on the correct side of entry.' },
-                    position_id: { type: 'string', description: 'Required for modify_sl_tp and close.' },
-                    order_id: { type: 'string', description: 'Required for cancel.' },
+                    position_id: { type: 'string', description: 'Required for modify_sl_tp, close and annotate (open or finished trade).' },
+                    order_id: { type: 'string', description: 'Required for cancel, and for annotate on a limit that has not filled.' },
                     skill_slug: { type: 'string', description: 'Optional playbook attribution carried into the settled journal row.' },
-                    thesis: { type: 'string', description: 'Optional reason for the order, carried into the settled journal row.' },
+                    strategy: { type: 'string', description: 'Required on entries. The setup in plain words, the same name every time you use it, e.g. "Trendline retest".' },
+                    thesis: { type: 'string', description: 'Required on entries. Why this trade, here, now. Kept in the trade record.' },
+                    timeframe: { type: 'string', description: 'The chart the setup was read on, e.g. 15m.' },
+                    evidence: { type: 'string', description: 'What supports it and what speaks against it, with sample sizes.' },
+                    cancel_if: { type: 'string', description: 'What would call the trade off before or after the fill.' },
+                    close_reason: { type: 'string', description: 'Optional reason for closing early (profit fade, invalidation, etc.).' },
+                    lesson: { type: 'string', description: 'What the finished trade taught (annotate or close).' },
                 },
                 required: ['action', 'symbol'],
                 additionalProperties: false,

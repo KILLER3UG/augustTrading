@@ -24,6 +24,7 @@ import type { PaperEntryContext, PaperTradeRecord } from '../../types/trade';
 import { priceDecimals } from '../../utils/formatters';
 import { finalizeExcursion, trackPaperExcursion } from './paperExcursion';
 import { refreshEntryContextOnFill } from './paperEntryContext';
+import { annotatePaperTrade, carryNotes, mergeActionNotes, openingNotes, withChange, type PaperTradeNotes } from './paperNotes';
 
 // ── constants ───────────────────────────────────────────────────────────────
 
@@ -110,10 +111,10 @@ export const normalizePaperConfig = (input?: Partial<PaperAccountConfig> | null)
 
 export type PaperSide = 'long' | 'short';
 export type PaperExitReason = PaperTradeRecord['exitReason'];
-export type PaperOrderAction = 'open_market' | 'open_limit' | 'modify_sl_tp' | 'close' | 'cancel';
+export type PaperOrderAction = 'open_market' | 'open_limit' | 'modify_sl_tp' | 'close' | 'cancel' | 'annotate';
 
 export const PAPER_ORDER_ACTIONS: readonly PaperOrderAction[] = Object.freeze([
-    'open_market', 'open_limit', 'modify_sl_tp', 'close', 'cancel',
+    'open_market', 'open_limit', 'modify_sl_tp', 'close', 'cancel', 'annotate',
 ]);
 
 export interface PaperPosition {
@@ -131,19 +132,16 @@ export interface PaperPosition {
     riskUsd: number;
     entryFeeUsd: number;
     openedAt: number;
-    /** Cumulative funding PAID, SIGNED: positive = paid by the position,
-     *  negative = received by a short. Migration-safe: readers must treat a
-     *  missing value as 0. */
+    /** Cumulative funding PAID, SIGNED: positive = paid, negative = received. */
     fundingPaidUsd: number;
-    /** Last UTC funding slot already settled for this position (exclusive boundary). */
     lastFundingSlotMs: number;
-    /** Qty already closed by partial TP scale-outs. Migration-safe: default 0. */
     closedQty: number;
     highPrice?: number;
     lowPrice?: number;
     entryContext?: PaperEntryContext;
     skillSlug?: string;
     thesis?: string;
+    notes?: PaperTradeNotes;
 }
 
 export interface PaperPendingOrder {
@@ -160,11 +158,13 @@ export interface PaperPendingOrder {
     entryContext?: PaperEntryContext;
     skillSlug?: string;
     thesis?: string;
+    notes?: PaperTradeNotes;
 }
 
 export interface PaperSettledTrade extends PaperTradeRecord {
     symbol: string;
     leverage: number;
+    notes?: PaperTradeNotes;
 }
 
 export interface PaperAccount {
@@ -176,6 +176,8 @@ export interface PaperAccount {
     pendingOrders: PaperPendingOrder[];
     /** Authoritative closed ledger, newest first. */
     closedTrades: PaperSettledTrade[];
+    /** Finished trades archived before a reset; kept for records only. */
+    pastTrades?: PaperSettledTrade[];
     /** UTC day (YYYY-MM-DD) the kill-switch window starts from. */
     dayKey: string;
     dayStartEquityUsd: number;
@@ -291,8 +293,8 @@ export const paperAccountView = (
         realizedPnlToday: round2(realizedPnlToday),
         dailyDrawdownPct: round2(drawdownPct),
         killSwitchActive: sameDay ? account.killSwitchActive : false,
-        openPositions: account.positions.map(p => ({ ...p })),
-        pendingOrders: account.pendingOrders.map(o => ({ ...o })),
+        openPositions: account.positions.map(p => ({ ...p, notes: p.notes?.strategy ? { strategy: p.notes.strategy } : undefined })),
+        pendingOrders: account.pendingOrders.map(o => ({ ...o, notes: o.notes?.strategy ? { strategy: o.notes.strategy } : undefined })),
         riskLimits: { ...account.config },
     };
 };
@@ -322,6 +324,7 @@ export interface PaperOrderInput {
     order_id?: string;
     skill_slug?: string;
     thesis?: string;
+    notes?: PaperTradeNotes;
 }
 
 export interface PaperEvent {
@@ -555,8 +558,7 @@ export const settlePosition = (
         takeProfits: [...position.takeProfits],
         ...finalizeExcursion(position, exitPrice),
         ...(position.entryContext ? { entryContext: position.entryContext } : {}),
-        ...(position.skillSlug ? { skillSlug: position.skillSlug } : {}),
-        ...(position.thesis ? { thesis: position.thesis } : {}),
+        ...carryNotes(position),
     };
 };
 
@@ -843,8 +845,7 @@ export const evaluatePaperTick = (
             highPrice: fillPrice,
             lowPrice: fillPrice,
             ...(order.entryContext ? { entryContext: refreshEntryContextOnFill(order.entryContext, { fillPrice, riskUsd: order.riskUsd, equityAtFillUsd: paperEquity(next, tickMarks), openPositionsAtFill: next.positions.length, filledAt: nowMs, orderCreatedAt: order.createdAt, markPrice: tick.markPrice, fundingRate: tick.fundingRate }) } : {}),
-            ...(order.skillSlug ? { skillSlug: order.skillSlug } : {}),
-            ...(order.thesis ? { thesis: order.thesis } : {}),
+            ...carryNotes(order),
         };
         // Maker rebate is a cost here: reduce the wallet by the fee.
         next.cashBalanceUsd -= entryFeeUsd;
@@ -972,6 +973,12 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
     const events: PaperEvent[] = [];
     const idFor = env.nextId ?? makeId;
 
+    if (input.action === 'annotate') {
+        const res = annotatePaperTrade(next, input);
+        if (!res.found) return refuse('trade_not_found', 'no paper trade has that position_id or order_id');
+        if (!res.changed) return refuse('no_changes', 'nothing changed — those fields are already recorded (only the lesson can be updated)');
+        return { ok: true, action: input.action, account: res.account, message: 'Saved to the trade record.' };
+    }
     if (!next.config.enabled) {
         return refuse('paper_mode_disabled', 'Paper Mode is off in Settings — no order was placed');
     }
@@ -1025,12 +1032,12 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         if (!validateTakeProfits(position.entryPrice, position.side, input.take_profits)) {
             return refuse('inverted_target', 'take_profits must sit beyond entry on the right side');
         }
-        const updated = {
+        const updated = mergeActionNotes({
             ...position,
             stopLoss: input.stop_loss ?? position.stopLoss,
             takeProfits: input.take_profits ?? position.takeProfits,
-        };
-        next.positions = next.positions.map(p => p.id === position.id ? updated : p);
+        }, input, false);
+        next.positions = next.positions.map(p => p.id === position.id ? { ...updated, ...withChange(updated, nowMs) } : p);
         events.push({
             type: 'modify', symbol: position.symbol, positionId: position.id, at: nowMs,
             line: `Paper ${position.side.toUpperCase()} ${position.symbol} · SL ${roundPrice(updated.stopLoss)} · TP ${updated.takeProfits.map(roundPrice).join('/') || '—'}`,
@@ -1056,15 +1063,13 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         if (last === undefined) {
             return refuse('quote_unavailable', `no live mark for ${position.symbol} — refusing to price a manual close from another symbol's quote`);
         }
-        // A manual close before the first tick sweep must still settle every
-        // payment due — accrue FIRST, then price the exit, so the receipt
-        // carries the funding and the wallet invariant (cash = start + netPnl)
-        // holds. The quote's last is the mark reference when no WS frame exists.
+        // Accrue due funding first, then price the exit so wallet invariant holds.
         const closeEvents: PaperEvent[] = [];
         accruePaperFunding(next, nowMs, env.fundingRate, env.fundingFrames, last, closeEvents, position.symbol);
         events.push(...closeEvents);
-        applyExit(next, position, last, next.config.takerFeeBps, 'manual_close', nowMs,
-            events, [], 'Paper CLOSE');
+        const notedClose = mergeActionNotes(position, input, true);
+        next.positions = next.positions.map(p => p.id === notedClose.id ? notedClose : p);
+        applyExit(next, notedClose, last, next.config.takerFeeBps, 'manual_close', nowMs, events, [], 'Paper CLOSE');
         const settled = next.closedTrades[0];
         return {
             ok: true, action: input.action, kind: 'paper_close', events,
@@ -1086,9 +1091,7 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         return refuse('kill_switch_active',
             'daily drawdown kill-switch active — new entries halt until 00:00 UTC; closing/reducing is allowed');
     }
-    // Value EVERY held position at a live mark, never at its entry: a 10 %
-    // winner already in the book must enlarge the risk budget, and a loser
-    // must shrink it. The traded symbol's quote fills the remaining gap.
+    // Value held positions at live marks so unrealized PnL updates the risk budget.
     const quoteMark = finitePositive(quote.last) ? quote.last
         : (finitePositive(quote.bestAsk) ? quote.bestAsk : undefined);
     const marks: Record<string, number> = {
@@ -1122,8 +1125,7 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
             qty: size.value.qty, stopLoss: input.stop_loss as number,
             takeProfits: input.take_profits ?? [], leverage: size.value.leverage,
             riskUsd: size.value.riskUsd, createdAt: nowMs,
-            ...(input.skill_slug ? { skillSlug: input.skill_slug } : {}),
-            ...(input.thesis ? { thesis: input.thesis } : {}),
+            ...openingNotes(input, { entry: input.entry_price as number, stopLoss: input.stop_loss as number, takeProfits: input.take_profits ?? [], qty: size.value.qty, riskUsd: size.value.riskUsd }, nowMs),
         };
         next.pendingOrders.push(order);
         events.push({
@@ -1172,8 +1174,7 @@ export const placePaperOrder = (env: PlaceOrderEnv): PaperReceipt => {
         closedQty: 0,
         highPrice: fill.price,
         lowPrice: fill.price,
-        ...(input.skill_slug ? { skillSlug: input.skill_slug } : {}),
-        ...(input.thesis ? { thesis: input.thesis } : {}),
+        ...openingNotes(input, { entry: fill.price, stopLoss: input.stop_loss as number, takeProfits: input.take_profits ?? [], qty: filled.value.qty, riskUsd: filled.value.riskUsd }, nowMs),
     };
     next.cashBalanceUsd -= position.entryFeeUsd;
     next.positions.push(position);

@@ -429,6 +429,8 @@ describe('Wave 5.1 Part A & B — Skills Intelligence & Memory Compounding', () 
                                         entry_price: 98,
                                         stop_loss: 95,
                                         take_profits: [110],
+                                        strategy: 'London sweep',
+                                        thesis: 'The session low was swept and reclaimed.',
                                     },
                                 },
                             ],

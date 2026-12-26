@@ -144,7 +144,7 @@ const PaperTab: React.FC<{ tab: PaperTabProps }> = ({ tab }) => {
     const reset = async (): Promise<void> => {
         const ok = await confirm({
             title: 'Reset paper account?',
-            message: 'This clears every simulated position, pending limit and closed trade. Your settings stay. This cannot be undone.',
+            message: 'This clears every simulated position and pending limit, and starts the balance over. Finished trades stay in the Trade Log. Your settings stay. This cannot be undone.',
             confirmLabel: 'Reset paper account',
             destructive: true,
             holdToConfirm: true,
@@ -154,7 +154,7 @@ const PaperTab: React.FC<{ tab: PaperTabProps }> = ({ tab }) => {
         try {
             const next = await resetPaperAccountForUser(user);
             setAccount(next);
-            setNote('Paper account reset — the ledger is empty.');
+            setNote('Paper account reset. Finished trades are still in the Trade Log.');
         } catch (e) {
             setNote(e instanceof Error ? e.message : String(e));
         } finally {

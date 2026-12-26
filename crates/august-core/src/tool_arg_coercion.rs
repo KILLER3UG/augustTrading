@@ -1063,6 +1063,8 @@ pub fn coerce_tool_arguments(tool_name: &str, raw_args: Option<&JsValue>) -> Coe
                     ("positionId", "position_id"),
                     ("orderId", "order_id"),
                     ("skillSlug", "skill_slug"),
+                    ("cancelIf", "cancel_if"),
+                    ("closeReason", "close_reason"),
                 ],
                 &mut coercions,
             );
