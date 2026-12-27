@@ -4,7 +4,11 @@ import type { ProfileAnchor } from '../../marketTools';
 import { rejectedResult } from '../toolResults';
 import { asString, asSymbol, importMarketTools, liveMarkForSymbolOf } from '../internal';
 import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolHandlers, DeskToolResult } from '../types';
-import { PRICE_SNAPSHOT_INTERVALS, normalizePriceSnapshotInterval, runAllTimeframes, runBtcContext, runDerivatives, runIndicators, runKeyLevels, runLiquidations, runOrderBook, runPriceSnapshot, runSession, runWebSearch } from './marketHandlers';
+import { runAllTimeframes } from './allTimeframes';
+import { runIndicators } from './indicatorStudies';
+import { runKeyLevels } from './keyLevels';
+import { PRICE_SNAPSHOT_INTERVALS, normalizePriceSnapshotInterval, runBtcContext, runDerivatives, runLiquidations, runOrderBook, runPriceSnapshot, runSession } from './marketLookups';
+import { runWebSearch } from './webSearch';
 
 async function readStructure(call: DeskToolCall, _context: DeskToolContext, fallback: string): Promise<DeskToolResult | DeskToolBody> {
     const content = await (await importMarketTools()).runStructureTool(
@@ -77,8 +81,8 @@ export const marketReadTools: DeskToolHandlers = {
         return { content };
     },
 
-    async get_derivatives(call, context, fallback) {
-        return { content: await runDerivatives(asSymbol(call.arguments.symbol, fallback), context.signal) };
+    async get_derivatives(call, _context, fallback) {
+        return { content: await runDerivatives(asSymbol(call.arguments.symbol, fallback)) };
     },
 
     async derivatives_state(call, _context, fallback) {
