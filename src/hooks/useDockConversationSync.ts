@@ -118,7 +118,7 @@ export const useDockConversationSync = ({
      *  that owns it.
      *
      *  The dock is a VIEW of `messages` (see `entriesForSession` in
-     *  `services/trade/chatSessions.ts`), and a view cannot write. So the turn
+     *  `services/trade/chatThread.ts`), and a view cannot write. So the turn
      *  had to be committed here, and until
      *  it was, a question asked in Chart AI produced an answer the Chat
      *  surface could not see — the trader switched surfaces and found the

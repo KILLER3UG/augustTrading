@@ -10,7 +10,7 @@ import { asked, busy, chatStore, conversation, live, provider, resetPanel, send,
 import type { AgentBot } from '../src/services/agents/agentRoster';
 import type { Message } from '../src/types';
 
-const { entriesForSession } = await import('../src/services/trade/chatSessions');
+const { entriesForSession } = await import('../src/services/trade/chatThread');
 const rex = { id: 'rex', name: 'Rex', providerId: provider.id, modelId: 'm1', customPrompt: 'REX', avatar: { kind: 'auto' }, createdAt: '2026-12-23T00:00:00.000Z' } as unknown as AgentBot;
 type Rows = Parameters<typeof entriesForSession>[0];
 const local = (id: string, role: 'user' | 'ai', text: string, at: number): Rows[number] => ({ id, role, text, tools: [], at });

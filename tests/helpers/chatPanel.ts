@@ -44,7 +44,7 @@ const { useQueuedFollowUp } = await import('../../src/hooks/useQueuedFollowUp');
 const { useDockConversationSync } = await import('../../src/hooks/useDockConversationSync');
 const { createChatTurnRunner } = await import('../../src/services/trade/chatTurnRunner');
 const { setAgentChartSink } = await import('../../src/services/infrastructure/agentChartSink');
-const { entriesForSession } = await import('../../src/services/trade/chatSessions');
+const { entriesForSession } = await import('../../src/services/trade/chatThread');
 const dom = new JSDOM('<div></div>');
 Object.assign(globalThis, { document: dom.window.document });
 for (const k of ['HTMLElement', 'HTMLIFrameElement', 'Node', 'Element'] as const) {
