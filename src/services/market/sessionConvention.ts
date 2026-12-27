@@ -1,22 +1,9 @@
 /**
- * sessionConvention — THE one definition of "a trading day" for a 24/7 market.
- *
- * Crypto has no session close, but day types, initial balance and "previous
- * day" levels are meaningless without one. The convention, fixed here and
- * reused identically by every market tool (and by any future training
- * extraction — the parity rule):
- *
- *  - The trading day is the UTC calendar day (00:00–24:00 UTC).
- *  - The named sessions are the DST-shifted windows already defined by
- *    `SessionService.getEffectiveSessions` (asian 00:00–09:00 UTC, London and
- *    New York shifted +1h in their respective winter). This module does not
- *    keep a second hour table — it delegates, so the tools and the session
- *    card can never disagree about where London opens.
- *  - Initial balance is the first 60 minutes of the UTC day (00:00–01:00).
- *  - The trading week starts Monday 00:00 UTC; the month is the UTC calendar
- *    month.
- *
- * Pure module: no fetch, no storage, no clock read that is not an argument.
+ * When a trading day begins, for a market that never closes. All market tools use this:
+ * - The day is the UTC day.
+ * - The sessions Asia, London and New York are those of `SessionService`, with summer time.
+ * - The initial balance is the first 60 minutes of the day.
+ * - The week starts on Monday 00:00 UTC, the month on its first UTC day.
  */
 
 import { getEffectiveSessions } from '../infrastructure/SessionService';
@@ -58,11 +45,7 @@ export const utcMonthStart = (ms: number): number => {
     return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), 1);
 };
 
-/**
- * The DST-shifted named-session windows for the UTC day CONTAINING `ms`.
- * Each day carries its own boundaries (a day either side of a DST switch uses
- * its own shift), so a window computed for a past day stays honest.
- */
+/** The sessions of the UTC day with this time, with the summer time of that day. */
 export const sessionWindowsForDay = (ms: number): SessionWindow[] => {
     const effective = getEffectiveSessions(new Date(utcDayStart(ms)));
     const day = utcDayStart(ms);
@@ -75,10 +58,8 @@ export const sessionWindowsForDay = (ms: number): SessionWindow[] => {
 };
 
 /**
- * The named session a timestamp belongs to, for LABELING a bar. Windows
- * overlap (the London/NY overlap is part of both sessions), so the priority
- * is the one `SessionService` uses: NY over London over Asia. `off_hours`
- * means none of the named windows covers it.
+ * The session of a time, for a label. Sessions overlap: New York goes before London, London before Asia. `off_hours`
+ * when there is none.
  */
 export const sessionOfMs = (ms: number): SessionName | 'off_hours' => {
     const windows = sessionWindowsForDay(ms);
@@ -99,7 +80,6 @@ export const initialBalanceWindow = (ms: number): PeriodRange => {
 };
 
 /** The UTC day/week/month period that contains `ms`, each with its range. */
-
 
 /** The UTC day/week/month period BEFORE the one containing `ms`. */
 export const previousPeriods = (ms: number): Record<'prev_day' | 'prev_week' | 'prev_month', PeriodRange> => {

@@ -1,16 +1,7 @@
 /**
- * drawToolLevels — the ONE `draw_tool_levels` core, shared by the Chart AI
- * dock and the Chat surface's store-backed drawing executor.
- *
- * The model NAMES a market tool (and optionally which labels it wants); this
- * re-runs the tool FRESH at draw time and converts its computed levels into
- * chart drawings at the tool's own prices. The model never restates a number,
- * so the drawing and the computation cannot disagree — the same rule
- * `draw_detected` applies to detector anchors.
- *
- * Pure-ish: no canvas, no React. The caller owns the receipt prose, the
- * visibility note and where the drawings land (live canvas state vs the
- * per-session store).
+ * Draws the levels of a market tool, for all chats. The model names only the tool, and maybe some labels. The tool runs
+ * again now, and its own prices are drawn, so the model can't get a number wrong. Where the drawings go is up to the
+ * caller.
  */
 
 import {
@@ -28,8 +19,7 @@ export interface DrawToolLevelsCtx {
     interval: string;
     /** Existing shapes (for stable `#Dn` short-id allocation). */
     existing?: ReadonlyArray<Pick<ChartDrawing, 'shortId'>>;
-    /** The canvas' visible window — zone anchors span it (a zone is a region,
-     *  not a point). Absent ⇒ the last ~40 bars before `lastBarTime`. */
+    /** What the chart shows. Zones reach across it; without it, across the last 40 candles. */
     visibleRange?: { timeLow?: number; timeHigh?: number } | null;
     /** Unix seconds of the newest candle (fallback: now). */
     lastBarTime?: number;
@@ -98,8 +88,7 @@ export const drawToolLevelsFromCall = async (
     } catch {
         return { drawings: [], error: `${wanted} returned a non-JSON result; nothing to draw.`, tool: wanted };
     }
-    // get_key_levels' shape is its own (session_levels at the root, no
-    // envelope) — wrap it so the extractor sees one shape.
+    // `get_key_levels` has a form of its own; bring it into the usual one.
     const set = mt.drawableLevelsFor(wanted, wanted === 'get_key_levels' ? { values: parsed } : parsed, items);
     if (!set || (set.hlines.length === 0 && set.zones.length === 0 && (set.trends?.length ?? 0) === 0)) {
         const reason = parsed.data_quality?.reason ?? 'no drawable levels in the fresh result (nothing qualified)';
@@ -108,8 +97,7 @@ export const drawToolLevelsFromCall = async (
     const nowSec = Date.now() / 1000;
     const lastBarTime = ctx.lastBarTime ?? Math.floor(nowSec);
     const barSeconds = intervalSeconds(ctx.interval as never);
-    // Zones anchor to the VISIBLE window (a zone is a region, not a point);
-    // without a fitted range, fall back to the last ~40 bars.
+    // A zone reaches across what is visible, or the last 40 candles.
     const t0 = ctx.visibleRange?.timeLow ?? (lastBarTime - 40 * barSeconds);
     const t1 = ctx.visibleRange?.timeHigh ?? lastBarTime;
     const seen: Array<Pick<ChartDrawing, 'shortId'>> = [...(ctx.existing ?? [])];

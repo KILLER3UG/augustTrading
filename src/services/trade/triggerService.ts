@@ -1,18 +1,7 @@
 /**
- * triggerService — the stateful half of STANDING TRIGGERS (see triggerCore).
- *
- * Holds the trader's "whenever X, do Y" rules per user
- * (`standing_triggers_v1:<user>` in localStorage), runs one 15s clock while
- * any clock condition is armed, reads only what the armed triggers need (a
- * mark per symbol every 15s, funding every 5 minutes, a session range once
- * per session instance, the signal ledger), and on a fire WAKES THE DESK the
- * same way a watch does: a `[HARNESS TRIGGER …]` record queued into the
- * thread that set the rule, carrying the trader's own instruction.
- *
- * Advisory only, like watchService: it never trades, resolves or logs. It
- * runs while autonomy is Paused too — a trigger is the trader's explicit
- * instruction, not a background loop deciding on its own, and firing it
- * costs no background model call (the woken turn is a normal desk turn).
+ * The trader's rules "whenever X, do Y", stored per profile. Checked every 15 seconds while one needs it, and only what
+ * it needs is loaded. When one fires, it sends the trader's instruction to the chat where it was set. It never trades
+ * or logs anything. It also runs while background work is paused, because the trader asked for it.
  */
 import { getActiveUsername } from '../../utils/activeUser';
 import { createEmitter } from '../../utils/emitter';
@@ -149,12 +138,11 @@ export const formatTriggerFiredForModel = (t: StandingTrigger, detail: string, n
 The trader's standing instruction: "${t.instruction}". Do it now, with fresh reads — then tell the trader in a few lines what you found. This rule stays armed; do not re-create it.`;
 };
 
-// ── the clock ────────────────────────────────────────────────────────────────
+// The clock
 
 export interface TriggerIo {
     mark: (symbol: string) => Promise<number | null>;
-    /** The last CLOSED 5m bar — what a close-confirmed price_cross reads —
-     *  plus the same tape's ATR(14) for the clearance filter. */
+    /** The last closed 5m candle, for rules that need a close, and the ATR(14) from the same candles. */
     close5m: (symbol: string, nowMs: number) => Promise<{ time: number; close: number; atr?: number | null } | null>;
     funding: (symbol: string) => Promise<number | null>;
     range: (symbol: string, session: TriggerSession, nowMs: number) => Promise<SessionRange | null>;
@@ -181,9 +169,7 @@ const defaultIo: TriggerIo = {
         const { okxInstId, fetchOkxCandles, fetchBinanceCandles } = await import('../signals/signalMarketData');
         const { atrOf } = await import('./chartIndicators');
         const inst = okxInstId(symbol);
-        // 50 bars in ONE call: ATR(14) is computable from the same closed tape
-        // the close read comes from, and Wilder's smoothing has converged by
-        // then (the benchmark replays the same period over a long tape).
+        // 50 candles are enough for a steady ATR(14).
         let bars: { time: number; high: number; low: number; close: number }[] | null = null;
         if (inst) {
             const r = await fetchOkxCandles(inst, '5m', 50);

@@ -1,25 +1,12 @@
 /**
- * chatDisplay — the ONE place that cleans INTERNAL text out of what the
- * transcript SHOWS the trader.
- *
- * The model-facing conversation legitimately carries machine vocabulary:
- * the context-injection headers (`[LIVE CHART CONTEXT …]`, `[PRICE STAMP …]`,
- * `[LIVE CANDLE …]`, `[PRICES …]`, `[ON SCREEN …]`) and the harness's own
- * receipts (`[APPROVAL RECEIPT — the app, not the trader] …`, prefixed
- * `HARNESS NOTE (this app, not the trader):`). That vocabulary belongs in the
- * PAYLOAD — the seat needs it — but a mock/probe reply (or any transport that
- * echoes its input) must never paint it into the trader's transcript: a
- * bubble reading `[LIVE CHART CONTEXT — BTCUSDT · …]` is the app talking to
- * itself in the trader's face.
- *
- * So the RENDER path strips the markers here, once, instead of every
- * transcript surface re-deriving its own regex (the second implementation is
- * how the numbers — and the leaks — drift).
+ * Removes internal text before a message is shown. The model gets blocks such as `[LIVE CHART CONTEXT …]` or `[PRICES
+ * …]` and notes from the app; if an answer repeats them, the trader shouldn't see them. All chat views use this.
  */
 
-/** Bracket groups that open with one of these markers are app-internal, at
- *  any position in the text. Bracket-matched, so the nested `[ON SCREEN]`
- *  inside a `[PRICES …]` block does not cut the removal short. */
+/**
+ * A block that starts with one of these is internal. It is removed up to its matching bracket, also with other brackets
+ * inside.
+ */
 const INTERNAL_MARK_STARTERS: readonly string[] = [
     '[LIVE CHART CONTEXT',
     '[PRICE STAMP',
@@ -30,8 +17,7 @@ const INTERNAL_MARK_STARTERS: readonly string[] = [
     '[HARNESS',
 ];
 
-/** The harness-notice voice (utils/harnessMarks.ts HARNESS_TURN_MARK), in the
- *  casings it reaches the transcript in (the amber row uppercased it). */
+/** The mark of a note from the app (utils/harnessMarks.ts), in any case. */
 const HARNESS_MARK_RE = /^harness note \(this app, not the trader\):\s*/i;
 
 /** Remove the app's internal bracket groups from displayed text. */
@@ -65,17 +51,14 @@ export const stripInternalContextMarks = (text: string): string => {
     return out.replace(/ {2,}/g, ' ').trim();
 };
 
-/** Clean a harness notice line for the transcript: the machine voice and the
- *  leading tags come out, the human sentence stays. A persisted notice (or a
- *  signal text that reached the row whole) still reads as one quiet line.
- *  The two APPROVAL receipts collapse to the trader's own receipt line — the
- *  card already carries the resolved state; the row only confirms it. */
+/**
+ * A note from the app, without its marks, as a line for the trader. A receipt for an approval becomes one short
+ * sentence.
+ */
 export const harnessNoticeDisplay = (raw: string): string => {
     let out = (raw ?? '').trim();
     out = out.replace(HARNESS_MARK_RE, '');
-    // A leading machine tag (`[APPROVAL RECEIPT — the app, not the trader]`)
-    // duplicates the mark the line already carried; the sentence after it is
-    // the trader-facing content.
+    // The tag repeats the mark; the sentence after it is what counts.
     out = out.replace(/^\[[^\]]*\]\s*/, '');
     out = out.replace(/^⚡\s*/, '');
     const cleaned = stripInternalContextMarks(out);

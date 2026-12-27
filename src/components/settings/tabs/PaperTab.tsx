@@ -1,12 +1,6 @@
-// TAB: Paper Trading — the trader's view of the LOCAL simulated broker.
-//
-// Every number here comes from PaperBrokerService / paperCore. This tab is the
-// place a trader enables the broker, moves its risk caps or wipes its ledger.
-// August's own seat deliberately has no path to these mutators
-// (ANTI-REWARD-HACKING); an agent the trader connected may move the caps through
-// `settings_update` (services/infrastructure/agentSettings), never wipe the ledger. Writes go through updatePaperConfigForUser, which
-// serializes them on the same chain as every fill, and a reset is confirmed
-// with the shared in-app dialog before it touches the store.
+// Settings for paper trading: turn it on, set its limits, or start over. August's own model can't change these. An
+// agent the trader connected may change the limits through `settings_update`, but never delete the account. Changes
+// wait their turn behind running fills, and starting over asks first.
 import React, { useEffect, useState, useSyncExternalStore } from 'react';
 import { Activity, FileText, ShieldCheck, Target, Wrench } from '../../shared/Icons';
 import { ToggleSwitch } from '../../shared/ToggleSwitch';
@@ -43,8 +37,7 @@ import { toneClass, TONE } from '../../../utils/runStatus';
 
 export type PaperTabProps = SettingsTabProps;
 
-/** A numeric setting that is clamped on the way in by normalizePaperConfig —
- *  the input's min/max only mirror those bounds; the service is the authority. */
+/** The service enforces the limits; the field only shows them. */
 const NumberRow: React.FC<{
     title: string;
     description: string;
@@ -78,10 +71,10 @@ const NumberRow: React.FC<{
     />
 );
 
-/** A corrupt stored account is quarantined, never silently reset to \$10k.
- *  The service keeps a sticky record with no event, so — like the Health
- *  tab's notebook-write failure — the only way to catch a failure while this
- *  tab is open is a short poll. Renders nothing when the store is healthy. */
+/**
+ * A damaged account is put aside, never replaced by a new one without a word. Nothing reports that, so this looks
+ * regularly. Shows nothing when all is well.
+ */
 const PaperCorruptionNotice: React.FC = () => {
     const [warning, setWarning] = useState<PaperCorruptionWarning | null>(
         () => getPaperCorruptionWarning(),
@@ -114,8 +107,7 @@ const PaperTab: React.FC<{ tab: PaperTabProps }> = ({ tab }) => {
     const [note, setNote] = useState<string | null>(null);
     const [busy, setBusy] = useState(false);
 
-    // Reads and writes share one barometer: an order filled in chat updates
-    // this tab without a reopen, and a config write here updates the rail.
+    // An order filled in the chat also updates this tab.
     useEffect(() => {
         let alive = true;
         const unsubscribe = subscribePaperAccount(next => { if (alive) setAccount(next); });
@@ -133,8 +125,7 @@ const PaperTab: React.FC<{ tab: PaperTabProps }> = ({ tab }) => {
     };
 
     const updateConfig = (patch: Partial<PaperAccountConfig>): void => {
-        // Clamp locally for an immediate, honest UI; the service clamps again
-        // before persisting, so a stale tab can never widen a risk cap.
+        // Limited here for the display, and again by the service before storing.
         const nextConfig = normalizePaperConfig({ ...cfg, ...patch });
         setAccount(prev => prev ? { ...prev, config: nextConfig } : createPaperAccount(nextConfig));
         void updatePaperConfigForUser(nextConfig, user)

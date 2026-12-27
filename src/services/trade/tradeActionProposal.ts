@@ -1,20 +1,7 @@
 /**
- * tradeActionProposal — the agent's PROPOSED action on a trade the trader
- * already armed, and what the trader did with it.
- *
- * WHY THIS EXISTS. `update_trade` moves the levels on an armed plan and
- * `close_trade` closes it. Both are AUTHORITY changes: a tool the model can
- * call is a capability the model has, so neither may act on the call. Both
- * record a proposal here, the transcript renders it as a card, and the trader's
- * confirm is the only thing that applies it. That is the whole of principle 5:
- * an authority change is never hidden, and never dressed up as a prep step.
- *
- * The shape deliberately mirrors `settlementCorrection` — keyed by the trade's
- * id, a proposal that resolves on a decision, and a confirmed row that cannot
- * be re-opened. One pattern, two cards, so a reader who knows one knows both.
- *
- * The store holds NO authority. It records intent; it never applies. Applying
- * is the confirm's job, through the journal's own writers.
+ * A model's proposal to move the levels of a planned trade (`update_trade`) or to close it (`close_trade`). It shows as
+ * a card, and only the trader's yes carries it out, through the journal. This file only remembers the proposal and the
+ * decision. Works like `settlementCorrection`.
  */
 
 import { createPendingDecisionStore } from './proposalStoreFactory';
@@ -52,9 +39,10 @@ const MAX_PROPOSALS = 500;
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** Validate BEFORE a card exists. Pure and exported: the executor refuses on
- *  this and the contract check pins it, so a proposal that would move nothing,
- *  or move a level to a non-number, cannot be minted. */
+/**
+ * Checked before there is a card, so that none shows that would change nothing or set a level to something that isn't a
+ * number.
+ */
 export const checkTradeActionProposal = (input: unknown): TradeActionCheck => {
     const raw = (input ?? {}) as Partial<TradeActionProposal>;
     const kind: TradeActionKind = raw.kind === 'close' ? 'close' : 'update';
@@ -70,9 +58,7 @@ export const checkTradeActionProposal = (input: unknown): TradeActionCheck => {
         };
     }
 
-    // `update`: at least one level must actually change, and every level given
-    // must be a real number. A proposal that moves nothing is a card that lies
-    // about doing work; a non-numeric level is a silent plausibility failure.
+    // `update`: at least one level must change, and all must be real numbers.
     const hasEntry = raw.entry !== undefined;
     const hasStop = raw.stopLoss !== undefined;
     const hasTps = Array.isArray(raw.takeProfits) && raw.takeProfits.length > 0;
@@ -106,9 +92,7 @@ export const checkTradeActionProposal = (input: unknown): TradeActionCheck => {
 
 const store = createPendingDecisionStore<string, TradeActionProposal, TradeActionState>(MAX_PROPOSALS);
 
-/** Record a proposal. A plan the trader already CONFIRMED an action on is not
- *  re-opened: the decision they made is the record, and a second card for it
- *  would invite a second apply. */
+/** Notes a proposal. A plan with a decision isn't opened again, or it could be applied twice. */
 export const proposeTradeAction = (input: unknown): TradeActionCheck => {
     const checked = checkTradeActionProposal(input);
     if (!checked.ok) return checked;
@@ -145,8 +129,7 @@ export const dismissTradeAction = (planId: string): boolean => {
 
 export const openTradeActionProposals = (): TradeActionProposal[] => store.open();
 
-/** Hydration (F10): seed a mirrored pending action back into the store, or
- *  record the decision evidence says already landed. Keyed by plan id. */
+/** After a reload: brings back a card, open or already decided. */
 export const seedTradeActionForHydration = (proposal: TradeActionProposal, decidedState?: TradeActionState): void => {
     if (decidedState) {
         store.seedDecided(proposal.id, decidedState);

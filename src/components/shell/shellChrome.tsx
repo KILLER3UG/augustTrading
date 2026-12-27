@@ -1,12 +1,4 @@
-/**
- * shellChrome — the pieces of the old NavRail that are still live.
- *
- * The rail itself was deleted on 2026-10-28: no rendered or default-import caller
- * existed, and the update download it alone hosted had no other entry point. What
- * remains here is what OTHER files import — the three layout constants the shell
- * and the probes measure the sidebar with, and the account row the Agents surface's
- * sidebar carries once the rail is not rendered there.
- */
+/** The widths of the left column and the account row at its foot. */
 import React, { useEffect, useState } from 'react';
 import { Activity, AlertTriangleIcon, Inbox, Plus, Settings, SwitchUserIcon } from '../shared/Icons';
 import Tip from '../ui/Tip';
@@ -19,33 +11,22 @@ import type { ProfileQuickItem } from '../../services/infrastructure/profileDire
 const ProfileCompareModal = React.lazy(() => import('./ProfileCompareModal'));
 
 import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
-/** 236px (was 240, 280 before that): the minimal redesign's calm column — wide
- *  enough for a titled row plus its hover symbol tag, narrow enough that the
- *  chart keeps its width on a 1440 viewport. */
+/** Wide enough for a name with its coin, and narrow enough for the chart. */
 export const NAV_RAIL_EXPANDED_PX = 236;
-/** Below this the rail is hidden whatever the user last chose — there is no
- *  room for a 280px panel beside a trade chart, and Electron's floor is
- *  minWidth 800. The choice is applied at render time, not written back, so
- *  widening the window restores what the user actually picked. */
+/** Below this the column is hidden whatever was chosen. That isn't stored, so a wider window brings it back. */
 export const NAV_RAIL_AUTO_COLLAPSE_PX = 1024;
 
-/** Exported because the shell column carries it on every surface — one account
- *  row per screen either way. The expanded row grew the Settings gear when the
- *  icon strip died (ruling 1.2), and it grew the shell's status pieces when the
- *  content bar died (ruling 1.3.1): the update control and the FAILED-save
- *  badge live where the trader already is, at the column's foot. Both are
- *  quiet at rest — a healthy write renders nothing, and so does Electron with
- *  nothing to say. */
+/**
+ * The account, the settings button, updates, and a warning when saving failed. The last two show only when there is
+ * something to say.
+ */
 export const AccountRow: React.FC<{
     expanded: boolean;
     activeUsername: string | null;
     onOpenSettings: () => void;
-    /** The Activity drawer's opener. It used to ride the content bar's status
-     *  cluster; the v3 bar is the title, the context and one live dot, so the
-     *  drawer's only door moved to the account row at the column's foot. */
+    /** Opens the activity list. */
     onOpenActivity?: () => void;
-    /** The profile write's state. Only ERROR speaks — a silent save error is
-     *  data loss wearing a clean bar (the old header-save-failed chip). */
+    /** Only ERROR shows, because a failed save means lost data. */
     saveStatus?: 'SAVED' | 'SAVING' | 'ERROR';
     /** Quick actions inside the bottom-left profile popover. */
     onNewChat?: () => void;
@@ -136,10 +117,7 @@ export const AccountRow: React.FC<{
                                     <Plus className="h-3.5 w-3.5 text-zinc-400" aria-hidden="true" />
                                     New chat
                                 </span>
-                                {/* No printed chord: Ctrl+K opens the unified
-                                    command bar now (New Chat is a command inside
-                                    it), and a hint that did something else
-                                    would be a lie. */}
+                                {/* No shortcut shown, because Ctrl+K opens the command bar. */}
                             </button>
                         )}
                         {onRunDoctor && (

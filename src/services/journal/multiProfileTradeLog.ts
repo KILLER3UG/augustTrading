@@ -1,12 +1,6 @@
 /**
- * multiProfileTradeLog — canonical cross-profile Trade Log aggregator and
- * strategy-edge analyzer shared by BOTH the Journal UI (`useMultiProfileTrades`)
- * and the `get_trade_log` desk tool.
- *
- * Lets any agent (Gemini, Claude, Codex, or the local desk seat) inspect trades
- * across one profile or ALL profiles (`profile: "all"`), see which strategies
- * are winning (to replicate) and which are losing (to invert or avoid, with
- * explicit sample-size honesty), and read saved post-mortem lessons.
+ * The trades of one or all profiles, for the journal and the tool `get_trade_log`, with the strategies that win and
+ * lose, how many trades that rests on, and the lessons noted.
  */
 
 import { TradeOutcome } from '../../types/enums';
@@ -19,10 +13,7 @@ import { fmtChartPrice } from '../../utils/axisPriceFormat';
 
 const LEGACY_SKIP_STRATEGIES = new Set(['', 'paper_broker_simulation', 'Paper position']);
 
-/** Convert a live open paper position into a PENDING simulated LoggedTrade so
- *  currently open positions across every profile are visible in Trade Log.
- *  Never fabricates a closed `paper` receipt or `Partial` badge for untouched
- *  positions (`closedQty === 0`). */
+/** An open paper position as a trade that isn't finished, so that the log shows it. */
 export const openPositionToLoggedTrade = (pos: PaperPosition, username: string): LoggedTrade => ({
     id: `paper-open:${username}:${pos.id}`,
     profileUsername: username,
@@ -59,9 +50,7 @@ const prefixIfForeign = (row: LoggedTrade, username: string, isActiveProfile: bo
     return { ...row, id, profileUsername: username };
 };
 
-/** Merge one profile's journal rows with its authoritative paper ledger
- *  (upgrading partial closes through canonical `mergePaperSettlements`) and
- *  append any untouched open positions, stamping `profileUsername` on every row. */
+/** The trades of one profile together with its paper account and open positions. Each gets `profileUsername`. */
 export const mergeProfileTrades = (
     username: string,
     journalRows: readonly LoggedTrade[],
@@ -215,10 +204,7 @@ const oppositeOf = (dir: 'Long' | 'Short' | 'Neutral'): 'Long' | 'Short' | null 
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
-/**
- * Summarize winning strategies (to replicate) and losing strategies/directions
- * (to invert or avoid) across a trade log, plus saved post-mortem lessons.
- */
+/** The strategies that win or lose, and the lessons from past trades. */
 export const buildStrategyEdgeReport = (trades: readonly LoggedTrade[]): StrategyEdgeReport => {
     const openTrades = trades.filter(t => t.outcome === TradeOutcome.PENDING).length;
     const decided = trades.filter(t =>

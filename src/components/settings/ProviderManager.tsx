@@ -1,20 +1,8 @@
 /**
- * ProviderManager — DeepSeek-style matte-monochrome Settings → Models surface.
- *
- * Two flat in-pane views (zero 3-deep stacked modals):
- *   1. Provider Roster (`data-testid="settings-models-roster"`):
- *      Single-row cards with status dot, display name, `[Custom]` badge,
- *      active toggle, Edit / Delete (`>= 24px`, `ConfirmDialog`), top-right
- *      `Open configuration` redacted JSON viewer, and dashed `+ Add model provider`.
- *   2. In-Pane Add/Edit Provider Sheet (`data-testid="provider-editor-pane"`):
- *      `← Models / <Provider>` breadcrumb, `Preset` vs `Custom model API` tabs,
- *      permanent lowercase `Provider ID`, editable `Display name`, `Base URL`,
- *      `API protocol`, masked `API key` with eye reveal, `Retry policy`,
- *      and `Customized Model Catalog` (`data-testid="provider-model-catalog"`)
- *      with `Restore defaults`, `+ Add model`, `Fetch available models`
- *      (`ChooseModelsModal`), drag + Up/Down reorderable rows, and per-model
- *      override accordion (Context window, Max output tokens, Text/Image
- *      modalities enforcing >= 1, Reasoning levels toggle + Level → API value).
+ * Settings > Models: the list of providers, and the page to add or change one. In the list each can be turned on and
+ * off, changed or deleted, and the configuration can be viewed with its keys hidden. The page has the name, address,
+ * protocol, key, retries, and the list of models with their limits and thinking steps. Both are in the same place,
+ * without windows on top.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -121,7 +109,6 @@ const RETRY_POLICY_OPTIONS: ReadonlyArray<{ value: ProviderRetryPolicy; label: s
 const API_FORMAT_OPTIONS: ReadonlyArray<{ value: ApiFormat; label: string }> = (
     ['chat_completions', 'messages', 'responses', 'google', 'local_cli'] as const
 ).map(v => ({ value: v, label: API_FORMAT_LABELS[v] }));
-
 
 interface EditorDraft {
     mode: 'add' | 'edit';
@@ -250,8 +237,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
         benchmarkAbortRef.current?.abort();
     }, []);
 
-    // Always clear the parent's dirty flag when switching away from AI setup
-    // or unmounting the provider manager so Settings never gets stuck dirty.
+    // Leaving must clear the mark for unsaved changes, or Settings would keep asking.
     useEffect(() => () => {
         onDirtyChange?.(false);
     }, [onDirtyChange]);
@@ -651,7 +637,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
         toast.success('Provider removed', `${config.name} was deleted.`);
     }, [confirm, onRemoveProvider, toast]);
 
-    // ─── View B: In-Pane Add/Edit Provider Sheet ───────────────────────────────
+    // Add or change a provider
     if (draft) {
         const activePreset = findProviderPreset(draft.presetId);
         const canRestoreDefaults = Boolean(activePreset && activePreset.defaultModels.length > 0);
@@ -1426,7 +1412,7 @@ const ProviderManager: React.FC<ProviderManagerProps> = ({
         );
     }
 
-    // ─── View A: Calm Matte-Monochrome Provider Roster ─────────────────────────
+    // The list
     return (
         <div data-testid="settings-models-roster" className="space-y-4">
             <div className="flex flex-wrap items-center justify-between gap-2">

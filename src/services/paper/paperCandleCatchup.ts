@@ -1,22 +1,10 @@
 /**
- * paperCandleCatchup — replays missed closed Binance Futures 1m/5m candles for
- * open paper positions and pending limit orders across ALL profiles.
- *
- * WHY THIS EXISTS:
- * Real-time WS ticks only fire while the app is open and connected, and the
- * 30s REST fallback synthesizes `high = low = last`. If price spiked through a
- * TP, SL, or resting limit while the app was closed, restarting, sleeping, or
- * reconnecting WS, the fill was silently missed even though the chart candles
- * clearly crossed the level.
- *
- * ZERO-LOOKAHEAD GUARANTEES:
- * - Only CLOSED candles (`barOpenMs + barMs <= nowMs`) are replayed.
- * - Every tick carries `barOpenMs`, and `paperCore.evaluatePaperTick` skips
- *   any position/order whose `openedAt`/`createdAt > barOpenMs` OR whose
- *   `notes.changes[].at > barOpenMs` (so neither pre-entry wicks nor bars prior
- *   to a `modify_sl_tp` adjustment can ever retroactively trigger an exit).
- * - Stop-first precedence and strict-cross TP/limit rules come straight from
- *   `evaluatePaperTick` (one engine, zero duplicate fill logic).
+ * Fills paper orders that were reached while the app was closed, asleep or offline, from the closed 1m and 5m candles
+ * since then, for all profiles.
+ * - Only closed candles count.
+ * - Each carries its start time. `evaluatePaperTick` skips it for positions, orders and changed stops that are younger,
+ * so nothing fills from an earlier price.
+ * - The rules for filling are those of `evaluatePaperTick`.
  */
 
 import type { Kline } from '../../types/message';
@@ -65,9 +53,8 @@ interface ProfileSymbolWindow {
 }
 
 /**
- * Replay missed closed candles chronologically for every profile with open
- * positions or pending orders. Groups fetches by `(symbol, tf)` so a multi-day
- * position on one profile never downgrades another profile's recent 1m catch-up.
+ * Runs the missed candles in order. Loaded per coin and timeframe, so that an old position in one profile doesn't give
+ * another one coarser candles.
  */
 export const catchUpMissedPaperCandles = async (
     accounts: ReadonlyArray<{ username: string; account: PaperAccount }>,

@@ -3531,7 +3531,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
         sc.includes("'*'") && /degraded/.test(read('src/components/trade/ScreenerPanel.tsx')));
     ok('the third ingestion path is gated: MarketDataService parses through candleShape',
         read('src/services/analysis/marketData/candles.ts').includes('coerceCandles')
-        && read('src/utils/candleShape.ts').includes('MarketDataService'));
+        && read('src/utils/candleShape.ts').includes('export const coerceCandles'));
     ok('the chat surface offers the skill_view its own prompts instruct',
         (() => {
             const surface = read('src/services/trade/chatSurface/surfaceTools.ts');

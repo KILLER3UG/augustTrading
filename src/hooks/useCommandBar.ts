@@ -17,14 +17,8 @@ interface CommandBarInput {
 }
 
 /**
- * ─── The unified Ctrl+K command bar (v1.8.1) ─────────────────────────────
- * One chord opens one unified palette — the old "Ctrl K = New chat" behavior
- * lives on as the New Chat command INSIDE the bar. Data lives in
- * `utils/commandBarCore` (list + ranking); execution stays here, beside every
- * command's target. Session-scoped state (symbol, interval, plan mode) routes
- * through chatStore — the ONE writer TradeView follows — and TradeView-local
- * chart focus rides its own `august:toggle-chart-focus` event, the same
- * pattern as the rail's `august:open-search`. Lifted out of `App` (O-105).
+ * The command bar on Ctrl+K. `utils/commandBarCore` has the list and the search; what a command does is here. Coin,
+ * timeframe and plan mode go through chatStore, and the larger chart through the event `august:toggle-chart-focus`.
  */
 export function useCommandBar({
     conversationHistory, handleLoadConversation, startDeskChatRef, setSettingsSection, setIsSettingsMenuVisible,
@@ -48,19 +42,15 @@ export function useCommandBar({
         chatLayout: getWorkspaceLayout() === 'chat',
         symbols: FALLBACK_SYMBOLS.map(s => s.symbol),
         timeframes: DEFAULT_COMMAND_BAR_TIMEFRAMES,
-        // Two kinds of rows sit behind a desk session: sessions bound to a
-        // persisted conversation (switch those through the conversation id)
-        // and desk-only sessions (switch through the session id). Dedupe AFTER
-        // the id resolution — one conversation can back several sessions — and
-        // keep the most recent row per id (the list is already recency-sorted).
+        // A session with a stored conversation goes by the conversation's id, others by their own. Several can belong
+        // to one conversation, so keep the newest of each.
         conversations: chatStore.getSnapshot().sessions
             .slice()
             .sort((a, b) => b.updatedAt - a.updatedAt)
             .map(s => ({ id: s.conversationId ?? s.id, title: s.title }))
             .filter((c, i, all) => all.findIndex(x => x.id === c.id) === i)
             .slice(0, 6),
-        // Rebuilt when the bar opens (and while it stays open on store ticks),
-        // so the ON/OFF and Desk/Chat details read the live snapshot.
+        // Built anew when the bar opens, so that it shows the current states.
     }), [isCommandBarOpen]);
 
     const executeCommandBarItem = useCallback((item: CommandBarItem): void => {
@@ -76,9 +66,7 @@ export function useCommandBar({
         }
         if (item.id.startsWith('conversation:')) {
             const id = item.id.slice('conversation:'.length);
-            // Two homes, one command: a persisted conversation loads through
-            // App's loader; a desk-only session has no conversation row, so it
-            // switches through the store the dock follows.
+            // The same two kinds: a stored conversation is loaded by the app, others by the store of the dock.
             if (conversationHistory.some(c => c.id === id)) {
                 void handleLoadConversation(id);
             } else {

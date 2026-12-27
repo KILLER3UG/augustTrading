@@ -1,16 +1,6 @@
 /**
- * chartIndicatorSettings — per-user chart indicator visibility and parameters.
- *
- * The default is the CLEAN CHART (owner 1.4.1): price + volume. A chart that
- * opens with six studies, three oscillator panes and an eight-line legend over
- * the candles is a spreadsheet; the trader (or the desk's `toggle_chart_study`
- * tool) turns a study on when the question needs it, and the choice persists
- * per user. Everything else August can draw (TSI, VWAP, volume profile, session
- * levels, swings, CVD, funding/OI) starts OFF until toggled.
- *
- * The series themselves come from `chartIndicators.ts`, the ONE module the
- * chart and the prompt both read. This file only stores which of them are
- * visible, so the settings can never change a number.
+ * Which indicators each trader has on the chart. By default only price and volume; the trader or the tool
+ * `toggle_chart_study` turns on others. Only that is stored; the values come from `chartIndicators.ts`.
  */
 
 export type ChartIndicatorId =
@@ -31,8 +21,7 @@ export type ChartIndicatorId =
     | 'funding';
 
 export interface ChartIndicatorSettings {
-    /** Visibility only. Parameters are pinned in `chartIndicators.ts` so the
-     *  chart and the prompt cannot disagree about what "EMA20" means. */
+    /** Only on or off. The numbers, such as the 20 in EMA20, are fixed in `chartIndicators.ts`. */
     visible: Record<ChartIndicatorId, boolean>;
 }
 
@@ -64,8 +53,7 @@ export const DEFAULT_CHART_INDICATOR_SETTINGS: ChartIndicatorSettings = {
 
 const keyFor = (username: string): string => `chart_indicators_v1_${username}`;
 
-/** What each study is called in the legend and the toggle menu. The names are
- *  OKX's, so the trader's vocabulary and the chart's agree. */
+/** The names in the legend and the menu, as OKX has them. */
 export const CHART_INDICATOR_LABELS: Record<ChartIndicatorId, string> = {
     volume: 'Volume',
     ema20: 'EMA(20)',
@@ -84,10 +72,10 @@ export const CHART_INDICATOR_LABELS: Record<ChartIndicatorId, string> = {
     funding: 'Funding & OI',
 };
 
-/** Where each study DRAWS. 'sub' entries that appear in `SUB_PANE_ORDER`
- *  (TradingChart) get their own pane; 'main' entries draw on the price pane —
- *  the volume profile is a right-edge canvas overlay, not a series, so it is
- *  'main' with no pane. Everything listed here is toggleable in the menu. */
+/**
+ * Where each is drawn: `main` over the candles, `sub` in an area of its own below. The volume profile is at the right
+ * edge of `main`.
+ */
 export const CHART_INDICATOR_PANE: Partial<Record<ChartIndicatorId, 'main' | 'sub'>> = {
     volume: 'main',
     ema20: 'main',
@@ -107,9 +95,7 @@ export const CHART_INDICATOR_PANE: Partial<Record<ChartIndicatorId, 'main' | 'su
     funding: 'sub',
 };
 
-/** Read the trader's chart settings, falling back to the OKX default set.
- *  A malformed or partial blob never yields a half-initialised chart: unknown
- *  ids are dropped and missing ids take the default. */
+/** The stored choice. Unknown names are dropped, missing ones get the default. */
 export const readChartIndicatorSettings = (username: string): ChartIndicatorSettings => {
     try {
         const raw = localStorage.getItem(keyFor(username));
@@ -128,10 +114,7 @@ export const readChartIndicatorSettings = (username: string): ChartIndicatorSett
     }
 };
 
-/** Listeners for an EXTERNAL write to this store — the desk tool that shows or
- *  hides a study writes it, and the chart that drew the study has to hear about
- *  it or the toggle is a control that cannot fire (the `funding` defect, in a
- *  new place). The chart subscribes on mount and unsubscribes on teardown. */
+/** The chart listens here, because the tool can change the choice too. */
 type SettingsListener = (settings: ChartIndicatorSettings) => void;
 const settingsListeners = new Set<SettingsListener>();
 
@@ -143,9 +126,7 @@ export const subscribeChartIndicatorSettings = (listener: SettingsListener): (()
 export const writeChartIndicatorSettings = (username: string, settings: ChartIndicatorSettings): void => {
     try { localStorage.setItem(keyFor(username), JSON.stringify(settings)); } catch { /* private mode */ }
     for (const listener of [...settingsListeners]) {
-        // One broken listener must not stop the rest, and a write that failed
-        // to persist must still be announced: the caller's own state is what
-        // the chart is being asked to match.
+        // A listener that fails doesn't stop the others. They are told even when storing failed.
         try { listener(settings); } catch { /* a dead subscriber is not a write error */ }
     }
 };

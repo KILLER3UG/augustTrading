@@ -1,12 +1,6 @@
 /**
- * vwapCore — VWAP with volume-weighted standard bands, anchored variants,
- * and the participant-position read. Pure math over CLOSED candles.
- *
- * VWAP itself is structural (a volume-weighted mean of typical price). The
- * "participants in profit / trapped" statement is an ESTIMATE: candles know
- * volume per bar, not who holds what, so the read is framed as the
- * volume-weighted average position vs the current price and is labelled as
- * an estimate in the tool output.
+ * VWAP with its bands, from any starting point, and whether traders since then are in profit on average. That last part
+ * is an estimate, because candles don't say who holds what.
  */
 
 import type { Kline } from '../../types/message';
@@ -22,11 +16,7 @@ export interface VwapRead {
     anchoredFrom: number | null;
 }
 
-/**
- * VWAP over the given candle window (the caller resolves the anchor and
- * slices the candles). Requires volume > 0 somewhere; otherwise null. The
- * arithmetic is the chart's (`chartIndicators` › `vwapWindowOf`, O-164).
- */
+/** The VWAP of these candles, as the chart computes it. The caller picks where it starts. Null without volume. */
 export const computeVwap = (candles: Kline[], anchoredFrom: number | null = null): VwapRead | null => {
     if (candles.length === 0) return null;
     const read = vwapWindowOf(candles);
@@ -51,17 +41,12 @@ export interface VwapPositionRead {
     /** Signed distance of close from VWAP in price units. */
     distance: number;
     barsSinceCross: number | null;
-    /**
-     * The honest framing: the volume-weighted average participant of the
-     * anchored window sits in profit or underwater vs the current close.
-     * An estimate from candle aggregates, never a position-level fact.
-     */
+    /** The average price paid since the start against the current one. An estimate. */
     verdict: 'participants_in_profit' | 'participants_underwater';
     estimate: true;
 }
 
-/** The participant-position read vs a computed VWAP. `close` is the last
- *  closed candle's close (as-of correctness is the caller's duty). */
+/** `close` must be the last closed candle. */
 export const vwapPosition = (
     vwap: VwapRead,
     candles: Kline[],
@@ -87,13 +72,7 @@ export const vwapPosition = (
     };
 };
 
-/**
- * Anchor resolution for the tool layer. Given the lookback candles and the
- * anchor kind, returns the slice of candles FROM the anchor forward (the
- * window VWAP is computed over). `customTime` slices from the first candle
- * at or after the timestamp. A swing anchor is the extreme candle of the
- * lookback (highest high for `swing_high`, lowest low for `swing_low`).
- */
+/** The candles from the starting point on: from `customTime`, or from the highest high or lowest low. */
 export const anchoredSlice = (
     candles: Kline[],
     anchor: 'session_open' | 'swing_high' | 'swing_low' | 'custom',
@@ -110,8 +89,7 @@ export const anchoredSlice = (
         // The caller passes candles already sliced to the session open.
         return candles;
     }
-    // Defense in depth for direct callers: anything but the two swing anchors
-    // yields NO slice — it never silently degrades to swing_low.
+    // Any other start gives nothing, instead of being taken as `swing_low`.
     if (anchor !== 'swing_high' && anchor !== 'swing_low') return null;
     let extremeIdx = 0;
     for (let i = 1; i < candles.length; i++) {
@@ -120,7 +98,6 @@ export const anchoredSlice = (
             : candles[i].low < candles[extremeIdx].low;
         if (better) extremeIdx = i;
     }
-    // VWAP from the swing candle forward: the anchor is the extreme, the
-    // window starts there (participants since the swing).
+    // From the swing candle on, itself included.
     return candles.slice(extremeIdx);
 };

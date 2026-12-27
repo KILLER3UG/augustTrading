@@ -4,14 +4,8 @@ import { expandSearchTerms, scoreWeightedTerms } from '../../utils/searchSynonym
 import { getUserProfile } from './dbService';
 
 /**
- * SessionSearch: unified FTS-style search over the user's
- * stored conversation history — one backend powering both:
- *  - the `recall_chat` desk tool (seats can search past debates mid-run), and
- *  - future UI search surfaces.
- *
- * Conversations persist on the UserProfile (`profile.conversations`), so the
- * search loads them via dbService and scores matches with a lightweight
- * term-frequency ranking (no index file needed at this scale).
+ * Searches old conversations, for the tool `recall_chat` and the search in the app. It ranks by how often the words
+ * appear.
  */
 
 export interface ChatSearchHit {
@@ -44,19 +38,8 @@ const excerptAround = (text: string, lowerTerm: string): string => {
     return `${start > 0 ? '…' : ''}${text.slice(start, end).trim()}${end < text.length ? '…' : ''}`;
 };
 
-// ── Per-user message index ──────────────────────────────────────────────
-// searchChatHistory used to re-lowercase and re-scan every message of every
-// conversation on every call. The index flattens that work once per profile
-// fingerprint; repeated searches (the desk tool fires per debate seat) then
-// only touch the pre-lowered rows.
-//
-// The fingerprint is a cheap O(n) signature over the profile (conversation
-// count, message count, newest timestamp, and a per-message length+endpoint
-// sum) — primitive reads only, no allocations. The search reads the
-// PERSISTED profile (same source the fingerprint is computed from), so any
-// structural change or text edit that lands in storage flips it and forces a
-// rebuild. invalidateChatHistoryIndex() is exported for callers that mutate
-// message text in place without a fingerprint-visible change.
+// The messages in small letters, prepared once per profile, because one question can search many times. They are
+// prepared anew when the stored profile changes (number and length of messages, newest time).
 
 interface IndexedMessage {
     conv: Conversation;
@@ -110,10 +93,7 @@ const buildIndex = (username: string, conversations: Conversation[]): UserIndex 
     return index;
 };
 
-/**
- * Drop the cached index (all users, or one). Call after any in-place message
- * text mutation the profile fingerprint cannot see.
- */
+/** Forgets the prepared messages. Needed after a change of text that has the same length. */
 export const invalidateChatHistoryIndex = (username?: string): void => {
     if (username === undefined) indexByUser.clear();
     else indexByUser.delete(username);
@@ -121,9 +101,7 @@ export const invalidateChatHistoryIndex = (username?: string): void => {
 
 /** Search every stored conversation's messages for a query. Returns top N. */
 export interface ChatSearchOptions {
-    /** Only messages at or after this instant. Filters the ROWS, not the hits:
-     *  dropping hits afterwards would let a date window silently empty a result
-     *  set the ranker had already capped. */
+    /** Only messages since then. Done before ranking, or the best results could all be too old. */
     sinceMs?: number;
     /** Only messages at or before this instant. */
     untilMs?: number;

@@ -1,18 +1,8 @@
 /**
- * Zod boundaries for the tracked position and its post-mortem.
- *
- * Two shapes, on purpose:
- *  · `TrackedDiagnosisAnswerSchema` is what the MODEL returns. It has no id,
- *    no timestamps and no provenance — those are written by the app, and a
- *    model that invents an id must not be able to address a row.
- *  · `TrackedDiagnosisSchema` is what the STORE holds: the answer plus the
- *    app's provenance and the audit hash.
- *
- * The answer is lenient in the same places the settlement reflection is:
- * over-long prose is sliced (the reader's caps are the source of truth), a
- * missing `confidence` falls back rather than losing the whole diagnosis, and
- * `{"noLesson": true}` is an honest decline that writes nothing. A malformed
- * answer is null, never a fabricated lesson.
+ * Checks tracked trades and what a model says about them. `TrackedDiagnosisAnswerSchema` is the model's answer; it has
+ * no id or times, because the app sets those. `TrackedDiagnosisSchema` is what is stored. Long texts are cut and a
+ * missing `confidence` gets a default. `{"noLesson": true}` is a valid answer that stores nothing. Anything else wrong
+ * gives null.
  */
 
 import { z } from 'zod';
@@ -24,9 +14,7 @@ const DiagnosisOutcomeSchema = z.enum(['win', 'loss', 'breakeven']);
 const DiagnosisChangeSchema = z.enum(['entry', 'stop', 'target', 'sizing', 'skip', 'hold']);
 const DiagnosisRefusalSchema = z.enum(['thin-tape', 'no-lesson', 'malformed']);
 
-/** The model's answer. `when`/`action` are the existing skill parser's
- *  vocabulary; they are required because a diagnosis the skill loop cannot
- *  read is a diary entry, not a lesson. */
+/** `when` and `action` are required, because a skill is built from them. */
 const TrackedDiagnosisAnswerSchema = z.object({
     outcome: DiagnosisOutcomeSchema.catch('breakeven'),
     whatHappened: z.preprocess(sliced(1200), z.string().min(20)),
@@ -68,8 +56,7 @@ export const parseTrackedDiagnosisAnswer = (raw: unknown): ValidatedTrackedDiagn
     const obj = raw && typeof raw === 'object' && !Array.isArray(raw)
         ? (raw as Record<string, unknown>).diagnosis ?? raw
         : raw;
-    // Detect the decline shape BEFORE the required fields, or the honest
-    // "nothing to teach" is misreported as a malformed answer.
+    // Look for "no lesson" first, or it would count as a broken answer.
     if (obj && typeof obj === 'object' && !Array.isArray(obj)) {
         const flag = (obj as Record<string, unknown>).noLesson;
         if (flag === true || flag === 'true' || flag === 'yes') return null;
@@ -83,11 +70,7 @@ export const parseTrackedDiagnosis = (raw: unknown): TrackedDiagnosis | null => 
     return result.success ? (result.data as TrackedDiagnosis) : null;
 };
 
-/**
- * A persisted position is filtered, not fatal: one corrupt row must not take
- * the whole tracker store down. Only the fields the tracker cannot operate
- * without are required; unknown/future fields pass through untouched.
- */
+/** One broken row is left out and doesn't stop the rest. Only what is needed is checked; other fields stay as they are. */
 const TrackedPositionSchema = z.looseObject({
     id: z.string().min(1).max(120),
     source: z.enum(['signal', 'journal']),
@@ -105,7 +88,6 @@ const TrackedPositionSchema = z.looseObject({
 export const parseTrackedPosition = (raw: unknown): TrackedPosition | null => {
     const result = TrackedPositionSchema.safeParse(raw);
     if (!result.success) return null;
-    // The schema validates the load-bearing fields; the rest of the shape is
-    // the type's contract and is preserved as stored.
+    // Checked are only the fields that are needed; the rest is as it was stored.
     return result.data as unknown as TrackedPosition;
 };

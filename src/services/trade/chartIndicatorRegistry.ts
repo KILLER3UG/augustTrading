@@ -1,22 +1,7 @@
 /**
- * chartIndicatorRegistry — the ONE place a chart study is declared.
- *
- * `chartIndicatorSettings` stores WHICH studies are visible; `chartIndicators`
- * computes their numbers. This file answers the third question the chart kept
- * getting wrong: HOW a study lives — what it creates on the chart, what it
- * paints on the overlay canvas, and what has to be torn down when it is
- * switched off.
- *
- * It exists because "toggling an indicator does nothing" is not one bug, it is
- * a missing contract. A study that creates series has to remove them; a study
- * that paints into the overlay has to reset its ref AND schedule a repaint
- * after the chart has re-laid-out; a study with neither silently advertises a
- * control that cannot fire (the `funding` toggle shipped that way — it was in
- * the menu with no branch behind it). Declaring the delivery here makes each of
- * those a compile-time property rather than a thing to remember.
- *
- * The exhaustive `Record<ChartIndicatorId, …>` is the enforcement: adding an id
- * to `ChartIndicatorId` fails to compile until its lifecycle is declared.
+ * How each indicator is drawn on the chart and removed again. The settings store which ones are on, and
+ * `chartIndicators` computes them. A new indicator doesn't compile until it has an entry here, so none can be offered
+ * without being drawn, or stay on the chart after it is turned off.
  */
 
 import type { ChartIndicatorId } from './chartIndicatorSettings';
@@ -28,23 +13,18 @@ type IndicatorDelivery =
     | 'main-series'
     /** One or more series on their own pane, which must also be removed. */
     | 'sub-series'
-    /** Painted on the overlay canvas by `repaint` from a ref. Teardown: clear
-     *  the ref and schedule a repaint — there is no series to remove. */
+    /** Painted over the chart from a ref. To remove it, empty the ref and paint again. */
     | 'overlay'
-    /** Declared, toggleable in settings for forward-compatibility, but with no
-     *  draw branch yet. Never offered in the menu: a control that cannot fire
-     *  is a broken promise. */
+    /** Known in the settings but not drawn yet, so the menu doesn't offer it. */
     | 'unimplemented';
 
 interface ChartIndicatorSpec {
     id: ChartIndicatorId;
     label: string;
     delivery: IndicatorDelivery;
-    /** Legend keys this study contributes, in reading order. Empty for overlay
-     *  studies (they report through their own rows) and for unimplemented ones. */
+    /** Its entries in the legend, in order. Empty when it has none. */
     legendKeys: readonly string[];
-    /** The desk module the model reads the same numbers from, when there is
-     *  one. Keeps "the chart and the prompt agree" checkable by eye. */
+    /** Where the model gets the same numbers. */
     source?: string;
 }
 
@@ -81,8 +61,7 @@ export const seriesIndicatorIds: readonly ChartIndicatorId[] =
             return delivery === 'main-series' || delivery === 'sub-series';
         });
 
-/** Studies painted on the overlay canvas (and therefore need a ref reset plus a
- *  scheduled repaint rather than a series teardown). */
+/** The indicators painted over the chart. */
 export const overlayIndicatorIds: readonly ChartIndicatorId[] =
     (Object.keys(CHART_INDICATOR_REGISTRY) as ChartIndicatorId[])
         .filter(id => CHART_INDICATOR_REGISTRY[id].delivery === 'overlay');

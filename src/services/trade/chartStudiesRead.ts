@@ -1,17 +1,6 @@
 /**
- * chartStudiesRead — the chart's studies as the MODEL reads them.
- *
- * The chart draws its studies from `chartIndicators` and the desk cores
- * (`levelsCore`, `swingStructureCore`, `volumeProfileCore`, `orderFlowCore`).
- * This module is the SAME computation over the same klines, shaped for a
- * prompt: one line per study, last value, no per-candle series.
- *
- * Why it exists: before it, a trader could turn on Session levels or Swings and
- * see them on the chart while the model had no idea they existed — the chart
- * and the seat were looking at different markets. The values here are the
- * values on the line, because they come from the same cores.
- *
- * PURE: klines in, a read out. No chart, no React, no I/O.
+ * The chart's indicators as text for the model, one line each with the last value. It uses the same functions as the
+ * chart, so both show the same numbers.
  */
 
 import type { Kline } from '../analysis/MarketDataService';
@@ -51,12 +40,7 @@ export interface ChartStudiesRead {
     structure: StructureRead | null;
 }
 
-/** The study set over one kline series. This computes every implemented
- *  study; it does NOT read the chart's visibility record (there is no
- *  `visible` parameter). `get_chart_studies` therefore tells the model what
- *  the studies ARE, not only the subset the trader has toggled on — a
- *  distinction worth keeping honest until the registry's visibility is
- *  threaded through. */
+/** All indicators, also those the trader has turned off. It doesn't know which are visible. */
 export const readChartStudies = (
     klines: readonly Kline[],
     symbol: string,
@@ -76,10 +60,7 @@ export const readChartStudies = (
     const rsi24 = rsiSeries(closes, 24);
     const macd = macdSeries(closes);
     const tsi = tsiSeries(closes);
-    // `vwapSeries` resets at a UTC day boundary and works in SECONDS (the
-    // chart's UTCTimestamp convention); `Kline.time` is ms. Convert for that
-    // one call so the session VWAP resets on the same day the chart's does.
-    // `sessionLevelRows` wants ms, so it gets `ks` untouched.
+    // `vwapSeries` wants seconds, candles have ms. `sessionLevelRows` wants ms.
     const vwap = vwapSeries(ks.map(k => ({ ...k, time: k.time / 1000 })));
     const delta = ks.map(k => candleDelta({ ...k, volume: k.volume ?? 0 }));
     let cumulative = 0;
@@ -100,9 +81,7 @@ export const readChartStudies = (
         ema: { ema20: fmt(lastOf(ema20)), ema200: fmt(lastOf(ema200)) },
         bollinger: { mid: fmt(lastOf(band.mid)), upper: fmt(lastOf(band.upper)), lower: fmt(lastOf(band.lower)) },
         rsi: { rsi6: fmt(lastOf(rsi6)), rsi14: fmt(lastOf(rsi14)), rsi24: fmt(lastOf(rsi24)) },
-        // OKX's row: DIF is the MACD line, DEA its signal, MACD the histogram
-        // DOUBLED (2·(DIF−DEA)). `chartIndicators` keeps the histogram at 1×
-        // for library parity, so the doubling is a display convention.
+        // As OKX shows it: the histogram is doubled, 2 × (DIF − DEA). The chart's own isn't.
         macd: (() => {
             const dif = lastOf(macd.macd);
             const dea = lastOf(macd.signal);

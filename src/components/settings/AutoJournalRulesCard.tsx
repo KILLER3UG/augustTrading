@@ -1,17 +1,6 @@
 /**
- * AutoJournalRulesCard — the standing "always/never journal {coin}" rules the
- * approvals inbox creates (App.tsx answers an approval with Always/Never, and
- * `useWatchSideEffects` then enforces that answer on every pinned setup).
- *
- * Enforcement had readers but no surface: after the click that created a rule
- * it was invisible, and the only way to undo it was to click the OPPOSITE
- * policy — which wrote another standing rule instead of removing one. This
- * lists the rules and revokes through `setAutoJournalRule(coin, 'ask')`,
- * storage's own delete path (policy 'ask' writes no row), so nothing here
- * invents a shape the reader doesn't already understand.
- *
- * Styling mirrors SettingsGroup/SettingsRow — both local to SettingsMenu and
- * not exported — so the card sits in the Journal tab without a second dialect.
+ * The rules "always" or "never journal this coin", which the trader makes when answering an approval. Here they can be
+ * removed; `setAutoJournalRule(coin, 'ask')` does that.
  */
 import React, { useState } from 'react';
 import { Ban, Check, Undo2 } from '../shared/Icons';
@@ -30,9 +19,7 @@ export const AutoJournalRulesCard: React.FC<AutoJournalRulesCardProps> = ({ user
 
     const revoke = (coin: string): void => {
         setAutoJournalRule(coin, 'ask', username);
-        // Re-read the store instead of filtering locally: the inbox can add a
-        // rule while this panel is open, and a stale local write would
-        // resurrect the one just removed (or drop the new one).
+        // Read them anew, because a rule may have been added meanwhile.
         setRules(getAutoJournalRules(username));
     };
 

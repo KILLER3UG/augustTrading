@@ -1,20 +1,7 @@
 /**
- * playbooksCore — the family-H playbook layer, pure math over reads the
- * other cores already computed.
- *
- * A playbook is a NAMED SETUP DETECTOR: entry condition, side, invalidation
- * level, applicable regimes, the evidence used, and an evidence level. It
- * NEVER replaces judgment, never sizes a trade, never vetoes — it is a tag
- * plus its receipts (docs/product/focus.md: the output that matters is a
- * signal or a refusal). Every condition is a declared threshold from
- * documented method; the evidence_level says which kind of fact stands
- * behind each (structural = price/volume geometry; documented = a named
- * method; folklore = none of the playbooks get it — if one can't be
- * documented, it doesn't ship).
- *
- * The composition is the value: each playbook fires on facts the desk tools
- * computed independently, so a match carries its evidence list ready for the
- * seat to quote — and the seat can re-run any underlying tool to verify.
+ * Named setups, found from what the other market functions measured. Each has a side, a level where it is wrong, the
+ * kind of market it fits, and its evidence. They only name a setup and never size or refuse a trade. Only setups with a
+ * documented method are here.
  */
 
 import type { Kline } from '../../types/message';
@@ -63,9 +50,7 @@ export interface PlaybookMatch {
 
 const r4 = (v: number): number => Number(v.toPrecision(6));
 
-/** EMA series (k = 2/(n+1), SMA seed) WITHOUT the warm-up: element 0 is the
- *  value at bar `period-1`. Computed by the chart's indicator module (O-150) —
- *  this is only the dense shape the playbooks index into. */
+/** The chart's EMA without the empty start: the first value belongs to candle `period-1`. */
 export const emaSeries = (values: number[], period = 20): number[] =>
     denseSeries(chartEmaSeries(values, period));
 
@@ -79,8 +64,7 @@ export const scanPlaybooks = (ctx: PlaybookContext): PlaybookMatch[] => {
     const recentTime = candles[candles.length - 1].time;
     const push = (m: PlaybookMatch): void => { matches.push(m); };
 
-    // 1 ── Value-area rotation (the 80% rule, documented): open outside
-    //      prior value, re-enter it → the far side is the objective.
+    // 1. Back into the value area: the day opened outside, came back in, and aims for the other side.
     const rot = ctx.rotation;
     if (rot && rot.openVsPriorValue !== 'inside' && rot.openVsPriorValue !== null && rot.reentered && rot.target !== null) {
         const long = rot.openVsPriorValue === 'below';
@@ -95,8 +79,7 @@ export const scanPlaybooks = (ctx: PlaybookContext): PlaybookMatch[] => {
         });
     }
 
-    // 2 ── Failed IB extension (documented): beyond the IB, closed back
-    //      inside → fade toward the IB middle; invalid = the extreme.
+    // 2. A failed break of the first hour's range: aims for its middle, wrong beyond the extreme.
     const fx = ctx.failedExtension;
     if (fx && fx.failed && fx.side !== null && ctx.ib) {
         const short = fx.side === 'above_ib_high';
@@ -114,9 +97,7 @@ export const scanPlaybooks = (ctx: PlaybookContext): PlaybookMatch[] => {
         });
     }
 
-    // 3 ── Wyckoff spring / UTAD (documented): ONLY medium-confidence events
-    //      (the volume condition held) qualify; low-confidence candidates
-    //      are the tool's job to label, not a setup.
+    // 3. Wyckoff spring or upthrust, only with enough volume (medium confidence).
     const wy = ctx.wyckoff;
     if (wy && wy.range) {
         const spring = [...wy.events].reverse().find(e => e.kind === 'spring' && e.confidence === 'medium');
@@ -147,9 +128,7 @@ export const scanPlaybooks = (ctx: PlaybookContext): PlaybookMatch[] => {
         }
     }
 
-    // 4 ── Liquidity sweep + structure shift (documented): a sweep whose
-    //      reversal side matches the last structural break, confirmed or
-    //      reclaimed. Invalid = the sweep's extreme wick.
+    // 4. A sweep in the direction of the last break of structure, wrong beyond the sweep's wick.
     for (const s of ctx.sweeps.slice(0, 3)) {
         const aligned = ctx.structure?.lastBreak?.direction === s.side;
         if (!aligned || !(s.status === 'confirmed' || s.reclaimed)) continue;
@@ -166,10 +145,8 @@ export const scanPlaybooks = (ctx: PlaybookContext): PlaybookMatch[] => {
         break; // the freshest aligned sweep is the trade
     }
 
-    // 5 ── Absorption reversal at a level (documented): a high-volume,
-    //      no-progress bar (the flow detector's absorption) sitting within
-    //      0.5 ATR of a key level, within the last 5 bars → fade the
-    //      absorbed side.
+    // 5. High volume without progress, within 0.5 ATR of a key level in the last 5 candles: against the side that was
+    // absorbed.
     if (ctx.flow) {
         const absorption = [...ctx.flow.events].reverse().find(e => e.kind === 'absorption');
         if (absorption) {
@@ -191,10 +168,8 @@ export const scanPlaybooks = (ctx: PlaybookContext): PlaybookMatch[] => {
         }
     }
 
-    // 6 ── Trend pullback, Holy-Grail shape (documented): trend regime with
-    //      ADX ≥ 30, price pulled back to the 20 EMA within 0.5 ATR, and the
-    //      EMA's own slope still agrees → with the trend. Invalid = the
-    //      pullback's opposite extreme.
+    // 6. A pullback in a trend: ADX of 30 or more, within 0.5 ATR of EMA20, which still points the same way. Wrong
+    // beyond the pullback.
     const reg = ctx.regime;
     if (reg && reg.direction === 'trend' && reg.directionStrength >= 30) {
         const closes = candles.map(c => c.close);
@@ -220,10 +195,8 @@ export const scanPlaybooks = (ctx: PlaybookContext): PlaybookMatch[] => {
         }
     }
 
-    // 7 ── Turtle Soup (documented): a close beyond the 20-bar extreme that
-    //      the NEXT bar fails — closes back inside → fade. The one-bar
-    //      confirmation IS this detection; the aggressive variant (fade the
-    //      breakout bar itself) is not detected here.
+    // 7. Turtle Soup: a close beyond the last 20 candles, and the next one closes back inside. Without that next candle
+    // it isn't found.
     if (candles.length >= 22) {
         const prior20 = candles.slice(-22, -2);
         const b = candles[candles.length - 2]; // the breakout bar
@@ -254,9 +227,7 @@ export const scanPlaybooks = (ctx: PlaybookContext): PlaybookMatch[] => {
         }
     }
 
-    // 8 ── Anchored-VWAP reclaim / rejection (documented): a fresh cross of
-    //      the session VWAP (≤2 bars since) → side of the cross; invalid =
-    //      VWAP itself.
+    // 8. The price crossed today's VWAP within the last 2 candles: in the direction of the cross, wrong at the VWAP.
     const vw = ctx.sessionVwap;
     if (vw && vw.position.barsSinceCross !== null && vw.position.barsSinceCross <= 2) {
         const long = vw.position.side === 'above';

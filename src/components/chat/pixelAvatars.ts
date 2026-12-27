@@ -1,30 +1,8 @@
 /**
- * pixelAvatars — procedural pixel-art avatars for the bot roster.
- *
- * The reference imagery (poker-visor analysts at stylized terminals) is
- * licensed. We don't ship sprites; we draw the avatars at runtime from a
- * 16×20 character grid. Each cell becomes one absolutely-positioned span in
- * `BotAvatar`, which sizes them so the sprite stays crisp — the art is the
- * grid, not a bitmap.
- *
- * Why a char grid and not a true bitmap? Two reasons:
- *   1. The grid is JSON-serializable — easy to read, test, and tweak.
- *   2. Tokens (`H`, `S`, `C`, `M`, `T`, `V`, `E`, `P`, `W`, `1`–`4`) map
- *      to a small palette table that the React renderer resolves to actual
- *      CSS colors, so a role swap is a one-line change.
- *
- * Tokens:
- *   `.`  transparent
- *   `H`  head / face (role-tinted)
- *   `S`  skin (neutral)
- *   `M`  mouth / visor shadow
- *   `C`  cap / visor
- *   `V`  vest / jacket
- *   `T`  tie / collar accent
- *   `E`  eyes (white)
- *   `P`  pupil (black)
- *   `W`  badge / name plate
- *   `1`–`4`  role accent stripes (chair, lamp, monitor, etc.)
+ * The pixel faces of the bots, as grids of 16×20 letters that `BotAvatar` draws. Each letter is a colour in the table
+ * below:
+ * `.` nothing, `H` head, `S` skin, `M` mouth or shadow, `C` cap, `V` vest, `T` tie, `E` eyes, `P` pupil, `W` name
+ * plate, `1`–`4` extra colours of the role.
  */
 
 export const PIXEL_GRID_W = 16;
@@ -48,11 +26,7 @@ export type RolePreset =
     | 'execution'
     | 'unknown';
 
-/**
- * The palette. We deliberately keep accents muted (zinc scale + a couple of
- * semantic colors) so an avatar stays inside the AGENTS.md "intentionally
- * black/gray" rule. WIN/LOSS colors belong to the journal rows, not the face.
- */
+/** Mostly grey. Green and red are for wins and losses in the journal. */
 const PIXEL_PALETTE: Record<PixelToken, string> = {
     '.': 'transparent',
     H: '#27272a',     // zinc-800 — head silhouette
@@ -70,9 +44,7 @@ const PIXEL_PALETTE: Record<PixelToken, string> = {
     '4': '#334155',   // slate-700 — desk highlight
 };
 
-/** Per-role color overrides for the cap/visor (`C`), tie (`T`), and
- *  name plate (`W`). Status colors stay muted — see AGENTS.md "intentionally
- *  black/gray". */
+/** The colours of cap, tie and name plate for each role. */
 export const ROLE_ACCENTS: Record<RolePreset, { C: string; T: string; W: string }> = {
     risk:       { C: '#7f1d1d', T: '#fecaca', W: '#f87171' }, // rose
     macro:      { C: '#1e3a8a', T: '#bfdbfe', W: '#60a5fa' }, // blue
@@ -97,21 +69,8 @@ export const colorForToken = (token: PixelToken, role: RolePreset): string => {
     return PIXEL_PALETTE[token];
 };
 
-// ─── Grids (16 wide × 20 tall) ──────────────────────────────────────────────
-// Each row is exactly 16 chars. Tokens from the table above.
-//
-// Layout (rows 0-19):
-//   0-1   empty (clear above the head)
-//   2-5   cap / hat
-//   6-9   face + eyes
-//   10    mouth / shadow
-//   11-13 shoulders / collar
-//   14-16 vest + tie
-//   17-19 desk surface
-//
-// The grids are intentionally distinct per role so a roster reads at a glance
-// (a green-cap analyst vs a gold-sashed referee is the point). Tests pin the
-// per-role row shapes so a careless edit shows up immediately.
+// The grids: 20 rows of exactly 16 letters. From the top: empty (0-1), cap (2-5), face (6-9), mouth (10), shoulders
+// (11-13), vest and tie (14-16), desk (17-19). Each role looks different, and tests check the form.
 
 const BASE_ROWS: PixelGrid = [
     '................',

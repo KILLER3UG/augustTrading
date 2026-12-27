@@ -1,21 +1,7 @@
 /**
- * turnRevertStore — non-destructive staged Turn Revert / Unrevert
- * (ported from OpenCode's `packages/core/src/session/revert.ts`).
- *
- * Clicking "Rewind to here" on any earlier user message stages a revert:
- *  - Turns after `entryId` render dimmed (non-destructive preview).
- *  - The target user prompt loads back into the composer for refinement.
- *  - Clicking "Undo rewind" clears the staged revert with zero history loss.
- *  - Sending a replacement prompt commits the rewind cleanly.
- *
- * ONE consumer commits: the turn runner's `send`, after its refusal guards and
- * BEFORE it builds the model's history or paints the optimistic rows. The
- * composer only stages and clears. A second consumer is how the rewind used to
- * vanish — whoever committed first got the row, and the trim never ran.
- *
- * What the runner drops is `splitAtRevert` over the SAME merged thread the
- * transcript dims (`isEntryDimmedByRevert`): what the trader saw dimmed is
- * exactly what leaves the transcript, both homes, and the request.
+ * "Rewind to here" on an earlier message. The messages after it are only dimmed and its text goes back into the
+ * composer. Undo brings everything back; sending makes it final. Only `send` of the turn runner makes it final, before
+ * it builds the history, or the old messages would still be sent. What was dimmed is exactly what goes.
  */
 
 import { resetStableSystemPrompt } from './systemPrefixCore';
@@ -60,8 +46,7 @@ export function commitTurnRevert(sessionId: string): StagedTurnRevert | null {
     const current = stagedBySession.get(sessionId) ?? null;
     if (!current) return null;
     stagedBySession.delete(sessionId);
-    // Reset here as part of the single commit path so the next request
-    // never reuses a frozen prefix built for rewound history.
+    // The stored start of the prompt belongs to the old history.
     resetStableSystemPrompt(sessionId);
     changes.emit();
     return current;
@@ -80,10 +65,7 @@ export function isEntryDimmedByRevert(
     return idx >= boundary;
 }
 
-/** Pure helper: split a thread at the rewind target. The target prompt and
- *  everything after it are `rewound` (the prompt goes back to the composer, so
- *  it is replaced, not kept). A target the thread no longer holds rewinds
- *  NOTHING — a stale id must never truncate a transcript. */
+/** Splits the list at that message, which itself goes to `rewound`. If it isn't there any more, nothing is cut. */
 export function splitAtRevert<T extends { id: string }>(
     entries: readonly T[],
     entryId: string,

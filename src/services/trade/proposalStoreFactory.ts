@@ -1,22 +1,11 @@
 /**
- * proposalStoreFactory — the ONE in-memory lifecycle behind the five decision
- * stores that never persist: one pending proposal per key, a decision keyed by
- * whichever id that store uses, and an optional 60-second revert window.
- *
- * The stores keep their exported names, types and return values; this module
- * only removes the copied `pending` / `decided` / `revertWindows` machinery.
- * No storage, no React, no DOM — a page reload is still a clean slate.
- *
- * `createProposalLifecycle` is the same lifecycle one level up: the
- * confirm / dismiss / hydration-seed / test-clear quartet every proposal
- * module used to copy, parameterized over the proposal payload. A module keeps
- * its validation, its classifier and its model-facing notes; the state machine
- * lives here.
+ * What all stores for decision cards share: one open proposal per key, the decision about it, and for some a 60-second
+ * window to undo. Kept in memory only. `createProposalLifecycle` adds confirm, dismiss and bringing cards back after a
+ * reload; each store keeps its own checks and texts.
  */
 
 interface PendingDecisionStore<K, P, S extends string> {
-    /** Put a proposal in its slot. A new proposal for the same key supersedes
-     *  the old one in place; the oldest slot is dropped at the cap. */
+    /** Stores a proposal. A new one replaces the old one with the same key. When full, the oldest goes. */
     stage(key: K, proposal: P): void;
     pending(key: K): P | undefined;
     open(): P[];
@@ -120,26 +109,19 @@ export const createRevertWindowStore = <T extends object>(): RevertWindowStore<T
 /** What the trader did with a proposal card. */
 type ProposalDecision = 'confirmed' | 'dismissed';
 
-/**
- * The proposal state machine shared by the decision stores: one proposal per
- * key, the decision keyed by the proposal's own id, the expected-id check on
- * confirm/dismiss, hydration seeding, and the revert window. `keyOf` is the
- * one thing a caller must say about its payload.
- */
+/** The same for proposals with an id. `keyOf` says which key a proposal has. */
 interface ProposalLifecycle<K, P extends { id: string }, R extends object> {
     stage(key: K, proposal: P): void;
     pending(key: K): P | undefined;
     open(): P[];
     state(id: string): ProposalDecision | undefined;
-    /** Resolve the card. `expectedId` is the id of the card that was tapped: a
-     *  pending proposal is superseded in place, so resolving by key alone
-     *  could apply an OLD proposal while marking the NEW one decided. A
-     *  mismatch is a no-op. */
+    /**
+     * Decides the card with this id. If another proposal has replaced it, nothing happens; otherwise a click on an old
+     * card would decide the new one.
+     */
     confirm(key: K, expectedId?: string): P | undefined;
     dismiss(key: K, expectedId?: string): boolean;
-    /** Hydration: seed a mirrored card back after a reload, or the decision
-     *  evidence says already landed. Pending keys on `keyOf(proposal)`, the
-     *  decision on the proposal id. */
+    /** After a reload: brings back a card, open or already decided. */
     seedForHydration(proposal: P, decidedState?: ProposalDecision): void;
     openRevert(id: string, payload: R, nowMs?: number): void;
     revertOf(id: string, nowMs?: number): (R & { msLeft: number }) | undefined;

@@ -1,14 +1,6 @@
 /**
- * imbalanceCore — fair value gaps with the state a trader tracks, pure math.
- *
- * Detection is REUSED from `utils/smcStructure.detectFvg` (the one FVG
- * detector — a second one is how the packet and the tool drift apart). This
- * module adds what the packet does not carry: the gap's size in ATR units,
- * the displacement check on the candle that created it, its age, and how
- * deeply later price has filled it (untouched → partial → filled through the
- * midpoint → filled through the far edge). Order blocks are deliberately NOT
- * here — weakest evidence in the catalog, added last per the tools-upgrade
- * plan.
+ * Gaps in the price (fair value gaps) with their size in ATR, the strength of the candle that made them, their age, and
+ * how far they were filled. `utils/smcStructure.detectFvg` finds them. Order blocks aren't included.
  */
 
 import type { Kline } from '../../types/message';
@@ -49,8 +41,7 @@ export const readImbalances = (
     const minSizeAtr = options.minSizeAtr ?? 0.3;
     const minDisplacementAtr = options.minDisplacementAtr ?? 0.8;
     const maxGaps = options.maxGaps ?? 8;
-    // detectFvg runs over klines.slice(0, -1).slice(-lookback), so openedAt is
-    // relative to that trailing window — align `completed` identically.
+    // `openedAt` counts within the same last candles that detectFvg uses.
     const gaps: Fvg[] = detectFvg(candles, lookback, maxGaps);
     if (gaps.length === 0) return [];
 
@@ -95,7 +86,7 @@ export const readImbalances = (
     return reads;
 };
 
-// ─── Wave B: Al Brooks micro measuring gaps ─────────────────────────────
+// Micro measuring gaps (Al Brooks)
 
 interface MicroMeasuringGap {
     direction: 'bull' | 'bear';
@@ -109,11 +100,8 @@ interface MicroMeasuringGap {
 }
 
 /**
- * Micro measuring gaps (Al Brooks): a bull surge where the bar AFTER the
- * surge opens/trades at or above the bar BEFORE it (`next.low ≥ prev.high`)
- * leaves a 3-bar gap whose MIDPOINT is the measured-move projection; the
- * mirror holds for bear surges. `tested` reports whether later price already
- * traded back to the midpoint. Most recent first, bounded by `max`.
+ * In a strong rise, the candle after it stays above the candle before it. The middle of that gap is used to project the
+ * target; in a fall it is the reverse. `tested`: the price has come back to the middle. The newest first.
  */
 export const microMeasuringGaps = (candles: Kline[], max = 3): MicroMeasuringGap[] => {
     const out: MicroMeasuringGap[] = [];

@@ -1,11 +1,6 @@
 /**
- * regime — the bias chips under the Chart AI header, CODE-CALCULATED like
- * the market packet: EMA9/21 cross + RSI-14 agree → the timeframe is Bullish
- * or Bearish; split decision or thin history → Neutral (the honest "no read"
- * state, shown in slate, never a coin-flip). The VWAP chip is a real session
- * VWAP: volume-weighted typical price over today's candles of the chart's own
- * timeframe — the level intraday traders actually lean on. Pure functions
- * over Kline[] so the whole read is unit-testable without a network.
+ * The small labels for the market's direction above the chat: Bullish or Bearish when EMA9/21 and RSI(14) agree, else
+ * Neutral. Another one shows the price against today's VWAP.
  */
 
 import type { Kline } from '../analysis/MarketDataService';
@@ -19,9 +14,7 @@ export interface BiasChip {
     tone: BiasTone | 'vwap';
 }
 
-/** Exponential moving average of the series, seeded with the SMA of the first
- *  `period` closes. The arithmetic lives in `chartIndicators`; this wrapper
- *  keeps the bias's call sites unchanged. */
+/** The moving average (EMA), as the chart computes it. */
 export const ema = (values: number[], period: number): number | null => {
     const series = emaSeries(values, period);
     return series.length ? series[series.length - 1] : null;
@@ -34,9 +27,8 @@ export const rsi = (closes: number[], period = 14): number | null => {
 };
 
 /**
- * One timeframe's bias: EMA9 must be over EMA21 AND RSI must lean the same
- * way (≥55 / ≤45 — a 50/50 RSI is not confirmation). Disagreement, or fewer
- * than 30 closes of history, reads NEUTRAL.
+ * Needs EMA9 over EMA21 and RSI of 55 or more, or the reverse with 45 or less. Else, or with fewer than 30 candles,
+ * Neutral.
  */
 export const trendBias = (closes: number[]): BiasTone => {
     if (closes.length < 30) return 'neutral';
@@ -49,19 +41,13 @@ export const trendBias = (closes: number[]): BiasTone => {
     return 'neutral';
 };
 
-/** Session VWAP over one day's candles: Σ(typical×volume)/Σvolume where
- *  typical = (H+L+C)/3. Null on empty/zero-volume history. The arithmetic is
- *  the chart's (`chartIndicators` › `vwapWindowOf`, O-164): the chip and the
- *  chart's VWAP line are one number. */
+/** The VWAP of one day's candles, as the chart computes it. Null without volume. */
 export const sessionVwap = (dayCandles: Kline[]): number | null =>
     vwapWindowOf(dayCandles.filter(k => Number.isFinite(k.close)))?.vwap ?? null;
 
 /**
- * The chip row (prototype order: macro first). `current`/`currentLabel` are
- * the chart's timeframe candles + tag ("15m"); `daily` are 1D candles — the
- * LAST one is today, and its own time opens the session window the VWAP is
- * computed over. A series with too little history contributes nothing rather
- * than a fake chip.
+ * The labels, the longest timeframe first. `daily` are day candles; the last one is today and says where the VWAP
+ * starts. Without enough candles a label is left out.
  */
 export const biasChips = (
     current: Kline[],
@@ -74,9 +60,7 @@ export const biasChips = (
         const t = trendBias(daily.map(k => k.close));
         chips.push({ text: `1D ${word(t)}`, tone: t });
     }
-    // On the daily chart `current` IS the daily series, so this would emit a
-    // second "1D Bearish" — two chips with identical text, which React renders
-    // as duplicate keys and can drop a row. One bar length, one chip.
+    // On the day chart both lists are the same, and the label would show twice.
     if (current.length >= 30 && currentLabel !== '1D') {
         const t = trendBias(current.map(k => k.close));
         chips.push({ text: `${currentLabel} ${word(t)}`, tone: t });

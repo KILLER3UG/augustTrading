@@ -1,17 +1,6 @@
 /**
- * useSessionGuardVerdict — the session-guard verdict as a reactive value.
- *
- * The guard's config lives in the harness-settings store (preset + per-field
- * overrides) and its input is the journal's tradeLog, so the verdict moves
- * when EITHER side moves: a confirmed risk-change card loosening the cap must
- * lift a stand-down without a remount, and a settled row must be able to trip
- * one. The settings store pushes on every save (`subscribeHarnessSettings`),
- * and `trades` is the memo's other dependency.
- *
- * Consumers: the proposal card (its Approve disable + the block line) and the
- * log writer in App (the deterministic refusal). Both call
- * `guardEnforcement` on THIS verdict, so the button and the writer cannot
- * disagree about whether a trade may be logged.
+ * Whether the session guard allows a trade now. It updates when the settings or the trades change. The plan card and
+ * the code that writes the trade use the same answer.
  */
 
 import { useEffect, useMemo, useState } from 'react';
@@ -20,17 +9,11 @@ import { assessSession, applyDailyStanddownLatch, guardEnforcement, type GuardEn
 import { getHarnessSettings, getSessionGuardConfig, subscribeHarnessSettings, type HarnessSettings } from '../utils/harnessSettings';
 
 export const useSessionGuardVerdict = (trades: LoggedTrade[] | undefined): GuardEnforcement => {
-    // Push, not pull: `getHarnessSettings` builds a fresh object per call, so
-    // a store-snapshot hook would loop. The save path hands each listener the
-    // merged settings object — one state update per real save.
+    // The store calls back. `getHarnessSettings` returns a new object each time, so a snapshot hook would never end.
     const [settings, setSettings] = useState<HarnessSettings>(getHarnessSettings);
     useEffect(() => subscribeHarnessSettings(setSettings), []);
-    // The verdict also moves with the CLOCK: the day buckets roll at 00:00
-    // UTC (a card open across midnight would keep a stand-down that had
-    // lifted, or vice versa) and a cooldown expires without any trade or
-    // settings change. A one-minute tick keeps the card honest; the WRITER
-    // re-checks fresh at log time either way, so this only affects what the
-    // card shows.
+    // It also depends on the time: the day changes at 00:00 UTC, and a pause ends. So look again every minute. Before a
+    // trade is written it is checked once more.
     const [clockTick, setClockTick] = useState(0);
     useEffect(() => {
         const t = setInterval(() => setClockTick(v => v + 1), 60_000);
@@ -39,9 +22,8 @@ export const useSessionGuardVerdict = (trades: LoggedTrade[] | undefined): Guard
     return useMemo(
         () => {
             const config = getSessionGuardConfig();
-            // F6 ruling: once the daily-loss limit trips for the UTC day, the
-            // standdown LATCHES — a riskPercent tighten cannot shrink today's
-            // settled losses past it; only a loosened limit clears it.
+            // Once the daily loss limit is reached, it stays so for the UTC day. A smaller risk per trade doesn't lift
+            // it, only a higher limit does.
             const verdict = applyDailyStanddownLatch(
                 assessSession(trades ?? [], settings.equityUsd, config),
                 config,

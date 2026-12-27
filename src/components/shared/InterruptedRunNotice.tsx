@@ -2,27 +2,11 @@ import React from 'react';
 import { Info, Pencil, RotateCcw } from './Icons';
 
 import { TONE } from '../../utils/runStatus';
-/**
- * InterruptedRunNotice — the "Run stopped" card, shared by the Agents surface
- * row (ChatTranscriptRow) and the Chart AI dock list (ChatTranscriptList),
- * which used to carry two drifting copies of the same furniture.
- *
- * Rendered only with at least ONE handler: a "Run stopped" label with no
- * button beside it is a dead notice — it names a problem and offers no way
- * out, which is worse than saying nothing.
- *
- * The reference draws it as a CARD with the two ways out as raised chips on
- * the right — the same furniture it uses for a file it hands back. August
- * had a bare row of ghost buttons, which reads as a caption on the answer
- * rather than as the place the run stopped.
- */
+/** The card "Run stopped" with its buttons, for all chats. Shown only when there is at least one button. */
 export const InterruptedRunNotice: React.FC<{
     onEditPrompt?: () => void;
     onTryAgain?: () => void;
-    /** WHY the run stopped, in the app's own words — the provider's mapped cause
-     *  when a turn FAILED rather than being stopped by hand. Rendered as a line in
-     *  the card, not as a second failure box under the prose: one mechanism says
-     *  "this run did not finish", and it says it once, with the reason in it. */
+    /** Why it stopped, when it failed and wasn't stopped by hand. */
     cause?: string;
 }> = ({ onEditPrompt, onTryAgain, cause }) => {
     if (!onEditPrompt && !onTryAgain) return null;

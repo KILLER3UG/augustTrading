@@ -1,7 +1,4 @@
-/**
- * useProviderConfigs — React hook for managing AI provider configurations.
- * Loads configs on mount, exposes CRUD operations, and tracks ready providers.
- */
+/** Loads the AI providers, changes them, and says which are ready. */
 
 import { useState, useEffect, useCallback, useMemo } from 'react';
 import { ProviderConfig, ApiFormat, ModelOverride, ProviderRetryPolicy } from '../types/provider';
@@ -30,12 +27,8 @@ export function useProviderConfigs() {
                 setIsLoaded(true);
             }
         }, error => {
-            // A rejecting read used to leave isLoaded false FOREVER, and every
-            // boot step gated on it (BotRegistry seeding, team sync) then
-            // silently never ran while the app looked healthy — index.tsx
-            // preventDefaults unhandled rejections, so nothing surfaced either.
-            // Degrade to "no providers configured", which the composer and
-            // Health tab already render honestly.
+            // When reading fails, go on without providers. Otherwise isLoaded would stay false and other parts would
+            // wait forever.
             console.error('[Providers] Could not read provider settings — starting with none configured:', error);
             if (mounted) {
                 setConfigs([]);
@@ -115,17 +108,10 @@ export function useProviderConfigs() {
     // Get a specific provider config by ID
     const getProviderById = useCallback((id: string) => findProviderById(configs, id), [configs]);
 
-    // The two display/lookup maps, derived from `configs` and therefore owned
-    // HERE rather than computed by the caller. This is not tidiness: every
-    // dropdown, lens role and model tooltip in the app resolves a name or an id
-    // through these, and while they were `useMemo`s in App.tsx the thing that
-    // keeps them honest — the catalog they are derived from — was in a
-    // different file, with nothing making the two move together. Co-locating
-    // them makes a stale map structurally impossible rather than merely
-    // unlikely, and removes two memos from a 3,500-line component.
+    // Names and ids of all models. They are built here, next to the list they come from, so that they never differ from
+    // it.
     const modelIdToName = useMemo(() => buildModelIdToName(configs), [configs]);
-    // Vision models are just provider models now, so one map serves both. The
-    // alias is kept because the OCR call sites read better saying `ocr…`.
+    // Models that see images are in the same list. The second name reads better where images are read.
     const ocrModelIdToName = modelIdToName;
     // Debate speaker names -> provider ids (for lens roles and model tooltips)
     const providerNameToId = useMemo(() => buildProviderNameToId(configs), [configs]);

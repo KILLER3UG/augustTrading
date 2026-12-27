@@ -1,17 +1,8 @@
 /**
- * alertClaim — does an answer say an alert is armed that does not exist?
- *
- * WHY. On 2026-12-25 the desk wrote "Armed: BTCUSDT below 49,800" without
- * calling `watch_price`: the converge steer had just asked for a verdict, and
- * the model narrated the alert instead of setting it. The trader then waits for
- * a ping that can never come. `chartDrawGroundingNotice` covers the same lie
- * about drawings by asking whether a tool ran; here the harness knows exactly
- * which alerts exist, so the claim is compared with them: coin, side and price.
- *
- * Pure: the caller passes the alerts that were really armed at any point of the
- * turn. Conservative: advice, an offer, a condition, a denial, a trade plan and
- * an alert that already fired or was cancelled are not claims. A missed claim
- * costs a notice; a false one tells the trader a live alert is dead.
+ * Does an answer claim an alert that doesn't exist? A model can write "Armed: BTCUSDT below 49,800" without setting it,
+ * and the trader would wait for nothing. So such claims are compared with the real alerts of the turn by coin, side and
+ * price. Offers, conditions, plans and alerts that already fired don't count. When unsure it says nothing, because
+ * calling a real alert missing is worse.
  */
 
 /** Rows show this prefix; `utils/turnStatus` reads it as a harness notice. */
@@ -20,11 +11,9 @@ export const ALERT_NOT_SET_PREFIX = 'ALERT NOT SET';
 export interface ArmedAlert { symbol: string; side: 'above' | 'below'; price: number }
 interface AlertClaim { base: string | null; side: 'above' | 'below'; price: number; text: string }
 
-/** "armed", "I've set an alert", "alert set". "re-armed" is a plan coming back
- *  to life, and "set an alert" with no subject is advice. */
+/** "armed", "I've set an alert", "alert set". Not "re-armed" (a plan) or "set an alert" (advice). */
 const VERB_RE = /(?<!re-?)\barm(?:ed|ing)\b|\bI(?:['’]ve|['’]m| have| am)?\s+(?:now\s+|just\s+|also\s+)?(?:set|setting|added|adding|placed)\s+(?:up\s+)?(?:an?|the)\s+(?:price\s+)?(?:alert|watch)\b|\b(?:alert|watch)(?:es|s)?\s+(?:(?:is|are)\s+)?(?:now\s+)?(?:set|live|active)\b/gi;
-/** A side, then a price. "49.8k" and "2%" are left alone rather than guessed,
- *  and "at 16:20" is a clock, so "at" never names a level here. */
+/** A side, then a price. "49.8k" and "2%" are too unclear, and "at 16:20" is a time, so "at" doesn't count. */
 const LEVEL_RE = /\b(above|below)\b[\s*$`~≈]*(\d{1,3}(?:,\d{3})+(?:\.\d+)?|\d+(?:\.\d+)?)(?![\d.,]*\s*(?:[kK%]|x\b|R\b))/gi;
 const PAIR_RE = /\b([A-Z0-9]{2,15}?)(?:USDT|USDC)\b/g;
 
@@ -35,8 +24,7 @@ const CONDITION = /\b(?:if|once|until|unless|when)\b/i;
 const DENIAL = /\b(?:not|never|nothing|none|no|cannot)\b|n['’]t\b/i;
 /** Named as the thing that is armed, these are a trade, not an alert. */
 const PLAN_IS_ARMED = /\b(?:plan|setup|trade|order|entry|short|long)\s+(?:is|are|stays?|now|remains?|\s)*$/i;
-/** After the first level, only a list goes on: "and above 50,310", "plus the
- *  existing below 49,397". Any other words belong to the next thought. */
+/** After the first level only a list goes on ("and above 50,310"). Other words start something new. */
 const LIST_GOES_ON = /^(?:[\s*`,;:–—-]|\b(?:and|plus|then|in|addition|to|the|existing|also|another|one|alert|watch|for|[A-Z0-9]{2,15}(?:USDT|USDC))\b)*$/;
 /** Between the verb and a level, these make the level a condition or a plan. */
 const NOT_AN_ALERT_LEVEL = /\b(?:if|once|until|unless|when|only|closes?|entry|stop|target|plan)\b/i;

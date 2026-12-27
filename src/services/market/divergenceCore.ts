@@ -1,16 +1,8 @@
 /**
- * divergenceCore — deterministic, non-repainting regular & hidden divergence
- * detector across RSI(14), MACD(12, 26, 9) histogram, and CVD proxy.
- *
- * Non-repainting & coordinate invariants:
- *   1. Excludes the forming candle (`candles[candles.length - 1]`) by default so
- *      intra-bar ticks never fabricate phantom pivots.
- *   2. Swing pivots require BOTH `pivotLeft` (default 3) and `pivotRight`
- *      (default 3) confirmed closed bars on either side: no bar with index
- *      `> closedLen - 1 - pivotRight` can ever register as a pivot.
- *   3. Emits `pivotA.time` and `pivotB.time` in canonical Unix SECONDS matching
- *      `ChartDrawing.points[].t` (`chartDrawings.ts`) and `projectTimestampToX`
- *      (`drawingHitTest.ts`).
+ * Finds divergences between price and RSI(14), MACD histogram or CVD, regular and hidden. A result never changes later:
+ * - the open candle is left out
+ * - a high or low needs 3 closed candles on both sides
+ * Times are in seconds, like in chart drawings.
  */
 
 import type { Kline } from '../../types/message';
@@ -72,16 +64,11 @@ const roundPx = (v: number): number => Number(v.toPrecision(7));
 export const toUnixSeconds = (t: number): number =>
     t > 1e11 ? Math.floor(t / 1000) : Math.floor(t);
 
-/** Wilder RSI(period) aligned with `candles` (null during warmup). The
- *  arithmetic is `chartIndicators` (O-150): value-identical to the copy that
- *  lived here on every real tape; on a perfectly flat window it now reads 100,
- *  as the chart does, where the copy read 50. */
+/** RSI as the chart computes it, one value per candle, null at the start. 100 when the price never moved. */
 export const rsiSeries = (closes: readonly number[], period = 14): Array<number | null> =>
     chartRsiSeries([...closes], period);
 
-/** MACD(fast, slow, signal) histogram aligned with `candles` (null during
- *  warmup). The arithmetic is the chart's (`chartIndicators` › `macdSeries`,
- *  O-164); a tape shorter than `slow + signal` reads all-null, as before. */
+/** The MACD histogram as the chart computes it. All null with fewer than `slow + signal` candles. */
 export const macdHistogramSeries = (
     closes: readonly number[],
     fast = 12,
@@ -176,8 +163,7 @@ const scoreStrength = (
     return round4(Math.min(1, Math.max(0.05, (0.4 * pTerm + 0.4 * iTerm + 0.2 * recency))));
 };
 
-/** One pivot scan, mirrored by `side`: lows carry the bullish pair, highs the
- *  bearish pair. Kept single-source so the two directions cannot drift. */
+/** One function for both sides: lows give bullish pairs, highs bearish ones. */
 const scanPivotDivergences = (
     pivots: readonly PriceSwing[],
     side: 'high' | 'low',
@@ -290,8 +276,7 @@ export const detectDivergences = (
         const maxV = Math.max(...validVals);
         const indRange = Math.max(1e-9, maxV - minV);
 
-        // Scan recent confirmed lows (regular_bullish / hidden_bullish) and
-        // highs (regular_bearish / hidden_bearish) through the same path.
+        // The lows, then the highs.
         scanPivotDivergences(lows, 'low', name, values, candles, minGap, maxGap, indRange, lastClosedIdx, found);
         scanPivotDivergences(highs, 'high', name, values, candles, minGap, maxGap, indRange, lastClosedIdx, found);
     }

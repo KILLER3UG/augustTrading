@@ -1,12 +1,6 @@
 /**
- * GroupChatView — the group-chat screen: header with
- * stacked member faces + the member-name title + "N bots", a
- * collapsible Activity feed ("You sent a message / X is working… /
- * ✓ X replied / ○ X passed" with relative stamps), prompt threads
- * ("You: analyze btc" + each member's reply with its face, name and
- * time), "X is thinking…" lines while a member runs, and the bottom
- * composer "New thread in A, B, C… (@name to direct, @everyone for
- * all)" with a New Thread button.
+ * The group chat: the members on top, a list of what happened, one thread per question with every bot's answer, and the
+ * composer below (@name for one bot, @everyone for all).
  */
 
 import React from 'react';
@@ -25,10 +19,7 @@ import { ageMinutes, floorAgoLabel } from '../../utils/relativeTime';
 import * as chatStore from '../../services/trade/chatStore';
 import { faceForName, type BotFaceSpec } from './BotFace';
 
-/** The card tint IS the bot's identity: face-kind bots wear their own
- *  avatar hue; auto/pixel/upload avatars derive one from the name (the
- *  same hash that draws the auto face), so the gradient never changes
- *  between renders. */
+/** The bot's own colour, or one worked out from its name, so that it never changes. */
 const tintForBot = (bot: { name: string; avatar: AgentBot['avatar'] }): string => {
     const spec: BotFaceSpec = bot.avatar.kind === 'face' ? bot.avatar.spec : faceForName(bot.name);
     return spec.hue;
@@ -42,22 +33,17 @@ export interface GroupChatViewProps {
     workingBotId: string | null;
     isRunning: boolean;
     onSendThread: (prompt: string) => void;
-    /** The debate harness is itself a room: the title links to the Team
-     *  transcript. Omit when this group has no Team backing. */
+    /** Opens the team's full transcript. Left out when the group has no team. */
     onOpenTeam?: () => void;
     /** Open the group editor (roster membership). */
     onEditGroup?: () => void;
     /** Delete the room (App confirms). */
     onDeleteGroup?: () => void;
-    /** Reply into an existing prompt thread — a direct @everyone round.
-     *  Members' incremental context carries the prior thread, so
-     *  the round continues it in place. Omit to hide reply affordances. */
+    /** Answers within a thread, to everyone. Members see what was said before in it. Left out, there is no reply button. */
     onReplyInThread?: (prompt: string) => void;
-    /** Abort the in-flight room round (cancel the request). When
-     *  provided, a Stop button replaces New Thread while a round runs. */
+    /** Stops the running round. With it, a Stop button replaces New Thread meanwhile. */
     onCancelRun?: () => void;
-    /** Hybrid Intelligence toggle: when ON, live market data is
-     *  fetched once per send and injected into EVERY member's prompt. */
+    /** On: live market data is loaded once per message and given to every member. */
     hybridEnabled?: boolean;
     onToggleHybrid?: () => void;
 }
@@ -120,8 +106,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
         onSendThread(text);
     };
 
-    // Per-thread reply: clears the draft, closes the composer, runs a
-    // direct @everyone round (onReplyInThread). Guarded against double-fire.
+    // Sends a reply to everyone and closes its field. Safe against a double click.
     const sendReply = (promptId: string): void => {
         const text = (replyDrafts[promptId] ?? '').trim();
         if (!text || isRunning || !onReplyInThread) return;
@@ -203,9 +188,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                 )}
             </div>
 
-            {/* Activity feed — hidden while the room is virgin: an empty
-                feed's only content was a hint duplicating the hero below,
-                and a collapsed disclosure bar reads as noise, not invite. */}
+            {/* What happened. Hidden while the room is empty. */}
             {(activity.length > 0 || isRunning) && (
             <div className="border-b border-hairline px-4 py-1.5" data-testid="group-activity">
                 <button
@@ -264,11 +247,8 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
             {/* Threads */}
             <div ref={scrollRef} className="min-h-0 flex-1 overflow-y-auto px-4 py-4">
                 {threads.length === 0 ? (
-                    /* Empty room — OpenBot's onboarding shape, grounded in the
-                        real members: a headline, who is on this floor (cards,
-                        not a sentence), and starter prompts that prefill the
-                        composer. Never auto-send; prefill is a hand on the
-                        wheel, not a turn taken. */
+                    /* An empty room shows its members and some first questions. A click only fills the composer, it
+                       doesn't send. */
                     <div className="flex h-full flex-col items-center justify-center px-6 py-10">
                         <p className="mb-3 text-ui-xs font-bold first-letter:uppercase text-zinc-600">
                             {members.length} bots · every member answers in turn
@@ -322,8 +302,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                             const isLast = ti === threads.length - 1;
                             return (
                                 <div key={thread.prompt.id} className="space-y-3">
-                                    {/* You — reference pattern: full-width card
-                                        with a "You · time" header, left-aligned. */}
+                                    {/* The trader's message */}
                                     <div className="relative rounded-bubble border border-hairline bg-surface-panel/60 px-4 py-3">
                                         <p className="mb-1 text-ui-sm">
                                             <span className="font-bold text-zinc-100">You</span>
@@ -341,8 +320,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                                             </button>
                                         )}
                                     </div>
-                                    {/* Member replies — reference: flat markdown on
-                                        the canvas, copy icon at the row's right. */}
+                                    {/* The answers */}
                                     {thread.replies.map(reply => {
                                         const bot = members.find(m =>
                                             Object.keys(reply.modelsUsed ?? {}).some(pid =>
@@ -429,10 +407,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
                 )}
             </div>
 
-            {/* Composer — New thread in … (@name to direct, @everyone for all);
-                becomes a Stop control while the room is running. Centered on
-                the column like the main composer, with a focus ring so the
-                room's one interactive surface reads as one. */}
+            {/* The composer. It is a Stop button while a round is running. */}
             <div className="border-t border-hairline px-4 py-3">
                 <div className="mx-auto flex max-w-3xl items-center gap-2 rounded-bubble border border-hairline bg-surface-panel px-4 py-3 transition-colors focus-within:border-zinc-500">
                     <input
@@ -472,8 +447,7 @@ const GroupChatViewImpl: React.FC<GroupChatViewProps> = ({
     );
 };
 
-// Memoized: the room re-renders on every price tick and activity change,
-// but the transcript only needs to repaint when its own props move.
+// The app draws anew with every price; this only when its own props change.
 export const GroupChatView = React.memo(GroupChatViewImpl);
 
 export default GroupChatView;

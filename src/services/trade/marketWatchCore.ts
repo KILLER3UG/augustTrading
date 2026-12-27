@@ -1,20 +1,11 @@
 /**
- * marketWatchCore — the pure half of "watch the market and tell me when a
- * setup is tradable": which coins of a whole-market scan are worth an alert.
- *
- * A coin passes only when ALL of these hold on CLOSED candles:
- *   1. the screener's shared score (`bestSetupScore`) clears the bar;
- *   2. a replayable setup (`setupReplayCore`) triggered on the last candle, on
- *      the same side;
- *   3. that setup, replayed on this coin's own recent candles, has at least 5
- *      samples and made at least `MIN_NET_R` a trade after fees;
- *   4. fees take at most `MAX_COST_R` of the risk, and the coin trades enough.
- *
- * WHAT IT IS NOT. A 2026-12-24 walk-forward over the top 100 coins (7,760
- * triggers on 1h, 6,340 on 15m) found no filter here that made the next trades
- * profitable after fees; a good own history did not carry forward either
- * (benchmarks.md, market watch). So a pass is a shortlist to READ, and the
- * alert says so. Never word it as an edge.
+ * Which coins of a scan deserve an alert. All must hold, on closed candles:
+ * 1. the score (`bestSetupScore`) is high enough
+ * 2. a known setup appeared on the last candle, on the same side
+ * 3. that setup appeared at least 5 times lately on this coin and made at least `MIN_NET_R` per trade after fees
+ * 4. fees take at most `MAX_COST_R` of the risk, and the coin is traded enough
+ * This is only a list to look at. A test over 100 coins found no rule here that makes later trades win (benchmarks.md,
+ * market watch), so never call it an edge.
  */
 import type { Kline } from '../../types/message';
 import { evaluateSetupAtPrefix, REPLAY_SUPPORTED_SETUPS, runSetupReplay } from '../market/setupReplayCore';
@@ -78,8 +69,7 @@ export interface MarketScanResult {
 /** Too few coins answered to say anything about "the market". */
 export const isBlind = (r: Pick<MarketScanResult, 'listed' | 'read'>): boolean => r.listed === 0 || r.read < r.listed * 0.8;
 
-/** Judge one coin on closed candles. `row` is the screener's read of the SAME
- *  candles. Null when it is not worth an alert. */
+/** `row` must come from the same candles. Null when it isn't worth an alert. */
 export const judgeCoin = (row: ScreenerRow, closed: Kline[], spec: MarketScanSpec): TradableSetup | null => {
     if (row.quoteVolume < spec.minVolumeUsd) return null;
     const { score, direction: side } = bestSetupScore(row);

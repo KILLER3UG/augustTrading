@@ -1,12 +1,7 @@
 /**
- * A goal is a durable work ENVIRONMENT, not a chat title and not a skill.
- *
- * It carries the objective, the next step, the inputs and outputs it is
- * allowed to use, the triggers that resurface it, and a policy that can only
- * NARROW the seat's tools. It lives as JSON in the existing notebook
- * (goals/<slug>.json), so backup/export, the one-store rule and the human
- * editor already apply. The agent edits it mid-task; every edit is versioned
- * with the previous snapshot in `history`, which is the undo rail.
+ * A goal is a longer task: what to reach, the next step, what goes in and out, when to come back to it, and which tools
+ * it may use. Stored in the notebook (goals/<slug>.json). Every change keeps the version before in `history`, so that
+ * it can be undone.
  */
 
 import { z } from 'zod';
@@ -40,8 +35,7 @@ const GoalTriggerSchema = z.discriminatedUnion('kind', [
 ]);
 
 const GoalPolicySchema = z.object({
-    /** A goal may only NARROW the seat's own allow-list. An empty/absent list
-     *  means "the seat's tools unchanged"; it never means "all tools". */
+    /** Can only take tools away. Empty means the usual tools, not all of them. */
     allowedTools: z.array(z.string().trim().min(1).max(80)).max(60).optional(),
 });
 
@@ -108,10 +102,6 @@ export const GoalPatchSchema = GoalCreateSchema.partial().omit({ focused: true }
     focused: z.boolean().optional(),
 });
 
-/** What a caller actually has to supply. `z.infer` of the create schema keeps
- *  every defaulted field required, which forces a caller to restate defaults
- *  the parser fills anyway — the rail's "New goal" form knows a title and an
- *  objective and nothing else. `createGoal` parses through the output side, so
- *  what it stores is still the complete shape. */
+/** What a caller must give. The rest gets its default in `createGoal`. */
 export type GoalCreateInput = z.input<typeof GoalCreateSchema>;
 export type GoalPatch = z.infer<typeof GoalPatchSchema>;

@@ -1,22 +1,9 @@
 import type { DeskToolDefinition } from './deskTools/types';
 
 /**
- * Panel mailbox — inter-seat DIRECT MESSAGING over real tool
- *
- * (Renamed 2026-10-28 from `DebateMailbox`: the debate engine is deleted, but the
- * mailbox is live — panel cross-talk and group rounds use it. A name is not a
- * feature, and the old one implied a caller that no longer exists.)
- * calls. A seat ends (or accompanies) its turn by calling `send_message`
- * with the target seat and the note; the note lands in exactly that seat's
- * inbox. The recipient learns about unread mail deterministically — the
- * ORCHESTRATOR knows which seats have unread messages when it builds their
- * next prompt, so it injects an inbox notice telling them to call
- * `read_message` first. Models never poll blindly.
- *
- * Delivery semantics mirror the text-era REPLY-TO routing: a sent message
- * becomes a routed reply (the sender's public turn carries a synthesized
- * "REPLY-TO:" line), so transcript building, addressing filters, and the
- * tool-style reply rows in the side panel all keep working unchanged.
+ * Messages between the models of a group. A model sends one with `send_message`, and only the receiver gets it. The
+ * next prompt of the receiver says that there is mail and to call `read_message` first. In the transcript a message
+ * shows as a reply, through a "REPLY-TO:" line.
  */
 
 interface PanelMessage {
@@ -32,8 +19,7 @@ interface PanelMessage {
 }
 
 export interface PanelMailbox {
-    /** Deliver a message. Returns a model-visible receipt (error text on a
-     *  bad call — unknown recipient or empty message). */
+    /** Sends a message. The model gets a confirmation, or an error for an unknown name or an empty text. */
     send: (from: string, round: number, args: { to?: unknown; message?: unknown }) => string;
     /** Drain a seat's inbox — marks everything read, returns the display block. */
     read: (name: string) => string;
@@ -156,10 +142,8 @@ export const PANEL_MAIL_TOOLS: DeskToolDefinition[] = [
 /** Names recognized by send_message validation (for prompts + errors). */
 
 /**
- * Synthesize the REPLY-TO routing line for a turn whose messages were sent
- * via tool calls — downstream parsing (applyReplyTo), addressing filters,
- * and the side-panel tool-style reply rows all key off this marker.
- * Returns '' when nothing was sent or the text already routes explicitly.
+ * The "REPLY-TO:" line for messages sent this way, which the transcript reads. '' when none was sent or the text
+ * already has one.
  */
 
 /** Compact transcript line for a delivered DM (visibility in the thread). */

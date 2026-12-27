@@ -1,30 +1,16 @@
 import React from 'react';
 
 /**
- * LoadingFallback — the ONE chunk-load placeholder.
- *
- * There were three near-identical skeletons (SurfaceOutlet's SurfaceSkeleton,
- * SettingsMenu's TabFallback, LearnView's Fallback) and a dozen
- * `fallback={null}` sites, so a slow chunk either flashed a blank frame or a
- * different shape depending on where it loaded. This is the shared shape:
- * strictly matte zinc, no hue, no backdrop, small enough to stay out of the
- * entry chunk's way.
- *
- * `fallback={null}` is still correct for a boundary whose content is INVISIBLE
- * when idle (a closed modal, an overlay that renders null): a placeholder there
- * would paint chrome for something that is not on screen. A boundary that knows
- * its own visibility passes `open ? <LoadingFallback variant="dialog" /> : null`
- * (`components/shell/AppOverlays.tsx`), so an open before the chunk lands is
- * still answered.
+ * What shows while a part of the app loads. For something that isn't visible, such as a closed window, use null
+ * instead; if it was already opened, use the `dialog` form (see `components/shell/AppOverlays.tsx`).
  */
 interface LoadingFallbackProps {
     /**
-     * surface: a whole lazy workspace route
-     * panel:   a lazy tab / settings body
-     * inline:  one text line
-     * control: a toolbar control's footprint (no layout shift)
-     * dialog:  a lazy modal/drawer that was opened before its chunk landed —
-     *          the panel shape on the modal backdrop, so the open is answered
+     * surface: a whole page
+     * panel: a tab
+     * inline: a line of text
+     * control: a button, in its size, so that nothing moves
+     * dialog: a window that was opened before it had loaded
      */
     variant?: 'surface' | 'panel' | 'inline' | 'control' | 'dialog';
     label?: string;

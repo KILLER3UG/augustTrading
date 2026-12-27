@@ -4,14 +4,8 @@ import { getPreference, setPreference, removePreference, PREF_KEYS } from '../se
 import { isProviderReady } from '../utils/providerUtils';
 
 /**
- * The casual-chat model (used when ensemble is off): the app-wide composer
- * pick, persisted in Preferences and mirrored to localStorage. Empty until
- * loaded or chosen — the pipeline falls back to the first ready provider's
- * model. Lifted out of `App` (O-105) unchanged.
- *
- * The one model-change writer for every chat home is the dock composer's own
- * handler (app-wide default AND the active session row); the Agents surface's
- * separate chip died with the workspace merge.
+ * The model chosen in the composer, stored for the whole app. Empty until loaded or chosen; then the first ready
+ * provider's model is used. The composer of the dock is what changes it.
  */
 export function useChatModelPreference(providerConfigs: ProviderConfig[], readyProviders: ProviderConfig[]) {
     const [selectedChatModel, setSelectedChatModel] = useState(() => {
@@ -49,10 +43,8 @@ export function useChatModelPreference(providerConfigs: ProviderConfig[], readyP
         }
     }, [selectedChatModel]);
 
-    // SINGLE ACTIVE MODEL: skill reformatting runs on the composer's pick —
-    // the one model decision in the app. A legacy stored format pick
-    // (skill_format_model_v1) survives only as an invisible fallback for
-    // installs that had one; there is no second picker in the UI.
+    // Skills are formatted with the same model. An older separate choice (skill_format_model_v1) is used only when
+    // nothing else is set.
     const skillFormatPair = useMemo(() => {
         if (selectedChatModel) return selectedChatModel;
         try {
@@ -65,11 +57,8 @@ export function useChatModelPreference(providerConfigs: ProviderConfig[], readyP
         return model ? `${first.id}::${model}` : '';
     }, [selectedChatModel, readyProviders]);
 
-    // The composer's model selection is provider-qualified
-    // (`providerId::modelId`) so a model name offered by TWO providers
-    // answers from the one the user actually picked, not whichever provider
-    // happened to be scanned first. Migrate the legacy bare-model preference
-    // to the qualified form once the provider list exists.
+    // Stored as `providerId::modelId`, because two providers can have a model of the same name. An older choice without
+    // the provider is changed once the providers are known.
     const chatModelMigratedRef = useRef('');
     useEffect(() => {
         if (!selectedChatModel || selectedChatModel.includes('::')) return;

@@ -1,20 +1,6 @@
 /**
- * drawingsControl — the ONE place that mutates stored drawings.
- *
- * Before this, every call site did the same four steps by hand:
- *
- *     load…(sid, symbol) → [...existing, ...incoming] → .slice(-CAP) → save…
- *
- * which is easy to get subtly wrong: the cap is applied in a different place
- * per call site, `symbolRef.current` vs `t.symbol` can disagree after a coin
- * switch, and a save that skips the cap leaves the blob to grow. This is the
- * same shape as Vela's `chart.drawings` control (`add`/`remove`/`update`/
- * `setTool` + doc persistence), adapted to what August actually stores:
- * per session, per coin, in TWO buckets that must not clobber each other —
- * the user's shapes and the model's own.
- *
- * It is a thin object, not a store: it holds no canvas and no React state, so
- * the merge/cap/persist rules stay unit-testable.
+ * The only place that changes stored drawings. It loads, adds, limits the number and stores, per chat and coin. The
+ * trader's drawings and the model's are stored apart and never overwrite each other.
  */
 import {
     saveSessionDrawings,
@@ -29,18 +15,16 @@ import { getActiveUsername } from '../../utils/activeUser';
 export type DrawingBucket = 'user' | 'model';
 
 interface BucketIo {
-    /** The SYNC merge base: the in-memory mirror the initial async load has
-     *  already resolved. Mutations mutate what is loaded and re-persist, so a
-     *  store read per call is gone — it was both a latency cost and a race
-     *  against the debounced writer. */
+    /**
+     * From memory, already loaded. Reading the store each time would be slow and could miss a change that isn't written
+     * yet.
+     */
     load: (sessionId: string, symbol: string, username?: string) => ChartDrawing[];
     save: (sessionId: string, symbol: string, drawings: ChartDrawing[], username?: string) => void;
 }
 
 const BUCKETS: Record<DrawingBucket, BucketIo> = {
-    // Each bucket merges against ITS OWN mirror — the sync reader was
-    // bucket-blind once, and a model shape landing off-view merged against
-    // the user's map and rewrote the model store with it.
+    // Each kind reads its own store, or the model's would be overwritten with the trader's.
     user: { load: (sid, sym, user) => readSessionDrawingsSync('user', sid, sym, user), save: saveSessionDrawings },
     model: { load: (sid, sym, user) => readSessionDrawingsSync('model', sid, sym, user), save: saveSessionModelDrawings },
 };
@@ -53,11 +37,7 @@ export const capDrawings = (drawings: ChartDrawing[]): ChartDrawing[] =>
             ? { ...d, points: d.points.slice(0, MAX_POINTS_PER_DRAWING) }
             : d));
 
-/**
- * A control bound to one session + coin + bucket. Construct it where the
- * symbol is already known — passing `symbolRef.current` at call time is what
- * let a coin switch write shapes under the wrong coin.
- */
+/** For one chat, coin and kind. Create it where the coin is known; a later look could find another coin already open. */
 export interface DrawingsControl {
     readonly bucket: DrawingBucket;
     readonly sessionId: string;

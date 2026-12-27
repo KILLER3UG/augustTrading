@@ -1,15 +1,7 @@
 /**
- * streamCoalescerCore — pure frame-coalesced delta batcher for Desk & Chat SSE
- * streaming hot paths.
- *
- * Accumulates high-frequency `text` and `reasoning` updates and emits at most
- * once per scheduled frame (~16ms via `requestAnimationFrame` or injected
- * scheduler), with synchronous `flush()` on tool boundaries, card patches,
- * abort, error, and stream completion so zero characters are ever dropped or
- * delayed.
- *
- * Pure TypeScript: ZERO React, DOM, `window`, storage, or network imports
- * (`check:boundaries` enforces this).
+ * Collects arriving text and thinking and passes it on at most once per frame (about 16 ms), so that the page isn't
+ * drawn for every letter. `flush()` passes the rest on at once, before tools and cards and at the end, so nothing is
+ * lost.
  */
 
 export interface CoalescedDeltaBatch {
@@ -151,12 +143,7 @@ export const createDeltaCoalescer = (options: DeltaCoalescerOptions): DeltaCoale
                 cancelFn(frameHandle);
                 frameHandle = null;
             }
-            // Drop the SNAPSHOTS too, not only the dirty flags: cancel() is the
-            // abort path, and an appendText() after it must start from nothing.
-            // Leaving pendingText/pendingReasoningFull holding the aborted turn
-            // made the first append of the NEXT turn concatenate onto the stale
-            // aborted text and paint a ghost prefix of a sentence that was
-            // never answered.
+            // Also forget the collected text. Otherwise the next turn would start with the text of the stopped one.
             hasText = false;
             hasReasoningDelta = false;
             pendingText = '';

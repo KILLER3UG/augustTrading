@@ -1,8 +1,4 @@
-/**
- * chartData — pure mappers feeding the local canvas chart (lightweight-charts)
- * from the app's own kline fetchers. Keeping the conversions pure means the
- * chart's data contract is unit-tested without a canvas or the network.
- */
+/** Turns the app's candles and analyses into what the chart (lightweight-charts) needs. */
 
 import { Kline } from '../analysis/MarketDataService';
 import { TradeAnalysis, Message } from '../../types';
@@ -16,13 +12,9 @@ interface CandlePoint {
     high: number;
     low: number;
     close: number;
-    /** Base-asset volume, when the source kline carried it. The volume
-     *  SERIES is separate, but the volume-WEIGHTED studies (VWAP, CVD) read
-     *  their weight from the candle row — a chart study and its weight in
-     *  one place, so they cannot disagree. */
+    /** The volume in coins, for VWAP and CVD. */
     volume?: number;
-    /** Taker-buy volume (Binance kline field 9), when present: the REAL
-     *  delta for the CVD study. Absent on old cached rows and test fixtures. */
+    /** The bought part of it, for the real CVD. Missing in some older data. */
     takerBuyVolume?: number;
 }
 
@@ -55,26 +47,17 @@ export interface ChartLevel {
     dashed: boolean;
 }
 
-/** Positive-price read over the CANONICAL parser (utils/analysisUtils) —
- *  range-aware ("3210 - 3220" → midpoint) and annotation-safe, so the chart
- *  overlay reads the same entry value the SL/zone math uses. */
+/** A price above zero. For "3210 - 3220" it is the middle, as in all other places. */
 const parsePrice = (v: string | number | undefined): number | null => {
     if (v === undefined || v === null) return null;
     const n = typeof v === 'number' ? v : parsePriceCanonical(String(v));
     return Number.isFinite(n) && n > 0 ? n : null;
 };
 
-/**
- * The verdict overlay: draw the CURRENT analysis' Entry/SL/TPs on the chart
- * so the surface shows August's own read of the tape, not just candles.
- * Returns [] when there is no verdict or it belongs to a different coin.
- */
+/** Entry, stop and targets of the current analysis as lines. Empty when it is about another coin. */
 export const verdictLevels = (analysis: TradeAnalysis | null | undefined, symbol: string): ChartLevel[] => {
     if (!analysis) return [];
-    // Canonical base assets (utils/symbol). The old un-anchored strip mapped a
-    // bare 'USDC' coinName to '' and dropped the overlay entirely; baseOf
-    // keeps a bare stablecoin whole, and both sides of the comparison now
-    // derive their base through the SAME helper.
+    // `baseOf` on both sides, so that a coin such as USDC keeps its name.
     const aCoin = baseOf(analysis.coinName || '');
     const sCoin = baseOf(symbol);
     if (!aCoin || aCoin !== sCoin) return [];
@@ -83,8 +66,7 @@ export const verdictLevels = (analysis: TradeAnalysis | null | undefined, symbol
     if (entry) levels.push({ label: 'Entry', price: entry, color: '#d4d4d8', dashed: false });
     const sl = parsePrice(analysis.stopLoss);
     if (sl) levels.push({ label: 'Stop', price: sl, color: '#f43f5e', dashed: true });
-    // Four lines, as the mock draws them: entry, stop, and at most two
-    // targets. A fifth line turned the tape into a ladder of labels.
+    // At most two targets, or there would be too many labels.
     (analysis.takeProfit || []).slice(0, 2).forEach((tp, i) => {
         const p = parsePrice(tp.price);
         if (p) levels.push({ label: `TP${i + 1}`, price: p, color: '#10b981', dashed: true });
@@ -92,20 +74,8 @@ export const verdictLevels = (analysis: TradeAnalysis | null | undefined, symbol
     return levels;
 };
 /**
- * The verdict the chart overlays its Entry/SL/TP lines with: the newest row that
- * settled a plan.
- *
- * Keyed on Message.proposal — what a tool-bearing turn stamps on its own row
- * (useAnalysisPipeline.ts:1360, chatSurfaceTurn.ts:293). It used to key on the
- * DEBATE shapes (ensembleProgress, more than one modelsUsed entry, debateTurns)
- * and read analysis off the row the verdict finalizer had just settled. That
- * finalizer is deleted and a tool turn never mints a TradeAnalysis, so every new
- * run went quiet while the chart kept reading the prop: a live reader with no
- * live writer. analysis stays as the fallback for rows written before the cut.
- *
- * `symbol` scopes the walk to the coin the chart is drawing. Without it a newer
- * plan for ANOTHER coin shadowed the current one: switching back to the first
- * coin drew no overlay even though its plan was still in the thread.
+ * The newest message with a plan, whose levels the chart shows. `Message.proposal` has it; older messages have
+ * `analysis`. With `symbol`, only plans for that coin count, or a newer one for another coin would hide it.
  */
 export const latestChartVerdict = (messages: Message[], symbol?: string | null): TradeAnalysis | null => {
     const wanted = symbol ? baseOf(symbol) : '';

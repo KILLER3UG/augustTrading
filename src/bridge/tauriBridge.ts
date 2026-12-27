@@ -1,22 +1,7 @@
 /**
- * tauriBridge — the `window.electronAPI` surface, backed by Tauri v2.
- *
- * The renderer is shared between two shells: the browser and the Tauri desktop
- * app. This module is the desktop adapter: when the Tauri IPC internals are
- * present it installs `window.electronAPI` (the name is kept from the retired
- * Electron shell, whose preload defined the shape), so every consumer keeps
- * reading one global.
- *
- * LAZY BY CONSTRUCTION. `@tauri-apps/api` is imported with dynamic `import()`
- * inside `installTauriBridge`, so the browser bundle never loads
- * it. In a non-Tauri runtime the function resolves `false` without touching
- * the network, the window or the module graph.
- *
- * COMMAND CONTRACT. Electron channels (`app:get-version`) become Tauri command
- * names (`app_get_version`); every payload is passed as a named argument
- * object. Event channels keep their exact names. The mapping lives in
- * `TAURI_COMMANDS` / `TAURI_EVENTS` below and is the contract the Rust command
- * handlers in `src-tauri` implement.
+ * Connects the page to the desktop app (Tauri v2) through `window.electronAPI`; the name is from the older desktop app.
+ * Tauri's code is only loaded there, so in a browser this returns `false` and loads nothing. The names in
+ * `TAURI_COMMANDS` and `TAURI_EVENTS` must match the Rust side in `src-tauri`.
  */
 
 import type { ElectronUpdateStatus } from '../types/electron';
@@ -77,8 +62,7 @@ export const TAURI_COMMANDS = {
     'paper-desk:status': 'paper_desk_status',
 } as const;
 
-/** Electron IPC event channel → Tauri event name. Names are identical on
- *  purpose: the Rust side emits under the same string. */
+/** The Rust side sends events under exactly these names. */
 export const TAURI_EVENTS = {
     'agent-bridge:request': 'agent-bridge:request',
     'local-models:progress': 'local-models:progress',
@@ -99,8 +83,7 @@ export interface TauriQuantBridge {
     indicators: (kind: string, input: unknown) => Promise<unknown>;
 }
 
-/** The paper desk card's single read (`src-tauri/src/commands/paper_desk.rs`).
- *  It reads a JSON file the quant desk writes; the app never runs Python. */
+/** Reads the file of the paper trading desk (`src-tauri/src/commands/paper_desk.rs`). The app never runs its Python. */
 export interface TauriPaperDeskBridge {
     status: () => Promise<unknown>;
 }
@@ -133,8 +116,7 @@ export interface TauriRepoBridge {
     list: (rel?: string) => Promise<{ ok: boolean; path?: string; entries?: Array<{ path: string; dir: boolean }>; error?: string }>;
     read: (rel: string) => Promise<{ ok: boolean; path?: string; content?: string; error?: string }>;
     write: (rel: string, content: string) => Promise<{ ok: boolean; path?: string; checkpoint?: string; error?: string }>;
-    /** Starts the background typecheck/build and returns at once; later
-     *  calls report `running`, then the finished result (once). */
+    /** Starts the check and build, and returns at once. Later calls say `running`, then the result, once. */
     apply: () => Promise<{ ok: boolean; started?: boolean; running?: boolean; script?: string | null; output?: string | null; error?: string | null; applied?: string | null; note?: string }>;
     /** Starts the background setup and returns at once; call again to read progress. */
     setup: () => Promise<{ ok: boolean; started?: boolean; running?: boolean; root?: string; step?: string | null; note?: string; error?: string; setup?: TauriRepoSetupProgress }>;
@@ -237,8 +219,7 @@ export interface TauriBridgeAdapter {
 export const isTauriRuntime = (): boolean =>
     typeof window !== 'undefined' && TAURI_INTERNALS_KEY in window;
 
-/** Node-style platform string (`win32` | `darwin` | `linux`), matching
- *  Electron's `process.platform` as far as a webview user agent can tell. */
+/** `win32`, `darwin` or `linux`, as far as the browser tells. */
 export const platformForUserAgent = (userAgent: string): string => {
     if (/Windows/i.test(userAgent)) return 'win32';
     if (/Macintosh|Mac OS X|iPhone|iPad/i.test(userAgent)) return 'darwin';
@@ -254,8 +235,7 @@ interface TauriApis {
     createExchangeBridge: typeof import('./exchangeBridge').createExchangeBridge;
 }
 
-/** Dynamic on purpose: this is the only reference to `@tauri-apps/api` in the
- *  renderer, and it is executed only inside a Tauri webview. */
+/** The only place that loads `@tauri-apps/api`, and only in the desktop app. */
 const loadTauriApis = async (): Promise<TauriApis> => {
     const [core, event, exch] = await Promise.all([
         import('@tauri-apps/api/core'),
@@ -280,9 +260,7 @@ const createAdapter = ({ invoke, listen, createExchangeBridge }: TauriApis): Tau
         });
     };
 
-    /** Synchronous unsubscribe over Tauri's async `listen`, mirroring the
-     *  preload's `subscribe` helper. A listener disposed before registration
-     *  completes is unregistered as soon as it exists. */
+    /** Tauri's `listen` answers later. A listener ended before that is removed as soon as it exists. */
     const subscribe = <T>(event: string, callback: (payload: T) => void): TauriUnsubscribe => {
         let unlisten: TauriUnsubscribe | null = null;
         let disposed = false;
@@ -342,9 +320,7 @@ const createAdapter = ({ invoke, listen, createExchangeBridge }: TauriApis): Tau
                             return;
                         }
                         unlisten = fn;
-                        // The preload announces readiness right after
-                        // registering the listener; registration is async
-                        // here, so ready follows it instead.
+                        // Only when the listener is there, so that no message is lost.
                         send(TAURI_COMMANDS['agent-bridge:ready']);
                     })
                     .catch((error: unknown) => {
@@ -422,10 +398,8 @@ const createAdapter = ({ invoke, listen, createExchangeBridge }: TauriApis): Tau
 let pendingInstall: Promise<boolean> | null = null;
 
 /**
- * Install the Tauri-backed `window.electronAPI` once, before React mounts.
- *
- * Resolves `false` in a browser (no Tauri internals), in Electron (the preload
- * already owns the global) and when installation fails. Never rejects.
+ * Sets up `window.electronAPI` before the app starts. `false` in a browser, when it is already there, or when it fails.
+ * Never throws.
  */
 export const installTauriBridge = (): Promise<boolean> => {
     if (!isTauriRuntime()) return Promise.resolve(false);

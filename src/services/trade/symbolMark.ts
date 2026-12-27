@@ -1,32 +1,16 @@
 /**
- * symbolMark — the ONE answer to "what is the live mark for THIS symbol?".
- *
- * WHY. The viewed chart's snapshot carries one `markPrice`, and it is the
- * price of whatever coin the chart shows. Several readers took it as "the live
- * mark" without asking which coin it belonged to: a ZECUSDT short card (entry
- * 717) read BTC's 46,9xx while the chart showed BTC, and every guard on it
- * fired falsely — "+6447% from entry", "Price breached SL", a plausibility
- * notice that the target sat 98% below "the live price", an adversary review
- * run against BTC candles. The level-watch was right all along because it
- * ticks only the viewed symbol's plans.
- *
- * The rule here: a mark is used only when it is KNOWN to be this symbol's.
- *  1. The chart snapshot's mark, when the snapshot names this symbol.
- *  2. Otherwise this symbol's own stream frame (`futuresStreams`), only while
- *     it is fresh (`SYMBOL_MARK_FRESH_MS`).
- *  3. Otherwise null. A null mark makes every reader say "unverified" (no
- *     drift chip, no SL-breach alarm, no distance claim). It never borrows
- *     another symbol's price.
+ * The current price of a certain coin. The chart's price belongs to the coin on the chart; used for another, it would
+ * set off false warnings. In order:
+ * 1. the chart's price, if it shows this coin
+ * 2. the coin's own live price, if it is fresh
+ * 3. null; then the caller says it can't check
  */
 import { getPaperLiveFrame } from './futuresStreams';
 
-/** A stream frame older than this is not a live mark. The frames arrive at
- *  ~1s while a socket is up; 10s tolerates a hiccup without letting a
- *  disconnected feed's last print pass as live. */
+/** Prices come about every second. 10 seconds allow a short break, but not a lost connection. */
 export const SYMBOL_MARK_FRESH_MS = 10_000;
 
-/** The part of a chart snapshot this module reads. Structural, so a service
- *  can pass the canvas snapshot without importing the component type. */
+/** Only the fields needed here, so that this file doesn't import the component. */
 interface ChartMarkSource {
     symbol?: string | null;
     markPrice?: number | null;
@@ -46,8 +30,7 @@ export const sameSymbol = (a: string | null | undefined, b: string | null | unde
 
 const positive = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v) && v > 0;
 
-/** Pure core: pick this symbol's mark from the sources a caller already read.
- *  `frameMark` must already be this symbol's fresh frame (or null). */
+/** `frameMark` must be a fresh price of this coin, or null. */
 export const pickSymbolMark = (
     symbol: string | null | undefined,
     sources: { chart?: ChartMarkSource | null; frameMark?: number | null },

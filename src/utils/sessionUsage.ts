@@ -31,10 +31,7 @@ export const loadSessionUsage = async (): Promise<SessionUsageEntry[]> => {
     return Array.isArray(stored) ? stored : [];
 };
 
-// Read-modify-write on one key, so two runs settling together (a detached eval
-// beside the trader's own) would read the same base array and the second
-// write would drop the first entry — Settings → Session Usage would quietly
-// under-report. Same serialization shape as services/bots/BotRegistry.ts.
+// One write after another. Two runs that end together would otherwise lose one entry.
 let queue: Promise<unknown> = Promise.resolve();
 const enqueue = <T>(op: () => Promise<T>): Promise<T> => {
     const run = queue.then(op, op);
@@ -50,17 +47,8 @@ const appendSessionUsage = async (entry: SessionUsageEntry): Promise<void> => {
 };
 
 /**
- * The tool turn's writer. One mapping, so every run that answers — Agents surface,
- * Chart AI dock, or a schedule — lands the same shape, and the Session Usage
- * panel stops depending on a verdict finalizer that stage 19 took out of the send
- * path (with that gone the panel had a reader and no writer: it rendered an empty
- * ledger for every run the trader made).
- *
- * `promptTokens`/`completionTokens` are what the PROVIDER reported, summed over
- * the turn's rounds. They stay 0 when the provider sent no usage frame — that is
- * a gap in the measurement, not a cheap run, and `usageCalls` says which.
- * `costUsd` is left undefined unless the caller has real rates: an invented price
- * is worse than no price. `tokensEst` is the volume this app itself saw.
+ * Notes what a turn used, for all places that answer. The token numbers are the provider's, over all rounds; 0 means it
+ * gave none, see `usageCalls`. `costUsd` stays empty without real prices. `tokensEst` is August's own estimate.
  */
 export const recordToolTurnUsage = (args: {
     startedAt: number;
@@ -88,8 +76,7 @@ export const recordToolTurnUsage = (args: {
         direction: args.direction,
         models: usageCalls > 0 ? [{ modelId, tokens: usage.totalTokens || usage.promptTokens + usage.completionTokens }] : undefined,
     }).catch(error => {
-        // Fire-and-forget, but never silently: the finalizer's own note says a
-        // quota rejection here once surfaced as an unhandled rejection.
+        // Nobody waits for this, so say it here when it fails.
         console.error('[SessionUsage] Could not record turn usage:', error);
     });
 };

@@ -1,23 +1,12 @@
 import type React from 'react';
 
 /**
- * rovingKeys — the keyboard contract a composite role promises, written once.
- *
- * `role="tablist"`, `radiogroup` and `menu` each tell a screen reader "arrow
- * keys move inside me". A container that advertises the role and handles no
- * key strands a keyboard user on its first item (open-items O-67). Journal and
- * the trade-mode switcher carried their own copies of the fix; every other
- * composite now takes this one.
- *
- * - Arrows move between the items (Left/Right, Up/Down, or both), wrapping.
- * - Home / End jump to the first / last item.
- * - `activate` (tabs, radios): landing on an item IS choosing it — the item is
- *   clicked, so its own onClick stays the one place selection happens.
- * - Enter / Space on an item that is not a native button clicks it.
- * - `onEscape` (menus): closes, and the key is contained so it never reaches
- *   the app-level handler that cancels a running analysis.
- *
- * Disabled items (`disabled` or `aria-disabled="true"`) are skipped.
+ * Keyboard control for tabs, choices and menus, whose roles promise arrow keys to screen readers.
+ * - Arrows move and start over at the end; Home and End jump.
+ * - `activate`: moving to an item also chooses it, by a click.
+ * - Enter and Space click an item that isn't a button.
+ * - `onEscape` closes a menu, and the key goes no further, or it would stop a running analysis.
+ * Items that are off are skipped.
  */
 
 type RovingRole = 'tab' | 'radio' | 'menuitem' | 'option';
@@ -101,10 +90,10 @@ export const rovingKeyDown = (options: RovingOptions) => (event: React.KeyboardE
     if (activate) item.click();
 };
 
-/** A stable ref callback for a menu or listbox that should take focus when it
- *  opens: the first enabled item is focused once, on mount, unless focus is
- *  already inside (a search field, say). Stable on purpose — an inline arrow
- *  would refocus on every render. */
+/**
+ * Puts the focus on the first item when a menu opens, unless it is already inside. Always the same function, or it
+ * would run at every render.
+ */
 export const focusFirstMenuItem = (el: HTMLElement | null): void => {
     if (!el || el.contains(document.activeElement)) return;
     const first = rovingItems(el, 'menuitem')[0] ?? rovingItems(el, 'option')[0];

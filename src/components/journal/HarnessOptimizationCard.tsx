@@ -9,24 +9,10 @@ import {
 import { getSelfModMode } from '../../services/selfMod/SelfModificationService';
 
 /**
- * Harness optimization card (Enhancement 3; Meta-RAM upgrade) — the trader's
- * gate on the ONE harness revision the loop proposes, and the one-tap
- * rollback to the ranked parent pool.
- *
- * The pass (deterministic, on the heartbeat) consolidates evidence in three
- * map-reduce steps — per-trade summaries, per-session diagnoses, cross-session
- * consolidation — and stages a pending proposal when ≥2 recurring failures of
- * one kind appear. NOTHING changes until a tap here. Approve routes through
- * proposePromptChange (applied, ledgered, revertible); the holdout measures
- * the approved revision against the resolved signals that follow, and a
- * regression flips the card to a revert recommendation. Every approved
- * revision enters the parent pool with its measured delta; the best-ranked
- * parent is one tap away whenever the trader wants it back.
- *
- * Monochrome by convention: green/red are reserved for Long/Short, TP/SL and
- * Approve/Reject semantics — this card is a review surface, so zinc. The
- * status badge is the one high-contrast element: a pending decision must not
- * be missed.
+ * August's proposal to change its own instructions, with the reasons, and the way back to an earlier version. Proposed
+ * when the same mistake appears at least twice. Nothing changes until the trader approves, and it can be undone.
+ * Afterwards the results are measured, and if they are worse the card advises to go back. No green or red here, because
+ * those colours are for trades.
  */
 export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ username }) => {
     const [state, setState] = useState<HarnessOptimizationState | null>(null);
@@ -73,8 +59,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
         typeof v === 'number' ? `${Math.round(v * 100)}%` : '—';
     const deltaLabel = (v: number | null): string =>
         v === null ? 'measuring' : `${v > 0 ? '+' : ''}${v}pp`;
-    // Identical evidence facts (the same measured sentence on two rows) are
-    // one bullet, not two — the count rides the symptom.
+    // The same reason on two rows is shown once.
     const evidence = p
         ? [...new Map(p.evidence.map(e => [e.fact, e])).values()].slice(0, 3)
         : [];
@@ -191,8 +176,7 @@ export const HarnessOptimizationCard: React.FC<{ username: string }> = ({ userna
                 </>
             )}
 
-            {/* The ranked parent pool — measured harnesses the trader can
-                return to in one tap. Renders even between proposals. */}
+            {/* Earlier versions with their results, to go back to. */}
             {pool.length > 0 && (
                 <div className={p ? 'mt-4 border-t border-hairline pt-3' : ''} data-testid="harness-opt-parent-pool">
                     <p className="text-ui-2xs font-bold text-zinc-500">

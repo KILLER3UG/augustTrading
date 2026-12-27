@@ -1,19 +1,6 @@
 /**
- * LayoutSwitch — the [Desk | Chat] segmented pill, in both sizes it appears at.
- *
- * The owner's ruling (2026-11-17): a LAYOUT MODE of the one workspace, never a
- * second surface. Desk = chart + dock side by side; Chat hides the chart and
- * centers the stream. The segments route through `onSelectSurface` where the
- * caller has one (Desk selects the trade surface, Chat the agents surface —
- * the surface handler flips the layout to match), because with the icon strip
- * gone the pill IS the surface switch; `LayoutMiniToggle` in the collapsed
- * header bar flips the layout alone — a header has no surface router, and a
- * trader who collapsed the sidebar did not ask to change routes.
- *
- * Two truths live on one segment and both are honest: `aria-pressed` is the
- * LAYOUT in effect (Alt+D can desync it from the surface on the desk),
- * `aria-current` is the SURFACE the pill would land on. Alt+D toggles from
- * anywhere; the pill shows where you are.
+ * The switch between Desk (chart and chat side by side) and Chat (only the chat). `aria-pressed` is the layout that is
+ * on, `aria-current` the page; Alt+D can make them differ. `LayoutMiniToggle` in the header changes only the layout.
  */
 import React, { useSyncExternalStore } from 'react';
 import {
@@ -27,8 +14,7 @@ const SEGMENTS: ReadonlyArray<{
     label: string;
     short: string;
     title: string;
-    /** Literal ids, not templates: a testid a probe or a contract pin can
-     *  grep for is a testid that cannot drift by accident. */
+    /** Written out in full, so that tests can search for it. */
     testId: string;
     miniTestId: string;
 }> = [
@@ -94,8 +80,7 @@ interface LayoutMiniToggleProps {
     onSelectSurface?: (surface: AppSurface) => void;
 }
 
-/** The collapsed sidebar's compact bar (beside `nav-rail-toggle-header`) and
- *  the unified Electron titlebar's layout pill: the same two segments at D/C. */
+/** The small form for the header and the title bar. */
 export const LayoutMiniToggle: React.FC<LayoutMiniToggleProps> = ({ surface, onSelectSurface }) => {
     const layout = useLayout();
     return (

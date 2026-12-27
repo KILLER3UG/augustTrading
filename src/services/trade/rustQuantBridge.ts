@@ -1,18 +1,7 @@
 /**
- * rustQuantBridge — the Rust quant cores behind Tauri, with the TypeScript
- * implementations as the transparent fallback.
- *
- * LAZY BY CONSTRUCTION. `@tauri-apps/api` is imported with a dynamic
- * `import()` only inside a Tauri webview, so the browser and Electron bundles
- * never load it. Outside Tauri (or when the command is not wired yet) each
- * call falls through to the TypeScript core, so every consumer sees the same
- * result either way.
- *
- * A FALLBACK IS NOT SILENT. Every rejected invoke is recorded (the command and
- * its error) in one observable status: `getRustQuantFailure` reads the last
- * one and `subscribeRustQuantFailures` streams them to a diagnostics surface.
- * The TypeScript core still answers, because the app must work in a browser
- * and in dev where there is no Rust to call.
+ * Runs calculations in Rust in the desktop app, and in TypeScript elsewhere or when Rust fails. Both give the same
+ * result. Tauri's code is loaded only in the desktop app. Failures aren't hidden: `getRustQuantFailure` has the last
+ * one, and `subscribeRustQuantFailures` reports each.
  */
 
 import { isTauriRuntime } from '../../bridge/tauriBridge';
@@ -116,11 +105,7 @@ const loadInvoke = async (): Promise<InvokeFn | null> => {
 
 type RustCall<T> = { ok: true; value: T } | { ok: false };
 
-/**
- * One invoke, recorded on failure. `ok` is separate from the value because
- * `null` is a legitimate answer from the signal and profile commands (an
- * open signal, a degenerate window) and must not be mistaken for a failure.
- */
+/** One call, with its failure noted. `ok` is separate, because `null` is a valid result. */
 const callRust = async <T>(command: string, args: Record<string, unknown>): Promise<RustCall<T>> => {
     const invoke = await loadInvoke();
     if (!invoke) return { ok: false };
@@ -192,8 +177,7 @@ export interface AmtSnapshotInput {
 
 export type AmtSnapshotRead = { ok: true; snapshot: unknown } | { ok: false; reason: string };
 
-/** The AMT detector. Rust only: there is no TypeScript core to fall back to, so
- *  a missing runtime or a failed call is a reason the caller must show. */
+/** The auction detector exists only in Rust. When it can't run, the caller must show why. */
 export const runAmtSnapshot = async (input: AmtSnapshotInput): Promise<AmtSnapshotRead> => {
     const invoke = await loadInvoke();
     if (!invoke) return { ok: false, reason: 'the AMT read runs in the August desktop app only' };

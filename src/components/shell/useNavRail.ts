@@ -2,29 +2,16 @@ import { useCallback, useEffect, useState } from 'react';
 import { useColumnResize } from '../../hooks/useColumnResize';
 import { NAV_RAIL_AUTO_COLLAPSE_PX, NAV_RAIL_EXPANDED_PX } from './shellChrome';
 
-/** Persisted nav-rail collapse state. Deliberately NOT per-profile: the rail
- *  is a property of the window, not of who is signed into it, and two profiles
- *  on one machine should see the same rail they left behind. The key predates
- *  the separate width key and is kept so an existing collapsed rail survives. */
+/** Is the left column folded? Stored for the window, not for each profile. */
 const NAV_RAIL_KEY = 'nav_rail_width_v1';
-/** The dragged width — numeric and separate from the collapse token, so
- *  dragging the rail never expands a collapsed one and collapsing never
- *  forgets the width. */
+/** The width it was dragged to. Stored apart, so that folding doesn't forget it. */
 const NAV_RAIL_WIDTH_KEY = 'nav_rail_expanded_px_v1';
 const NAV_RAIL_MIN_PX = 200;
 const NAV_RAIL_MAX_PX = 360;
 
 /**
- * ── Nav rail (D2) ───────────────────────────────────────────────────────
- * The rail is the navigation now: a 56px column that expands to 280px,
- * instead of a drawer the whole surface list was hidden behind.
- *
- * The preference is persisted like every other layout choice, but the
- * window gets the last word: below 1024px there is no room for a 280px
- * panel beside a chart, so the rail is a rail regardless of what the user
- * last chose. That override is applied at RENDER time rather than stored
- * back, so widening the window restores the choice the user actually made
- * instead of leaving it silently overwritten. Lifted out of `App` (O-105).
+ * The left column: 56px folded, 280px open. Below 1024px it is always folded. That isn't stored, so a wider window
+ * brings back what the trader chose.
  */
 export function useNavRail() {
     const [isNavRailExpanded, setIsNavRailExpanded] = useState(() => {
@@ -44,17 +31,12 @@ export function useNavRail() {
         try { localStorage.setItem(NAV_RAIL_KEY, isNavRailExpanded ? 'expanded' : 'collapsed'); }
         catch { /* private mode */ }
     }, [isNavRailExpanded]);
-    // Below NAV_RAIL_AUTO_COLLAPSE_PX the rail is not a column, it is a wall —
-    // so a user-OPENED rail at those widths is an overlay instead. Without the
-    // second flag the narrow override won whatever the header button did, and
-    // "Expand navigation" was rendered, advertised with aria-controls, and did
-    // nothing: at 390px the five surfaces were reachable only by Alt+1..5.
+    // In a narrow window the opened column lies over the page.
     const [isNavOverlayOpen, setIsNavOverlayOpen] = useState(false);
     const isNavRailOpen = isNavRailExpanded && (!isNavViewportNarrow || isNavOverlayOpen);
     const isNavOverlay = isNavViewportNarrow && isNavRailOpen;
     const toggleNavRail = useCallback(() => {
-        // Toggle the EFFECTIVE state, not the stored preference: at narrow
-        // widths the preference can read `expanded` while the rail is closed.
+        // By what is visible, not by what is stored: in a narrow window it can be stored as open while it is folded.
         const willOpen = !isNavRailOpen;
         if (isNavViewportNarrow) {
             setIsNavOverlayOpen(willOpen);
@@ -67,9 +49,7 @@ export function useNavRail() {
     // Closing the drawer leaves the stored choice alone, so widening the window
     // puts the rail back where the user left it.
     const closeNavOverlay = useCallback(() => setIsNavOverlayOpen(false), []);
-    // The rail's dragged width is shared by both modes — the shell rail and
-    // AgentsView's richer column are the same column at the same x — so the
-    // mode hop does not restack the content behind a different-width sidebar.
+    // The same width on all pages, so that nothing jumps when the page changes.
     const railResize = useColumnResize({
         storageKey: NAV_RAIL_WIDTH_KEY,
         defaultWidth: NAV_RAIL_EXPANDED_PX,

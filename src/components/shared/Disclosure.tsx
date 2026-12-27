@@ -1,26 +1,6 @@
 /**
- * Disclosure — the ONE expandable panel.
- *
- * The app had three ways to hide content behind a toggle, and they drifted:
- * the transcript's thinking row and its tool rows were native `<details>`,
- * while the automation card's "Reasoning (N)" (deleted 2026-10-24) was a
- * `<button>` plus a
- * grid-collapse `<div>`. Two mechanisms means two keyboard behaviours, two
- * focus treatments and two ways for the same content to look — and the
- * card's was the older one: a different disclosure for the same
- * kind of thing.
- *
- * So there is one component, and it is the NATIVE one: a `<details>` is a
- * toggle in every state without JavaScript, it is keyboard-operable for free,
- * and it is what the transcript already ships (and what the CSS and the
- * screen-reader behaviour were written against).
- *
- * The props are deliberately thin. This owns the SHAPE — a summary that is
- * always a toggle, a body that is always reachable — and nothing about what
- * goes inside: the summary is the caller's, the body is the caller's, and
- * the caller's classes and ref travel through untouched. A component that
- * grew an opinion about its contents would be the second place the styling
- * lived.
+ * A line that opens to more. Always the browser's `<details>`, which works with the keyboard by itself. The caller
+ * gives the line, the content and the looks.
  */
 import React from 'react';
 

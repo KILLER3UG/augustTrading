@@ -1,19 +1,7 @@
 /**
- * Controlled strategy-family vocabulary (Kakushadze & Serur, "151 Trading
- * Strategies" — SSRN 3247865).
- *
- * The book's core transferable idea is that every strategy belongs to a
- * small, named family, and each family behaves differently per market
- * regime. Until this existed, `TradeAnalysis.strategy` was free text, so
- * learning-loop statistics aggregated over strings the models invented —
- * "Trend continuation on pullback" and "pullback continuation (trend)" were
- * different buckets. This enum is the strategy-layer equivalent of what
- * PatternClassificationService already does for candle patterns: a fixed
- * vocabulary the whole harness keys on.
- *
- * Families are capability-agnostic (any provider/model can run any family)
- * and crypto-executable by construction — the book's fixed-income,
- * distressed-debt and tax-arbitrage families are deliberately absent.
+ * The fixed list of strategy families (after "151 Trading Strategies", SSRN 3247865). Models describe the same strategy
+ * in many words; with a fixed list the results can be counted together. Families that can't be traded with crypto are
+ * left out.
  */
 
 export const STRATEGY_FAMILIES = [
@@ -32,12 +20,7 @@ export type StrategyFamily = (typeof STRATEGY_FAMILIES)[number];
 const isStrategyFamily = (v: unknown): v is StrategyFamily =>
   typeof v === 'string' && (STRATEGY_FAMILIES as readonly string[]).includes(v);
 
-/**
- * Alias map for the many ways models and users name a family. Keys are the
- * normalized form (lowercase, `_` separators). Deliberately narrow: a value
- * that is neither a family nor a known alias is NOT guessed here — free text
- * goes through `classifyStrategyFamily` (utils/strategyFamily) instead.
- */
+/** Other names for the families, in small letters with `_`. Free text goes through `classifyStrategyFamily` instead. */
 const FAMILY_ALIASES: Record<string, StrategyFamily> = {
   momentum: 'trend_following',
   trend: 'trend_following',
@@ -85,11 +68,8 @@ const normalizeKey = (v: string): string =>
   v.trim().toLowerCase().replace(/[\s\-/]+/g, '_').replace(/[^a-z0-9_]/g, '');
 
 /**
- * Resolve anything family-shaped to a `StrategyFamily`: an exact enum value,
- * a known alias, or (via `classify` — injected to keep this module
- * dependency-free) a keyword scan of free text. Returns undefined when the
- * text carries no family signal; callers must NOT coerce to a default, so
- * "unknown" stays visibly unknown instead of polluting family statistics.
+ * The family of a text: its exact name, another name for it, or found by `classify`. Undefined when unclear. Don't
+ * replace that with a default, it would spoil the statistics.
  */
 export const normalizeStrategyFamily = (
   v: unknown,

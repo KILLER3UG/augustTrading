@@ -1,23 +1,10 @@
 /**
- * askUserInput — a seat's one way to STOP and ask the trader.
- *
- * A desk turn has no human in it: a model that needs to know "which account is
- * this for?" or "is 2R acceptable here?" can only guess, and a guess becomes an
- * analysis the trader did not ask for. This is the suspend/resume channel: the
- * tool parks the loop on a promise, the UI renders the questions inline, and the
- * turn continues with the answer.
- *
- * Three exits, and all three are real:
- *   answered    — the trader tapped an option or typed one.
- *   cancelled   — the turn was stopped, the question was superseded by a newer
- *                 one, or the trader pressed Cancel. The loop ends honestly
- *                 instead of resuming with a fabricated answer.
- *   timeout     — nobody answered inside the window. The tool result says so and
- *                 the seat is told to proceed on stated assumptions, never on an
- *                 invented answer.
- *
- * In memory on purpose: a pending question belongs to a live turn in this tab.
- * Persisting it would let a reload resurrect a question whose turn is gone.
+ * Lets a model ask the trader and wait. The questions show in the chat, and the turn goes on with the answer. It ends
+ * in one of three ways:
+ * - answered
+ * - cancelled, also when the turn stops or a newer question comes
+ * - timeout: nobody answered, and the model must say what it assumes instead
+ * Kept in memory only, because after a reload the turn is gone.
  */
 
 import { createEmitter } from '../../utils/emitter';
@@ -50,9 +37,7 @@ export type AskOutcome =
     | { kind: 'timeout' }
     | { kind: 'superseded' };
 
-/** How long a question stays open. Long enough to read a chart and answer, short
- *  enough that a walk-away does not hold the turn open to the transport's own
- *  five-minute stream ceiling. */
+/** Under the five minutes after which the connection would end. */
 export const ASK_USER_TIMEOUT_MS = 4 * 60_000;
 
 interface Pending extends AskRequest {
@@ -89,9 +74,7 @@ export const requestUserInput = (
     questions: AskQuestion[],
     opts: { asker?: string; signal?: AbortSignal; timeoutMs?: number } = {},
 ): Promise<AskOutcome> => {
-    // One open question at a time: a second ask supersedes the first, and the
-    // superseded turn's tool result says exactly that rather than pretending the
-    // trader ignored it.
+    // Only one question at a time. A new one ends the old one, and its result says so.
     for (const id of [...pending.keys()]) settle(id, { kind: 'superseded' });
     if (opts.signal?.aborted) return Promise.resolve({ kind: 'cancelled', reason: 'the turn was stopped before the question was shown' });
 
@@ -117,8 +100,7 @@ export const requestUserInput = (
     });
 };
 
-/** The trader's answer. Unknown ids are ignored silently: the turn that asked
- *  may already be gone, and a stale card must not resurrect it. */
+/** The trader's answer. Ignored when the turn that asked is gone. */
 export const answerUserInput = (id: string, answers: Record<string, string>): boolean => {
     if (!pending.has(id)) return false;
     settle(id, { kind: 'answered', answers });

@@ -1,21 +1,7 @@
 /**
- * bestSetups — the ONE ranking of "best" over a screener scan.
- *
- * The screener (`services/trade/screener.ts`) measures the market; this module
- * decides which measured rows are worth the trader's attention. Both readers
- * use it: the human screener panel's "Best setups" sort and the model's
- * `find_best_setups` desk tool. A second score would let the table and the
- * answer name different "best" coins, which is exactly the drift the
- * canonical-module rule exists to stop.
- *
- * The score is a CONFLUENCE COUNT, not a probability, a win rate or a grade.
- * Every point is traceable to a field the screener measured (live setups,
- * EMA regime, RSI14, the trigger's bar age, the trader's own W/L record), and
- * every point is printed as a reason beside the number. Nothing here fetches,
- * invents a price, or proposes an entry/stop/target — those come from a
- * packet on the chosen coin, not from a market-wide ranking.
- *
- * Pure and dependency-free: check-contracts can pin the arithmetic.
+ * Ranks the coins of a scan. The list on screen ("Best setups") and the model's `find_best_setups` both use it, so they
+ * name the same coins. The score counts reasons that agree (setups, trend, RSI, how fresh, the trader's record). It is
+ * no probability, and each point is shown with its reason. Entry, stop and target come from elsewhere.
  */
 
 import { priceDecimals } from '../../utils/formatters';
@@ -71,9 +57,7 @@ export interface BestSetupsResult {
     eligible: number;
 }
 
-/** The screener prints the personal edge as "7W/5L". Parse it here rather
- *  than widening ScreenerRow: the string is the panel's display format and
- *  this is the only reader that needs the numbers. */
+/** Reads "7W/5L", as the scan writes it. */
 const edgeRecord = (edge: string): { wins: number; losses: number; sample: number } | null => {
     const match = /^(\d+)W\/(\d+)L$/.exec((edge ?? '').trim());
     if (!match) return null;
@@ -84,19 +68,14 @@ const edgeRecord = (edge: string): { wins: number; losses: number; sample: numbe
         : null;
 };
 
-/**
- * Score one measured row. Returns `direction: null` for a row with no long or
- * short setup — a "watch" detector alone is not a trade candidate, and must
- * never be counted as one.
- */
+/** The score of one coin. `direction: null` when there is no long or short setup; a coin only to watch is no candidate. */
 export const bestSetupScore = (row: ScreenerRow): ScoreBreakdown => {
     const directional = row.setups.filter(s => s.side === 'long' || s.side === 'short');
     if (directional.length === 0) return { score: 0, direction: null, reasons: [] };
 
     const longs = directional.filter(s => s.side === 'long').length;
     const shorts = directional.length - longs;
-    // A tie is settled by measured context, never by a coin flip: the EMA
-    // regime first, then the 24h sign. Deterministic and explainable.
+    // When long and short are equal, the trend decides, then the change over 24 hours.
     let direction: SetupDirection;
     if (longs > shorts) direction = 'long';
     else if (shorts > longs) direction = 'short';
@@ -180,9 +159,7 @@ export const bestSetupScore = (row: ScreenerRow): ScoreBreakdown => {
     return { score, direction, reasons };
 };
 
-/** Rank a healthy scan. `universeFailed` is handled by the CALLER, which must
- *  say UNKNOWN rather than passing an empty array in here — an empty universe
- *  is a blind feed, not "no setups". */
+/** Ranks a scan. If the coins couldn't be loaded, the caller must say so; an empty list here would read as "no setups". */
 export const rankBestSetups = (rows: ScreenerRow[], options: RankBestOptions = {}): BestSetupsResult => {
     const limit = Math.min(Math.max(Math.round(options.limit ?? 8), 1), 20);
     const minScore = Math.min(Math.max(Math.round(options.minScore ?? 3), 0), 30);

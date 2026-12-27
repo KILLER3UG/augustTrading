@@ -1,28 +1,15 @@
 /**
- * revealPacing — how fast streamed text is revealed, pure.
- *
- * `useLetterReveal` owns the timer and the safety rules; this owns the pace:
- * a steady base step, an eased catch-up on a backlog, a snap forward to the
- * end of the word in progress, AND Markdown-safe boundary clamping (ported
- * from OpenCode's `line_reveal.rs`) so streaming never flashes unclosed `**`,
- * backticks, `[label](url`, or dangling heading markers. No DOM, no imports —
- * testable in node.
+ * How fast arriving text is shown: evenly, faster when much is waiting, whole words, and never with half-finished
+ * formatting such as an open `**` or link. `useLetterReveal` has the timer.
  */
 
 export const CHARS_PER_TICK = 3;
-/** Catch-up rate: the share of the backlog revealed per tick. Low enough that a
- *  provider burst eases in over ~8 frames instead of landing as one block. */
+/** The part of the waiting text shown per step. Small, so that a lot of text doesn't jump in. */
 const BACKLOG_SHARE = 0.12;
-/** A word is revealed whole when its end is this close: half-words never sit
- *  on screen, so each fading chunk is made of complete words. */
+/** If the word ends within this many letters, show all of it. */
 const WORD_SNAP_CHARS = 12;
 
-/**
- * Clamp `candidate` back to the nearest Markdown-safe prefix boundary while
- * streaming (`candidate < text.length`), never retreating below `floor`.
- * Avoids exposing half-typed `**bold`, `` `code ``, `[link](url`, or dangling
- * line-leading `#` / `>` markers mid-chunk.
- */
+/** Goes back to a place where no formatting is half open, but never below `floor`. Only while text is still arriving. */
 export const clampMarkdownSafeBoundary = (text: string, candidate: number, floor: number): number => {
     if (candidate >= text.length || candidate <= floor) return candidate;
     let safe = candidate;
@@ -74,9 +61,7 @@ export const clampMarkdownSafeBoundary = (text: string, candidate: number, floor
     return Math.max(floor, safe);
 };
 
-/** The next revealed length, pure: a steady pace, an eased catch-up on a
- *  backlog, snapped forward to the end of the word in progress, and clamped to
- *  a Markdown-safe boundary while more text lies ahead. */
+/** How many letters to show next. */
 export const nextRevealLength = (current: number, text: string): number => {
     const target = text.length;
     if (current >= target) return target;
@@ -90,8 +75,7 @@ export const nextRevealLength = (current: number, text: string): number => {
     const bounded = Math.min(target, next);
     if (bounded >= target) return target;
     const safe = clampMarkdownSafeBoundary(text, bounded, current);
-    // Guarantee forward progress once a huge unclosed span exceeds 48 chars so
-    // malformed model output can never stall the reveal cursor.
+    // A mark that is never closed must not stop the text, so go on after 48 letters.
     if (safe === current && pending > 48) return bounded;
     return safe;
 };
