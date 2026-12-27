@@ -19,25 +19,30 @@ interface ShapeGeometry {
 
 const empty = (): ShapeGeometry => ({ lines: [], polygons: [], fills: [], labels: [] });
 
+/** The height of a channel's two lines at `x`, or null when it is upright. The first line goes through both points. The
+ *  second is the first one moved by the height between them, so the band keeps its width. */
+export const channelLinesAt = (a: XY, b: XY, x: number): { first: number; second: number } | null => {
+    const dx = b.x - a.x;
+    if (Math.abs(dx) < 0.001) return null;
+    const first = a.y + ((b.y - a.y) / dx) * (x - a.x);
+    return { first, second: first + a.y - b.y };
+};
+
 /** Two parallel lines across the plot, with the band between them filled. */
-export const channelGeometry = (pts: XY[], plotW: number, stroke: string): ShapeGeometry => {
+const channelGeometry = (pts: XY[], plotW: number, stroke: string): ShapeGeometry => {
     const g = empty();
     if (pts.length < 2) return g;
     const [a, b] = pts;
-    const dx = b.x - a.x;
-    // Upright: there is no slope to extend.
-    if (Math.abs(dx) < 0.001) {
+    const left = channelLinesAt(a, b, 0);
+    const right = channelLinesAt(a, b, plotW);
+    if (!left || !right) {
         g.lines.push([a, b]);
         return g;
     }
-    const slope = (b.y - a.y) / dx;
-    // The second line is the first moved by a constant, so the band keeps its width.
-    const offset = a.y - b.y;
-    const lineY = (x: number, base: number): number => base + slope * x;
-    const top: Polyline = [{ x: 0, y: lineY(0, a.y) }, { x: plotW, y: lineY(plotW, a.y) }];
-    const bottom: Polyline = [{ x: 0, y: lineY(0, a.y) + offset }, { x: plotW, y: lineY(plotW, a.y) + offset }];
-    g.lines.push(top, bottom);
-    g.fills.push({ points: [top[0], top[1], bottom[1], bottom[0]], fill: `${stroke}1f` });
+    const first: Polyline = [{ x: 0, y: left.first }, { x: plotW, y: right.first }];
+    const second: Polyline = [{ x: 0, y: left.second }, { x: plotW, y: right.second }];
+    g.lines.push(first, second);
+    g.fills.push({ points: [first[0], first[1], second[1], second[0]], fill: `${stroke}1f` });
     return g;
 };
 

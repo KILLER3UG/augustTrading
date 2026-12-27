@@ -2,6 +2,7 @@
 
 import type { ChartDrawing, DrawPoint } from '../../services/trade/chartDrawings';
 import { timeToLogicalIndex, type EvalCandle } from '../../services/trade/chartGeometry';
+import { channelLinesAt } from './drawingGeometry';
 
 export interface ScreenXY {
     x: number;
@@ -145,15 +146,12 @@ const hitTestBody = (
         case 'channel': {
             if (pts.length < 2) return false;
             const [a, b] = pts;
-            const dx = b.x - a.x;
-            if (Math.abs(dx) < 0.001) return distToSegment(x, y, a.x, a.y, b.x, b.y) <= tol;
-            const slope = (b.y - a.y) / dx;
-            const offset = a.y - b.y;
-            const line1Y = a.y + slope * (x - a.x);
-            const line2Y = line1Y + offset;
-            if (Math.abs(y - line1Y) <= tol || Math.abs(y - line2Y) <= tol) return true;
-            const loY = Math.min(line1Y, line2Y);
-            const hiY = Math.max(line1Y, line2Y);
+            const lines = channelLinesAt(a, b, x);
+            if (!lines) return distToSegment(x, y, a.x, a.y, b.x, b.y) <= tol;
+            const { first, second } = lines;
+            if (Math.abs(y - first) <= tol || Math.abs(y - second) <= tol) return true;
+            const loY = Math.min(first, second);
+            const hiY = Math.max(first, second);
             const minX = Math.min(a.x, b.x) - tol;
             const maxX = Math.max(a.x, b.x) + tol;
             return x >= minX && x <= maxX && y >= loY - tol && y <= hiY + tol;
