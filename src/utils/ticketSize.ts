@@ -1,14 +1,11 @@
 import { TradeAnalysis } from '../types';
 import { parsePrice } from './analysisUtils';
 
-/** One labeled step in the sizing decision — every multiplier the ticket
- *  applies is recorded with its reason and shown to the user, mirroring the
- *  Clodds kelly.ts transparency trail. A size is never an unexplained number. */
+/** One step in working out the size, with its reason. The trader sees every step. */
 export interface SizeAdjustment {
     type: 'neutral' | 'risk-veto' | 'skill-veto' | 'gate-cap' | 'downgrade' | 'grade-tier' | 'equity';
-    /** Human label explaining this specific step. */
     label: string;
-    /** Multiplier this step imposes on the full size (0 = zeroed, 1 = no change). */
+    /** Factor on the full size. 0 means no trade, 1 no change. */
     fractionEffect: number;
 }
 
@@ -16,12 +13,11 @@ export interface TicketSize {
     label: 'full' | 'half' | 'none';
     fraction: number;
     reason: string;
-    /** The full trail of labeled downgrades that produced this ticket, in the
-     *  order evaluated. Empty only for an uncapped FULL ticket. */
+    /** In the order they were applied. Empty when nothing lowered the size. */
     adjustments: SizeAdjustment[];
 }
 
-/** The sizing reason callers match on when equity is unconfigured. */
+/** Callers compare with this text. */
 export const EQUITY_NOT_SET = 'Equity not set';
 
 export interface ContractSize extends TicketSize {
@@ -33,14 +29,14 @@ export interface ContractSize extends TicketSize {
     unit: string;
     line: string;
     riskPercent: number;
-    /** The fixed dollar budget this ticket was sized from; 0 when the budget
-     *  was `riskPercent` of equity. */
+    /** 0 when the amount came from `riskPercent`. */
     riskAmountUsd: number;
 }
 
-/** Whether a ticket had a budget to size from: equity, or a fixed risk
- *  amount. The ONE test every display and journal writer uses — checking
- *  `equityUsd > 0` alone hides a size the fixed amount produced. */
+/**
+ * Whether there was anything to work out a size from: equity or a fixed amount. Checking only the equity would hide a
+ * size from the fixed amount.
+ */
 export const hasSizingBasis = (t: Pick<ContractSize, 'equityUsd' | 'riskAmountUsd'>): boolean =>
     t.equityUsd > 0 || t.riskAmountUsd > 0;
 
@@ -66,13 +62,7 @@ export const computeTicketSize = (analysis: TradeAnalysis): TicketSize => {
         label: 'none', fraction: 0, reason: 'Skill veto',
         adjustments: [{ type: 'skill-veto', label: 'Skill veto — a learned notebook rule blocks this setup', fractionEffect: 0 }],
     };
-    // The gate cap can arrive two ways: the pipeline's `gateResult` (a full
-    // two-stage scan) or a presented plan's `gate` stamp (the ProposalGate the
-    // proposal card carries). Both mean the same thing — the risk gate bounded
-    // the confidence — so the sizing must honour either, or a presented plan
-    // would be sized at FULL while the analysis path sized the same plan at
-    // HALF. An `unavailable` gate carries a cap of 1 (uncapped), so it never
-    // downgrades.
+    // A full analysis has its limit in `gateResult`, a presented plan in `gate`. Both must lower the size.
     const cap = analysis.gateResult?.confidenceCap ?? analysis.gate?.confidenceCap;
     if (typeof cap === 'number' && cap < 0.7) {
         const label = `Gate cap ${Math.round(cap * 100)}%`;
@@ -92,16 +82,14 @@ export const computeTicketSize = (analysis: TradeAnalysis): TicketSize => {
 };
 
 const parseNum = (value?: string): number | undefined => {
-    // Canonical parser (utils/analysisUtils) — positive-price read, same
-    // value the pipeline reads from the same level string.
     const n = parsePrice(value ?? '');
     return Number.isFinite(n) && n > 0 ? n : undefined;
 };
 
-/** Equity risk scaled by ticket fraction, sized off Entry→SL.
- *  extraAdjustments carries the caller-computed grade-tier step (risk% is
- *  folded into the riskPercent argument upstream, so it can't be recovered
- *  here) — it is appended to the ticket-level trail. */
+/**
+ * The size that loses the chosen risk between entry and stop. `extraAdjustments` are steps the caller worked out
+ * before, such as the one for the grade.
+ */
 export const computeContractSize = (
     analysis: TradeAnalysis,
     equityUsd: number,
@@ -117,14 +105,9 @@ export const computeContractSize = (
         ? Math.min(10, Math.max(0.1, riskPercent))
         : 1;
     const eq = equityUsd > 0 ? equityUsd : 0;
-    // A fixed dollar budget (Settings → Risk amount) replaces `riskPercent`
-    // of equity. It needs no equity, so it is the path a trader who never
-    // entered an account still gets a size from (O-23).
+    // The fixed amount needs no equity.
     const fixedRisk = Number.isFinite(riskAmountUsd) && riskAmountUsd > 0 ? riskAmountUsd : 0;
-    // Fail closed on unknown equity. The previous $10,000 stand-in sized a
-    // phantom position and printed a confident risk line for a user who never
-    // configured an account — the number looked real and was not. A trade the
-    // ticket already vetoes keeps its own (more specific) reason below.
+    // Without equity there is no size, because a made-up account would give a number that looks real.
     if (eq <= 0 && fixedRisk <= 0 && base.fraction > 0) {
         return {
             ...base,
@@ -165,13 +148,8 @@ export const computeContractSize = (
     let qty = entry && stopDist > 0 ? riskUsd / (entry * stopDist) : null;
     let notionalUsd = qty && entry ? qty * entry : riskUsd * lev;
 
-    // Exchange leverage cap: no resting position can exceed equity × leverage
-    // of notional. A very tight stop (stopDist below the risk fraction) made
-    // the risk-based size demand MORE notional than the account can possibly
-    // carry at the configured leverage — the exchange rejects the recommended
-    // ticket silently. Clamp the notional to the affordable maximum,
-    // recompute qty and the EFFECTIVE risk from what actually fits, and record
-    // the step in the trail so the card never shows an unfundable size.
+    // A very tight stop can ask for a position that the account can't carry, and the exchange would refuse it. The size
+    // is lowered to what fits, and the risk is worked out again.
     const maxNotionalUsd = eq * lev;
     if (maxNotionalUsd > 0 && notionalUsd > maxNotionalUsd) {
         const uncappedNotionalUsd = notionalUsd;
@@ -186,8 +164,7 @@ export const computeContractSize = (
         });
     }
 
-    // Without equity there is no account to cap against; name the margin the
-    // ticket needs instead, so the trader can check it fits.
+    // Without equity there is no limit to compare with, so the trader sees the margin they need.
     if (eq <= 0 && fixedRisk > 0 && notionalUsd > 0) {
         trail.push({
             type: 'equity',
@@ -216,14 +193,9 @@ export const computeContractSize = (
 };
 
 /**
- * Isolated-margin wipe vs the ticket stop. Positive buffer = SL is inside
- * liquidation.
- *
- * `liquidationMovePct = 100 / lev` is the ISOLATED-margin approximation
- * (maintenance margin ignored, so it overstates the true distance). Under
- * CROSS margin the liquidation price depends on the whole account balance,
- * not this ticket — a per-ticket buffer is meaningless, so cross mode
- * returns null with a note instead of a misleading number.
+ * The distance between the stop and the liquidation price. Positive means that the stop comes first. An estimate for
+ * isolated margin, without the maintenance margin. With cross margin it depends on the whole account, so the result is
+ * null.
  */
 export const computeLiquidationBuffer = (
     entry?: string,
@@ -256,22 +228,12 @@ export const computeLiquidationBuffer = (
     };
 };
 
-// ─── Grade-tiered risk + Kelly advisory (Batch 2) ─────────────────────────────
-
 export interface RiskTier {
-    /** Risk percent the grade scales the base riskPercent to. */
     riskPercent: number;
-    /** Short card line explaining the tier. */
     line: string;
 }
 
-/**
- * Grade-tiered risk: the moderator's setup grade scales the base risk —
- * A → full base (a verified trader's A-setup runs the stated risk),
- * B → half, C/D → no-trade guidance (the sizing already reflects a fraction
- * of 0 via ticket vetoes in most C/D cases; this tier makes the rule explicit
- * for the card). Deterministic — the app computes, the card displays.
- */
+/** A keeps the full risk, B takes half, C and D mean no trade. */
 export const gradeRiskTier = (
     grade: TradeAnalysis['grade'],
     baseRiskPercent: number,
@@ -285,9 +247,7 @@ export const gradeRiskTier = (
     return { riskPercent: base, line: `${base}% risk` };
 };
 
-/** Grade-tier risk PLUS its sizing-trail entry, computed in one place so the
- *  pipeline stamp and the card (two producers of the same math) always agree
- *  on the adjustment that appears in the trail. */
+/** The same with its step for the list of adjustments. */
 export const gradeRiskTierWithAdjustment = (
     grade: TradeAnalysis['grade'],
     baseRiskPercent: number,
@@ -304,23 +264,19 @@ export const gradeRiskTierWithAdjustment = (
 };
 
 export interface KellyAdvisory {
-    /** Full-Kelly fraction of equity (0 when history is too thin). */
+    /** 0 with too little history. */
     fullKelly: number;
-    /** Quarter- and half-Kelly fractions (the displayed, saner numbers). */
     quarterKelly: number;
     halfKelly: number;
-    /** Trades the estimate is built on (wins + losses). */
+    /** Wins plus losses. */
     sampleSize: number;
-    /** Advisory line for the ticket sheet; empty when history is too thin. */
+    /** Empty with too little history. */
     line: string;
 }
 
 /**
- * Kelly advisory from journaled history: f* = W − (1−W)/R, where R is the
- * realized payoff ratio (average win dollars ÷ average loss dollars).
- * Displayed at quarter/half Kelly with a noisy-edge warning — a small journal
- * makes Kelly a random number generator, so the advisory only renders with
- * ≥ 20 closed trades.
+ * The Kelly size from the journal: win rate − loss rate ÷ (average win ÷ average loss). It is shown at a quarter and a
+ * half, and only with 20 closed trades or more, since a few trades say little.
  */
 export const kellyAdvisory = (
     wins: number,
@@ -328,8 +284,7 @@ export const kellyAdvisory = (
     avgWinUsd: number,
     avgLossUsd: number,
 ): KellyAdvisory => {
-    // Normalize magnitudes: journal losses are stored NEGATIVE (the capture
-    // flow writes -abs(pnl)), and R = avgWin/avgLoss needs magnitudes.
+    // Losses are saved as negative numbers.
     const win = Math.abs(avgWinUsd);
     const loss = Math.abs(avgLossUsd);
     const n = wins + losses;

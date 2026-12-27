@@ -1,16 +1,6 @@
 /**
- * recentTradesBrief — the trade-level "what have I been doing lately" read.
- *
- * `computeJournalStats` answers the aggregate question over the WHOLE journal;
- * `ModelPerformanceService` answers it per MODEL. Neither answers the question a
- * seat actually asks mid-debate — "what happened in my last handful of trades" —
- * so this builds it from the log itself: an explicit timestamp sort (array order
- * is NOT the log order — restores, merges and outcome writes all reshuffle it),
- * a header of decided-only stats, and one line per trade.
- *
- * Units are kept apart on purpose. Manual captures store dollars (`pnlAmount`),
- * autopilot confirmations stored leveraged percent (`pnlPercent`) — averaging the
- * two counts a $150 win as 150R. A row shows whichever it has, labelled.
+ * The last trades as text for a model: a line of totals and one line per trade. The list is sorted by time, since the
+ * log is not. Dollars and percent are never added up together, because some trades carry only one of the two.
  */
 
 import { LoggedTrade } from '../types';
@@ -18,27 +8,21 @@ import { countedOutcome, countedOutcomeText, countedR } from './countedResult';
 import { computeJournalStats, decidedAtOf } from './journalAnalytics';
 import { phtDayKey } from './timezone';
 
-/** How many rows a brief carries by default — and how many the model may pull. */
 export const RECENT_TRADES_WINDOW = 20;
 
 interface TradeLogFilter {
     coin?: string;
     outcome?: string;
     strategy?: string;
-    /** Which clock `since` and the ordering read. Defaults to `decided`, the
-     *  clock the dashboards have always used; the journal TOOL asks for `logged`
-     *  because that is what its own description promises. */
+    /** `logged` is when the trade was saved, `decided` when the choice was made. The default is `decided`. */
     by?: 'logged' | 'decided';
-    /** ISO date/datetime; rows at or after it on the `by` clock. */
     since?: string;
     limit?: number;
 }
 
 export interface TradeLogRow {
     id: string;
-    /** The log time, verbatim from `LoggedTrade.timestamp` (provenance). */
     loggedAt: string;
-    /** The decision time — the clock this brief orders and shows. */
     decidedAt: string;
     symbol: string;
     direction: string;
@@ -48,50 +32,41 @@ export interface TradeLogRow {
     realizedR?: number;
     strategy?: string;
     tags: string[];
-    /** One line, ready for a prompt or a card. */
     line: string;
 }
 
 interface RecentTradesBrief {
     rows: TradeLogRow[];
-    /** Decided (WIN/LOSS) rows in the window. */
+    /** Trades that won or lost. */
     decided: number;
     wins: number;
     losses: number;
-    /** Still open, skipped or never filled — counted, never in the win rate. */
+    /** Open, skipped or never filled. They don't count in the win rate. */
     unresolved: number;
-    /** Percent over `decided`, or null when nothing has settled. */
+    /** In percent of `decided`. Null without one. */
     winRate: number | null;
-    /** Mean `realizedR` over the rows that carry it — null if none do. */
+    /** Over the trades that have it. Null when none do. */
     avgRealizedR: number | null;
-    /** Sum of `pnlAmount` over the rows that carry it — null if none do. */
+    /** Over the trades that have it. Null when none do. */
     netPnLDollars: number | null;
-    /** Sum of leveraged `pnlPercent` over the rows that carry it. */
+    /** With leverage, over the trades that have it. */
     netPnLPercent: number | null;
-    /** +N consecutive wins / -N consecutive losses across the decided rows. */
+    /** Wins in a row, or losses in a row as a negative number. */
     streak: number;
-    /** Logged-at of the oldest and newest row in the window. */
+    /** When the oldest and the newest trade were saved. */
     from: string | null;
     to: string | null;
 }
 
 const UNPARSEABLE = 0;
 
-/** Decision time as an epoch number, with the same legacy fallbacks the
- *  dashboards use. Rows without a readable stamp sort first.
- *
- *  NOTE THE NAME. This function was called `logTime` while reading `decidedAt`,
- *  and the tool that advertises "logged at or after" filtered and sorted on it —
- *  so a trade logged on the 27th but decided on the 25th was invisible to
- *  `since: 2026-10-26` and printed the 25th's date (the 2026-10-27 audit T-4). Both
- *  clocks are real and differ; each is named for the one it reads. */
+/** Trades without a readable time come first. */
 const decidedTime = (t: LoggedTrade): number => {
     const ms = Date.parse(decidedAtOf(t));
     return Number.isFinite(ms) ? ms : UNPARSEABLE;
 };
 
-/** When the row was WRITTEN to the journal (`timestamp`), falling back to the
- *  decision clock for rows that predate it. */
+/** Falls back to the time of the decision for old rows. */
 const loggedTime = (t: LoggedTrade): number => {
     const ms = Date.parse(t.timestamp ?? '');
     return Number.isFinite(ms) ? ms : decidedTime(t);
@@ -106,7 +81,7 @@ const sum = (nums: number[]): number | null =>
 const round = (n: number | null, places = 2): number | null =>
     n === null || !Number.isFinite(n) ? null : Math.round(n * 10 ** places) / 10 ** places;
 
-/** The trader's day, not the UTC day an ISO string happens to start on. */
+/** The trader's day, not the UTC day. */
 const dayKey = (iso: string): string => {
     const ms = Date.parse(iso);
     return Number.isFinite(ms) ? phtDayKey(ms) : '';
@@ -114,11 +89,7 @@ const dayKey = (iso: string): string => {
 
 const sameDay = (a: string, b: string): boolean => !!a && !!b && dayKey(a) === dayKey(b) && dayKey(a) !== '';
 
-/**
- * The window the brief is built over: filtered, sorted by log time ASCENDING,
- * and cut to the most recent `limit` rows — so the caller reads them the way a
- * tape is read, oldest first.
- */
+/** The newest `limit` trades that match, oldest first. */
 export const selectRecentTrades = (trades: LoggedTrade[], filter: TradeLogFilter = {}): LoggedTrade[] => {
     const coin = filter.coin?.trim().toUpperCase();
     const outcome = filter.outcome?.trim().toUpperCase();
@@ -129,7 +100,7 @@ export const selectRecentTrades = (trades: LoggedTrade[], filter: TradeLogFilter
     const kept = (trades ?? []).filter(t => {
         if (coin) {
             const symbol = (t.analysis?.coinName ?? '').toUpperCase();
-            // "BTC" must match "BTCUSDT": compare on the base, not the whole string.
+            // "BTC" also finds "BTCUSDT".
             if (symbol !== coin && !symbol.startsWith(coin)) return false;
         }
         if (outcome && (t.outcome ?? '').toUpperCase() !== outcome && (countedOutcome(t) ?? '').toUpperCase() !== outcome) return false;
@@ -159,12 +130,9 @@ const rowLine = (row: Omit<TradeLogRow, 'line'>): string => {
         : '';
     const strategy = row.strategy ? ` · ${row.strategy}` : '';
     const tags = row.tags.length ? ` · [${row.tags.join(',')}]` : '';
-    // The stamp a trader reads is when the row was logged; the decision time is
-    // still carried on the structured row for anyone comparing the two.
     return `${row.loggedAt || row.decidedAt || '—'} ${row.symbol} ${row.direction} ${row.outcome}${pnl}${r}${strategy}${tags}`;
 };
 
-/** Header stats + one row per trade over the given (already-windowed) trades. */
 export const buildRecentTradesBrief = (trades: LoggedTrade[]): RecentTradesBrief => {
     const ordered = [...(trades ?? [])].sort((a, b) => loggedTime(a) - loggedTime(b));
     const rows: TradeLogRow[] = ordered.map(t => {
@@ -189,8 +157,6 @@ export const buildRecentTradesBrief = (trades: LoggedTrade[]): RecentTradesBrief
         return { ...base, line: rowLine(base) };
     });
 
-    // computeJournalStats already owns win rate and streak arithmetic over a
-    // decided subset — reuse it rather than publishing a second implementation.
     const stats = computeJournalStats(ordered);
     const dollarRows = ordered.filter(t => typeof t.pnlAmount === 'number');
     const percentRows = ordered.filter(t => typeof t.pnlPercent === 'number');
@@ -206,22 +172,15 @@ export const buildRecentTradesBrief = (trades: LoggedTrade[]): RecentTradesBrief
         netPnLDollars: round(sum(dollarRows.map(t => t.pnlAmount as number))),
         netPnLPercent: round(sum(percentRows.map(t => t.pnlPercent as number)), 1),
         streak: stats.currentStreak,
-        // The window header states the same clock the rows print. Reading the
-        // decision stamp here made a tally say "(2026-10-25)" over a row dated
-        // 2026-10-27 — one card, two dates for the same trade (the 2026-10-27 audit T-4).
+        // The same time that the rows show.
         from: rows[0]?.loggedAt || rows[0]?.decidedAt || null,
         to: rows[rows.length - 1]?.loggedAt || rows[rows.length - 1]?.decidedAt || null,
     };
 };
 
 /**
- * The tape without the verdict: one line per trade, day-level time, outcome and
- * R — and NO win rate, no streak, no net PnL. An analyst seat is shown this so
- * it can check a claim about the record; it is not shown the framing, because
- * "you are three losses deep" is a nudge, and a nudge delivered by the system
- * into every opening prompt is not evidence, it is priming. The moderator and
- * the post-mortem, whose job IS to weigh the trader's recent form, get
- * `tallyLine` instead.
+ * The trades without win rate, streak or total. An analyst can check a claim with it, and isn't pushed by "three losses
+ * in a row". Those who judge the trader's form get `tallyLine`.
  */
 export const neutralRowsText = (brief: RecentTradesBrief): string => {
     if (brief.rows.length === 0) return 'Logged trades: none.';
@@ -240,24 +199,19 @@ export const neutralRowsText = (brief: RecentTradesBrief): string => {
     ].join('\n');
 };
 
-/** Stable id for one rendered brief. The injection telemetry records it per run,
- *  and a trade row carries `sourceRunId`, so "which brief did this decision see"
- *  is answerable from the stored data rather than from what the code does today. */
+/** The same text always gives the same id. It is saved with a trade, so one can tell later which text the model saw. */
 export const briefFingerprint = (text: string): string => {
     let h = 2166136261;
     for (let i = 0; i < text.length; i += 1) {
         h ^= text.charCodeAt(i);
         h = Math.imul(h, 16777619);
     }
-    // 8 hex chars is enough to distinguish the two variants and any window shift,
-    // and short enough to sit in an injection row without becoming a column.
     return (h >>> 0).toString(16).padStart(8, '0');
 };
 
-
 const money = (n: number): string => `${n >= 0 ? '+' : '-'}$${Math.abs(n).toFixed(2)}`;
 
-/** The one tally line above the rows: what the window decided, not what it contains. */
+/** The totals in one line. */
 export const tallyLine = (brief: RecentTradesBrief, title = `Last ${RECENT_TRADES_WINDOW} logged trades`): string => {
     if (brief.rows.length === 0) return `${title}: none logged.`;
     const parts = [

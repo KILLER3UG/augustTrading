@@ -1,16 +1,6 @@
 /**
- * disciplineAnalytics — deterministic discipline analytics.
- *
- * Pure client-side aggregation over LoggedTrade[]. The research claim: these
- * specific views changed trader behavior where raw P&L dashboards did not —
- * the adherence split (Edgewonk's flagship insight: rule-following beats
- * "winning"), the mistake-cost table (Σ PnL per tag), performance after the
- * first red trade (73% of one auditor's losses came after it), and giveback
- * (green days that finished red — overtrading into a lead).
- *
- * PnL basis: pnlAmount (dollars) when present, else pnlPercent converted
- * through the SessionGuard risk-base convention — the same rule the guard
- * uses, so rows from both capture paths are counted.
+ * How well the trader keeps to their own rules, from the trade log: rules kept or broken, what each mistake cost,
+ * trades after the first loss of a day, and winning days that ended in a loss.
  */
 
 import { phtDayKey } from './timezone';
@@ -35,26 +25,16 @@ interface MistakeCostRow {
 }
 
 interface DisciplineAnalytics {
-    /** Rule-followed vs rule-broken — the Edgewonk flagship split. */
     adherence: { followed: DisciplineRow; broken: DisciplineRow };
-    /** Σ PnL per mistake tag, most expensive first. */
+    /** Most expensive first. */
     mistakeCost: MistakeCostRow[];
-    /** Trades AFTER the day's first red trade (vs before) — UTC day buckets. */
+    /** Trades of a day before and after its first loss. */
     afterFirstRed: { after: DisciplineRow; before: DisciplineRow };
-    /** Green UTC days that finished red, and the day P&Ls handed back. */
+    /** Days that were in profit and ended in a loss. */
     giveback: { days: number; dayPnls: number[] };
-    /** Closed trades with a computed R-multiple. */
     rSample: number;
     avgR: number | null;
-    /**
-     * Excursion coverage. `n` counts only trades whose candle validation
-     * measured a live-window MAE/MFE — a different, smaller population than
-     * `rSample`, so the means must never be read as portfolio-wide.
-     */
-    /** `n` counts rows with an MAE measured; capture needs BOTH a best move
-     *  and a settled percent, so it is a strictly smaller subset — one shared
-     *  `n` over both means reads as "12 trades averaged +38%" when only 4
-     *  contributed the second number. */
+    /** `n` counts the trades with a measured worst move. `capture` needs more data, so it has its own count. */
     excursion: {
         n: number;
         meanMaePct: number | null;
@@ -64,13 +44,8 @@ interface DisciplineAnalytics {
 }
 
 /**
- * Share of the best move the trade offered that was actually realized, in
- * percent. Both operands are leveraged account percents, so the ratio is
- * dimensionless and leverage cancels. Null when either side is unmeasured —
- * which is every trade logged before the post-mortem began writing excursions.
- * Floored at 0 (a stopped trade captured nothing) but deliberately not capped
- * at 100, because a figure above it means the two measurements disagree and
- * that is worth seeing rather than hiding.
+ * How much of the best move the trade kept, in percent. Null when one side wasn't measured. Not limited to 100, because
+ * more than that means the two measurements disagree.
  */
 export const captureEfficiencyPct = (t: LoggedTrade): number | null => {
     const best = t.maxFavorableExcursion;
@@ -83,11 +58,7 @@ export const captureEfficiencyPct = (t: LoggedTrade): number | null => {
 const isClosed = (t: LoggedTrade): boolean =>
     t.outcome === TradeOutcome.WIN || t.outcome === TradeOutcome.LOSS;
 
-/** Dollar PnL of a row — pnlAmount authoritative, pnlPercent converted
- * Through the position's margin or the planned risk base (
- *  the old formula divided by 100 twice and treated a leveraged POSITION
- *  percent as percent-of-equity, deflating autopilot rows ~100×). Shares
- *  the SessionGuard converter so the two surfaces can't disagree. */
+/** The session guard uses the same conversion. */
 const pnlUsd = (t: LoggedTrade): number => rowPnlUsd(t, 10_000, 1);
 
 const emptyRow = (label: string): DisciplineRow => ({
@@ -112,14 +83,7 @@ const buildRow = (label: string, trades: LoggedTrade[]): DisciplineRow => {
     };
 };
 
-/**
- * Calendar-day key for the post-red and giveback buckets — in PHILIPPINE time.
- *
- * It was a UTC slice, and `utils/timezone.phtDayKey` is explicitly the one day
- * key every ledger groups by for exactly this reason: an evening session in
- * UTC+8 straddles the UTC midnight, so "green day turned red" was measured across
- * two days for one trading day (the 2026-10-27 audit A-8).
- */
+/** The day in the Philippines. A UTC day would split an evening of trading in two. */
 const dayKey = (ts: string | undefined): string | null => {
     if (!ts) return null;
     const t = Date.parse(ts);
@@ -130,7 +94,6 @@ export const buildDisciplineAnalytics = (trades: LoggedTrade[]): DisciplineAnaly
     const followed = trades.filter(t => t.followedPlan === true);
     const broken = trades.filter(t => t.followedPlan === false);
 
-    // Mistake-cost table: Σ PnL per tag, most expensive first.
     const tagPnl = new Map<string, { n: number; pnl: number }>();
     for (const t of trades) {
         for (const tag of t.mistakeTags ?? []) {
@@ -142,10 +105,9 @@ export const buildDisciplineAnalytics = (trades: LoggedTrade[]): DisciplineAnaly
     }
     const mistakeCost: MistakeCostRow[] = [...tagPnl.entries()]
         .map(([tag, v]) => ({ tag, n: v.n, totalPnlUsd: v.pnl }))
-        .sort((a, b) => a.totalPnlUsd - b.totalPnlUsd); // most negative first
+        .sort((a, b) => a.totalPnlUsd - b.totalPnlUsd);
 
-    // Post-first-red split: within each UTC day, trades after the day's first
-    // LOSS vs everything before it (days with no red count as "before").
+    // A day without a loss counts as before.
     const after: LoggedTrade[] = [];
     const before: LoggedTrade[] = [];
     const byDay = new Map<string, LoggedTrade[]>();
@@ -164,8 +126,6 @@ export const buildDisciplineAnalytics = (trades: LoggedTrade[]): DisciplineAnaly
         }
     }
 
-    // Giveback: UTC days whose cumulative closed P&L peaked above zero and
-    // finished below zero — overtrading into a lead.
     const givebackDays: number[] = [];
     for (const dayTrades of byDay.values()) {
         const ordered = [...dayTrades].sort((a, b) => Date.parse(a.timestamp) - Date.parse(b.timestamp));
@@ -181,9 +141,7 @@ export const buildDisciplineAnalytics = (trades: LoggedTrade[]): DisciplineAnaly
 
     const rs = trades.filter(isClosed).map(effectiveRMultiple).filter((r): r is number => r !== undefined);
 
-    // Excursions exist only where the post-mortem's candle validation resolved
-    // an exit, so this is a subset — averaging it against the whole book would
-    // silently invent the missing rows as zero.
+    // Averaged only over trades with a measurement. The others are unknown, not zero.
     const mae = trades.map(t => t.maxAdverseExcursion).filter((v): v is number => typeof v === 'number' && Number.isFinite(v));
     const capture = trades.map(captureEfficiencyPct).filter((v): v is number => v !== null);
 
@@ -212,16 +170,8 @@ export const buildDisciplineAnalytics = (trades: LoggedTrade[]): DisciplineAnaly
 };
 
 /**
- * Realized R-multiple from a LEVERAGED account percent.
- *
- * `pnlPercent` on a trade row is the leveraged figure (see
- * `LoggedTrade.pnlPercent`, and `services/ui/autopilotResolution.ts`
- * which derives it through `leveragedMovePercent`), but an entry→SL distance is
- * inherently a raw price move. Dividing one by the other silently multiplies R
- * by the leverage — a genuine −1R on a 20× position used to be persisted as
- * −20R. Supplying the trade's leverage removes that factor; omitting it falls
- * back to 1×, which is correct for unleveraged rows and keeps pre-existing
- * callers and fixtures reading the same way they always did.
+ * A result in R. `pnlPercent` includes leverage and the distance to the stop doesn't, so the leverage is divided out.
+ * Without one it counts as 1.
  */
 export const computeRMultiple = (
     entry: string | undefined,
@@ -230,8 +180,6 @@ export const computeRMultiple = (
     leverage?: number,
 ): number | undefined => {
     const num = (v?: string): number | undefined => {
-        // Canonical parser (utils/analysisUtils) — same value the pipeline
-        // reads from these level strings.
         const n = parsePrice(v ?? '');
         return Number.isFinite(n) && n > 0 ? n : undefined;
     };
@@ -246,18 +194,8 @@ export const computeRMultiple = (
 };
 
 /**
- * The R to aggregate for one trade: the candle-measured figure when the
- * post-mortem resolved one, otherwise R re-derived from the row's own entry,
- * stop and leveraged percent.
- *
- * Re-derived rather than trusting the stored `rMultiple` because rows logged
- * before `computeRMultiple` learned about leverage carry a figure up to
- * the legacy 100× default too large — `pnlPercent` is leveraged while the
- * entry→stop distance is not. Nothing on the row marks which era it came from,
- * so there is no safe version fence; deriving from the same inputs answers both
- * correctly. Only where the inputs are missing (a hand-entered R) does the
- * stored figure survive, and then it survives uncorrected — an unknown
- * leverage cannot be divided out.
+ * The measured R, else worked out from the entry, the stop and the result. The saved `rMultiple` is the last choice: in
+ * old rows it is too high by the leverage.
  */
 export const effectiveRMultiple = (t: LoggedTrade): number | undefined => {
     if (typeof t.realizedR === 'number' && Number.isFinite(t.realizedR)) return t.realizedR;

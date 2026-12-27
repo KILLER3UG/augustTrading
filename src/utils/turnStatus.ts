@@ -1,46 +1,14 @@
 /**
- * turnStatus — the ONE answer to "what is this turn doing right now?".
- *
- * WHY A MODULE AND NOT A LABEL IN A COMPONENT. Two surfaces render a turn's
- * work — the Chart AI dock and the Agents surface — and they used to derive the
- * words separately: `ChatWorkTimeline` had its own regex to name the work
- * after the fact, and `ToolActivityRow` had another to pair a call with its
- * result. Two parsers of one grammar is how the summary and the rows stop
- * agreeing, and the summary is the promise the rows have to keep: what the
- * trader reads collapsed is exactly what they get when they open it.
- *
- * So the GRAMMAR lives here, once. `parseToolLine` reads one digest line;
- * `ToolActivityRow` pairs the lines with it, and `turnActivityLabel` names the
- * turn with it. One parser, and a status line that cannot drift from the rows
- * beneath it.
- *
- * The grammar the desk loop writes (`services/analysis/DeskToolsService.ts`,
- * `digestToolResult`):
- *
- *   `calling order book…`          — a call is in flight
- *   `order book · ETHUSDT · buy wall $1.2M @ 94.8k` — the result
- *   `order book · failed`          — the result, failed
- *
- * The label is the tool's HUMAN label, not its name — the transcript never
- * carries a name. `utils/toolKinds.ts` maps that label to a kind and an
- * activity phrase.
+ * What a turn is doing, read from its tool lines. The status line and the rows below it use the same reader, so they
+ * can't disagree.
  */
 
 import { stripTraceMarkers } from './traceText';
 import { toolKindOf } from './toolKinds';
 
 /**
- * Lines the desk writes to the SAME tool-event channel that are NOT tool
- * calls: compaction receipts, thinking-cut repairs, the repeated-call guard,
- * the "nothing looked up" notice and the truncation warning. They must stay
- * visible in the work card, but they are not calls — counting one as a step
- * would tell the trader the desk ran a tool it never ran, and letting one be
- * the last line would make the status say "Compacted…" where it should name
- * the work.
- *
- * The prefixes are the desk's own literals. A new harness notice must be added
- * here. (`Compacted ` is the calm compaction receipt — the all-caps
- * "COMPACTED FOR THE CONTEXT WINDOW" line it replaced read as an alarm.)
+ * Notes that August writes between the tool lines. They stay visible, but they are no tool calls. A new kind of note
+ * must be added here.
  */
 const HARNESS_NOTICE_PREFIXES = [
     'desk guard',
@@ -65,26 +33,18 @@ export const isHarnessNoticeLine = (raw: string): boolean => {
     return HARNESS_NOTICE_PREFIXES.some(prefix => line.startsWith(prefix));
 };
 
-/** A tool row's state. Derived from the line's TEXT, never stored separately —
- *  the digest line is the only record of what happened. */
+/** Read from the text of the line. It is stored nowhere else. */
 export type ToolRowState = 'calling' | 'done' | 'failed';
 
-/** One digest line, read. */
 interface ParsedToolLine {
-    /** The tool's human label ("order book"). */
+    /** Such as "order book". */
     label: string;
-    /** Everything after the label ("ETHUSDT · buy wall $1.2M @ 94.8k"). */
+    /** Such as "ETHUSDT · buy wall $1.2M @ 94.8k". */
     detail: string;
     state: ToolRowState;
 }
 
-/**
- * Read one digest line. `null` for a line with nothing in it.
- *
- * The result line's label is the part before the FIRST ` · `, so
- * "order book · ETHUSDT · buy wall…" is the tool "order book" with the rest
- * as detail — the coin is part of the outcome, not part of the name.
- */
+/** Null for an empty line. The label ends at the first ` · `. */
 export const parseToolLine = (raw: string): ParsedToolLine | null => {
     const line = stripTraceMarkers(raw ?? '').trim();
     if (!line) return null;
@@ -105,18 +65,7 @@ export const parseToolLine = (raw: string): ParsedToolLine | null => {
     };
 };
 
-/**
- * What the turn is doing RIGHT NOW — the status line's word.
- *
- * It is the LAST tool's activity, so the line changes as the work changes
- * ("Reading the chart" → "Reading the order book" → "Running the screener"),
- * which is the reference's behaviour. It is derived, never asked of the model:
- * the desk's own digest lines are the evidence, so this can only ever report
- * what the tools say.
- *
- * `null` when the turn has done nothing yet — the caller then shows its own
- * waiting state rather than an invented phrase.
- */
+/** The work of the last tool, such as "Reading the chart". Null before anything has happened. */
 export const turnActivityLabel = (lines: string[], hasReasoning: boolean): string | null => {
     let last: ParsedToolLine | null = null;
     for (const raw of lines ?? []) {
@@ -125,23 +74,16 @@ export const turnActivityLabel = (lines: string[], hasReasoning: boolean): strin
         if (parsed) last = parsed;
     }
     if (last) {
-        // An unknown tool keeps its own label: a wrong gerund would be a lie
-        // about the model's work, and the label is not.
+        // An unknown tool keeps its label.
         return toolKindOf(last.label).activity || last.label;
     }
-    // No tool yet, but the model is reasoning — that IS an activity, and it
-    // is the truth rather than a placeholder.
     return hasReasoning ? 'Thinking' : null;
 };
 
-/** One paired row: a CALL and its result, merged. `sources` are the indices in
- *  the original line list that produced it — the `calling…` line and/or the
- *  result line.
- *
- *  That bookkeeping is load-bearing, not decoration: a payload id is stamped on
- *  the RESULT line, while the `calling…` line never has one. Without the
- *  source indices the id cannot be found again — a positional lookup lands on
- *  the calling line, and the expander silently never appears. */
+/**
+ * A call together with its result. `sources` are the places of both in the list of lines: the stored result hangs on
+ * the second one.
+ */
 export interface PairedToolRow {
     label: string;
     detail: string;
@@ -150,18 +92,8 @@ export interface PairedToolRow {
 }
 
 /**
- * Pair a call with its result, index-aware.
- *
- * A `calling X…` line OPENS a row and the matching result line (`X · detail`
- * / `X · failed`) UPDATES it in place — the transcript never shows the call
- * and the outcome as two separate lines. Matching is by human label in FIFO
- * order (parallel calls of the same tool pair up in issue order). Old
- * persisted grammars degrade gracefully: an unmatched result renders
- * standalone, an unmatched `calling` stays a calling row.
- *
- * ONE PAIR ROW = ONE CALL. That is the fact the turn's summary counts: the
- * transcript holds two lines per call (the call and its result), so counting
- * LINES doubles every number the trader is told.
+ * Joins each call with its result, by label and in order. A result without a call gets its own row, and so does a call
+ * without a result. One row is one call, so count rows and not lines.
  */
 export const pairToolRows = (lines: string[]): PairedToolRow[] => {
     const rows: PairedToolRow[] = [];

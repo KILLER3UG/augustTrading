@@ -1,20 +1,10 @@
-// =============================================================================
-// Provider Utilities
-// Dynamic, config-driven helpers that replace the legacy hardcoded provider
-// constants (per-provider model arrays, modelIdToName maps, default picks).
-// =============================================================================
-
 import { ProviderConfig } from '../types/provider';
 import { isLocalBaseUrl } from '../../shared/providerRequestPolicy.cjs';
 import { ALLOWED_LOCAL_CLI_URLS } from './providerUrlValidation';
 
 /**
- * A provider is "ready" when it is enabled AND has a usable model AND has an
- * API key — or points at a local model server (Ollama / LM Studio, see
- * isLocalBaseUrl), which is keyless by design. Mirrors getReadyProviders() in
- * ProviderConfigService exactly, including the models-presence clause (its
- * absence here used to hand callers a `model: ''` config that 400s on every
- * call). Kept dependency-free so it can run inside hooks/memos.
+ * Enabled, with a model, and with an API key unless it runs on this computer. `getReadyProviders` in
+ * `ProviderConfigService` follows the same rule.
  */
 export function isProviderReady(config: ProviderConfig): boolean {
     if (!config.isEnabled) return false;
@@ -25,14 +15,8 @@ export function isProviderReady(config: ProviderConfig): boolean {
     return config.apiKey.trim().length > 0 || isLocalBaseUrl(config.baseUrl);
 }
 
-/**
- * First ready provider, or null when nothing is configured.
- * Used for default selection (summarization, moderator, vision, memory).
- */
-/** One entry per ready provider's selected model. This is the roster the
- *  pipeline uses for provider-level fallbacks (no-models check, notebook quick
- *  save, learning-injection ids, quota attribution) now that the multi-seat
- *  ensemble is gone. */
+/** Null without one. */
+/** The chosen model of a ready provider. */
 export interface ReadyProviderModel {
     config: ProviderConfig;
     name: string;
@@ -41,10 +25,6 @@ export interface ReadyProviderModel {
 
 export const readyProviderModels = (configs: readonly ProviderConfig[]): ReadyProviderModel[] =>
     configs
-        // ONE definition of ready. This used to require a non-empty apiKey and a
-        // selectedModel that appears in `models`, while `isProviderReady` accepts
-        // a keyless local endpoint — so a local-only setup showed a configured
-        // provider and then reported "no AI models are ready" (the 2026-10-27 audit L-10).
         .filter(isProviderReady)
         .map((c) => ({ config: c, name: c.name, model: c.selectedModel || c.models[0] || '' }))
         .filter((p) => p.model.length > 0)
@@ -55,16 +35,9 @@ export function getFirstReadyProvider(configs: ProviderConfig[]): ProviderConfig
 }
 
 /**
- * Resolve the provider + EXACT model for a chat-model selection.
- *
- * The composer's picker emits `providerId::modelId` (the same qualified form
- * panel seats use) because a bare model id is ambiguous — two providers can
- * offer the same model, and "first provider that lists it" silently routed
- * the user's pick to the wrong provider. Legacy bare model ids (old stored
- * prefs / old session stamps) resolve heuristically: prefer the ready
- * provider whose selectedModel IS the value, else the first ready provider
- * listing it. Returns the config with selectedModel PINNED to the picked
- * model, or null when the selection matches nothing ready.
+ * Finds the provider for a pick such as `providerId::modelId`. An older saved pick has only the model, which several
+ * providers may offer: then a ready provider that has it selected wins, else the first one that lists it. Returns the
+ * provider with that model selected, or null.
  */
 export function resolveChatModelSelection(configs: ProviderConfig[], selection: string): ProviderConfig | null {
     const owner = findChatModelOwner(configs, selection);
@@ -73,29 +46,21 @@ export function resolveChatModelSelection(configs: ProviderConfig[], selection: 
 
 export interface ChatModelOwner {
     config: ProviderConfig;
-    /** Whether the owning provider would actually answer (enabled + key). */
+    /** Enabled and with a key. */
     ready: boolean;
 }
 
-/** Whether a provider still has a model. A refresh removes the ones it dropped,
- *  and sending to one of those only buys an error. A provider with no list at
- *  all is taken at its word. */
+/** A provider without a list is believed. */
 const offers = (config: ProviderConfig, modelId: string): boolean =>
     config.models.length === 0 || config.models.includes(modelId);
 
-/** The config a bot or a panel seat runs on, or null when its provider or its
- *  model is gone. */
+/** The provider for a bot or a panel seat. Null when the provider or the model is gone. */
 export function seatConfig(configs: ProviderConfig[], providerId: string, modelId: string): ProviderConfig | null {
     const base = configs.find(p => p.id === providerId && isProviderReady(p)) ?? configs.find(p => p.id === providerId && p.isEnabled);
     return base && offers(base, modelId) ? { ...base, selectedModel: modelId } : null;
 }
 
-/**
- * Find WHO owns a chat-model selection — ready or not. Callers use this to
- * give a PRECISE reason when the selection can't answer: "no provider lists
- * this model anymore" vs "its provider is disabled / has no API key", instead
- * of silently answering with the first ready provider.
- */
+/** The provider that a pick belongs to, ready or not. It lets the app say exactly why the pick can't answer. */
 export function findChatModelOwner(configs: ProviderConfig[], selection: string): ChatModelOwner | null {
     const value = (selection || '').trim();
     if (!value) return null;
@@ -113,30 +78,22 @@ export function findChatModelOwner(configs: ProviderConfig[], selection: string)
     return byList ? { config: { ...byList, selectedModel: value }, ready: isProviderReady(byList) } : null;
 }
 
-/** The bare model id of a chat-model selection (`providerId::modelId` →
- *  `modelId`; legacy bare values pass through). */
+/** The part after `::`, or the whole pick when it has none. */
 export function chatModelIdOf(selection: string): string {
     const value = (selection || '').trim();
     return value.includes('::') ? value.slice(value.indexOf('::') + 2) : value;
 }
 
 export interface ChatModelFallback {
-    /** Why the stored pick cannot answer, or null when it can. */
+    /** Null when the pick works. */
     issue: string | null;
-    /** The provider that WILL answer — the pick when it resolves, else the
-     *  provider it named with a model it still has, else the first ready one. */
+    /** The provider that will answer: the pick, else its provider with another model, else the first ready one. */
     provider: ProviderConfig | null;
 }
 
 /**
- * Resolve a chat-model pick and say out loud when the app is NOT honouring it.
- *
- * A stored pick goes stale for ordinary reasons — the provider was edited,
- * disabled, lost its key, or the model was deleted. The answer must not die and
- * it must not silently come from a different model either, so every composer
- * that offers a picker shows this reason above the send button. It lives here
- * rather than in the dock because the Agents surface runs the same selection: two
- * copies of this branch is how one surface warns and the other lies.
+ * Finds a provider for the pick and says so when it isn't the one the trader picked, for example because it was
+ * disabled or lost its key.
  */
 export function computeChatModelFallback(
     configs: ProviderConfig[],
@@ -157,10 +114,6 @@ export function computeChatModelFallback(
     };
 }
 
-/**
- * A provider config by id — the single lookup used everywhere a seat,
- * bot references its provider by id.
- */
 export function findProviderById(configs: ProviderConfig[], id: string): ProviderConfig | undefined {
     return configs.find(c => c.id === id);
 }
@@ -180,10 +133,7 @@ const KNOWN_MODEL_TOKENS: Record<string, string> = {
     o4: 'O4',
 };
 
-/**
- * Turn a model slug into a short label: `deepseek-v4-flash` → `Deepseek V4 Flash`.
- * Provider prefixes (`openrouter/…`) and `:free` suffixes are stripped to words.
- */
+/** `deepseek-v4-flash` becomes `Deepseek V4 Flash`. The part before a slash and `:free` are left out. */
 export function formatModelDisplayName(modelId: string | undefined): string {
     if (!modelId) return '';
     const trimmed = modelId.trim();
@@ -198,7 +148,7 @@ export function formatModelDisplayName(modelId: string | undefined): string {
         .join(' ');
 }
 
-/** Pretty-print a seat/team label that may still contain a raw model slug. */
+/** For a label that may still hold a raw model id. */
 export function formatSeatLabel(name: string | undefined): string {
     if (!name) return '';
     const sep = name.indexOf(' · ');
@@ -221,10 +171,7 @@ const formatModelToken = (token: string): string => {
     return token.charAt(0).toUpperCase() + token.slice(1).toLowerCase();
 };
 
-/**
- * Resolve a model's display name on a provider: prefers the trader's custom
- * `modelOverrides[modelId].displayName`, falling back to `formatModelDisplayName`.
- */
+/** The trader's own name for the model, else `formatModelDisplayName`. */
 export function resolveProviderModelLabel(
     provider: Pick<ProviderConfig, 'modelOverrides'> | null | undefined,
     modelId: string | undefined,
@@ -235,18 +182,13 @@ export function resolveProviderModelLabel(
     return formatModelDisplayName(modelId) || modelId;
 }
 
-/**
- * Build a model-id → display label map from all configured providers.
- * Replaces the legacy static `modelIdToName` / `ocrModelIdToName` constants.
- * Label format: "ProviderName · Pretty Model". Consumers fall back to a
- * formatted slug when a lookup misses.
- */
+/** Labels such as "Provider · Pretty Model", by model id. */
 export function buildModelIdToName(configs: ProviderConfig[]): Record<string, string> {
     const map: Record<string, string> = {};
     for (const config of configs) {
         for (const model of config.models) {
             if (!model) continue;
-            // First provider wins if two providers list the same model id.
+            // The first provider wins when two list the same model.
             if (!(model in map)) {
                 map[model] = `${config.name} · ${resolveProviderModelLabel(config, model)}`;
             }
@@ -255,16 +197,11 @@ export function buildModelIdToName(configs: ProviderConfig[]): Record<string, st
     return map;
 }
 
-/**
- * Build a provider display-name → provider-id map.
- * Used by the debate UI to map speaker names back to provider configs
- * (lens role lookup, model tooltips).
- */
+/** Provider ids by display name. */
 export function buildProviderNameToId(configs: ProviderConfig[]): Record<string, string> {
     const map: Record<string, string> = {};
     for (const config of configs) {
-        // First provider wins if two providers share a display name — matches
-        // buildModelIdToName's convention (a stable map, not last-write-wins).
+        // The first provider wins here too.
         if (!(config.name in map)) {
             map[config.name] = config.id;
         }
@@ -272,25 +209,20 @@ export function buildProviderNameToId(configs: ProviderConfig[]): Record<string,
     return map;
 }
 
-/**
- * Resolve a human-readable label for a model id, falling back to the raw id.
- */
+/** Falls back to the id. */
 export function resolveModelLabel(modelId: string | undefined, modelIdToName: Record<string, string>): string {
     if (!modelId) return 'Unknown';
     return modelIdToName[modelId] ?? formatModelDisplayName(modelId);
 }
 
-/**
- * True when a model id is a free-tier listing (OpenRouter `:free`,
- * `*-free` slugs like `hy3-free`). Avoids matching names like "freedom".
- */
+/** `:free` or `-free` at the end. A name such as "freedom" doesn't count. */
 export function isFreeModelId(modelId: string): boolean {
     const id = modelId.trim().toLowerCase();
     if (!id) return false;
     return /(^|[/:\-_.])free($|[/:\-_.])/.test(id);
 }
 
-/** Stable unique list with free-tier ids first, original order preserved within each group. */
+/** Free models first, without doubles, otherwise in the same order. */
 export function sortModelsFreeFirst(modelIds: string[]): string[] {
     const seen = new Set<string>();
     const unique: string[] = [];
@@ -307,13 +239,8 @@ export function sortModelsFreeFirst(modelIds: string[]): string[] {
 }
 
 /**
- * Merge the context windows a `/models` sweep reported into the stored map.
- *
- * A reported value wins; a model the provider says nothing about keeps whatever
- * was learned before. That asymmetry is deliberate: gateways add and drop fields
- * between releases, and a sweep that stops reporting a window would otherwise
- * return a 128K model to the assumed 1M default — the one failure shape that
- * makes the app overflow instead of compact.
+ * Adds the windows that a `/models` list states. A model without one keeps the known value: some gateways stop sending
+ * the field, and the default could be far too large.
  */
 export function mergeModelContextWindows(
   existing: Record<string, number> | undefined,
@@ -322,9 +249,7 @@ export function mergeModelContextWindows(
   return { ...(existing || {}), ...discovered };
 }
 
-/** Does that merge change anything? A 6-hourly sweep must not write Preferences
- *  (and re-render every dropdown off it) for a provider that said the same thing
- *  it said last time. */
+/** Whether the merge changes nothing, so that the regular refresh doesn't save and redraw for no reason. */
 export function sameModelContextWindows(
   a: Record<string, number> | undefined,
   b: Record<string, number> | undefined,
@@ -335,16 +260,12 @@ export function sameModelContextWindows(
   return kb.every(k => (a || {})[k] === (b || {})[k]);
 }
 
-/** Merge a /models catalog with ids the user already saved (keep custom extras). */
+/** Keeps the models the user added. */
 export function mergeDiscoveredModels(existing: string[], discovered: string[]): string[] {
     return sortModelsFreeFirst([...discovered, ...existing]);
 }
 
-/** The explicit-refresh merge for a CURATED cloud roster: every existing id
- *  keeps its place (the trader ordered them), newly discovered ids are
- *  appended in discovery order, nothing is removed. `mergeDiscoveredModels`
- *  re-sorts free-first, which is right for a local server's loaded list and
- *  wrong for a roster someone arranged by hand. */
+/** Adds new models at the end. The trader's own order stays, which `mergeDiscoveredModels` would change. */
 export function appendDiscoveredModels(existing: string[], discovered: string[]): string[] {
     const seen = new Set(existing);
     const fresh = discovered.filter(id => {
@@ -354,11 +275,6 @@ export function appendDiscoveredModels(existing: string[], discovered: string[])
     });
     return [...existing, ...fresh];
 }
-
-// -----------------------------------------------------------------------------
-// "Free models only" picker preference — shared by every provider/model flyout
-// (ModelPicker, team roster menu) so the toggle follows the user across UIs.
-// -----------------------------------------------------------------------------
 
 export const FREE_ONLY_STORAGE_KEY = 'august_model_picker_free_only_v1';
 
@@ -374,16 +290,9 @@ export const writeFreeOnlyPref = (value: boolean): void => {
     try {
         localStorage.setItem(FREE_ONLY_STORAGE_KEY, value ? '1' : '0');
     } catch {
-        // Ignore quota / private-mode failures — the toggle still works in-session.
+        // The setting still works until the app closes.
     }
 };
-
-// -----------------------------------------------------------------------------
-// Starred models — the list every model menu sorts by. Owned beside the
-// free-only pref for the same reason: two panels, one preference. The dock's
-// chip and the merged panel must not each keep their own copy, or starring a
-// model in one silently stops sorting in the other.
-// -----------------------------------------------------------------------------
 
 export const STARRED_MODELS_KEY = 'august_starred_models_v1';
 
@@ -400,13 +309,11 @@ export const writeStarredModels = (list: string[]): void => {
     try {
         localStorage.setItem(STARRED_MODELS_KEY, JSON.stringify(list));
     } catch {
-        // Private mode / quota — the stars simply do not survive the session.
+        // The stars still work until the app closes.
     }
 };
 
-/** The name a provider is saved under. The Display name is optional: left
- *  blank, the provider is called by its Provider ID (what the trader typed to
- *  identify it). Empty only when both are blank, which the form refuses. */
+/** The provider's id when the name is blank. Empty only when both are. */
 export function resolveProviderDisplayName(name: string, providerId: string): string {
     return (name || '').trim() || (providerId || '').trim();
 }

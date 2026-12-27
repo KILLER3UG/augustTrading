@@ -1,10 +1,6 @@
 /**
- * API Error Utilities
- * Provides consistent error handling and user-friendly messages across all AI providers
- *
- * Retry DECISIONS and delays live in `utils/retryPolicyCore.ts` (the single
- * source); this file owns the retry LOOPS (`withRetry` for whole calls,
- * `withStreamOpenRetry` for the open of a streaming generator) on top of it.
+ * Messages for provider errors, and the loops that try again. Which errors are worth another try is decided in
+ * `retryPolicyCore.ts`.
  */
 
 import { isRecord } from './isRecord';
@@ -15,9 +11,7 @@ import {
     transientErrorLabel,
 } from './retryPolicyCore';
 
-// Provider display names are runtime-configured (user-entered ProviderConfig
-// names) — a fixed union would go stale (legacy 'Groq Alt' / 'Binance' entries)
-// and lie for custom providers, so error branding takes a plain string.
+// The trader names the providers, so this is any text.
 export type ProviderName = string;
 
 interface ParsedAPIError {
@@ -27,24 +21,16 @@ interface ParsedAPIError {
     provider: ProviderName;
 }
 
-/**
- * Parse API error into user-friendly message.
- * Message mapping ONLY — retry decisions and delays live in
- * `utils/retryPolicyCore.ts`; do not branch retry logic off this shape.
- */
+/** Only the message for the trader. Don't decide about another try from it. */
 export const parseAPIError = (error: unknown, provider: ProviderName): ParsedAPIError => {
     const err = isRecord(error) ? error : {};
     const response = isRecord(err.response) ? err.response : {};
     const errorMessage = typeof err.message === 'string' ? err.message.toLowerCase() : '';
-    // Number(): SDKs send the status as a number, some gateways as a string.
+    // Some gateways send the status as text.
     const errorStatus = Number(err.status || response.status);
 
-    // Rate Limit (429)
     if (errorStatus === 429 || errorMessage.includes('rate limit') || errorMessage.includes('too many requests')) {
-        // Only trust a real Retry-After header. SDK errors expose headers as a
-        // Headers object (no array access), and a missing/NaN value used to
-        // fall back to 30s — stalling the pipeline for 30s per attempt. Use a
-        // short 1s default so transient bursts recover quickly.
+        // Without a readable `Retry-After`, a short wait.
         const headers = err.headers;
         const headerRaw = !isRecord(headers) ? undefined
             : typeof headers.get === 'function' ? (headers as { get(name: string): unknown }).get('retry-after')
@@ -59,7 +45,6 @@ export const parseAPIError = (error: unknown, provider: ProviderName): ParsedAPI
         };
     }
 
-    // Quota Exceeded (403 or specific message)
     if (errorStatus === 403 || errorMessage.includes('quota') || errorMessage.includes('billing') || errorMessage.includes('exceeded')) {
         return {
             type: 'quota_exceeded',
@@ -68,7 +53,6 @@ export const parseAPIError = (error: unknown, provider: ProviderName): ParsedAPI
         };
     }
 
-    // Invalid API Key (401)
     if (errorStatus === 401 || errorMessage.includes('api key') || errorMessage.includes('unauthorized') || errorMessage.includes('authentication')) {
         return {
             type: 'invalid_key',
@@ -77,15 +61,12 @@ export const parseAPIError = (error: unknown, provider: ProviderName): ParsedAPI
         };
     }
 
-    // Timeout — a request that burned its full budget (or was aborted by the
-    // Electron main-process timer) is wedged; retrying it immediately only
-    // extends the stall. Previously these were classified 'network' and
-    // retried 3× at 300s each → a ~15-minute hang on desktop.
+    // A request that used up its whole time isn't tried again, so this must not count as a network error.
     if (
         err.name === 'TimeoutError'
         || errorMessage.includes('timed out')
         || errorMessage.includes('timeout')
-        || errorMessage.includes('the operation was aborted') // Electron main-side abort of a hung request
+        || errorMessage.includes('the operation was aborted')
     ) {
         return {
             type: 'timeout',
@@ -94,7 +75,6 @@ export const parseAPIError = (error: unknown, provider: ProviderName): ParsedAPI
         };
     }
 
-    // Network Error — connection-level failures (not timeouts), retryable.
     if (
         errorMessage.includes('network')
         || errorMessage.includes('fetch')
@@ -111,7 +91,6 @@ export const parseAPIError = (error: unknown, provider: ProviderName): ParsedAPI
         };
     }
 
-    // Server Error (500+)
     if (errorStatus >= 500) {
         return {
             type: 'server',
@@ -120,8 +99,7 @@ export const parseAPIError = (error: unknown, provider: ProviderName): ParsedAPI
         };
     }
 
-    // Unknown error — do not expose raw SDK/network text, which may contain
-    // URLs, request payloads, or provider response bodies.
+    // The raw text may hold addresses, the request or parts of the answer.
     return {
         type: 'unknown',
         message: `${provider} request failed. Check the provider settings and try again.`,
@@ -129,9 +107,7 @@ export const parseAPIError = (error: unknown, provider: ProviderName): ParsedAPI
     };
 };
 
-/**
- * Sleep that rejects early if the AbortSignal fires.
- */
+/** Ends early when the signal is aborted. */
 const abortableSleep = (ms: number, signal?: AbortSignal): Promise<void> => {
     return new Promise<void>((resolve, reject) => {
         if (signal?.aborted) {
@@ -154,23 +130,9 @@ const abortableSleep = (ms: number, signal?: AbortSignal): Promise<void> => {
 };
 
 /**
- * Retry wrapper for AI provider API calls.
- *
- * - Classifies failures with `classifyTransientProviderError` (retryPolicyCore —
- *   the single source for what is retryable).
- * - Waits through `computeRetryDelayMs`: server `Retry-After` honored, else
- *   capped exponential backoff with ±20% jitter.
- * - Fails fast on non-retryable errors (billing, auth, bad request, abort).
- * - Aborts immediately (no retry, no backoff wait) when `signal` is aborted.
- * - Reports each automatic retry through `onRetryAttempt` BEFORE the wait so
- *   a caller can paint live progress; clicking Stop aborts the wait.
- *
- * @param fn            The async API call to execute.
- * @param provider      Provider label used for classification and logging.
- * @param maxAttempts   Total number of attempts — 11 under the default policy
- *                      (10 automatic retries), from `retryAttemptsForPolicy`.
- * @param signal        Optional AbortSignal to cancel in-flight retries/waits.
- * @param onRetryAttempt Optional live-progress callback, fired per retry.
+ * Tries a request again after a rate limit, a server fault or a lost connection. Other errors are thrown at once, and a
+ * stop ends the wait. `maxAttempts` includes the first try. `onRetryAttempt` runs before each wait, so that the chat
+ * can show the progress.
  */
 export const withRetry = async <T>(
     fn: () => Promise<T>,
@@ -191,15 +153,11 @@ export const withRetry = async <T>(
         } catch (error) {
             lastError = error;
 
-            // Caller cancelled - never retry or wait.
             if (signal?.aborted) {
                 throw new DOMException('The operation was aborted.', 'AbortError');
             }
 
             const classified = classifyTransientProviderError(error);
-            // Fail fast on non-retryable errors or when out of attempts.
-            // (attempt is 0-based here; the retry the trader is told about is
-            // attempt+1 of maxRetries = maxAttempts-1.)
             if (!classified.retryable || attempt === maxAttempts - 1) {
                 throw error;
             }
@@ -227,19 +185,8 @@ export const withRetry = async <T>(
 };
 
 /**
- * Retry the OPEN of a streaming generator.
- *
- * Streaming transports (SDK, dev proxy, Electron bridge) yield text deltas;
- * a retryable failure (429, `Provider returned error`, 5xx, network drop)
- * that lands BEFORE the first visible output token may be retried by simply
- * re-opening the stream — the trader has seen nothing yet. Once a delta has
- * been painted, `painted` is set and any later failure surfaces as-is:
- * re-answering would append a SECOND reply on top of the first.
- *
- * One `maxAttempts` budget owns the whole open sequence, mirroring
- * `withRetry`'s semantics (11 attempts = 10 automatic retries under the
- * default policy), with the same classification, delay curve and
- * `onRetryAttempt` contract.
+ * Tries again when a stream fails before its first text. After that the error is passed on, because a second answer
+ * would be written below the first.
  */
 export async function* withStreamOpenRetry<T>(
     makeStream: () => AsyncGenerator<T, void, unknown>,
@@ -258,7 +205,6 @@ export async function* withStreamOpenRetry<T>(
             }
             return;
         } catch (error) {
-            // Painted output must never be re-answered on top of.
             if (painted) throw error;
             if (signal?.aborted) {
                 throw new DOMException('The operation was aborted.', 'AbortError');

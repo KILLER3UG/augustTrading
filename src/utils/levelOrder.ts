@@ -1,38 +1,20 @@
 /**
- * Direction-aware TP/SL ordering gate (Tier-0 #7, deep-dive 2026-09-15).
- *
- * There was NO ordering validation anywhere in the gate → backtest → outcome
- * chain: a Long with the stop ABOVE the entry passed R:R checks (Math.abs
- * masking) and the outcome scanner credited the inverted plan's "TP below
- * entry" as an instant same-candle WIN. This module is the single rule
- * source, reused by:
- *  - schemas/tradeAnalysis.ts   — sanitize-time REPAIR (mirror + re-sort)
- *  - proposalGate               — refuses a plan with its levels on the wrong side
- *  - outcomeEngine              — defense-in-depth refusal to score inverted plans
- *
- * Canonical rules (tolerant of missing legs):
- *  - Long:  stopLoss < entry < tp1 <= tp2 <= tp3
- *  - Short: stopLoss > entry > tp1 >= tp2 >= tp3
- *
- * A mirror (reflect across the entry) is the repair that best preserves the
- * model's stated risk/reward MAGNITUDES when it flipped a side: a stop 500
- * above a 95000 long entry becomes 500 below it, a TP 1000 below entry
- * becomes 1000 above. Degenerate cases (level exactly on the entry) have no
- * mirror counterpart — they are reported, not fabricated.
- *
- * Hoisted `function` declarations only (TDZ discipline — AGENTS/README pitfalls).
+ * Checks that a plan's stop and targets are on the right side of the entry.
+ * Long: stop < entry < tp1 <= tp2 <= tp3. Short: the reverse.
+ * A level on the wrong side is mirrored across the entry, which keeps the distance the model stated. A level exactly on
+ * the entry can't be mirrored, so it is reported.
  */
 
 type LevelOrderDirection = 'Long' | 'Short' | 'Neutral';
 
 interface LevelOrderingResult {
-  /** True when the INPUT ordering was already valid (fixes empty). */
+  /** Whether the input was already in order. */
   ok: boolean;
-  /** Repaired stop (mirrored when inverted); null/passthrough when missing. */
+  /** Mirrored when it was on the wrong side. Null when missing. */
   correctedStopLoss: number | null;
-  /** Repaired take-profits, same length/order slot semantics as the input. */
+  /** As many as in the input, with gaps in the same places. */
   correctedTakeProfits: Array<number | null>;
-  /** Human-readable description of every repair performed (empty when ok). */
+  /** What was changed. Empty when nothing was. */
   fixes: string[];
 }
 
@@ -40,7 +22,7 @@ function isFiniteNumber(value: unknown): value is number {
   return typeof value === 'number' && Number.isFinite(value);
 }
 
-/** Round away float mirror noise (2*95000 - 94500.1 → 95499.90000000001). */
+/** Mirroring leaves digits such as 95499.90000000001. */
 function roundLevel(value: number): number {
   return parseFloat(value.toFixed(10));
 }
@@ -50,10 +32,8 @@ function fmt(value: number | null): string {
 }
 
 /**
- * Validate and (where repairable) correct SL/TP ordering for a direction.
- * Returns the repaired levels plus fix strings; NEVER mutates the inputs.
- * `Neutral`, an unusable entry, or missing legs pass through untouched
- * (nothing to validate — the caller decides whether an incomplete plan is OK).
+ * Returns the levels in the right order and what was changed. The input stays as it is. A neutral plan, an unusable
+ * entry and missing levels pass through.
  */
 export function sanitizeLevelOrdering(
   direction: LevelOrderDirection,
@@ -70,7 +50,6 @@ export function sanitizeLevelOrdering(
   const fixes: string[] = [];
   const isLong = direction === 'Long';
 
-  // ── Stop loss: must sit on the risk side of the entry ──
   let correctedStopLoss: number | null = passthroughStop;
   if (correctedStopLoss !== null) {
     const stopOnRiskSide = isLong ? correctedStopLoss < entry : correctedStopLoss > entry;
@@ -92,13 +71,8 @@ export function sanitizeLevelOrdering(
     }
   }
 
-  // ── Take profits: must sit on the reward side of the entry ──
-  // STRICTLY beyond it: a target exactly ON the entry is zero reward — the
-  // outcome engines' abs/zone math would credit it as an instant same-candle
-  // WIN at zero profit. Mirrored like an inverted target it has no distinct
-  // counterpart (the mirror of entry is entry), so — same as the degenerate
-  // stop-on-entry case — it is flagged, left as-is, and the engine's re-check
-  // refuses the plan (INVALID) instead of scoring it.
+  // A target on the entry earns nothing and has no mirror. It stays as it is, so that the outcome check refuses the
+  // plan instead of counting a win.
   const correctedTakeProfits = passthroughTps.map((tp) => {
     if (tp === null) return null;
     const tpOnRewardSide = isLong ? tp > entry : tp < entry;
@@ -119,7 +93,7 @@ export function sanitizeLevelOrdering(
     return mirrored;
   });
 
-  // ── TP ladder: TP1..TP3 must move progressively into profit ──
+  // Each target must be further into profit than the one before.
   const present = correctedTakeProfits
     .map((tp, index) => ({ tp, index }))
     .filter((item): item is { tp: number; index: number } => item.tp !== null);
@@ -129,8 +103,6 @@ export function sanitizeLevelOrdering(
   });
   if (ladderBroken) {
     const sortedValues = present.map((p) => p.tp).sort((a, b) => (isLong ? a - b : b - a));
-    // The k-th present slot (in original order = TP1, TP2, TP3...) receives
-    // the k-th value progressing into profit.
     present.forEach((p, k) => {
       correctedTakeProfits[p.index] = sortedValues[k];
     });

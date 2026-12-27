@@ -1,21 +1,10 @@
 /**
- * timezone — the terminal speaks Philippine time (Asia/Manila, UTC+8, no DST).
- * One home for the display zone so the chart axes, harness signals, context
- * stamps and clock chips all agree: the user reads ONE clock, and the model
- * never echoes a UTC time the user has to mentally convert.
- *
- * IMPORTANT: these helpers only format a LABEL. Everywhere the underlying
- * value stays a real unix timestamp — the chart's candle data, drawings and
- * snapshots are untouched; only the strings shown to the model/user change.
+ * Times are shown in the Philippines' time zone, to the trader and to the models. Only the text changes: every stored
+ * time stays a normal timestamp.
  */
 
-/** PHT is UTC+8 year-round (no DST since 1978) — safe as a constant. */
+/** UTC+8 all year. */
 const PHT_ZONE = 'Asia/Manila';
-
-/** Hour-of-day (0–23) in Philippine time from epoch ms. Arithmetic, not a
- *  formatter: the chart-scan study buckets a 1000-bar tape and a per-bar
- *  Intl call would cost seconds. The offset is the same constant the label
- *  helpers above rely on. */
 
 const clockFmt = new Intl.DateTimeFormat('en-GB', {
     timeZone: PHT_ZONE, hour: '2-digit', minute: '2-digit', hourCycle: 'h23',
@@ -31,7 +20,7 @@ const dayTimeFmt = new Intl.DateTimeFormat('en-US', {
 const fullFmt = new Intl.DateTimeFormat('en-US', {
     timeZone: PHT_ZONE, month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
 });
-// en-CA renders the ISO-like 'YYYY-MM-DD' the ledgers group by.
+// This locale writes `YYYY-MM-DD`.
 const phtDayKeyFmt = new Intl.DateTimeFormat('en-CA', {
     timeZone: PHT_ZONE, year: 'numeric', month: '2-digit', day: '2-digit',
 });
@@ -41,60 +30,52 @@ const dateOf = (at: Date | number | string): Date | null => {
     return Number.isFinite(d.getTime()) ? d : null;
 };
 
-/** 'HH:mm' (24h) in Philippine time. Accepts a Date or epoch MILLISECONDS. */
+/** `HH:mm`. */
 export const phtClock = (at: Date | number | string): string => {
     const d = dateOf(at);
     return d ? clockFmt.format(d) : '—';
 };
 
-/** 'HH:mm:ss' PHT — the exact-precision stamp the model reads and repeats. */
+/** `HH:mm:ss`. */
 export const phtClockSeconds = (at: Date | number | string): string => {
     const d = dateOf(at);
     return d ? clockSecFmt.format(d) : '—';
 };
 
-/** 'Sep 11 21:08' — compact stamp. Accepts a Date or epoch MILLISECONDS. */
+/** Such as `Sep 11 21:08`. */
 export const phtStamp = (at: Date | number | string): string => {
     const d = dateOf(at);
     return d ? dayTimeFmt.format(d) : '—';
 };
 
-/** 'Sep 11 21:08:30' — second-precision stamp (ms input). */
+/** Such as `Sep 11 21:08:30`. */
 export const phtFullStamp = (at: Date | number | string): string => {
     const d = dateOf(at);
     return d ? fullFmt.format(d) : '—';
 };
 
-/** 'Sep 11' only (ms input). */
+/** Such as `Sep 11`. */
 export const phtDay = (at: Date | number | string): string => {
     const d = dateOf(at);
     return d ? dayFmt.format(d) : '—';
 };
 
-/** 'Sep 11, 2026' — the full date with year (ms/Date/string input), for
- *  journal rows and backups where a bare 'Sep 11' is ambiguous across years. */
+/** Such as `Sep 11, 2026`. */
 export const phtDayYear = (at: Date | number | string): string => {
     const d = dateOf(at);
     return d ? dayYearFmt.format(d) : '—';
 };
 
-/** 'YYYY-MM-DD' calendar day in Philippine time — the ONE day key every
- *  ledger, rollup, streak and backup stamp groups by. A UTC slice
- *  (`toISOString().slice(0, 10)`) shifted each boundary by 8 hours, so the
- *  same trading evening split across two keys. Accepts epoch MILLISECONDS
- *  (default now); '' for a non-finite input (never throws, unlike
- *  toISOString on an invalid date). */
+/**
+ * `YYYY-MM-DD` in the Philippines. Everything that groups by day uses this. A UTC day would split an evening of trading
+ * in two. Empty for a time that isn't a number.
+ */
 export const phtDayKey = (ms?: number): string => {
     const d = ms === undefined ? new Date() : new Date(ms);
     return Number.isFinite(d.getTime()) ? phtDayKeyFmt.format(d) : '';
 };
 
-/**
- * lightweight-charts axis tick formatter. Time is a UTCTimestamp (SECONDS);
- * format it in PHT so the bottom rail reads Manila time. Hours/minutes for
- * intraday ticks, the date for coarser ones (Intl handles the boundary).
- * @param granularity 'time' → 'HH:mm', 'day' → 'Mon d', else 'Mon d HH:mm'.
- */
+/** The labels on the time axis of the chart. The time is in seconds. */
 export const phtAxisTick = (timeSeconds: number, granularity: 'time' | 'day' | 'full' = 'time'): string => {
     const d = dateOf(timeSeconds * 1000);
     if (!d) return '';

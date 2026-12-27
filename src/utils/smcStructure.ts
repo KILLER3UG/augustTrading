@@ -1,33 +1,16 @@
 /**
- * smcStructure — Smart-Money-Concepts structure detectors (Batch 3).
- *
- * Pure functions over Kline[] — no fetches, no LLM, no side effects. All
- * detectors consume COMPLETED candles only (callers pass windows that end
- * before the forming candle, or slice off the last element — each detector
- * treats its input the same way detectLiquiditySweeps treats the
- * [len-2] convention: the last element may be the live candle and is
- * skipped for event detection, but IS used for "price is here now" reads).
- *
- * Everything returns bounded, formatted English lines ready for the hybrid
- * snapshot — the research layer said the models weight concrete structured
- * fields, so each line carries the price, not a vague phrase.
+ * Market structure from candles: equal highs and lows, gaps, order blocks, sweeps, volume delta and more.
+ * The last candle may still be open. It counts for where the price is now, but it never makes an event. Each line of
+ * text gives a price, because AI models weigh numbers more than words.
  */
 
 import { Kline } from '../types';
 import { atrSeries, lastOf } from '../services/trade/chartIndicators';
 import { fmtPricePlain } from './formatters';
 
-/**
- * ATR(14) over completed candles — the standard stop-math yardstick.
- * WILDER's smoothing (α=1/period), from `chartIndicators.atrSeries` — the
- * one series module the chart draws from. This used to be a simple average
- * of the trailing true ranges, which read as a DIFFERENT number than the
- * chart's ATR over the same bars (audit item D1): a stop the desk sized at
- * "1×ATR" and the line the trader saw at "1×ATR" were two distances. The
- * forming candle is still dropped first, and the warm-up still returns 0.
- */
+/** Average true range with Wilder's smoothing, the same series that the chart draws. 0 without enough candles. */
 export const atr14 = (klines: Kline[], period = 14): number => {
-    const ks = klines.slice(0, -1); // drop the forming candle
+    const ks = klines.slice(0, -1);
     if (ks.length <= period) return 0;
     const atr = lastOf(atrSeries(
         ks.map(k => k.high),
@@ -38,25 +21,16 @@ export const atr14 = (klines: Kline[], period = 14): number => {
     return typeof atr === 'number' && Number.isFinite(atr) ? atr : 0;
 };
 
-// ─── a) Equal highs/lows (liquidity pools) ───────────────────────────────────
-
 interface EqualLevels {
     equalHighs: { level: number; touches: number }[];
     equalLows: { level: number; touches: number }[];
-    /** Formatted lines, or [] when no pools exist. */
+    /** Empty without a pool. */
     lines: string[];
 }
 
 /**
- * Half-strict 2-bar liquidity-pool extreme study (owner ruling O-168 Option B).
- *
- * Distinct from strict structural swings (`swingStructureCore` › `findSwings`):
- * allows a 1-bar tie against an adjacent candle when the second neighbour on
- * each side is strictly lower (high) or higher (low). On tick-rounded crypto
- * tapes, adjacent equal-wick resistance walls / tweezer tops are prime
- * buy-side/sell-side stop clusters that a strict `>` rule drops (27% of pools
- * lost on 300 measured windows), while the strict half-inequality still kills
- * flat multi-bar shelves.
+ * Swing highs or lows that may tie with one neighbour, so two equal wicks in a row count. `findSwings` in
+ * `swingStructureCore` is strict and would drop them. A flat shelf of three or more bars is still left out.
  */
 export const equalLevelExtremes = (
     ks: readonly Kline[],
@@ -79,11 +53,7 @@ export const equalLevelExtremes = (
     return { highs, lows };
 };
 
-/**
- * Equal highs/lows within a tolerance band: 2+ `equalLevelExtremes` whose prices
- * differ by ≤ tolPct. These are the resting-liquidity pools sweeps target —
- * buy-side liquidity rests above equal highs, sell-side below equal lows.
- */
+/** Two or more extremes within `tolPct` of each other. Stop orders gather above equal highs and below equal lows. */
 export const detectEqualLevels = (
     klines: Kline[],
     lookback = 60,
@@ -97,8 +67,7 @@ export const detectEqualLevels = (
     const pool = (extremes: { i: number; p: number }[], kind: 'high' | 'low'): { level: number; touches: number }[] => {
         const out: { level: number; touches: number }[] = [];
         const used = new Set<number>();
-        // Group swing extremes within tolPct of each other. Equal highs use
-        // the cluster max (the level sweeps must exceed); lows the min.
+        // A group of highs is as high as its highest, because a sweep has to pass that one. For lows it is the lowest.
         const band = tolPct / 100;
         for (let a = 0; a < extremes.length; a++) {
             if (used.has(a)) continue;
@@ -129,16 +98,14 @@ export const detectEqualLevels = (
     return { equalHighs, equalLows, lines };
 };
 
-// ─── b) FVG / imbalance ─────────────────────────────────────────────────────
-
 export interface Fvg {
     direction: 'bullish' | 'bearish';
     top: number;
     bottom: number;
     midpoint: number;
-    /** Candle index (completed series) where the gap opened. */
+    /** Index of the candle that opened the gap. */
     openedAt: number;
-    /** True when a later candle has traded back into the gap. */
+    /** Whether a later candle traded back into the gap. */
     mitigated: boolean;
 }
 
@@ -153,10 +120,8 @@ export const detectFvg = (
         const a = ks[i];
         const b = ks[i + 1];
         const c = ks[i + 2];
-        // 3-candle imbalance around the displacement candle b. BULLISH (BISI):
-        // the oldest candle's HIGH sits below the newest candle's LOW — price
-        // gapped up, leaving a support void at [a.high, c.low]. BEARISH (SIBI):
-        // a.low above c.high — a resistance void at [c.high, a.low].
+        // Three candles whose outer two don't overlap. Bullish: the first high is below the last low. Bearish: the
+        // reverse.
         if (a.high < c.low) {
             const top = c.low;
             const bottom = a.high;
@@ -179,24 +144,17 @@ const formatFvgLines = (gaps: Fvg[]): string[] => {
     );
 };
 
-// ─── c) Order blocks ────────────────────────────────────────────────────────
-
 interface OrderBlock {
     direction: 'bullish' | 'bearish';
     top: number;
     bottom: number;
-    /** Candle index (completed series) of the OB candle. */
+    /** Index of the order block's candle. */
     index: number;
-    /** Displacement range of the leg that confirms the OB, in ATR units. */
+    /** Size of the move that confirms it, in ATR. */
     displacementAtr: number;
 }
 
-/**
- * Order blocks: the last OPPOSITE candle before a displacement leg —
- * range > k×ATR with a directional close. Bullish OB = last down candle
- * before an up-leg; bearish OB = last up candle before a down-leg.
- * Displacement is measured on the 3-candle leg after the OB candle.
- */
+/** The last opposite candle before a strong move: three candles that cover more than k × ATR and close in one direction. */
 const detectOrderBlocks = (
     klines: Kline[],
     kAtr = 2,
@@ -230,20 +188,16 @@ const formatObLines = (obs: OrderBlock[]): string[] => {
     );
 };
 
-// ─── d) Premium / discount ──────────────────────────────────────────────────
-
 interface PremiumDiscount {
     rangeHigh: number;
     rangeLow: number;
     equilibrium: number;
     zone: 'premium' | 'discount' | 'equilibrium';
-    /** Price position within the dealing range, 0 (low) → 100 (high). */
+    /** 0 is the low of the range, 100 the high. */
     positionPct: number;
 }
 
-/** Premium/discount over the lookback dealing range — the don't-buy-premium rule.
- *  `currentPrice` (the live price) decides which side of equilibrium price is
- *  on; when omitted the last completed close stands in. */
+/** Where the price sits in its recent range. Without `currentPrice` the last closed candle counts. */
 export const computePremiumDiscount = (
     klines: Kline[],
     lookback = 60,
@@ -269,34 +223,27 @@ const formatPremiumDiscountLine = (pd: PremiumDiscount | null): string => {
     return `Dealing range $${fmtPricePlain(pd.rangeLow)}–$${fmtPricePlain(pd.rangeHigh)} · price ${pd.positionPct.toFixed(0)}% up the range — ${pd.zone.toUpperCase()} (rule: don't buy premium / sell discount against bias)`;
 };
 
-// ─── d2) Premium / discount ACROSS timeframes ───────────────────────────────
-
 interface MtfPremiumDiscountRow {
     timeframe: string;
     pd: PremiumDiscount;
 }
 
 export interface MtfPremiumDiscount {
-    /** Only frames whose range could be measured at all. */
+    /** Only timeframes with a measurable range. */
     rows: MtfPremiumDiscountRow[];
     premium: string[];
     discount: string[];
     equilibrium: string[];
-    /** Frames price has left entirely — >100% or <0% of that dealing range. */
+    /** Timeframes whose range the price has left. */
     outside: string[];
     consensus: 'all-premium' | 'all-discount' | 'mixed' | 'none';
-    /** Mean position up each measured range. Null when no frame was measurable. */
+    /** Mean position over the timeframes. Null when none could be measured. */
     averagePositionPct: number | null;
 }
 
 /**
- * The same dealing-range read on every frame the caller holds, at once.
- *
- * One frame's premium tells you where price is in that frame. Four frames'
- * premium is the actual question — a 15m discount inside a 1d premium is a
- * different trade than a 15m discount inside a 1d discount, and before this the
- * packet could only ever answer the 4h one. Reuses `computePremiumDiscount`
- * unchanged, so the zone thresholds (60/40) cannot drift between the two paths.
+ * The range position on every timeframe at once: a low price on 15m inside a high one on 1d is a different trade than
+ * low on both.
  */
 export const premiumDiscountAcross = (
     entries: { timeframe: string; klines: Kline[] }[],
@@ -344,8 +291,7 @@ export const formatMtfPremiumDiscountLine = (read: MtfPremiumDiscount): string =
     const detail = read.rows
         .map(r => `${r.timeframe} ${r.pd.positionPct.toFixed(0)}% ${word(r.pd.zone)}${r.pd.positionPct > 100 ? ' (above range)' : r.pd.positionPct < 0 ? ' (below range)' : ''}`)
         .join(' · ');
-    // A POSITION PERCENT, not a price — it must not carry the fmtPricePlain() formatter's
-    // dollar sign, or the seat reads "mean $55.00%" as a level.
+    // A percentage, so it has no dollar sign.
     const eq = read.averagePositionPct === null
         ? ''
         : ` · mean ${read.averagePositionPct.toFixed(0)}% up`;
@@ -357,48 +303,46 @@ const consensusWord = (c: MtfPremiumDiscount['consensus']): string =>
         : c === 'all-discount' ? 'EVERY FRAME DISCOUNT'
             : c === 'mixed' ? 'MIXED' : 'NO READ';
 
-// ─── d3) Sweep → reversal ───────────────────────────────────────────────────
-
 interface SweepReversalLevel {
     price: number;
     label: string;
 }
 
 export interface SweepReversal {
-    /** The direction the reversal expects: a swept HIGH rolls bearish. */
+    /** A swept high expects a fall. */
     side: 'bearish' | 'bullish';
     levelLabel: string;
     level: number;
-    /** Furthest wick past the level since the sweep candle. */
+    /** The furthest price past the level since the sweep. */
     extreme: number;
     status: 'confirmed' | 'developing';
-    /** Index into the COMPLETED candles the caller passed. */
+    /** Index among the closed candles. */
     sweepIndex: number;
     confirmIndex: number | null;
-    /** Bars spent on this candidate, counting the sweep bar itself. */
+    /** Includes the sweep candle. */
     barsElapsed: number;
     reclaimed: boolean;
     structureBroken: boolean;
-    /** The structure line price had to close through to confirm. */
+    /** The price that a close had to pass to confirm. */
     confirmationLevel: number;
     zone: { top: number; bottom: number };
     text: string;
 }
 
 interface SweepReversalOptions {
-    /** Minimum wick beyond the level, in ATR units. 0 = any take of the level. */
+    /** Smallest wick past the level, in ATR. 0 accepts any. */
     minPenetrationAtr?: number;
-    /** Prior bars the structure line is drawn over. */
+    /** How many earlier candles set the structure line. */
     structureLookback?: number;
-    /** Body the confirming candle must show, in ATR units. */
+    /** Smallest body of the confirming candle, in ATR. */
     minDisplacementAtr?: number;
-    /** Bars a sweep stays live for before the candidate is dropped. */
+    /** After this many candles without a confirmation the sweep is dropped. */
     maxBarsToConfirm?: number;
-    /** ATR override for short windows or tests; defaults to `atr14`. */
+    /** Without it, `atr14`. */
     atr?: number;
-    /** Completed candles to replay, newest tail of the window. */
+    /** How many of the newest candles to go through. */
     scanBars?: number;
-    /** Cap on returned reads, newest first. */
+    /** The newest are kept. */
     maxReads?: number;
 }
 
@@ -412,27 +356,10 @@ const SWEEP_DEFAULTS = {
 } as const;
 
 /**
- * Sweep → reclaim → structure break, replayed over a window.
- *
- * `detectLiquiditySweeps` already answers "did the last completed candle take
- * liquidity and reject?" — which is two of the three things a sweep has to do
- * before it is a reversal rather than a wick into nothing. This adds the third:
- * after the level is taken and reclaimed, price must also close through the
- * structure that sat behind it, on a candle with a body. That is the difference
- * between "a high got swept" and "the sweep produced a sell", and it yields a
- * zone (swept level → extreme) with a stated invalidation instead of an event.
- *
- * Stateful by nature, so it is a faithful REPLAY rather than a scan: walk the
- * completed candles forward and carry the candidate. The sweep candle itself is
- * eligible to confirm on the same bar, because one bar can take the level,
- * close back under it and break structure all at once. A candidate that never
- * confirms is dropped at `maxBarsToConfirm` — it is NOT reported as an
- * unconfirmed signal, because a stale sweep line is the thing that gets a seat
- * killed.
- *
- * Needs a volatility yardstick: when `atr14` cannot be measured the displacement
- * test has no scale, so nothing is returned rather than returning candidates
- * whose displacement filter silently passed.
+ * A level is swept, the price comes back, and then a candle with a real body closes past the structure behind it. All
+ * three can happen in one candle.
+ * A sweep that is never confirmed is left out, because a model could trade on it. Without an ATR the body can't be
+ * judged, so the list is empty.
  */
 export const detectSweepReversals = (
     klines: Kline[],
@@ -440,7 +367,7 @@ export const detectSweepReversals = (
     opts: SweepReversalOptions = {},
 ): SweepReversal[] => {
     const o = { ...SWEEP_DEFAULTS, ...opts };
-    const ks = (Array.isArray(klines) ? klines : []).slice(0, -1); // drop the forming candle
+    const ks = (Array.isArray(klines) ? klines : []).slice(0, -1);
     const candLevels = (Array.isArray(levels) ? levels : [])
         .filter(l => Number.isFinite(l?.price) && l.price > 0);
     if (ks.length < o.structureLookback + 2 || candLevels.length === 0) return [];
@@ -462,13 +389,8 @@ export const detectSweepReversals = (
                 if (!b || ![b.open, b.high, b.low, b.close].every(Number.isFinite)) continue;
 
                 if (!state) {
-                    // The candidate must START from the level. `detectLiquiditySweeps`
-                    // hit the same trap and documents it: a candle merely trading
-                    // on one side of a level reports "beyond" forever. Here it is
-                    // worse, because `levels` is an arbitrary set of pools rather
-                    // than the script's one latest swing extreme — so a bearish
-                    // sweep of $100 means the bar rose INTO $100 from below it, not
-                    // that some older bar happened to print a low under it.
+                    // The candle must come from the other side of the level. Otherwise a candle that only trades below
+                    // a level would count as a sweep of it.
                     const startsFromLevel = side === 'bearish'
                         ? b.open <= L.price
                         : b.open >= L.price;
@@ -477,9 +399,8 @@ export const detectSweepReversals = (
                         ? b.high >= L.price + penetration
                         : b.low <= L.price - penetration;
                     if (!swept) continue;
-                    // The structure line is frozen at the sweep bar from the
-                    // bars BEFORE it — never from the sweeping candle itself,
-                    // which would move the goalposts onto the bar being tested.
+                    // From the candles before the sweep, so that the sweep candle can't move the line it is tested
+                    // against.
                     const prior = ks.slice(i - o.structureLookback, i);
                     if (prior.length < o.structureLookback) continue;
                     const conf = side === 'bearish'
@@ -528,7 +449,6 @@ export const detectSweepReversals = (
                     continue;
                 }
                 if (i - state.sweepIndex > o.maxBarsToConfirm) {
-                    // Expired, not "developing forever": drop it silently.
                     state = null;
                 }
             }
@@ -558,22 +478,14 @@ const formatSweepReversal = (r: SweepReversal): string => {
     return `${r.side.toUpperCase()} sweep RECHECK (developing): took ${r.levelLabel} $${fmtPricePlain(r.level)} to $${fmtPricePlain(r.extreme)}, ${missing} ($${fmtPricePlain(r.confirmationLevel)}) after ${r.barsElapsed} bar(s) — zone ${zone}`;
 };
 
-
-// ─── e) Draw on liquidity ───────────────────────────────────────────────────
-
 interface DolTarget {
     label: string;
     price: number;
-    /** T1 = internal (inside-range) pool, T2 = external (range extreme). */
+    /** T1 is inside the range, T2 at its edge. */
     tier: 'T1' | 'T2';
 }
 
-/**
- * Draw on liquidity: nearest UNTESTED PWH/PWL/PMH/PML + weekly open. Inputs
- * come from the packet's marketContext — pure here so tests can pin levels.
- * "Untested" = current price has not traded through the level since the
- * period opened.
- */
+/** The nearest weekly and monthly highs, lows and weekly open that the price has not traded through in this period. */
 const buildDolTargets = (
     currentPrice: number,
     levels: { label: string; price: number; tested: boolean }[],
@@ -600,20 +512,16 @@ const formatDolLines = (targets: DolTarget[], currentPrice: number): string[] =>
     });
 };
 
-// ─── f) CVD (cumulative volume delta) ───────────────────────────────────────
-
 interface CvdRead {
-    /** Session CVD in base-currency units (taker buys − taker sells). */
+    /** Buys minus sells, in coins. */
     sessionCvd: number;
     trend: 'rising' | 'falling' | 'flat';
     divergences: string[];
 }
 
 /**
- * Session CVD from taker-buy volume (Binance kline field 9). Requires the
- * extended Kline — callers that never fetched it get an honest null, not a
- * fabricated zero. Divergence flags: price makes a new session high but CVD
- * doesn't (bearish), or the mirror for lows (bullish).
+ * Buy volume minus sell volume over the session. Null when the candles don't carry the buy volume. It also flags a new
+ * high or low in price that the volume doesn't follow.
  */
 const computeSessionCvd = (klines: Kline[]): CvdRead | null => {
     const ks = klines.slice(0, -1);
@@ -663,29 +571,21 @@ const formatCvdLine = (cvd: CvdRead | null): string => {
     return line;
 };
 
-// ─── g) Measured move / AB=CD + range width ────────────────────────────────
-
 interface MeasuredMove {
-    /** Projected target from the AB=CD equivalence. */
+    /** The price target. */
     projection: number;
-    /** Range width of the leg in ATR units (Wyckoff cause). */
+    /** Length of the move in ATR. */
     rangeAtr: number;
     method: 'ab=cd' | 'range-extension';
 }
 
-/**
- * Measured-move projection: take the most recent clean impulse leg (swing
- * low → swing high, or high → low), project the same distance from the
- * pullback extreme. Deterministic target-math cross-check — target logic
- * is the weakest link in retail setups and this is a hard number.
- */
+/** Takes the last clear move between two swings and adds the same distance to the end of the pullback. */
 const projectMeasuredMove = (klines: Kline[]): MeasuredMove | null => {
     const ks = klines.slice(0, -1);
     if (ks.length < 12) return null;
     const atr = atr14(klines);
     if (atr <= 0) return null;
-    // Walk back to find the last pivot: the most recent candle whose extreme
-    // is a 3-candle swing against the current close direction.
+    // The newest candle that is higher than both neighbours. The next one does the same for lows.
     const swingHighIdx = (() => {
         for (let i = ks.length - 3; i >= 3; i--) {
             if (ks[i].high > ks[i - 1].high && ks[i].high > ks[i - 2].high
@@ -701,13 +601,13 @@ const projectMeasuredMove = (klines: Kline[]): MeasuredMove | null => {
         return -1;
     })();
     if (swingHighIdx < 0 || swingLowIdx < 0) return null;
-    // Uptrend leg: low before the high — project from the last low.
+    // A move up: the low comes before the high.
     if (swingLowIdx < swingHighIdx) {
         const a = ks[swingLowIdx].low;
         const b = ks[swingHighIdx].high;
         const legRange = b - a;
         if (legRange <= 0) return null;
-        // C = the lowest low after the swing high (the pullback).
+        // The end of the pullback.
         const after = ks.slice(swingHighIdx + 1);
         if (after.length < 2) return null;
         const c = Math.min(...after.map(k => k.low));
@@ -715,7 +615,7 @@ const projectMeasuredMove = (klines: Kline[]): MeasuredMove | null => {
             return { projection: c + legRange, rangeAtr: legRange / atr, method: 'ab=cd' };
         }
     }
-    // Downtrend leg: high before the low — project down from the last high.
+    // A move down: the high comes before the low.
     if (swingHighIdx < swingLowIdx) {
         const b = ks[swingHighIdx].high;
         const a = ks[swingLowIdx].low;
@@ -737,25 +637,19 @@ const formatMeasuredMoveLine = (mm: MeasuredMove | null, currentPrice: number): 
     return `AB=CD measured-move target $${fmtPricePlain(mm.projection)} (${dist >= 0 ? '+' : ''}${dist.toFixed(2)}% from spot) · leg width ${mm.rangeAtr.toFixed(1)}×ATR`;
 };
 
-// ─── h) Seasonality / session flags ─────────────────────────────────────────
-
 interface SeasonalityFlags {
     lines: string[];
 }
 
 /**
- * Calendar timing flags from the Concretum crypto seasonality research:
- * - Monday-Asia-open window: Sunday ~7pm ET + 24h — the best-evidenced
- *   favorable window in the dataset.
- * - Weekend chop: Sat/Sun (UTC) — historically the worst realized drift.
- * - Pre-open caution: the hour before US equity open (13:00–14:00 UTC),
- *   when crypto tends to whipsaw into the traditional-session handoff.
+ * Known habits of the crypto week: Monday's Asian open tends to be good, weekends drift, and the hour before US stocks
+ * open (13:00 to 14:00 UTC) whipsaws.
  */
 const seasonalityFlags = (now: Date = new Date()): SeasonalityFlags => {
     const lines: string[] = [];
-    const utcDay = now.getUTCDay();     // 0 Sun … 6 Sat
+    const utcDay = now.getUTCDay();     // 0 is Sunday.
     const utcHour = now.getUTCHours();
-    // Sunday 23:00 UTC ≈ 7pm ET (DST-adjusted ±1h — the window is a band, not a line).
+    // 7 pm in New York, give or take the hour of summer time.
     if (utcDay === 0 && utcHour >= 23) {
         lines.push('Monday-Asia-open window: favorable (Sun ~7pm ET +24h — best-evidenced timing window)');
     } else if (utcDay === 1 && utcHour < 23) {
@@ -770,53 +664,35 @@ const seasonalityFlags = (now: Date = new Date()): SeasonalityFlags => {
     return { lines };
 };
 
-// ─── Stop-vs-ATR sanity check ───────────────────────────────────────────────
-
-/**
- * Stop sanity: distance from entry to SL measured in ATR(14) of the signal
- * timeframe. < 0.5×ATR is noise-tight (normal wiggle will clip it); > 4×ATR
- * is a structure stop far past anything a 1R loss implies. Returns null when
- * the inputs are missing rather than a fabricated verdict.
- */
-
-// ─── Aggregate read + snapshot block ───────────────────────────────────────
-
-/** The full SMC read carried on the hybrid packet (all fields optional-safe). */
 export interface SmcStructureRead {
-    /** 1h equal highs/lows pools — sweep bait levels. */
+    /** On 1h. */
     equalLevels: EqualLevels;
-    /** 1h FVGs, newest first (unmitigated gaps are the actionable ones). */
+    /** On 1h, newest first. */
     fvg: Fvg[];
-    /** 1h order blocks confirmed by a displacement leg. */
+    /** On 1h. */
     orderBlocks: OrderBlock[];
-    /** 4h premium/discount dealing-range position. */
+    /** On 4h. */
     premiumDiscount: PremiumDiscount | null;
-    /** Nearest untested PWH/PWL/PMH/PML + weekly-open draws. */
+    /** The nearest untested weekly and monthly levels. */
     dolTargets: DolTarget[];
-    /** Session CVD from 1h taker-buy volume (null when field absent). */
+    /** From 1h buy volume. Null when the candles don't carry it. */
     cvd: CvdRead | null;
-    /** 1h AB=CD measured-move projection. */
+    /** On 1h. */
     measuredMove: MeasuredMove | null;
-    /** Calendar timing flags (Monday-Asia window, weekend, pre-open). */
     seasonality: SeasonalityFlags;
-    /** 1h sweep→reclaim→structure-break reads, newest first. */
+    /** On 1h, newest first. */
     sweepReversals: SweepReversal[];
 }
 
-/** Period levels for the DOL read, as provided by the packet's marketContext. */
+/** The weekly and monthly levels, from the packet. */
 interface DolLevelInput {
     label: string;
     price: number;
-    /** True when price has already traded through the level this period. */
+    /** Whether the price has traded through it in this period. */
     tested: boolean;
 }
 
-/**
- * Build the full SMC read from the snapshot's raw pieces. Structure reads run
- * on 1h (the payload's entry/structure timeframe) with premium/discount on 4h
- * for the higher-frame dealing range — the same TF split the rest of the
- * packet uses (bias 4h, structure 1h).
- */
+/** Structure comes from 1h and the wider range from 4h, like the rest of the packet. */
 export const buildSmcStructureRead = (parts: {
     klines1h: Kline[];
     klines4h: Kline[];
@@ -826,9 +702,8 @@ export const buildSmcStructureRead = (parts: {
 }): SmcStructureRead => {
     const equalLevels = detectEqualLevels(parts.klines1h);
     const dolTargets = buildDolTargets(parts.currentPrice, parts.dolLevels);
-    // The pools the sweep-reversal replay watches are the ones this same read
-    // just found: internal liquidity (equal highs/lows) and external liquidity
-    // (the untested period extremes). No second swing detector, no drift.
+    // Sweeps are looked for at the levels found above: the equal highs and lows, and the untested weekly and monthly
+    // levels.
     const reversalLevels: SweepReversalLevel[] = [
         ...equalLevels.equalHighs.map(h => ({ price: h.level, label: `EQH ×${h.touches}` })),
         ...equalLevels.equalLows.map(l => ({ price: l.level, label: `EQL ×${l.touches}` })),
@@ -848,10 +723,8 @@ export const buildSmcStructureRead = (parts: {
 };
 
 /**
- * Format the SMC block for the hybrid snapshot. Every line is a concrete
- * number (the research layer: models weight structured fields, not vibes).
- * The FVG caveat is mandatory — 60%+ of 30m FVGs go unmitigated same-session,
- * so an FVG is S/R, not a magnet.
+ * The structure as text for the AI model. It says that a gap is support or resistance and no magnet: most 30m gaps stay
+ * open for the rest of the session.
  */
 export const formatSmcStructureBlock = (read: SmcStructureRead, currentPrice: number): string => {
     const lines: string[] = ['### SMC structure (code-detected)'];
@@ -870,8 +743,7 @@ export const formatSmcStructureBlock = (read: SmcStructureRead, currentPrice: nu
     } else {
         lines.push('Order blocks: no displacement-confirmed OB in the last 40 1h candles.');
     }
-    // A missing line here reads as "the detector did not run"; every other
-    // detector in this block states its own negative for the same reason.
+    // Says so when there is none. Without the line it would look like nobody checked.
     lines.push(read.sweepReversals.length > 0
         ? `Sweep reversals: ${read.sweepReversals.map(r => r.text).join(' | ')}`
         : 'Sweep reversals: none — no swept pool has reclaimed AND broken structure behind it yet.');

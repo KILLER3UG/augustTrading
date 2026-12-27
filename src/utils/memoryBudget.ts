@@ -1,72 +1,28 @@
 /**
- * Notebook byte budget — soft / trigger / hard, with the cleanup request
- * deliberately set BETWEEN soft and hard.
- *
- * Why this exists: the whole Trader Notebook is ONE rewritten JSON blob under
- * a single Preferences key (`memory_files_v1_<user>`). Every memory write
- * re-stringifies and replaces it, and the platform can simply refuse: on the
- * web it is the per-origin quota, on desktop the file layer. Until now the only
- * defence was a console warning at 1,000,000 characters, which no screen shows
- * and no code acts on — so the failure mode was a `setPreferenceObject` that
- * throws inside a `catch`, silently stopping persistence while the app carries
- * on believing memory is being written.
- *
- * The unit is UTF-16 code units × 2, not UTF-8. `string.length` already counts
- * UTF-16 code units, so the cost is O(1) per string with no encoder
- * allocation on a hot path that runs on every write — and it is the unit the
- * web origin actually meters its quota in. For a file-backed Preferences layer
- * it overstates ASCII by 2x, which is the safe direction: a budget that reads
- * high asks for help early rather than after the write has failed.
- *
- * Why the tiers act the way they do: this store has NOTHING safe to delete.
- * Every byte in it is either user-written or derived from a source that is
- * only rebuilt when its own trigger fires, so blanking it would leave a hole
- * in the prompt until that event. So the response to pressure is to
- * REFUSE GROWTH from the unbounded writers and tell a human precisely where the
- * bytes are, never to evict silently. That is the same intent a between-caps
- * trigger serves — act before the hard cap — adapted to a system
- * where destruction is off the table.
+ * How large the trader's notebook may get. The whole notebook is saved as one text, so a save fails when it no longer
+ * fits, and nothing new would be kept. These limits stop new files before that happens. August deletes nothing to make
+ * room.
+ * Sizes count two bytes per character, which is fast and close enough.
  */
 
-/** The size the previous guard called "huge", kept as the hard ceiling so this
- *  module does not silently move a threshold the app has been living with:
- *  1,000,000 characters = 2 MB of UTF-16. Above this the notebook writer is
- *  refused outright, so the blob cannot be pushed past what the platform will
- *  take. Nothing stored is ever evicted to make room — see below. */
+/** No save above this. */
 export const NOTEBOOK_HARD_LIMIT_BYTES = 2 * 1024 * 1024;
 
-/** Above this the harness stops creating NEW notebook files — appends to files
- *  that already exist still land, so the learning loop keeps writing. The point
- *  of sitting below the hard cap is to reach this state while there is still
- *  room to write the refusal down. */
+/** No new files above this. Existing files can still grow. */
 const NOTEBOOK_CLEANUP_TRIGGER_BYTES = Math.round(1.5 * 1024 * 1024);
 
-/** Above this the notebook is only reported on: nothing changes. It exists so
- *  the Health tab can say "growing" before anything is prevented. */
+/** Only reported. */
 const NOTEBOOK_SOFT_LIMIT_BYTES = 1 * 1024 * 1024;
 
-/**
- * Minimum gap between two cleanup REQUESTS. Without it a burst of writes — a
- * post-mortem that appends to five files re-persists the blob five times —
- * would re-flag pressure on every one, and the flag is what refuses new files.
- * Six hours coalesces a session's writers while staying far shorter than the
- * weekly hygiene cadence, so a request is never starved past the pass that
- * reads it.
- */
+/** One request at most in this time, so that several saves in a row don't each ask for a cleanup. */
 export const CLEANUP_DEDUP_WINDOW_MS = 6 * 60 * 60 * 1000;
 
-/** Below the soft cap nothing is said; above the hard cap writes are refused. */
 export type NotebookPressure = 'ok' | 'soft' | 'trigger' | 'hard';
 
-/** UTF-16 code units × 2. O(1) per string, no allocation, and it counts a
- *  surrogate pair as the 4 bytes it occupies rather than 2. */
 export const bytesOf = (text: string | null | undefined): number =>
     text ? text.length * 2 : 0;
 
-/** The one classifier. Exact boundaries are inclusive at the tier they open, so
- *  a notebook AT the trigger is already at the trigger. Only an UNREADABLE
- *  measurement (`NaN`) reads as no pressure — a size that overflowed to
- *  `Infinity` is the opposite of unreadable, and must not be waved through. */
+/** A size at a limit counts as over it. A size that can't be read counts as no pressure. */
 export const pressureForBytes = (bytes: number): NotebookPressure => {
     if (Number.isNaN(bytes)) return 'ok';
     if (bytes >= NOTEBOOK_HARD_LIMIT_BYTES) return 'hard';
@@ -75,8 +31,7 @@ export const pressureForBytes = (bytes: number): NotebookPressure => {
     return 'ok';
 };
 
-/** True when a cleanup has not been asked for recently. An unreadable stamp
- *  (never requested, or garbage) reads as "due". */
+/** Also when the last time can't be read. */
 export const cleanupIsDue = (
     lastRequestedAt: number | null | undefined,
     now: number,
@@ -89,27 +44,20 @@ interface FolderShare {
     name: string;
     files: number;
     bytes: number;
-    /** Share of the whole store, 0–1, so a caller can sort without re-dividing. */
+    /** 0 to 1. */
     fraction: number;
 }
 
 export interface NotebookSize {
     bytes: number;
     pressure: NotebookPressure;
-    /** Per-folder attribution, biggest first. */
+    /** Biggest first. */
     byFolder: FolderShare[];
-    /** The biggest individual files, capped by `maxFiles`. */
     largest: Array<{ path: string; bytes: number }>;
     files: number;
 }
 
-/**
- * Attribute the blob's bytes to the folders that hold them. Content is counted
- * where it actually lives; the fixed per-row overhead (ids, timestamps, the
- * `enabled`/`autoManaged` flags) is folded into the folder too, because a
- * notebook of ten thousand one-line notes is a real shape and counting only
- * bodies would call it empty.
- */
+/** The size per folder, with a fixed amount for each file, since thousands of short notes take space too. */
 export const measureNotebook = <F extends {
     folderId: string; name: string; content: string;
 }>(
@@ -153,9 +101,7 @@ export const measureNotebook = <F extends {
     };
 };
 
-/** One plain-English line for the health log / Health tab. Deliberately names
- *  the folders, because "the notebook is 1.6 MB" is not actionable and "the
- *  diary is 70% of it" is. */
+/** One line for the health page. It names the folders, so that the trader knows what to delete. */
 export const describePressure = (size: NotebookSize): string => {
     const mb = (size.bytes / (1024 * 1024)).toFixed(2);
     if (size.pressure === 'ok') {
@@ -168,13 +114,7 @@ export const describePressure = (size: NotebookSize): string => {
     const action = size.pressure === 'soft'
         ? 'watching it'
         : size.pressure === 'trigger'
-            // Says what is actually true, twice over. The old wording claimed
-            // ALL notebook file creation had stopped; only model-note creation
-            // ever did. Skill creation stops at this tier too. The hygiene
-            // pass writes the review suggestions and purges past-undo-window
-            // tombstones — it does NOT merge or archive anything (no such
-            // machinery exists), so only deleting a note reclaims space, and
-            // saying otherwise would promise a remedy that does not exist.
+            // Only deleting notes makes room. The cleanup merges and archives nothing, so the text doesn't promise it.
             ? 'the harness has stopped adding new skills and model notes — existing skills still update and still count new outcomes; only deleting a note in Settings frees stored space'
             : 'the notebook writer is refused outright — nothing stored was deleted, but nothing new will be written';
     return `Notebook at ${mb} MB (${size.pressure})${where} — ${action}.`;

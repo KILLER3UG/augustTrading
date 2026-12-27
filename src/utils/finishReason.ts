@@ -1,22 +1,10 @@
 /**
- * Finish-reason plumbing.
- *
- * Every wire format reports *why* a model stopped, under four different names
- * and value sets. Before this module nothing in production read any of them,
- * so an answer cut off at the token ceiling was indistinguishable from a
- * complete one — the verdict parser, the CONVICTION probe and the skill
- * evidence ledger all consumed truncated text as if it were the whole answer.
- *
- * Two surfaces:
- *   · pure normalization, so a caller can branch on one closed set of values;
- *   · a per-run truncation accumulator, because the ensemble call path threads
- *     40+ positional parameters and could not carry a flag without a rewrite.
- *     A run brackets itself with beginTruncationWindow()/consumeTruncations().
+ * Why a model stopped writing. An answer that was cut off at the token limit looks like a normal answer, so this is the
+ * only way to know.
  */
 
 import { isRecord } from './isRecord';
 
-/** The closed set every format's stop signal normalizes onto. */
 export type FinishReason =
     | 'stop'
     | 'length'
@@ -26,11 +14,7 @@ export type FinishReason =
     | 'error'
     | 'unknown';
 
-/**
- * The token ceiling was reached, so the answer is incomplete. `error` is not
- * included — a failed call already throws; this is specifically the silent
- * case where a call *succeeds* with a cut-off body.
- */
+/** A failed call is no cut: it throws an error. */
 export const truncatesOutput = (reason: FinishReason): boolean => reason === 'length';
 
 const TRUNCATION_TOKENS = new Set([
@@ -50,9 +34,7 @@ const TOOL_TOKENS = new Set(['tool_calls', 'tool_use', 'function_call', 'mcp_cal
 const FILTER_TOKENS = new Set(['content_filter', 'safety', 'recitation', 'prohibited_content']);
 const REFUSAL_TOKENS = new Set(['refusal']);
 
-/** Map a provider's raw stop signal onto `FinishReason`. Unrecognized values
- *  return 'unknown' — deliberately not 'stop', so a new provider vocabulary is
- *  visible in telemetry instead of being silently classified as complete. */
+/** An unknown value stays `unknown`, so that a new one doesn't pass as a complete answer. */
 export const normalizeFinishReason = (raw: unknown): FinishReason => {
     if (typeof raw !== 'string') return 'unknown';
     const token = raw.trim().toLowerCase();
@@ -62,7 +44,7 @@ export const normalizeFinishReason = (raw: unknown): FinishReason => {
     if (TOOL_TOKENS.has(token)) return 'tool_calls';
     if (FILTER_TOKENS.has(token)) return 'content_filter';
     if (REFUSAL_TOKENS.has(token)) return 'refusal';
-    // `model_context_window_exceeded` and friends arrive as longer phrases.
+    // Such as `model_context_window_exceeded`.
     if (token.includes('context') || token.includes('error')) return 'error';
     if (token.includes('max_token') || token.includes('length')) return 'length';
     return 'unknown';
@@ -73,32 +55,25 @@ type Body = Record<string, unknown>;
 const read = (value: unknown): string | undefined =>
     typeof value === 'string' ? value : undefined;
 
-/** `value[0][key]` when value is an array of records, else undefined. */
 const firstField = (value: unknown, key: string): unknown => {
     const first: unknown = Array.isArray(value) ? value[0] : undefined;
     return isRecord(first) ? first[key] : undefined;
 };
 
-/**
- * Pull the stop signal out of any of the four response shapes. Returns
- * `undefined` when the provider sent none, which is NOT the same as 'unknown':
- * a missing signal must never be counted as a truncation, or every gateway that
- * omits the field would poison the run's truncation tally.
- */
+/** Undefined when the provider sent no reason. That is not the same as `unknown` and never counts as a cut. */
 export const extractFinishReason = (data: unknown): FinishReason | undefined => {
     if (!data || typeof data !== 'object') return undefined;
     const body = data as Body;
 
-    // chat_completions: choices[].finish_reason
+    // Chat completions.
     const chat = read(firstField(body.choices, 'finish_reason'));
     if (chat) return normalizeFinishReason(chat);
 
-    // Anthropic messages: stop_reason (absent on content_start-only bodies)
+    // Anthropic.
     const anthropic = read(body.stop_reason);
     if (anthropic) return normalizeFinishReason(anthropic);
 
-    // OpenAI Responses: status + incomplete_details.reason. `incomplete` is
-    // a SUCCESS-shaped response, which is precisely why it was being missed.
+    // OpenAI Responses: a cut answer has the status `incomplete`.
     const status = read(body.status);
     if (status) {
         if (status.toLowerCase() === 'incomplete') {
@@ -110,31 +85,26 @@ export const extractFinishReason = (data: unknown): FinishReason | undefined => 
         return normalizeFinishReason(status);
     }
 
-    // Google generateContent: candidates[].finishReason
+    // Google.
     const gemini = read(firstField(body.candidates, 'finishReason'));
     if (gemini) return normalizeFinishReason(gemini);
 
     return undefined;
 };
 
-// ─── Per-run truncation tally ───────────────────────────────────────────────
-
 let windowOpen = false;
 let truncatedCalls = 0;
 let callsObserved = 0;
-/** What the last CLOSED window reported. `peekTruncations` falls back to this
- *  so the run that consumed the window can still read it afterwards, while
- *  nothing that happens later can be counted into it. */
+/** The result of the last closed count, for readers that come after the run. */
 let closedSummary: TruncationSummary = { truncated: false, truncatedCalls: 0, callsObserved: 0 };
 
 interface TruncationSummary {
-    /** True only when a call inside the window actually hit the token ceiling. */
     truncated: boolean;
     truncatedCalls: number;
     callsObserved: number;
 }
 
-/** Open a tally window. Idempotent-safe: nested begins do not double-count. */
+/** Starts a count. */
 export const beginTruncationWindow = (): void => {
     windowOpen = true;
     truncatedCalls = 0;
@@ -142,18 +112,13 @@ export const beginTruncationWindow = (): void => {
     closedSummary = { truncated: false, truncatedCalls: 0, callsObserved: 0 };
 };
 
-/** Record one normalized finish reason. Cheap to call from any transport. */
 export const recordFinishReason = (reason: FinishReason | undefined): void => {
     if (!windowOpen || reason === undefined) return;
     callsObserved += 1;
     if (truncatesOutput(reason)) truncatedCalls += 1;
 };
 
-/** Close the window and report what happened inside it. Recording stops here:
- *  a later call from anywhere else in the app belongs to a different run. The
- *  closed figure stays readable through `peekTruncations` until the next
- *  `beginTruncationWindow`, because the verdict finalizer runs after the
- *  generator that owns the window has already finished. */
+/** Ends the count and returns it. Later calls belong to another run. */
 export const consumeTruncations = (): TruncationSummary => {
     const summary = { truncated: truncatedCalls > 0, truncatedCalls, callsObserved };
     windowOpen = false;
@@ -163,9 +128,7 @@ export const consumeTruncations = (): TruncationSummary => {
     return summary;
 };
 
-/** Read the tally: live while a window is open, otherwise whatever the last
- *  closed one found. Never zero-and-meaningless, so a caller cannot mistake
- *  "no window was open" for "nothing was truncated". */
+/** The running count, or else the last one. */
 export const peekTruncations = (): TruncationSummary => (
     windowOpen
         ? { truncated: truncatedCalls > 0, truncatedCalls, callsObserved }
@@ -173,33 +136,13 @@ export const peekTruncations = (): TruncationSummary => (
 );
 
 /**
- * Run a turn inside a truncation window and report what it found.
- *
- * `recordFinishReason` only counts while a window is open, so a tally that
- * nothing brackets records NOTHING — which is why the window functions had
- * no production caller and every run reported "complete" even when the
- * provider stopped at the token ceiling. A caller that wants to know whether
- * ITS answer was cut off brackets the turn with this and reads the summary
- * it gets back.
- *
- * The window is closed in a `finally`, so an aborted or failed turn still
- * closes it: a leaked window would let the NEXT run's finish reasons land in
- * this one's tally.
- *
- * The tally is one process-wide counter, not per-connection — the window API
- * has always been a single slot, and a second concurrent bracket would reset
- * the first. So the summary RETURNED here is the reading to use; the global
- * `peekTruncations()` is only a fallback for a caller that brackets nothing
- * of its own.
+ * Runs a turn and counts the answers that were cut. Use the count that is returned: `peekTruncations` shows only the
+ * latest run in the app. A failed or stopped turn closes its count too.
  */
 export const withTruncationWindow = async <T>(
     fn: (record: FinishReasonSink) => Promise<T>,
 ): Promise<{ value: T; summary: TruncationSummary }> => {
-    // ONE frame per bracket, owned by its caller. The tally used to be one global
-    // slot, so a second turn starting anywhere in the app reset the first one's
-    // counters and both runs read the wrong number (the 2026-10-27 audit L-7). The frame
-    // travels to the transport as a callback, so a run can only ever count ITS OWN
-    // requests — no async-context magic, and no reset to race.
+    // Each run has its own count, so two at the same time don't mix.
     const frame = { callsObserved: 0, truncatedCalls: 0 };
     const record: FinishReasonSink = (reason) => {
         if (reason === undefined) return;
@@ -212,26 +155,15 @@ export const withTruncationWindow = async <T>(
         truncatedCalls: frame.truncatedCalls,
         callsObserved: frame.callsObserved,
     };
-    // The closed reading stays available to a verdict finalizer that runs after
-    // the bracket returned; nothing later can be counted into it.
     closedSummary = summary;
     windowOpen = false;
     return { value, summary };
 };
 
-/** A per-run recorder. `recordFinishReason` remains the fallback for a transport
- *  called outside any bracket. */
+/** The recorder of one run. `recordFinishReason` is for a request outside any run. */
 type FinishReasonSink = (reason: FinishReason | undefined) => void;
 
-/**
- * The one sentence a run shows when the provider stopped early.
- *
- * The tally is the only way to know an answer was cut off at the token
- * ceiling — a truncated body is a SUCCESS-shaped response, so nothing else
- * in the transport reports it. Re-deriving it from a missing sentence is
- * exactly what `AGENTS.md` forbids ("Read the ceiling with
- * `peekTruncations()`; don't re-derive it from a missing regex match").
- */
+/** The sentence for the trader when an answer was cut off. */
 export const truncationNotice = (summary: TruncationSummary): string => {
     if (!summary.truncated) return '';
     const calls = summary.truncatedCalls === 1
