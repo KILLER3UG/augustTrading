@@ -3132,7 +3132,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 (() => {
     const read = readSource;
     const app = read('src/App.tsx');
-    const dockPanel = read('src/components/trade/TradeChatPanel.tsx');
+    const dockPanel = read('src/components/trade/TradeChatPanel.tsx') + read('src/components/trade/chatPanel/ChatPanelHeader.tsx');
 
     // The mock's shell is an icon RAIL plus a conversation COLUMN: the rail
     // owns surfaces, the column owns the record. Folding them into one column
@@ -8612,7 +8612,6 @@ const checkPaperBroker = () => {
     const desk = readDeskSources();
     const kinds = read('src/utils/toolKinds.ts');
     const surface = readChatSurface();
-    const panel = read('src/components/trade/TradeChatPanel.tsx');
     const tradeLog = read('src/components/journal/TradeLog.tsx');
     const shared = read('src/services/analysis/deskToolShared.ts');
     const skill = read('src/services/learning/skillManage.ts');
@@ -8657,7 +8656,7 @@ const checkPaperBroker = () => {
     ok('paper: the write tool is NOT cacheable (a replayed fill would be a lie)',
         !/paper_order[^\n]*,\s*/.test(readDeskModule('guards.ts').slice(readDeskModule('guards.ts').indexOf('CACHEABLE_TOOLS'), readDeskModule('guards.ts').indexOf('MAX_TOOL_CONTENT_CHARS'))));
     ok('paper: the frozen tool paragraph has ONE home and both builders import it',
-        /PAPER_TRADING_PROMPT/.test(shared) && /PAPER_TRADING_PROMPT/.test(panel)
+        /PAPER_TRADING_PROMPT/.test(shared) && /PAPER_TRADING_PROMPT/.test(read('src/components/trade/chatPanel/useSeatPrompt.ts'))
         && /PAPER_TRADING_PROMPT/.test(surface));
 
     // Journal split is derived from the canonical simulated axis.
@@ -8943,7 +8942,8 @@ const checkPass5Fixes = () => {
 
     const dockSrc = readSource('src/components/trade/TradeChatPanel.tsx');
     ok('pass5: TradeChatPanel does not pre-record index skills via recordSeatInjections',
-        !/recordSeatInjections/.test(dockSrc));
+        !/recordSeatInjections/.test(dockSrc)
+        && !/recordSeatInjections/.test(readSource('src/components/trade/chatPanel/useSeatPrompt.ts')));
 
     const composerRowSrc = readSource('src/components/trade/panels/ComposerWorkspaceRow.tsx');
     ok('pass5: ComposerWorkspaceRow exposes composer Coin & Timeframe triggers',
