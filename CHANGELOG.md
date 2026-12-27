@@ -20,6 +20,7 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 
 ### Fixes
 
+- **Chart summary in a full analysis:** the model now sees whether volume is rising or falling. It always read "flat". Highs, lows and swings of coins under $1 keep their decimals (0.12345 was cut to 0.123).
 - **Orders placed from August close in the Trade Log:** **Test & sync** now puts the exchange's result on the row of the order, with its plan and strategy, instead of adding a second row and leaving the first one Open. Rows that were already doubled are joined while the exchange still lists the trade.
 - **Stops and targets at your leverage:** open paper trades and waiting limits show the profit or loss on your margin at each stop and target. Hover to see the price move.
 - August can now propose a change to a session-guard limit you never set yourself. It used to refuse, because it did not count the preset's number as the current value.
