@@ -147,16 +147,8 @@ export const classifyPattern = (
         scores.familyB += 40; // Baseline for ranging
     }
 
-    // Family B is SCORED ON A PROXY, not because CHoCH is undetectable — it
-    // already is: CandlePatternDetector#detectStructurePatterns derives
-    // bullish/bearish CHoCH plus BOS from local swings, and the packet's
-    // pattern table carries those to every seat. This scorer weights the
-    // family from momentum instead, because a structural flip and a
-    // momentum shift are different evidence for the same claim; do not
-    // replace it with a second swing parser.
-    // Threshold: the histogram must exceed 20% of 1h ATR — the old `> 0`
-    // fired on any nonzero histogram (noise), making Family B the default
-    // winner in nearly every non-strong regime.
+    // `candlePatterns/swingPatterns` finds real breaks of the swings, and the model sees those too. This score uses momentum,
+    // which is other evidence for the same claim. Below 20% of the 1h ATR the histogram is noise.
     if (!regime.includes('strong') && Math.abs(ind1h?.macd?.histogram || 0) > Math.max((ind1h?.atr || 0) * 0.2, 1e-9)) {
         scores.familyB += 30; // Momentum shifting in weak trend
     }
