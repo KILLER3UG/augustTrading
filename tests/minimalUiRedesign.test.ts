@@ -37,7 +37,7 @@ import { barSecondsLeft, formatBarCountdown } from '../src/components/trade/Char
 import { heldInterceptFrom } from '../src/components/trade/timeline/HeldInterceptBanner';
 import { routeSettingsTab, isSettingsSection, SETTINGS_SECTIONS, type SettingsTab } from '../src/components/settings/settingsSections';
 import { tradeTaughtLesson } from '../src/utils/journalProvenance';
-import { weeklyReviewProgress, MIN_CLOSED_TRADES_FOR_REVIEW } from '../src/services/learning/weeklyReview';
+import { weeklyReviewProgress, MIN_CLOSED_TRADES_FOR_REVIEW } from '../src/services/learning/periodReviews/weekStats';
 import { agentClientSetups, agentListeningLabel, AGENT_CLIENT_ORDER, signalSkillPath } from '../src/components/settings/agentClientSetups';
 import { TradeOutcome } from '../src/types/enums';
 import type { LoggedTrade } from '../src/types/trade';

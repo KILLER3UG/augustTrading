@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { loadMonthlyReport, MonthlyReportCard as MonthlyReport } from '../../services/learning/monthlyReport';
+import { loadMonthlyReport, MonthlyReportCard as MonthlyReport } from '../../services/learning/periodReviews/monthlyReport';
 import { fmtRMultiple } from '../../utils/riskReward';
 
 /**

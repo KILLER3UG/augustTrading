@@ -7607,8 +7607,8 @@ const checkAgentHandExecutor = async () => {
     const pe = loadModule('src/services/tracking/paperExecution.ts');
     const pt = loadModule('src/services/tracking/positionTracker.ts');
     const scs = loadModule('src/services/learning/pastTrades/setupRecord.ts');
-    const wr = loadModule('src/services/learning/weeklyReview.ts');
-    const mr = loadModule('src/services/learning/monthlyReport.ts');
+    const wr = loadModule('src/services/learning/periodReviews/weekStats.ts');
+    const mr = loadModule('src/services/learning/periodReviews/monthlyReport.ts');
     const jtools = loadModule('src/services/analysis/journalTools.ts');
 
     ai.__clearAiSettingChangesForTests();

@@ -13,8 +13,8 @@ import { initMemoryFiles } from '../services/learning/notebook/loadNotebook';
 import { syncPatternMemory } from '../services/learning/notebook/patternMemoryNote';
 import { syncProfileMemory } from '../services/learning/notebook/profileNote';
 import { hydrateRegimeLedger } from '../services/learning/regimeLedger';
-import { runWeeklyReviewIfDue } from '../services/learning/weeklyReview';
-import { runMonthlyReportIfDue } from '../services/learning/monthlyReport';
+import { runWeeklyReviewIfDue } from '../services/learning/periodReviews/weeklyReview';
+import { runMonthlyReportIfDue } from '../services/learning/periodReviews/monthlyReport';
 import {
     initConfluenceService,
     syncConfluenceFromTradeLog,

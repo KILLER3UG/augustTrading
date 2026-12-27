@@ -41,7 +41,7 @@ export type AIProvider = (typeof AIProvider)[keyof typeof AIProvider] | string;
  * provider or analyst display name), so any string is a valid speaker; the
  * literals are the reserved control turns the transcript readers test for
  * (`utils/analysisUtils.ts`, `hooks/useWatchAndAutopilot.ts`,
- * `services/learning/monthlyReport.ts`). `Record<never, never>` keeps the
+ * `services/learning/periodReviews/modelGrades.ts`). `Record<never, never>` keeps the
  * literals suggested without narrowing the open string.
  */
 export type DebateSpeaker =

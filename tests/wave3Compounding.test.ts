@@ -32,7 +32,7 @@ import {
 import type { SignalRow } from '../src/types/signal';
 import { consolidateMemoryCore } from '../src/services/learning/memoryDream/consolidateMemory';
 import { runMemoryDream } from '../src/services/learning/memoryDream/runMemoryDream';
-import { buildWeeklyImpulsePrompt } from '../src/services/learning/weeklyReview';
+import { buildWeeklyImpulsePrompt } from '../src/services/learning/periodReviews/weeklyReview';
 import { runBackgroundReview } from '../src/services/learning/backgroundReview';
 import { maybeRunAgentLearningPass } from '../src/services/learning/learningPassWiring';
 import { appendSignalEvent, signalLedgerKey } from '../src/services/signals/signalLedger';
