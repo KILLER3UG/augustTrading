@@ -13,7 +13,7 @@ import assert from 'node:assert/strict';
 import { createStorageShim } from './helpers/testEnvironment';
 
 const { storage: localStorageShim, backing: memStorage } = createStorageShim();
-const desktopStore = new Map<string, unknown>();
+const desktopStore = new Map<string, string>();
 (globalThis as unknown as { localStorage: Storage }).localStorage = localStorageShim;
 (globalThis as unknown as { window: Record<string, unknown> }).window = {
     localStorage: localStorageShim,
@@ -23,7 +23,12 @@ const desktopStore = new Map<string, unknown>();
         isElectron: true,
         store: {
             read: async (k: string) => ({ ok: true, value: desktopStore.get(k) }),
-            write: async (k: string, v: unknown) => { desktopStore.set(k, structuredClone(v)); return { ok: true }; },
+            write: async (k: string, v: unknown) => {
+                // Like the real store, which refuses anything but text.
+                if (typeof v !== 'string') throw new TypeError('expected a string');
+                desktopStore.set(k, v);
+                return { ok: true };
+            },
         },
     },
 };
@@ -261,7 +266,7 @@ test('end to end: a settled turn with AMT evidence exports context.evidence[0].s
     });
     assert.equal(capRes.ok, true);
 
-    const stored = desktopStore.get(TRAINING_CAPTURE_KEY) as { records: TrainingCaptureRecord[] };
+    const stored = JSON.parse(desktopStore.get(TRAINING_CAPTURE_KEY) ?? 'null') as { records: TrainingCaptureRecord[] };
     assert.equal(stored.records.length, 1);
     assert.equal(stored.records[0].evidence?.length, 1);
 
@@ -312,7 +317,7 @@ test('end to end: a turn without evidence exports context.evidence as [] and sto
     });
     assert.equal(capRes.ok, true);
 
-    const stored = desktopStore.get(TRAINING_CAPTURE_KEY) as { records: TrainingCaptureRecord[] };
+    const stored = JSON.parse(desktopStore.get(TRAINING_CAPTURE_KEY) ?? 'null') as { records: TrainingCaptureRecord[] };
     assert.equal(stored.records.length, 1);
     assert.equal(Object.prototype.hasOwnProperty.call(stored.records[0], 'evidence'), false, 'absent when empty');
 
@@ -369,7 +374,7 @@ test('captureTurn normalizes evidence (dedupe last, cap 6) before storing', asyn
         snapshot: null,
     });
     assert.equal(res.ok, true);
-    const stored = desktopStore.get(TRAINING_CAPTURE_KEY) as { records: TrainingCaptureRecord[] };
+    const stored = JSON.parse(desktopStore.get(TRAINING_CAPTURE_KEY) ?? 'null') as { records: TrainingCaptureRecord[] };
     const evs = stored.records[0].evidence ?? [];
     assert.equal(evs.length, 2);
     assert.equal(evs.find(e => e.kind === 'amt')?.snapshot.price, 7);
@@ -412,4 +417,21 @@ test('an older record with no evidence field still exports context.evidence as [
 test('a refused market read is never stored as evidence', () => {
     const refusal = { tool: 'amt_auction_snapshot', symbol: 'SOLUSDT', data_quality: { available: false, reason: 'venue down' }, values: null };
     assert.equal(evidenceFromPayload('amt_auction_snapshot', JSON.stringify(refusal)), null);
+});
+
+test('a damaged corpus file refuses new turns and is left as it was', async () => {
+    desktopStore.clear();
+    setCaptureEnabled(true);
+    const turn = {
+        surface: 'chat' as const, symbol: 'BTCUSDT', model: null, effort: null, userText: 'q', finalText: 'a',
+        reasoning: '', toolEvents: [], actions: [], planId: null, snapshot: null,
+    };
+    for (const damaged of ['{"records":[', '{"other":1}', '"text"']) {
+        desktopStore.set(TRAINING_CAPTURE_KEY, damaged);
+        assert.deepEqual(await captureTurn(turn), { ok: false, reason: 'store-failed' });
+        assert.equal(desktopStore.get(TRAINING_CAPTURE_KEY), damaged);
+        assert.equal((await exportCorpusJsonl([])).ok, false);
+    }
+    desktopStore.clear();
+    assert.deepEqual(await captureTurn(turn), { ok: true, recordCount: 1 });
 });

@@ -14,7 +14,7 @@ import { createStorageShim, swapGlobals } from './helpers/testEnvironment';
 // Minimal DOM/storage shim for offline tests
 const { storage: localStorageShim, backing: memStorage } = createStorageShim();
 
-const desktopStore = new Map<string, unknown>();
+const desktopStore = new Map<string, string>();
 (globalThis as unknown as { localStorage: Storage }).localStorage = localStorageShim;
 (globalThis as unknown as { window: Record<string, unknown> }).window = {
     localStorage: localStorageShim,
@@ -24,7 +24,12 @@ const desktopStore = new Map<string, unknown>();
         isElectron: true,
         store: {
             read: async (k: string) => ({ ok: true, value: desktopStore.get(k) }),
-            write: async (k: string, v: unknown) => { desktopStore.set(k, structuredClone(v)); return { ok: true }; },
+            write: async (k: string, v: unknown) => {
+                // Like the real store, which refuses anything but text.
+                if (typeof v !== 'string') throw new TypeError('expected a string');
+                desktopStore.set(k, v);
+                return { ok: true };
+            },
         },
     },
 };
@@ -553,7 +558,12 @@ test('Data: filterVerifiedTrajectories enforces grounding + outcome join + secre
                 isElectron: true,
                 store: {
                     read: async (k: string) => ({ ok: true, value: desktopStore.get(k) }),
-                    write: async (k: string, v: unknown) => { desktopStore.set(k, structuredClone(v)); return { ok: true }; },
+                    write: async (k: string, v: unknown) => {
+                        // Like the real store, which refuses anything but text.
+                        if (typeof v !== 'string') throw new TypeError('expected a string');
+                        desktopStore.set(k, v);
+                        return { ok: true };
+                    },
                 },
             },
         },

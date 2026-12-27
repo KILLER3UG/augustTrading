@@ -12,7 +12,7 @@ import type { AddressInfo } from 'node:net';
 import { createStorageShim } from './helpers/testEnvironment';
 
 const { storage } = createStorageShim();
-const desktopStore = new Map<string, unknown>();
+const desktopStore = new Map<string, string>();
 Object.assign(globalThis, {
     localStorage: storage,
     sessionStorage: storage,
@@ -27,7 +27,12 @@ Object.assign(globalThis, {
             isElectron: true,
             store: {
                 read: async (k: string) => ({ ok: true, value: desktopStore.get(k) }),
-                write: async (k: string, v: unknown) => { desktopStore.set(k, structuredClone(v)); return { ok: true }; },
+                write: async (k: string, v: unknown) => {
+                    // Like the real store, which refuses anything but text.
+                    if (typeof v !== 'string') throw new TypeError('expected a string');
+                    desktopStore.set(k, v);
+                    return { ok: true };
+                },
             },
         },
     },
@@ -226,7 +231,7 @@ describe('a chat turn that reads the AMT snapshot', () => {
         // The capture is fire-and-forget: wait for the record itself (a loaded runner takes
         // longer than any fixed pause), and give an unwanted one time to show up.
         const captured = (): TrainingCaptureRecord[] =>
-            (desktopStore.get(TRAINING_CAPTURE_KEY) as { records: TrainingCaptureRecord[] } | undefined)?.records ?? [];
+            (JSON.parse(desktopStore.get(TRAINING_CAPTURE_KEY) ?? 'null') as { records: TrainingCaptureRecord[] } | null)?.records ?? [];
         const deadline = Date.now() + (expectCapture ? 10_000 : 500);
         while (captured().length === 0 && Date.now() < deadline) {
             await new Promise(resolve => { setTimeout(resolve, 20); });
