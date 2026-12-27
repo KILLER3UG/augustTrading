@@ -7,7 +7,9 @@
 
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { readSignals } from '../signals/signalLedger';
-import { buildExecutionAutopsy, formatAutopsyForPrompt, type ExecutionAutopsyReport } from './executionAutopsyCore';
+import { formatAutopsyForPrompt } from './executionAutopsy/autopsyFindings';
+import type { ExecutionAutopsyReport } from './executionAutopsy/autopsyReport';
+import { buildExecutionAutopsy } from './executionAutopsy/buildAutopsy';
 import { getPaperAccount } from '../paper/PaperBrokerService';
 import { getActiveUsername } from '../../utils/activeUser';
 import {

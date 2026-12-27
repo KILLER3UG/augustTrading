@@ -1,7 +1,7 @@
 /** The clean-up itself, from text to text. It reads and saves nothing, and uses no model. */
 
 import type { CuratedMemoryTarget } from '../curatedMemory/curatedFiles';
-import type { ExecutionAutopsyReport } from '../executionAutopsyCore';
+import type { ExecutionAutopsyReport } from '../executionAutopsy/autopsyReport';
 import { applyLedgerContradictions, type LedgerSummaryRow } from './checkAgainstRecord';
 import {
     enforceCuratedCap,

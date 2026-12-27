@@ -10,7 +10,8 @@ import { computeTopLessons } from '../../services/learning/notebook/tradeLessons
 import { readSignals } from '../../services/signals/signalLedger';
 import { getPaperAccount, subscribePaperAccount } from '../../services/paper/PaperBrokerService';
 import type { PaperSettledTrade } from '../../services/paper/paperCore';
-import { AUTOPSY_MIN_SAMPLE, buildExecutionAutopsy, type ExecutionAutopsyReport } from '../../services/learning/executionAutopsyCore';
+import { AUTOPSY_MIN_SAMPLE, type ExecutionAutopsyReport } from '../../services/learning/executionAutopsy/autopsyReport';
+import { buildExecutionAutopsy } from '../../services/learning/executionAutopsy/buildAutopsy';
 import type { SignalRow } from '../../types/signal';
 import { HarnessSection } from './learning/HarnessSection';
 import { LessonsSection } from './learning/LessonsSection';

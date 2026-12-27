@@ -1,6 +1,6 @@
 /** Marks skills as stale when trades made with them lose money on average. */
 
-import type { ExecutionAutopsyReport } from '../executionAutopsyCore';
+import type { ExecutionAutopsyReport } from '../executionAutopsy/autopsyReport';
 import { isRejectedFingerprint } from '../rejectedFingerprints';
 import type { SkillMeta, SkillStatus } from '../skills/skillStatus';
 import { demoteSkillToStale } from '../skills/skillTrust';

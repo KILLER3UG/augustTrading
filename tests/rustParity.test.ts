@@ -68,7 +68,8 @@ const cb = {
 };
 const dr = await import('../src/services/learning/deskReview/gradeDeskRules');
 const oe = await import('../src/services/backtesting/outcomeEngine');
-const mem = await import('../src/services/learning/memoryRecallCore');
+const { selectPreTurnMemories } = await import('../src/services/learning/turnRecall/recallMemories');
+const { selectFailureEpisodes } = await import('../src/services/learning/turnRecall/recallFailures');
 const cw = await import('../src/utils/contextWindow');
 const tac = await import('../src/services/analysis/toolArgCoercionCore');
 
@@ -733,9 +734,9 @@ test('rust parity: memory_recall.json', () => {
         replayCase(c.name, () => {
             // The Rust test asserts the WHOLE typed result, so this compares every field.
             const actual = c.name.startsWith('preturn-')
-                ? mem.selectPreTurnMemories(c.input as never)
+                ? selectPreTurnMemories(c.input as never)
                 : c.name.startsWith('failure-')
-                    ? mem.selectFailureEpisodes(c.input as never)
+                    ? selectFailureEpisodes(c.input as never)
                     : (() => { throw new Error('unhandled fixture case'); })();
             compare(actual, c.expected, c.name);
         });

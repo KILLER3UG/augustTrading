@@ -23,7 +23,7 @@ import { readAllCases } from '../../learning/caseBook/gradedCases';
 import { recallBlock, recallHoldHead, recallHoldPasses } from '../../learning/caseBook/recallHold';
 import { similarCases } from '../../learning/caseBook/similarCases';
 import { coinOf, normaliseRegime } from '../../learning/caseBook/tradeCase';
-import { classifyUtcSession } from '../../learning/executionAutopsyCore';
+import { classifyUtcSession } from '../../../utils/utcSession';
 import { adoptedRulesFor, deskRuleLine } from '../../learning/deskReview/deskRules';
 
 export const MAX_TOOL_CONTENT_CHARS = 12_000;

@@ -18,7 +18,7 @@
  * Everything model-facing here reuses the shipped pieces: `similarCases`,
  * `recallBlock`, `recallHoldHead` and the threshold all come from caseBook.
  */
-import { classifyUtcSession } from './executionAutopsyCore';
+import { classifyUtcSession } from '../../utils/utcSession';
 import { trendBias } from '../trade/regime';
 import type { MarketLesson } from './deskReview/reviewRecord';
 import { recallHoldPasses, recallBlock, recallHoldHead } from './caseBook/recallHold';

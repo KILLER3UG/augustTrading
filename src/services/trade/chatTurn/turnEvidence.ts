@@ -5,10 +5,12 @@ import { evaluateScopedRules, formatLiveTapeHeader, type LiveTapeDrawingDistance
 import { listSkillFiles } from '../../learning/skills/skillFiles';
 import { cachedSkillStatusRows } from '../../learning/skills/skillStatus';
 import { routeSkillsForContext } from '../../learning/skills/skillRouting';
-import { selectFailureEpisodes, selectPreTurnMemories } from '../../learning/memoryRecallCore';
+import { selectFailureEpisodes } from '../../learning/turnRecall/recallFailures';
+import { selectPreTurnMemories } from '../../learning/turnRecall/recallMemories';
 import { listDeclines } from '../declineLog';
 import { readSignals } from '../../signals/signalLedger';
-import { autopsyRowsFromSignals, classifyUtcSession } from '../../learning/executionAutopsyCore';
+import { classifyUtcSession } from '../../../utils/utcSession';
+import { autopsyRowsFromSignals } from '../../learning/executionAutopsy/autopsyRows';
 import { getCachedCuratedMemorySnapshot } from '../../learning/curatedMemory/promptSnapshot';
 import { listProfileMemories } from '../../learning/facts/readFacts';
 import { skillFormatIssues } from '../../../utils/skillFrontmatter';

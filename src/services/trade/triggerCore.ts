@@ -35,7 +35,7 @@
  * emit_signal / present_trade and holds the call until the named tool has run
  * this turn.
  */
-import { classifyUtcSession } from '../learning/executionAutopsyCore';
+import { classifyUtcSession } from '../../utils/utcSession';
 import {
     alertBanner, DEFAULT_MIN_SCORE, DEFAULT_MIN_VOLUME_USD, describeSetup, isBlind, MARKET_SCAN_INTERVALS, pickAlerts,
     type MarketScanInterval, type MarketScanResult, type MarketScanSpec,
@@ -129,7 +129,7 @@ export const BEFORE_COMMIT_TOOLS: readonly string[] = [
     'scan_confluence', 'session_search', 'desk_rules', 'skill_view',
 ];
 
-/** The UTC hour each session opens (executionAutopsyCore's buckets). */
+/** The UTC hour each session opens (the buckets of `utils/utcSession`). */
 export const SESSION_OPEN_UTC_HOUR: Record<TriggerSession, number> = { Asia: 0, London: 7, NewYork: 13 };
 const SESSION_CLOSE_UTC_HOUR: Record<TriggerSession, number> = { Asia: 7, London: 13, NewYork: 20 };
 

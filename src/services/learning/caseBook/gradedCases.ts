@@ -4,7 +4,7 @@ import type { SignalRow } from '../../../types/signal';
 import type { DeclineRecord } from '../../trade/declineLog';
 import type { CandidateRow } from '../../signals/candidateLog';
 import { readSignals } from '../../signals/signalLedger';
-import { classifyUtcSession, type UtcSessionBucket } from '../executionAutopsyCore';
+import { classifyUtcSession, type UtcSessionBucket } from '../../../utils/utcSession';
 import { caseArchiveDiffers, mergeCaseArchive } from './mergeCaseArchive';
 import { coinOf, normaliseRegime, type TradeCase } from './tradeCase';
 

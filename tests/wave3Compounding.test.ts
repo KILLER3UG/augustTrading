@@ -24,11 +24,9 @@ if (!g.document) {
     };
 }
 
-import {
-    AUTOPSY_MIN_SAMPLE,
-    buildExecutionAutopsy,
-    formatAutopsyForPrompt,
-} from '../src/services/learning/executionAutopsyCore';
+import { formatAutopsyForPrompt } from '../src/services/learning/executionAutopsy/autopsyFindings';
+import { AUTOPSY_MIN_SAMPLE } from '../src/services/learning/executionAutopsy/autopsyReport';
+import { buildExecutionAutopsy } from '../src/services/learning/executionAutopsy/buildAutopsy';
 import type { SignalRow } from '../src/types/signal';
 import { consolidateMemoryCore } from '../src/services/learning/memoryDream/consolidateMemory';
 import { runMemoryDream } from '../src/services/learning/memoryDream/runMemoryDream';
@@ -108,7 +106,7 @@ const makeSignalRow = (
 };
 
 describe('Wave 3 Execution Autopsy & Compounding Loop', () => {
-    it('1. executionAutopsyCore refuses < 5 samples cleanly with empty findings', () => {
+    it('1. the trade autopsy refuses < 5 samples cleanly with empty findings', () => {
         const thin = [
             makeSignalRow(1, { outcomeR: -1, mfeR: 0.1 }),
             makeSignalRow(2, { outcomeR: 0.1, mfeR: 2.0 }),
@@ -122,7 +120,7 @@ describe('Wave 3 Execution Autopsy & Compounding Loop', () => {
         assert.ok(report.refusalReason && report.refusalReason.includes(`N=4 < ${AUTOPSY_MIN_SAMPLE}`));
     });
 
-    it('2. executionAutopsyCore flags MFE giveback, immediate stop-outs, revenge clusters, and session/regime leaks on N >= 5', () => {
+    it('2. the trade autopsy flags MFE giveback, immediate stop-outs, revenge clusters, and session/regime leaks on N >= 5', () => {
         const rows: SignalRow[] = [
             // Row 0: lost at t=20m on BTCUSDT
             makeSignalRow(0, { coin: 'BTCUSDT', outcomeR: -1.0, mfeR: 0.1, maeR: -1.0, openOffsetMin: 0, closeOffsetMin: 20 }),

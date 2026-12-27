@@ -20,10 +20,12 @@ import { resolveComposerEffort, type ReasoningEffort } from '../providers/reason
 import { resolveContextWindow } from '../../utils/contextWindow';
 import { listProfileMemories } from '../learning/facts/readFacts';
 import { getCachedCuratedMemorySnapshot } from '../learning/curatedMemory/promptSnapshot';
-import { selectFailureEpisodes, selectPreTurnMemories } from '../learning/memoryRecallCore';
+import { selectFailureEpisodes } from '../learning/turnRecall/recallFailures';
+import { selectPreTurnMemories } from '../learning/turnRecall/recallMemories';
 import { listDeclines } from './declineLog';
 import { readSignals } from '../signals/signalLedger';
-import { autopsyRowsFromSignals, classifyUtcSession } from '../learning/executionAutopsyCore';
+import { classifyUtcSession } from '../../utils/utcSession';
+import { autopsyRowsFromSignals } from '../learning/executionAutopsy/autopsyRows';
 import { focusedGoal } from '../goals/GoalService';
 import { runToolTurn, type CaptureSnapshot, type ToolTurnEvents, type ToolTurnOutcome, type ToolTurnRequest } from './toolTurn';
 import * as chatStore from './chatStore';

@@ -14,7 +14,7 @@ import { computeCorrelatedPortfolioHeat } from '../paper/preTradeHooksCore';
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { resolveEquityBasis, type EquityBasis } from './equityBaseCore';
 import { evaluateScopedRules, type LiveTapePaperHeat, type ScopedRulesResult } from './scopedRules';
-import { classifyUtcSession } from '../learning/executionAutopsyCore';
+import { classifyUtcSession } from '../../utils/utcSession';
 import { getCachedRegime, getCachedRegimesByTf, normalizeCachedTf, recordCachedRegime, type CachedRegimeTf } from './marketReadCache';
 // The cache's API, re-exported for the callers that read it from here.
 export {

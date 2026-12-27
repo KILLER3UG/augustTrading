@@ -38,7 +38,8 @@ import { caseSimilarity, similarCases } from '../src/services/learning/caseBook/
 import { situationTable } from '../src/services/learning/caseBook/situationTable';
 import { coinOf, normaliseRegime } from '../src/services/learning/caseBook/tradeCase';
 import * as dr from '../src/services/learning/deskReview/gradeDeskRules';
-import * as mem from '../src/services/learning/memoryRecallCore';
+import { selectFailureEpisodes } from '../src/services/learning/turnRecall/recallFailures';
+import { selectPreTurnMemories } from '../src/services/learning/turnRecall/recallMemories';
 import * as oe from '../src/services/backtesting/outcomeEngine';
 import * as cw from '../src/utils/contextWindow';
 import * as tac from '../src/services/analysis/toolArgCoercionCore';
@@ -523,8 +524,8 @@ write('learning.json', [
 ]);
 
 // ─── memory recall ───────────────────────────────────────────────────────
-const recallCase = (name: string, input: any) => ({ name, input, expected: mem.selectPreTurnMemories(input) });
-const failureCase = (name: string, input: any) => ({ name, input, expected: mem.selectFailureEpisodes(input) });
+const recallCase = (name: string, input: any) => ({ name, input, expected: selectPreTurnMemories(input) });
+const failureCase = (name: string, input: any) => ({ name, input, expected: selectFailureEpisodes(input) });
 
 const memCtx = { symbol: 'BTCUSDT', session: 'London', regime: 'range:tight' };
 const emoji = '😀'.repeat(60);
