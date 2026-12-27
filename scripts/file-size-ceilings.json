@@ -15,7 +15,6 @@
   "src/hooks/useAnalysisPipeline.ts": 1031,
   "src/hooks/useUserProfileLoader.ts": 672,
   "src/schemas/tradeAnalysis.ts": 914,
-  "src/services/analysis/CandlePatternDetector.ts": 1213,
   "src/services/analysis/DeskToolsService.ts": 1821,
   "src/services/analysis/HybridIntelligenceService.ts": 1389,
   "src/services/analysis/MarketDataService.ts": 1516,

@@ -55,7 +55,7 @@ import {
 import {
     scanCandlePatterns,
     CandlePatternScan
-} from './CandlePatternDetector';
+} from './candlePatterns/scanCandlePatterns';
 
 import {
     detectChartPatterns,
@@ -349,14 +349,7 @@ export const analyzeCandleHistory = (klines: readonly Pick<Kline, 'open' | 'clos
             sequence.push('🔴');
             bearishCount++;
         } else {
-            // Doji (close === open) is NEITHER side. The old code pushed '🔴'
-            // here ("treat doji as bearish for simplicity"), biasing quiet /
-            // range-heavy windows bearish on this LLM-visible producer — the
-            // exact bug already fixed in CandlePatternDetector
-            // .scanCandlePatterns. Dojis now get '⚪' and count toward neither
-            // bucket, so dominantTrend below claims a direction only when the
-            // bullish/bearish buckets actually diverge (same 60/40 tolerance
-            // as scanCandlePatterns, computed over the non-neutral bars).
+            // White: it counts for neither side, as in `scanCandlePatterns`.
             sequence.push('⚪');
             neutralCount++;
         }
