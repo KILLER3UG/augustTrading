@@ -35,7 +35,7 @@
  * STORAGE. `desk_rules_v1:<user>` in localStorage, one JSON envelope.
  */
 import { getActiveUsername } from '../../utils/activeUser';
-import { caseInSituation, type TradeCase } from './caseBook';
+import { caseInSituation, type TradeCase } from './caseBook/tradeCase';
 
 export type DeskRuleAction = 'skip' | 'take';
 export type DeskRuleStatus = 'shadow' | 'adopted' | 'retired';

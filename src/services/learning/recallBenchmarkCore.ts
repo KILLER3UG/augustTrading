@@ -21,10 +21,9 @@
 import { classifyUtcSession } from './executionAutopsyCore';
 import { trendBias } from '../trade/regime';
 import type { MarketLesson } from './deskReview';
-import {
-    recallHoldPasses, caseInSituation, coinOf, normaliseRegime, recallBlock, recallHoldHead, similarCases,
-    type CaseQuery, type CaseSituation, type RecallSummary, type TradeCase,
-} from './caseBook';
+import { recallHoldPasses, recallBlock, recallHoldHead } from './caseBook/recallHold';
+import { similarCases, type CaseQuery, type RecallSummary } from './caseBook/similarCases';
+import { caseInSituation, coinOf, normaliseRegime, type CaseSituation, type TradeCase } from './caseBook/tradeCase';
 
 export interface BenchDecision {
     direction: 'long' | 'short' | 'abstain';

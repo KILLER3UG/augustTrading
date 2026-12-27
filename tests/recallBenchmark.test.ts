@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 const rb = await import('../src/services/learning/recallBenchmarkCore');
-const cb = await import('../src/services/learning/caseBook');
+const cb = await import('../src/services/learning/caseBook/recallHold');
 const H = 3_600_000;
 const T = Date.UTC(2026, 10, 10, 3);
 

@@ -10,7 +10,7 @@ installStorageShim();
 
 const rules = await import('../src/services/learning/deskRules');
 const review = await import('../src/services/learning/deskReview');
-type TradeCase = import('../src/services/learning/caseBook').TradeCase;
+type TradeCase = import('../src/services/learning/caseBook/tradeCase').TradeCase;
 const H = 3_600_000;
 const D = 24 * H;
 const T0 = Date.UTC(2026, 10, 1);

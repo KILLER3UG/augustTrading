@@ -61,7 +61,11 @@ const paper = {
 };
 const csv = await import('../src/services/tracking/csvFillImportCore');
 const pe = await import('../src/services/tracking/paperExecution');
-const cb = await import('../src/services/learning/caseBook');
+const cb = {
+    ...await import('../src/services/learning/caseBook/tradeCase'),
+    ...await import('../src/services/learning/caseBook/similarCases'),
+    ...await import('../src/services/learning/caseBook/situationTable'),
+};
 const dr = await import('../src/services/learning/deskRules');
 const oe = await import('../src/services/backtesting/outcomeEngine');
 const mem = await import('../src/services/learning/memoryRecallCore');

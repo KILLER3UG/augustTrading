@@ -67,7 +67,10 @@ describe('evidence-gated recall hold', () => {
     });
 
     it('large but base-rate-indistinguishable buckets do not hold; separated ones do', async () => {
-        const cb = await import('../src/services/learning/caseBook');
+        const cb = {
+            ...await import('../src/services/learning/caseBook/recallHold'),
+            ...await import('../src/services/learning/caseBook/similarCases'),
+        };
         const mk = (i: number, over: { worked?: boolean; match?: boolean } = {}) => ({
             id: `x${i}`, kind: 'signal' as const, coin: over.match === false ? 'ETH' : 'SOL', dir: 'long' as const,
             at: T - (100 - i) * H,

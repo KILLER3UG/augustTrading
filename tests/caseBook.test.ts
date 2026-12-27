@@ -8,7 +8,13 @@ import { installStorageShim } from './helpers/testEnvironment';
 
 installStorageShim();
 
-const cb = await import('../src/services/learning/caseBook');
+const cb = {
+    ...await import('../src/services/learning/caseBook/tradeCase'),
+    ...await import('../src/services/learning/caseBook/gradedCases'),
+    ...await import('../src/services/learning/caseBook/similarCases'),
+    ...await import('../src/services/learning/caseBook/recallHold'),
+    ...await import('../src/services/learning/caseBook/situationTable'),
+};
 const dg = await import('../src/services/learning/declineGrading');
 const { resolveSignal } = await import('../src/services/signals/signalResolver');
 const H = 60 * 60 * 1000;
@@ -24,7 +30,7 @@ test('regimes from every vocabulary fold onto up/down/range', () => {
     assert.equal(cb.coinOf('ETH-USDT-SWAP'), 'ETH');
 });
 
-const mkCase = (over: Partial<import('../src/services/learning/caseBook').TradeCase>) => ({
+const mkCase = (over: Partial<import('../src/services/learning/caseBook/tradeCase').TradeCase>) => ({
     id: Math.random().toString(36), kind: 'signal' as const, coin: 'SOL', dir: 'long' as const, at: 1,
     situation: { regime: 'range' as const, session: 'Asia' as const }, r: -1, movePct: null, worked: false, note: 'n', ...over,
 });

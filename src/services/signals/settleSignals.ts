@@ -5,7 +5,7 @@
 
 import type { SignalBaseRate, SignalRecord, SignalRefusalRecord, SignalResolution } from '../../types/signal';
 import { getActiveUsername } from '../../utils/activeUser';
-import { syncCaseArchive } from '../learning/caseBook';
+import { syncCaseArchive } from '../learning/caseBook/gradedCases';
 // Uses the Rust version in the desktop app and the same rules in TypeScript everywhere else.
 import { resolveSignal } from '../trade/rustQuantBridge';
 import { momentumBaselineFor } from './baselineLane';

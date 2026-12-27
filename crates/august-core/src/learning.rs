@@ -1,4 +1,4 @@
-//! Port of the pure learning core: `src/services/learning/caseBook.ts` and
+//! Port of the pure learning core: `src/services/learning/caseBook/` and
 //! `src/services/learning/deskRules.ts`.
 //!
 //! `caseBook` folds every graded call (signal, decline, scanner pick) into one

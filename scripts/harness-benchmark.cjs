@@ -102,7 +102,7 @@ const backupStream = async (m, file) => {
     // record explicitly: --backup must grade the unbroken history, not the
     // 150-row display slice the ledger keeps.
     const archived = m.ac.parseCaseArchive(data[`case_book_archive_v1:${user}`]).cases;
-    const ledgerCases = await m.cb.readAllCases(user);
+    const ledgerCases = await m.gc.readAllCases(user);
     const cases = m.ac.mergeCaseArchive(archived, ledgerCases).sort((a, b) => b.at - a.at);
     // A case's grade lands at its horizon; the record at a decision holds only
     // cases graded before it (48h for signals and skips, 24h for scanner picks).
@@ -142,7 +142,7 @@ const runRecall = (m, label, stream, seed, report) => {
     const candidates = [
         { floor: 3, differs: false }, { floor: 5, differs: false },
         { floor: 3, differs: true }, { floor: 5, differs: true },
-        { floor: 3, differs: false, shrink: m.cb.RECALL_SHRINK_PRIOR },
+        { floor: 3, differs: false, shrink: m.sim.RECALL_SHRINK_PRIOR },
     ];
     for (const { floor, differs, shrink = 0 } of candidates) {
         const r = m.hb.recallSignal(stream, floor, undefined, differs, shrink);
@@ -152,10 +152,10 @@ const runRecall = (m, label, stream, seed, report) => {
             seed,
         );
         // The shipped rule after the 2026-12-07 live run: the similarity floor
-        // AND the record separating from the base rate (caseBook › recallHoldPasses),
+        // AND the record separating from the base rate (caseBook/recallHold),
         // at RECALL_HOLD_MIN_CASES. The older floor-alone candidates stay in the
         // sweep as the comparison the change is judged against.
-        const shipped = floor === m.cb.MIN_SIMILARITY && differs && shrink === 0;
+        const shipped = floor === m.sim.MIN_SIMILARITY && differs && shrink === 0;
         const verdict = verdictOf(pairs, 'the record PREDICTS (keep the hold)', 'the record MISLEADS (cut or re-key the hold)');
         const name = `floor${floor}${differs ? '+differs' : ''}${shrink ? '+shrunk' : ''}`;
         console.log(`  ${name}${shipped ? ' (shipped)' : ''}: hold fires on ${r.held}/${r.graded} (${pct(r.graded ? r.held / r.graded : null)}); Brier record ${fmt(r.brierRecord)} vs base ${fmt(r.brierBase)}; base − record = ${fmt(pairs.mean, 4)} CI [${fmt(pairs.ci?.[0], 4)}, ${fmt(pairs.ci?.[1], 4)}] → ${verdict}`);
@@ -383,13 +383,14 @@ const main = async () => {
     const anchorMs = bench.resolveAnchor(args.anchor, 'harness-benchmark');
     const m = ab.loadModules([
         `export * as rb from './src/services/learning/recallBenchmarkCore';`,
-        `export * as cb from './src/services/learning/caseBook';`,
+        `export * as sim from './src/services/learning/caseBook/similarCases';`,
+        `export * as gc from './src/services/learning/caseBook/gradedCases';`,
         `export * as hb from './src/services/learning/harnessBenchCore';`,
         `export * as tc from './src/services/trade/triggerCore';`,
         `export * as cc from './src/services/providers/contextCompact';`,
         `export * as bl from './src/services/signals/baselineLane';`,
         `export * as cl from './src/services/signals/candidateLanes';`,
-        `export * as ac from './src/services/learning/caseBookArchiveCore';`,
+        `export * as ac from './src/services/learning/caseBook/mergeCaseArchive';`,
     ]);
     installStorage();
     const end = Math.floor(anchorMs / HOUR) * HOUR;
