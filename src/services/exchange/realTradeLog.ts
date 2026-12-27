@@ -82,7 +82,7 @@ const outcomeOf = (netUsd: number): TradeOutcome => {
     return netUsd < -0.01 ? TradeOutcome.LOSS : TradeOutcome.BREAKEVEN;
 };
 
-/** Neutral when the exchange does not say. Binance's income list has no side, and a guess would be wrong half the time. */
+/** Neutral when the exchange does not say. */
 const directionOf = (side: string | undefined): 'Long' | 'Short' | 'Neutral' => {
     const text = (side ?? '').trim().toLowerCase();
     if (text === 'long') return 'Long';
@@ -113,15 +113,17 @@ export const closedFillToLoggedTrade = (
     const openedAt = isPositive(fill.openedAt) ? isoAt(fill.openedAt) : undefined;
     const entry = isPositive(fill.entryPrice) ? fill.entryPrice : undefined;
     const leverage = fill.leverage && fill.leverage >= 1 ? fill.leverage : 1;
-    const marginUsd = entry && isPositive(fill.quantity) ? (entry * fill.quantity) / leverage : 0;
+    // Without the leverage the margin is not known, and a percentage would be wrong.
+    const marginUsd = entry && fill.leverage && isPositive(fill.quantity) ? (entry * fill.quantity) / leverage : 0;
     return {
         ...accountFields(venue, mode),
         id: `real-fill-${venue}-${mode}-${fill.fillId}`,
         source: 'imported',
-        outcome: outcomeOf(netUsd),
+        outcome: fill.stillOpen ? TradeOutcome.PENDING : outcomeOf(netUsd),
+        exchangeStillOpen: fill.stillOpen === true,
         timestamp: closedAt,
         ...(openedAt ? { decidedAt: openedAt } : {}),
-        outcomeResolvedAt: closedAt,
+        ...(fill.stillOpen ? {} : { outcomeResolvedAt: closedAt }),
         leverage,
         pnlAmount: netUsd,
         ...(marginUsd > 0 ? { pnlPercent: Math.round((netUsd / marginUsd) * 10_000) / 100 } : {}),
@@ -138,4 +140,41 @@ export const closedFillToLoggedTrade = (
             ...(openedAt ? { createdAt: openedAt } : {}),
         },
     } as LoggedTrade;
+};
+
+const timeOf = (iso: string | undefined): number => iso ? Date.parse(iso) : NaN;
+
+/**
+ * Whether a saved row is about the same position. Rows from older versions have other ids: OKX got one per sync
+ * after a partial close, and Binance got one per exit, without a side or an opening time.
+ */
+const isSamePosition = (row: LoggedTrade, trade: LoggedTrade): boolean => {
+    if (row.id === trade.id) return true;
+    if (row.source !== 'imported' || row.venue !== trade.venue || !trade.decidedAt) return false;
+    if (row.analysis?.coinName !== trade.analysis?.coinName) return false;
+    if (row.decidedAt) return row.decidedAt === trade.decidedAt && row.analysis?.direction === trade.analysis?.direction;
+    const exitAt = timeOf(row.outcomeResolvedAt);
+    return row.analysis?.direction === 'Neutral' && exitAt >= timeOf(trade.decidedAt) && exitAt <= timeOf(trade.timestamp);
+};
+
+/**
+ * Puts a trade from an exchange in the log. A position that is already there is updated instead of added again, and
+ * keeps its notes. A result the trader corrected stays. Returns the same list when nothing changed.
+ */
+export const mergeExchangeTrade = (trades: LoggedTrade[], trade: LoggedTrade): LoggedTrade[] => {
+    const saved = trades.filter(row => isSamePosition(row, trade));
+    if (saved.length === 0) return [trade, ...trades];
+    const [first] = saved;
+    // An order placed from August has nothing newer to say about itself.
+    if (trade.source !== 'imported') return trades;
+    const upToDate = first.outcome === trade.outcome && first.pnlAmount === trade.pnlAmount && first.timestamp === trade.timestamp;
+    const corrected = saved.find(row => (row.resolutionSource as string) === 'correction');
+    if (saved.length === 1 && (upToDate || corrected)) return trades;
+    const merged: LoggedTrade = {
+        ...Object.assign({}, ...[...saved].reverse()),
+        ...trade,
+        ...(corrected ? { outcome: corrected.outcome, pnlAmount: corrected.pnlAmount, resolutionSource: corrected.resolutionSource } : {}),
+        id: first.id,
+    };
+    return trades.flatMap(row => row === first ? [merged] : saved.includes(row) ? [] : [row]);
 };

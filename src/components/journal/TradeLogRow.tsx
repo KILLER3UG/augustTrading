@@ -140,7 +140,7 @@ const TradeLogRowImpl: React.FC<{
                     <span className="flex min-w-0 items-center gap-2">
                         <span className="truncate text-ui-base font-medium text-zinc-100" title={coinName}>{coinName}</span>
                         <OutcomeBadge outcome={countedOutcome(trade)} />
-                        {trade.paperStillOpen && (
+                        {(trade.paperStillOpen || trade.exchangeStillOpen) && (
                             <span
                                 data-testid="trade-log-partial-badge"
                                 title="Part of this trade is still open. The result can still change."

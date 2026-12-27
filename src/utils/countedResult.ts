@@ -1,19 +1,22 @@
 /**
  * The result a trade counts with in the Trade Log, the win rate and the exports.
  *
- * Once part of a paper trade is closed, it counts with the money that part made or lost after costs. When the
+ * Once part of a trade is closed, it counts with the money that part made or lost after costs. When the
  * rest closes, the net of all parts decides, so a win can still turn into a loss. `outcome` itself stays pending
  * until then: lessons are written once, so they wait for the final result.
  */
 import { TradeOutcome } from '../types/enums';
 import type { LoggedTrade } from '../types/trade';
 
+const netSoFar = (t: LoggedTrade): number | undefined => t.exchangeStillOpen ? t.pnlAmount : t.paper?.netPnlUsd;
+
 export const isPartlyClosed = (t: LoggedTrade): boolean =>
-    t.paperStillOpen === true && t.outcome === TradeOutcome.PENDING && Number.isFinite(t.paper?.netPnlUsd);
+    (t.paperStillOpen === true || t.exchangeStillOpen === true)
+    && t.outcome === TradeOutcome.PENDING && Number.isFinite(netSoFar(t));
 
 export const countedOutcome = (t: LoggedTrade): TradeOutcome => {
     if (!isPartlyClosed(t)) return t.outcome;
-    const net = t.paper?.netPnlUsd ?? 0;
+    const net = netSoFar(t) ?? 0;
     if (Math.abs(net) < 0.005) return TradeOutcome.BREAKEVEN;
     return net > 0 ? TradeOutcome.WIN : TradeOutcome.LOSS;
 };

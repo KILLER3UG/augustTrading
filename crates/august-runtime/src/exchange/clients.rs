@@ -7,7 +7,7 @@ use std::time::Duration;
 use reqwest::header::{HeaderMap, HeaderValue, CONTENT_TYPE};
 use serde_json::{json, Value};
 
-use super::binance_leftovers;
+use super::{binance_history, binance_leftovers};
 use super::binance_orders::{self, BinanceApi, BinanceFailure};
 use super::hmac::{format_iso_utc_ms, sign_base64, sign_hex};
 use super::vault::{now_ms, DecryptedCredentials};
@@ -478,6 +478,7 @@ pub fn parse_bitget_closed_fills(data: &Value) -> Vec<ExchangeClosedFill> {
                 leverage: None,
                 opened_at: if opened_at > 0 { Some(opened_at) } else { None },
                 closed_at,
+                still_open: false,
             })
         })
         .collect()
@@ -846,40 +847,12 @@ async fn binance_snapshot(
     })
 }
 
-/// Pure parser for Binance `/fapi/v1/income?incomeType=REALIZED_PNL`.
-pub fn parse_binance_closed_fills(data: &Value) -> Vec<ExchangeClosedFill> {
-    data.as_array()
-        .cloned()
-        .unwrap_or_default()
-        .into_iter()
-        .filter_map(|item| {
-            let symbol = item.get("symbol").and_then(Value::as_str).unwrap_or("").to_uppercase();
-            let pnl = parse_f64(item.get("income"));
-            let closed_at = parse_f64(item.get("time")) as u64;
-            if symbol.is_empty() || closed_at == 0 || pnl == 0.0 {
-                return None;
-            }
-            let tran_id = item
-                .get("tranId")
-                .map(|v| v.to_string().trim_matches('"').to_owned())
-                .filter(|s| !s.is_empty())
-                .unwrap_or_else(|| format!("{symbol}-{closed_at}"));
-            Some(ExchangeClosedFill {
-                fill_id: tran_id,
-                symbol,
-                side: "unknown".into(),
-                quantity: 0.0,
-                entry_price: None,
-                exit_price: None,
-                realized_pnl_usd: pnl,
-                fees_usd: 0.0,
-                funding_usd: 0.0,
-                leverage: None,
-                opened_at: None,
-                closed_at,
-            })
-        })
-        .collect()
+/// What one BNB costs now, for fees paid in BNB. The endpoint is public and refuses signed parameters.
+async fn binance_bnb_usd(client: &reqwest::Client, mode: ExchangeMode) -> Option<f64> {
+    let url = format!("{}/fapi/v1/ticker/price?symbol=BNBUSDT", base_url_for(ExchangeVenue::Binance, mode));
+    verify_allowed_url(&url).ok()?;
+    let json: Value = client.get(&url).send().await.ok()?.json().await.ok()?;
+    Some(parse_f64(json.get("price"))).filter(|p| *p > 0.0)
 }
 
 // ── OKX v5 ───────────────────────────────────────────────────────────────────
@@ -1143,16 +1116,18 @@ pub fn parse_okx_closed_fills_with_ct_vals(
             if symbol.is_empty() || closed_at == 0 {
                 return None;
             }
+            let opened_at = parse_f64(item.get("cTime")) as u64;
             let pos_id = item
                 .get("posId")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
-                .map(|id| format!("{id}-{closed_at}"))
+                // OKX reuses a position id for the next trade, and updates one row until the position is closed.
+                // Together with the opening time the id stays the same for the whole trade.
+                .map(|id| format!("{id}-{}", if opened_at > 0 { opened_at } else { closed_at }))
                 .unwrap_or_else(|| format!("{symbol}-{closed_at}"));
             let dir = item.get("direction").and_then(Value::as_str).unwrap_or("long");
             let entry_px = parse_f64(item.get("openAvgPx"));
             let exit_px = parse_f64(item.get("closeAvgPx"));
-            let opened_at = parse_f64(item.get("cTime")) as u64;
             let lev = parse_f64(item.get("lever"));
             let ct_val = ct_vals.get(inst_id).copied().filter(|v| *v > 0.0).unwrap_or(1.0);
             let contracts = parse_f64(item.get("closeTotalPos")).abs();
@@ -1172,6 +1147,8 @@ pub fn parse_okx_closed_fills_with_ct_vals(
                 leverage: if lev >= 1.0 { Some(lev as u32) } else { None },
                 opened_at: if opened_at > 0 { Some(opened_at) } else { None },
                 closed_at,
+                // How the last close went: 1 in part, 4 liquidated in part, 5 reduced by the exchange.
+                still_open: matches!(item.get("type").and_then(Value::as_str), Some("1" | "4" | "5")),
             })
         })
         .collect()
@@ -1435,15 +1412,14 @@ pub async fn sync_account(creds: &DecryptedCredentials) -> Result<ExchangeAccoun
             }
             Err(e) => Err(e),
         },
-        ExchangeVenue::Binance => binance_request(
-            &client,
-            creds,
-            "GET",
-            "/fapi/v1/income",
-            &[("incomeType", "REALIZED_PNL".into()), ("limit", "50".into())],
-        )
-        .await
-        .map(|v| parse_binance_closed_fills(&v)),
+        ExchangeVenue::Binance => {
+            let bnb_usd = binance_bnb_usd(&client, creds.mode).await;
+            let api = BinanceHttp { client: &client, creds };
+            binance_history::closed_trades(&api, bnb_usd).await.map(|(trades, notes)| {
+                snapshot.notes.extend(notes);
+                trades
+            })
+        }
     };
     match fills_res {
         Ok(fills) => snapshot.recent_closed_fills = fills,
@@ -1591,7 +1567,7 @@ mod tests {
     }
 
     #[test]
-    fn closed_fill_parsers_decode_bitget_okx_and_binance_payloads() {
+    fn closed_fill_parsers_decode_bitget_and_okx_payloads() {
         let bg = parse_bitget_closed_fills(&json!({
             "list": [{
                 "positionId": "bg-p1",
@@ -1639,14 +1615,15 @@ mod tests {
         assert_eq!(okx[0].fees_usd, 0.6);
         assert_eq!(okx[0].leverage, Some(5));
 
-        let bn = parse_binance_closed_fills(&json!([{
-            "tranId": 987654321,
-            "symbol": "SOLUSDT",
-            "income": "-12.45",
-            "time": 1700009000000u64
-        }]));
-        assert_eq!(bn.len(), 1);
-        assert_eq!(bn[0].fill_id, "987654321");
-        assert_eq!(bn[0].realized_pnl_usd, -12.45);
+        assert!(!okx[0].still_open);
+
+        let okx_row = |kind: &str, updated: &str| {
+            let row = json!([{ "posId": "ok-p1", "instId": "BTC-USDT-SWAP", "type": kind, "realizedPnl": "5",
+                "cTime": "1700000000000", "uTime": updated }]);
+            parse_okx_closed_fills_with_ct_vals(&row, &ct_vals).remove(0)
+        };
+        let (part, done) = (okx_row("1", "1700003600000"), okx_row("2", "1700007200000"));
+        assert_eq!((part.still_open, done.still_open), (true, false));
+        assert_eq!(part.fill_id, done.fill_id, "a partial close and the full close are one trade");
     }
 }

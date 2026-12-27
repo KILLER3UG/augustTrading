@@ -355,6 +355,8 @@ export interface LoggedTrade {
   paper?: PaperTradeRecord;
   paperExits?: PaperTradeRecord[];
   paperStillOpen?: boolean;
+  /** The same for a trade read from an exchange: `pnlAmount` is its result so far. */
+  exchangeStillOpen?: boolean;
   indicatorsAtEntry?: TradeIndicatorSnapshot;
   indicatorsAtExit?: TradeIndicatorSnapshot;
 }

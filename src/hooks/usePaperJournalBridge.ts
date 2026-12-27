@@ -56,12 +56,12 @@ export function usePaperJournalBridge(
                 .catch(() => { /* an unreadable paper ledger must not break the journal */ });
         }).catch(() => { /* optional paper journal bridge */ });
 
-        void import('../services/exchange/ExchangeService')
-            .then(({ registerRealOrderJournalSink }) => {
+        void Promise.all([import('../services/exchange/ExchangeService'), import('../services/exchange/realTradeLog')])
+            .then(([{ registerRealOrderJournalSink }, { mergeExchangeTrade }]) => {
                 if (!alive) return;
                 cleanups.push(registerRealOrderJournalSink(trade => {
                     if (!alive) return;
-                    setLoggedTrades(prev => (prev.some(t => t.id === trade.id) ? prev : [trade, ...prev]));
+                    setLoggedTrades(prev => mergeExchangeTrade(prev, trade));
                 }));
             })
             .catch(() => { /* optional exchange journal bridge */ });
