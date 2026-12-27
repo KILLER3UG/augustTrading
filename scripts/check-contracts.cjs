@@ -3527,7 +3527,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('screener: the spot-mirror marker rides the digest and the panel',
         sc.includes("'*'") && /degraded/.test(read('src/components/trade/ScreenerPanel.tsx')));
     ok('the third ingestion path is gated: MarketDataService parses through candleShape',
-        read('src/services/analysis/MarketDataService.ts').includes('coerceCandles')
+        read('src/services/analysis/marketData/candles.ts').includes('coerceCandles')
         && read('src/utils/candleShape.ts').includes('MarketDataService'));
     ok('the chat surface offers the skill_view its own prompts instruct',
         (() => {
@@ -4927,7 +4927,7 @@ const checkSkillWrites = async () => {
     hoAudit.gradeParent(overlapParent);
     ok('O-150: gradeParent refuses 6 overlapping fills (nEffective 1 < 6)',
         overlapParent.status === 'measuring' && overlapParent.deltaPp === null);
-    const mdsSrc = hardSrc('src/services/analysis/MarketDataService.ts');
+    const mdsSrc = hardSrc('src/services/analysis/marketData/options.ts');
     ok('deribit: the VRP realized leg is a 30-day daily Yang-Zhang window, labeled in the output',
         /realizedVolWindow/.test(mdsSrc) && /'1d',\s*60/.test(mdsSrc) && /86_400, 30, 32/.test(mdsSrc));
 

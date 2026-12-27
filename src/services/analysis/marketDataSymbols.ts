@@ -137,6 +137,10 @@ export const ensureKnownSymbol = async (normalizedSymbol: string): Promise<void>
     }
 };
 
+/** True for the refusal above. Callers pass it on instead of answering "no data". */
+export const isUnknownSymbol = (error: unknown): boolean =>
+    error instanceof Error && error.message.startsWith('unknown symbol');
+
 /** The MARKET_SCHEMA units half (Meta-RAM): one symbol's tick and lot steps
  *  from exchangeInfo's PRICE_FILTER / LOT_SIZE. These are the contract units
  *  an entry/stop must respect — the schema index file carries them so a seat
