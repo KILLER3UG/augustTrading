@@ -64,7 +64,7 @@ import { writeSkillFile, skillWriteRejection } from '../../learning/skills/write
 import { recordUsage } from '../../learning/featureUsage';
 import { readDeskRules, retireDeskRule, deskRuleLine } from '../../learning/deskReview/deskRules';
 import { readDeskReview } from '../../learning/deskReview/reviewRecord';
-import { classifyUtcSession } from '../../learning/executionAutopsyCore';
+import { classifyUtcSession } from '../../../utils/utcSession';
 import { fetchHybridData, generateHybridPromptInjection } from '../HybridIntelligenceService';
 import { fetchKlines, fetchKlinesTagged, spotMirrorSourceNote } from '../KlineService';
 import * as jt from '../journalTools';

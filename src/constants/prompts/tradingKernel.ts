@@ -103,7 +103,7 @@ export const formatRiskConstitutionBlock = (riskConstitution: string): string =>
  * holds that): `<risk_constitution>` (formatRiskConstitutionBlock),
  * `<live_tape>` (scopedRules.formatLiveTapeHeader), the `[LIVE CHART CONTEXT]`
  * packet with its `[PRICE STAMP]` / `[LIVE CANDLE]` lines (tradeChatContext),
- * `<recalled_memory>` (memoryRecallCore), and the AUGUST-UNTRUSTED fence
+ * `<recalled_memory>` (learning/turnRecall), and the AUGUST-UNTRUSTED fence
  * (utils/untrusted). A precedence rule that names a tag nothing emits is a
  * rule the model can never apply.
  */

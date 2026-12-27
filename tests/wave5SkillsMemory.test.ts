@@ -2,7 +2,7 @@
  * wave5SkillsMemory — offline unit tests for Wave 5.1 Part A & Part B:
  *   - Direct `/<skill-slug>` slash invocation parsing (`parseSlashSkillInvocation`)
  *   - Condition-scoped skill routing (`skillRouting`: regimes/sessions/symbols/conditions, metadata.*, stale exclusion & zero preload)
- *   - Deterministic pre-turn memory recall (`memoryRecallCore`: scoring, maxItems, sensitive/deleted filtering, empty safety)
+ *   - Deterministic pre-turn memory recall (`turnRecall`: scoring, maxItems, sensitive/deleted filtering, empty safety)
  *   - Unified Turn-1 memory write contract (`memory`, `memory_add`, `memory_update` present on Turn 1 with <= 24 tools)
  *   - Automatic `skillSlug` attribution (`skill_view` / `initialViewedSkills` -> `present_trade`, `emit_signal`, `paper_order`)
  *   - `/dream` autopsy-to-skill `stale` demotion + fail-closed `rejectedFingerprints` guard
@@ -26,10 +26,7 @@ import {
     routeSkillsForContext,
     type SkillRoutingCandidate,
 } from '../src/services/learning/skills/skillRouting';
-import {
-    selectPreTurnMemories,
-    type MemoryRecallProfileEntry,
-} from '../src/services/learning/memoryRecallCore';
+import { selectPreTurnMemories, type MemoryRecallProfileEntry } from '../src/services/learning/turnRecall/recallMemories';
 import {
     DESK_TOOL_DEFINITIONS,
     INITIAL_CHART_ACTION_NAMES,
@@ -214,7 +211,7 @@ describe('Wave 5.1 Part A & B — Skills Intelligence & Memory Compounding', () 
         assert.equal(unmatched.promptTailBlock, '');
     });
 
-    it('3. memoryRecallCore ranks symbol/session/regime matches, caps maxItems, skips sensitive/deleted, and is empty-safe', () => {
+    it('3. turnRecall ranks symbol/session/regime matches, caps maxItems, skips sensitive/deleted, and is empty-safe', () => {
         const empty = selectPreTurnMemories({ symbol: 'BTCUSDT', session: 'London', regime: 'range' });
         assert.equal(empty.items.length, 0);
         assert.equal(empty.promptTailBlock, '');

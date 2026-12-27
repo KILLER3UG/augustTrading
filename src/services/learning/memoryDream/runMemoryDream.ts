@@ -6,7 +6,9 @@
 import { getActiveUsername } from '../../../utils/activeUser';
 import { setCuratedMemoryTexts } from '../curatedMemory/editCuratedMemory';
 import { captureCuratedMemorySnapshot } from '../curatedMemory/promptSnapshot';
-import { buildExecutionAutopsy, formatAutopsyForPrompt, type ExecutionAutopsyReport } from '../executionAutopsyCore';
+import { formatAutopsyForPrompt } from '../executionAutopsy/autopsyFindings';
+import type { ExecutionAutopsyReport } from '../executionAutopsy/autopsyReport';
+import { buildExecutionAutopsy } from '../executionAutopsy/buildAutopsy';
 import { isRejectedFingerprint } from '../rejectedFingerprints';
 import type { SkillMeta } from '../skills/skillStatus';
 import { consolidateMemoryCore, type DreamCoreResult } from './consolidateMemory';

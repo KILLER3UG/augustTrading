@@ -164,7 +164,7 @@ async function main(): Promise<void> {
         import('../src/services/learning/skills/manageSkill'),
         import('../src/services/learning/skills/skillTrust'),
         import('../src/services/signals/signalLedger'),
-        import('../src/services/learning/executionAutopsyCore'),
+        import('../src/services/learning/executionAutopsy/buildAutopsy'),
         import('../src/services/learning/rejectedFingerprints'),
         import('../src/utils/composerRefs'),
         import('../src/utils/toolKinds'),

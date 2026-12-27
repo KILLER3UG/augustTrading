@@ -13,7 +13,8 @@
  * enforced against an injected emitter whose allowed tool set is pinned here.
  */
 
-import { formatAutopsyForPrompt, type ExecutionAutopsyReport } from './executionAutopsyCore';
+import { formatAutopsyForPrompt } from './executionAutopsy/autopsyFindings';
+import type { ExecutionAutopsyReport } from './executionAutopsy/autopsyReport';
 
 export const BACKGROUND_REVIEW_MIN_TOOL_CALLS = 4;
 

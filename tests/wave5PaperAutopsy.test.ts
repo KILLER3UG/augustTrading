@@ -27,7 +27,8 @@ import { placePaperOrder } from '../src/services/paper/paperOrders';
 import { submitPaperOrder, getPaperAccount, __paperBrokerTestHooks } from '../src/services/paper/PaperBrokerService';
 import type { TradeProposal } from '../src/services/trade/proposedTrade';
 import type { SignalRow } from '../src/types/signal';
-import { autopsyRowsFromLoggedTrades, buildExecutionAutopsy } from '../src/services/learning/executionAutopsyCore';
+import { autopsyRowsFromLoggedTrades } from '../src/services/learning/executionAutopsy/autopsyRows';
+import { buildExecutionAutopsy } from '../src/services/learning/executionAutopsy/buildAutopsy';
 
 const BASE_MS = Date.parse('2026-10-14T14:00:00.000Z');
 const MIN_MS = 60_000;

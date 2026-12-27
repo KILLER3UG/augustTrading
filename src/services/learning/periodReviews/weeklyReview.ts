@@ -14,7 +14,9 @@ import { getPreferenceObject, setPreferenceObject } from '../../infrastructure/P
 import { loadProviderConfigs } from '../../infrastructure/ProviderConfigService';
 import { sendChatRequest } from '../../providers/GenericProviderService';
 import { readSignals } from '../../signals/signalLedger';
-import { buildExecutionAutopsy, formatAutopsyForPrompt, type ExecutionAutopsyReport } from '../executionAutopsyCore';
+import { formatAutopsyForPrompt } from '../executionAutopsy/autopsyFindings';
+import type { ExecutionAutopsyReport } from '../executionAutopsy/autopsyReport';
+import { buildExecutionAutopsy } from '../executionAutopsy/buildAutopsy';
 import {
     buildWeekStats, MIN_CLOSED_TRADES_FOR_REVIEW, WEEK_MS, weekPnlText, type WeeklyReviewProgress, type WeekStats,
 } from './weekStats';

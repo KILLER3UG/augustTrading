@@ -46,7 +46,7 @@ import {
 import { drawingsFromLevelTool, filterDrawingsForSymbol } from '../src/services/trade/chartDrawings';
 import { runPresentTrade } from '../src/services/trade/presentTradeTool';
 import { EFFORT_BY_TASK, resolveComposerEffort } from '../src/services/providers/reasoningControls';
-import { selectFailureEpisodes } from '../src/services/learning/memoryRecallCore';
+import { selectFailureEpisodes } from '../src/services/learning/turnRecall/recallFailures';
 import { listDeclines, recordDecline } from '../src/services/trade/declineLog';
 import { recordTraderDecline } from '../src/services/trade/tradeDecision';
 import {

@@ -1,4 +1,4 @@
-//! Port of `src/services/learning/memoryRecallCore.ts` — pure deterministic
+//! Port of `src/services/learning/turnRecall/` — pure deterministic
 //! pre-turn memory recall (zero LLM calls, zero network, zero DOM/storage).
 //!
 //! Two exported selectors:

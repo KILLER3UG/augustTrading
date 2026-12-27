@@ -4,7 +4,7 @@
  * Signals, skipped ideas and scanner picks all become this one shape. The grade always comes from code reading the
  * candles, never from the model, because a model that grades itself learns to flatter itself.
  */
-import type { UtcSessionBucket } from '../executionAutopsyCore';
+import type { UtcSessionBucket } from '../../../utils/utcSession';
 
 export type CaseKind = 'signal' | 'decline' | 'candidate';
 export type CaseRegime = 'up' | 'down' | 'range';
