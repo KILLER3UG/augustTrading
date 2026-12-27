@@ -83,7 +83,7 @@ new persistence stores, zero exchange keys, and zero live order placement:
   journal rows carry a monochrome `Simulated` badge and the receipt `"Simulated — nothing executed on any exchange."`
 - **Strict stats isolation:** Simulated rows are excluded by default from real base rates, cluster
   stats (`src/services/learning/pastTrades/setupRecord.ts` › `setupRecord`), risk state
-  (`src/services/analysis/journalTools.ts` › `runRiskStateTool`), and weekly/monthly reviews, with an
+  (`src/services/analysis/journalTools/riskState.ts` › `runRiskStateTool`), and weekly/monthly reviews, with an
   explicit `Real | Simulated` toggle on `src/components/trade/panels/StatsCard.tsx` › `StatsCard`.
 - **Plan & Review loop (Phase 5):** Session plans (`src/services/trade/sessionPlan.ts` › `proposeSessionPlan`)
   are confirmed once per session; closed trades capture a structured `TradeResolutionRecord`
