@@ -37,6 +37,8 @@ interface ChartFrameProps {
     /** Copy for the empty / error states. */
     message?: string;
     onRetry?: () => void;
+    /** Shown in place of the error copy (the public demo's sample chart). */
+    errorContent?: React.ReactNode;
     variant?: 'plain' | 'card';
     /** Sizing for the plot box. Defaults to a flexible, at-least-200px body. */
     bodyClassName?: string;
@@ -102,10 +104,11 @@ const StateOverlay: React.FC<Pick<ChartFrameProps, 'state' | 'message' | 'onRetr
 };
 
 const ChartFrame: React.FC<ChartFrameProps> = ({
-    state, title, subtitle, actions, message, onRetry,
+    state, title, subtitle, actions, message, onRetry, errorContent,
     variant = 'card', bodyClassName = 'min-h-[200px] flex-1', className,
     testId, children,
 }) => {
+    const overlay = <StateOverlay state={state} message={message} onRetry={onRetry} />;
     const body = (
         <div
             data-testid={variant === 'plain' ? testId : undefined}
@@ -113,7 +116,9 @@ const ChartFrame: React.FC<ChartFrameProps> = ({
                 .filter(Boolean).join(' ')}
         >
             {children}
-            {state !== 'ready' && <StateOverlay state={state} message={message} onRetry={onRetry} />}
+            {state === 'error' && errorContent
+                ? <React.Suspense fallback={overlay}>{errorContent}</React.Suspense>
+                : state !== 'ready' && overlay}
         </div>
     );
 

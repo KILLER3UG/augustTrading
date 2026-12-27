@@ -80,7 +80,7 @@ import { TradeAnalysis } from '../../types';
 import { ChartToolRail, CHART_RAIL_WIDTH } from './ChartToolRail';
 import { ChartFavoritesBar } from './ChartFavoritesBar';
 import { ChartContextMenu } from './ChartContextMenu';
-import ChartFrame from '../shared/ChartFrame';
+import { PlotFrame, type ChartFeedStatus } from './chart/PlotFrame';
 import * as watchService from '../../services/trade/watchService';
 import * as chatStore from '../../services/trade/chatStore';
 import {
@@ -256,7 +256,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
     const lastLineRef = useRef<IPriceLine | null>(null);
     /** The chat's levels on the chart, by id. */
     const chatLevelLinesRef = useRef<Map<string, IPriceLine>>(new Map());
-    const [status, setStatus] = useState<'loading' | 'live' | 'unavailable'>('loading');
+    const [status, setStatus] = useState<ChartFeedStatus>('loading');
     /** Goes up when a new coin or timeframe has loaded. `status` cannot show that when the candles were cached. */
     const [loadSeq, setLoadSeq] = useState(0);
     /** What the Retry button runs. */
@@ -1968,13 +1968,11 @@ const TradingChart: React.FC<TradingChartProps> = ({
             )}
             </div>
 
-            <ChartFrame
-                variant="plain"
-                state={status === 'loading' ? 'loading' : status === 'unavailable' ? 'error' : 'ready'}
-                message="Candles unavailable — Binance fetch failed; retrying in 4s."
+            <PlotFrame
+                status={status}
+                symbol={symbol}
+                hasCandles={chartRowsRef.current.length > 0}
                 onRetry={() => retryLoadRef.current?.()}
-                bodyClassName="flex min-h-0 flex-1 overflow-hidden bg-surface-page"
-                testId="trading-chart-plot"
             >
                 {/* Outside the canvas wrapper, so the two never overlap. */}
                 <ChartToolRail
@@ -2199,7 +2197,7 @@ const TradingChart: React.FC<TradingChartProps> = ({
                     />
                 )}
                 </div>
-            </ChartFrame>
+            </PlotFrame>
         </div>
     );
 };
