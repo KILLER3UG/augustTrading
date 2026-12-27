@@ -19,7 +19,6 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
   browser, instead of tags parsed out of the answer.
 - **Room to think:** Claude's thinking counts against the output limit, so short limits are raised for these models. A
   model's own output limit in Settings still wins. The connection test no longer cuts them off before they answer.
-- August can now propose a change to a session-guard limit you never set yourself. It used to refuse, because it did not count the preset's number as the current value.
 
 ## v1.13.1 — 2026-12-26
 
