@@ -102,7 +102,7 @@ def test_dollar_neutrality_and_caps():
     np.testing.assert_allclose(w.loc[active].abs().sum(axis=1).to_numpy(), GROSS_LEV * vt.loc[active].to_numpy(), atol=1e-10)
     assert float(vt.min()) >= VOL_TARGET_MIN_LEV - 1e-12
     assert float(vt.max()) <= VOL_TARGET_MAX_LEV + 1e-12
-    # Single-coin concentration bound on 1x weights (bounded by 1/MIN_SIDE = 1/3 of leg = 0.1667 even after single-pass clip renorm)
+    # The largest weight of one coin: a third of a side, 0.1667.
     assert float(w1.loc[active].abs().max().max()) <= (GROSS_LEV / 2.0) * (1.0 / 3.0) + 1e-9
 
 

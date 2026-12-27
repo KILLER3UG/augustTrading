@@ -59,8 +59,7 @@ const THESIS_MAX = 4000;
 const SERVER = { name: 'eval', version: '1.0.0' };
 const SUPPORTED = ['2025-06-18', '2025-03-26', '2024-11-05'];
 
-/** An argument that NAMES a time. Every such argument is checked against T,
- *  whatever tool it is passed to and whether or not the schema declares it. */
+/** An argument that names a time. Each is compared with T, for every tool, also when the tool does not list it. */
 const TIME_KEY = /(time|date|as_?of|until|since|^from$|^to$|^end|^start)/i;
 
 /** ms from an ISO string, epoch ms, or epoch seconds; NaN when unreadable. */
@@ -186,9 +185,8 @@ const bracketProblem = ({ direction, entry, stop, target }) => {
 };
 
 /**
- * One moment. `m` is `ablation.loadModules()`, `md` the candle fetcher
- * (`m.md`, or a fixture). Returns `callTool(name, args)` (the MCP result),
- * `packet()` (the desk's same data as one text block) and the live `state`.
+ * One moment. `m` is `ablation.loadModules()`, `md` fetches the candles (or a fixture). Returns `callTool(name, args)`,
+ * `packet()` (the same data as one text) and `state`.
  */
 const createMoment = ({ m, md, symbol, asOf, harness = null, momentId = null, resultsFile = null }) => {
     if (!symbol || !Number.isFinite(asOf)) throw new Error('a moment needs a symbol and an as-of time');
@@ -302,9 +300,8 @@ const createMoment = ({ m, md, symbol, asOf, harness = null, momentId = null, re
             };
         },
 
-        // The composition of `src/services/analysis/marketTools.ts` ›
-        // `buildSessionLevels` (session rows first, then prior periods, then
-        // round numbers, deduped at 0.15 ATR), on bars closed at or before T.
+        // The same levels as `src/services/analysis/marketTools.ts` › `buildSessionLevels`, on bars closed at or before
+        // T: session, earlier periods, round numbers, without near repeats (0.15 ATR).
         get_levels: async () => {
             const tape = await closed('1h', LEVEL_BARS);
             if (tape.length < 30) throw new Refused(`only ${tape.length} closed 1h bars — too thin to read levels`);
@@ -387,8 +384,7 @@ const createMoment = ({ m, md, symbol, asOf, harness = null, momentId = null, re
         return result;
     };
 
-    /** The desk's packet: the SAME tool outputs a CLI agent would read first,
-     *  in one block (the desk's call is one turn, not a tool loop). */
+    /** The first tool answers a CLI agent would read, as one text. The desk gets one turn and no tools. */
     const packet = async () => {
         const parts = [];
         for (const [name, args] of [['eval_moment', {}], ['get_tape', { interval: '1h', bars: 48 }], ['get_indicators', { interval: '1h' }], ['get_levels', {}]]) {
@@ -402,8 +398,7 @@ const createMoment = ({ m, md, symbol, asOf, harness = null, momentId = null, re
     return { callTool, packet, state, tools: TOOLS };
 };
 
-/** A fetcher over a fixture file — it IGNORES the window end on purpose, so a
- *  test proves the closed-bar filter rather than a polite fetcher. */
+/** Candles from a file. It ignores the end of the window on purpose, to test that later bars are removed. */
 const fixtureMd = (fixture) => ({
     fetchFuturesOHLCVFromTime: async (_symbol, interval, startMs) => (fixture[interval] || []).filter(c => c.time >= startMs),
 });
@@ -468,8 +463,7 @@ const serveStdio = (ready) => {
 };
 
 const main = () => {
-    // stdout is the protocol channel: the bundled fetchers log, so every
-    // console line goes to stderr before a module loads.
+    // stdout carries the protocol, so send every console line to stderr before a module loads.
     for (const k of ['log', 'info', 'debug', 'warn']) {
         console[k] = (...a) => { process.stderr.write(`${a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' ')}\n`); };
     }

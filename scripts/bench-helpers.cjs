@@ -1,14 +1,6 @@
 /**
- * bench-helpers — the pieces the three past-data benchmarks
- * (ablation, learning-benchmark, harness-benchmark) each carried a copy of:
- * the `--anchor` parser, the artifact mkdir/write, and the row map a paired
- * bootstrap consumes.
- *
- * WHY THIS EXISTS. The copies had already started to drift (three spellings
- * of the same anchor error, two shapes of the artifact write), and a
- * benchmark whose anchor parses differently is not reproducing the same
- * population. Nothing here runs a benchmark: the helpers only serve the
- * caller's own main().
+ * bench-helpers: what the benchmarks on past data share: reading `--anchor`, writing the result file, and the rows for
+ * a paired bootstrap.
  */
 'use strict';
 
@@ -18,9 +10,10 @@ const path = require('path');
 const ROOT = path.resolve(__dirname, '..');
 const ARTIFACT_DIR = path.join(ROOT, '.probe-artifacts');
 
-/** `--anchor` as epoch ms: an all-digit string is ms, anything else is parsed
- *  as a date (ISO). A value that parses to neither is a run error, never a
- *  silently defaulted anchor. `name` is the script's own prefix in the error. */
+/**
+ * `--anchor` as epoch ms. Only digits means ms, anything else is a date. Text that is neither stops the run. `name` is
+ * shown in the error.
+ */
 const resolveAnchor = (value, name) => {
     if (value === undefined) return Date.now();
     const parsed = /^\d+$/.test(String(value)) ? Number(value) : Date.parse(value);
@@ -31,10 +24,10 @@ const resolveAnchor = (value, name) => {
     return parsed;
 };
 
-/** Write a benchmark artifact under `.probe-artifacts`; returns its
- *  repo-relative path, or null when the write failed (the artifact is best
- *  effort and never fails the run). A prefix may name a subfolder
- *  (`agent-eval/agent-eval`); it is created. */
+/**
+ * Write a result file under `.probe-artifacts`, also in a subfolder (`agent-eval/agent-eval`). Returns its path in the
+ * repo, or null when it failed. That never stops the run.
+ */
 const writeArtifact = (prefix, artifact) => {
     const file = path.join(ARTIFACT_DIR, `${prefix}-${Date.now()}.json`);
     try {
@@ -46,8 +39,7 @@ const writeArtifact = (prefix, artifact) => {
     }
 };
 
-/** The [key, value] map a paired bootstrap consumes: rows kept by `keep`
- *  (all when omitted), keyed by `key` (default `sample`), valued by `value`. */
+/** Map of `key` (usually `sample`) to `value`, for the rows that `keep` accepts. */
 const pairRows = (rows, value, { key = 'sample', keep } = {}) => new Map(
     (keep ? rows.filter(keep) : rows).map(r => [r[key], value(r)]),
 );

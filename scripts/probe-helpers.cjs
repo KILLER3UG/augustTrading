@@ -1,15 +1,6 @@
 /**
- * probe-helpers — the pieces every self-hosting browser probe needs: the
- * sleep, the server wait, the free-port probe, the seeded profile, the dock
- * send, and the check harness that tallies failures.
- *
- * WHY THIS EXISTS. decision-card-probe, dock-card-probe and chip-shot each
- * carried their own copy of these helpers. Copies drift: the composer-ready
- * predicate, the seeded profile shape and the port probe must stay identical
- * or two probes disagree about the same app for reasons that are not the app.
- *
- * Nothing here touches the app: the helpers only drive the page the caller
- * already owns.
+ * probe-helpers: what the browser probes share: waiting, finding a server or free port, the test profile, sending a
+ * chat message, and counting failed checks.
  */
 'use strict';
 
@@ -30,8 +21,7 @@ async function waitForServer(url, timeoutMs = 30000) {
     return false;
 }
 
-/** True when nothing owns `port` on loopback. A probe refuses to drive a
- *  server it did not start, so the caller checks this before spawning. */
+/** Whether nothing uses `port`. A probe must not drive a server it did not start. */
 function isPortFree(port) {
     return new Promise((resolve) => {
         const probe = net.createServer();
@@ -61,12 +51,8 @@ function probeTradeRow(id, minsAgo, outcome, tradeType, direction, coin) {
 }
 
 /**
- * Seed the "Probe User" profile (and, when given, the provider list).
- *
- * The app must be UNMOUNTED while this writes: the mount-armed save flush
- * would overwrite an external write. Callers pass a URL that is not the app
- * shell (`favicon.ico`, or `/` before mount).
- *
+ * Seed the "Probe User" profile, and the providers when given. The app must be closed while this writes, or its own
+ * save would overwrite it. So pass a URL without the app, such as `favicon.ico`.
  * @param {import('@playwright/test').Page} page
  * @param {{ url: string, tradeLog?: unknown[], providerConfigs?: unknown[] }} opts
  */
@@ -120,8 +106,7 @@ async function waitForComposerReady(page, timeoutMs = 30000) {
     }, null, { timeout: timeoutMs });
 }
 
-/** Send one dock message the way a person does (native value setter + Send).
- *  `beforeSend` lets a caller re-anchor a virtualized transcript first. */
+/** Send a chat message as a person would. `beforeSend` can scroll a long chat first. */
 async function sendInDock(page, text, { beforeSend } = {}) {
     if (beforeSend) await beforeSend();
     await waitForComposerReady(page);

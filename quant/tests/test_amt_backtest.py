@@ -23,9 +23,7 @@ from quant import amt_backtest as ab
 from quant.rsi_verifier import load_ledger
 
 
-# =============================================================================
-# SYNTHETIC DATA HELPERS
-# =============================================================================
+# ── Test data ──
 
 
 def make_15m_frame(
@@ -114,9 +112,7 @@ def write_synthetic_canonical(root: Path, coins: tuple = ("BTC", "ETH"), n_15m: 
         )
 
 
-# =============================================================================
-# 1. CAUSALITY: FUTURE BARS APPENDED DO NOT CHANGE PAST SIGNALS (1e-12)
-# =============================================================================
+# ── 1. Later bars never change earlier signals (1e-12) ──
 
 
 def make_busy_30m_frame(n_bars: int = 6000, seed: int = 5) -> pd.DataFrame:
@@ -222,8 +218,8 @@ def test_trades_are_causal_when_future_bars_appended() -> None:
             df_prefix, ab.build_signals(sid, df_prefix), funding=fund, fee_bps_rt=30.0
         )
         tr_full = ab.simulate_trades(df, ab.build_signals(sid, df), funding=fund, fee_bps_rt=30.0)
-        # Only compare trades that fully closed BEFORE the cutoff (a trade still open at the cutoff is
-        # legitimately truncated in the prefix run by construction)
+        # Compare only trades that closed before the cutoff. One that was still open there is cut
+        # short in the shorter run.
         a = tr_prefix.loc[tr_prefix["exit_ts"] < cut_ts] if len(tr_prefix) else tr_prefix
         b = tr_full.loc[tr_full["exit_ts"] < cut_ts] if len(tr_full) else tr_full
         assert len(a) == len(b), f"{sid}: trade count before the cutoff changed"
@@ -248,9 +244,7 @@ def test_value_area_is_causal_prior_window_only() -> None:
         assert float(np.max(np.abs(a[finite] - b[finite]))) <= ab.CAUSALITY_TOL
 
 
-# =============================================================================
-# 2. HARD 2025 SEAL
-# =============================================================================
+# ── 2. No data from 2025 on ──
 
 
 def test_seal_ohlcv_drops_2025_rows_and_asserts() -> None:
@@ -354,9 +348,7 @@ def test_funding_loader_seals_2025(tmp_path: Path) -> None:
     assert float(out["rate"].max()) < 1.0
 
 
-# =============================================================================
-# 3. STOP-FIRST FILLS
-# =============================================================================
+# ── 3. The stop fills first ──
 
 
 def test_stop_first_when_sl_and_tp_hit_in_same_bar() -> None:
@@ -502,9 +494,7 @@ def test_non_overlapping_trades_per_coin() -> None:
     assert trades.iloc[1]["entry_ts"] == pd.Timestamp(5 * ab.BAR_MS, unit="ms", tz="UTC")
 
 
-# =============================================================================
-# 4. FEE MATH: 14 vs 30 BPS DIFFERS BY EXACTLY 16 BPS PER ROUND TRIP
-# =============================================================================
+# ── 4. 14 against 30 bps differ by exactly 16 bps per trade ──
 
 
 def test_fee_math_14_vs_30_bps_exactly_16_bps_per_round_trip() -> None:
@@ -541,9 +531,7 @@ def test_fee_math_full_simulation_14_vs_30_bps() -> None:
     assert np.allclose(tr14["funding_ret"].to_numpy(), tr30["funding_ret"].to_numpy())
 
 
-# =============================================================================
-# 5. VALUE AREA / POC CORRECTNESS ON A HAND-BUILT PROFILE
-# =============================================================================
+# ── 5. Value area and POC on a small profile ──
 
 
 def test_value_area_and_poc_on_hand_built_profile() -> None:
@@ -589,8 +577,8 @@ def test_rolling_value_area_on_hand_built_window() -> None:
     va = ab.rolling_value_area(high, low, close, vol, lookback=4, vol_pct=0.70, bins=4)
     assert np.isnan(va["poc"][0]) and np.isnan(va["poc"][3])
     assert not np.isnan(va["poc"][4])
-    # bar 4 sees bars 0..3 only: range [9, 41] -> edges 9, 17, 25, 33, 41; closes 10, 20, 30, 40
-    # fall in bins 0, 1, 2, 3 with one unit of volume each
+    # Bar 4 sees bars 0..3: range [9, 41], edges 9, 17, 25, 33, 41. The closes 10, 20, 30, 40 fall
+    # in bins 0 to 3, one unit of volume each.
     assert va["poc"][4] == pytest.approx(13.0)  # centre of bin 0 = [9, 17] (ties -> lowest bin)
     # target = 4 * 0.7 = 2.8 -> bin 0 (1) + bin 1 (1) + bin 2 (1) = 3 >= 2.8 -> val 9, vah 33
     assert va["val"][4] == pytest.approx(9.0)
@@ -639,9 +627,7 @@ def test_ob_fvg_choch_vol_mechanics_on_hand_built_frame() -> None:
     assert float(sig.tp[21]) > float(df["close"].iloc[21])
 
 
-# =============================================================================
-# 6. LEDGER APPEND / --no-record WRITES NOTHING
-# =============================================================================
+# ── 6. The ledger, and --no-record writes nothing ──
 
 
 def _fake_summary() -> Dict[str, object]:
@@ -801,9 +787,7 @@ def test_record_appends_one_entry_per_strategy(tmp_path: Path) -> None:
         assert r["status"] == expected
 
 
-# =============================================================================
-# EXTRA: VERDICT / CLASSIFICATION / METRIC / FUNDING HELPERS
-# =============================================================================
+# ── Verdict, classification, metric and funding helpers ──
 
 
 def test_evaluate_verdict_requires_all_three_conditions() -> None:

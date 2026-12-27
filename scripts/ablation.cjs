@@ -120,10 +120,10 @@ const mulberry32 = (seed) => {
     };
 };
 
-/** One flag parser for every option. `--key value` and `--key=value` are both
- *  accepted; a bare token, or a value that looks like another flag, is an
- *  error instead of a silently dropped sample. This replaces the earlier
- *  per-flag `indexOf` scans and the one-off `--arms` space-list guard. */
+/**
+ * Read `--key value` and `--key=value`. A lone word, or a value that looks like another flag, stops the run instead of
+ * quietly changing it.
+ */
 const parseArgs = (argv) => {
     const out = {};
     for (let i = 0; i < argv.length; i++) {
@@ -170,24 +170,14 @@ const PREDECLARED_COMPARISONS = [
 
 const HOUR = 3_600_000;
 
-// ─── as-of tape + packs ─────────────────────────────────────────────────
-
 const fmtPx = (v) => Number(v.toPrecision(6));
 
-/** The as-of 1h tape for a decision: ends BEFORE the decision closes.
- *  100 bars — the regime read needs ≥80, and every arm sees the same tape.
- *  Returns the closed tape plus how many bars the ranged fetch returned AFTER
- *  the decision and the filter removed. That count is the evidence the filter
- *  did work; the closed tape alone cannot show it (the filter is what makes it
- *  clean). */
-// ── as-of tape cache (bench runs only) ────────────────────────────────
-// A live learning run fetches the SAME historical windows again and again
-// (history and eval samples share symbols and overlapping lookbacks); on
-// 2026-12-07 that was 240+ REST round-trips and ~70 of the 72 minutes. The
-// cache stores exactly the RAW rows the fetcher returned, keyed by the window,
-// under the gitignored `.probe-artifacts/bench-tape-cache/`. The as-of filter
-// still runs on every read — a cached tape is filtered exactly like a fresh
-// one, so `0 as-of invariant failure(s)` is checked on the same path.
+/**
+ * 100 closed 1h bars that end before the decision, and how many later bars the fetch returned and the filter removed.
+ * The regime read needs 80, and every arm gets the same bars.
+ */
+// Saved candles for benchmark runs, because many samples share the same window. The raw rows are kept under
+// `.probe-artifacts/bench-tape-cache/`, and the filter for later bars runs on every read.
 const TAPE_CACHE_DIR = path.join(ROOT, '.probe-artifacts', 'bench-tape-cache');
 const tapeCacheStats = { hits: 0, misses: 0 };
 let tapeCacheEnabled = true;
@@ -227,11 +217,10 @@ const cachedFetchFromTime = async (md, kind, symbol, interval, startMs, endMs) =
 /** Bar length of every interval an as-of read may ask for. */
 const INTERVAL_MS = Object.freeze({ '5m': 5 * 60_000, '15m': 15 * 60_000, '1h': HOUR, '4h': 4 * HOUR, '1d': 24 * HOUR });
 
-/** The as-of tape on any interval: `bars` CLOSED bars ending at or before
- *  `decisionTime`. The fetch window ends AT the decision and the closed-tape
- *  filter drops every bar that closes after it, whatever the fetcher returned.
- *  On 1h this is byte-for-byte the window (and cache key) `asOfTape` always
- *  used. Shared with scripts/eval-mcp.cjs, the agent eval's past-only server. */
+/**
+ * `bars` closed bars of any interval, ending at or before `decisionTime`. Later bars are removed, whatever the fetch
+ * returned. scripts/eval-mcp.cjs uses this too.
+ */
 const asOfCandles = async (md, symbol, interval, decisionTime, bars) => {
     const step = INTERVAL_MS[interval];
     if (!step) throw new Error(`unsupported interval "${interval}" (one of ${Object.keys(INTERVAL_MS).join(', ')})`);
@@ -250,10 +239,10 @@ const postTape = async (md, symbol, decisionTime, horizonHours) => {
     return raw.filter(c => c.time + 5 * 60_000 <= end);
 };
 
-/** The provider-free stand-in every dry run decides with: long when the last
- *  close is above the close 12 bars earlier, else short; 1 ATR stop, 2 ATR
- *  target, conviction 3. It exercises the scoring path and says nothing about
- *  a model. */
+/**
+ * The stand-in of a dry run: long when the last close is above the close 12 bars before, else short; stop 1 ATR, target
+ * 2 ATR, conviction 3. It tests the scoring and says nothing about a model.
+ */
 const standInDecision = (tape, atr) => {
     const closes = tape.map(c => c.close);
     const last = closes[closes.length - 1];
@@ -261,9 +250,10 @@ const standInDecision = (tape, atr) => {
     return { direction: up ? 'long' : 'short', entry: last, stop: up ? last - atr : last + atr, target: up ? last + 2 * atr : last - 2 * atr, confidence: 3 };
 };
 
-/** One sample's grading inputs: the as-of 1h tape, its ATR and regime tag,
- *  and the post-decision tape the resolver labels against — or the reason it
- *  was skipped (`integrity: true` marks a look-ahead, which must stay at 0). */
+/**
+ * What grading one sample needs: the 1h bars, their ATR and regime, and the bars after the decision. Or why it was
+ * skipped. `integrity: true` means a later bar got through, which must never happen.
+ */
 const prepareSample = async (m, s) => {
     let asOf;
     try { asOf = await asOfTape(m.md, s.symbol, s.decisionTime); } catch (e) { return { skip: `tape fetch failed: ${e.message}` }; }
@@ -328,27 +318,18 @@ const buildRegimePack = (m, tape, atr, symbol) => {
         prices.push(hi, lo);
         lines.push(`levels: prev_utc_day high ${fmtPx(hi)} (${fmtPx(Math.abs(last - hi) / atr)} ATR), low ${fmtPx(lo)} (${fmtPx(Math.abs(last - lo) / atr)} ATR)`);
     }
-    // COSTS, not a bracket. This pack must not print a ready-made
-    // entry/stop/target: the arm would be scored partly on parroting the
-    // harness's own numbers (the N=80 run's regime comparison was confounded
-    // by exactly that line). What belongs here is what trade-math KNOWS —
-    // what a round trip costs at a given stop distance — direction-agnostic.
+    // Give the cost of a trade at this stop distance, not a finished entry, stop and target. The model would only
+    // repeat those, and the arm would be scored on our own numbers.
     const cost = m.nrr.roundTripCostR({ stopDistancePct: (atr / last) * 100 });
     lines.push(`trade_math: a 1R-stop round trip costs ~${cost.costR}R per side at the current 14-bar ATR stop distance${cost.known ? '' : ' (cost model incomplete)'}`);
     return { lines, prices };
 };
 
-// ─── the model call ─────────────────────────────────────────────────────
-
-// Provider call diagnostics. Printed by the learning benchmark and written
-// into its artifact, so a run can say what the gateway did to it instead of
-// silently losing a sample (the 2026-12-07 run lost eval #30 to a thrown
-// "fetch failed" that the status-only retry loop never saw).
+// What went wrong with provider calls. The benchmarks save this, so that a lost sample is never silent.
 const providerStats = { http429: 0, networkRetries: 0, failedCalls: 0 };
 const providerStatsSnapshot = () => ({ ...providerStats });
 
-/** A transport failure (DNS, socket reset, offline) as opposed to an HTTP
- *  answer. Those are the errors `fetch` THROWS; they used to bypass retries. */
+/** Whether the connection failed, as opposed to an error answer. `fetch` throws these. */
 const isTransportError = (e) => {
     const code = String(e && e.code || '');
     const msg = String(e && e.message || e || '');
@@ -359,16 +340,13 @@ const callModel = async (cfg, messages) => {
     // Gateways hand you either the API root or the full completions URL —
     // accept both.
     const url = `${cfg.baseUrl.replace(/\/$/, '').replace(/\/chat\/completions$/, '')}/chat/completions`;
-    // Free-tier gateways throttle: a 429/5xx is a WAIT, not a failed sample;
-    // so is a thrown transport error. Three attempts, exponential backoff with
-    // jitter so parallel workers do not retry in lockstep.
+    // A 429, a 5xx or a lost connection means wait, not a failed sample. Three tries, each waiting longer, with a
+    // random part so that workers don't retry together.
     let lastError = null;
     for (let attempt = 0; attempt < 3; attempt++) {
         if (attempt > 0) await new Promise(r => setTimeout(r, 10_000 * attempt + Math.floor(Math.random() * 1_500)));
-        // Some reasoning gateways reject any temperature but 1.0 (SubQ's
-        // subq-savant-1.4), and some reject the field entirely. `cfg.temperature`
-        // is opt-in: undefined keeps the historical 0.2 request byte-identical,
-        // null omits the field, a number sends exactly that value.
+        // Some gateways accept only temperature 1.0, or none. undefined sends 0.2, null sends no field, a number sends
+        // that number.
         const temperature = cfg.temperature === undefined ? 0.2 : cfg.temperature;
         try {
             const res = await fetch(url, {
@@ -380,23 +358,15 @@ const callModel = async (cfg, messages) => {
                     ...(temperature === null ? {} : { temperature }),
                     max_tokens: 8000,
                 }),
-                // A gateway that accepts the connection then never answers
-                // hangs the whole benchmark (one stalled socket sat for 70 min
-                // on 2026-12-07 with 0.03s CPU). Bound every call so it hits
-                // the transport retry above instead.
-                // `globalThis` because eslint's script globals do not name
-                // AbortSignal, and the runtime (Node 18+) always provides it.
+                // A gateway can accept a call and never answer, which would hang the whole run. `globalThis`, because
+                // ESLint does not know AbortSignal here.
                 signal: globalThis.AbortSignal.timeout(180_000),
             });
             if (res.ok) {
-                // A body can drop mid-stream too (`res.json()` throwing is the
-                // same transport failure as the request never answering); the
-                // surrounding catch retries it.
+                // The connection can also break inside the answer. The catch below retries that too.
                 const data = await res.json();
                 const msg = data?.choices?.[0]?.message ?? {};
-                // Reasoning models put the thinking in `reasoning` and may leave
-                // `content` null when the budget cut them mid-thought — parse
-                // whichever carries the JSON.
+                // A reasoning model can leave `content` empty when its budget ran out, with the JSON in `reasoning`.
                 const text = msg.content ?? msg.reasoning ?? '';
                 const tokens = data?.usage?.total_tokens ?? 0;
                 return { text, tokens };
@@ -459,18 +429,15 @@ const userPrompt = (symbol, decisionIso, tape, packLines) => {
 
 // ─── scoring (shared with scripts/learning-benchmark.cjs and harness-benchmark.cjs) ──
 
-/** Score one parsed decision: grounding of its stated levels, then the
- *  model's own bracket through the REAL resolver over the post tape. The net
- *  R is the resolver's own `outcomeR` — the same cost the card and the
- *  journal charge (recomputing it here once let a second cost model decide
- *  the eval). Returns the row fields an arm stores. */
+/**
+ * Score one decision: whether its levels are real, and its trade through the app's own resolver. The net R is the
+ * resolver's `outcomeR`, so the cost is counted once and the same everywhere. Returns the fields of the arm's row.
+ */
 const scoreDecision = (m, decision, { tape, post, atr, decisionTime, packPrices = [] }) => {
     if (!decision) return { outcome: 'unparseable', netR: null, brier: null, hallucination: null };
     if (decision.direction === 'abstain') return { outcome: 'abstain', netR: null, brier: null, hallucination: 0 };
-    // Grounding: a stated level counts as grounded when it sits within
-    // 0.15×ATR of (a) a pack-printed PRICE (not any number in the line —
-    // bars/bins/ATR multiples are not levels), or (b) a price the tape itself
-    // printed (rows are visible to every arm).
+    // A level is real when it is within 0.15 ATR of a price in the pack or on the tape. Other numbers in the pack, such
+    // as bar counts, don't count.
     const tapePrices = [];
     for (const c of tape.slice(-48)) tapePrices.push(c.open, c.high, c.low, c.close);
     const grounded = (p) => (packPrices.some(v => Math.abs(v - p) <= 0.15 * atr) || tapePrices.some(v => Math.abs(v - p) <= 0.15 * atr)) ? 1 : 0;
@@ -509,10 +476,8 @@ const armStats = (rows) => {
     const hals = rows.filter(r => r.hallucination !== null).map(r => r.hallucination);
     const tokens = rows.filter(r => r.tokens > 0).map(r => r.tokens);
     const mean = (xs) => xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null;
-    // Abstain and unparseable are DECISIONS with no bracket: they are not
-    // missing data. `avgNetR` is the resolved-only view; `avgNetRAll`
-    // scores every processed row, with a non-decision at 0, so an arm
-    // cannot look better by abstaining on the setups it would lose.
+    // Not trading is a decision too, and so is an answer that can't be read. `avgNetR` has only settled trades.
+    // `avgNetRAll` counts the others as 0, so an arm gains nothing by skipping the hard ones.
     const netRAll = rows.map(r => typeof r.netR === 'number' ? r.netR : 0);
     return {
         n: rows.length, scored: scored.length, abstainRate: rows.length ? abstains / rows.length : null,
@@ -532,8 +497,7 @@ const armStats = (rows) => {
     };
 };
 
-/** Paired bootstrap (10k) of the mean A−B difference over the sample keys
- *  both maps hold. Fewer than 5 common samples → no CI ("cannot tell yet"). */
+/** Paired bootstrap (10k) of the mean difference A−B, over the samples both have. Fewer than 5 give no CI. */
 const pairedBootstrap = (byIdxA, byIdxB, seed) => {
     const common = [...byIdxA.keys()].filter(k => byIdxB.has(k));
     if (common.length < 5) return { common: common.length, ci: null };
@@ -548,8 +512,6 @@ const pairedBootstrap = (byIdxA, byIdxB, seed) => {
     means.sort((x, y) => x - y);
     return { common: common.length, mean: diffs.reduce((s, d) => s + d, 0) / diffs.length, ci: [means[250], means[9750]] };
 };
-
-// ─── main ───────────────────────────────────────────────────────────────
 
 const main = async () => {
     const args = parseArgs(process.argv.slice(2));
@@ -575,12 +537,8 @@ const main = async () => {
     const m = loadModules();
     const rng = mulberry32(seed);
 
-    // ── sample grid: time-blocked, seeded, arm-agnostic ────────────────
-    // The grid is anchored to a wall-clock `now`. `--anchor <iso|ms>` pins
-    // that anchor so a re-run with the same seed walks the SAME population —
-    // "same seed" alone does not, because Date.now() moves. The chosen anchor
-    // and the full sample list go into the artifact either way, so any run is
-    // reproducible from its own file.
+    // The sample times count back from now, or from `--anchor <iso|ms>`. The same seed with the same anchor gives the
+    // same samples. Both are saved in the result file.
     const anchorArg = args.anchor;
     const anchorMs = bench.resolveAnchor(anchorArg, 'ablation');
     const now = anchorMs;
@@ -588,10 +546,7 @@ const main = async () => {
     const horizonEnd = now - HORIZON_HOURS * HOUR; // a sample needs its horizon resolved
     const slots = [];
     for (let t = gridStart; t <= horizonEnd; t += DECISION_GRID_HOURS * HOUR) slots.push(t);
-    // EVERY (symbol, time) pair is a candidate; the seeded shuffle then takes
-    // the first `perArm` of the combined pool. The old loop filled the first
-    // symbol to `perArm` and `break outer`, so the default N=40 was BTC-only
-    // while the report claimed a multi-symbol grid.
+    // Every (symbol, time) pair can be chosen, so the samples are spread over all symbols.
     const pairs = [];
     for (const sym of SYMBOLS) for (const t of slots) pairs.push({ symbol: sym, decisionTime: t });
     const samples = sampleSlots(pairs, perArm, rng);
@@ -603,8 +558,7 @@ const main = async () => {
     for (const a of armNames) results[a] = [];
     let droppedPostDecision = 0;
     let integrityFailures = 0;
-    // Every skipped sample lands here — a run that lost half its fetches must
-    // not be able to report its n without the loss being in the artifact.
+    // Every skipped sample is saved in the result file.
     const skipLog = [];
     const skip = (si, symbol, reason) => { skipLog.push({ sample: si, symbol, reason }); };
 
@@ -626,9 +580,7 @@ const main = async () => {
         droppedPostDecision += asOf.dropped;
         if (tape.length < 30) { console.log(`  ⚠ sample ${si} ${s.symbol}: thin tape (${tape.length}) — skipped`); skip(si, s.symbol, `thin tape (${tape.length})`); return; }
 
-        // INTEGRITY: no closed bar at/after the decision. The filter above is
-        // what makes this true; `asOf.dropped` is the independent evidence that
-        // the filter actually removed post-decision bars the fetch returned.
+        // No bar may close after the decision. `asOf.dropped` shows that the filter really removed some.
         if (tape.some(c => c.time + HOUR > s.decisionTime)) {
             integrityFailures += 1;
             console.log(`  ⚠ sample ${si}: LOOK-AHEAD detected in the as-of tape — skipped and counted`);
@@ -680,12 +632,8 @@ const main = async () => {
                     console.log(`  ⚠ sample ${si} ${arm}: model call failed (${e.message})`);
                 }
             }
-            // A non-decision is a ROW, not an exit: `continue` advances to the
-            // next ARM. A `return` here would abandon the remaining arms for
-            // this sample, and the per-arm stats would be censored by whatever
-            // the baseline happened to do — exactly the bug the N=80 run had
-            // (an abstaining/failing baseline silently removed the sample from
-            // every later arm). Every processed sample yields one row per arm.
+            // A missing decision is a row too. Go on with the next arm; a `return` would drop this sample from the
+            // other arms.
             if (!decision) {
                 results[arm].push({ sample: si, symbol: s.symbol, regimeId, outcome: 'unparseable', netR: null, brier: null, hallucination: null, tokens });
                 continue;
@@ -701,10 +649,7 @@ const main = async () => {
         done += 1;
         if (done % 5 === 0 || done === samples.length) console.log(`  … ${done}/${samples.length} samples done`);
     };
-    // Workers pull the next sample when free — sample i never waits for
-    // sample i-1, which is where the sequential run spent most of its wall
-    // clock. The pool bound keeps the free gateway out of permanent 429s;
-    // the per-call retry (already in) is the second line of defense.
+    // Several workers, each taking the next free sample. The limit keeps a free gateway from refusing everything.
     await Promise.all(Array.from({ length: Math.min(concurrency, samples.length) }, async () => {
         while (cursor < samples.length) {
             const si = cursor;
@@ -713,7 +658,6 @@ const main = async () => {
         }
     }));
 
-    // ── report ──────────────────────────────────────────────────────────
     const stat = (arm) => armStats(results[arm]);
 
     console.log('\n── per-arm results ──');
@@ -776,11 +720,10 @@ const main = async () => {
     if (dryRun) console.log('\nDRY RUN COMPLETE — the harness, packs and labels work; a real run needs the AUGUST_EVAL_* env.');
 };
 
-/** EVERY (symbol, time) pair is a candidate; the seeded shuffle then takes
- *  the first `perArm` of the combined pool, so the population is multi-symbol
- *  rather than filling one symbol first (the BTC-only bug this replaced).
- *  Shuffles a COPY — the caller's pool stays in order, and the contracts can
- *  reuse it for the multi-symbol and reproducibility pins. */
+/**
+ * Shuffle all (symbol, time) pairs and take the first `perArm`, so that every symbol has a chance. The caller's list is
+ * not changed.
+ */
 const sampleSlots = (pairs, perArm, rng) => {
     const pool = pairs.slice();
     for (let i = pool.length - 1; i > 0; i--) {
@@ -790,8 +733,7 @@ const sampleSlots = (pairs, perArm, rng) => {
     return pool.slice(0, Math.max(0, perArm | 0));
 };
 
-/** A minimal localStorage for the bundled stores (Node has none) — the
- *  benchmarks run the shipped learning stores against it. */
+/** A small localStorage for the app's stores, which Node does not have. */
 const installStorage = (entries = {}) => {
     const map = new Map(Object.entries(entries));
     globalThis.localStorage = {
@@ -804,12 +746,10 @@ const installStorage = (entries = {}) => {
     };
 };
 
-// Exported for scripts/check-contracts.cjs only; requiring this file must not
-// run the harness, so the invocation is guarded.
+// For scripts/check-contracts.cjs. Loading this file must not start a run.
 module.exports = {
     sampleSlots, mulberry32,
-    // Shared with scripts/learning-benchmark.cjs — one scorer, one prompt, one
-    // as-of tape for every harness that grades a model on the past.
+    // For scripts/learning-benchmark.cjs, so that all benchmarks use the same scoring, prompt and candles.
     loadModules, parseArgs, asOfTape, postTape, buildRegimePack, callModel, parseDecision,
     setTapeCache, tapeCacheStatsSnapshot, providerStatsSnapshot,
     SYSTEM_PROMPT, userPrompt, scoreDecision, armStats, pairedBootstrap, installStorage,

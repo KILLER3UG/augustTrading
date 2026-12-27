@@ -96,16 +96,11 @@ const backupStream = async (m, file) => {
     const user = typeof data.last_active_user === 'string' && data.last_active_user
         ? data.last_active_user
         : ledgerKey ? ledgerKey.split(':').slice(1).join(':') : 'default';
-    // The durable archive travels as a sidecar record in the profile backup
-    // (ExportService). `readAllCases` reads the INSTALLED ledger through this
-    // bench's storage shim, not the archive's IndexedDB store, so merge the
-    // record explicitly: --backup must grade the unbroken history, not the
-    // 150-row display slice the ledger keeps.
+    // The archive of old cases is a separate record in a backup. Add it, or only the 150 newest cases would count.
     const archived = m.ac.parseCaseArchive(data[`case_book_archive_v1:${user}`]).cases;
     const ledgerCases = await m.gc.readAllCases(user);
     const cases = m.ac.mergeCaseArchive(archived, ledgerCases).sort((a, b) => b.at - a.at);
-    // A case's grade lands at its horizon; the record at a decision holds only
-    // cases graded before it (48h for signals and skips, 24h for scanner picks).
+    // A case is known only once it is graded: 48h after a signal or skip, 24h after a scanner pick.
     return { user, stream: cases.map(c => ({ case: c, resolvedAt: c.at + (c.kind === 'candidate' ? 24 : HORIZON_HOURS) * HOUR })) };
 };
 
@@ -137,8 +132,8 @@ const standInStream = (m, tapes, start, end) => {
 
 const runRecall = (m, label, stream, seed, report) => {
     console.log(`\n[recall · ${label}] ${stream.length} case(s)`);
-    // The O-154 holdout candidates (docs/engineering/benchmarks.md): the floor,
-    // and whether the hold needs the record to DIFFER from the base rate.
+    // The candidates of the holdout test (docs/engineering/benchmarks.md): the lowest similarity, and whether the
+    // record must differ from the base rate.
     const candidates = [
         { floor: 3, differs: false }, { floor: 5, differs: false },
         { floor: 3, differs: true }, { floor: 5, differs: true },
@@ -151,10 +146,8 @@ const runRecall = (m, label, stream, seed, report) => {
             bench.pairRows(r.rows, x => (x.pRecord - x.worked) ** 2, { key: 'index' }),
             seed,
         );
-        // The shipped rule after the 2026-12-07 live run: the similarity floor
-        // AND the record separating from the base rate (caseBook/recallHold),
-        // at RECALL_HOLD_MIN_CASES. The older floor-alone candidates stay in the
-        // sweep as the comparison the change is judged against.
+        // The rule the app uses: the similarity limit, and a record that differs from the base rate
+        // (caseBook/recallHold), with RECALL_HOLD_MIN_CASES. The candidates without the second part are for comparison.
         const shipped = floor === m.sim.MIN_SIMILARITY && differs && shrink === 0;
         const verdict = verdictOf(pairs, 'the record PREDICTS (keep the hold)', 'the record MISLEADS (cut or re-key the hold)');
         const name = `floor${floor}${differs ? '+differs' : ''}${shrink ? '+shrunk' : ''}`;
@@ -266,9 +259,8 @@ const runTriggers = (m, tapes, start, end, seed, report) => {
         // `retest` is opt-in by declaration: never a default candidate.
         if (c !== 'touch' && c !== 'retest') candidates.push({ confirm: c, wakes: a.triggerDays ? a.fires / a.triggerDays : null, whipsaw: a.fires ? a.whipsaw / a.fires : null, closeBack: a.fires ? a.closeBack / a.fires : null, follow: f, fires: a.fires });
     }
-    // The holdout trial's declared selection rule (benchmarks.md): among
-    // candidates with ≤ 2 wakes/trigger-day and a follow-through CI lower bound
-    // above 0, the lowest whipsaw; ties → fewer wakes.
+    // The choice declared in benchmarks.md: among candidates with at most 2 wakes a day and a follow-through CI above
+    // 0, the fewest whipsaws, then the fewest wakes.
     const eligible = candidates.filter(c => c.wakes !== null && c.wakes <= 2 && c.follow.ci && c.follow.ci[0] > 0 && c.whipsaw !== null);
     eligible.sort((a, b) => a.whipsaw - b.whipsaw || a.wakes - b.wakes);
     const pick = eligible[0]?.confirm ?? null;
@@ -360,8 +352,7 @@ const runDigest = (m, seed, report) => {
             console.log(`  ${turns} turns at ${pct(frac)} (ceiling ${ceilingTokens} tokens): decisions kept ${pct(out.on.survival)} with the digest vs ${pct(out.off.survival)} without; groups dropped ${out.on.dropped} vs ${out.off.dropped}; digest costs ${pct(overhead)} of the ceiling${out.on.stillOver || out.off.stillOver ? `; STILL OVER ${out.on.stillOver}/${out.off.stillOver}` : ''}`);
         }
     }
-    // Judged only where compaction actually dropped turns: elsewhere the
-    // payload stubs did the work and the digest has nothing to carry.
+    // Only where turns were really dropped. Elsewhere the digest had nothing to keep.
     const judged = rows.filter(r => r.off.dropped > 0 && r.on.stillOver === 0);
     const gain = meanOf(judged.map(r => r.on.survival - r.off.survival));
     const cost = meanOf(judged.map(r => r.overhead));

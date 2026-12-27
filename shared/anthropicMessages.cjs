@@ -1,19 +1,16 @@
 /**
- * anthropicMessages — the conversation half of an Anthropic `messages` request:
- * the app keeps its history OpenAI-shaped (`tool_calls`, `role:'tool'`), and
- * this maps it, the tool definitions and the answer's `tool_use` blocks across.
- * Shared by the renderer and the Vite dev proxy (dependency-free, served to the
- * browser through the interop plugin in vite.config.ts). The desktop's Rust
- * port is crates/august-core/src/anthropic_messages.rs; keep them in step.
+ * Converts the app's OpenAI-style history and tools to Anthropic's `messages` format, and the answer's `tool_use`
+ * blocks back. Used by the app and the Vite dev proxy, so it has no imports. Rust twin:
+ * `crates/august-core/src/anthropic_messages.rs`. Change both.
  */
 
 'use strict';
 /* global module */
 
-// ─── Messages and tools (Anthropic messages format) ─────────────────────────
-
-/** Tool ids travel between providers in one chat; Anthropic refuses anything
- *  outside this set (`functions.quote:0`). Both halves of a pair map the same. */
+/**
+ * A tool id Anthropic accepts. Other providers in the same chat use characters it refuses (`functions.quote:0`). A call
+ * and its result get the same id.
+ */
 const anthropicToolId = (id) => String(id || '').replace(/[^a-zA-Z0-9_-]/g, '_') || 'call_0';
 
 /** @param {unknown} content @returns {Array<Record<string, any>>} */
@@ -51,12 +48,10 @@ function toolInputObject(raw) {
 }
 
 /**
- * The app's OpenAI-shaped history → Anthropic `messages`. System rows are the
- * caller's (`system` is a top-level field). A tool call becomes a `tool_use`
- * block and its `role:'tool'` replies become `tool_result` blocks at the head
- * of ONE user message. Anthropic refuses a half pair, so a call nobody answered
- * is dropped and a result whose call was compacted away stays as plain text.
- *
+ * The history as Anthropic `messages`, without the system rows. A tool call becomes a `tool_use` block, and its results
+ * go first in one user message.
+ * Anthropic refuses half a pair. A call without a result is dropped, and a result without its call is kept as plain
+ * text.
  * @param {unknown} messages
  * @returns {Array<{ role: string, content: Array<Record<string, any>> }>}
  */
@@ -123,14 +118,10 @@ function anthropicMessagesFromChat(messages) {
 const TOOL_FIRST_NOTE = 'Call at least one of the available tools before you answer.';
 
 /**
- * Everything conversation-shaped in an Anthropic body: `messages`, `tools`,
- * `tool_choice`, and whether the request answers a tool call.
- *
- * Current Claude models refuse a forced call (`any`), and so does any model
- * while it thinks, so `required` becomes `auto` plus a written instruction
- * there. A history that holds tool blocks must still declare those tools, so a
- * words-only round names them and sets `tool_choice: none`.
- *
+ * The `messages`, `tools` and `tool_choice` of an Anthropic body, and whether the request answers a tool call.
+ * Current Claude models refuse a forced call (`any`), and every model does while it thinks. So `required` becomes
+ * `auto` plus a written instruction there. A history with tool blocks must still declare those tools, so a text-only
+ * round sends them with `tool_choice: none`.
  * @param {{ messages: unknown, tools?: unknown, toolChoice?: unknown, canForceTool?: boolean }} input
  *   `canForceTool`: claudeRequestPolicy › `canForceToolCall`.
  * @returns {{ fields: { messages: Array<{ role: string, content: Array<Record<string, any>> }>, tools?: Array<Record<string, unknown>>, tool_choice?: { type: string } }, toolContinuation: boolean }}
@@ -164,7 +155,7 @@ function anthropicConversation(input) {
 }
 
 /**
- * `tool_use` blocks of an Anthropic response, as the app's OpenAI-shaped calls.
+ * The `tool_use` blocks of an answer, as the app's tool calls.
  * @param {unknown} content
  * @returns {Array<{ id: string, type: 'function', function: { name: string, arguments: string } }>}
  */

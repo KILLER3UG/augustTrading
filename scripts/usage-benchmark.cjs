@@ -1,16 +1,8 @@
 #!/usr/bin/env node
 /**
- * usage-benchmark — what the trader actually USES, read from an exported
- * backup (`npm run bench:usage -- --backup <file>`).
- *
- * Some harness features have no replayable outcome: a tap on a suggested next
- * step, or the trader answering a trigger's wake, happens in a live session.
- * The app counts those locally (services/learning/featureUsage.ts — never sent
- * anywhere; it travels only inside the trader's own backup). This script reads
- * the counters and the learning stores out of a backup and applies the keep /
- * cut lines that `usageReport.ts › usageReport` fixes (documented in
- * docs/engineering/benchmarks.md).
- *
+ * usage-benchmark: what the trader really uses, from an exported backup (`npm run bench:usage -- --backup <file>`). The
+ * app counts some features on this computer only (services/learning/featureUsage.ts). This applies the limits of
+ * `usageReport.ts › usageReport`, which docs/engineering/benchmarks.md explains.
  *   --backup <file>   an exported August backup (Settings → Backup)
  *   --days <n>        window, default 30
  */
@@ -79,9 +71,7 @@ const main = async () => {
     const declines = cases.filter(c => c.kind === 'decline');
     const recentDeclines = declines.filter(c => c.at > nowMs - days * DAY);
     console.log(`graded skips: ${recentDeclines.length} in the window (${recentDeclines.filter(c => c.worked).length} would have worked — skips that cost); ${declines.length} on file`);
-    // O-08: the desk against a rule with no model, paired call by call on the
-    // same tape. The line is declared in docs/engineering/benchmarks.md and in
-    // signalAccuracy › compareToRule; this prints it, it does not re-derive it.
+    // August against a simple rule, call by call. signalAccuracy › compareToRule decides; this prints it.
     const vs = m.acc.compareToRule(m.sig.readSignals(user));
     const fmt = (x) => (x === null ? '—' : `${x >= 0 ? '+' : ''}${x.toFixed(3)}R`);
     console.log('\n── desk vs a fixed rule (O-08: SMA20 cross long, 1:2, same tape) ──');

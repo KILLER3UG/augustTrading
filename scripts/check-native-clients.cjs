@@ -1,17 +1,10 @@
 #!/usr/bin/env node
 /**
- * check-native-clients — the native agent clients a build is about to ship
- * are really there and really answer.
- *
+ * check-native-clients: checks that the agent programs of a build are there and work.
  *   node scripts/check-native-clients.cjs [dir]     (default: target/release)
- *
- * The native overlay (src-tauri/tauri.native.conf.json) bundles the exes as
- * resources; an installer built without `npm run build:native` would ship only
- * the Node clients. The release workflow runs this against the bundled
- * resources (target/release/agentClient) to make that a failure instead. The check is behavioural, not a file listing:
- * august-mcp must answer an MCP `initialize` and list its offline tools, and
- * august-cli must run an offline quant command — with discovery pointed at a
- * file that does not exist, so no live desk is ever touched.
+ * august-mcp must answer `initialize` and list its offline tools, and august-cli must run an offline command. They get
+ * a config that does not exist, so they never reach a live desk. The release workflow runs this on
+ * target/release/agentClient.
  */
 'use strict';
 

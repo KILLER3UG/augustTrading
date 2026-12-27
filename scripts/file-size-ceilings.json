@@ -1,5 +1,5 @@
 {
-  "shared/providerRequestPolicy.cjs": 748,
+  "shared/providerRequestPolicy.cjs": 552,
   "src/App.tsx": 876,
   "src/components/chat/GroupChatView.tsx": 479,
   "src/components/journal/SignalFeed.tsx": 546,

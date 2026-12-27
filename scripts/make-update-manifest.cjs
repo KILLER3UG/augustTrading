@@ -1,23 +1,11 @@
 #!/usr/bin/env node
 /**
- * make-update-manifest — stage the release assets and write the updater's
- * `latest.json`, refusing anything the desktop updater could not verify.
- *
- * Tauri's NSIS bundle writes `<product>_<version>_x64-setup.exe` and, with
- * `bundle.createUpdaterArtifacts`, a `.sig` beside it: the minisign signature
- * of those exact bytes under the release key (`TAURI_SIGNING_PRIVATE_KEY`).
- * The installed app downloads `latest.json`, then the installer it names, and
- * verifies the bytes against the public key compiled into it.
- *
- * This script:
- *   1. finds exactly ONE setup exe and its `.sig` in the bundle folder;
- *   2. copies the exe to the staging folder under a space-free name (GitHub
- *      rewrites spaces in asset names, which would 404 the manifest's URL);
- *   3. writes `latest.json` naming that asset's release download URL and
- *      carrying the signature, and checks the manifest names a staged file.
- *
- * Usage:
- *   node scripts/make-update-manifest.cjs <bundleDir> <stageDir> <tag> <owner/repo>
+ * make-update-manifest: prepares the release files and the `latest.json` of the updater. It refuses anything an
+ * installed app could not verify.
+ * 1. Find exactly one setup exe and its `.sig` in the bundle folder.
+ * 2. Copy the exe under a name without spaces, because GitHub changes spaces and the link would break.
+ * 3. Write `latest.json` with the download link and the signature.
+ * Usage: node scripts/make-update-manifest.cjs <bundleDir> <stageDir> <tag> <owner/repo>
  */
 'use strict';
 

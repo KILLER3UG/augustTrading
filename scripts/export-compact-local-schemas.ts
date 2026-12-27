@@ -1,10 +1,6 @@
 /**
- * export-compact-local-schemas — writes the EXACT tool schemas a compact_local
- * seat receives on Turn 1 (desk set + chart actions + load_tools), plus every
- * loadable desk + deferred chart schema, as JSON. Consumers (the K2 training
- * corpus builder in Agentic-Trading) validate generated tool calls against this
- * file, so the model is trained on the exact prompt & wire August serves.
- *
+ * export-compact-local-schemas: writes the tools a compact_local model gets on its first turn, and those it can load,
+ * as JSON. The training data builder in Agentic-Trading checks its tool calls against this file.
  * Usage: npx tsx scripts/export-compact-local-schemas.ts <out.json>
  */
 import { writeFileSync } from 'node:fs';
@@ -28,11 +24,7 @@ const pick = <T extends { function: { name: string } }>(
     defs: ReadonlyArray<T>,
 ): T[] => [...names].map(n => defs.find(d => d.function.name === n)).filter((d): d is T => Boolean(d));
 
-/**
- * Build the exact compact_local schema + systemPrompt payload matching live
- * `DeskToolsService.streamChatWithDeskTools` (offered = allToolNames,
- * catalogueNames = [...loadableDeskToolNames, ...loadableChartNames]).
- */
+/** The tools and system prompt, as `DeskToolsService.streamChatWithDeskTools` builds them. */
 export const buildCompactLocalSchemaExport = async (commitOverride?: string): Promise<CompactLocalSchemaExport> => {
     const desk = await import('../src/services/analysis/DeskToolsService');
     const { buildTradeChatSystemPrompt } = await import('../src/constants/prompts/tradingKernel');
@@ -56,10 +48,7 @@ export const buildCompactLocalSchemaExport = async (commitOverride?: string): Pr
         ...pick(loadableChartNames, nonVisionChartDefs),
     ];
 
-    // Parity with DeskToolsService.streamChatWithDeskTools: pass ALL available
-    // desk + chart tool names as `offered` so the mandate matches live August,
-    // and include both loadable desk tools and the 8 deferred chart actions in
-    // the TOOL CATALOGUE.
+    // All tool names, as in DeskToolsService.streamChatWithDeskTools, so that the prompt is the same.
     const offered = [
         ...desk.DESK_TOOL_DEFINITIONS.map(d => d.function.name),
         ...nonVisionChartDefs.map(d => d.function.name),

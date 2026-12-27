@@ -1,7 +1,7 @@
-/** surface-shots — one screenshot per nav surface, at 1440, for the redesign spec.
- *  Reuses render-probe's seeding exactly (profile + mock provider + seeded
- *  verdicts/journal) so every surface has content to render. Writes PNGs to
- *  .probe-artifacts/surface-*.png. Read-only: drives the UI, asserts nothing. */
+/**
+ * surface-shots: takes a picture of every page at width 1440, into .probe-artifacts/surface-*.png. Uses the same test
+ * profile as render-probe. It checks nothing.
+ */
 const path = require('path');
 const { chromium } = require('@playwright/test');
 const {
@@ -11,15 +11,11 @@ const {
 
 const PORT = process.env.PROBE_PORT ? Number(process.env.PROBE_PORT) : 4191;
 const MOCK_PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8791;
-// SHOTS_EMPTY=1 profiles with no conversation, so the Agents surface's empty
-// state can be looked at rather than asserted.
+// SHOTS_EMPTY=1 leaves out the chat, to see the empty Agents page.
 const SHOTS_EMPTY = !!process.env.SHOTS_EMPTY;
 
-// A skill FILE in the notebook store, so the Skills surface's catalog has a
-// row to open: without it `ui-skill-reader` photographs an empty catalog, and
-// the shot named for the reader is a picture of nothing. The folder table is
-// required — `isSkillFile` resolves a file's folder BY ID, and a blob with
-// `folders: []` lists no skill at all.
+// A skill file, so that the Skills page has something to open. The folders are needed, because `isSkillFile` finds a
+// file's folder by id.
 function shotMemoryFiles() {
     return {
         version: 1,
@@ -59,8 +55,7 @@ function shotMemoryFiles() {
     };
 }
 
-// A populated journal so the Journal surface has rows, and a chat so the
-// Agents surface renders a thread — the spec must judge real screens.
+// Journal rows and a chat, so that the pages have content.
 const shotConversation = () => probeConversation({
     id: 'shot-conv', title: 'Shot seeded',
     extra: {
@@ -75,9 +70,8 @@ const shotConversation = () => probeConversation({
 });
 
 async function main() {
-    // LIVE_BASE=http://127.0.0.1:3000 attaches to an ALREADY-RUNNING dev server
-    // instead of spawning a competing vite (strictPort would just die). The
-    // browser context is still throwaway — seeding never touches a real profile.
+    // LIVE_BASE=http://127.0.0.1:3000 uses a server that is already running. The browser profile is still a temporary
+    // one.
     const servers = await startProbeServers({
         port: PORT, mockPort: MOCK_PORT, liveBase: process.env.LIVE_BASE || null,
     });
@@ -90,9 +84,6 @@ async function main() {
         browser = await chromium.launch({ headless: true });
         const errors = [];
         const page = await createProbePage(browser, (e) => errors.push(String(e)));
-        // SHOTS_EMPTY=1 leaves the profile with no conversation, so the
-        // Agents surface's empty state — the one screen the reference is most
-        // recognisable for — can actually be looked at rather than asserted.
         await seedSurface(page, {
             base: servers.base,
             mockPort: MOCK_PORT,
@@ -101,25 +92,13 @@ async function main() {
             empty: SHOTS_EMPTY,
         });
         await bootProbePage(page, servers.base);
-        // The exchange feed fills the chart and the ladder after the shell
-        // mounts; a 2s settle sometimes photographed skeletons. Four seconds
-        // is still a capture preference, not a gate.
+        // The chart fills after the page opens. Shorter waits sometimes gave pictures without data.
         await sleep(4000);
 
-        // The destination rows are gone — the title-bar switch is the navigation
-        // now — so press the switch by surface id. The label→id map is written
-        // out because a switch that no longer exists returns 'not found' and
-        // would otherwise re-shoot whatever surface happened to be open.
-        // Navigation lives in the rail; when it is put away the content bar's
-        // expand button (or the Agents drawer's opener) is the way in. There is
-        // no four-tab fallback to click.
+        // Go to a page by its id. The buttons are in the sidebar; when that is hidden, open it first.
         const navTo = async (name) => {
             const id = SWITCH_ID[name] || name;
-            // The four record surfaces are SECTIONS of the Settings modal now —
-            // the rail's Settings entry opens the modal and the modal's sidebar
-            // entry picks the section. The same route render-probe drives; the
-            // old direct `surface-switch-journal` click died with the rail
-            // entries and made this sweep throw "no route".
+            // The journal and the other records are sections of the Settings window.
             if (id !== 'trade' && id !== 'agents') {
                 await page.evaluate(() => {
                     const railEntry = document.querySelector('[data-testid="surface-switch-settings"]');
@@ -175,26 +154,16 @@ async function main() {
             return 'not found';
         };
 
-        // The six surfaces, in the rail's own order. Skills and Memory joined
-        // the sweep when they became surfaces (2026-11-08); a label that no
-        // longer matches returns 'not found' and re-shoots whatever surface
-        // happened to be open, which is the vacuous read every gate here exists
-        // to catch.
+        // The pages in the order of the sidebar.
         for (const surface of ['Analyze', 'Journal', 'Agents', 'Learning', 'Skills', 'Memory']) {
             const how = await navTo(surface);
-            // A failed navigation must THROW, not re-shoot whatever surface
-            // happened to be open: the sweep would otherwise file a capture of
-            // the wrong screen under the right name, the vacuous read the census
-            // documents for every other surface.
+            // Fail when a page can't be opened, or the picture would show the wrong one.
             if (how === 'not found') throw new Error(`surface-shots: no route to ${surface}`);
             await sleep(2500); // let lazy chunks + data settle
             await page.screenshot({ path: path.join(ARTIFACTS, `surface-${surface.toLowerCase()}.png`) });
             console.log(`  ${surface}: ${how} -> surface-${surface.toLowerCase()}.png`);
         }
-        // The Agents surface's switch, shot as the destination it reaches: the
-        // chart with the Chart AI dock carrying the SAME conversation. Judging
-        // "is this as clean as Claude" off the thread alone would miss the one
-        // hop this surface has.
+        // The switch from Agents to the chart, with the same chat beside it.
         await navTo('Agents');
         await sleep(1200);
         const pill = page.locator('[data-testid="layout-pill-desk"]');
@@ -208,11 +177,8 @@ async function main() {
         } else {
             console.log('  Chat → Chart AI hop: NO SWITCH FOUND');
         }
-        // Settings modal — opened the way a person does: the rail's Settings
-        // entry (the one Settings control on every surface), falling back to
-        // the account row's gear. There is no #/settings hash route, and the
-        // overlay mounts outside <main> regardless. The title-bar gear was
-        // removed at the owner's request; Ctrl+, remains the global shortcut.
+        // Settings, opened with its button in the sidebar, or else the one in the account row. It has no address of its
+        // own.
         await page.evaluate(() => {
             const railEntry = document.querySelector('[data-testid="surface-switch-settings"]');
             const gear = document.querySelector('[data-testid="nav-settings"]');
@@ -226,13 +192,8 @@ async function main() {
         await page.keyboard.press('Escape');
         await sleep(800);
 
-        // ── The states the reference is drawn in, not just the surfaces ──
-        // Comparing "is this Claude" against four root screenshots misses the
-        // parts the reference actually shows: a record open in the right panel,
-        // a disclosure expanded, a settings section other than the first, the
-        // picker the composer opens. Each step below presses the real control;
-        // a step that cannot find it says so in the log rather than re-shooting
-        // whatever is already on screen.
+        // ── Open states ── A record in the side panel, an open section, another part of Settings, the model picker. A
+        // step that finds no button says so.
         const shoot = async (name, how) => {
             await page.screenshot({ path: path.join(ARTIFACTS, `${name}.png`) });
             console.log(`  ${name}: ${how} -> ${name}.png`);
@@ -248,9 +209,7 @@ async function main() {
             return hit;
         };
 
-        // A skill document, read in the Skills surface's library — the
-        // reference's SKILL.md view. The surface is navigated to, then a row is
-        // pressed.
+        // A skill, opened from the list.
         await navTo('Skills');
         await sleep(1800);
         let how = await press('[data-testid="skills-catalog-card"]', 1500);
@@ -263,20 +222,13 @@ async function main() {
         how = await press('[data-testid="agent-thread"] details summary', 900);
         await shoot('ui-chat-audit-open', how);
 
-        // The composer's model chip. Pressed by its own testid, not by its text:
-        // the label is the model's name, which changes with whatever is selected,
-        // and a text match would report `missing` on a machine that has a model
-        // picked while still shooting the previous state under a new name.
+        // By its testid, because its text is the name of the chosen model.
         how = await press('[data-testid="composer-model-chip"]', 1200);
         await shoot('ui-model-picker', how);
         await page.keyboard.press('Escape');
         await sleep(500);
 
-        // Settings on a section that is not the first — the reference's Memory
-        // list is what the Memory surface's own notebook is compared against.
-        // The gear now lives only in the Agents account row (the title-bar gear
-        // was removed) and Ctrl+, is the global route; a selector list keeps
-        // this from silently shooting the open surface again.
+        // Settings at its Memory section.
         await press('[data-testid="nav-settings"]', 1500);
         how = await page.evaluate(() => {
             const hit = [...document.querySelectorAll('[aria-labelledby="settings-title"] button')]
@@ -289,14 +241,11 @@ async function main() {
         await shoot('ui-settings-memory', how);
         await page.keyboard.press('Escape');
 
-        // The empty conversation: the reference's hero + composer at rest. One
-        // press now — `New` used to open a menu whose first item was this.
+        // An empty chat.
         how = await press('[data-testid="rail-new-chat"]', 1200);
         await shoot('ui-chat-empty', how);
 
-        // The states that exist only after an interaction, and that no numeric
-        // gate can vouch for: the revealed search field, the compact timeframe
-        // menu, the collapsed column, and the phone layout.
+        // States that appear only after a click: search, the timeframe menu, the hidden sidebar and the phone layout.
         await navTo('Agents');
         await sleep(1400);
         how = await press('[data-testid="rail-search-toggle"]', 700);
@@ -305,8 +254,7 @@ async function main() {
         how = await press('[data-testid="tf-compact"]', 700);
         await shoot('ui-tf-menu-open', how);
         await page.keyboard.press('Escape');
-        // The hide control lives IN the sidebar (after RECENT): it puts the
-        // whole rail away, and the title-row toggle is the way back.
+        // The hide button puts the sidebar away, and the one in the title row brings it back.
         how = await press('[data-testid="conversation-hide"]', 900);
         await shoot('ui-chat-collapsed', how);
         await press('[data-testid="nav-rail-toggle-header"]', 900);

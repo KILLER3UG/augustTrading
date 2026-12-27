@@ -62,8 +62,8 @@ from quant.shadow_feeds import (  # noqa: E402
 
 DEFAULT_DB_PATH = STATE_DIR / "paper_desk.sqlite"
 DEFAULT_EVENTS_PATH = STATE_DIR / "paper_desk_events.jsonl"
-# The read-only status file the desktop app reads (`src-tauri/src/commands/paper_desk.rs`).
-# The app never runs Python: this file is the only bridge between the desk and the UI.
+# The status file that the desktop app reads (`src-tauri/src/commands/paper_desk.rs`). The app never
+# runs Python.
 DEFAULT_STATUS_PATH = STATE_DIR / "paper_desk_status.json"
 
 CURVES = ("pure_taker", "maker_sim", "cloud_veto", "v3_overlay")
@@ -101,9 +101,7 @@ def _day_to_utc_ms(day_str: str) -> int:
     return int(d.timestamp() * 1000)
 
 
-# =============================================================================
-# SQLITE SCHEMA & PERSISTENCE
-# =============================================================================
+# ── Database ──
 
 
 def init_db(db_path: Path = DEFAULT_DB_PATH) -> sqlite3.Connection:
@@ -222,9 +220,7 @@ def _append_event(event: Dict[str, Any], events_path: Path = DEFAULT_EVENTS_PATH
         f.write(json.dumps(event, default=str) + "\n")
 
 
-# =============================================================================
-# LIVE BINANCE PUBLIC MARKET DATA FETCHERS (NO AUTH REQUIRED)
-# =============================================================================
+# ── Live prices from Binance (public) ──
 
 
 def fetch_live_l1_book(symbols: Iterable[str]) -> Dict[str, Dict[str, float]]:
@@ -324,8 +320,8 @@ def fetch_live_overlay_notionals(run_day: str) -> Optional[Dict[str, float]]:
     if panel["close"].index[-1] != day:
         return None
     fund5_ann = panel["fund"].rolling(5, min_periods=3).mean().loc[day] * 365.0
-    # Below the 2% exit level a coin is flat whatever its spot price, so spot is not needed.
-    # Only the majors the sleeve was proven on: a hot-funding microcap is a different, untested trade.
+    # Below 2% the sleeve holds nothing, so the spot price is not needed. Only the large coins it
+    # was tested on.
     syms = [
         s for s in SPOT_PERP_UNIVERSE
         if s in panel["close"].columns and bool(panel["univ"].loc[day, s]) and fund5_ann[s] >= 0.02
@@ -376,9 +372,7 @@ def fetch_1m_tape_window(symbol: str, start_ms: int, minutes: int = 30) -> List[
     return bars
 
 
-# =============================================================================
-# PURE DETERMINISTIC PORTFOLIO, VETO & EXECUTION MATH (TESTABLE OFFLINE)
-# =============================================================================
+# ── Portfolio, veto and execution math (no network) ──
 
 
 def extract_target_weights(snapshot: Dict[str, Any]) -> Dict[str, float]:
@@ -519,9 +513,8 @@ def simulate_execution_fill(
     if tape_1m:
         tape_open = float(tape_1m[0]["open"])
         if tape_open > 0 and abs(tape_open - mid) / mid > 0.002:
-            # Late/catch-up run: anchor passive limit to the tape window's own opening price
-            # (preserving live half-spread %) so maker simulation NEVER compares a later L1
-            # price against earlier 1m bars!
+            # On a late run, use the window's opening price with today's spread. A later price must
+            # not be compared with earlier 1m bars.
             half_sp_ratio = max(ask - bid, 0.0) / (2.0 * mid)
             ref_mid = tape_open
             limit_px = tape_open * (1.0 - half_sp_ratio) if is_buy else tape_open * (1.0 + half_sp_ratio)
@@ -1057,9 +1050,7 @@ def record_vetoes(
     return out
 
 
-# =============================================================================
-# STATUS & CLOCK B POST-MORTEM ANALYTICS
-# =============================================================================
+# ── Status and results of the live paper run ──
 
 
 def _curve_metrics(rows: List[sqlite3.Row], window_relative: bool = False) -> Dict[str, Any]:
@@ -1340,9 +1331,7 @@ def build_postmortem_report(db_path: Path = DEFAULT_DB_PATH, lookback_days: int 
         conn.close()
 
 
-# =============================================================================
-# CLOUD-LLM HARD-CATALYST VETO PACKET BUILDER
-# =============================================================================
+# ── Data for the LLM veto ──
 
 
 def build_prepare_veto_packet(force_refresh: bool = False) -> Dict[str, Any]:
@@ -1401,9 +1390,7 @@ def build_prepare_veto_packet(force_refresh: bool = False) -> Dict[str, Any]:
     }
 
 
-# =============================================================================
-# CLI ENTRYPOINT
-# =============================================================================
+# ── Command line ──
 
 
 def run_live_rebalance(
@@ -1474,8 +1461,7 @@ def run_live_rebalance(
             dry_run=dry_run,
             overlay_notionals=overlay,
         )
-        # Only the live ledger feeds the app's read-only card: a test or scratch
-        # ledger must never overwrite the status the UI shows.
+        # Only the live ledger may write the status that the app shows, never a test one.
         if result.get("status") == "COMMITTED" and db_path == DEFAULT_DB_PATH:
             write_status_file(db_path)
         return result

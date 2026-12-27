@@ -49,15 +49,12 @@ const PORT = process.env.PROBE_PORT ? Number(process.env.PROBE_PORT) : 4183;
 const MOCK_PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8787;
 const BASE = `http://127.0.0.1:${PORT}`;
 const forceRebuild = process.argv.includes('--rebuild');
-// Three pages, one dev server and one Chromium need room; on a small or busy
-// machine they would only turn the probe's own waits into failures.
+// Three pages at once need room. On a small or busy computer they would only cause timeouts.
 const roomForLanes = os.cpus().length >= 8 && os.freemem() >= 4 * 1024 ** 3;
 // PROBE_ONLY names blocks across lanes, so it runs in one page too.
 const lanes = roomForLanes && !process.env.PROBE_ONLY && !process.argv.includes('--one-lane') ? RENDER_LANES : ['all'];
 
-// Same DNS-level third-party block the individual probes use (see
-// boot-probe.cjs): the shared Chromium never resolves a market-data host, so
-// neither probe can touch the live internet or stall on an external timeout.
+// Block the exchanges in Chromium's DNS, as in boot-probe.cjs.
 const PROBE_CHROMIUM_ARGS = [`--host-resolver-rules=${[
     'MAP binance.com ~NOTFOUND', 'MAP *.binance.com ~NOTFOUND',
     'MAP okx.com ~NOTFOUND', 'MAP *.okx.com ~NOTFOUND',
@@ -65,7 +62,7 @@ const PROBE_CHROMIUM_ARGS = [`--host-resolver-rules=${[
     'MAP bybit.com ~NOTFOUND', 'MAP *.bybit.com ~NOTFOUND',
 ].join(', ')}`];
 
-// ─── dist/ freshness ────────────────────────────────────────────────────────
+// ─── dist/ freshness ───
 const FRESHNESS_ROOTS = ['src', 'public', 'shared'];
 const FRESHNESS_FILES = ['index.html', 'vite.config.ts', 'tsconfig.json', 'package.json', 'capacitor.config.ts'];
 
@@ -79,8 +76,7 @@ const newestMtimeUnder = (dir) => {
     return newest;
 };
 
-/** True when dist/index.html exists and is newer than every input. A stale
- *  (or missing) build returns false so the build is never skipped silently. */
+/** Whether dist/index.html is newer than everything it is built from. */
 const distIsFresh = () => {
     const distIndex = path.join(ROOT, 'dist', 'index.html');
     if (!fs.existsSync(distIndex)) return false;
@@ -97,7 +93,7 @@ const distIsFresh = () => {
     return builtAt >= newestInput;
 };
 
-// ─── server helpers ─────────────────────────────────────────────────────────
+// ─── server helpers ───
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
 async function waitForServer(url, timeoutMs = 30000) {
@@ -112,8 +108,7 @@ async function waitForServer(url, timeoutMs = 30000) {
     return false;
 }
 
-/** Wait until the port is actually free again before the next phase binds it
- *  with --strictPort — a SIGTERM'd vite can hold the socket for a beat. */
+/** Wait until the port is free. A stopped vite can hold it for a moment. */
 async function waitForPortFree(port, timeoutMs = 10000) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
@@ -133,8 +128,7 @@ const spawnVite = (args, label) => {
     const child = spawn(process.execPath, [VITE_BIN, ...args], {
         cwd: ROOT, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: true,
     });
-    // Collected so a startup failure can show WHY the server never came up;
-    // the probe children print their own output via stdio: 'inherit'.
+    // Kept to show why a server did not start.
     let out = '';
     child.stdout.on('data', (d) => { out += String(d); });
     child.stderr.on('data', (d) => { out += String(d); });
@@ -210,9 +204,7 @@ const runProbeScript = (script, extraEnv, prefix = '') => new Promise((resolve) 
         }
         phases.push(`boot-probe: ${((Date.now() - bootT0) / 1000).toFixed(2)}s (exit=${bootCode})`);
 
-        // 4. Render phase — vite DEV server + mock provider (deliberate; see
-        // render-probe.cjs: the provider calls are same-origin under the dev
-        // proxy, which the prod preview cannot offer).
+        // 4. Render phase, on the dev server, because only that passes the provider calls on to the mock.
         const dev = spawnVite(['--port', String(PORT), '--strictPort'], 'vite dev');
         const mockPorts = lanes.map((_, i) => MOCK_PORT + i);
         const mocks = mockPorts.map((port) => spawn(process.execPath, [path.join(ROOT, 'scripts', 'mock-provider.cjs'), String(port)], {

@@ -65,8 +65,8 @@ VOL_TARGET_MAX_LEV = 1.50
 VOL_TARGET_LOOKBACK = 20
 VOL_TARGET_FAST_LOOKBACK = 7
 
-# Frozen 2020-2024 logistic probability calibrator (NEVER fit on 2025+; verified OOS on 20,987 2025-2026 obs:
-# Brier 0.24836 < 0.24905 base; top quintile p>51.2% realized 55.39% WR & +1.41% mean 7d net excess return)
+# Turns a score into a probability. Fitted on 2020-2024 only; never fit it on later data. On 20,987
+# observations of 2025-2026 the Brier score was 0.24836, against 0.24905 for the base rate.
 PROB_CALIB_INTERCEPT = -0.07284
 PROB_CALIB_COEFS = (0.05250, 0.16306, 0.03151, -0.17938)  # [|score|, sgn*carry_z, sgn*trend_z, sgn*skew_z]
 PROB_CALIB_SHRINK = 0.85  # 85% logistic + 15% 0.50 Bayesian prior
@@ -440,9 +440,7 @@ def summarize_backtest(res: pd.DataFrame) -> dict[str, Any]:
     }
 
 
-# =============================================================================
-# LIVE BINANCE USDT-M REAL-TIME ENGINE (FOR AUGUSTTRADING MCP)
-# =============================================================================
+# ── Live Binance USDT-M data, for August's MCP tools ──
 
 _LIVE_CACHE: dict[str, Any] = {"ts": 0.0, "snapshot": None, "raw": None}
 LIVE_CACHE_TTL_S = 300.0
@@ -756,8 +754,8 @@ def fetch_live_csmf_snapshot(force_refresh: bool = False, extra_symbol: str | No
         and s.get("baseAsset") not in EXCLUDE_BASES
     }
 
-    # Pre-filter to top 50 by 24h quoteVolume (plus BTCUSDT and any requested extra_symbol)
-    # so we only make ~50 lightweight API calls (~2-4 seconds parallel) while guaranteeing the exact Top-30 by 30d vol is captured!
+    # Take the 50 coins with the most 24h volume, plus BTCUSDT and `extra_symbol`. That is about 50
+    # calls, and the top 30 by 30-day volume are among them.
     vol_pairs = []
     for t in tickers:
         sym = t.get("symbol")

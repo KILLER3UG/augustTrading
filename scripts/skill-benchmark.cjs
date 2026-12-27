@@ -65,8 +65,7 @@ function loadSkills() {
     return skills;
 }
 
-/** The real tool surface, read from the app's definitions (not a copied list):
- *  `tools` (names) and `surface` (names + their parameters + MCP prompts). */
+/** The app's real tools: `tools` has the names, `surface` also their parameters and the MCP prompts. */
 function loadToolSurface() {
     const tmp = path.join(os.tmpdir(), `skill-bench-tools-${process.pid}.cjs`);
     require(path.join(ROOT, 'node_modules', 'esbuild')).buildSync({

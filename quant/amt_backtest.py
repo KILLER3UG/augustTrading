@@ -840,8 +840,7 @@ def run_all_strategies(
     return results, daily_returns, sim_stats
 
 
-# ─── LEDGER + SUMMARY ──────────────────────────────────────────────────────
-# What changed after results had been seen. Recorded with every entry, so a reader can discount it.
+# What changed after the results were known. Saved with every entry, so that a reader can judge it.
 POST_RESULT_CHANGES = (
     "Changed after a first unrecorded run on the same 2020-2024 window: the OB_FVG_CHOCH_VOL order-block "
     "bar (now t-2), the classification labels (noise band |t| < 2, day-clustered t) and booking profit on "

@@ -1,20 +1,10 @@
 #!/usr/bin/env node
 /**
- * check:bundle — the entry-chunk ratchet, locally.
- *
- * This mirrors the "Startup chunk stays under the ratchet" step in
- * .github/actions/verify/action.yml: find the largest dist/assets/index-*.js,
- * fail when it exceeds CEILING_KB, and fail when it is more than 10% BELOW the
- * ceiling (a ratchet that no longer binds is not a gate — lower the ceiling in
- * the same change that shrinks the build).
- *
- * It is deliberately NOT part of verify:fast: it needs a production build, and
- * verify:fast must stay build-free and fast. Run it right after `npm run build`:
- *
+ * check:bundle: the size limit of the first file the app loads. It fails when the largest dist/assets/index-*.js is
+ * over CEILING_KB, and also when it is more than 10% below, because the limit must then be lowered.
+ * Same rule as .github/actions/verify/action.yml. Not part of verify:fast, because it needs a build:
  *   npm run build && npm run check:bundle
- *
- * CEILING_KB lives here and in the CI action; BUNDLE_CEILING_KB overrides it for
- * a one-off measurement without editing either.
+ * BUNDLE_CEILING_KB overrides the limit for one run.
  */
 'use strict';
 

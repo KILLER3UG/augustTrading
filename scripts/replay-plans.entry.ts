@@ -1,14 +1,9 @@
 /// <reference types="node" />
 /**
- * replay-plans — the read-only drift harness (E-20).
- *
- * Usage:
+ * replay-plans: compares saved trades with what the plan builder says today. It only reads.
  *   node scripts/replay-plans.cjs --input <journal-or-backup.json> [--out <path>] [--fail-on-drift]
- *
- * Accepts a backup JSON (`{ profile: { tradeLog } }`, `{ tradeLog }`,
- * `{ profileJson: "<json>" }`) or a bare array of LoggedTrade rows. It uses
- * the app's real plan builder, so its verdict is what the current code would
- * say — not what a second copy of the arithmetic would say.
+ * The input is a backup (`{ profile: { tradeLog } }`, `{ tradeLog }`, `{ profileJson: "<json>" }`) or a list of
+ * LoggedTrade rows.
  */
 
 import { readFileSync, writeFileSync, mkdirSync } from 'node:fs';
@@ -67,9 +62,7 @@ writeFileSync(out, JSON.stringify({
     generatedAt: new Date().toISOString(),
     input: resolve(input),
     ...report,
-    // The deterministic baseline over declined candidates waits on the
-    // candidate log, which is staged behind the shadow month (D-24). The
-    // harness reports what it can measure today rather than inventing it.
+    // Can't be measured yet: there is no log of declined candidates.
     baseline: 'requires the candidate log (D-24, gated on the shadow month)',
 }, null, 2));
 console.log(`replay-plans: report written to ${out}`);

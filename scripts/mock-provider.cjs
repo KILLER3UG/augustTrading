@@ -1,24 +1,9 @@
 /**
- * mock-provider — a local OpenAI-compatible chat-completions endpoint for
- * driving the real UI in a browser.
- *
- * WHY: the app configures providers in-app and refuses to send anything until a
- * provider is "ready", so every browser-level check of the chat surface, the
- * verdict panels, the streaming rows and the run audit was previously
- * impossible without spending real API calls against a real account. This
- * answers in milliseconds and costs nothing, which is what makes an end-to-end
- * UI test repeatable.
- *
- * Loopback plain-HTTP is explicitly allowed by
- * `shared/providerRequestPolicy.cjs` (the rule exists for Ollama and friends),
- * so this reads to the app as an ordinary local model server.
- *
+ * mock-provider: a small AI provider on this computer (OpenAI chat completions), so that the app's chat can be tested
+ * in a browser without a key.
  *   node scripts/mock-provider.cjs            # port 8787
  *   node scripts/mock-provider.cjs 8899       # another port
- *
- * Provider config to add in Settings → Providers:
- *   name mock · apiFormat chat_completions · baseUrl http://127.0.0.1:8787/v1
- *   apiKey mock-key · model mock-mini
+ * Settings → Providers: apiFormat chat_completions, baseUrl http://127.0.0.1:8787/v1, apiKey mock-key, model mock-mini.
  */
 
 const http = require('http');
@@ -27,17 +12,8 @@ const PORT = Number(process.argv[2] || 8787);
 const MODEL = 'mock-mini';
 
 /**
- * OPT-IN tool-call scenario. `MOCK_TOOL_CALL=1` (or --tool-call) enables it.
- *
- * WHY: the desk tools are only reachable through a model turn, so the parts of
- * the write path that lives ABOVE the notebook — `skill_write`'s own argument
- * parsing, the duplicate scan, and a refused write — could not be driven in a
- * browser at all. Seeding a file skips every one of them.
- *
- * With the flag OFF nothing below runs: `toolScenario()` returns null on the
- * first line and the response is built by the same code as before. That is the
- * contract, because this file is a shared CI fixture used by boot-probe,
- * render-probe and the approval probe unchanged.
+ * With `MOCK_TOOL_CALL=1` or --tool-call, the mock can call a tool. Desk tools run only when a model asks for them.
+ * Without the flag every answer is plain text.
  */
 const TOOL_SCENARIO = process.env.MOCK_TOOL_CALL === '1' || process.argv.includes('--tool-call');
 const TOOL_NAME = process.env.MOCK_TOOL_NAME || 'skill_write';
@@ -66,9 +42,7 @@ const DEFAULT_SKILL_ARGS = {
     ].join('\n'),
 };
 
-/** The scripted call, or null when this request must get a plain reply.
- *  `MOCK_SKILL_ARGS` overrides the payload as a JSON object, which is how a
- *  caller tests the rejection paths (e.g. a too-short trigger). */
+/** The tool call for this request, or null for a plain answer. `MOCK_SKILL_ARGS` replaces the arguments, as JSON. */
 function toolPayload(content) {
     const text = String(content == null ? '' : content);
     const header = text.indexOf('### TOOL RESULT:');
@@ -81,48 +55,34 @@ function toolPayload(content) {
 }
 
 function toolScenario(body) {
-    // A request-scoped arming marker: the probe sends one message containing
-    // PROBE_TOOL_ROUND, and only THAT message arms the scenario. Keyed on the
-    // LAST user message — not on the whole history — so a later HARNESS turn
-    // (an approval receipt, an undo receipt: app-authored notes that travel in
-    // the user role over a history that still contains the probe's marker)
-    // gets a plain reply instead of silently consuming the next scripted call.
+    // Only a user message with PROBE_TOOL_ROUND starts a tool call, and only when it is the last one. The app sends
+    // messages of its own in the user role, and those must get a plain answer.
     const allMsgs = Array.isArray((body && body.messages) || []) ? (body && body.messages) || [] : [];
     const lastUserMsg = [...allMsgs].reverse().find((m) => m && m.role === 'user');
     const lastUserText = typeof (lastUserMsg && lastUserMsg.content) === 'string'
         ? lastUserMsg.content
         : JSON.stringify((lastUserMsg && lastUserMsg.content) || '');
     const marked = lastUserText.includes('PROBE_TOOL_ROUND');
-    // The marker is the ONLY arm switch: a flag-on run must not script every
-    // unmarked tool-bearing turn (the outcome autopilot and the learning loop
-    // run model turns of their own, and a scripted present_trade landing in
-    // the middle of one minted a card the probe never asked for).
+    // Never without the mark: August runs other model calls in the background.
     if (!marked) return null;
     if (!Array.isArray(body.tools) || body.tools.length === 0) return null;
     const msgs = Array.isArray(body.messages) ? body.messages : [];
-    // One shot per TURN. After the app runs the tool it calls back with the
-    // result, and re-emitting would loop forever. Keyed on the LAST user message,
-    // not on any tool message in the history, or a second tool-bearing turn in the
-    // same conversation could never get one — which is what the Stop-mid-tool
-    // check needs.
+    // Once per turn. The app calls back with the tool's result, and a second call would loop. Only results after the
+    // last user message count, so a later turn can call a tool again.
     const lastUser = msgs.map(x => (x && x.role) || '').lastIndexOf('user');
     const results = msgs.slice(lastUser + 1).filter(x => x && x.role === 'tool');
     let args = DEFAULT_SKILL_ARGS;
     if (process.env.MOCK_SKILL_ARGS) {
         try {
             const parsed = JSON.parse(process.env.MOCK_SKILL_ARGS);
-            // A SEQUENCE of arg-sets: each scripted emission consumes the next
-            // entry, so one run can drive two different tool calls (e.g. a
-            // correction the trader confirms, then one they dismiss). A single
-            // object behaves exactly as before.
+            // With a list of arguments, each call takes the next entry.
             args = Array.isArray(parsed)
                 ? parsed[Math.min(scriptedCalls, parsed.length - 1)]
                 : parsed;
         } catch { /* keep the default */ }
     }
     let name = TOOL_NAME;
-    // A sequence entry may name its own tool (`__tool`), so one run can drive
-    // DIFFERENT tools across its turns (a presented plan, then a risk change).
+    // An entry can name its own tool in `__tool`.
     if (args && typeof args === 'object' && !Array.isArray(args) && typeof args.__tool === 'string') {
         name = args.__tool;
         const rest = { ...args };
@@ -169,18 +129,12 @@ function toolScenario(body) {
 
 const cors = (res, req) => {
     res.setHeader('Access-Control-Allow-Origin', req.headers.origin || '*');
-    // Echo the requested headers rather than a fixed list: the app sends
-    // Authorization for chat_completions and x-api-key for messages format,
-    // and a preflight that doesn't name the one actually sent fails the real
-    // request with a bare "Connection error".
+    // Allow the headers that were asked for, because they differ by format (Authorization or x-api-key).
     res.setHeader('Access-Control-Allow-Headers',
         req.headers['access-control-request-headers'] || 'content-type, authorization, x-api-key');
     res.setHeader('Access-Control-Allow-Methods', 'POST, GET, OPTIONS');
     res.setHeader('Access-Control-Allow-Credentials', 'true');
-    // Chrome's Private Network Access: a page on 127.0.0.1:4183 asking a
-    // different port on 127.0.0.1 is a public→private request, and the preflight
-    // is only satisfied by this header. Invisible under `npm run dev`, where the
-    // vite proxy keeps every provider call same-origin.
+    // Chrome needs this header when a page asks another port on this computer.
     res.setHeader('Access-Control-Allow-Private-Network', 'true');
     res.setHeader('Vary', 'Origin, Access-Control-Request-Headers');
 };
@@ -196,10 +150,7 @@ const replyTo = (body) => {
             ? (lastUser.content.find(p => p?.type === 'text')?.text ?? '')
             : '';
     const quoted = String(raw).replace(/\s+/g, ' ').trim().slice(0, 160);
-    // The answer carries a CLOSED key-levels block so the transcript's
-    // disclosure path is exercised by the probe's default turn — the block is
-    // stripped from the rendered text by `parseKeyLevels`, exactly as a real
-    // answer's would be.
+    // The answer has a key-levels block, which `parseKeyLevels` removes from the shown text.
     const levels = [
         '```key-levels',
         'entry | 78250 | break of the session high',
@@ -210,25 +161,19 @@ const replyTo = (body) => {
     return `MOCK REPLY for "${quoted}" — the desk is up, the feed is live, and this answer came from the local mock.` + String.fromCharCode(10, 10) + levels;
 };
 
-/** OPT-IN slow scenario, keyed on a marker in the REQUEST rather than an env
- *  flag, for the same reason `PROBE_TOOL_ROUND` is: the default answer streams in
- *  ~60 ms, which is over before a surface switch even renders, so the live-sync
- *  check ("a turn asked in the dock is still ARRIVING on the Agents surface")
- *  could only ever measure a settled row. A sentinel in one message arms this
- *  for that message alone and cannot leak into another phase's turn. */
+/**
+ * A message with this mark gets a slow answer, for the checks that look while it still arrives. A normal one takes
+ * about 60 ms.
+ */
 const SLOW_MARK = 'PROBE_SLOW_STREAM';
 const SLOW_FILLER = 'The desk is up and the feed is live, so this sentence keeps '
     + 'arriving token by token while the trader reads the other surface. '.repeat(9);
 
-/** The clock scenario: stream a REAL `reasoning_content` trace before any
- *  answer text, so both homes show the live "Thinking · Ns" row long enough
- *  to cross a surface hop. The timer check is a claim about the same turn
- *  continuing, which cannot be measured on a trace that settles in 60 ms. */
-/** A MARKDOWN answer, streamed slowly. The streaming row must render the
- *  formatting AS IT ARRIVES — bold, lists and a table are the three the
- *  transcript actually uses — not only once the turn settles. Same
- *  opt-in-marker pattern as SLOW_MARK: it arms one message and cannot leak
- *  into another phase's turn. */
+/**
+ * A message with the clock mark first gets slow reasoning text, so that "Thinking · Ns" stays long enough to switch
+ * pages.
+ */
+/** A slow answer with markdown, to check that bold, lists and tables show while they arrive. */
 const MARKDOWN_MARK = 'PROBE_MARKDOWN_STREAM';
 const MARKDOWN_REPLY = [
     '## Bias into the reclaim',
@@ -287,11 +232,10 @@ const stream = (res, text, delayMs = 12, reasoning = '') => {
     tick();
 };
 
-/** The scripted call as the frames a real OpenAI-compatible transport sends:
- *  one opening frame with the id + function name, then argument fragments,
- *  then `finish_reason: "tool_calls"` and the [DONE] sentinel. Chunked on
- *  purpose — the parser keys its slots on `index` and concatenates, so one fat
- *  frame would answer the question without exercising the accumulator. */
+/**
+ * A tool call in pieces, as a real provider streams it: id and name, parts of the arguments, `finish_reason:
+ * "tool_calls"`, [DONE]. The app must put them together.
+ */
 const streamToolCall = (res, call) => {
     res.writeHead(200, {
         'Content-Type': 'text/event-stream',
@@ -319,11 +263,7 @@ const server = http.createServer((req, res) => {
 
     if (req.url.endsWith('/models') && req.method === 'GET') {
         res.writeHead(200, { 'Content-Type': 'application/json' });
-        // `context_length` is what OpenRouter, Together, Groq (`context_window`),
-        // llama.cpp and vLLM report, and it is the only way this app learns a
-        // model's real window without the trader typing one. The probe and the
-        // Settings editor can therefore exercise the discovered-window path
-        // against a server that actually answers.
+        // `context_length` is how a provider states a model's window.
         res.end(JSON.stringify({ data: [{ id: MODEL, object: 'model', context_length: 131_072 }] }));
         return;
     }
@@ -344,19 +284,11 @@ const server = http.createServer((req, res) => {
     req.on('end', () => {
         let body = {};
         try { body = JSON.parse(raw || '{}'); } catch { /* keep the default */ }
-        // Opt-in scenario. Returns null unless MOCK_TOOL_CALL is on AND this
-        // request carries tools AND no tool result is in the history yet, so a
-        // flag-off run never reaches past the first statement.
-        // Parity-proof capture: every role:'tool' message in a follow-up is a
-        // desk-tool receipt the app sent back. Buffered and served at /receipts
-        // so a probe can assert on the PAYLOAD the model actually received
-        // (the transcript collapses tool rows, so DOM text cannot be the
-        // assertion surface).
+        // Keep the tool results the app sends back, for /receipts. The chat folds them away, so a probe can't read them
+        // from the page.
         try {
             const msgs = Array.isArray(body.messages) ? body.messages : [];
-            // Tool results ride tool_call_id, not a name — resolve the name
-            // from the assistant turn that issued the call, elsewhere in this
-            // same request history.
+            // A result has only the call's id, so take the tool's name from the message that made the call.
             const idToName = new Map();
             for (const m of msgs) {
                 if (m && m.role === 'assistant' && Array.isArray(m.tool_calls)) {
@@ -381,14 +313,7 @@ const server = http.createServer((req, res) => {
         if (scripted) {
             const call = scripted.choices[0].message.tool_calls[0];
             console.log(`[mock-provider] scripted ${call.function.name} call`);
-            // A real OpenAI-compatible transport never answers `stream: true`
-            // with a JSON body: the call arrives as index-keyed `delta.tool_calls`
-            // fragments closed by `finish_reason: "tool_calls"`. The dock asks for
-            // a stream, so replying with a bare object gave the SSE parser zero
-            // frames — which is why the render probe could not see a tool line at
-            // all. The accumulator itself was unit-tested
-            // (tests/sseParser.test.ts:35); what had never run was a streamed call
-            // through the real transport into a rendered row.
+            // A stream was asked for, so the tool call must come as a stream too.
             if (body.stream) { streamToolCall(res, call); return; }
             res.writeHead(200, { 'Content-Type': 'application/json' });
             res.end(JSON.stringify(scripted));
@@ -403,12 +328,7 @@ const server = http.createServer((req, res) => {
             if (slow) console.log('[mock-provider] slow-stream scenario');
             if (markdown) console.log('[mock-provider] markdown-stream scenario');
             if (reasoning) console.log('[mock-provider] reasoning-clock scenario');
-            // The markdown scenario paces itself at 350ms/tick (~14 ticks ≈ 5s):
-            // the render-probe's mid-stream check needs a window where h2, bold
-            // and list items are all rendered BEFORE the settle, and at the old
-            // 90ms the whole reply arrived in ~1.3s — a window smaller than the
-            // probe's own polling step, which measured the pace and failed the
-            // behaviour. The reveal (187 chars/s) stays ahead of this arrival.
+            // 350 ms per piece for markdown, about 5 seconds in all, so that a probe can look while it arrives.
             stream(res, markdown ? MARKDOWN_REPLY : slow ? `${text} ${SLOW_FILLER}` : text, markdown ? 350 : (slow ? 90 : 12), reasoning);
             return;
         }

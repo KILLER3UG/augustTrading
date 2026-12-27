@@ -144,8 +144,7 @@ const commands = {
             cwd: ROOT, detached: true, stdio: 'ignore', windowsHide: true,
         });
         child.unref();
-        // The first load of a cold dev server can take ~40s (Vite transforms
-        // the module graph on demand), so wait on the session file, not a fixed sleep.
+        // The first load of a cold dev server can take 40 seconds, so wait for the session file.
         const deadline = Date.now() + 120_000;
         while (Date.now() < deadline) {
             const s = readState();

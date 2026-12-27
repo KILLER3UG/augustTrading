@@ -1,33 +1,12 @@
 #!/usr/bin/env node
 /**
- * installer-smoke — the packaged Tauri app launches and renders (release gate).
- *
- * Launches the BUILT desktop executable (not the dev server), attaches
- * Playwright to its WebView2 over the Chrome DevTools Protocol, seeds a probe
- * profile, and proves the first surface mounts and stays mounted with zero
- * renderer page errors:
- *   - the Tauri bridge is present (`window.__TAURI_INTERNALS__`) and
- *     `window.electronAPI.getVersion()` answers the package version;
- *   - the Analyze surface, chart pane, dock, chat panel and composer render,
- *     and are still there after a liveness re-sample.
- *
- * ISOLATION. The WebView2 profile lives in a scratch folder
- * (`WEBVIEW2_USER_DATA_FOLDER`), so the probe's seeded storage never touches a
- * real install's chats. The Rust side still resolves its file store under the
- * real `%APPDATA%`, so this gate runs only in CI (or with
- * INSTALLER_SMOKE_ALLOW_LOCAL=1 on a machine whose desktop data you can spare).
- *
- * SINGLE INSTANCE. A normal launch hands itself to an August already running
- * (`tauri-plugin-single-instance`) and exits. Under `AUGUST_SMOKE_TEST=1` the
- * shell neither takes nor checks that lock (src-tauri/src/background.rs ›
- * `Launch::single_instance`), so the exe this script starts is always the one
- * it drives, even with the trader's August sitting in the tray. That stray
- * instance still shares the `%APPDATA%` store: the local caveat above.
- *
- * Usage:
- *   npm run tauri:build            # produces target/release/august-tauri.exe
- *   npm run installer-smoke
- *   INSTALLER_SMOKE_EXECUTABLE=<exe> npm run installer-smoke
+ * installer-smoke: starts the packaged desktop app and checks that it works, before a release.
+ * It controls the app's window through the DevTools port, seeds a profile and checks that:
+ * - `window.electronAPI.getVersion()` answers the version in package.json;
+ * - the Analyze page with chart and chat shows, is still there later, and has no page errors.
+ * The browser profile is in a temporary folder, but the saved files are in the real `%APPDATA%`. So it runs only in CI,
+ * or with INSTALLER_SMOKE_ALLOW_LOCAL=1 on a computer whose August data may be lost.
+ * `AUGUST_SMOKE_TEST=1` keeps the app from handing over to an August that is already open.
  */
 'use strict';
 
@@ -100,12 +79,8 @@ async function appPage(browser) {
 }
 
 /**
- * Seed a probe profile the way the desktop app stores one: in the FILE store
- * (`user_profile_v1_<name>` under storeBackend's file key, dbService › desktopWriteProfile), through the
- * same `window.electronAPI.store` the app uses. On desktop IndexedDB is only a
- * one-time migration source, so a profile seeded there would be carried and
- * dropped, never read. The runner's app data is fresh, so this touches no
- * trader's data.
+ * Save a test profile where the desktop app keeps it, in the file store (`user_profile_v1_<name>`). One in IndexedDB
+ * would not be read.
  */
 async function seedProfile(page) {
     const result = await page.evaluate(async () => {
@@ -117,8 +92,7 @@ async function seedProfile(page) {
             settings: { activeFrameworks: [], customInstructions: { general: [] }, isGlobalMemoryEnabled: false },
             updatedAt: new Date().toISOString(),
         };
-        // The app writes through storeBackend.ts › fileKeyFor, which maps a
-        // key to a safe file name; the raw store refuses a space. Same rule.
+        // The file name as storeBackend.ts › fileKeyFor makes it. The store itself refuses a space.
         const fileKey = `prefs/${'user_profile_v1_Probe User'.replace(/[^A-Za-z0-9._-]/g, (ch) => `-${ch.codePointAt(0).toString(16)}`)}`;
         const write = await window.electronAPI.store.write(fileKey, JSON.stringify(profile));
         const back = await window.electronAPI.store.read(fileKey);
@@ -187,9 +161,8 @@ async function main() {
             // Credential-free: the packaged app must boot without a provider key.
             ...sanitizeEnv(process.env, { smokeTest: true }),
             WEBVIEW2_USER_DATA_FOLDER: scratch,
-            // The shell opens WebView2's DevTools port only when this AND
-            // AUGUST_SMOKE_TEST=1 are set (src-tauri/src/lib.rs ›
-            // smoke_devtools_port); wry overrides WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS.
+            // The app opens the DevTools port only with this and AUGUST_SMOKE_TEST=1 (src-tauri/src/lib.rs ›
+            // smoke_devtools_port).
             AUGUST_SMOKE_CDP_PORT: String(port),
         },
         stdio: ['ignore', 'pipe', 'pipe'],

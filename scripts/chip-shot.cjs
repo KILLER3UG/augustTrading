@@ -1,9 +1,7 @@
-/** chip-shot — opens the dock composer's model+effort chip against a dense
- *  provider list (the exact overflow case: 24 models on one provider) and
- *  screenshots the OPEN popover, then the search-filtered state. Attaches to
- *  LIVE_BASE when set (the running dev server); otherwise spawns nothing —
- *  point it at any running instance. Throws if the popover overflows the
- *  viewport (the bug this guards: bottom-anchored + unbounded height). */
+/**
+ * chip-shot: opens the model picker of the chat with 24 models of one provider, and takes a picture of the list and of
+ * a search. Fails when the list goes off the screen. Uses the running server in LIVE_BASE.
+ */
 const { chromium } = require('@playwright/test');
 const path = require('path');
 const { seedProfile } = require('./probe-helpers.cjs');
@@ -21,9 +19,7 @@ const MODELS = [
 (async () => {
     const browser = await chromium.launch({ headless: true });
     const page = await browser.newPage({ viewport: { width: 1440, height: 900 } });
-    // A profile (or the app opens on the profile-selection overlay and the
-    // dock behind it is unreachable) and the dense provider list the chip
-    // must fit.
+    // A profile, or the app opens on the profile screen, and a long list of models.
     await seedProfile(page, {
         url: `${BASE}/favicon.ico`,
         providerConfigs: [{
@@ -35,9 +31,7 @@ const MODELS = [
     await page.goto(`${BASE}/`, { waitUntil: 'domcontentloaded' });
     await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 });
     await page.waitForSelector('[data-testid="composer-model-chip"]', { timeout: 25000 });
-    // Ruling D-D: the tier is readable WITHOUT opening the panel, so the trigger
-    // must name provider, model and tier. Asserted here because this harness is
-    // the only one that drives the real dock composer against a dense catalog.
+    // The button must show provider, model and effort without a click.
     const triggerText = (await page.textContent('[data-testid="composer-model-chip"]'))?.trim() ?? '';
     console.log(`trigger label: "${triggerText}"`);
     if (!/(Auto|Off|Low|Medium|High|Max)$/.test(triggerText)) {
@@ -48,9 +42,7 @@ const MODELS = [
     await page.click('[data-testid="composer-model-chip"]');
     await page.waitForSelector('[data-testid="model-menu"]', { timeout: 5000 });
     await page.screenshot({ path: path.join(SHOTS, 'chip-open.png') });
-    // The popover must fit the viewport, whatever the list length. It opens
-    // UPWARD from a trigger at the bottom of the card, so `top` is the edge that
-    // an unbounded panel used to push off the screen.
+    // The list opens upward, so a long one would leave the screen at the top.
     const fit = await page.evaluate(() => {
         const r = document.querySelector('[data-testid="model-menu"]').getBoundingClientRect();
         return { top: Math.round(r.top), bottom: Math.round(r.bottom), vh: window.innerHeight };

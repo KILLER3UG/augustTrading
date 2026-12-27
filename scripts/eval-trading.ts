@@ -1,9 +1,6 @@
 /**
- * eval-trading — 16-scenario offline trading agent eval harness (`npm run eval:trading`).
- *
- * Runs deterministically against real production modules (zero live network calls)
- * and grades the full Wave 1 + Wave 2 + Wave 3 safety, quant, memory, and harness
- * invariants end-to-end. Exits non-zero if any scenario fails.
+ * eval-trading: 16 offline scenarios for the trading agent (`npm run eval:trading`), on the app's real code and without
+ * network. They check safety, calculations and memory. Any failure gives a non-zero exit.
  */
 
 import assert from 'node:assert/strict';

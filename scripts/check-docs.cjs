@@ -1,36 +1,17 @@
 #!/usr/bin/env node
 /**
- * check-docs — the living documentation gate.
- *
- * Five rules, each with a reach control so a broken scanner cannot report a
- * clean tree:
- *
- *  1. LINKS — every relative link in a live doc resolves to a file in this repo.
- *  2. SYMBOLS — every `path` › `symbol` citation names a file that exists and a
- *     symbol that occurs in it. Line numbers are deliberately not part of the
- *     format: they rot on the next edit, and a doc that has to be re-anchored
- *     every time code moves stops being read.
- *  3. GATES — every `npm run <script>` named in AGENTS.md exists in package.json.
- *  4. NO LINE NUMBERS — a live doc must not cite `path.ts:123`. The plan
- *     register is exempt: it is a dated measurement at a pinned HEAD.
- *  5. MODULE PATHS — every backticked module path in a live doc names a file
- *     that exists, whatever the surrounding citation style is. Rule 2's format
- *     is `path` › `symbol`; this catches the pages that name a module and put
- *     the function elsewhere in the sentence.
- *  6. ROUTES — every Alt+N in a live doc is a key in `useAppShortcuts` ›
- *     `SURFACE_KEYS` (and opens the route it is paired with), the README names
- *     every route in `useSurface` › `VALID`, and retired names stay retired.
- *  7. FEATURE MAP — every testid docs/engineering/feature-map.md names exists
- *     in src/ (a `*` suffix: the runtime-built id's prefix exists). The map is
- *     how an agent drives the app; a stale id sends it after nothing.
- *
- * "Live docs" are the reading path: AGENTS, README, CONTRIBUTING, docs/README,
- * and docs/{product,architecture,engineering,plan/README}. The register
- * (docs/plan/open-items.md) is NOT in the list on purpose — its rows quote code
- * at a pinned commit, and a gate that checked those citations would only prove
- * the file still cites itself. The reading path is what must stay true.
- *
- * Run: npm run check:docs
+ * check-docs: checks that the live docs still match the code.
+ * 1. A relative link leads to a file.
+ * 2. In `path` › `symbol`, the file exists and has that symbol.
+ * 3. An `npm run <script>` in AGENTS.md exists.
+ * 4. No `path.ts:123`, because line numbers go out of date at once.
+ * 5. A module path in backticks exists.
+ * 6. An Alt+N shortcut is in `useAppShortcuts` › `SURFACE_KEYS`, and the README names every page in `useSurface` ›
+ *    `VALID`.
+ * 7. A testid in docs/engineering/feature-map.md exists in src/. With `*` at the end, its beginning does.
+ * The live docs are AGENTS, README, CONTRIBUTING, docs/README and docs/{product,architecture,engineering,plan/README}.
+ * docs/plan/open-items.md is left out, because it quotes code as it once was.
+ * Each rule tests itself first. Run: npm run check:docs
  */
 'use strict';
 
@@ -113,11 +94,7 @@ const counts = { docs: DOCS.length, links: 0, symbols: 0, paths: 0, gates: 0 };
 const LINK_RE = /\[[^\]]*\]\(([^)\s]+)(?:\s+"[^"]*")?\)/g;
 const SYMBOL_RE = /([A-Za-z0-9_./@-]+\.(?:tsx?|jsx?|cjs|mjs))`?\s*›\s*`?([A-Za-z_$][\w$]*)/g;
 const LINE_RE = /([A-Za-z0-9_./@-]+\.(?:tsx?|jsx?|cjs|mjs)):(\d{1,5})(?:-\d{1,5})?/g;
-// A backticked module path, in either house style — `src/services/x.ts` or the
-// older `services/x.ts`. SYMBOL_RE only sees a path when it is followed by a ›
-// and a symbol, so a page that names a module and cites its function the other
-// way round escaped the gate entirely: learning-loop.md kept pointing at files
-// that had been deleted. This rule is the format-agnostic half.
+// A module path in backticks, `src/services/x.ts` or `services/x.ts`, with or without a symbol after it.
 const PATH_RE = /`((?:src\/)?(?:[a-z][a-z0-9_]*\/)+[A-Za-z0-9_.@-]+\.(?:tsx?|jsx?|cjs|mjs))`/g;
 
 function linkResolves(docAbs, target) {
@@ -134,8 +111,7 @@ function citationVerdict(fileToken, sym) {
     return { ok: re.test(src), file, reason: re.test(src) ? '' : `no ${sym}` };
 }
 
-// One walker, one table. Each rule owns its regex, the counter it feeds, when a
-// match is exempt, and how a match becomes a finding (or null for a clean one).
+// Each rule has its pattern, its counter, its exceptions, and how a match becomes a problem.
 const RULES = [
     {
         findings: 'links',
@@ -184,10 +160,7 @@ function walkRule(docPath, rule) {
 
 for (const p of DOCS) for (const rule of RULES) walkRule(p, rule);
 
-// ---- rule 6: the routes and shortcuts the docs promise ---------------------
-// A label is a promise. The README listed six surfaces and Alt+1..6 for a month
-// after 45bfc0f3 folded four of them into Settings and removed four shortcuts,
-// because nothing compared the prose to the code. The code is read, not copied.
+// Rule 6. Compare the shortcuts and pages in the docs with the code.
 findings.routes = [];
 const sourceText = (rel) => fs.readFileSync(path.join(ROOT, rel), 'utf8');
 const parseShortcuts = (src) => {

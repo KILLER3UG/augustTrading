@@ -413,8 +413,8 @@ _PLAYBOOK_RULES: Tuple[PlaybookRule, ...] = (
     _pb("R1", "location", r"\b(?:buy|long|enter)\b[^.]{0,40}\b(?:discount|below\s+(?:the\s+)?poc|val\b)|\b(?:sell|short|enter)\b[^.]{0,40}\b(?:premium|above\s+(?:the\s+)?poc|vah\b)",
         REINFORCE, "Playbook R1: no discount, no pressure, no entry (longs below POC, shorts above)."),
 )
-# A sentence counts as agreement only in one of the forms below. Everything else that mentions the
-# gate goes to the user, because a wrong "agrees" hides a contradiction and a wrong "conflict" costs a glance.
+# A sentence agrees only in one of the forms below. Anything else about the gate goes to the user: a
+# wrong "agrees" would hide a contradiction, a wrong "conflict" costs only a look.
 _CONCEPT = r"(?:confirm\w*|volume|delta|gate)"
 _ENTER = r"(?:enter\w*|entry|buy\w*|sell\w*|long|short|trade\w*|pumasok|bumili|ibenta)"
 _NEG = r"(?:never|not|no|avoid|don'?t|cannot|can'?t|huwag|wag|hindi)"
@@ -459,8 +459,8 @@ def classify_playbook_relation(text: str, playbook_text: Optional[str] = None) -
     dismissive = bool(_DISMISSIVE.search(text))
     agrees = any(form.search(text) for form in _AGREES)
     negated = bool(_NEGATORS.search(text))
-    # "Buy VAL, volume comes later" is right about location and wrong about the gate: any mention of
-    # volume, delta or confirmation has to agree in its own right.
+    # "Buy VAL, volume comes later" is right about the place and wrong about the gate, so every
+    # mention of volume, delta or confirmation must agree by itself.
     gate_ok = agrees or not _GATE_WORD.search(text) or bool(_AFFIRM.search(text))
     reinforce: Optional[str] = None
     doubt: Optional[str] = None

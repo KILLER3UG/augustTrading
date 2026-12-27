@@ -1,19 +1,7 @@
 #!/usr/bin/env node
 /**
- * Releases are published by CI, from a tag. This script refuses to do it here.
- *
- * WHY THIS EXISTS. `package.json` once had a release script that ran
- * `electron-builder --publish always` on whatever machine invoked it. No
- * workflow called it, so it existed only to let a developer's laptop publish —
- * which is the exact opposite of how releases are meant to happen, and it
- * bypassed every gate that protects a release: the render probe, the packaged
- * installer smoke, and the signature gate. A locally-built installer could
- * overwrite a CI-built release without passing a single one of them.
- *
- * The published build must come from `.github/workflows/release.yml` on a
- * GitHub runner, triggered by a `v*` tag, after the full gate chain.
- *
- * Usage: node scripts/release-is-ci-only.cjs
+ * Refuses to publish a release from this computer. A release comes only from `.github/workflows/release.yml`, for a
+ * `v*` tag, after all checks. A local build would skip them.
  */
 
 'use strict';

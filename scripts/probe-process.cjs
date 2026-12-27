@@ -1,17 +1,10 @@
 /**
- * probe-process — the process/env plumbing the desktop probes share.
- *
- * installer-smoke launches the packaged desktop app as a child process; these
- * helpers keep its environment credential-free and proxy-free and bound the
- * output it keeps as failure evidence. `smokeTest` sets AUGUST_SMOKE_TEST.
+ * probe-process: starts child programs for the desktop probes, without keys or proxies in their environment, and keeps
+ * the end of their output.
  */
 const { spawn, spawnSync } = require('child_process');
 
-// One bound for every caller. The tail is failure evidence, and a long build
-// log is only useful at its end, so 20k is the window worth keeping.
-// installer-smoke kept 20k and installed-app-probe 16k before this module
-// existed; that difference was drift, not a requirement, so it is not a
-// per-caller option.
+// How much output to keep. Only the end explains a failure.
 const OUTPUT_TAIL_CHARS = 20000;
 const SENSITIVE_ENV_KEY = /(?:^|_)(?:API|TOKEN|SECRET|PASSWORD|PASSWD|AUTH|CREDENTIAL|PRIVATE|KEY)(?:_|$)|(?:OPENAI|ANTHROPIC|GEMINI|GOOGLE|AWS|AZURE|GITHUB|NPM|PROVIDER|COHERE|MISTRAL|DEEPSEEK|GROQ|PERPLEXITY|CLOUDFLARE|STRIPE|SENDGRID|MAILGUN)/i;
 const PROXY_ENV_KEY = /^(?:HTTP|HTTPS|ALL|NO)_PROXY$/i;
@@ -23,9 +16,8 @@ function parseTimeout(value, fallback) {
 }
 
 /**
- * Credential-free, proxy-free, hook-free environment for a child process.
- * AUGUST_SMOKE_TEST is never inherited: the caller decides whether the child
- * is a smoke run (see the header).
+ * The environment for a child, without keys, proxies and hooks. AUGUST_SMOKE_TEST is never passed on by itself; the
+ * caller sets it.
  */
 function sanitizeEnv(source = process.env, { smokeTest = false } = {}) {
     const result = {};
@@ -53,9 +45,8 @@ function terminateProcessTree(child) {
 }
 
 /**
- * Run a command to completion, streaming its output. Rejects on a non-zero
- * exit or a timeout (the process tree is killed first). Keeps the last
- * OUTPUT_TAIL_CHARS characters for the error message.
+ * Run a command and show its output. Fails on a non-zero exit or a timeout, which stops all its programs. The error has
+ * the last OUTPUT_TAIL_CHARS characters.
  */
 function runCommand(command, args, { timeoutMs, env, cwd }) {
     return new Promise((resolve, reject) => {

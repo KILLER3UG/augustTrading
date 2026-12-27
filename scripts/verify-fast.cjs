@@ -1,19 +1,9 @@
 #!/usr/bin/env node
 /**
- * verify:fast — every independent READ-ONLY gate, run CONCURRENTLY, with a
- * per-gate timing summary and a non-zero exit if any gate fails.
- *
- * Why concurrently: the gates share no mutable state (tests, contracts, docs,
- * boundaries, palette, the three typechecks and lint each read the tree and
- * write at most their own cache under node_modules/.cache), so the wall clock
- * of the batch is the slowest gate, not the sum of all of them. Every
- * individual `npm run <gate>` script stays intact and remains the authority —
- * this runner only fans them out. A gate that fails fails the batch without
- * cancelling the others, so one run still shows every red gate, not just the
- * first.
- *
- * Usage:  npm run verify:fast          # all gates
- *         node scripts/verify-fast.cjs test:fast lint   # any subset
+ * verify:fast: runs all checks that only read, at the same time, and shows the time of each. One failure does not stop
+ * the others.
+ *   npm run verify:fast          # all
+ *   node scripts/verify-fast.cjs test:fast lint   # some
  */
 'use strict';
 
@@ -45,9 +35,7 @@ let settled = 0;
 
 const runGate = (gate) => new Promise((resolve) => {
     const t0 = Date.now();
-    // Buffer each gate's output and print it on completion, prefixed per line:
-    // 9 interleaved streams would be unreadable, and a failure must be
-    // attributable to its gate at a glance.
+    // Print a check's output when it is done, with its name before every line, or the outputs would mix.
     const child = spawn(`npm run ${gate}`, {
         cwd: ROOT,
         shell: true,

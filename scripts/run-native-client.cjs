@@ -1,9 +1,7 @@
 #!/usr/bin/env node
 /**
- * run-native-client — launches the native Rust `august-cli` or `august-mcp`
- * binary directly (target/release → target/debug → cargo run fallback) so
- * `npm run august` and `npm run august:mcp` stay zero-duplication wrappers
- * over `crates/august-cli`.
+ * run-native-client: starts `august-cli` or `august-mcp` from target/release, else target/debug, else with `cargo run`.
+ * For `npm run august` and `npm run august:mcp`.
  */
 'use strict';
 
