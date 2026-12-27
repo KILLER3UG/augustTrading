@@ -24,7 +24,7 @@
 import type { Message } from '../../types/message';
 import type { LoggedTrade } from '../../types';
 import { getHarnessSettings } from '../../utils/harnessSettings';
-import { seedRiskChangeForHydration } from './riskChangeProposal';
+import { currentRiskValue, seedRiskChangeForHydration } from './riskChangeProposal';
 import { seedAiSettingChangeForHydration } from './aiSettingProposal';
 import { seedStrategyActivationForHydration } from './strategyActivation';
 import { seedSettlementCorrectionForHydration } from './settlementCorrection';
@@ -48,7 +48,7 @@ export const hydrateCardsFromMessages = (
         // ── Risk change: settings value already equals the proposal → landed.
         if (m.riskChange) {
             const p = m.riskChange;
-            const current = (getHarnessSettings() as unknown as Record<string, unknown>)[p.target];
+            const current = currentRiskValue(p.target);
             const landed = current !== undefined
                 && (typeof p.proposedValue === 'number'
                     ? numbersEqual(current, p.proposedValue)

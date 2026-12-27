@@ -24,11 +24,11 @@
 import type { LoggedTrade } from '../../types';
 import { getActiveUsername } from '../../utils/activeUser';
 import {
-    agentChartRefusal, agentChartToolNames, agentEvidenceHold, bridgeToolKind, bridgeToolNames, formatAgentAsk,
+    agentChartRefusal, agentChartToolNames, agentEvidenceHold, agentSettingsToolNames, bridgeToolKind, bridgeToolNames, formatAgentAsk,
     AGENT_VIEW_TOOLS, isLoggedAgentCall, needsTraderCard, parseBridgeRequest,
     type AgentScope, type BridgeRequest, type BridgeResponse,
 } from './agentBridgeCore';
-import { getAgentChartSink, noteChatOpenedByAgent } from './agentChartSink';
+import { getAgentChartSink, noteChatOpenedByAgent, type AgentChartSink } from './agentChartSink';
 import * as cs from '../trade/chatStore';
 import { savedConversations, wholeChat } from '../trade/savedChats';
 import { noteAgentRequest } from '../learning/featureUsage';
@@ -83,6 +83,25 @@ const allowedFor = async (scope: AgentScope): Promise<string[]> => {
     return [...bridgeToolNames(scope, DESK_TOOL_DEFINITIONS.map(d => d.function.name)), ...(scope === 'full' ? AGENT_VIEW_TOOLS : [])];
 };
 
+/** The desk panel that draws a card for the trader, or why there is none. */
+const cardSink = (name: string): AgentChartSink => {
+    const sink = getAgentChartSink();
+    const { sessions: open, activeId } = cs.getSnapshot();
+    if (sink && open.some(s => s.id === activeId && !isChat(s))) {
+        throw new Error(`${name} shows a card, and the group room on screen shows none: open a chat first (august_ask with newChat does)`);
+    }
+    if (!sink) throw new Error(`${name} needs the desk open in August: the chart and the trader's cards live in the desk panel`);
+    return sink;
+};
+
+const callSettingsTool = async (name: string, args: Record<string, unknown>, agent: string): Promise<unknown> => {
+    const { readAgentSettings, updateAgentSettings } = await import('./agentSettings');
+    if (name === 'settings_read') return { ok: true, tool: name, content: JSON.stringify(await readAgentSettings(args), null, 1) };
+    const { ok, report } = await updateAgentSettings(args, agent, proposal => cardSink('propose_risk_change').run(
+        { id: `agent-${Date.now().toString(36)}`, name: 'propose_risk_change', arguments: proposal }, agent));
+    return { ok, tool: name, content: JSON.stringify(report, null, 1) };
+};
+
 const logAgentCall = async (agent: string, name: string, ok: boolean, detail: string): Promise<void> => {
     try {
         if (!isLoggedAgentCall(bridgeToolKind(name))) return;
@@ -107,12 +126,13 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
     const name = String(req.params.name ?? '').trim();
     const allowed = await allowedFor(req.scope);
     const chartTools = agentChartToolNames(req.scope);
-    if (!allowed.includes(name) && !chartTools.includes(name)) {
+    if (![...allowed, ...chartTools, ...agentSettingsToolNames(req.scope)].includes(name)) {
         throw new Error(`${name || '(no name)'} is not available to agents under "${req.scope}" access`
             + (req.scope === 'read' ? ' — writes, signals, drawing and arming need "full"' : ''));
     }
     const args = req.params.arguments && typeof req.params.arguments === 'object' && !Array.isArray(req.params.arguments)
         ? req.params.arguments as Record<string, unknown> : {};
+    if (agentSettingsToolNames(req.scope).includes(name)) return callSettingsTool(name, args, req.agent);
     const now = Date.now();
     const session = sessionFor(`${req.agent}|${String(req.params.session ?? 'default')}`, now);
     const symbol = typeof req.params.symbol === 'string' && req.params.symbol.trim() ? req.params.symbol.trim().toUpperCase() : await activeSymbol();
@@ -139,10 +159,7 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
     if (chartTools.includes(name) || needsTraderCard(name, args)) {
         const refusal = agentChartRefusal(name, args);
         if (refusal) throw new Error(refusal);
-        const { sessions, activeId } = cs.getSnapshot();
-        if ((name === 'present_trade' || needsTraderCard(name, args)) && sink && sessions.some(s => s.id === activeId && !isChat(s))) {
-            throw new Error(`${name} shows a card, and the group room on screen shows none: open a chat first (august_ask with newChat does)`);
-        }
+        if (name === 'present_trade' || needsTraderCard(name, args)) cardSink(name);
         if (!sink) throw new Error(`${name} needs the desk open in August: the chart and the trader's cards live in the desk panel`);
         const res = await sink.run(call, req.agent);
         if (res.ok) session.ran.add(name);
@@ -285,18 +302,19 @@ export const handleAgentRequest = async (raw: unknown): Promise<BridgeResponse> 
     try {
         switch (req.method) {
             case 'status': {
-                const tools = new Set([...await allowedFor(req.scope), ...agentChartToolNames(req.scope)]);
+                const tools = new Set([...await allowedFor(req.scope), ...agentChartToolNames(req.scope), ...agentSettingsToolNames(req.scope)]);
                 return { id: req.id, ok: true, result: { app: 'August Trading', user: getActiveUsername(), symbol: (await activeSymbol()) ?? null, scope: req.scope, tools: tools.size, placesOrders: false } };
             }
             case 'tools.list': {
                 const { DESK_TOOL_DEFINITIONS } = await import('../analysis/DeskToolsService');
                 const { CHART_ACTION_TOOL_DEFS } = await import('../analysis/deskToolShared');
-                const allowed = new Set([...await allowedFor(req.scope), ...agentChartToolNames(req.scope)]);
+                const allowed = new Set([...await allowedFor(req.scope), ...agentChartToolNames(req.scope), ...agentSettingsToolNames(req.scope)]);
                 const seen = new Set<string>();
                 const tools = [...DESK_TOOL_DEFINITIONS, ...CHART_ACTION_TOOL_DEFS]
                     .filter(d => allowed.has(d.function.name) && !seen.has(d.function.name) && seen.add(d.function.name))
                     .map(d => ({ name: d.function.name, description: d.function.description, parameters: d.function.parameters, kind: bridgeToolKind(d.function.name) }));
-                return { id: req.id, ok: true, result: { scope: req.scope, tools } };
+                const { AGENT_SETTINGS_TOOLS } = await import('./agentSettings');
+                return { id: req.id, ok: true, result: { scope: req.scope, tools: [...tools, ...AGENT_SETTINGS_TOOLS.filter(t => allowed.has(t.name))] } };
             }
             case 'tools.call': {
                 const result = await callTool(req) as { ok?: boolean; held?: boolean };

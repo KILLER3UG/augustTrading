@@ -83,21 +83,27 @@ export const DEFAULT_PAPER_ACCOUNT_CONFIG: Readonly<PaperAccountConfig> = Object
     allowAutonomousWatch: false,
 });
 
+export const PAPER_LIMIT_BOUNDS: Readonly<Record<keyof PaperRiskLimits, readonly [min: number, max: number]>> = {
+    startingBalanceUsd: [100, 10_000_000], makerFeeBps: [0, 100], takerFeeBps: [0, 100], maxRiskPerTradePct: [0.05, 5],
+    maxLeverage: [1, 125], maxConcurrentPositions: [1, 20], dailyDrawdownKillSwitchPct: [0.1, 50],
+};
+
 /** Clamp every stored field. Never trust the stored shape. */
 export const normalizePaperConfig = (input?: Partial<PaperAccountConfig> | null): PaperAccountConfig => {
-    const d = DEFAULT_PAPER_ACCOUNT_CONFIG;
-    const num = (v: unknown, fallback: number, min: number, max: number): number =>
-        typeof v === 'number' && Number.isFinite(v) ? Math.min(max, Math.max(min, v)) : fallback;
+    const num = (key: keyof PaperRiskLimits): number => {
+        const v = input?.[key] ?? NaN;
+        return Number.isFinite(v) ? Math.min(PAPER_LIMIT_BOUNDS[key][1], Math.max(PAPER_LIMIT_BOUNDS[key][0], v)) : DEFAULT_PAPER_ACCOUNT_CONFIG[key];
+    };
     return {
         enabled: input?.enabled !== false,
         allowAutonomousWatch: input?.allowAutonomousWatch === true,
-        startingBalanceUsd: num(input?.startingBalanceUsd, d.startingBalanceUsd, 100, 10_000_000),
-        makerFeeBps: num(input?.makerFeeBps, d.makerFeeBps, 0, 100),
-        takerFeeBps: num(input?.takerFeeBps, d.takerFeeBps, 0, 100),
-        maxRiskPerTradePct: num(input?.maxRiskPerTradePct, d.maxRiskPerTradePct, 0.05, 5),
-        maxLeverage: Math.floor(num(input?.maxLeverage, d.maxLeverage, 1, 125)),
-        maxConcurrentPositions: Math.floor(num(input?.maxConcurrentPositions, d.maxConcurrentPositions, 1, 20)),
-        dailyDrawdownKillSwitchPct: num(input?.dailyDrawdownKillSwitchPct, d.dailyDrawdownKillSwitchPct, 0.1, 50),
+        startingBalanceUsd: num('startingBalanceUsd'),
+        makerFeeBps: num('makerFeeBps'),
+        takerFeeBps: num('takerFeeBps'),
+        maxRiskPerTradePct: num('maxRiskPerTradePct'),
+        maxLeverage: Math.floor(num('maxLeverage')),
+        maxConcurrentPositions: Math.floor(num('maxConcurrentPositions')),
+        dailyDrawdownKillSwitchPct: num('dailyDrawdownKillSwitchPct'),
     };
 };
 

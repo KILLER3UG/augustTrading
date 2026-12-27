@@ -7101,7 +7101,7 @@ const checkAgentHandExecutor = async () => {
         && /setup_base_rate refuses/.test(statsThin.content), statsThin.content.slice(0, 200));
 
     // The risk hand: it RECORDS a proposal and never writes a setting.
-    const badTarget = await desk.executeDeskTool(call('propose_risk_change', { target: 'equityUsd', value: 5, reason: 'r' }), ctx);
+    const badTarget = await desk.executeDeskTool(call('propose_risk_change', { target: 'killSwitch', value: 5, reason: 'r' }), ctx);
     ok('agent hands executor: a risk change for an unknown target is refused',
         badTarget.ok === false && /known target/.test(badTarget.content), badTarget.content);
     const noReason = await desk.executeDeskTool(call('propose_risk_change', { target: 'riskPercent', value: 0.5 }), ctx);

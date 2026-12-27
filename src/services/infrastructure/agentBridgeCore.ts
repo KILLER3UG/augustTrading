@@ -27,6 +27,10 @@
  * draws, arms and presents on the live chart with the panel's own executor.
  * An agent's `emit_signal` / `present_trade` is HELD until its session ran the
  * evidence (`agentEvidenceHold`), then gets the desk's own holds.
+ * `settings_read` / `settings_update` (`agentSettings`) exist only here: the
+ * owner lets the agents they connect manage August's settings. A limit on real
+ * trades is still a card the trader confirms, and keys, order approval and
+ * Agent access itself are in neither tool.
  * Never exposed: `ask_user_input` (it waits on the trader's screen),
  * `suggest_next` (the end-of-turn strip of a desk turn), `load_tools` (the
  * catalogue is the tool list itself) and the `repo_*` dev tools (an agent
@@ -44,7 +48,13 @@ export const BRIDGE_EXCLUDED_TOOLS: ReadonlySet<string> = new Set([
 /** Tool kinds that only look. A read-scope agent gets these and nothing else. */
 export const READ_SCOPE_KINDS: ReadonlySet<string> = new Set(['read', 'compute', 'search']);
 
-export const bridgeToolKind = (name: string): string => toolKindOf(TOOL_LABELS[name] ?? name).kind;
+/** The settings tools (`agentSettings`): the one pair only agents have. Reading
+ *  needs any scope; changing needs full. */
+export const AGENT_SETTINGS_TOOL_KINDS: Readonly<Record<string, 'read' | 'write'>> = { settings_read: 'read', settings_update: 'write' };
+export const agentSettingsToolNames = (scope: AgentScope): string[] =>
+    Object.keys(AGENT_SETTINGS_TOOL_KINDS).filter(n => scope === 'full' || AGENT_SETTINGS_TOOL_KINDS[n] === 'read');
+
+export const bridgeToolKind = (name: string): string => AGENT_SETTINGS_TOOL_KINDS[name] ?? toolKindOf(TOOL_LABELS[name] ?? name).kind;
 
 /** The methods the bridge answers. `desk.ask` and the write tools need full. */
 export const BRIDGE_METHODS = ['status', 'tools.list', 'tools.call', 'desk.ask', 'desk.read'] as const;

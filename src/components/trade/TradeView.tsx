@@ -999,8 +999,8 @@ const TradeView: React.FC<TradeViewProps> = ({
             <div data-testid="ticker-bar" data-in-titlebar={tickerInTitleBar ? 'true' : 'false'} {...dragGap}
                 className={tickerInTitleBar
                     ? 'flex h-full min-w-0 flex-1 items-center gap-2 pl-2 pr-1'
-                    : `${chatLayout ? 'hidden' : 'flex'} h-11 shrink-0 items-center gap-2 border-b border-hairline bg-surface-page px-3 sm:px-4`}>
-                <div className="flex min-w-0 items-center gap-1.5" {...dragGap}>
+                    : `${chatLayout ? 'hidden' : 'flex'} min-h-11 shrink-0 items-center gap-2 border-b border-hairline bg-surface-page px-3 max-lg:flex-wrap max-lg:gap-y-1 max-lg:py-1.5 sm:px-4 lg:h-11`}>
+                <div className={`flex min-w-0 items-center gap-1.5 ${tickerInTitleBar ? '' : 'max-lg:contents'}`} {...dragGap}>
                     {!chatLayout && leadingChrome}
                     <SymbolPicker symbols={symbols} value={symbol} onChange={changeSymbol}
                         onOpenScreener={() => setScreenerOpen(true)} onOpenWatchList={onOpenWatchList}

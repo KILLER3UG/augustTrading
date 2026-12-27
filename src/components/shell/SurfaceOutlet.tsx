@@ -78,12 +78,12 @@ const SurfaceOutlet: React.FC<SurfaceOutletProps> = ({
     const collapsedRailChrome = showWorkspace && !isElectron && !navRailExpanded && onToggleNavRail ? (
         <div
             data-testid="collapsed-rail-bar"
-            className="flex shrink-0 items-center gap-1.5"
+            className="flex min-w-0 shrink-0 items-center gap-1.5 max-md:basis-full"
         >
             <SidebarToggle expanded={false} onToggle={onToggleNavRail} />
             <LayoutMiniToggle />
             {narrowTabs.length > 0 && (
-                <div className="md:hidden">
+                <div className="min-w-0 md:hidden">
                     <React.Suspense fallback={<span className="inline-block h-7 w-24 rounded-control bg-surface-panel/50" aria-hidden="true" />}>
                         <NarrowTabsTrigger
                             tabs={narrowTabs}
