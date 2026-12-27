@@ -66,6 +66,7 @@ export const runPlaybookAttributionTool = (
         );
     }
 
+    // Rates are in percent, like the other journal tools.
     const playbooks = PLAYBOOK_IDS.map(id => {
         const stats = summarizeTrades(tagged.filter(t => playbookOf(t) === id));
         const ci = stats && stats.winRate !== null && stats.sample >= MIN_RATE_SAMPLE
@@ -76,8 +77,8 @@ export const runPlaybookAttributionTool = (
             sample: stats?.sample ?? 0,
             wins: stats?.wins ?? 0,
             losses: stats?.losses ?? 0,
-            win_rate: stats?.winRate ?? null,
-            wilson_95: ci ? { low: Math.round(ci.low * 1000) / 1000, high: Math.round(ci.high * 1000) / 1000 } : null,
+            win_rate: stats?.winRate != null ? Math.round(stats.winRate * 10000) / 100 : null,
+            wilson_95: ci ? { low: Math.round(ci.low * 100000) / 1000, high: Math.round(ci.high * 100000) / 1000 } : null,
             avg_r: stats?.avgR ?? null,
             thin: stats === null || stats.sample < MIN_RATE_SAMPLE,
             last_outcome: stats?.lastOutcome ?? null,
@@ -86,6 +87,6 @@ export const runPlaybookAttributionTool = (
     const measured = playbooks.filter(p => !p.thin).length;
     return make(
         { coverage, min_sample: MIN_RATE_SAMPLE, playbooks },
-        `${tagged}/${closed} closed plan(s) carry a detector tag; ${measured} of ${playbooks.length} detector(s) have ≥${MIN_RATE_SAMPLE} closed`,
+        `${tagged.length}/${closed.length} closed plan(s) carry a detector tag; ${measured} of ${playbooks.length} detector(s) have ≥${MIN_RATE_SAMPLE} closed`,
     );
 };
