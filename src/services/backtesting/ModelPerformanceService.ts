@@ -73,10 +73,6 @@ export interface DynamicWeights {
     byProvider?: Record<string, number>;
 }
 
-// =============================================================================
-// ROLLING WINDOW & COLD STREAK DETECTION
-// =============================================================================
-
 /**
  * Trade type for situational expertise tracking
  */
@@ -127,27 +123,9 @@ const CONFIDENCE_CALIBRATION_STORAGE_KEY = 'model_confidence_calibration';
 
 // Configuration constants
 const ROLLING_WINDOW_SIZE = 20;      // Number of recent trades to track
-/**
- * Consecutive losses that count as a cold streak.
- *
- * EXPORTED, and previously consumed by UnderperformerFeedbackService (since
- * deleted — it had no importers).
- * this module and then re-declared the same rule locally. Two independent
- * definitions of one business rule is how they drift: today both read 3, and
- * changing only the feedback trigger to 4 would have made "feedback fires" and
- * "the model is demoted" silently disagree, with nothing pointing at the seam.
- *
- * Same failure shape as the v1.1.0 updater (artifactName vs the manifest) and
- * the v1.2.0 version (the tag vs package.json): one fact, two decision points.
- */
+/** Losses in a row. */
 export const COLD_STREAK_THRESHOLD = 3;
-// MULTIPLICATIVE: score *= this halves a model's weight on a cold streak.
-// Renamed from COLD_STREAK_PENALTY, a name it shared with the provider-fitness
-// module (deleted 2026-11-06) where the same name meant an ADDITIVE per-loss
-// win-rate penalty of 0.05.
-// Different operations, different units, identical name - so a refactor of one
-// would have been applied to the other. This completes the consolidation of the
-// cold-streak rule, whose THRESHOLD was also duplicated.
+// Halves the weight of a model that loses several times in a row.
 const COLD_STREAK_SCORE_MULTIPLIER = 0.5;
 
 /**
@@ -161,8 +139,6 @@ interface ModelConfidenceCalibrationData {
     }>;
     lastUpdated: string;
 }
-
-
 
 /**
  * Initialize empty performance stats
@@ -237,10 +213,7 @@ const initModelPerformance = (provider: AIProvider): ModelPerformance => ({
     lastUpdated: new Date().toISOString()
 });
 
-/**
- * All tracked model performances, keyed by provider id (ProviderConfig.id).
- * Dynamic — providers are user-configured, so entries are created on demand.
- */
+/** By provider id. */
 type AllModelPerformances = Record<string, ModelPerformance>;
 
 /** Ensure a provider has a performance entry; create one if missing. */
@@ -251,14 +224,7 @@ const ensureProviderEntry = (data: AllModelPerformances, provider: string): Mode
     return data[provider];
 };
 
-/**
- * Providers that contributed to a trade — dynamic `modelsUsed` keys first,
- * legacy per-provider fields as fallback for historical trades. THE one
- * provider list: every consumer of "who worked on this trade" routes here so
- * the per-analyst rosters cannot drift (a 3-field copy in useTradeLogging
- * once gave OpenRouter-only trades credit in the rebuild but none in the
- * incremental path).
- */
+/** The providers that worked on a trade. Old trades have a field per provider. */
 export const getTradeProviders = (trade: LoggedTrade): string[] => {
     if (trade.modelsUsed && Object.keys(trade.modelsUsed).length > 0) {
         return Object.keys(trade.modelsUsed);
@@ -275,15 +241,8 @@ export const getTradeProviders = (trade: LoggedTrade): string[] => {
 };
 
 /**
- * Per-analyst credit assignment — THE one semantic for "did this analyst's
- * call win?". The consensus entries record each analyst's OWN directional
- * call; crediting every model with the moderator's verdict made per-model
- * accuracy and the dynamic weights pure noise (a bearish analyst was rewarded
- * for a winning Long). Agreeing analysts get the trade outcome; analysts who
- * called the OPPOSITE direction get the inverse (their call lost).
- * trackTradeOutcome (incremental) and syncFromTradeLog (rebuild) BOTH route
- * through this — when only one did, the same model's weight changed meaning
- * across every restart.
+ * Whether this analyst was right. One who said the opposite of the final verdict wins when the trade lost. Every count
+ * of wins must use this.
  */
 export const creditedWinForAnalyst = (
     analysis: TradeAnalysis | undefined,
@@ -301,12 +260,7 @@ export const creditedWinForAnalyst = (
     return isWin;
 };
 
-/**
- * Recent-trend from the rolling window (last 10), falling back to the all-time
- * win rate when the window is thin — the one derivation the incremental and
- * rebuild paths share. The rebuild used to read all-time here, so the same
- * model could flip improving/declining across a restart.
- */
+/** From the last 10 trades, or from all when there are too few. */
 const deriveRecentTrend = (
     provider: string,
     overallWinRate: number
@@ -423,9 +377,7 @@ const updateStats = (stats: PerformanceStats, isWin: boolean): PerformanceStats 
  */
 const mapFamilyToKey = (family: string): 'familyA' | 'familyB' | 'familyC' | 'familyOmega' | null => {
     const f = family?.toLowerCase() || '';
-    // "Family X" strings all contain the letter 'a' (inside "Family") — match
-    // the family IDENTIFIER, not bare letters, so stats don't collapse into
-    // familyA. Omega is checked first (it also contains 'a').
+    // Every name starts with "Family", so a search for the letter alone would always find an "a".
     if (/\bfamily\s*omega\b/.test(f) || f.includes('omega') || f.includes('momentum')) return 'familyOmega';
     if (/\bfamily\s*a\b/.test(f) || f.includes('exhaustion') || f.includes('trap')) return 'familyA';
     if (/\bfamily\s*b\b/.test(f) || f.includes('reversal')) return 'familyB';
@@ -491,17 +443,10 @@ export const trackTradeOutcome = (
     // Update timestamp
     modelData.lastUpdated = new Date().toISOString();
 
-    // Append this outcome to the rolling window FIRST, so the recent-trend
-    // read below (and cold-streak demotion / weighted voting elsewhere, all of
-    // which consume getRollingWindowStats) reflect the CURRENT trade. Until now
-    // updateRollingWindow had zero production callers, so the window was frozen
-    // at its startup snapshot — a model on a live 5-loss streak was never
-    // demoted mid-session.
+    // First, so that the trend below includes this trade.
     updateRollingWindow(provider, isWin, family);
 
-    // Calculate recent trend from the rolling window (last 10 trades), NOT the
-    // all-time win rate — a model in a current slump with good history used to
-    // be reported 'improving' and handed the +5 weight bonus.
+    // From the last trades, or an old good record would hide a bad week.
     modelData.recentTrend = deriveRecentTrend(provider, modelData.overallStats.winRate);
 
     data[provider] = modelData;
@@ -511,10 +456,7 @@ export const trackTradeOutcome = (
 
     // NEW: Record Reinforcement Learning Signal (Item 1.1)
     ReinforcementSignalService.recordSignal(
-        // Use the REAL trade id when available — the fabricated Date.now() id
-        // never matched the dedupe in ReinforcementSignalService (keyed by
-        // tradeId+provider), so re-logging the same trade emitted duplicate
-        // RL signals.
+        // The real id, so that the same trade isn't counted twice.
         trade?.id || `trade_${Date.now()}`, // Fallback id generation if not passed
         provider,
         isWin ? 'WIN' : 'LOSS',
@@ -529,11 +471,8 @@ export const trackTradeOutcome = (
 };
 
 /**
- * A win rate shrunk toward 50 % by a fixed prior of 10 trades (5 wins, 5
- * losses), in percent. O-115: the raw rate let ONE loss brand a provider 0 %
- * (the worst, equal to a provider with no trades) and one lucky win 100 % (the
- * best), and the arbiter was told to favour the top. Shrunk, 1 loss reads
- * 45 %, 1 win 55 %, and only a real sample moves a provider far from even.
+ * The win rate as if there were 10 more trades, half of them won. One loss then gives 45% instead of 0%, and only many
+ * trades move it far from 50%.
  */
 export const RANKING_PRIOR_TRADES = 10;
 export const MIN_RANKED_TRADES = 5;
@@ -648,10 +587,7 @@ export const calculateDynamicWeights = (
     return buildDynamicWeightsOutput(weights, dominantModel, confidence);
 };
 
-/**
- * Generate weighted voting context for moderator prompt injection.
- * Provides historical accuracy data to inform the moderator's weighting of analyst opinions.
- */
+/** The record of each analyst as text for the model that decides. */
 export const generateWeightedVotingContext = (
     enabledProviders: AIProvider[],
     currentFamily?: string
@@ -667,8 +603,7 @@ export const generateWeightedVotingContext = (
         const total = perf.overallStats.total;
         allStats.push({
             provider,
-            // Ranked on the SHRUNK rate (O-115) — never on a raw rate over a
-            // handful of trades, and never 0 % for "no trades".
+            // A model without trades must not look like one that always loses.
             winRate: shrunkWinRate(perf.overallStats.winRate, total),
             rawWinRate: perf.overallStats.winRate,
             total,
@@ -684,7 +619,7 @@ export const generateWeightedVotingContext = (
         .sort((a, b) => b.winRate - a.winRate);
     const unranked = allStats.filter(s => s.total < MIN_RANKED_TRADES);
 
-    // Identify best and worst performers — a ranking needs two ranked providers.
+    // A ranking needs two.
     const hasEnoughData = providerStats.length >= 2;
     if (!hasEnoughData) {
         return `
@@ -763,7 +698,6 @@ ${rankingTable}
     return context.trim();
 };
 
-
 /**
  * Analyze trades from trade log and update model performance
  * Call this when loading app or after trade outcomes are recorded
@@ -786,10 +720,7 @@ export const syncFromTradeLog = (trades: LoggedTrade[]): void => {
             const family = trade.analysis?.detectedPatternFamily || '';
             const confidence = trade.analysis?.confidence || 'medium';
 
-            // Derive the regime from the analysis's market snapshot when it was
-            // captured (the hybrid packet stores the regime at analysis time).
-            // The old hardcoded 'ranging' put every trade in one bucket, which
-            // is noise for the regime-weighted dynamic model weights.
+            // The market state at the time of the analysis.
             const snapshot = trade.analysis?.marketSnapshot as { regime?: { regime?: string } } | undefined;
             const regime: MarketRegime = (snapshot?.regime?.regime as MarketRegime) || trade.marketRegime || 'ranging';
 
@@ -799,10 +730,7 @@ export const syncFromTradeLog = (trades: LoggedTrade[]): void => {
             for (const provider of usedProviders) {
                 const modelData = ensureProviderEntry(data, provider);
 
-                // Same per-analyst credit semantic as the incremental path
-                // (creditedWinForAnalyst). The rebuild used to credit every
-                // provider the raw verdict, so each dissenting analyst's
-                // record flipped meaning on every app restart.
+                // The same rule as for a single trade.
                 const creditedWin = creditedWinForAnalyst(trade.analysis, isWin, provider);
 
                 // Update overall
@@ -827,8 +755,7 @@ export const syncFromTradeLog = (trades: LoggedTrade[]): void => {
         }
     }
 
-    // Calculate trends from the rolling window — the SAME derivation the
-    // incremental path uses (deriveRecentTrend), not the all-time rate.
+    // The same rule as for a single trade.
     for (const provider of Object.keys(data) as AIProvider[]) {
         const perf = data[provider];
         if (perf.overallStats.total >= 5) {
@@ -839,10 +766,6 @@ export const syncFromTradeLog = (trades: LoggedTrade[]): void => {
     savePerformanceData(data);
     devLog('[ModelPerformance] Synced from trade log:', trades.length, 'trades processed');
 };
-
-// =============================================================================
-// ROLLING WINDOW FUNCTIONS
-// =============================================================================
 
 /**
  * Load rolling window data
@@ -878,12 +801,7 @@ export const saveRollingWindowData = (data: RollingWindowData): void => {
  */
 export const mapFamilyToTradeType = (family: string): TradeType => {
     const f = family?.toLowerCase() || '';
-    // Match the family IDENTIFIER with word boundaries — the old bare-letter
-    // checks matched the 'a' inside "family" itself (and the 'b' inside
-    // "breakout"), so EVERY family classified as 'reversal' and the
-    // continuation/breakout buckets stayed nearly empty. That skewed
-    // getSituationalExpertise and the situational bonuses in the dynamic
-    // ensemble weights. Mirrors mapFamilyToKey's approach.
+    // Whole words only: the letter "a" is in every "Family", and "b" in "breakout".
     if (/\bfamily\s*omega\b/.test(f) || f.includes('omega') || f.includes('momentum')) {
         return 'continuation';
     }
@@ -1193,19 +1111,7 @@ export const syncRollingWindowFromTradeLog = (trades: LoggedTrade[]): void => {
     devLog('[RollingWindow] Synced from trade log:', data.entries.length, 'entries');
 };
 
-// =============================================================================
-// IMPROVEMENT 2: CONFIDENCE CALIBRATION PER MODEL
-// =============================================================================
-
-/**
- * MIGRATION (2026-09-13): this per-model blob used to live on the shared
- * `confidence_calibration` key, colliding with the bucketed
- * ConfidenceCalibration the VersionHistoryDashboard reads from that same key
- * (and parsing into a shape whose fields were all `undefined` — silent data
- * corruption). The providers-shaped blob now owns its own key
- * (`model_confidence_calibration`). One-time lift from the shared key when it
- * still holds OUR shape (has `providers`); the dashboard's shape is left alone.
- */
+/** The data was once saved under a key that another feature uses too. Moves it to its own key when it is ours. */
 function migrateLegacyCalibrationKey(): void {
     try {
         const mine = localStorage.getItem(CONFIDENCE_CALIBRATION_STORAGE_KEY);
@@ -1220,14 +1126,7 @@ function migrateLegacyCalibrationKey(): void {
     } catch { /* best-effort */ }
 };
 
-/**
- * Record ONE per-provider confidence-calibration sample: the confidence word
- * the analysis carried and whether the call won (per-analyst credit). This
- * store had NO writer anywhere — the Brier summaries on the trader profile
- * and injected into moderator prompts were frozen at the legacy blob (empty
- * on fresh installs) while looking live. Called from the trade-log learning
- * path right next to trackTradeOutcome.
- */
+/** One result: the confidence word of the model and whether it was right. */
 export const recordProviderConfidenceCalibration = (
     provider: string,
     confidence: string,
@@ -1252,33 +1151,15 @@ export const recordProviderConfidenceCalibration = (
 };
 
 /**
- * Rebuild the per-provider confidence buckets from the trade log at boot, the
- * way `syncFromTradeLog` rebuilds the performance ledger beside it.
- *
- * `recordProviderConfidenceCalibration` is counters-only — wins/total with no
- * entry log — so a trade that is re-settled, deleted or mirror-corrected after
- * the fact never un-counts its sample, and the Brier summary reads the buckets
- * as live. Rebuilding from the same rows the incremental writer consumed makes
- * the store "possibly stale, never wrong", and BOTH writers share the one
- * derivation (`getTradeProviders` + `creditedWinForAnalyst` + the same
- * levelsMirrored skip), so they cannot quietly disagree.
- *
- * Providers the log cannot reconstruct (the migrated legacy shelf) are kept,
- * not dropped: a rebuild that loses rows is its own kind of wrong.
+ * Counts the results again from the trade log at the start, because a trade can be changed or deleted later. It follows
+ * the same rules as counting one trade.
  */
 export const syncConfidenceCalibrationFromTradeLog = (trades: LoggedTrade[]): void => {
     const rebuilt: ModelConfidenceCalibrationData['providers'] = {};
     for (const trade of trades.filter(t => !isSimulatedTrade(t))) {
         if (trade.outcome !== 'WIN' && trade.outcome !== 'LOSS') continue;
         const isWin = trade.outcome === 'WIN';
-        // The incremental writer credits NOTHING for a mirrored plan
-        // (`levelsCorrected` hides the model's own call), so the rebuild must
-        // skip the same rows or a corrected trade would start counting. Same
-        // for a settled trade with no analysis: the incremental writer returns
-        // on `!analysis` (settlementLearning `creditModels`), so counting
-        // it here as a default-Medium sample would inflate that bucket with
-        // rows the other writer never sees. (Both review branches added this
-        // skip independently; the merge kept one.)
+        // A plan whose levels August turned around, or a trade without an analysis, says nothing about the model.
         if (!trade.analysis) continue;
         if (trade.analysis?.levelsCorrected === true) continue;
         const confidence = (trade.analysis?.confidence || 'Medium').toLowerCase();
@@ -1302,10 +1183,7 @@ export const syncConfidenceCalibrationFromTradeLog = (trades: LoggedTrade[]): vo
         providers: { ...existing.providers, ...rebuilt },
         lastUpdated: new Date().toISOString(),
     };
-    // An identity rebuild is not persisted. The Preferences write queue is
-    // shared with every other boot read, and a write that changes nothing
-    // buys nothing but latency — which is exactly what a marginal reader
-    // downstream cannot afford.
+    // Nothing changed, so nothing is saved.
     if (JSON.stringify(existing.providers) !== JSON.stringify(_confidenceCalibrationCache.providers)) {
         setPreferenceObject(CONFIDENCE_CALIBRATION_STORAGE_KEY, _confidenceCalibrationCache).catch(e =>
             console.warn('[ModelPerformance] Failed to save rebuilt confidence calibration:', e)
@@ -1334,14 +1212,8 @@ const loadConfidenceCalibrationData = (): ModelConfidenceCalibrationData => {
 };
 
 /**
- * Brier-score calibration summary across all providers.
- *
- * The Brier score is the mean squared error between declared confidence and
- * outcome: (p - outcome)², where p = declared confidence as a probability
- * (High=0.70, Medium=0.55, Low=0.40 — the same anchors the dashboard uses)
- * and outcome = 1 for WIN, 0 for LOSS. Range 0..1; lower is better; 0.25 is
- * chance for a coin-flip market. This complements win-rate stats by measuring
- * whether a model's CONFIDENCE WORDS mean anything.
+ * How well the confidence words fit the results, as a Brier score: the mean of (stated chance − result)². High counts
+ * as 0.70, Medium as 0.55 and Low as 0.40. Lower is better, and 0.25 is guessing.
  */
 export interface ProviderCalibrationSummary {
     provider: string;
@@ -1369,13 +1241,7 @@ export const getCalibrationSummaries = (): ProviderCalibrationSummary[] => {
         }
         const highTotal = buckets.high.total;
         const highWinRate = highTotal > 0 ? (buckets.high.wins / highTotal) * 100 : null;
-        // Declared anchor MINUS realized, exactly as the field's doc says. The
-        // old code compared High against the model's OWN all-bucket average,
-        // so the verdict answered a question nobody asked and could land wrong
-        // in both directions: executed, a provider hitting the 70% anchor
-        // exactly was graded "underconfident", and one winning 30% of its
-        // High calls was graded "calibrated" (gap 0) and so never demoted.
-        // Positive = overconfident, matching the comment and threshold signs.
+        // The stated chance minus the real win rate. Positive means too confident.
         const highGap = highWinRate !== null
             ? Math.round((CONFIDENCE_ANCHOR.high * 100 - highWinRate) * 10) / 10
             : null;
@@ -1385,11 +1251,7 @@ export const getCalibrationSummaries = (): ProviderCalibrationSummary[] => {
         if (samples >= 5 && highGap !== null && highTotal >= 3) {
             verdict = highGap > 12 ? 'overconfident' : highGap < -12 ? 'underconfident' : 'calibrated';
         }
-        // The old `else if (samples >= 5) verdict = 'calibrated'` awarded
-        // "calibrated" to a model with ZERO High samples — a verdict about
-        // High-confidence behaviour from data containing no High trades.
-        // Absence of that evidence is 'insufficient-data', which is what it
-        // says now.
+        // Without any "High" there is nothing to judge.
 
         return { provider, brierScore, samples, highGap, verdict };
     });

@@ -19,12 +19,7 @@ import type { LearnTab } from '../learn/LearnView';
 import type { InstructionTab } from './CustomInstructionsEditor';
 import { TellAugustBar } from './TellAugustBar';
 
-
-// The tab bodies are code-split. Each used to be an inline IIFE in this file
-// (with ~70 props threaded through the one component); they now live under
-// ./tabs as lazily-loaded components receiving a single `tab` props object —
-// the same lazy-section pattern LearnView uses. Tabs render exclusively, so
-// lazy sections are free.
+// Each tab loads when it is opened.
 const JournalTab = lazy(() => import('./tabs/JournalTab'));
 const ModelsTab = lazy(() => import('./tabs/ModelsTab'));
 const ProfileTab = lazy(() => import('./tabs/ProfileTab'));
@@ -35,13 +30,12 @@ const StrategiesTab = lazy(() => import('./tabs/StrategiesTab'));
 const ActionsTab = lazy(() => import('./tabs/ActionsTab'));
 const PaperTab = lazy(() => import('./tabs/PaperTab'));
 
-/** Chunk-load placeholder for a tab body — the ONE shared fallback. */
+/** Shown while a tab loads. */
 
 import { routeSettingsTab, type SettingsTab } from './settingsSections';
 export type { SettingsTab } from './settingsSections';
 
-/** Tabs whose embedded manager owns the whole scroll container (their own
- *  padding, their own sticky headers) — the workspace adds none. */
+/** These tabs bring their own padding and scrolling. */
 const FULL_BLEED_TABS: SettingsTab[] = ['prompts', 'instructions', 'strategies', 'journal', 'skills'];
 
 interface SettingsMenuProps {
@@ -97,18 +91,18 @@ interface SettingsMenuProps {
     customInstructions: CustomInstructionsMap;
     setCustomInstructions: (instructions: CustomInstructionsMap) => void;
     // Modals & Navigation triggers from main view
-    /** Opens the Learning surface — the one home for the queues, the notebook and
-     *  memory health. Settings keeps the provider/model switches and links here.
-     *  Pass a tab to land somewhere specific. */
+    /**
+     * Opens the Learning page, on a certain tab if given. The review lists, the notebook and the memory state are
+     * there, not in Settings.
+     */
     onOpenLearn?: (tab?: LearnTab) => void;
     onSwitchUser?: () => void;
     onExportData?: () => Promise<void> | void;
-    /** Active profile — enables the backup management section. */
+    /** The active trader; needed for backups. */
     username?: string;
     /** Called after a backup restore replaces the profile (App reloads it). */
     onProfileRestored?: (username: string) => void;
-    /** Routes to the JOURNAL SURFACE (stage 3) — Settings holds no journal of
-     *  its own; these were the launcher cards' only path to it. */
+    /** Opens the Journal page. */
     onOpenJournal?: (tab?: JournalUIState['tab']) => void;
     summaryCharLimit?: number;
     onUpdateSummaryCharLimit?: (limit: number) => void;
@@ -116,19 +110,17 @@ interface SettingsMenuProps {
     onToggleAlgorithmicSummary?: (enabled: boolean) => void;
     useAlgorithmicInsights?: boolean;
     onToggleAlgorithmicInsights?: (enabled: boolean) => void;
-    /** Trade count for the "Journal" nav badge. The journal
-     *  itself is the SHARED overlay (single instance, always in sync with
-     *  the sidebar one — the old embedded duplicate drifted). */
+    /** For the number at "Journal" in the menu. */
     loggedTrades?: LoggedTrade[];
     // Models
-    /** Resolved vision ProviderConfig (composer's active model → legacy
-     *  conversation pick → first ready). No vision PICKER exists: the
-     *  composer's single active model leads (2026-11-23). */
+    /**
+     * The model for reading pictures: the active one from the composer, else the conversation's older choice, else the
+     * first that is ready.
+     */
     visionConfig?: ProviderConfig | null;
     // Dynamic Providers
     providerConfigs?: ProviderConfig[];
-    /** False while provider configs are still loading — avoids the
-     *  "No providers configured" empty-state flash. */
+    /** False while the providers load, so that "No providers configured" doesn't flash up. */
     providerConfigsLoaded?: boolean;
     onUpdateProvider?: (id: string, updates: Partial<Omit<ProviderConfig, 'id' | 'isBuiltIn'>>) => Promise<void>;
     onAddCustomProvider?: (provider: { id?: string; name: string; baseUrl: string; apiKey: string; apiFormat: ApiFormat; models?: string[]; selectedModel?: string; modelOverrides?: Record<string, ModelOverride>; retryPolicy?: ProviderRetryPolicy; providerPreset?: string }) => Promise<void>;
@@ -136,23 +128,11 @@ interface SettingsMenuProps {
     onToggleProviderConfig?: (id: string) => Promise<void>;
     onAddModel?: (providerId: string, modelId: string) => Promise<void>;
     onRemoveModel?: (providerId: string, modelId: string) => Promise<void>;
-    // A 16-prop "Journal embedded props" block used to sit here, left behind
-    // when the Journal stopped being an overlay inside Settings and became a
-    // surface: every prop declared, none read, all still computed and passed by
-    // App. It was removed by the 2026-09-22 audit together with its last three
-    // stragglers (familyWinRates, enabledProviders, selectedModels), which went
-    // with the tab split. The block's own names are deliberately not listed —
-    // tests/deadControlsGuard.test.ts forbids them in this file, comment
-    // included.
     onUpdateModel?: (providerId: string, oldModelId: string, newModelId: string) => Promise<void>;
 }
 
-// ─── Shared UI Helpers ────────────────────────────────────────────────────────
-// The reference settings layout is: grouped sidebar → page header → cards of
-// hairline rows, each row an icon tile, a title + description, and the control
-// pushed to the right edge. The row/page-card helpers live in ./tabs/shared.tsx
-// (only the lazily-loaded tab bodies compose them); the nav composes
-// NavTabButton here.
+// The page: a menu with groups on the left, a title, and cards with one setting per row. The helpers for rows and cards
+// are in ./tabs/shared.tsx.
 
 const NavTabButton: React.FC<{
     active: boolean;
@@ -161,9 +141,8 @@ const NavTabButton: React.FC<{
     label: string;
     badge?: string;
     /**
-     * Stable testid slug. Explicit ONLY where a human-facing label was
-     * renamed: "Trade Log" must keep the historic `settings-section-journal`
-     * id (AGENTS.md: ids and testids stay stable when a label changes).
+     * Only needed where the visible name changed, because tests and links use the old id ("Trade Log" is still
+     * `settings-section-journal`).
      */
     sectionId?: string;
 }> = ({ active, onClick, icon, label, badge, sectionId }) => (
@@ -199,18 +178,13 @@ interface NavEntry {
     id: SettingsTab;
     label: string;
     icon: React.ReactNode;
-    /** Content words the search box matches beyond the label itself — the
-     *  sidebar says "Playbooks" but a user types "strategy", and both must
-     *  find it. */
+    /** More words the search finds, for example "strategy" for "Playbooks". */
     keywords: string;
 }
 
 interface NavGroup { title: string; entries: NavEntry[] }
 
-/** The sidebar is this list, filtered — not a hand-written button per tab.
- *  Adding a tab used to mean remembering to also add its group header and its
- *  own navMatch() clause, which is how 'profile' ended up reachable from the
- *  account menu but absent from the nav (and never rendered). */
+/** The menu is built from this list, so a new tab only has to be added here. */
 const NAV_GROUPS: NavGroup[] = [
     {
         title: 'Setup',
@@ -315,8 +289,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
     }, [props.section]);
     const [isAdvancedOpen, setIsAdvancedOpen] = useState(false);
     const [deskToolsEnabled, setDeskToolsEnabled] = useState(() => getHarnessSettings().deskToolsEnabled);
-    // A confirmed AiSettingCard writes through saveHarnessSettings — subscribe
-    // so the read-only Analysis status pill reflects it without a reopen.
+    // A setting can also change through a card in the chat, so the status here follows it.
     useEffect(() => subscribeHarnessSettings(next => setDeskToolsEnabled(next.deskToolsEnabled)), []);
     // Whether the infinite indicators stay still. Default is motion ON.
     // The toggle is per-user, persisted via services/desk/idleMotion.
@@ -325,9 +298,6 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
     const [activeInstructionTab, setActiveInstructionTab] = useState<InstructionTab>('general');
     const [isDirty, setIsDirty] = useState(false);
     const [navQuery, setNavQuery] = useState('');
-    // No pending-amendment count: `amend_memory` applies directly (owner
-    // ruling 2026-11-03), so a number here would have nothing to open — the
-    // exact "count chasing nothing" this menu deleted once already.
     const navQ = navQuery.trim().toLowerCase();
     const navMatches = (entry: NavEntry): boolean =>
         !navQ
@@ -338,10 +308,10 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
         return undefined;
     };
     const initialTabResolvedRef = useRef(false);
-    /** A tab the parent explicitly ASKED FOR outranks the heuristic landing.
-     *  Recorded here because the requested prop is consumed immediately, so by
-     *  the time the landing effect runs — declared later, same commit — there
-     *  is nothing left for it to see, and it used to overwrite the choice. */
+    /**
+     * The parent asked for a certain tab. That is noted here, because the request is gone by the time the effect below
+     * picks a start tab.
+     */
     const explicitTabChosenRef = useRef(false);
 
     const changeTab = useCallback((id: SettingsTab): void => {
@@ -360,9 +330,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
         if (!isVisible) setIsDirty(false);
     }, [isVisible]);
 
-    // Closing with a staged (unsaved) provider draft would silently discard
-    // the user's edits — confirm first (Escape, backdrop, and the X all route
-    // through here).
+    // Unsaved changes to a provider would be lost, so ask first. Escape, the X and a click outside all come through
+    // here.
     const requestClose = useCallback(() => {
         if (!isDirty) {
             onClose();
@@ -381,11 +350,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
         });
     }, [isDirty, onClose, confirm]);
 
-    // The open-effect below must re-run ONLY when the dialog opens/closes.
-    // Depending on `requestClose` directly (inline-identity `onClose` from the
-    // parent) re-added the keydown listener and re-queued the autofocus on
-    // every parent render — stealing focus mid-typing in provider forms.
-    // Route the latest callback through a ref and focus once per open.
+    // The effect below must run only when the dialog opens or closes. If it ran on every render, it would take the
+    // focus away while someone types.
     const requestCloseRef = useRef(requestClose);
     useEffect(() => {
         requestCloseRef.current = requestClose;
@@ -396,8 +362,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
     const dialogRef = useFocusTrap<HTMLDivElement>(isVisible);
     useEscapeClose(isVisible, () => requestCloseRef.current());
 
-    // Enabled providers list for lens settings —
-    // derived from dynamic provider configs (ready = enabled + API key).
+    // The providers that can be used: enabled and with a key.
     const readyConfigProviders = useMemo(
         () => (providerConfigs ?? []).filter(isProviderReady),
         [providerConfigs],
@@ -415,11 +380,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
         setInternalActiveTab(readyConfigProviders.length > 0 ? 'general' : 'models');
     }, [isVisible, providerConfigsLoaded, readyConfigProviders.length]);
 
-    // ── Standalone window chrome ───────────────────────────────────────────
-    // Settings is a WINDOW, not a card floating over the app: its top bar owns
-    // the sidebar toggle and the page history, its sidebar scrolls on its own,
-    // and the content pane is a separate scroll container. The dialog contract
-    // (focus trap, Escape, aria-modal, mounting outside <main>) is unchanged.
+    // The window has its own top bar with back and forward. The menu and the page scroll separately.
     const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
     const [helpOpen, setHelpOpen] = useState(false);
     const [history, setHistory] = useState<{ stack: SettingsTab[]; index: number }>(() => ({
@@ -532,7 +493,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                 data-testid="settings-window"
                 className="motion-modal-in fixed left-1/2 top-1/2 z-modal flex h-[min(88vh,900px)] w-[min(1080px,96vw)] -translate-x-1/2 -translate-y-1/2 flex-col overflow-hidden rounded-card border border-hairline bg-surface-panel shadow-elevated"
             >
-                {/* Top bar — sidebar toggle, back/forward, breadcrumb, close. */}
+                {/* Top bar */}
                 <div className="flex h-11 shrink-0 items-center gap-1.5 border-b border-hairline bg-surface-page px-3">
                     <button
                         type="button"
@@ -556,8 +517,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                         <ArrowRight className="h-4 w-4" aria-hidden="true" />
                     </button>
                     <h2 id="settings-title" className="ml-2 min-w-0 flex-1 truncate text-ui-sm font-medium text-zinc-300">
-                        {/* The group segment is dropped when the page shares its
-                            name — "Analysis / Analysis" named nothing. */}
+                        {/* Without the group when it has the same name as the page. */}
                         {activeGroup?.title && activeGroup.title !== activeEntry?.label && (
                             <span className="text-zinc-600">{activeGroup.title}</span>
                         )}
@@ -621,7 +581,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                 </div>
 
                 <div className="relative flex min-h-0 flex-1">
-                    {/* Sidebar — its own scroll container, independent of the page. */}
+                    {/* Menu, scrolls on its own */}
                     <aside
                         data-testid="settings-sidebar"
                         aria-label="Settings sections"
@@ -731,7 +691,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                         </div>
                     </aside>
 
-                    {/* Content — an inset panel on its own scroll container. */}
+                    {/* Page, scrolls on its own */}
                     <div
                         ref={contentRef}
                         role="region"
@@ -742,11 +702,8 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                         }`}
                     >
                         <div className="flex min-h-0 h-full flex-col">{(() => {
-                            // The shell renders the four migrated sections
-                            // (Journal, Learning, Skills) itself; a null from
-                            // renderSection means "this section is one of the
-                            // modal's own pages" — Memory, Data, AI setup and
-                            // the rest fall through to the bodies below.
+                            // The app draws some sections itself (Journal, Learning, Skills). Null means the page is
+                            // one of the tabs below.
                             const section = props.renderSection ? props.renderSection() : null;
                             return section ?? (
                         <div
@@ -758,7 +715,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                 FULL_BLEED_TABS.includes(activeTab) ? 'overflow-hidden' : 'p-6 md:p-8'
                             }`}
                         >
-                            {/* TAB 0: Trading Journal — Hub & Quick Launcher */}
+                            {/* Journal */}
                             {activeTab === 'journal' && (
                                 <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <JournalTab tab={{
@@ -827,7 +784,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                 </Suspense>
                             )}
 
-                            {/* TAB: Paper Trading — the local, simulated broker. */}
+                            {/* Paper trading */}
                             {activeTab === 'paper' && (
                                 <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <PaperTab tab={{
@@ -836,8 +793,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                 </Suspense>
                             )}
 
-                            {/* TAB: Prompts & Instructions — one body with a conditional
-                                inside, so it stays ONE component. */}
+                            {/* Prompts and instructions */}
                             {(activeTab === 'prompts' || activeTab === 'instructions') && (
                                 <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <PromptsTab tab={{
@@ -875,7 +831,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                                 </Suspense>
                             )}
 
-                            {/* TAB: Data — Backups & Alerts */}
+                            {/* Data: backups and alerts */}
                             {activeTab === 'actions' && (
                                 <Suspense fallback={<LoadingFallback variant="panel" />}>
                                     <ActionsTab tab={{
@@ -893,11 +849,7 @@ const SettingsMenu: React.FC<SettingsMenuProps> = (props) => {
                     </div>
                 </div>
 
-                {/* The Settings modal's own prompt bar — docked INSIDE the
-                    window (the modal is a flex column, so this sits at its
-                    foot, under the content pane). It unmounts with the modal
-                    (the early null return above), so the strip can never
-                    float over the app behind the backdrop. */}
+                {/* The chat field of Settings. It is inside the window, so it disappears with it. */}
                 <TellAugustBar onSent={onAskAugust} />
             </div>
             {ConfirmDialogComponent}

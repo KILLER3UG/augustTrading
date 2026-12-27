@@ -1,14 +1,6 @@
 /**
- * chartDrawings — persistence + model-facing description for the user's
- * TradingView-style drawings on the trade chart (trendlines, horizontal
- * lines, rays, rectangles, brush paths). Shapes are anchored in DATA space
- * (unix-second time + price), never screen pixels, so a drawing survives
- * reloads, interval changes, zoom and pan. Session-scoped storage is per
- * active user, per session, per symbol (a BTC trendline must not appear on
- * ETH, nor in another session) through storeBackend — a JSON file per
- * session on desktop, localStorage on web — with hard caps so the blob
- * can't grow forever. Pure module — no canvas, no React — so the
- * validation and the "what the model reads" formatter are unit-testable.
+ * Saves the drawings on the chart and describes them to the AI model. A drawing is stored by time and price, not by
+ * pixels, so it stays in place when the chart moves. Each chat has its own drawings per coin.
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
@@ -28,13 +20,8 @@ import {
 } from './chartGeometry';
 
 /**
- * DrawKind — what a shape can be.
- *
- * The first seven (trend/hline/ray/rect/brush/fib/text) are the user's tool
- * rail. `channel`, `arrow` and `measured_move` are the shapes a seat actually
- * asks for when it is annotating a setup: a band to say "this is the range",
- * an arrow to point at a level, and a measured move to state the risk and the
- * reward on the chart rather than only in prose.
+ * The trader's tools offer the first seven. A model also uses a channel for a range, an arrow for a level, and a
+ * measured move for risk and reward.
  */
 export type DrawKind =
     | 'trend' | 'hline' | 'hray' | 'vline' | 'ray' | 'rect' | 'price_range' | 'brush' | 'fib' | 'text'
@@ -46,9 +33,7 @@ export interface DrawPoint { t: number; p: number }
 
 export interface ChartDrawing {
     id: string;
-    /** Stable monotonic per-symbol handle (`#D1`, `#D2`, …) shared between
-     *  rendered visual badges and the structured Tier 0 / get_chart_view JSON.
-     *  Never renumbered when other drawings are deleted. */
+    /** A short name such as `#D1`, on the chart and in what the model reads. It stays the same when others are deleted. */
     shortId?: string;
     /** Who created the shape: `'user'` (manual canvas) or `'agent'` (tool). */
     origin?: 'user' | 'agent';
@@ -59,11 +44,10 @@ export interface ChartDrawing {
     createdOnTf?: string;
     /** Optional explicit list of timeframes on which the shape is visible. */
     visibleOnTfs?: string[];
-    /** True for EXECUTION/PLAN shapes (`mark_trade_levels`' Entry/SL/TP lines):
-     *  a stop the model drew on 15m is still the stop when the trader flips to
-     *  1h, so these render on every timeframe (`isDrawingVisibleOnTf` returns
-     *  true immediately). Micro-structure drawings (trend/zones/fibs) keep the
-     *  created-on-TF rule so higher timeframes stay clean. */
+    /**
+     * For entry, stop and targets: they show on every timeframe. Other drawings stay on the timeframe where they were
+     * made.
+     */
     persistAcrossTf?: boolean;
     /** Monotonic edit version for optimistic updates / revision hashing. */
     version?: number;
@@ -75,33 +59,21 @@ export interface ChartDrawing {
     createdAt: number;
     /** Optional user label shown on the shape's first anchor. */
     label?: string;
-    /**
-     * Futures mark price at the moment the shape was drawn (model drawings,
-     * and any canvas shape saved while the live feed was up). This is what
-     * lets the model judge STALENESS — how far price has travelled since the
-     * anchor — not just when it was made. Null for legacy/user shapes that
-     * predate the stamp or were drawn with no live mark available.
-     */
+    /** The price at the time of drawing. It shows how far the price has moved since. Null when it wasn't known. */
     drawnPrice?: number | null;
     /** Stroke weight in CSS px. Optional so every shape saved before the rail
      *  grew a width control still parses; `drawWidthOf` supplies the default. */
     width?: number;
-    /** Dashed stroke (the selection toolbar's style toggle; agent shapes are
-     *  dashed regardless — their dash is the origin marker, not a style). */
+    /** Drawings by a model are always dashed. */
     dash?: boolean;
-    /** Locked against edits and deletes (selection toolbar padlock). A locked
-     *  shape still hovers and selects — that is how it gets unlocked — but
-     *  drags, eraser clicks and deletes refuse until the trader unlocks it. */
+    /** A locked drawing can be selected, but not moved or deleted. */
     locked?: boolean;
     /** Individually hidden via the Object Tree visibility eye. Still persisted
      *  so the trader can toggle it back on without recreating the shape. */
     hidden?: boolean;
 }
 
-/** Two-anchor kinds the rail places with TV/OKX click-click (click anchor 1 →
- *  live preview under the pointer → click anchor 2) AND drag-to-place: a
- *  press-move-release past the click threshold commits immediately, a
- *  press-release in place arms the pending second anchor. */
+/** Shapes with two points. Click twice, or press and drag. */
 export const CLICK_CLICK_KINDS: ReadonlySet<DrawKind> = new Set([
     'trend', 'ray', 'rect', 'price_range', 'channel', 'fib', 'arrow', 'long_position', 'short_position',
 ]);
@@ -113,14 +85,10 @@ export const CLICK_COMMIT_THRESHOLD_PX = 6;
 export const MAX_DRAWINGS_PER_SYMBOL = 40;
 export const MAX_POINTS_PER_DRAWING = 200;
 
-/** How many COINS one session's drawing bucket keeps. `MAX_DRAWINGS_PER_SYMBOL`
- *  bounds each coin, never the map: a long-running session that visited every
- *  coin kept every one of them, so the file grew with the market's listing
- *  count. The map now keeps the newest coins (by their newest shape) and a
- *  dropped coin is REPORTED at write time, never silently forgotten. The
- *  export side caps this store at 1 MiB and skips an over-cap store, so this
- *  coin cap together with the per-symbol cap is what keeps it near that
- *  budget (20 coins x 40 shapes x 200 points can still approach it). */
+/**
+ * The limit per chat, next to the one per coin. The coins with the newest drawings stay, and a dropped coin is
+ * reported. It keeps the store near the 1 MB that a backup takes.
+ */
 export const MAX_COINS_PER_SESSION_DRAWINGS = 20;
 
 const KINDS: readonly string[] = [
@@ -131,24 +99,13 @@ const KINDS: readonly string[] = [
 /** Fibonacci retracement ratios drawn between a fib's two anchors. */
 export const FIB_RATIOS = [0, 0.236, 0.382, 0.5, 0.618, 0.705, 0.786, 1] as const;
 
-/** TradingView-style palette for the user's drawing tools (theme-aligned:
- *  emerald/rose/amber/sky/violet). Lives here (not in the chart component)
- *  so the tool rail and the chart share it without a cyclic import.
- *
- *  These are LITERALS rather than `chartColor()` calls on purpose — this module
- *  is read outside the DOM by the tool rail — but they are the theme's steps by
- *  value, so the 2026-10-27 neutral re-style moved them with the ramps. The
- *  first two MUST keep matching the candles: a drawn trend line in the OLD
- *  up-green next to a live candle in the NEW one reads as two different
- *  meanings for the same colour, which is the one rule the semantic tokens
- *  exist to hold. */
+/**
+ * The colors of the drawing tools. Written out, because the tool bar reads them outside the page. The green and red
+ * must match the candles.
+ */
 export const DRAW_COLORS = ['#e8a33d', '#22d3ee', '#10b981', '#f43f5e', '#e879f9', '#f4f1ea'] as const;
 
-/** The stroke weights the rail's width control cycles through. A short ladder
- *  rather than a free number, for the same reason the colour palette is a
- *  fixed set: a drawing the trader cannot reproduce from the menu is a
- *  drawing they cannot read later. `DRAW_WIDTHS[0]` is the hairline a fib's
- *  interior levels keep, so the default sits one rung up. */
+/** A fixed choice, so that a line can be drawn the same way again. The first one is for the inner lines of a Fibonacci. */
 export const DRAW_WIDTHS = [1, 2, 3, 4] as const;
 export const DRAW_WIDTH_DEFAULT = 2;
 
@@ -234,36 +191,19 @@ const sanitizeDrawings = (parsed: unknown): ChartDrawing[] => {
 };
 
 /**
- * SESSION+COIN-scoped drawings — each Chart AI session owns a MAP of
- * symbol → shapes under one store key (`trade_session_drawings_v1_<user>_<sid>`
- * for the user's shapes, `trade_session_model_v1_<user>_<sid>` for the
- * model's). The bytes go through `storeBackend`, so on DESKTOP each key is a
- * plain JSON file under the store directory (written atomically by the main
- * process, outside the shared ~5 MiB origin budget that session 5 moved every
- * other store off), and on WEB it falls back to localStorage. Switching coins
- * inside a session blanks the canvas; coming BACK to a previous coin restores
- * that coin's shapes; a fresh session starts EMPTY.
- *
- * The write path is DEBOUNCED (DRAWINGS_FLUSH_MS) because a file write per
- * pointer commit is real I/O, and it is read-through-MIRROR: the mirror is
- * the authority from the moment a load resolves or a write happens, so a
- * slow disk read can never clobber shapes the trader just drew, and a rapid
- * coin/session switch always reads a consistent map.
+ * The drawings of a chat, by coin. The trader's and the model's are saved apart. On the desktop each is a file, in a
+ * browser it is `localStorage`. Saves wait a moment, and until then a copy in memory has the newest state.
  */
 const DRAWINGS_FLUSH_MS = 400;
 const coinMapMirror = new Map<string, Record<string, ChartDrawing[]>>();
 const pendingFlushes = new Map<string, ReturnType<typeof setTimeout>>();
-/** Stores explicitly deleted this boot. An in-flight flush captured before the
- *  delete must not write its stale bytes back over the removal — the delete's
- *  mirror entry is gone, but the flush already HOLDS the old map. */
+/** Deleted since the start. A save that was already waiting must not bring them back. */
 const deletedStores = new Set<string>();
 
-/** What a pending flush must protect. `keep` holds coins written with shapes
- *  since the last flush: a legacy-migrated coin ranks old by `createdAt`, yet
- *  its legacy key is deleted once this write reports success. `cleared` holds
- *  coins explicitly emptied: the empty bucket must win over the stored copy,
- *  or the read-merge-write would resurrect the drawings the trader erased.
- *  Both are dropped only after a verified write. */
+/**
+ * What the next save must not lose. `keep`: coins that got drawings, even old ones. `cleared`: coins that were emptied,
+ * so the stored drawings must not come back. Both are forgotten once the save worked.
+ */
 const flushGuards = new Map<string, { keep: Set<string>; cleared: Set<string> }>();
 const guardsFor = (storeKey: string): { keep: Set<string>; cleared: Set<string> } => {
     let guards = flushGuards.get(storeKey);
@@ -274,17 +214,10 @@ const guardsFor = (storeKey: string): { keep: Set<string>; cleared: Set<string> 
     return guards;
 };
 
-/** Keys whose mirror came from a completed store read. A key that was never
- *  read can still be WRITTEN (a model shape arriving for a bucket the chart
- *  has not opened) — its flush must merge with the disk's current content,
- *  the same read-merge-write the synchronous writer used to do, or the file's
- *  other coins are lost to a map the session never saw. */
+/** Stores that were read. A save to one that wasn't must read it first, or the drawings on other coins would be lost. */
 const mirrorLoaded = new Set<string>();
 
-/** Resolves TRUE only when the bytes are on disk. The legacy migration
- *  deletes the old key on this answer, so a `Promise.resolve()` for "nothing
- *  to write" or an ignored `{ ok: false }` is a data-loss path: the caller
- *  would clear the old home without a verified new one. */
+/** True only when the data is really saved, because the caller then deletes the old copy. */
 const flushCoinMap = (storeKey: string): Promise<boolean> => {
     const timer = pendingFlushes.get(storeKey);
     if (timer !== undefined) { clearTimeout(timer); pendingFlushes.delete(storeKey); }
@@ -299,10 +232,8 @@ const flushCoinMap = (storeKey: string): Promise<boolean> => {
     }
     return readCoinMap(storeKey).then(res => {
         if (deletedStores.has(storeKey)) return false; // deleted mid-read
-        // A read we could not complete is NOT an empty map. Writing the
-        // partial mirror here would drop the file's other coins, and the
-        // caller would then delete the legacy key on a "successful" write.
-        // Leave the bytes alone; a later load retries.
+        // The store couldn't be read, which doesn't mean it is empty. A save now would drop the other coins. The next
+        // load tries again.
         if (!res.ok) return false;
         const guards = flushGuards.get(storeKey);
         const merged = { ...res.value, ...mirror };
@@ -318,8 +249,7 @@ const flushCoinMap = (storeKey: string): Promise<boolean> => {
     }).catch(() => false);
 };
 
-/** Push every pending drawing write to the store NOW — on session switches
- *  and app close (a debounced write that never fires is a lost drawing). */
+/** For a change of chat and when the app closes. */
 export const flushDrawings = (): Promise<unknown> =>
     Promise.all([...pendingFlushes.keys()].map(flushCoinMap));
 
@@ -354,18 +284,10 @@ const readCoinMap = async (storeKey: string): Promise<{ ok: true; value: Record<
     return { ok: true, value: parsed.ok ? (parseCoinMapValue(parsed.value) ?? {}) : {} };
 };
 
-/** Keep the newest coins in a session map and NAME the ones evicted. "Newest"
- *  is the coin's newest shape, so a coin drawn on yesterday outranks one
- *  abandoned last week whatever order the keys were written in. Applies on the
- *  WRITE path only: the read path must not quietly lose a coin the trader can
- *  still see until the next save.
- *
- *  `mustKeep` names the coins a pending write cannot lose. Each survives even
- *  when its shapes are old: a legacy migration imports a coin whose
- *  `createdAt` long predates the session, and the caller deletes the legacy
- *  bucket once this write reports success. Only coins with shapes are pinned
- *  here; a cleared coin is carried by the flush guard's tombstone instead, so
- *  an empty bucket never displaces another coin's drawings. */
+/**
+ * Keeps the coins with the newest drawings and names those it dropped. `mustKeep` lists coins that always stay. Only a
+ * save drops coins, never a load.
+ */
 const fitCoinMap = (store: Record<string, ChartDrawing[]>, mustKeep?: Iterable<string>): { store: Record<string, ChartDrawing[]>; dropped: string[] } => {
     const coins = Object.keys(store);
     if (coins.length <= MAX_COINS_PER_SESSION_DRAWINGS) return { store, dropped: [] };
@@ -396,21 +318,15 @@ const reportDroppedCoins = (dropped: string[]): void => {
     }
 };
 
-/** The session's coin map. First touch reads the store (async — the file on
- *  desktop, localStorage on web, with the store's own one-time migration of
- *  pre-file localStorage bytes); every later read — and every read that
- *  overlaps a write — is served from the mirror. */
+/** Reads the store once. After that the copy in memory answers. */
 const loadCoinMap = async (storeKey: string): Promise<Record<string, ChartDrawing[]>> => {
     if (coinMapMirror.has(storeKey)) return coinMapMirror.get(storeKey)!;
     const res = await readCoinMap(storeKey);
     // A write that happened while the read was in flight wins.
     if (coinMapMirror.has(storeKey)) return coinMapMirror.get(storeKey)!;
     if (!res.ok) {
-        // A TRANSIENT read failure must not seed an empty authoritative
-        // mirror: that would freeze the bucket as empty for the boot and let
-        // the next flush overwrite the file. Leave unloaded — a later load
-        // retries, and flushCoinMap's read-merge-write still protects a
-        // write that lands before any successful read.
+        // The store couldn't be read. An empty copy would replace the file at the next save, so nothing is kept and the
+        // next load tries again.
         return {};
     }
     coinMapMirror.set(storeKey, res.value);
@@ -441,10 +357,7 @@ const saveCoinMap = (storeKey: string, symbol: string, drawings: ChartDrawing[])
     pendingFlushes.set(storeKey, setTimeout(() => { pendingFlushes.delete(storeKey); void flushCoinMap(storeKey); }, DRAWINGS_FLUSH_MS));
 };
 
-/** The mirror's answer for one coin, without touching the store — the sync
- *  merge base `drawingsControl` mutates against once the initial async load
- *  has resolved. Empty until then, and a write before the load still lands:
- *  the mirror is authoritative from its first touch. */
+/** From the copy in memory. Empty before the first load. */
 export const readSessionDrawingsSync = (bucket: 'user' | 'model', sessionId: string, symbol: string, username = getActiveUsername()): ChartDrawing[] =>
     coinMapMirror.get(bucket === 'user'
         ? sessionStorageKey(username, sessionId)
@@ -460,31 +373,15 @@ const hydrateBucketDrawings = (
     return ensureStableShortIds(withOrigin, symbol);
 };
 
-/**
- * SESSION+COIN-scoped USER drawings — each Chart AI session owns a map of
- * symbol → shapes. Switching coins blanks the canvas; coming BACK restores
- * that coin's shapes; a fresh session starts EMPTY.
- */
+/** The trader's drawings on one coin. A new chat starts empty. */
 export const loadSessionDrawings = async (sessionId: string, symbol: string, username = getActiveUsername()): Promise<ChartDrawing[]> => {
     const raw = (await loadCoinMap(sessionStorageKey(username, sessionId)))[symbol.toUpperCase()] ?? [];
     return hydrateBucketDrawings(raw, symbol, 'user');
 };
 
 /**
- * The ONE load a chart uses: the scope's session bucket, plus a ONE-TIME
- * import of the legacy per-symbol bucket (`trade_drawings_v1_<user>_<sym>`)
- * for a coin the session bucket has never seen. Before sessions existed the
- * charts saved there, and no session chart ever read those keys again —
- * orphaned bytes (779cb746's bug was two live buckets; those were a third,
- * unread one). Rules:
- *  · a session bucket that already has shapes for the coin is left alone —
- *    the trader drew there after the legacy window, and overwriting would be
- *    data loss;
- *  · the legacy key is deleted only after the session write reports SUCCESS,
- *    so the bytes are verified in the new home before the old one is cleared.
- *    A failed or skipped write keeps the legacy key — the next load retries.
- *    A read that fails is a skipped write: the partial mirror is never written
- *    over the store, and the legacy key survives.
+ * The drawings of a chat. The first time, it also takes over drawings from before each chat had its own. A coin that
+ * already has drawings is left alone. The old copy is deleted only after the save worked.
  */
 export const loadSessionDrawingsWithLegacy = async (sessionId: string, symbol: string, username = getActiveUsername()): Promise<ChartDrawing[]> => {
     const wanted = symbol.toUpperCase();
@@ -504,12 +401,7 @@ export const loadSessionDrawingsWithLegacy = async (sessionId: string, symbol: s
 export const saveSessionDrawings = (sessionId: string, symbol: string, drawings: ChartDrawing[], username = getActiveUsername()): void =>
     saveCoinMap(sessionStorageKey(username, sessionId), symbol, hydrateBucketDrawings(drawings, symbol, 'user'));
 
-/**
- * The MODEL's drawn shapes — the SAME per-session-per-coin machinery, its OWN
- * bucket (`trade_session_model_v1`) so the user's eraser/clear and the model's
- * `clear_chart_drawings(scope:"model")` never clobber each other — and BOTH
- * survive a coin switch instead of the model's lines vanishing.
- */
+/** The model's drawings are saved apart, so clearing one side leaves the other. */
 export const loadSessionModelDrawings = async (sessionId: string, symbol: string, username = getActiveUsername()): Promise<ChartDrawing[]> => {
     const raw = (await loadCoinMap(sessionModelStorageKey(username, sessionId)))[symbol.toUpperCase()] ?? [];
     return hydrateBucketDrawings(raw, symbol, 'agent');
@@ -518,9 +410,7 @@ export const loadSessionModelDrawings = async (sessionId: string, symbol: string
 export const saveSessionModelDrawings = (sessionId: string, symbol: string, drawings: ChartDrawing[], username = getActiveUsername()): void =>
     saveCoinMap(sessionModelStorageKey(username, sessionId), symbol, hydrateBucketDrawings(drawings, symbol, 'agent'));
 
-/** Deleting a session deletes its drawings — BOTH buckets, the pending
- *  debounce, and the mirror, or a deleted session's shapes come back on a
- *  same-id session or linger in the store forever. */
+/** Both kinds, and the copy in memory too, or they would come back. */
 export const deleteSessionDrawings = async (sessionId: string, username = getActiveUsername()): Promise<void> => {
     for (const storeKey of [sessionStorageKey(username, sessionId), sessionModelStorageKey(username, sessionId)]) {
         const timer = pendingFlushes.get(storeKey);
@@ -532,9 +422,7 @@ export const deleteSessionDrawings = async (sessionId: string, username = getAct
     }
 };
 
-/** A restore replaced the files under the mirror. Drop the cache — including
- *  any pending debounce — so the next read comes from the restored store
- *  rather than the shapes that were live before the import. */
+/** After a restore, the next read must come from the store. */
 export const resetDrawingsCache = (): void => {
     for (const timer of pendingFlushes.values()) clearTimeout(timer);
     pendingFlushes.clear();
@@ -556,11 +444,8 @@ export type ModelColorName = keyof typeof MODEL_COLOR_NAMES;
 const DEFAULT_START_BARS_AGO = 40;
 
 /**
- * Convert a model's draw_on_chart / mark_trade_levels call into data-space
- * drawings. The model expresses anchors as PRICES plus "bars ago" offsets
- * (it cannot know wall-clock bar times); `lastBarTime` (unix seconds of the
- * newest candle) + `barSeconds` re-anchor them onto the real axis. Pure so
- * the conversion is unit-testable.
+ * Turns a model's drawing into times and prices. A model gives prices and "bars ago", because it doesn't know the exact
+ * times.
  */
 /** Past this gap the level is far enough from price that the model was not
  *  reading the current market. Generous on purpose - see the draw site.
@@ -612,10 +497,7 @@ export const drawingFromChartTool = (
         };
     }
 
-    // One rule, shared: `Number.isFinite` is not enough, because 0 and -1 are
-    // both finite and neither is a price. This used to accept them, producing
-    // a line at zero and an unconditional "Drew on the chart" receipt for a
-    // shape that cannot exist. See priceArgError in tradePlanLevels.
+    // 0 and -1 are numbers, but no prices.
     const rawPrices = Array.isArray(args.prices) ? args.prices : [];
     // hline/text are a single level; measured_move is entry + stop + target;
     // everything else is two anchors.
@@ -664,14 +546,8 @@ export const drawingFromChartTool = (
             ]
             : [{ t: barAt(start), p: prices[0] }, { t: barAt(end), p: prices[1] }];
 
-    // Snap-to-structure, and the warning that price is already through it.
-    //
-    // A seat reading "support at 62150" off a chart that printed 62147.3 is not
-    // wrong by a trading decision, it is wrong by a transcription - it cannot
-    // see the digits. So the code measures the level: the model supplies
-    // intent, the chart supplies the price. Only hlines are snapped; a trend or
-    // zone needs BOTH anchors to keep its slope, and moving one end of a line
-    // to a nearby swing would tilt it rather than correct it.
+    // Moves a level to the swing it meant, because a model reads prices off slightly wrong. Only for a horizontal line:
+    // moving one end of a slanted line would change its slope.
     let snapNote = '';
     let throughNote = '';
     if (kind === 'hline') {
@@ -682,13 +558,8 @@ export const drawingFromChartTool = (
                 snapNote = ` (snapped to the swing at ${snapped.price}, ${Math.abs(((snapped.price - prices[0]) / prices[0]) * 100).toFixed(2)}% from your ${prices[0]})`;
                 points[0].p = snapped.price;
             }
-            // Price is already well past the level, so whatever the model was reading is
-            // not where price is. This does NOT claim the level is wrong - a
-            // target far above is normal, and a broken level is how a model
-            // discovers it is wrong - so it states the gap and lets the model
-            // decide. Deliberately a generous 2%: a level the market is sitting
-            // on needs no comment, and warning on the ordinary case would train
-            // the model to ignore the receipt.
+            // Says how far the price is from the level, without calling it wrong. Below 2% it says nothing, or the
+            // model would stop reading the note.
             const gapPct = Math.abs((points[0].p - drawn) / drawn) * 100;
             if (gapPct > PRICE_ALREADY_PAST_PCT) {
                 throughNote = ` NOTE: price is ${drawn}, ${gapPct.toFixed(1)}% ${drawn < points[0].p ? 'above' : 'below'} your level at ${points[0].p}. If you meant a level price is currently holding, this is not it.`;
@@ -730,12 +601,8 @@ const parseOptionalDirection = (raw: unknown): { direction?: PlannedRiskDirectio
 };
 
 /**
- * Convert a mark_trade_levels call into labeled horizontal lines: Entry
- * (sky), SL (rose), TPs (amber). One drawing per level, in that order.
- *
- * Enforces deterministic directional bracket geometry: SL and TP(s) may never
- * sit on the same side of Entry, sit equal to Entry, or contradict an explicit
- * `direction` (`Long` requires SL < Entry < TP; `Short` requires TP < Entry < SL).
+ * Lines for entry, stop and targets. The stop and the targets must be on opposite sides of the entry, and must fit
+ * `direction` when it is given.
  */
 export const drawingsFromLevelTool = (
     args: { entry?: unknown; stopLoss?: unknown; takeProfits?: unknown; direction?: unknown },
@@ -752,10 +619,7 @@ export const drawingsFromLevelTool = (
     const num = (v: unknown): number | null => usablePrice(v);
     const entry = num(args.entry);
     const stop = num(args.stopLoss);
-    // Same rule as draw_on_chart, named per field so the model is told which
-    // level is wrong. takeProfits is filtered rather than rejected wholesale
-    // because a model that emits one bad target alongside two good ones should
-    // still get those two drawn.
+    // One bad target doesn't drop the good ones.
     const tps = (Array.isArray(args.takeProfits) ? args.takeProfits : [])
         .map((raw, i) => {
             const bad = priceArgError(raw, `takeProfits[${i}]`);
@@ -765,12 +629,7 @@ export const drawingsFromLevelTool = (
         .filter((n): n is number => n !== null)
         .slice(0, 5);
     if (entry === null) {
-        // Two different failures, and the model needs to be told which. A
-        // missing entry is a required-field problem ("you forgot it"); an
-        // entry of 0 is a value problem ("that cannot be a price"). Collapsing
-        // them loses the distinction, and "entry must be a number" for an
-        // absent field reads as if something malformed was sent rather than
-        // nothing at all.
+        // A missing entry and an entry of 0 are different mistakes, so the model gets different messages.
         const absent = args.entry === undefined || args.entry === null || args.entry === '';
         return {
             drawings: [],
@@ -857,12 +716,7 @@ export const drawingsFromLevelTool = (
     return { drawings };
 };
 
-/**
- * Pure symbol filter for AI plan / model drawings: keeps shapes tagged for
- * `activeSymbol` (case-insensitive) plus legacy/untagged shapes, while hiding
- * shapes explicitly tagged for a different coin so switching or presenting a
- * cross-symbol plan never pins e.g. ETH Entry/SL/TP lines on a BTC chart.
- */
+/** Hides drawings that belong to another coin. One without a coin is always shown. */
 export const filterDrawingsForSymbol = <T extends Pick<ChartDrawing, 'symbol'>>(
     drawings: readonly T[],
     activeSymbol: string,
@@ -876,26 +730,8 @@ export const filterDrawingsForSymbol = <T extends Pick<ChartDrawing, 'symbol'>>(
 };
 
 /**
- * Turn a DETECTED pattern into drawings, from the anchors the detector already
- * computed.
- *
- * This exists to remove a whole class of error rather than to add a feature.
- * The model was asked to name a structure and then to place it: it read
- * "Shoulders at ~62150.00" out of a sentence and passed 62150 back as a price.
- * When it was slightly wrong — and it was, whenever the pattern was far enough
- * back or the round trip lost a digit — the level was wrong by construction
- * and nothing could detect it, because the drawing and the pattern were never
- * related.
- *
- * Here the model picks WHICH structure ("the head and shoulders") and the code
- * decides where it goes, from the same {price, time} the touch count was
- * measured on. The two cannot disagree, because there is only one of them.
- *
- * `line` (the edge whose touches were counted) is preferred over the raw
- * anchor list: a triangle groups its anchors BY SIDE, so first-to-last across
- * that list would draw a line from a high to a low that nobody described.
- *
- * Pure: no canvas, no React, so the conversion is unit-testable.
+ * Draws a pattern from the points that the detector found. The model only says which pattern it means. If it gave the
+ * prices itself, they could be slightly wrong.
  */
 export const drawingsFromDetectedPattern = (
     pattern: {
@@ -924,16 +760,12 @@ export const drawingsFromDetectedPattern = (
     }
     const drawnPrice = finiteNum(ctx?.drawnPrice ?? undefined) ?? undefined;
     const label = `${pattern.name} · ${pattern.touches} touch${pattern.touches === 1 ? '' : 'es'}`;
-    // A confirmed shape is drawn in emerald and an unconfirmed one in sky, so
-    // the confidence is legible on the chart itself rather than only in the
-    // receipt. This is the same measured/asserted distinction the axis already
-    // carries for verdict levels.
+    // Green when it has enough touches, blue when it doesn't.
     const color = pattern.touches >= TOUCHES_TO_CONFIRM_FOR_DRAWING
         ? MODEL_COLOR_NAMES.emerald
         : MODEL_COLOR_NAMES.sky;
     const mkPoint = (a: PatternAnchor): DrawPoint => ({ t: a.time, p: a.price });
-    // A flat edge (the same price at both ends) is a LEVEL, not a line — a
-    // near-zero-slope "trend" is a 1px smudge nobody can aim at.
+    // With the same price at both ends it is a level, so it becomes a horizontal line.
     const flat = Math.abs(pair[1].price - pair[0].price) / Math.max(1e-9, pair[0].price) < 0.0005;
     const kind: DrawKind = flat ? 'hline' : 'trend';
     const shortId = allocateDrawingShortId(ctx?.symbol, ctx?.existing);
@@ -959,7 +791,7 @@ export const drawingsFromDetectedPattern = (
  *  import the detector. */
 const TOUCHES_TO_CONFIRM_FOR_DRAWING = 3;
 
-/** Minimum anchors per kind — guards against junk shapes reaching storage. */
+/** Null when the shape has too few points. */
 export const pointsForKind = (kind: DrawKind, points: DrawPoint[]): DrawPoint[] | null => {
     if (kind === 'hline' || kind === 'hray' || kind === 'vline' || kind === 'text') {
         return points.length >= 1 ? [points[0]] : null;
@@ -987,19 +819,11 @@ const agoLabel = (ms: number): string => {
     return `${(mins / (60 * 24)).toFixed(1)} days`;
 };
 
-/** A drawing is worth re-checking when price has moved ≥1% off its draw-time
- *  mark, or it was anchored ≥4 hr ago. Soft — phrased as a caveat, not a
- *  verdict, so the model re-anchors without being told its read is wrong. */
+/** A drawing may be out of date when the price moved 1% or 4 hours have passed. The model gets a note, no verdict. */
 export const DRAWING_STALE_DRIFT_PCT = 1;
 export const DRAWING_STALE_AGE_MS = 4 * 60 * 60 * 1000;
 
-/**
- * A trailing "(drawn …)" note for one shape. Always names the Manila draw time
- * (the clock the user sees); with a live `fresh` context it adds how long ago
- * and — when a draw-time price was recorded — how far the current mark has
- * travelled since, flagging possibly-stale shapes so the model knows to
- * re-anchor before leaning on them.
- */
+/** When it was drawn, and with `fresh` also how long ago that was and how far the price moved since. */
 const freshnessNote = (d: ChartDrawing, fresh?: { priceNow: number | null; nowMs: number }): string => {
     if (!fresh) return ` (drawn ${phtStamp(d.createdAt)})`;
     const ageMs = fresh.nowMs - d.createdAt;
@@ -1052,11 +876,8 @@ const formatEvalTail = (ev: DrawingEvaluatedAtNow | undefined): string => {
 };
 
 /**
- * The chart in words for the model: one line per shape with stable `#D` handle,
- * origin (User vs AI), kind, anchors, concrete fib prices, and — when an
- * `evalCtx` is supplied — exact scale-aware `evaluatedAtNow` projection, ATR
- * distance and touch count. Used by get_chart_view and the per-message context
- * packet so the model sees what's on the chart.
+ * One line per drawing: its name, who made it, the kind and the prices. With `evalCtx` also where a line stands now,
+ * how far that is in ATR and how often the price touched it.
  */
 export const describeDrawingsForModel = (
     drawings: ChartDrawing[],
@@ -1070,8 +891,7 @@ export const describeDrawingsForModel = (
             evalById.set(ev.id, ev);
         }
     }
-    // Times are Philippine (Manila) throughout — the model reads and repeats
-    // the SAME clock the user sees on the chart.
+    // In the Philippines' time, like the chart.
     const describeOne = (d: ChartDrawing): string | null => {
         const ev = evalById.get(d.id);
         const handle = d.shortId ? `${d.shortId} ` : ev?.shortId ? `${ev.shortId} ` : '';

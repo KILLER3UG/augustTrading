@@ -1,23 +1,9 @@
 /**
- * SessionGuardService — deterministic session-state guardrails (Batch 2).
- *
- * Pure functions over the profile tradeLog: realized day P&L (UTC), trades
- * opened today, and the current loss streak decide verdicts. No LLM, no
- * side effects — the research is unambiguous that these numbers must not be
- * negotiable in the moment ("over 63% of traders have lost an account in a
- * single day"; 73% of one auditor's losses came after the day's first red).
- *
- * Prop-firm defaults (research-tight end; the looser FTMO set — 3%/3 trades/
- * 60 min — is available through the config):
- *   - daily-loss limit: 2% of equity (Topstep auto-flatten level)
- *   - max trades/day: 2 (one win = done; one loss = one attempt then done)
- *   - streak pause: 2 consecutive losses
- *   - post-loss cooldown: 4h (cortisol clears ~90 min; the guard adds margin)
- *
- * Breaker behavior: warn at 50% of the daily cap, hard interstitial at 80%,
- * stand-down at 100% until the next UTC day. This is an advisory app, not a
- * broker: warn-first, never hard-block, with an explicit "continue anyway"
- * override that is itself journaled (overrideAt + overrideReason).
+ * Limits for a trading day, worked out from the trade log alone: no model and no exceptions in the heat of the moment.
+ * A day is a UTC day.
+ * Defaults: 2% loss of the account, 2 trades, a pause after 2 losses in a row, and 4 hours of waiting after a loss.
+ * FTMO's looser set is below.
+ * It warns at 50% of the daily loss, more strongly at 80%, and stops at 100% until the next UTC day.
  */
 
 import { LoggedTrade } from '../../types/trade';
@@ -34,12 +20,7 @@ export interface SessionGuardConfig {
     lossStreakPause: number;
     /** Post-loss cooldown in minutes. */
     postLossCooldownMin: number;
-    /**
-     * The trader's per-trade risk budget (percent of equity, e.g. 1). Used
-     * to convert pnlPercent-only autopilot rows to dollars when no
-     * investmentAmount exists: a row resolved at its stop
-     * counts as exactly -riskUsd. Defaults to the harness risk setting.
-     */
+    /** The risk per trade in percent of the account. Needed for rows that have only a percent and no amount. */
     tradeRiskPercent: number;
 }
 
@@ -51,7 +32,7 @@ export const DEFAULT_SESSION_GUARD: SessionGuardConfig = {
     tradeRiskPercent: 1,
 };
 
-/** FTMO's looser preset — the config alternative named in the research. */
+/** FTMO's looser limits. */
 export const FTMO_SESSION_GUARD: SessionGuardConfig = {
     ...DEFAULT_SESSION_GUARD,
     dailyLossLimitPct: 0.03,
@@ -59,15 +40,8 @@ export const FTMO_SESSION_GUARD: SessionGuardConfig = {
 };
 
 /**
- * Dollar P&L of one journal row (corrected during
- * implementation): pnlAmount is authoritative when present. pnlPercent is
- * a LEVERAGED POSITION percent (autopilot rows carry e.g. -200 = the
- * position lost 200% of its margin). Dollars = margin × pct/100, where the
- * margin is the captured investmentAmount when known, else the 1%-of-
- * equity risk base (the documented convention: -200 leveraged = -$200 on
- * $10k). The original audit claim of a "double division" was a
- * miscalculation — the convention is sound; the real gap was ignoring
- * investmentAmount when present.
+ * Profit of a row in dollars. `pnlAmount` wins. `pnlPercent` includes leverage and is a percent of the margin; the
+ * margin is `investmentAmount`, or else the planned risk (-200 on a $100 margin is -$200).
  */
 export const rowPnlUsd = (
     t: LoggedTrade,
@@ -86,7 +60,7 @@ export const rowPnlUsd = (
 type GuardLevel = 'clear' | 'notice' | 'warning' | 'standdown';
 
 interface SessionGuardVerdict {
-    /** Worst active level — drives the banner color and the interstitial. */
+    /** The worst active level; sets the colour of the banner. */
     level: GuardLevel;
     /** Realized P&L for the current UTC day, in dollars. */
     dayPnlUsd: number;
@@ -110,7 +84,6 @@ interface SessionGuardVerdict {
     lossBudgetUsed: number;
 }
 
-
 /** UTC midnight of the day containing `now` (or the current instant). */
 export const utcDayStart = (now: Date = new Date()): Date => {
     const d = new Date(now);
@@ -123,11 +96,7 @@ const isOpenOfDay = (ts: string | undefined, dayStart: number, now: number): boo
     return Number.isFinite(t) && t >= dayStart && t <= now;
 };
 
-/**
- * Today's realized P&L in dollars — per-row conversion via rowPnlUsd
- * (pnlAmount authoritative; pnlPercent through the position's margin or
- * the planned risk base, never a double-divided percent-of-equity).
- */
+/** Today's closed profit in dollars, row by row through `rowPnlUsd`. */
 const dayPnl = (trades: LoggedTrade[], dayStart: number, now: number, equityUsd: number, tradeRiskPercent = 1): number => {
     let total = 0;
     for (const t of filterTradesBySimulationMode(trades, 'real')) {
@@ -165,11 +134,8 @@ export const assessSession = (
     // pause. One filter here covers every consumer below; the private helpers
     // repeat it so no future caller can reintroduce simulated evidence.
     const trades = filterTradesBySimulationMode(allTrades, 'real');
-    // Fail closed: with no configured equity there is no loss budget to
-    // measure, so the guard cannot honestly say 'clear'. The old $10,000
-    // stand-in handed a confident verdict to a user who never set an
-    // account. Trades/streaks are still counted — only the dollar tiers
-    // depend on equity.
+    // Without an account size there is no loss limit, so the guard can't say "clear". Trades and losses in a row are
+    // still counted.
     if (!(equityUsd > 0)) {
         const tradesTodayNoEq = trades.filter(t =>
             isOpenOfDay(t.analysis?.createdAt ?? t.timestamp, utcDayStart(now).getTime(), now.getTime())
@@ -194,17 +160,13 @@ export const assessSession = (
     const pnl = dayPnl(trades, dayStart, nowMs, equityUsd, config.tradeRiskPercent ?? 1);
     const eq = equityUsd;
     const lossBudgetUsd = eq * config.dailyLossLimitPct;
-    // Only losses consume the budget — a green day never trips the breaker.
+    // Only losses count. A day in profit never trips it.
     const lossConsumedUsd = Math.min(0, pnl);
     const lossBudgetUsed = lossBudgetUsd > 0 ? Math.min(1, Math.abs(lossConsumedUsd) / lossBudgetUsd) : 0;
     const dayPct = eq > 0 ? pnl / eq : 0;
 
     const tradesToday = trades.filter(t =>
-        // Trade cap buckets by OPEN time (the signal's createdAt), not the
-        // close timestamp — a trade opened 23:50 UTC and closed 00:10 is
-        // Still a trade of yesterday's session (corrected by
-        // review: `timestamp` is stamped at outcome-capture, so it is
-        // already close time and is right for P&L/streak/cooldown).
+        // Counted by when the trade was opened. `timestamp` is when the result was written, which can be the next day.
         isOpenOfDay(t.analysis?.createdAt ?? t.timestamp, dayStart, nowMs)
         && t.outcome !== TradeOutcome.SKIPPED
         && t.outcome !== TradeOutcome.ENTRY_NOT_HIT,
@@ -277,41 +239,21 @@ export const assessSession = (
 
 /** Compact block injected into the debate context so the moderator can weigh it. */
 
-/**
- * Next UTC midnight after `now` — the earliest a stand-down can lift. Exposed
- * for the banner's "until 00:00 UTC" copy.
- */
+/** The next UTC midnight, when a stop ends at the earliest. */
 
-// ─── Enforcement (the redesign's flow-flaw fix) ─────────────────────────────
-// The verdict machine above had no consumer: the limits were editable in
-// Settings and changeable through the risk-change card, but nothing refused a
-// log that breached them. The owner's ruling is that guard rules are enforced
-// DETERMINISTICALLY — the same way the min-edge floor refuses a sub-floor plan:
-// no same-moment override, the recourse is the gated path (a risk-change card
-// loosening the limit, two taps for a loosen). The four active arms block; the
-// budget tiers and an unset equity only warn.
+// The limits are enforced: a trade that breaks one is refused, with no way around it in the moment. The trader can
+// loosen the limit on a card, which takes two taps. The budget levels and a missing account size only warn.
 
 export interface GuardEnforcement {
-    /** Non-null when a NEW trade is refused right now. The card prints it and
-     *  the log writer refuses with it — both read this one function, so the
-     *  button and the writer cannot disagree. */
+    /** Why a new trade is refused now, or null. The card and the journal both read it. */
     block: string | null;
     /** Non-blocking lines the card prints (budget used, equity unset). */
     warnings: string[];
 }
 
-// ─── The daily standdown latch (review finding F6, owner ruling) ────────────
-// Tightening riskPercent for FUTURE trades must never retroactively shrink
-// today's already-settled losses to slip past a daily-loss standdown: the
-// budget converts pnlPercent-only rows with the CURRENT risk percent, so a
-// one-tap tighten used to shrink the measured loss and lift the block. The
-// ruling: once the daily-loss limit trips for a UTC day, the standdown LATCHES
-// for that day, and only a LOOSENED daily-loss limit (the trader's own
-// settings write — the same path the two-tap guard/risk loosen card uses)
-// clears it. Pure assessSession stays pure: the latch is applied by the
-// enforcement sites through applyDailyStanddownLatch, which both reads and
-// writes the day latch. localStorage-backed so a reload cannot clear a
-// standing standdown.
+// Once the daily loss limit is hit, it stays hit for that UTC day. The risk percent is used to work out losses, so
+// lowering it would otherwise shrink today's loss and lift the stop. Only a looser daily loss limit clears it. Stored,
+// so a reload changes nothing. `assessSession` doesn't know about it; `applyDailyStanddownLatch` adds it.
 
 const DAY_LATCH_KEY_PREFIX = 'guard_day_latch_v1_';
 
@@ -334,16 +276,12 @@ const writeDayLatch = (latch: DayLatch): void => {
     } catch { /* a latch that cannot persist still holds for this session */ }
 };
 
-/** Apply (and record) the daily standdown latch to one verdict.
- *
- *  - The verdict says the daily limit is HIT: latch the day (idempotent) and
- *    return the verdict unchanged.
- *  - A latch exists for TODAY and the configured limit has NOT been loosened
- *    past the latched one: force `dailyLossHit` true regardless of what the
- *    current conversion computes — a riskPercent tighten cannot un-trip it.
- *  - The configured limit IS looser than the latched one: the trader loosened
- *    the limit through the gated path — clear the latch and recompute
- *    honestly. A TIGHTEN never clears it. */
+/**
+ * Applies the day's stop to a verdict:
+ * - The limit is hit: note it for today.
+ * - It was hit earlier today and the limit isn't looser now: it stays hit, whatever the loss works out to.
+ * - The limit is looser now: forget the note and use the new result.
+ */
 export const applyDailyStanddownLatch = (
     verdict: SessionGuardVerdict,
     config: SessionGuardConfig,
@@ -383,16 +321,8 @@ const clearDailyStanddownLatch = (): void => {
 export const __clearDailyLatchForTests = (): void => { clearDailyStanddownLatch(); };
 
 export const guardEnforcement = (v: SessionGuardVerdict): GuardEnforcement => {
-    // KNOWN SIDE DOOR (review finding F6, accepted as a design tension): the
-    // daily-loss budget converts pnlPercent-only rows with the CURRENT risk
-    // percent, and riskPercent is a risk-change target where LOWER classifies
-    // as tighten = one tap. A one-tap tighten therefore also shrinks today's
-    // measured dollar loss and can lift a daily-loss standdown without the
-    // two-tap loosen. Accepted: a tighten genuinely reduces per-trade risk
-    // (the direction the asymmetry fast-paths), the conversion is an estimate
-    // for rows without pnlAmount, and the two-tap arm guards LOOSENING the
-    // limit itself. Flagged for the owner rather than papered over with a
-    // day-latched block.
+    // One gap is accepted: lowering the risk percent takes one tap and shrinks today's estimated loss for rows without
+    // an amount, so it can keep the limit from being reached. Once it was reached, the day's stop holds.
     const block = v.dailyLossHit
         ? `The daily loss limit is consumed (${(v.dayPnlPct * 100).toFixed(2)}% of equity today) — the session stands down until the next UTC day. Loosen the limit through a risk-change card if you mean it.`
         : v.tradeCapHit

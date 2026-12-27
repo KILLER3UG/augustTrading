@@ -8,16 +8,7 @@ import { Filesystem, Directory, Encoding } from '@capacitor/filesystem';
 import { isNativePlatform } from './runtimePlatform';
 import { devLog } from '../../utils/devLog';
 
-/**
- * Export data as a downloadable/shareable JSON file
- * 
- * On Android/iOS: Writes to cache directory then shares the file
- * On Web: Creates a blob download
- * 
- * @param data - The data object to export
- * @param filename - The filename (without path)
- * @returns Promise resolving to success status
- */
+/** On a phone the file goes to the cache folder and is shared. In a browser it is downloaded. */
 export const exportTextAsFile = async (
     content: string,
     filename: string
@@ -189,7 +180,6 @@ export const canShare = async (): Promise<boolean> => {
     }
 };
 
-
 import { getAllKeys, getPreference, getPreferenceObject, setPreference, setPreferenceObject, PREF_KEYS, listedKeyFor } from './PreferencesService';
 import { readStore } from './storeBackend';
 import { PROFILE_KEY_PREFIX } from './dbService';
@@ -202,9 +192,10 @@ import { CASE_ARCHIVE_KEY_PREFIX } from '../learning/caseBook/mergeCaseArchive';
 import { resetForUserSwitch } from '../trade/chatStore';
 import { readTrackingSnapshot } from '../tracking/positionStore';
 
-/** The one transform every exported value passes through. It is allowed to make
- *  a backup SMALLER or LESS REVEALING than the live store — never to change what
- *  the owner would read back on this device. */
+/**
+ * Every saved value passes through here on its way into a backup. A value may lose secrets or size, but never change
+ * its meaning.
+ */
 const redactPreferenceValue = (key: string, value: unknown): unknown => {
     if (key === FORGED_TOOLS_PREF_KEY) return redactForgedTools(value);
     if (key.startsWith('mcp_servers_v1')) return redactMcpServersForExport(value);
@@ -218,16 +209,7 @@ const redactPreferenceValue = (key: string, value: unknown): unknown => {
     }));
 };
 
-/**
- * Redact secrets from forged desk tools before they leave the device, same
- * contract as the provider-config redaction above. toolForge deliberately
- * supports static `Authorization`/`Cookie` headers (its validator only
- * rejects token-looking values in NON-auth headers), so a user's bearer
- * token otherwise shipped in every exported backup in plaintext on the same
- * file where provider keys are correctly blanked. Header NAMES matching the
- * secret list are dropped entirely — a half-redacted header value would
- * still fail the remote's auth and invites "just re-add it" edits.
- */
+/** The trader's own tools may hold a login in their headers. Those headers are left out completely. */
 const FORGED_TOOLS_PREF_KEY = 'desk_tools_forged_v1';
 const SECRET_HEADER_NAME_RE = /authorization|cookie|api-?key|token/i;
 const redactForgedTools = (value: unknown): unknown => {
@@ -243,65 +225,15 @@ const redactForgedTools = (value: unknown): unknown => {
 };
 
 /**
- * Namespaces whose OWNER talks to `localStorage` directly, bypassing the
- * Preferences abstraction — verified at each writer, not inferred from the
- * allow-list:
- *
- *   profile_memory_v1_<user>      services/learning/facts/migrateFacts.ts
- *   learning_rules_v2_<user>      services/infrastructure/StorageService.ts:36,97
- *   agents_{bots,groups,teams}_v1_<user>  services/agents/agentRoster.ts:120
- *   model_performance_data        services/backtesting/ModelPerformanceService.ts:315
- *   rolling_window_data           services/backtesting/ModelPerformanceService.ts:774
- *   model_confidence_calibration  services/backtesting/ModelPerformanceService.ts:1236
- *   confidence_calibration        (the legacy key the line above migrates FROM)
- *
- * The learning loop added four more that bypass Preferences the same way,
- * all of them invisible to a backup before this list knew them. The symbol is
- * named rather than the line for the ones that move as their module is edited:
- *   memory_amendments_v1          services/learning/memoryAmendments.ts (KEY)
- *   august_harness_lessons_v1     services/learning/harnessLessons.ts (STORAGE_KEY)
- *   trader_learning_v1:<user>     services/learning/traderLearner.ts (TOGGLE_KEY)
- *   trader_learner_counter_v1:<user> services/learning/traderLearner.ts (COUNTER_KEY)
- *
- * The two scoped keys build `${KEY}:${username}` — which is why the matcher
- * below honours both separators.
- *
- * `trader_learning_v1:<user>` is the sharpest of them: it holds the trader's
- * "learner OFF" CONSENT, whose default is on (`isTraderLearningEnabled` reads
- * `!== '0'`), so a restore that missed it did not lose a cache — it silently
- * re-enabled an LLM pass the user had switched off.
- *
- * Stores whose writers are deleted leave BOTH lists. Keys no code reads are not
- * the trader's data, and a backup that carries them forever makes it look like
- * they are. The RESTORE list is the exception and keeps a dated note where it
- * does: a backup taken by an OLDER build still names those keys, and a restore
- * retains those historical values without reviving their deleted consumers.
- *
- * On web this is the same store `PreferencesService` falls back to, so nothing
- * notices. On NATIVE they are two different places — Capacitor Preferences is
- * SharedPreferences/UserDefaults — and that broke backups in both directions:
- * reading them with `getPreferenceObject` found nothing, so the trader's
- * learning rules, profile memory, bot roster and calibration silently never
- * left the device; and writing them back through Preferences put them where no
- * reader looks. So the same list drives the export read and the restore mirror.
- *
- * Deliberately NOT every key: the WebView's storage quota is the one this app
- * has already been bitten by (see utils/memoryBudget), so shadow-copying keys
- * that Preferences genuinely owns would spend eviction-prone bytes on a copy
- * nothing reads. `scripts/check-contracts.cjs` › the raw-storage section keeps
- * two halves of this honest as stores are added: every prefix on the sweep list
- * must still name a key some module holds, and every prefix on the sweep list
- * must also be on the restore allow-list (the asymmetry that used to export one
- * store's bytes and refuse to put them back). What NO gate checks is the third
- * case — a NEW `localStorage.setItem` that lands in neither list, because being
- * listed is a judgement about which owner reads the key, not a property a
- * scanner can infer.
+ * Stores that write to `localStorage` directly and not through `PreferencesService`. In a browser both are the same
+ * place, on a phone they are not, so a backup must read and restore these keys in `localStorage` itself.
+ * The keys end in `_<user>` or `:<user>`. A store that nothing writes any more leaves this list. Not every key belongs
+ * here, because browser storage is small. `scripts/check-contracts.cjs` checks that each prefix is in use and can be
+ * restored. It can't notice a new store that is missing.
  */
 /**
- * Keys a raw `localStorage.setItem` writes that are deliberately NOT in the
- * backup: navigation state and crash breadcrumbs. The audit in
- * `tests/phase1CoreHygiene.test.ts` (through `localStorageKeyAuditCore`) scans
- * every writer and fails on a key that is neither backed up nor listed here.
+ * Keys that are left out of a backup on purpose: which page was open, and traces of crashes.
+ * `tests/phase1CoreHygiene.test.ts` fails for a key that is in neither list.
  */
 export const EPHEMERAL_LOCAL_STORAGE_KEYS: readonly string[] = [
     'august_surface_v1',
@@ -325,51 +257,19 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'trader_learning_v1',
     'trader_learner_counter_v1',
     'august_starred_models_v1',
-    // Nav-rail width preference (Stage 2 Phase 2). A layout preference, not
-    // trading data — but it is read straight from localStorage, so on NATIVE
-    // it lives in a different place from the Preferences-owned keys above, and
-    // leaving it out means a restored backup silently drops the user's rail.
+    // The width of the menu on the left.
     'nav_rail_width_v1',
-    // Right-panel width preference (Stage 2 Phase 2, the shared contract in
-    // hooks/useRightPanel): `right_panel_width_v1_<surface>`, one per surface.
-    // Same reasoning as the rail width — the user dragged the panel there, and
-    // a restored backup that silently resets every panel to its default is the
-    // same lost-layout annoyance. Plain numeric strings; they round-trip.
+    // The width of the right panel, one key per page.
     'right_panel_width_v1',
-    // The other dragged column (hooks/useColumnResize): the shell rail, in px.
-    // Same reasoning — a restored backup that silently
-    // resets it is lost layout, not lost data, but it is still the owner's
-    // choice disappearing. (The order book's key left with the v3 shell, which
-    // un-pinned that column; `scripts/check-contracts.cjs` fails the export list
-    // if a key like that outlives its writer again.)
+    // The width of the opened menu, and the height of the paper trading panel.
     'nav_rail_expanded_px_v1', 'august_paper_drawer_height_v1',
-    // The trading surface, measured before registering (owners verified: each
-    // writes `localStorage` directly and never goes through PreferencesService):
-    //   watchService.ts:61 (10 watches), levelWatchService.ts:140/167 (10 arms /
-    //   200 hits), chartDrawings.ts:121/187 (40 drawings × 200 points, per symbol
-    //   and per session), chatStore.ts:160 (a plain id string), chatSessions.ts:199
-    //   (12 sessions × 60 entries — see the image strip below), toolForge.ts:365
-    //   (already redacted), checklist.ts:51, TradingChart.tsx:112 (≤ ~90 bytes),
-    //   and harnessSettings.ts:79 — which is a RAW owner too, not a Preferences
-    //   one: it was assumed "covered via Preferences" and a real export with an
-    //   empty Preferences store proved it was not in the backup at all.
-    // The Q4 ruling (owner, 2026-10-20) moved the five
-    // restore-listed-but-not-raw namespaces INTO the backup, together with the
-    // auto-apply policy. They are small; the cost is a few hundred bytes, and
-    // a restore that silently drops the trader's motion preference, open
-    // threads, last user or withheld-reasoning bin is the exact half-migration
-    // this list exists to prevent. The three crash breadcrumbs
-    // (lastPromiseError, lastGlobalError, lastCrashError) stay OUT — telemetry,
-    // not the trader's data.
+    // Trading data and small settings. The crash traces above stay out.
     'agent_threads_opened_v1',
     'desk_idle_motion_v1',
     'thinking_leak_bin_v1',
     'last_active_user',
     'approval_rules_v1',
-    // A plain session-id string. It used to be excluded because the sweep
-    // JSON-parses raw values and the mirror would have written `"s-1"` where
-    // the owner reads `s-1`. The raw-string envelope below carries it (and the
-    // plain flags above) without changing the owner's bytes.
+    // Plain text, not JSON. `RAW_STRING_ENVELOPE` carries it.
     'trade_chat_active_v1',
     'trade_watches_v1',
     'trade_declines_v1',
@@ -378,10 +278,7 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'trade_plan_fills_v1',
     'trade_drawings_v1',
     'trade_session_drawings_v1',
-    // Owner-written layout/state preferences that live in raw localStorage on
-    // every platform. Left out, a restore silently reset the chart's favorites
-    // bar position, the desk/chat mode, indicator visibility, pinned threads,
-    // the day-latch and the trajectory-capture toggle.
+    // Where things stand on the page, and which switches are on.
     'august_chart_favorites_v1',
     'august_chart_favbar_pos_v1',
     'august_trade_mode_v1',
@@ -390,10 +287,7 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'guard_day_latch_v1',
     'training_capture_v1_enabled',
     'trade_chat_sessions_v1',
-    // The real tool output behind an expanded transcript row
-    // (`services/trade/toolPayloadStore.ts`), written straight through
-    // localStorage once per tool call. A raw owner like the rest: leaving it out
-    // would mean a restored backup shows every tool row with its payload gone.
+    // The full tool results behind the rows of a chat.
     'trade_tool_payloads_v1',
     'desk_tools_forged_v1',
     'mcp_servers_v1',
@@ -403,18 +297,11 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'august_model_picker_free_only_v1',
     'trade_tf_bar_v1',
     'harness_settings_v1',
-    // The public market-feed choice (services/market/ExchangeAdapterService):
-    // `august_market_venue_v1_<user>`. A preference, but read straight from
-    // localStorage — a restored backup that silently switched the trader's
-    // tape back to Binance would be a data illusion, not a default.
+    // The exchange whose prices are shown. Restoring without it would switch back to Binance unnoticed.
     'august_market_venue_v1',
-    // The signal ledger (services/signals/signalLedger.ts): emitted calls and
-    // their resolutions, `signal_ledger_v1:<user>`. Raw owner like the rest —
-    // leaving it out would make a restored profile forget every call the desk
-    // was graded on while the journal came back.
+    // The signals and how they ended.
     'signal_ledger_v1',
-    // The scheduled candidate scan's 365-day log (services/signals/candidateLog.ts),
-    // `candidate_log_v1:<user>` — the scanner's own graded track record.
+    // The log of the regular market scan.
     'candidate_log_v1',
     // What August taught itself from its graded calls (learning/deskReview): notes, lessons and rules.
     'desk_review_v1',
@@ -423,13 +310,9 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     // triggerService.ts + backgroundTasks.ts).
     'standing_triggers_v1',
     'background_tasks_v1',
-    // Local feature-use counters (services/learning/featureUsage.ts) — what
-    // `npm run bench:usage` reads out of a backup.
+    // How often each feature is used, for `npm run bench:usage`.
     'feature_usage_v1',
-    // The tracked-position store (services/tracking/positionStore.ts). A
-    // dedicated backend, but the restore path writes the same keys through
-    // Preferences/localStorage; without these prefixes a restored profile
-    // would forget every open plan and its post-mortem.
+    // The plans that August follows, with their path and review.
     'tracked_positions_v1',
     'tracked_diagnoses_v1',
     'tracked_diagnosis_queue_v1',
@@ -438,47 +321,22 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'active_trading_rules_v1',
 ];
 
-/** The cap for a SMALL raw-localStorage store. The notebook's own hard ceiling is
- *  2 MB (`utils/memoryBudget.ts:38`) and the WebView origin quota is SHARED, so a
- *  single key gets a fraction of it — and a store that cannot fit even after its
- *  images are stripped is SKIPPED and reported, never truncated in silence.
- *
- *  NOT a blanket ceiling any more: the chat store outgrew browser storage (its
- *  desktop file backend allows 32 MiB), so the stores listed in EXPORT_KEY_CAPS
- *  carry their own; this number is what the remaining preference blobs get.
- *
- *  Scoped to the namespaces listed below ON PURPOSE: `memory_files_v1_<user>` is
- *  legitimately allowed to reach 2 MB, so a blanket cap here would drop the
- *  notebook from backups and make this "guard" the data-loss bug it exists to
- *  prevent. */
+/**
+ * The largest size of a small store in a backup. A bigger one is left out and reported, never cut. `EXPORT_KEY_CAPS`
+ * holds the larger stores. It applies only to the keys above: the notebook may be up to 2 MB.
+ */
 export const EXPORT_RAW_KEY_CAP_BYTES = 512 * 1024;
 
-/** Per-store ceilings, chosen from each owner's OWN bound so a normal backup is
- *  never trimmed (measured 2026-10-05, recorded in docs/plan/open-items.md):
- *
- *  - chat sessions 32 MiB — the store's own file ceiling
- *    (`crates/august-runtime/src/store.rs` MAX_VALUE_BYTES), and above the desktop byte budget
- *    (`chatSessionLimits.storedCharsBudget`, 24 M chars). Entries are no longer
- *    count-capped (owner ruling, 2026-10-27); images are stripped first.
- *  - session drawings 1 MB — `chartDrawings.ts:54-55` bounds a coin at 40 drawings ×
- *    200 points (≈180 KB), and one key holds EVERY coin traded in that session;
- *    a normal session is ~10 KB.
- *  - forged tools 256 KB — a tool row is ~1-1.5 KB (`toolForge.ts:18-47`) and nothing
- *    bounds the count; 256 KB is ~170 tools.
- *  - checklist 64 KB — ~90 bytes per item (`checklist.ts:9-11`); ~700 items.
- *
- *  A cap is a ceiling on what the BACKUP may carry, never on what the device keeps:
- *  an over-cap store is left out and named, and its live bytes are untouched. */
+/**
+ * The largest size per store. Each is above the limit of the store itself, so a normal backup is never cut. A store
+ * that is too large is left out and named, and the data on the device stays as it is.
+ */
 const EXPORT_KEY_CAPS: ReadonlyArray<{ prefix: string; bytes: number }> = [
     // The chat store's own file ceiling is 32 MiB on desktop; a backup must be
     // able to carry what the store can hold (chat images are stripped first).
     // The shared 512 KB raw-key cap is for small preference blobs, not this.
     { prefix: 'trade_chat_sessions_v1', bytes: 32 * 1024 * 1024 },
-    // The real tool output behind an expanded transcript row. A side store on
-    // purpose: payloads inside `trade_chat_sessions_v1` entries would push the
-    // transcripts themselves out of the chat-session ceiling. Capped below the
-    // store's own 1,000,000-char ceiling so a payload-heavy session cannot take
-    // the whole backup either — the live key is untouched when over.
+    // Kept apart from the chats, so that large results don't push chats out of the backup.
     { prefix: 'trade_tool_payloads_v1', bytes: 256 * 1024 },
     { prefix: 'trade_session_drawings_v1', bytes: 1024 * 1024 },
     { prefix: 'trade_session_model_v1', bytes: 1024 * 1024 },
@@ -512,11 +370,7 @@ interface ExportedImageStub { bytes: number; mime: string }
 
 const IMAGE_MIME_RE = /^data:([^;,]+)/;
 
-/** `trade_chat_sessions_v1_<user>` is 12 sessions × 60 entries bounded by COUNT,
- *  not bytes, and one entry can carry a 1.2 MB base64 screenshot
- *  (`chatSessions.ts:98`). Backing it whole would put a hundred-megabyte blob in
- *  one backup against a shared quota, so images travel as a stub saying they
- *  existed. Applies to the exported value only. */
+/** A chat can hold many screenshots of over 1 MB. The backup only notes that they existed. */
 const stripChatSessionImages = (value: unknown): unknown => {
     if (!Array.isArray(value)) return value;
     return value.map(session => {
@@ -540,32 +394,14 @@ const stripChatSessionImages = (value: unknown): unknown => {
     });
 };
 
-/**
- * Is this key owned by a store that talks to `localStorage` directly?
- *
- * Exported (narrow, predicate-only) so `scripts/check-contracts.cjs` can assert
- * the invariant against the REAL matcher instead of a second copy
- * of the list that would drift from it.
- *
- * Two scoping conventions are in the tree, so both are honoured: `<ns>_<user>`
- * (the rosters, the drawing/level/watch stores) and `<ns>:<user>` (the
- * learning-loop counters, whose writers build `${KEY}:${username}`). Matching
- * only the first one left every `:`-scoped store exported-but-not-mirrored —
- * the same mobile data loss as being absent from the list entirely.
- */
+/** The scripts use this too. A key can end in `_<user>` or `:<user>`. */
 export const isRawLocalStorageKey = (key: string): boolean =>
     RAW_LOCAL_STORAGE_PREFIXES.some(p =>
         key === p || key.startsWith(`${p}_`) || key.startsWith(`${p}:`));
 
 /**
- * A raw localStorage value that is not JSON — a username, a session id, a
- * `'0'`/`'1'` flag. The sweep cannot parse it and the generic mirror would
- * quote it (`"s-1"`) where the owner reads the bare bytes. The envelope keeps
- * the exact string without pretending it is a JSON value.
- *
- * It is a reserved backup shape, not a data model: it only ever appears for a
- * key that is on RAW_LOCAL_STORAGE_PREFIXES, and import unwraps it before any
- * writer sees it.
+ * Wraps a value that is plain text and not JSON, such as a name or a flag, so that a restore writes it back without
+ * quotes. It is found only in backups.
  */
 export const RAW_STRING_ENVELOPE = '__augustRawLocalStorageString';
 
@@ -575,11 +411,11 @@ const isRawStringEnvelope = (value: unknown): value is Record<string, string> =>
     typeof value === 'object' && value !== null
     && typeof (value as Record<string, unknown>)[RAW_STRING_ENVELOPE] === 'string';
 
-/** The value as its owner would read it, or null when neither store has it. */
-/** The two session-drawing buckets live behind storeBackend (a JSON file per
- *  session on desktop, localStorage on web) — NOT raw localStorage — so their
- *  export must read the same path the app reads, and a pre-migration
- *  localStorage copy must never shadow the file's fresher bytes. */
+/** The value as the store itself reads it. Null when it is nowhere. */
+/**
+ * On the desktop these are files, one per chat, so they are read through `storeBackend`. An old copy in `localStorage`
+ * must not win over the file.
+ */
 const STOREBACKED_DRAWING_PREFIXES: readonly string[] = [
     'trade_session_drawings_v1_',
     'trade_session_model_v1_',
@@ -600,23 +436,9 @@ const readSweptValue = async (key: string): Promise<unknown> => {
         if (res.ok && res.value !== null) {
             try { return JSON.parse(res.value); } catch { /* corrupt store → fall through */ }
         }
-        // Absent or unreadable file: fall through — the legacy localStorage
-        // copy (kept by the store's migration) is better than nothing.
+        // Without a readable file, the old copy in `localStorage` is better than nothing.
     }
-    // Raw-localStorage owners (profile memory, learning rules, the agent
-    // rosters, the calibration stats, the learning-loop stores) write
-    // localStorage DIRECTLY and never touch Preferences — so on native a
-    // Preferences copy of one of these keys is by definition OLDER: the
-    // one-time migration (PreferencesService.migrateLocalStorageToPreferences
-    // copies EVERY localStorage key once) or the restore mirror. Reading
-    // Preferences first exported that frozen copy forever while the owner's
-    // live bytes sat in localStorage — every backup after a restore (or after
-    // the migration) shipped stale data. The owner's store wins; Preferences
-    // is the fallback for a key whose only copy is the mirror/legacy one.
-    //
-    // This is the mirror image of the restore side, and it is gated by the SAME
-    // list: a key missing from RAW_LOCAL_STORAGE_PREFIXES does not merely fail
-    // to restore, it exports the wrong bytes.
+    // These stores never write to Preferences, so a copy there is always older.
     if (isRawLocalStorageKey(key)) {
         try {
             const raw = typeof localStorage === 'undefined'
@@ -636,8 +458,7 @@ const readSweptValue = async (key: string): Promise<unknown> => {
     return getPreferenceObject(key);
 };
 
-/** Put a raw-localStorage owner's key back where that owner reads it. On web
- *  this writes the same key with the same bytes PreferencesService just wrote. */
+/** In a browser this writes the same key again. */
 const mirrorToLocalStorage = (key: string, value: unknown): void => {
     if (!isRawLocalStorageKey(key)) return;
     try {
@@ -690,15 +511,9 @@ const hasImageBytes = (s: unknown): boolean => {
 };
 
 /**
- * A backup's chat rows travel without image bytes, so restoring one onto an install
- * that still holds those screenshots would DELETE them — data loss caused by the
- * restore rather than by the backup. Reconcile by session id before anything is
- * written: a live session carrying images always keeps its own bytes, missing
- * sessions are added, and a live copy with no images accepts the backup's text.
- *
- * The result may exceed the owner's MAX_SESSIONS. That is deliberate: trimming here
- * would subtract rows that exist on the device, which is the failure this function
- * exists to prevent; `chatSessions` trims on its next write.
+ * A backup has no screenshots. A chat on this device that has some is kept, a missing chat is added, and one without
+ * screenshots takes the text from the backup. The result may hold more chats than the usual limit. The next save trims
+ * it.
  */
 export const mergeChatSessionsWithLive = async (key: string, backupValue: unknown): Promise<unknown> => {
     if (!Array.isArray(backupValue)) return backupValue;
@@ -750,13 +565,8 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
         }
     }
 
-    // Per-user scoped keys (memory_files_v1_<user>, memory_injections_v1_<user>,
-    // learning_rules_v2_<user>, attributed_insights_kb_<user>,
-    // global_learning_state_<user>, rl_signals_data) are NOT in PREF_KEYS.
-    // Sweep BOTH sources: localStorage keys (web fallback) and the full
-    // Preferences key list via getAllKeys() — on native, Capacitor Preferences
-    // is NOT localStorage, so the notebook would silently vanish from backups
-    // without the abstraction-level sweep.
+    // Keys that end in a user name are in no fixed list, so all keys are read, from `localStorage` and from
+    // Preferences. On a phone the two differ.
     try {
         const swept = new Set<string>();
         for (let i = 0; i < localStorage.length; i++) {
@@ -765,22 +575,14 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
         }
         try {
             for (const key of await getAllKeys()) swept.add(key);
-        } catch { /* abstraction listing unavailable — localStorage sweep still ran */ }
-        // The SAME preference can appear twice on desktop: under the
-        // localStorage spelling and under the file store's escaped spelling
-        // (getAllKeys). Keep ONE entry per file address, preferring the
-        // unescaped spelling when both exist: readSweptValue then gives a
-        // raw-localStorage owner its live bytes, while the escaped spelling can
-        // only see the Preferences mirror of them.
+        } catch { /* The keys from `localStorage` are still there. */ }
+        // On the desktop the same key can be listed twice, once in the spelling of its file. The normal spelling wins,
+        // because only that one leads to the newest data.
         const byAddress = new Map<string, string>();
         for (const key of swept) {
             if (!key) continue;
-            // The desktop profile store shares the file store's `prefs/` root,
-            // so the listing names EVERY profile on the machine. A profile is
-            // not a preference: it travels as the backup's envelope and is
-            // restored by its own step (BackupService › restoreBackup). A copy
-            // here doubled the backup, made every desktop restore report a
-            // skipped key, and carried other profiles' data into this one's.
+            // Lists every profile on this computer. A profile has its own place in the backup, and those of others
+            // don't belong in it.
             if (key.startsWith(PROFILE_KEY_PREFIX)) continue;
             const address = listedKeyFor(key);
             if (!byAddress.has(address) || byAddress.get(address) === address) byAddress.set(address, key);
@@ -796,17 +598,8 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
         console.warn('[ExportService] Per-user key sweep failed:', e);
     }
 
-    // The session stores are FILE-backed on desktop and keyed by user/session,
-    // so neither sweep source (localStorage, Preferences keys) enumerates them —
-    // a fresh desktop profile's chats and drawings would silently miss every
-    // backup. Read the sessions store file-aware, export the chat list itself,
-    // then export both drawing buckets per session. Keys the generic sweep
-    // already found are re-put here with the file's fresher bytes — last write
-    // wins, deliberately. The generic sweep may hold the same file under its
-    // ESCAPED spelling (a username with a space lists as `…_Ace-20Trader`);
-    // that twin is dropped, so the store travels once — the chat store is the
-    // biggest one in a backup — and a restore never mirrors a junk key into
-    // localStorage.
+    // On the desktop the chats and drawings are files that the lists above don't name. They are read here and replace
+    // what was found there. The same file in its other spelling is dropped.
     const putSessionStore = (key: string, value: unknown): void => {
         const twin = listedKeyFor(key);
         if (twin !== key) delete backup[twin];
@@ -854,12 +647,7 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
         console.warn('[ExportService] Tracker-store sweep failed:', e);
     }
 
-    // The case-book archive is a side IndexedDB store, so neither the
-    // Preferences nor the localStorage sweep can enumerate it. It is the
-    // desk's unbroken graded history (the signal ledger itself is capped at
-    // 150 display rows), so a backup that omitted it would restore a desk that
-    // forgot what it learned. Records travel under their backup namespace and
-    // are put back by importPreferencesData, not as Preferences rows.
+    // The archive of old trades is in a database of its own. Without it a restored August would forget what it learned.
     try {
         const { listCaseArchiveRecords } = await import('../learning/caseBook/caseArchiveStore');
         const records = await listCaseArchiveRecords();
@@ -879,33 +667,12 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
 };
 
 /**
- * Preference keys a backup is allowed to restore.
- *
- * `exportPreferencesData` sweeps EVERY key in the Preferences/localStorage
- * store, so an unfiltered import lets a crafted backup plant arbitrary keys
- * (arbitrary pref-key injection). Restores are therefore gated by this
- * allow-list, which enumerates what the app itself writes at backup time:
- * the PREF_KEYS constants plus every username-scoped / service namespace
- * greppable in the codebase (memory files, learning rules, chat sessions,
- * drawings, desk state, forged tools, agent roster, …).
- * Unknown keys are skipped and reported, never silently persisted.
+ * The keys that a restore may write. A backup file could be made by someone else, so unknown keys are skipped and
+ * reported.
  */
 const RESTORABLE_PREFERENCE_KEYS: ReadonlySet<string> = new Set<string>([
     ...(Object.values(PREF_KEYS) as string[]),
-    // Exact static app-state keys written as JSON through
-    // setPreferenceObject / localStorage (so the export sweep captures
-    // them) but living outside PREF_KEYS:
-    //   model_catalog_sweep_v1 (hooks/useModelCatalogRefresh)
-    //   session_usage_v1       (utils/sessionUsage)
-    //   trading_checklist_v1   (utils/checklist)
-    //   memory_amendments_v1   (services/learning/memoryAmendments)
-    //   august_harness_lessons_v1 (services/learning/harnessLessons)
-    //   thinking_leak_bin_v1   (utils/thinkingLeakBin)
-    // NOT added: 'august_surface_v1' and 'sidebar_pane_v1' — the same sweep
-    // DROPS them because they are stored as PLAIN strings (raw
-    // localStorage.setItem / setPreference, no JSON), so getPreferenceObject
-    // can never parse them into a backup. Allowing them would open a restore
-    // write-path for a value the readers (raw string compares) would ignore.
+    // Settings that are not in `PREF_KEYS`.
     'model_catalog_sweep_v1',
     'session_usage_v1',
     'trading_checklist_v1',
@@ -950,11 +717,9 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'supervisor_last_run_v1',
     'learning_judge_gate_v1_',
     'learning_measure_v1_',
-    // The signal ledger — emitted calls and their resolutions. Scoped
-    // `signal_ledger_v1:<user>`; without this prefix a restore would return the
-    // journal but drop the calls the desk was graded on.
+    // The signals and how they ended.
     'signal_ledger_v1',
-    // The scheduled candidate log — `candidate_log_v1:<user>`.
+    // The log of the regular market scan.
     'candidate_log_v1',
     // The desk's self-review and its shadow-tested rules.
     'desk_review_v1',
@@ -963,24 +728,16 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'standing_triggers_v1',
     'background_tasks_v1',
     'feature_usage_v1',
-    // The tracked-position store — open plans, their paths and their
-    // post-mortems. Scoped `tracked_<kind>_v1_<user>`.
+    // The plans that August follows.
     'tracked_positions_v1_',
     'tracked_diagnoses_v1_',
     'tracked_diagnosis_queue_v1_',
     'session_plan_v1_',
     'candidate_lessons_v1_',
     'active_trading_rules_v1_',
-    // The skill-revision cooldown (services/learning/skillRevisionCore.ts):
-    // which bucket each skill was last revised from, at which version and case
-    // count. Preferences-owned, so the export sweep already carries it; without
-    // this prefix a restore would forget the marks and the desk would re-revise
-    // the same stale bucket on the next heartbeat.
+    // When each skill was last revised. Without it, a skill would be revised again for the same trades.
     'skill_revision_state_v1:',
-    // Per-user prompt and strategy docs (both live), plus the automation
-    // namespaces: that feature was deleted on 2026-10-24, but a backup taken
-    // before it still names those keys, and a restore must ignore them rather
-    // than fail.
+    // The trader's own instructions. Older backups can also hold automations, which no longer exist and are ignored.
     'prompt_overrides_v1_',
     'strategy_docs_v1_',
     'automations_v1_',
@@ -998,9 +755,7 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'trade_session_drawings_v1_',
     'trade_session_model_v1_',
     'trade_tf_bar_v1',
-    // Raw layout/state owners added to the export sweep: a restore must accept
-    // the same bytes it wrote for favorites, desk mode, studies, pins, the
-    // day-loss latch, the trajectory-capture toggle and the Phase-1 audit keys.
+    // Where things stand on the page, and which switches are on.
     'august_chart_favorites_v1',
     'august_chart_favbar_pos_v1',
     'august_trade_mode_v1',
@@ -1024,10 +779,7 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     // that owns them.
     'paper_account_v1_', 'global_memory_v1', 'profile_memory_ext_v1_',
     'desk_idle_motion_v1',
-    // Exported by the sweep above, so they must be accepted back: a key the
-    // backup carries and the restore refuses is a half-migration, and this block
-    // was missing six of them until `scripts/check-contracts.cjs` started
-    // asserting the pair. The layout keys are the trader's dragged widths.
+    // Whatever a backup holds must be accepted here. `scripts/check-contracts.cjs` compares the two lists.
     'model_confidence_calibration',
     'approval_rules_v1',
     'trade_tool_payloads_v1',
@@ -1058,7 +810,7 @@ export const isRestorablePreferenceKey = (key: string): boolean =>
 export interface ImportPreferencesReport {
     /** Allowed keys successfully persisted. */
     keysWritten: number;
-    /** Keys present in the backup that are NOT on the restore allow-list. */
+    /** Keys that a restore may not write. */
     skippedKeys: string[];
     /** Allowed keys whose write threw (restore was partial). */
     failedKeys: string[];
@@ -1068,31 +820,16 @@ export interface ImportPreferencesReport {
     providersDropped: number;
     /** Entries that inherited the live key (backup pointed at the same endpoint). */
     providersKeyGrafted: number;
-    /** Entries kept but with an EMPTY key — the user must re-enter it. */
+    /** Kept without a key, so the trader has to enter it again. */
     providersRequiringKeyReentry: number;
 }
 
 /**
- * Merge a backup's provider list into the live one WITHOUT ever letting the
- * merge exfiltrate a live API key. Exported backups redact keys, so a naive
- * "keep the current key when the backup's is empty" graft lets a crafted
- * backup pair `{apiKey:'', baseUrl:'https://evil.tld'}` with the user's REAL
- * key (key grafting onto an attacker-chosen host). Rules:
- *  - every imported baseUrl must pass validateProviderUrl or the entry is
- *    dropped (counted);
- *  - the live key is grafted ONLY when the backup entry points at exactly the
- *    same validated endpoint as the current config for that id;
- *  - a changed or absent baseUrl with an empty backup key yields a
- *    present-but-not-ready entry (empty key) so the UI asks the user to
- *    re-enter it instead of silently sending their key somewhere new;
- *  - symmetrically, a BACKUP-carried key is kept only when the id is new
- *    (fresh-machine restore) or the live config for that id points at the
- *    SAME validated endpoint. A crafted entry that re-uses an existing id
- *    but swaps baseUrl to an attacker host (e.g.
- *    `{id:'openai', apiKey:'...', baseUrl:'https://evil'}`) would otherwise
- *    wholesale replace the live config and route the user's prompts there —
- *    so on a changed (or unparseable) live baseUrl the backup key is
- *    CLEARED unconditionally: present-but-not-ready, user re-enters.
+ * Adds the providers of a backup to the current ones. A made-up backup could name a known provider with another address
+ * and so send the trader's key there.
+ * - An address that `validateProviderUrl` refuses drops the entry.
+ * - The current key is kept only when the address is exactly the same.
+ * - With another address, or without one, the key is empty and has to be entered again.
  */
 const mergeProviderConfigsForImport = async (
     backupProviders: unknown[],
@@ -1135,12 +872,7 @@ const mergeProviderConfigsForImport = async (
 
         const backupKey = typeof provider.apiKey === 'string' ? provider.apiKey.trim() : '';
         if (backupKey) {
-            // The backup carries its own key (non-redacted / hand-made file).
-            // Keep it only when nothing is being re-pointed: either the id is
-            // new (fresh-machine restore — no live config to hijack) or the
-            // live config for this id already normalizes to the SAME
-            // endpoint. Otherwise the entry re-targets an existing provider
-            // at a different host and its key is cleared (see doc above).
+            // A key in the backup is used only for a new provider or for the same address. Otherwise it is cleared.
             const currentNormalized = normalizeEndpoint(currentBaseUrl);
             const backupNormalized = normalizeEndpoint(rawBaseUrl);
             const endpointChanged = Boolean(current) && currentNormalized !== backupNormalized;
@@ -1176,13 +908,8 @@ const mergeProviderConfigsForImport = async (
 };
 
 /**
- * A backup carries MCP server CONFIG; it must not carry the trader's CONSENT.
- * A `stdio` entry names a local command, so importing one with `enabled: true`
- * would spawn it on the next boot without the trader ever seeing it. Every
- * stdio row lands disabled with its command, args, env and headers intact; the
- * trader enables it in Settings after reviewing it. HTTP rows are kept as they
- * are — they call an endpoint the trader configured, they do not execute a
- * local program.
+ * A restored `stdio` server would start a program on this computer, so it is always turned off. The trader can turn it
+ * on in Settings. Servers with a web address stay as they were.
  */
 const disarmRestoredStdioServers = (value: unknown): unknown => {
     if (!Array.isArray(value)) return value;
@@ -1193,15 +920,7 @@ const disarmRestoredStdioServers = (value: unknown): unknown => {
     });
 };
 
-/**
- * Import preference keys from backup.
- *
- * SECURITY: only allow-listed keys are persisted (see
- * {@link isRestorablePreferenceKey}); provider entries go through the
- * hardened key-graft rules (see {@link mergeProviderConfigsForImport}).
- * The returned report counts drops/skips so restore callers can surface
- * a partial restore instead of it being silent.
- */
+/** Writes only the keys that are allowed and reports what was left out. */
 export const importPreferencesData = async (
     backup: Record<string, unknown>,
 ): Promise<ImportPreferencesReport> => {
@@ -1238,20 +957,7 @@ export const importPreferencesData = async (
             if (key === PREF_KEYS.PROVIDER_CONFIGS && Array.isArray(value)) {
                 const existing = await getPreferenceObject<ProviderConfig[]>(key) || [];
                 const { merged, dropped, grafted, reentry } = await mergeProviderConfigsForImport(value, existing);
-                // Through ProviderConfigService, NOT a raw setPreferenceObject:
-                // API keys are encrypted at rest on desktop (Electron safeStorage
-                // → OS keychain), and only that service knows the `enc:v1:`
-                // convention. Writing the merged list directly left a restored
-                // backup key in PLAINTEXT in Preferences until some later CRUD
-                // save happened to re-encrypt it — a window in which the live
-                // key sat unencrypted on disk.
-                //
-                // The hardening above is unaffected: `existing` is read raw
-                // (ciphertext), a grafted key therefore IS the live ciphertext,
-                // and saveProviderConfigs' encryptKey passes an already-prefixed
-                // value through untouched; a plaintext key it receives is
-                // encrypted normally. The endpoint-mismatch rules that decide
-                // WHETHER a key survives are unchanged.
+                // `saveProviderConfigs` encrypts the keys. A direct write would leave them readable on disk.
                 await saveProviderConfigs(merged);
                 report.keysWritten += 1;
                 report.providersImported = merged.length;
@@ -1260,10 +966,7 @@ export const importPreferencesData = async (
                 report.providersRequiringKeyReentry = reentry;
                 continue;
             }
-            // Known preference key — persist exactly as before.
-            // A stripped backup must not overwrite images the device still has.
-            // Reconciled ONCE and written to BOTH stores, so neither holds a copy
-            // the other does not.
+            // Screenshots on the device are kept. Both stores get the same result.
             const mergedValue = key.startsWith('trade_chat_sessions_v1')
                 ? await mergeChatSessionsWithLive(key, value)
                 : value;
@@ -1271,8 +974,7 @@ export const importPreferencesData = async (
                 ? disarmRestoredStdioServers(mergedValue)
                 : mergedValue;
             if (isRawStringEnvelope(writeValue)) {
-                // The owner reads the raw bytes. Write those, not the JSON
-                // spelling of a string, to Preferences and to localStorage.
+                // The store reads plain text, so it is written without quotes.
                 await setPreference(key, writeValue[RAW_STRING_ENVELOPE]);
                 mirrorToLocalStorage(key, writeValue);
                 report.keysWritten += 1;
@@ -1285,7 +987,7 @@ export const importPreferencesData = async (
                 // wrapper might be needed if base is string
                 await setPreferenceObject(key, writeValue);
             }
-            // …and where the owner actually reads. See RAW_LOCAL_STORAGE_PREFIXES.
+            // The place where the store reads it.
             mirrorToLocalStorage(key, writeValue);
             report.keysWritten += 1;
         } catch (error) {

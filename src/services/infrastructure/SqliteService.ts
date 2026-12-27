@@ -1,11 +1,6 @@
 /**
- * SqliteService.ts
- * 
- * Native SQLite storage service for reliable Android data persistence.
- * Falls back to IndexedDB on web for development.
- * 
- * Uses @capacitor-community/sqlite which maps to native SQLite on Android/iOS.
- * This ensures data survives cache clears and is never deleted by the OS.
+ * Stores profiles in SQLite on Android and iOS, through @capacitor-community/sqlite. The system can clear the browser's
+ * storage there, but not this. The web uses IndexedDB.
  */
 
 import { isNativePlatform } from './runtimePlatform';
@@ -18,13 +13,8 @@ import { withTradeSource } from '../../utils/tradeSource';
 import { devLog } from '../../utils/devLog';
 
 /**
- * Parse a stored JSON blob defensively. A single corrupt cell (e.g. from an
- * interrupted native write) must not abort the entire profile load — the row
- * is skipped with a warning instead of throwing (which previously also broke
- * every subsequent save, since saves read the profile first).
- * Each call site names the row type it expects (`safeParseJson<T>`): the
- * fallbacks `{}`/`[]`/`undefined` would otherwise infer a useless `T`. The
- * stored JSON is not validated here — the type is the column's contract.
+ * Reads a stored JSON cell. A damaged one is skipped with a warning, so that the rest of the profile still loads. The
+ * content isn't checked against `T`.
  */
 const safeParseJson = <T>(json: string | null | undefined, fallback: T): T => {
     if (!json) return fallback;
@@ -39,16 +29,8 @@ const safeParseJson = <T>(json: string | null | undefined, fallback: T): T => {
 // Database configuration
 const DB_NAME = 'futuresai_db';
 /**
- * VERSION PASSED TO createConnection — NOT this app's schema version.
- *
- * The real schema is versioned by the `schema_migrations` table below, which
- * currently gates through v8 (the v8 pass dropped the deleted thinking_records
- * table). This number is only the version the SQLite plugin records
- * on the connection it opens; bumping it does NOT migrate anything and must
- * NOT be "fixed" to 7 — the plugin treats a version change on an EXISTING
- * database as an upgrade request and runs its own upgrade path, which knows
- * nothing about our ALTER TABLE migration list. Schema changes belong in
- * schema_migrations (add a new runMigrations block there).
+ * The version the plugin notes on the connection, not our schema's. Don't raise it: the plugin would start its own
+ * upgrade, which doesn't know our tables. Schema changes go through `schema_migrations` and `runMigrations` below.
  */
 const PLUGIN_CONNECTION_VERSION = 5;
 
@@ -57,12 +39,8 @@ let sqliteConnection: SQLiteConnection | null = null;
 let db: SQLiteDBConnection | null = null;
 let isInitialized = false;
 
-// Per-user fingerprints of the last persisted profile sections (see
-// sqliteSaveUserProfile) so no-op saves skip the per-row native writes.
-// Published ONLY after a successful COMMIT — staged updates live in a
-// transaction-local map — so a rolled-back save can never leave fingerprints
-// for rows that never actually persisted (a later save would skip the
-// dirty-section gate and silently lose that section forever).
+// What was last saved of each part of a profile, so that unchanged parts are skipped. Set only after COMMIT; after a
+// rollback a wrong entry would make the next save skip data that was never stored.
 interface SectionFingerprints {
     trades?: string;
     conversations?: string;
@@ -70,7 +48,6 @@ interface SectionFingerprints {
 }
 
 const lastSavedSections = new Map<string, SectionFingerprints>();
-
 
 /**
  * Initialize SQLite database
@@ -197,20 +174,11 @@ const createTables = async (): Promise<void> => {
         CREATE INDEX IF NOT EXISTS idx_summaries_username ON trade_summaries(username);
     `);
 
-    // (The saved_analyses table is gone: it had a CREATE, an index, two ALTER
-    // migrations and a DELETE-on-user-delete, but no INSERT and no SELECT
-    // anywhere — nothing ever wrote or read a row. The v9 migration below
-    // drops it from installs that still carry one.)
-
     // (The thinking_records table is gone with the reasoning corpus it held.
     // The v8 migration below drops it from installs that still carry one.)
 
-    // The tracked-position store. A dedicated table, NOT a column on
-    // `users`: a position carries a capped path/context timeline that must
-    // not be rewritten by every profile save. `kind` names the document
-    // (`positions`, `diagnoses`, `diagnosis_queue`), one JSON payload each.
-    // CREATE IF NOT EXISTS runs on every open, so existing installs get the
-    // table without an ALTER migration.
+    // The followed positions have their own table, because their history shouldn't be written again with every profile
+    // save. `kind` names the content, one JSON each.
     await db.execute(`
         CREATE TABLE IF NOT EXISTS tracking_store (
             username TEXT NOT NULL,
@@ -221,9 +189,7 @@ const createTables = async (): Promise<void> => {
         );
     `);
 
-    // Schema migration tracking — must exist before the gated blocks below.
-    // Records which ALTER migrations have already been applied so the blocks
-    // run once per install instead of on every startup.
+    // Which migrations have run. Must exist before the blocks below.
     await db.execute(`
         CREATE TABLE IF NOT EXISTS schema_migrations (
             version INTEGER PRIMARY KEY,
@@ -234,8 +200,7 @@ const createTables = async (): Promise<void> => {
     const migrationResult = await db.query('SELECT COALESCE(MAX(version), 0) as v FROM schema_migrations');
     const appliedVersion = migrationResult.values?.[0]?.v || 0;
 
-    // Record a migration as applied. Called even when the ALTER was a
-    // no-op duplicate — pre-migration installs already carry the columns.
+    // Notes a migration as done, also when the column was already there.
     const recordMigration = async (version: number): Promise<void> => {
         await db!.run(
             'INSERT OR REPLACE INTO schema_migrations (version, applied_at) VALUES (?, ?)',
@@ -243,18 +208,12 @@ const createTables = async (): Promise<void> => {
         );
     };
 
-    // ALTER TABLE ADD COLUMN has no IF NOT EXISTS in SQLite, so "duplicate
-    // column" failures are expected on re-runs — anything else is a real
-    // failure.
+    // SQLite has no "ADD COLUMN IF NOT EXISTS", so this error only means the column is there.
     const isDuplicateColumnError = (e: unknown): boolean =>
         e instanceof Error && /duplicate column/i.test(e.message);
 
-    // Run a version's migration statements and record the version ONLY when
-    // every statement applied (duplicate columns count as applied — the
-    // column already exists). Previously recordMigration ran unconditionally,
-    // so a REAL failure (disk full, constraint) marked the migration done,
-    // the column was never added, and every later query against it failed —
-    // with no retry ever.
+    // Runs one version's statements and notes it only when all worked. After a real failure (a full disk, for example)
+    // it is tried again at the next start.
     const runMigrations = async (version: number, statements: { label: string; sql: string }[]): Promise<void> => {
         let allApplied = true;
         for (const { label, sql } of statements) {
@@ -289,22 +248,14 @@ const createTables = async (): Promise<void> => {
         ]);
     }
 
-    // VERSION 8 MIGRATION: Drop the deleted reasoning-corpus table. Its
-    // v5/v6/v7 ALTER passes are retired from the ladder — the table itself is
-    // being removed, so re-adding its columns on an install that never ran
-    // them would recreate a table nothing reads. IF EXISTS makes this a
-    // no-op on installs that never got the table; the table's indexes are
-    // dropped with it (SQLite drops index owned by a table with the table).
+    // Version 8: removes the unused table `thinking_records`.
     if (appliedVersion < 8) {
         await runMigrations(8, [
             { label: 'v8 drop thinking_records', sql: 'DROP TABLE IF EXISTS thinking_records;' },
         ]);
     }
 
-    // VERSION 9 MIGRATION: Drop the never-written analyses table. It predates
-    // the journal's own export and had no INSERT and no SELECT in the code —
-    // a schema occupied by nothing. IF EXISTS makes this a no-op on installs
-    // that already lost it, and SQLite drops its index with the table.
+    // Version 9: removes the unused table `saved_analyses`.
     if (appliedVersion < 9) {
         await runMigrations(9, [
             { label: 'v9 drop saved_analyses', sql: 'DROP TABLE IF EXISTS saved_analyses;' },
@@ -314,9 +265,7 @@ const createTables = async (): Promise<void> => {
     devLog('[SqliteService] Tables created successfully');
 };
 
-// ============================================================================
-// USER OPERATIONS
-// ============================================================================
+// Profiles
 
 /**
  * Get all usernames
@@ -405,7 +354,6 @@ export const sqliteGetUserProfile = async (username: string): Promise<UserProfil
         timestamp: row.timestamp
     }));
 
-
     return {
         username: userData.username,
         createdAt: userData.createdAt,
@@ -427,18 +375,9 @@ export const sqliteGetUserProfile = async (username: string): Promise<UserProfil
 const serializeConversationMessages = (messages: Message[]): string => JSON.stringify(messages);
 
 /**
- * Delete rows of a collection that are absent from the profile being saved.
- * INSERT OR REPLACE can't remove rows; without this, deletions never
- * propagate to SQLite (stale snapshots and imports resurrected deleted rows).
- * The stale set is computed in JS (existing ids for this user minus the ids
- * present in the profile) and deleted with chunked `id IN (...)` statements:
- * SQLite's default variable limit is 999, and large profiles (1000+ trades)
- * would otherwise throw "too many SQL variables" inside the caller's
- * transaction, rolling back the whole save. Chunking the DELETE IN list by
- * ids-to-remove (rather than the old NOT IN present-ids chunks) is also what
- * makes it CORRECT: a NOT IN delete chunked over present ids treats each
- * 400-id chunk as the entire retained set and destroys every other chunk's
- * rows whenever the collection exceeds one chunk.
+ * Deletes the rows that are no longer in the profile, because INSERT OR REPLACE never removes any. The ids to delete go
+ * in groups, since SQLite allows only 999 values. Don't turn this into NOT IN with groups: each group would delete the
+ * rows of the others.
  */
 const deleteAbsentRows = async (
     table: string,
@@ -471,12 +410,8 @@ const deleteAbsentRows = async (
 };
 
 /**
- * Save a user profile (upsert). ALWAYS takes the write mutex itself — the
- * BEGIN below cannot nest on the shared connection, so correctness used to
- * depend on every caller remembering to wrap the call. Callers that already
- * hold the mutex (dbService's read-modify-write, the IndexedDB migration)
- * pass the `permit` they were issued, which re-enters inline instead of
- * deadlocking on the queue they are themselves holding.
+ * Saves a profile. It waits for the write lock itself, because two transactions can't be open at once. A caller that
+ * holds the lock passes its `permit`.
  */
 export const sqliteSaveUserProfile = (
     profile: UserProfile,
@@ -486,21 +421,13 @@ export const sqliteSaveUserProfile = (
     permit,
 );
 
-/**
- * The body of {@link sqliteSaveUserProfile}. MUST be called with the write
- * mutex held — use the wrapper above, or pass the holder's permit.
- */
+/** The save itself. Only call it with the write lock held. */
 const saveUserProfileUnlocked = async (profile: UserProfile): Promise<void> => {
     if (!db) throw new Error('Database not initialized');
 
     const now = new Date().toISOString();
 
-    // Wrap all writes in a single transaction for performance.
-    // Without this, each INSERT is a separate native-bridge round trip
-    // (100 trades + 20 conversations = 120+ sequential awaits).
-    // The wrapper above holds the write mutex for the whole transaction, so
-    // BEGIN can no longer collide with another open transaction on this
-    // connection.
+    // One transaction, because every INSERT is a separate call to the native side.
     await db.execute('BEGIN TRANSACTION');
     let transactionOpen = true;
     try {
@@ -521,18 +448,11 @@ const saveUserProfileUnlocked = async (profile: UserProfile): Promise<void> => {
             profile.lastActiveConversationId
         ]);
 
-        // ─── Dirty-section skipping ───────────────────────────────────────
-        // The 15s heartbeat re-saves the FULL profile during every run even
-        // when only the streaming message changed. Comparing each section's
-        // JSON locally (cheap) and skipping its per-row native-bridge writes
-        // when unchanged turns a 120+ await save into a single users-row
-        // update for no-op saves. JSON round-trips are deterministic, so the
-        // re-parsed existing profile stringifies identically.
+        // Parts that haven't changed are skipped. During a run the whole profile is saved every 15 seconds, although
+        // often only one message changed.
         const key = profile.username;
         const prev = lastSavedSections.get(key) ?? {};
-        // Fingerprints are staged here and published into lastSavedSections
-        // only after COMMIT succeeds — the DB writes below roll back with the
-        // transaction, and the Map must roll back with them.
+        // Moved to `lastSavedSections` only after COMMIT.
         const staged: SectionFingerprints = { ...prev };
 
         const tradesJson = JSON.stringify(profile.tradeLog || []);
@@ -541,10 +461,7 @@ const saveUserProfileUnlocked = async (profile: UserProfile): Promise<void> => {
             for (const trade of profile.tradeLog || []) {
                 await sqliteSaveTrade(profile.username, trade);
             }
-            // INSERT OR REPLACE only upserts — rows deleted from the profile
-            // (deleted trades, imported-over data) must be removed explicitly,
-            // or they'd resurrect on the next full load (and web/native would
-            // diverge: IndexedDB replaces the whole record, SQLite did not).
+            // Rows deleted from the profile must be deleted here too, or they come back at the next load.
             await deleteAbsentRows(
                 'trades',
                 profile.username,
@@ -560,9 +477,7 @@ const saveUserProfileUnlocked = async (profile: UserProfile): Promise<void> => {
                 // Extract settings (everything that is not a core column)
                 const { id, title, timestamp, messages, ...settings } = conv;
 
-                // A missing/corrupt timestamp used to throw RangeError here
-                // and roll back the ENTIRE profile save (trades included) —
-                // fall back to now instead of aborting.
+                // A missing or damaged time becomes now. Otherwise it would stop the whole save.
                 let createdAt: string;
                 try {
                     const t = new Date(timestamp);
@@ -608,16 +523,12 @@ const saveUserProfileUnlocked = async (profile: UserProfile): Promise<void> => {
             staged.tradeSummaries = summariesJson;
         }
 
-
         await db.execute('COMMIT');
         transactionOpen = false;
-        // The transaction is durable — now (and only now) publish the
-        // fingerprints of the sections written inside it.
+        // Stored for good, so the marks may count now.
         lastSavedSections.set(key, staged);
     } catch (error) {
-        // Only roll back when we own an open transaction — a failed BEGIN or
-        // an already-rolled-back transaction would make this ROLLBACK throw
-        // and mask the original error.
+        // Only while a transaction is open. A failing ROLLBACK would hide the real error.
         if (transactionOpen) {
             try {
                 await db.execute('ROLLBACK');
@@ -625,17 +536,13 @@ const saveUserProfileUnlocked = async (profile: UserProfile): Promise<void> => {
                 console.error('[SqliteService] ROLLBACK failed:', rollbackError);
             }
         }
-        // lastSavedSections is deliberately NOT updated here — not even when
-        // the ROLLBACK itself threw: the rows never persisted, so the previous
-        // fingerprints remain the truth and the next save rewrites them.
+        // The marks stay as they were, so the next save writes these rows again.
         console.error('[SqliteService] Save failed, transaction rolled back:', error);
         throw error;
     }
 };
 
-// ============================================================================
-// TRADE OPERATIONS
-// ============================================================================
+// Trades
 
 /**
  * Save a single trade
@@ -643,9 +550,7 @@ const saveUserProfileUnlocked = async (profile: UserProfile): Promise<void> => {
 const sqliteSaveTrade = async (username: string, trade: LoggedTrade): Promise<void> => {
     if (!db) throw new Error('Database not initialized');
 
-    // Use the canonical parsePrice — the naive digit-strip regex turned
-    // annotated AI prices like "94500 4h" into 945004, corrupting the
-    // stored entry/stopLoss columns used by backtests and range filters.
+    // `parsePrice` understands notes in a price. Keeping only the digits would turn "94500 4h" into 945004.
     const entry = trade.analysis?.entryPoints?.[0]?.price
         ? (parsePrice(trade.analysis.entryPoints[0].price) || null)
         : null;
@@ -691,15 +596,12 @@ const sqliteSaveTrade = async (username: string, trade: LoggedTrade): Promise<vo
  * Delete a user and all associated data across all tables
  */
 /**
- * Delete a user and all associated data across all tables.
- * Serialized through the write mutex and wrapped in one transaction: an
- * in-flight save (heartbeat/debounce/unload) reading the profile, then
- * re-inserting it after these DELETEs, would resurrect the deleted user.
+ * Deletes a trader and all their data, behind the write lock and in one transaction. A save running at the same time
+ * could bring the trader back.
  */
 export const sqliteDeleteUser = async (username: string): Promise<void> => {
     if (!db) return;
-    // A deleted profile must not leave stale fingerprints behind — otherwise
-    // recreating the user could skip section writes based on pre-delete state.
+    // A new trader with the same name must be saved in full.
     lastSavedSections.delete(username);
     // Narrow the module-level connection inside the closure (it's mutable).
     const connection = db;
@@ -727,9 +629,7 @@ export const sqliteDeleteUser = async (username: string): Promise<void> => {
     });
 };
 
-// ============================================================================
-// MIGRATION HELPER
-// ============================================================================
+// Moving older data
 
 /**
  * Migrate data from IndexedDB to SQLite
@@ -760,18 +660,12 @@ export const migrateFromIndexedDB = async (
             // Get from IndexedDB
             const profile = await getUserProfile(username);
             if (profile) {
-                // sqliteSaveUserProfile takes the write mutex itself (the
-                // BEGIN/COMMIT runs on the shared connection) — this call site
-                // must NOT wrap it in a second runExclusiveWrite, which would
-                // queue the save behind a lock the migration itself holds.
+                // Not inside `runExclusiveWrite`: the save takes the lock itself and would wait forever.
                 await sqliteSaveUserProfile(profile);
                 totalTrades += profile.tradeLog?.length || 0;
                 devLog(`[SqliteService] Migrated user ${username} with ${profile.tradeLog?.length || 0} trades`);
             }
 
-            // (The reasoning corpus's IndexedDB→SQLite pass is gone with
-            // ThinkingStoreService — nothing owns that data any more; the
-            // web-side initDatabase drops the dead database instead.)
         }
 
         devLog(`[SqliteService] Migration complete: ${usernames.length} users, ${totalTrades} trades`);

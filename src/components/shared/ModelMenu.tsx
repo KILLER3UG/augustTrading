@@ -1,27 +1,7 @@
 /**
- * ModelMenu — ONE panel for provider, model and thinking tier.
- *
- * Why it exists: the composer carried `ModelChip` (an inline absolute panel,
- * provider-grouped, star-able) and `EffortChip` (a radio menu of six tiers),
- * while Settings and the seat picker carried
- * `ModelPicker` (a portaled two-column flyout, free-filter, no stars). Two
- * implementations of one decision, reading different stored values, and the
- * tier separated from the model whose behaviour it changes — `low` switches
- * thinking OFF on the GLM and DeepSeek routes
- * (`services/providers/reasoningControls.ts`), so a tier you cannot see beside
- * the model is a tier you cannot reason about.
- * `docs/plan/model-menu-redesign.md` (E-51) rules on the shape; rulings D-A,
- * D-C and D-D are the owner's.
- *
- * Phase 1 of that plan extracts the panel and wires NOTHING to it, so this
- * file can be reviewed, tested and type-gated before any surface changes. The
- * trigger that mounts it arrives in Phase 2.
- *
- * Positioning: portaled to `document.body` and `fixed`, like `ModelPicker` and
- * `SelectMenu` already are, and clamped with the shared
- * `FLYOUT_VIEWPORT_MARGIN`. The trigger sits at the bottom of a composer card,
- * so the panel opens UPWARD and the provider panel opens to the RIGHT, flipping
- * to the left when the pair would overflow.
+ * One menu for the provider, the model and the thinking effort. They belong together, because the effort means
+ * different things per model; "low" turns thinking off on GLM and DeepSeek. The menu opens upwards from the composer,
+ * and the list of models to the right, or to the left when there is no room.
  */
 import React, { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -62,12 +42,10 @@ export interface ModelMenuAnchor {
 
 interface ModelMenuProps {
     providers: ProviderConfig[];
-    /** `"<providerId>::<modelId>"` — the same encoding both composers write. */
+    /** `"<provider>::<model>"` */
     value: string;
     onChange: (value: string) => void;
-    /** Absent, or `showEffort === false`, and the Effort section is NOT
-     *  rendered: a bot turn answers on the bot's own config through a transport
-     *  that never reads the dial, so offering to edit it would be a lie. */
+    /** Missing for a bot: it answers with its own settings, so the effort isn't shown. */
     effort?: EffortChoice;
     onEffortChange?: (id: EffortChoice) => void;
     showEffort?: boolean;
@@ -122,8 +100,7 @@ const computeProviderPanel = (main: Pos): ProviderPanelPos => {
 interface MenuRow {
     value: string; id: string; label: string; providerName: string;
     vision: boolean; starred: boolean; disabled: boolean;
-    /** The model's reported context window, compact — `1M`, `200K` — or null
-     *  when the provider published nothing (never a guessed number). */
+    /** The context window as short text (`1M`, `200K`), or null when the provider gave none. */
     ctx: string | null;
 }
 
@@ -137,8 +114,7 @@ const compactTokens = (tokens?: number): string | null => {
     return String(tokens);
 };
 
-/** A bogus bare `Free` catalog entry (an aggregator row with no model behind
- *  it) renders as a nameless row — refused here rather than drawn. */
+/** Some gateways list an entry named only "Free", with no model behind it. */
 const isBareFreeEntry = (modelId: string, label: string): boolean =>
     modelId.trim().toLowerCase() === 'free' || label.trim().toLowerCase() === 'free';
 
@@ -170,8 +146,7 @@ const buildRows = (input: {
     return out.sort((a, b) => Number(b.starred) - Number(a.starred));
 };
 
-/** `Local` for a model server on this machine or LAN, `API` for a hosted
- *  one — read from the base URL by the one wire policy, never from the name. */
+/** `Local` for a server on this computer or network, `API` for all others. Decided by the address, not the name. */
 export const providerKindLabel = (provider: Pick<ProviderConfig, 'baseUrl'>): 'Local' | 'API' =>
     (isLocalBaseUrl(provider.baseUrl) ? 'Local' : 'API');
 
@@ -226,20 +201,13 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
     const activeProvider = readyProviders.find(p => p.id === activeProviderId) ?? readyProviders[0] ?? null;
     const q = query.trim().toLowerCase();
     const searching = q.length > 0;
-    /** A query is a FLAT index over every model of every ready provider, not
-     *  over the selected one: a search box that only answers for whichever
-     *  provider the pointer happens to rest on is a filter wearing a search
-     *  box's clothes. That is `ModelPicker`'s long-standing rule, and it is the
-     *  reason the two pickers could not stay two implementations. */
+    /** The search covers the models of every ready provider, not only the selected one. */
     const rows = useMemo(() => buildRows({
         source: searching ? readyProviders : (activeProvider ? [activeProvider] : []),
         q, searching, starred, disabledValues,
     }), [readyProviders, activeProvider, searching, q, starred, disabledValues]);
 
-    /** Starred models from EVERY ready provider, pinned into one compact top
-     *  group — a frequent model is one click away without hunting the
-     *  provider panel. Not built while searching: the flat index already
-     *  ranks starred rows first. */
+    /** Marked models of all providers, at the top. Not during a search, which already puts them first. */
     const starredRows = useMemo<{ picked: MenuRow[]; main: MenuRow[] }>(() => {
         if (searching) return { picked: [], main: [] };
         const all = buildRows({
@@ -251,20 +219,14 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
         return { picked, main };
     }, [readyProviders, rows, searching, starred, disabledValues]);
 
-    // Measure once with the panel's REAL height before the first paint, so the
-    // upward flip is decided on pixels that exist, not on an estimate.
-    // The anchor's NUMBERS are the deps, not the object: a parent that builds
-    // its own rect each render would otherwise re-run this every render, and
-    // `setPos` returning a fresh object each time is an infinite loop, not a
-    // reposition. The identity check is what makes a repeat run a no-op.
+    // Measured before the first paint, to decide whether it opens up or down. The effect depends on the numbers and not
+    // on the object, which can be new on every render and would cause an endless loop.
     const aTop = anchor.top;
     const aBottom = anchor.bottom;
     const aLeft = anchor.left;
     useLayoutEffect(() => {
-        // Measure the height the panel WANTS, not the height it was last
-        // clamped to: the rendered height already obeys the previous
-        // maxHeight, so reading it alone let the panel shrink but never grow,
-        // and a refresh that added models squeezed them into a scroll strip.
+        // The height it would like to have. The visible height is already limited, so with that it could never grow
+        // again.
         const panel = mainRef.current;
         const list = listRef.current;
         const h = panel
@@ -274,19 +236,12 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
         setPos(prev => (prev.top === next.top && prev.left === next.left && prev.maxHeight === next.maxHeight && prev.openUp === next.openUp) ? prev : next);
     }, [aTop, aBottom, aLeft, rows.length, starredRows.picked.length, refreshStatus, showEffort, effort]);
 
-    // Focus enters the panel on open; it returns to the trigger on close.
-    // The trigger arrives as a prop that is `null` on the render that first
-    // mounts the panel (the parent reads it off its own ref), so the cleanup
-    // must read the LATEST value, not the captured one — hence the sync effect
-    // rather than a closure over `returnFocusTo`.
+    // Focus goes into the menu, and back to the button at the end. The button is still null on the first render, so the
+    // newest value is read when closing.
     const returnFocusRef = useRef<HTMLElement | null>(returnFocusTo);
     useEffect(() => { returnFocusRef.current = returnFocusTo; });
 
-    // Ruling D-B: the hint printed beside the label names the chord App binds.
-    // The registration that MAKES that chord legal lives in `ModelChip`, which
-    // owns the dial for as long as a composer shows it — not here, where this
-    // element exists only while the menu is open. See `effortDial.ts` for why a
-    // panel seat or a bot turn must not answer to it.
+    // Only the text of the shortcut. ModelChip registers it, because this menu exists only while it is open.
     const shortcutHint = effortShortcutHint(
         typeof navigator === 'undefined' ? '' : `${navigator.userAgent} ${navigator.platform ?? ''}`,
     );
@@ -302,11 +257,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
 
     const close = useCallback((): void => { onClose(); }, [onClose]);
 
-    // The panel is `fixed`, so anything that moves the page detaches it from
-    // its trigger. Scrolling INSIDE the panel's own model list is not that
-    // event, and is ignored — `ModelPicker` has honoured this distinction since
-    // the flyout was portaled, and a panel that closes under its own scrollbar
-    // cannot be read.
+    // The menu stays in place while the page scrolls, so scrolling closes it. Scrolling inside the menu doesn't.
     useEffect(() => {
         const onScroll = (e: Event): void => {
             const t = e.target as Node | null;
@@ -446,8 +397,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                 className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-zinc-600 transition-colors hover:text-zinc-300">
                 <StarIcon className={`h-3 w-3 ${row.starred ? 'text-zinc-300' : ''}`} fill={row.starred ? 'currentColor' : 'none'} aria-hidden="true" />
             </button>
-            {/* ONE subtle, muted check for the active row — at the right edge,
-                no leading opacity-0 gap on every other row. */}
+            {/* The check mark of the active row */}
             {row.value === value && (
                 <Check className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />
             )}
@@ -467,12 +417,8 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                 aria-label="Model and thinking effort"
                 data-testid="model-menu"
                 tabIndex={-1}
-                /* The panel is portaled to `document.body`, so every click in it
-                   is OUTSIDE the host that opened it. Modal and popover hosts
-                   close on any document-level outside-mousedown, and without
-                   these guards a seat picker would tear its own host down
-                   mid-pick — the reason `ModelPicker` has carried this since the
-                   flyout was portaled. */
+                /* The menu is attached to the page itself, so a dialog around it would take a click here as a click
+                   outside and close. */
                 onMouseDownCapture={(e) => e.stopPropagation()}
                 onPointerDownCapture={(e) => e.stopPropagation()}
                 onKeyDown={onMainKeyDown}
@@ -495,9 +441,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                     <ChevronRight className="h-3.5 w-3.5 shrink-0 text-zinc-600" aria-hidden="true" />
                 </button>
 
-                {/* ONE row: the Models label, a borderless magnifier and the
-                    inline search input. Separated by a hairline above the
-                    scrolling viewport so rows never clip behind it. */}
+                {/* Title and search in one row, above the part that scrolls. */}
                 <div className="flex shrink-0 items-center gap-2 border-b border-hairline px-3 py-2" data-testid="model-menu-search-bar">
                     <span className="shrink-0 text-ui-2xs font-bold text-zinc-600">Models</span>
                     {searching && (
@@ -597,11 +541,7 @@ const ModelMenu: React.FC<ModelMenuProps> = ({
                             </span>
                             <kbd className="shrink-0 rounded-full border border-hairline bg-surface-panel/50 px-2 py-0.5 text-ui-2xs font-normal tracking-wide text-zinc-400">{shortcutHint}</kbd>
                         </div>
-                        {/* One thick monochrome pill track: zinc-800 rail, a
-                            zinc-600 fill, six clickable stop dots and a single
-                            crisp zinc-100 thumb at effortIndexOf/5. The wrapper
-                            keeps the slider's ARIA + keyboard contract — arrows
-                            step, Home/End bind, Ctrl/Cmd+Shift+E stays aligned. */}
+                        {/* The effort slider: six steps. Arrow keys, Home and End work. */}
                         <div
                             ref={sliderRef}
                             role="slider"

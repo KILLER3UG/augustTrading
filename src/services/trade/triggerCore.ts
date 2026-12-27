@@ -1,39 +1,14 @@
 /**
- * triggerCore — the pure half of STANDING TRIGGERS: "whenever X, do Y".
- *
- * A watch (watchService) fires once and lapses. A standing trigger is the
- * trader's own rule in plain words — "whenever BTC sweeps the Asia low, wake
- * August and check for a reclaim", "whenever funding goes past 0.05%,
- * re-check my open signals", "before any signal, always run trade_math" — and
- * it keeps firing until it expires or the trader removes it. The harness runs
- * it, so it never depends on the model remembering.
- *
- * EDGE, NOT LEVEL. Every clock condition fires on the TRANSITION into the
- * state, never while the state merely holds: price crossing a level (not
- * sitting beyond it), funding crossing the threshold, a session opening, a
- * session's range being swept (once per session instance). The first
- * observation after arming or a reload only RECORDS the state — STALE IS NOT
- * NEWS, the same ruling watchService follows. A cooldown stops a level that
- * chops back and forth from waking the desk every few seconds.
- *
- * ACCEPTANCE, NOT TOUCH. A price_cross fires on TWO consecutive closed 5m
- * bars beyond the level by default. `npm run bench:harness -- --only
- * triggers` replayed prior-day high/low crosses (O-156): on the mark 86%
- * traded back through within 30 min; one 5m close cut that to 79%; two closes
- * were chosen on an older window (61% vs 75%) and confirmed on a later one
- * that shares no bar (61% vs 79%, ~1 wake per trigger-day, 1h follow-through
- * 0.42 ATR vs 0.23) — docs/engineering/benchmarks.md, holdout trial.
- * `confirm: 'close'` (one bar) and `'touch'` (the first print) are opt-in.
- *
- * A RETEST IS EXPECTED (owner ruling, delegated 2026-12-04). Even after two
- * closes most breaks of a prior-day level retest it, so the `close2` wake
- * says so. `confirm: 'retest'` is the opt-in break-and-retest: it wakes only
- * after the break came back to the level and closed away again
- * (benchmarks.md, retest trial).
- *
- * `before_commit` is not on the clock: the desk loop consults it before an
- * emit_signal / present_trade and holds the call until the named tool has run
- * this turn.
+ * The rules of standing triggers: "whenever X happens, do Y". A watch (watchService) fires once; a trigger keeps firing
+ * until it ends or the trader removes it.
+ * - It fires when something becomes true, not while it stays true. The first look after setting it or after a reload
+ * only notes the state. A waiting time stops a price that swings around the level from firing again and again.
+ * - A price cross needs two closed 5-minute candles beyond the level. Tests showed that far fewer of those breaks turn
+ * back within 30 minutes than with a mere touch (docs/engineering/benchmarks.md). `confirm: 'close'` needs one candle,
+ * `'touch'` none.
+ * - Most breaks come back to the level once. `confirm: 'retest'` waits for that, and for a close away from it.
+ * - `before_commit` has no clock: the desk checks it before a trade is presented and holds the call until the named
+ * tool has run.
  */
 import { classifyUtcSession } from '../../utils/utcSession';
 import {
@@ -49,14 +24,11 @@ export type TriggerSession = 'Asia' | 'London' | 'NewYork';
 export type CrossConfirm = 'close2' | 'close' | 'touch' | 'retest';
 export const DEFAULT_CROSS_CONFIRM: CrossConfirm = 'close2';
 
-/** How far beyond the level a confirming 5m CLOSE must land, in ATR(14) on the
- *  same 5m tape: a close that only grazes the level is chop, not acceptance.
- *  Chosen on the 2026-12-07 replay — the default close2 rule whipsawed 62% of
- *  its wakes (declared line <= 50%) — by sweeping 0.25/0.35/0.50, then 0.6
- *  after the deadband state fix let genuine breakouts fire again: 0.5 read
- *  51% with the fix, 0.6 reads 49% at 0.91 wakes/day and 0.54 ATR follow-
- *  through. No usable ATR means no filter: the close confirmation runs exactly
- *  as before rather than inventing a distance. */
+/**
+ * How far past the level the close must be, as a share of ATR(14) on 5-minute candles. A close right at the level is
+ * noise. 0.6 came out best in a test on past prices (docs/engineering/benchmarks.md). Without an ATR there is no such
+ * rule.
+ */
 export const ATR_CLEARANCE_FRACTION = 0.6;
 
 /** `retest` (opt-in): a close this close to the level, in % of it, counts as
@@ -105,7 +77,7 @@ export interface TriggerState {
 export interface StandingTrigger {
     id: string;
     condition: TriggerCondition;
-    /** What the trader asked to happen, in their words — handed to the seat. */
+    /** What to do then, in the trader's words. */
     instruction: string;
     /** The dock session that set it; its thread is the one woken. */
     sid?: string;
@@ -231,15 +203,8 @@ export const stepTrigger = (
                 if (s.side !== undefined && raw !== s.side && lastRaw !== raw) side = s.side;
             }
             const prev = s.side;
-            // ATR DEADBAND, BEFORE THE STATE MOVES. A close that flips the
-            // confirmed side but only grazes the level has not been accepted —
-            // and committing `s.side = side` here would swallow the genuine
-            // breakout that comes next (the armed prev !== side transition
-            // exists only once). Keep the old side so the trigger stays armed;
-            // the next decisive close then fires normally.
-            // Only the close-confirmed modes use the ATR deadband; `touch` has
-            // its first-print rule and `retest` has its own band, and neither
-            // should inherit this gate.
+            // A close only just past the level doesn't count as a change of side. If it were noted, the real break
+            // after it would be missed. Only for the modes that wait for a close.
             const deadband = mode === 'close2' || mode === 'close';
             const usableAtr = deadband && typeof obs.atr5m === 'number' && Number.isFinite(obs.atr5m) && obs.atr5m > 0
                 ? obs.atr5m : null;
@@ -274,11 +239,7 @@ export const stepTrigger = (
                 }
                 return { state: s, fire: null };
             }
-            // A close-confirmed cross must CLEAR the level, not graze it: a
-            // shallow close is the chop the 62% whipsaw reading was made of.
-            // `touch` keeps its own rule; `retest` has its band above. The
-            // deadband already ran above, so `s.side` only reaches here when
-            // the transition is genuine (or already confirmed).
+            // `cleared`: far enough past the level.
             if (prev !== undefined && prev !== side && side === c.side && !cooling && cleared) {
                 const clearance = usableAtr !== null ? `; cleared ${(beyond / usableAtr).toFixed(2)} ATR` : '';
                 const how = mode === 'touch' ? `crossed ${c.side} ${c.level} (mark ${px})`
@@ -314,8 +275,7 @@ export const stepTrigger = (
             if (s.sweptFor === r.start) return { state: s, fire: null };
             const beyond = c.side === 'low' ? obs.mark < r.low : obs.mark > r.high;
             if (s.sweptFor === undefined && s.side === undefined) {
-                // First look at this instance: if price is ALREADY beyond, the
-                // sweep happened before anyone watched — record it, do not fire.
+                // First look at this session: the price is already past, so it is only noted.
                 s.side = beyond ? (c.side === 'low' ? 'below' : 'above') : (c.side === 'low' ? 'above' : 'below');
                 if (beyond) s.sweptFor = r.start;
                 return { state: s, fire: null };
@@ -397,8 +357,7 @@ export const describeTrigger = (t: StandingTrigger, nowMs = Date.now()): string 
         + (t.lastFire && t.lastFiredAt ? `; last fired ${clock(t.lastFiredAt)}: ${t.lastFire}` : '');
 };
 
-/** Validate the model's create arguments into a condition, or say what is
- *  missing — the receipt shows the reason. */
+/** Checks what the model sent and returns the condition, or what is missing. */
 export const parseTriggerCondition = (args: Record<string, unknown>): { ok: true; condition: TriggerCondition } | { ok: false; error: string } => {
     const kind = String(args.kind ?? '');
     const sym = normaliseTriggerSymbol(String(args.symbol ?? ''));

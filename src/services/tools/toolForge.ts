@@ -1,20 +1,14 @@
 /**
- * ToolForge — model-authored desk tools, run through the same lifecycle
- * as skills: models PROPOSE, the harness HARDENS, evidence DECIDES,
- * and the user approves the one thing that needs a human — outbound
- * network access.
- *
- * A forged tool is a DECLARATIVE HTTP RECIPE, never executable code:
- *   { urlTemplate, method, headers, paramMapping, extractPath, ttlMs }
- * The model picks an endpoint + shape; the harness owns fetch, size caps,
- * timeouts, and the cache. No eval, no sandbox, no code from a model.
+ * Tools a model proposes itself. Such a tool is only a description of a web request (address, method, headers, which
+ * part of the answer to use), never code. The app makes the request and sets the limits, and the trader approves the
+ * tool first.
  */
 
 import type { DeskToolDefinition, DeskToolCall, DeskToolResult } from '../analysis/DeskToolsService';
 import { neutralizeHarnessNotes } from '../../utils/harnessMarks';
 import { hostAddresses, isSafeProviderTargetUrl, isPrivateOrReservedIp } from '../../../shared/providerRequestPolicy.cjs';
 
-/** ToolForge request — what a model submits. */
+/** What a model sends to propose a tool. */
 export interface ToolForgeProposal {
     name: string;
     description: string;
@@ -23,7 +17,7 @@ export interface ToolForgeProposal {
     /** URL template with {param} slots, e.g. https://api.x.com/v1/{symbol}/depth */
     urlTemplate: string;
     method?: 'GET' | 'POST';
-    /** Static headers (values must not embed {param} slots — keep secrets out of models). */
+    /** Fixed headers. No {param} is allowed in them, and no secrets belong there. */
     headers?: Record<string, string>;
     /** How proposal parameters map onto URL template slots / query string. */
     paramMapping?: Record<string, string>;
@@ -49,12 +43,10 @@ export interface ForgedTool {
 }
 
 const KEY = 'desk_tools_forged_v1';
-/** The forge's COUNT cap. A model can re-propose forever and a human can
- *  approve forever; the store had no bound, so a long-lived desk grew its
- *  localStorage blob without limit. Status outranks recency: confirmed tools
- *  first, then candidates, then retired. Within a rank the newest rows win (by
- *  `updatedAt`, which a use stamps too) and an evicted tool is NAMED in the
- *  log: a tool that vanished silently would be a worse bug than the growth. */
+/**
+ * At most this many. Approved tools stay longest, then proposals, then retired ones; within a group the newest stay.
+ * The log names every tool that is dropped.
+ */
 export const MAX_FORGED_TOOLS = 50;
 const FORGE_ALLOWED_METHODS = ['GET', 'POST'] as const;
 /** URL length + response budget guards. */
@@ -73,21 +65,11 @@ const nowIso = (): string => new Date().toISOString();
 
 export interface ForgeValidation { ok: boolean; errors: string[] }
 
-// ── SSRF hardening (shared by save-time validation AND exec time) ──
-//
-// Save-time validation of the TEMPLATE is not enough: `{param}` slots live
-// wherever the proposal put them — including the host position — so the
-// EXPANDED url must be re-validated on every execution.
-//
-// The classification is the SHARED provider policy, not a local blacklist: a
-// second copy of the private-range table is how 100.64.0.0/10, 198.18.0.0/15
-// and the IPv4-mapped IPv6 spellings drifted out of agreement before. A forged
-// tool is a model-authored endpoint, so it is stricter than a provider URL:
-// https only, and never a private/loopback/reserved host (a local model server
-// is configured as a provider, not forged as a tool).
+// The address is checked when a tool is saved and again before every call, because a {param} can also be the host. Only
+// https, and never a private or local address. The rules are the same as for providers; a second list would drift
+// apart.
 
-/** The host with its brackets and any trailing root dots removed. `localhost.`
- *  is the same name as `localhost` and used to slip past a bare equality test. */
+/** The host without brackets and dots at the end: "localhost." is the same as "localhost". */
 const bareHost = (hostname: string): string =>
     hostname.toLowerCase().replace(/^\[(.*)\]$/, '$1').replace(/\.+$/, '');
 
@@ -206,11 +188,8 @@ export const confirmedForgedToolDefinitions = (tools?: ForgedTool[]): DeskToolDe
 // ── Execution (the harness runs the recipe; never the model) ──
 
 /**
- * Fetch with a redirect policy that never leaves the approved host:
- * `redirect: 'manual'` + re-validate EVERY `Location` (https, no credentials,
- * no private/loopback) AND require the same hostname as the original request
- * before following. A redirect to a new host (or an internal range) fails
- * closed instead of silently hopping there.
+ * Follows redirects itself. Each new address is checked again and must have the same host as the first one, otherwise
+ * the call fails.
  */
 const MAX_FORGED_REDIRECTS = 3;
 
@@ -263,13 +242,9 @@ export const executeForgedTool = async (
         return { toolCallId: call.id, name, ok: false, content: `${name} is not an approved tool` };
     }
     const method = (tool.proposal.method ?? 'GET').toUpperCase();
-    // GET-only cache: a forged POST performs a WRITE on the third-party
-    // endpoint; replaying a cached "success" receipt for a re-issued POST
-    // within the TTL lies about an action that never happened (and hides one
-    // that did). Only reads are served from — and stored in — the cache.
+    // Only reads are cached. A POST changes something, so a stored "success" would be a lie.
     const cacheable = method === 'GET';
-    // Per-call cache keyed like the desk cache (name + JSON args) with the
-    // tool's own TTL — forged recipes hit slower third-party APIs.
+    // One entry per tool and arguments, for as long as the tool says.
     const cacheKey = `forged:${name}:${JSON.stringify(call.arguments ?? {})}`;
     const cached = cacheable ? forgedCache.get(cacheKey) : undefined;
     const ttl = Math.min(MAX_TTL_MS, Math.max(MIN_TTL_MS, tool.proposal.ttlMs ?? DEFAULT_TTL_MS));
@@ -278,11 +253,7 @@ export const executeForgedTool = async (
     }
     try {
         const url = expandTemplate(tool.proposal.urlTemplate, call.arguments ?? {});
-        // EXEC-TIME re-validation of the EXPANDED url: save-time validation
-        // only ever saw the template, so `{param}` slots (even in the host
-        // position of a tool stored before the slot rule existed, or crafted
-        // directly in storage) can expand to a private/loopback target. This
-        // gate runs per call, immediately before the fetch.
+        // The address with its values filled in. When it was saved, only the template could be checked.
         const safeUrl = assertSafeForgedUrl(url, 'Expanded url');
         const queryEntries = Object.entries(tool.proposal.paramMapping ?? {})
             .map(([param, slot]) => [slot, (call.arguments ?? {})[param]] as const)
@@ -301,9 +272,7 @@ export const executeForgedTool = async (
         try {
             const parsed: unknown = JSON.parse(text);
             const extracted = extractDotPath(parsed, tool.proposal.extractPath);
-            // A missing extractPath must not fail the call — fall back to
-            // the full payload (JSON.stringify(undefined) is undefined,
-            // which would otherwise crash .slice below).
+            // Nothing at `extractPath`: use the whole answer.
             if (extracted === undefined) {
                 content = typeof parsed === 'string' ? parsed : JSON.stringify(parsed, null, 2);
             } else {
@@ -313,10 +282,8 @@ export const executeForgedTool = async (
             content = text;
         }
         content = content.slice(0, MAX_RESPONSE_CHARS);
-        // The body is third-party text that lands in a fence carrying the
-        // harness-note allowance — strip the app's privileged prefixes from
-        // it AT INGESTION or a hostile endpoint can author "system notes"
-        // the model has been told to act on (see utils/harnessMarks).
+        // The text comes from outside. Our own note marks are removed, so that a server can't pretend to be the app and
+        // give the model orders.
         content = neutralizeHarnessNotes(content);
         if (!content.trim()) throw new Error('empty response');
         if (cacheable) {
@@ -339,11 +306,7 @@ export const executeForgedTool = async (
 const forgedCache = new Map<string, { at: number; content: string }>();
 const FORGED_CACHE_MAX = 50;
 
-/** Expired sweep + insertion-ordered eviction on WRITE — the cache grew
- *  without bound for the whole session (one entry per tool × arg-combination,
- *  each up to ~2400 chars) and its read-time TTL check alone never reclaimed
- *  anything. Not wired into clearDeskToolCache: forged results survive a
- *  debate change by design. */
+/** Removes old entries when a new one is written. `clearDeskToolCache` leaves these alone on purpose. */
 const trimForgedCache = (): void => {
     const now = Date.now();
     for (const [key, entry] of forgedCache) {
@@ -358,9 +321,7 @@ const trimForgedCache = (): void => {
 
 // ── Persistence + lifecycle (same store pattern as the roster) ──
 
-/** A stored row is untrusted JSON: one corrupt entry used to reach the desk
- *  loop and throw on `t.proposal.description` at setup. Validate exactly the
- *  shape a reader uses; anything else is dropped with a count. */
+/** Stored rows can be damaged. A bad one is dropped and counted, so that it doesn't break the list of tools. */
 const isForgedToolRow = (row: unknown): row is ForgedTool => {
     if (!row || typeof row !== 'object') return false;
     const t = row as Partial<ForgedTool>;
@@ -389,21 +350,17 @@ const load = (): ForgedTool[] => {
     } catch { return []; }
 };
 
-/** Eviction order by status: a human-approved tool is the one in use, a
- *  candidate may still be approved, and a retired tool is never offered again.
- *  Keeping a retired row over a confirmed one because it was touched later is
- *  how an approval silently disappears. */
+/** Who goes first when there are too many: retired tools, then proposals, approved ones last. */
 const FORGED_EVICTION_RANK: Record<ForgedTool['status'], number> = {
     confirmed: 0,
     candidate: 1,
     retired: 2,
 };
 
-/** Keep the highest-priority rows and report the evicted ids. Status ranks
- *  first (confirmed → candidate → retired), then recency. Ties (proposals in
- *  the same millisecond) resolve to the LATER row: insertion order is the only
- *  recency left when the timestamps agree, and keeping the earlier one would
- *  drop the tool that was just proposed. */
+/**
+ * Keeps the most important rows and returns the ids of the rest. By status, then by age; with the same time, the later
+ * row stays.
+ */
 const fitForgedTools = (items: ForgedTool[]): ForgedTool[] => {
     if (items.length <= MAX_FORGED_TOOLS) return items;
     const stampOf = (t: ForgedTool): string =>
@@ -428,13 +385,8 @@ const fitForgedTools = (items: ForgedTool[]): ForgedTool[] => {
 };
 
 /**
- * Persist the list, and SAY whether it landed.
- *
- * It used to return `void` and swallow a quota error, so the caller reported the
- * intent: `forge_tool` answered `{proposed:true}` to a model while
- * `localStorage.getItem('desk_tools_forged_v1')` was null (reproduced in the
- * browser, the 2026-10-27 audit T-5), and a human's Approve rendered as done after
- * writing nothing. Every writer here now has to look at the answer.
+ * Saves the list and says whether it worked. The caller must check, or it would tell the trader that something was
+ * saved when it wasn't.
  */
 const save = (items: ForgedTool[]): boolean => {
     if (typeof window === 'undefined' || !window.localStorage) return false;
@@ -446,18 +398,12 @@ const save = (items: ForgedTool[]): boolean => {
 
 export const loadForgedTools = (): ForgedTool[] => load();
 
-/** Proposals can arrive mid-session — App listens and toasts. */
+/** The app listens and shows a message. */
 export const FORGED_PROPOSAL_EVENT = 'august:forged-proposal';
 
 /**
- * Propose: validate + store as a CANDIDATE. Throws on invalid proposals —
- * the caller surfaces the errors; nothing invalid is ever stored.
- *
- * A re-proposal whose slug collides with a CONFIRMED tool never downgrades
- * it: models routinely re-propose the same recipe, and the old
- * filter-out-and-replace deleted the human-approved record (with its usage
- * stats) and silently undid the approval gate mid-session. The confirmed
- * tool keeps its place; the new proposal is not stored.
+ * Checks a proposal and stores it. A bad one throws. A tool with the same name that is already approved stays as it is,
+ * and the proposal is dropped, so the approval isn't lost.
  */
 export const proposeForgedTool = (proposal: ToolForgeProposal, proposedBy?: string): ForgedTool => {
     const v = validateProposal(proposal);
@@ -529,7 +475,7 @@ export const recordForgedUse = (id: string, ok: boolean): void => {
     save(items);
 };
 
-/** Promotion evidence — reuse the skill shape: uses + success rate. */
+/** How often it was used and how often that worked. */
 export const forgedToolStats = (id: string): { uses: number; successRate: number } => {
     const t = load().find(x => x.id === id);
     return { uses: t?.uses ?? 0, successRate: t && t.uses > 0 ? t.successes / t.uses : 0 };

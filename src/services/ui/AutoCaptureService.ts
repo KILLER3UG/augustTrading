@@ -49,9 +49,7 @@ export interface TPHitInfo {
     timeAfterAnalysis: string;  // Human readable (e.g., "2h 15m")
 }
 
-/**
- * Result of historical outcome verification
- */
+/** What happened to a plan after it was made */
 export interface HistoricalOutcomeResult {
     verified: boolean;
     outcome: 'TP_HIT' | 'SL_HIT' | 'STILL_OPEN' | 'ENTRY_NOT_TRIGGERED' | 'INSUFFICIENT_DATA';
@@ -75,13 +73,12 @@ export interface HistoricalOutcomeResult {
      *  Undefined for open/unverifiable trades; the block may itself carry an
      *  unavailableReason instead of a number when the benchmark fetch failed. */
     benchmark?: BenchmarkAlpha;
-    /** Worst move against / best move offered, measured over [entry, exit] on
-     *  the tape that decided this outcome. RAW price percent, undefined when the
-     *  trade never resolved or there were no candles to measure — never a 0,
-     *  which would read as "the position never moved". */
+    /**
+     * The largest move against and for the trade between entry and exit, in percent of the price. Missing when it
+     * couldn't be measured; 0 would mean the price never moved.
+     */
     excursions?: { maePercent: number; mfePercent: number };
-    /** Realized R measured from price levels (raw move ÷ raw stop distance) —
-     *  the canonical outcome label, present whenever an exit price resolved. */
+    /** Result in R from prices, whenever there was an exit. */
     realizedR?: number;
     verificationDetails: string;
 }
@@ -115,12 +112,7 @@ const alignToIntervalStart = (timestamp: number, intervalMs: number): number => 
  * Uses all candles up to and including the specified index
  */
 const calculateSnapshotAtCandle = (klines: Kline[], candleIndex: number): HistoricalIndicatorSnapshot | null => {
-    // The ANALYSIS snapshot is taken at index 0 (the analysis-time candle) —
-    // requiring >= 50 candles here made it ALWAYS null (the old caller sampled
-    // candle 50, biasing the comparison). Indicators computed from a short
-    // window may be NaN ("N/A" in the comparison block) — that is the honest
-    // "at analysis time" view. The internal try/catch still guards against
-    // actual computation errors.
+    // Indicators at the time of the analysis. With few candles some are missing and show as "N/A".
     if (candleIndex < 0 || candleIndex >= klines.length) {
         return null;
     }
@@ -153,11 +145,8 @@ const calculateSnapshotAtCandle = (klines: Kline[], candleIndex: number): Histor
 };
 
 /**
- * Verify historical outcome by checking candles from analysis time forward
- * Identifies exact candle where TP or SL was hit
- * 
- * @param selectedEntryIndices - Optional array of entry indices to check (e.g., [0], [1], or [0,1] for both).
- *                               If not provided, checks ALL entries and triggers if ANY is hit.
+ * Goes through the candles since the analysis and finds the first one that hit the stop or a target. @param
+ * selectedEntryIndices The entries to look at, for example [0] or [0, 1]. Without it, any entry counts.
  */
 export const verifyHistoricalOutcome = async (
     analysis: TradeAnalysis,
@@ -171,11 +160,7 @@ export const verifyHistoricalOutcome = async (
     const analysisTime = new Date(analysisTimestamp).getTime();
 
     try {
-        // ============ 3-TIER HYBRID FETCH ============
-        // Tier 1: 1m candles (500) = ~8 hours of precision for recent trades
-        // Tier 2: 15m candles (250) = ~2.6 days of medium coverage  
-        // Tier 3: 1h candles (250) = ~10 days of extended history
-        // Total coverage: ~13 days with decreasing granularity
+        // Three sizes of candles, about 13 days in all: 500 of 1 minute, 250 of 15 minutes, 250 of 1 hour.
 
         // Align start time to 1m candle boundary
         const alignedStartTime = alignToIntervalStart(analysisTime, getIntervalMs('1m'));
@@ -186,13 +171,8 @@ export const verifyHistoricalOutcome = async (
         const klines1m = await fetchFuturesOHLCVFromTime(symbol, '1m', alignedStartTime);
         const limited1m = klines1m.slice(0, 500);
 
-        // Tier 2: 15-minute candles (medium) - continue where 1m ends.
-        // Start ONE 15m interval EARLIER than the naive "last 1m + 1m":
-        // Binance aligns candles to interval boundaries, so starting at
-        // last1m.time + 1m skips the partial candle covering the gap
-        // (e.g. 1m data ends 20:54 → the next 15m candle opens 21:00 and
-        // 20:54–21:00 is never fetched). A TP/SL touch inside that gap was
-        // invisible to the outcome scan → false STILL_OPEN / missed SL.
+        // Starts one 15-minute candle earlier. Binance starts candles on the quarter hour, so otherwise the minutes in
+        // between would be missing, and with them perhaps a hit stop.
         const tier2StartTime = limited1m.length > 0
             ? limited1m[limited1m.length - 1].time + getIntervalMs('1m') - getIntervalMs('15m')
             : alignedStartTime + 500 * getIntervalMs('1m') - getIntervalMs('15m');
@@ -207,10 +187,7 @@ export const verifyHistoricalOutcome = async (
         const klines1h = await fetchFuturesOHLCVFromTime(symbol, '1h', tier3StartTime);
         const limited1h = klines1h.slice(0, 250);
 
-        // Merge all tiers (chronological order) - used for both indicator
-        // snapshots and TP/SL detection. Dedupe by exact candle time so a
-        // boundary candle that appears in both tiers (same openTime) is
-        // counted once, keeping the finer (1m) copy.
+        // In order of time. A candle that is there twice counts once, with the 1-minute one kept.
         const seenTimes = new Set<number>();
         const klines = [...limited1m, ...limited15m, ...limited1h].filter(k => {
             if (seenTimes.has(k.time)) return false;
@@ -249,9 +226,7 @@ export const verifyHistoricalOutcome = async (
         const tp3 = parsePrice(analysis.takeProfit?.[2]?.price || '0');
         const isLong = analysis.direction === 'Long';
 
-        // Falsy check: NaN (unparsable "market"/"N/A") AND 0 are both invalid —
-        // `stopLoss === 0` missed NaN, silently disabling every SL branch and
-        // resolving stopped-out trades as TP_HIT/STILL_OPEN (false WINs).
+        // Catches both 0 and NaN (for example from "market"). Without a stop, a lost trade would look open or won.
         if (entriesToCheck.length === 0 || !stopLoss) {
             return {
                 verified: false,
@@ -263,10 +238,7 @@ export const verifyHistoricalOutcome = async (
         // Log which entries we're checking
         devLog(`[AutoCapture] Checking ${entriesToCheck.length} entry point(s): ${entriesToCheck.map(e => `Entry${e.index + 1}=$${e.price.toLocaleString()}`).join(', ')}`);
 
-        // Find analysis candle snapshot (using all candles for indicator calculation).
-        // Index 0 IS the analysis-time candle (the fetch starts at the analysis
-        // timestamp) — the old `Math.min(50, ...)` sampled ~50 minutes later,
-        // biasing every post-mortem indicator comparison.
+        // The first candle is the time of the analysis.
         const analysisSnapshotIndex = 0;
         const analysisSnapshot = calculateSnapshotAtCandle(klines, analysisSnapshotIndex);
 
@@ -277,10 +249,7 @@ export const verifyHistoricalOutcome = async (
             return '1h';
         };
 
-        // === ENTRY DETECTION PHASE ===
-        // Scan candles to find when price reached ANY of the selected entry levels
-        // For Long: Entry hits when price goes LOW enough to reach entry (buying the dip)
-        // For Short: Entry hits when price goes HIGH enough to reach entry (selling the rally)
+        // When was an entry reached? A long needs the price to fall to it, a short needs it to rise.
         let entryTriggeredAtIndex = -1;
         let triggeredEntryPrice: number | undefined;
 
@@ -341,17 +310,12 @@ export const verifyHistoricalOutcome = async (
             };
         }
 
-        // === ENTRY CONFIRMED - OUTCOME RESOLUTION (shared engine) ===
-        // Clamp at 0: when the entry triggers inside the analysis candle, the
-        // aligned candle start precedes the exact analysis timestamp and the
-        // raw delta goes negative ("-1h -1m").
+        // The entry was reached; now for the result. The candle can start before the analysis, so the time is at least
+        // 0.
         const entryTimeAfterAnalysis = formatDurationMs(Math.max(0, klines[entryTriggeredAtIndex].time - analysisTime));
         devLog(`[AutoCapture] Entry triggered at candle #${entryTriggeredAtIndex} (${entryTimeAfterAnalysis} after analysis)`);
 
-        // Shared canonical scan — identical semantics to validateTradeOutcome
-        // and simulateFromAnalysisTime: TP1 arms a breakeven stop (TP2/TP3 are
-        // only realized before it), the 150% zone is disarmed after TP1, and
-        // the final (still-forming) candle is excluded from live scans.
+        // The same rules as everywhere, see outcomeEngine. The last candle is still open and is left out.
         const excludeFormingCandle = options?.excludeFormingCandle !== false;
         const scan = scanTradeOutcome(klines, entryPrice, stopLoss, [tp1, tp2, tp3], isLong, { startIndex: entryTriggeredAtIndex, excludeFormingCandle });
         const resolution = resolveOutcomeFromScan(scan);
@@ -399,8 +363,7 @@ export const verifyHistoricalOutcome = async (
             };
         }
 
-        // Determine outcome from the shared resolution — TP wins if hit before
-        // 150% exceeded; same-candle SL+TP is a hard-stop LOSS (canonical).
+        // A target counts if it came before the 150% limit. Stop and target in one candle is a loss.
         let outcome: HistoricalOutcomeResult['outcome'];
         let hitTarget: HistoricalOutcomeResult['hitTarget'];
         let priceAtHit: number | undefined;
@@ -430,10 +393,7 @@ export const verifyHistoricalOutcome = async (
         // Build verification details
         let details = '';
         if (resolution.outcome === 'INVALID') {
-            // The enum has no "refused" member, so the bucket stays
-            // STILL_OPEN — but the reason must NOT be dropped: an inverted or
-            // zero-distance plan printed "⏳ TRADE STILL OPEN" as if a live
-            // position existed. Surface the engine's rejection instead.
+            // There is no result "refused", so it stays STILL_OPEN, but the text gives the reason.
             details = ` Plan rejected by the outcome engine (invalid level ordering): ${resolution.invalidReason || 'unknown'}`;
         } else if (outcome === 'STILL_OPEN') {
             details = `⏳ TRADE STILL OPEN | ${klines.length} candles checked (${limited1m.length}×1m + ${limited15m.length}×15m + ${limited1h.length}×1h). Neither SL nor TP hit.`;
@@ -455,8 +415,7 @@ export const verifyHistoricalOutcome = async (
             }
 
         } else {
-            // TP hit — clean win, or a win after the SL was touched first
-            // (TP priority; the SL touch is kept in slHit for reference).
+            // A win, also when the stop was touched before.
             details = `TARGETS HIT (${slTouched ? 'after SL touch' : 'Clean'}):\n${tpHits.map(t =>
                 `• ${t.level}: $${t.price.toLocaleString()} @ candle #${t.candleIndex} (${t.timeAfterAnalysis})`
             ).join('\n')} Entry: $${entryPrice.toLocaleString()} | Max DD: ${Math.abs((slHit?.price ? (slHit.price - entryPrice) / entryPrice : 0) * 100).toFixed(2)}%`;
@@ -474,11 +433,8 @@ export const verifyHistoricalOutcome = async (
         const outcomeSnapshotIndex = finalOutcomeIndex || (tpHits.length > 0 ? tpHits[tpHits.length - 1].candleIndex : null);
         const outcomeSnapshot = outcomeSnapshotIndex ? calculateSnapshotAtCandle(klines, outcomeSnapshotIndex) : null;
 
-        // Benchmark-relative alpha (skill vs tide): the direction-adjusted
-        // unleveraged move the call captured over analysis→exit, minus what
-        // simply HOLDING BTC (or ETH) over that same window returned. Guarded
-        // and fail-safe — a missing benchmark degrades to unavailableReason,
-        // never to a fabricated number. A STILL_OPEN trade has no exit yet.
+        // Compared with simply holding BTC (or ETH) over the same time. If its price is missing, the reason is given
+        // instead of a number. An open trade has no such value.
         let benchmark: BenchmarkAlpha | undefined;
         if (hitCandleTime && priceAtHit && entryPrice > 0) {
             const dirSign = isLong ? 1 : -1;
@@ -491,17 +447,12 @@ export const verifyHistoricalOutcome = async (
             });
         }
 
-        // MAE/MFE over exactly the candles the position held. Measured here
-        // because this is the one place the tape, the entry index and the exit
-        // index are all in scope at once. RAW price percent on purpose — the
-        // writer scales it by the row's leverage, the same way the post-mortem's
-        // candle validation does, so both settle the field identically.
+        // Measured here, where the candles and both times are known. In percent of the price; the caller multiplies by
+        // the leverage.
         const excursions = candlesFromAnalysis !== undefined
             ? computeTradeExcursions(klines, entryTriggeredAtIndex, candlesFromAnalysis, entryPrice, isLong)
             : null;
-        // Realized R from the same price levels the outcome was called on — the
-        // canonical outcome label. Computed here so an autopilot-confirmed row
-        // carries R without waiting for a post-mortem that may never run.
+        // Here already, so that a trade closed by the autopilot has its R without a review.
         const realizedR = priceAtHit !== undefined
             ? realizedRFromPrices(entryPrice, stopLoss, priceAtHit, isLong)
             : null;
@@ -655,12 +606,8 @@ export const captureTradeSnapshot = async (symbol: string): Promise<AutoCaptureR
 };
 
 /**
- * Generate comparison block between original trade setup and outcome
- * Now includes full historical verification and indicator comparison
- * 
- * CRITICAL: When Win/Loss is triggered, uses the ACTUAL TP/SL hit price as the
- * final reference, NOT the current market price. This ensures post-mortem analysis
- * is based on the real exit point, not where price wandered after the trade closed.
+ * The text that compares the plan with what happened. When the trade has ended, it uses the price of the exit and not
+ * today's.
  */
 export const generateComparisonBlock = (
     originalAnalysis: TradeAnalysis,
@@ -678,8 +625,7 @@ export const generateComparisonBlock = (
     const currentPrice = currentData.marketData.currentPrice;
     const entryPrice = parsePrice(origEntry);
 
-    // CRITICAL FIX: Determine the FINAL REFERENCE PRICE for post-mortem analysis
-    // Priority: 1) historicalOutcome.priceAtHit (actual TP/SL hit), 2) currentPrice (fallback)
+    // The exit price if there is one, else the current price
     let finalReferencePrice: number;
     let referenceSource: string;
 
@@ -688,7 +634,7 @@ export const generateComparisonBlock = (
         finalReferencePrice = historicalOutcome.priceAtHit;
         referenceSource = historicalOutcome.hitTarget || historicalOutcome.outcome;
     } else {
-        // Trade still open or no historical data - use current price
+        // Still open, or nothing known
         finalReferencePrice = currentPrice;
         referenceSource = 'Current Market';
     }
@@ -704,7 +650,6 @@ export const generateComparisonBlock = (
         currentPriceChangePercent = `${parseFloat(currentChange) >= 0 ? '+' : ''}${currentChange}%`;
     }
 
-    // Build historical verification section
     let historicalSection = '';
     if (historicalOutcome?.verified) {
         const outcomeEmoji = historicalOutcome.outcome === 'TP_HIT' ? '' :
@@ -799,15 +744,9 @@ export const extractSymbolFromAnalysis = (analysis: TradeAnalysis): string | nul
 };
 
 /**
- * Capture the market as it actually moved after an analysis, and build the
- * comparison block the journal shows: historical TP/SL verification with full
- * indicator snapshots.
- *
- * It used to be named for the post-mortem that consumed its output; the capture
- * is what feeds the trade record's excursions and benchmark either way, so the
- * name now says what it does.
- *
- * @param selectedEntryIndices - Optional array of entry indices selected by user (for multi-entry trades)
+ * Loads the market since an analysis and builds the comparison for the journal: whether stop or targets were hit, and
+ * the indicators then and now. It also gives the moves and the benchmark for the trade record. @param
+ * selectedEntryIndices The entries the trader took.
  */
 export const captureOutcomeComparison = async (
     originalAnalysis: TradeAnalysis,
@@ -830,14 +769,12 @@ export const captureOutcomeComparison = async (
         return result;
     }
 
-    // If we have analysis timestamp, perform historical verification
     let historicalOutcome: HistoricalOutcomeResult | undefined;
     if (analysisTimestamp) {
         historicalOutcome = await verifyHistoricalOutcome(originalAnalysis, symbol, analysisTimestamp, selectedEntryIndices);
         result.historicalOutcome = historicalOutcome;
     }
 
-    // Generate comparison block with historical data
     result.comparisonBlock = generateComparisonBlock(originalAnalysis, result.data, historicalOutcome);
 
     // Log verification that AI will receive correct TP/SL data

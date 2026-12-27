@@ -10,11 +10,8 @@ export interface MarketConditions {
   macd: string;
   sentiment: string;
   prices?: Record<string, string>; // New field for timeframe-specific prices
-  // O-46 decision-snapshot values, under names that say what they hold.
-  // The snapshot's only other home is the proposal, which is NOT persisted,
-  // so the journal row is the durable record of these. Optional + nullable:
-  // rows written before the snapshot existed still parse, and a value the
-  // snapshot did not compute is null, never a dash that looks like data.
+  // From the market snapshot at the decision. The journal row is the only place they are kept. Null means not measured;
+  // older rows don't have them.
   atr?: string | null;
   prevDayRange?: string | null;
   sessionVwap?: string | null;
@@ -52,9 +49,7 @@ export interface DevilsAdvocateData {
   riskScore: number;               // 0-100, higher = riskier
 }
 
-// =============================================================================
-// DUAL SCENARIO ANALYSIS - Bullish vs Bearish evaluation before direction choice
-// =============================================================================
+// The case for a long and for a short, before one is chosen
 
 /**
  * Definition of a single scenario (bullish or bearish)
@@ -77,50 +72,34 @@ export interface DualScenarioAnalysis {
   confidenceInSelection: number; // 0-100, how confident in the selection
 }
 
-/** How the gate scan bound a presented plan.
- *
- *  Lives in `types` (not in the service that produces it) because the stamped
- *  value must survive onto the journal row, and a persisted record should not
- *  import from a runtime module to describe itself.
- *
- *  `unavailable` is a REAL state, not a zero: the scan fetches market data plus
- *  an OHLCV pull per timeframe, so it can fail, hang, or be stopped. A plan in
- *  that state is logged only behind an explicit "Log without gate check"
- *  confirm, and never with `confidenceCap: 0`, which would report a live idea
- *  as a worthless one. */
+/**
+ * How the trade check judged a plan. `unavailable` means it couldn't run (no market data, or stopped). Such a plan can
+ * only be logged after an extra confirmation, and its confidence limit is never 0, which would make it look worthless.
+ * The type is here because the journal stores it.
+ */
 export interface ProposalGate {
     status: 'evaluated' | 'unavailable';
     /** 0-1 when evaluated; 1 (binds nothing) when unavailable. */
     confidenceCap: number;
-    /** Why — quoted into the tool receipt and the row's validationWarnings. */
+    /** The reason, for the receipt and the row's warnings. */
     reason: string;
     /** When the scan answered. A stamp older than the staleness window is
      *  re-run at log time, so a plan opened from yesterday's session is not
      *  logged against a number the market left behind. */
     stampedAt: string;
-    /** Set when the plan must NOT be logged: its levels are inverted for the
-     *  stated direction (E-57 §5 — there is no ratio to grade at all), or its
-     *  net expectancy at its own probability is at or below the trader's floor.
-     *  The card disables logging and quotes this; the log path refuses. An
-     *  inverted plan's refusal wins, because an edge floor is a meaningless
-     *  question on levels that point the wrong way. */
+    /**
+     * Set when the plan must not be logged: the levels are on the wrong side for the direction, or the expected profit
+     * is at or below the trader's minimum. The first reason wins when both apply.
+     */
     refusal?: string;
     /** The refused net expectancy, in R. */
     netEdgeR?: number;
     /** The trader's floor the number was compared against, in R. */
     minEdgeThresholdR?: number;
     /**
-     * Plan-shape cautions (E-57 §5): the R:R floor for the stated confidence, a
-     * stop tighter than 1× ATR, a stop wider than 3×, a stop further from entry
-     * than 5%. Computed by the ONE function that owns those bands
-     * (`planShapeWarnings`); `proposalGate.ts` is
-     * its one call site.
-     *
-     * They WARN. Per the owner's ruling, only an inverted plan refuses (that is
-     * `refusal`), because a stop distance is the trader's judgement and the app
-     * proposes rather than decides. An UNMEASURABLE plan does not refuse either:
-     * it lands in `reason` as `unavailable`, because a missing reading is not
-     * evidence of a bad plan.
+     * Remarks on the shape of the plan (`planShapeWarnings`): profit against risk, or a stop closer than 1 ATR, wider
+     * than 3 ATR or more than 5% away. They never refuse a plan, because the stop is the trader's decision. A plan that
+     * can't be measured is `unavailable`.
      */
     warnings?: string[];
 }
@@ -134,10 +113,7 @@ export interface TradeAnalysis {
   probability: number;
   grade?: 'A' | 'B' | 'C' | 'D' | 'F'; // Trade setup grade (A=80-95%, B=70-79%, C=55-69%, D=40-54%, F=<40%)
   strategy: string;
-  /** Controlled strategy-family vocabulary (types/strategy). Derived at the
-   *  schema boundary: the model's explicit `strategyFamily` when it speaks
-   *  the enum, else a keyword classification of the free-text `strategy`.
-   *  Undefined only when neither carries a family signal. */
+  /** The strategy's family, from the model or else from keywords in `strategy`. Missing when neither says anything. */
   strategyFamily?: StrategyFamily;
   activeStrategies: string[];
   entryPoints: EntryPoint[];
@@ -146,17 +122,8 @@ export interface TradeAnalysis {
   originalStopLossPercentage?: string;
   takeProfit: TakeProfitTarget[];
   /**
-   * The model's stop/targets came back on the WRONG SIDE of its entry and were
-   * mirrored into a valid plan by the schema (utils/levelOrder).
-   *
-   * Set for the lifetime of the analysis and read by the accuracy writers,
-   * which must NOT credit such a plan to the model: the outcome belongs to a
-   * plan the model never proposed, so crediting it lets a model that
-   * consistently inverts its side score as though it were right.
-   *
-   * This lived only on the zod schema and was therefore unreachable from
-   * application code — which is exactly why a mirrored plan flowed into the
-   * model-performance and Brier ledgers as if it were the model's own.
+   * The model put the stop or targets on the wrong side, and the app moved them. The result must not count for the
+   * model, because it never proposed this plan.
    */
   levelsCorrected?: boolean;
   /** Human-readable repairs, one per mirrored/re-sorted level. */
@@ -167,10 +134,8 @@ export interface TradeAnalysis {
   rrRatio?: number;
   detectedPatternFamily?: string; // New field for Market Classification Family
   /**
-   * The `scan_playbooks` detector id the plan followed, stamped by
-   * `present_trade` from the model's `playbook` argument. Absent when no
-   * detector fired (or the id was not one of the shipped detectors) — a row
-   * without a tag is excluded from per-detector stats, never assigned to one.
+   * The playbook that found the setup, from `present_trade`. Rows without one don't count in the statistics per
+   * playbook.
    */
   playbookId?: string;
   detectedPatterns?: PatternDetail[]; // New: List of specific patterns
@@ -181,11 +146,10 @@ export interface TradeAnalysis {
   devilsAdvocate?: DevilsAdvocateData; // Devil's advocate analysis
   validationWarnings?: string[]; // Warnings from validation gate
   originalConfidence?: 'High' | 'Medium' | 'Low' | 'Avoid'; // Original confidence before validation adjustments
-  /** Quarantine stamp: the direction was OVERRIDDEN by an integrity gate (no
-   *  aligned analyst cited, ungrounded levels, or an unparseable plan).
-   *  `direction` stays 'Neutral' so every downstream consumer remains safe,
-   *  but this tells the UI and journal the card is a measurement failure —
-   *  never a deliberate no-trade opinion — and must not be graded as one. */
+  /**
+   * The answer couldn't be trusted: no analyst agreed, the levels had no source, or the plan couldn't be read.
+   * `direction` is 'Neutral' then, but it isn't an opinion and must not be graded.
+   */
   verdictReview?: {
     reason: 'uncited' | 'ungrounded' | 'incomplete-plan' | 'truncated-plan';
     /** The moderator's directional call before it was overridden. */
@@ -202,14 +166,12 @@ export interface TradeAnalysis {
   };
   // Trade validity window - how long this setup remains valid from createdAt
   validityDurationMinutes?: number; // e.g., 330 = 5h 30m valid from analysis time
-  /** Chart timeframe this setup was analysed/planned on (e.g., '15m', '1h', '4h').
-   *  Feeds `entryWindowEndsAt` so an unfilled setup expires after 24 bars of
-   *  its own timeframe instead of defaulting to 24 h (O-169). */
+  /** The chart's timeframe. A setup that isn't filled ends after 24 candles of it (`entryWindowEndsAt`). */
   chartInterval?: string;
-  /** Deterministic risk veto applied AFTER the moderator's verdict — the
-   *  ensemble agreeing on something is not risk control. Populated by the
-   *  pipeline when the gate blocked, the verdict contradicts pattern-memory
-   *  direction, or the plan is incomplete (missing SL/TP). */
+  /**
+   * Why the risk rules refused the trade after the verdict: the check blocked it, earlier patterns speak against it, or
+   * the stop or target is missing.
+   */
   riskVeto?: string;
   /** Set only on a plan that reached the journal through `present_trade`: the
    *  scan that bounded it, or the honest record that no scan could. */
@@ -260,10 +222,8 @@ export interface TradeAnalysis {
    */
   invalidationCriteria?: InvalidationCriterion[];
   /**
-   * Consensus explainability panel data: each ensemble analyst's structured
-   * call (direction/entry/SL/TP/confidence) plus the pre-debate divergence
-   * analysis, so the verdict can be audited against its own inputs.
-   * App-computed (never AI-generated) — attached after sanitization.
+   * What each analyst said (direction, levels, confidence) and how far they were apart. The app works this out, not a
+   * model.
    */
   analystConsensus?: AnalystConsensus;
   /**
@@ -276,9 +236,7 @@ export interface TradeAnalysis {
     riskUsd: number;
     fraction: number;
     label: 'full' | 'half' | 'none';
-    /** Every labeled sizing step that produced this ticket (gate caps, vetoes,
-     *  downgrades, grade tier, equity state) — the explainable-sizing trail.
-     *  Empty when the ticket runs at full risk uncapped. */
+    /** Every step that led to the size, with its reason. Empty when nothing was reduced. */
     adjustments?: Array<{
       type: 'neutral' | 'risk-veto' | 'skill-veto' | 'gate-cap' | 'downgrade' | 'grade-tier' | 'equity';
       label: string;
@@ -296,17 +254,11 @@ export interface TradeAnalysis {
   /** Kelly advisory line (empty string when journal history is too thin). */
   kellyAdvisory?: string;
   /**
-   * Perpetual funding rate (8h, signed — positive = longs pay) snapshotted at
-   * analysis time (Batch 7). The card frames it as a carry cost relative to
-   * the verdict direction; the journal records what the moderator saw.
-   * `null` = the rate could not be fetched — an outage is not a settled 0%.
+   * Funding rate over 8 hours at the time of the analysis; positive means longs pay. `null` means it couldn't be
+   * fetched, which is not 0%.
    */
   fundingRate?: number | null;
-  /**
-   * Plan version: 1 for the original publication, incrementing
-   * on each trade-update. A revision is an explicit amendment — the card
-   * shows the version chip and WHAT moved (planDiff) — never a silent edit.
-   */
+  /** 1 for the first plan, one more for each change. The card shows the number and what changed (`planDiff`). */
   planVersion?: number;
   /** The message id of the plan this revision amends (undefined on v1). */
   amendsMessageId?: string;
@@ -344,13 +296,8 @@ export interface EvidenceClaim {
 }
 
 /**
- * One level the model names a source for: which level it was describing, and
- * which evidence source id it credits.
- *
- * `price` is the MODEL's own restatement of the level, not the value the chart
- * draws — so it is never a match key (see `services/trade/levelCitations.ts`:
- * matching is by `label`, because a citation whose price is compared can claim
- * the source of a different level sitting at the same number).
+ * The source a model names for one level. `price` is what the model wrote, not what the chart draws, so levels are
+ * matched by `label` (see services/trade/levelCitations.ts).
  */
 export interface LevelCitation {
   /** The model's own name for the level ("Entry", "Stop Loss", "TP1"). */
@@ -379,13 +326,9 @@ export interface InvalidationCriterion {
 
 /** One analyst's structured call, extracted for the consensus breakdown. */
 export interface AnalystConsensusEntry {
-  /** ProviderConfig.id — the key used across modelsUsed/calibration. */
+  /** The id of the provider. */
   providerId: string;
-  /**
-   * The unique analyst identity (provider::model) when available — two lens
-   * roles may share one provider, so config.id alone collides; the panel
-   * matches on thoughtsKey first, providerId as fallback.
-   */
+  /** Provider and model together. Two analysts can share a provider, so this is compared first. */
   thoughtsKey?: string;
   /** Display name, e.g. "Gemini 2.0 Pro (Technical)". */
   displayName: string;

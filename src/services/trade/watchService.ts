@@ -1,40 +1,11 @@
 /**
- * watchService — the "watch or schedule" harness the MODEL drives: it arms
- * price watches and time wakes through the watch_price / wake_me desk tools,
- * and when a condition holds (or the deadline lapses) it queues the harness
- * record into chatStore ITSELF (the thread that armed the watch runs it as a
- * model turn → the model alerts the user); subscribers carry only the OS ping,
- * so no record depends on a component being mounted. Same singleton shape as
- * levelWatchService/PriceAlertService.
- *
- * CONTRACT: advisory only — it never trades, resolves or logs anything. It
- * wakes the model; the model decides what the alert says.
- *
- * Fire-once + lapse: a watch fires exactly once and is then removed (its
- * note may not survive contact with a re-ping). A price watch whose deadline
- * passes first LAPSES — it is removed, persisted, and one `expired` event goes
- * to the same subscribers a fire uses, so the thread that armed it learns the
- * wait ended with nothing to report. Armed watches persist per user in
- * localStorage
- * (`trade_watches_v1_${user}`, capped), so "check back in 30 minutes" survives
- * a reload — and firing needs a live clock: the service runs its own 1s
- * interval while ANY watch is armed. Price watches ride the visible chart
- * feed's tick() when it covers their symbol, and the same clock REST-polls
- * the mark price (Binance futures premiumIndex, ~5s per symbol) for the
- * non-visible ones — before that, a watch armed while the chart pointed at
- * another coin could never see a tick for its symbol and silently expired
- * (Tier-0 #6).
- *
- * STALE IS NOT NEWS (owner ruling, 2026-10-22). A price watch whose condition
- * the tape ALREADY satisfies is refused at arm time rather than fired on the
- * spot, and a watch hydrated from a previous session whose level is already
- * met by the FIRST mark seen after the reload is dropped without emitting. Both
- * cases produced the same complaint: an amber "WATCH … PRINTED …" row and a
- * whole model turn spent announcing a level the market passed long before
- * anyone asked. `levelWatchService.arm(plan, priceAtArm)` has refused an
- * already-dead plan this way all along — this is the same gate on the other
- * half of the harness. What still fires is a condition that becomes true while
- * the app is watching it, which is the only one that is actionable.
+ * Watches the model sets with the watch_price and wake_me tools. When the price gets there, or the time is up, the
+ * thread that set the watch gets a model turn. It never trades and never writes to the journal.
+ * - A watch fires once and is then gone. If its deadline comes first, the thread is told that nothing happened.
+ * - Watches are saved per trader, so they survive a reload. A clock runs every second while there is one.
+ * - Prices come from the visible chart, and for other coins from Binance, about every 5 seconds.
+ * - Only something that becomes true while August is watching counts. A condition that is already true is refused, and
+ * one that came true while the app was closed is dropped silently.
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
@@ -66,27 +37,19 @@ const MAX_WATCHES = 10;
  *  apart and the REST poll refreshes non-visible symbols every ~5s. Beyond
  *  this window a cached print is worse than none (the cross-symbol gate). */
 const PRICE_MAX_AGE_MS = 10_000;
-/** Per-symbol REST throttle for armed-but-not-visible symbols. Shared with
- *  levelWatchService: both ask the same "is this symbol's price fresh, and is a
- *  poll already in flight?" question, and two copies of the number is how the
- *  two services end up polling a chart at two different rates. The loops stay
- *  local — one walks price watches, the other armed trade plans. */
+/** How often a coin that is not on screen is asked for, the same as in levelWatchService. */
 import { PRICE_POLL_INTERVAL_MS } from './levelWatchService';
 
 const storageKey = (user: string): string => `${WATCHES_KEY_PREFIX}_${user}`;
 
 let watches = new Map<string, WatchItem>();
-/** Ids read from localStorage rather than armed in this session. Their first
- *  fresh mark decides whether the level was crossed while nothing was running
- *  (drop it silently) or whether the watch is still waiting on the tape (let
- *  it fire normally from then on). */
+/**
+ * Watches from an earlier session. The first fresh price decides: already there means dropped, otherwise they go on
+ * normally.
+ */
 const hydrated = new Set<string>();
 let loadedFor = '';
-/** Last price per symbol + when it arrived. The chart feed's tick() only
- *  ever carries the ACTIVE symbol, so a per-symbol map (not one last-price)
- *  is what lets the REST poll side-feed armed watches on other coins —
- *  previously they silently expired because `lastPriceSymbol === w.symbol`
- *  could never hold for a non-visible symbol (Tier-0 #6). */
+/** The last price of each coin and when it came. The chart sends only the visible coin. */
 let priceBySymbol = new Map<string, { price: number; at: number }>();
 const lastPollAttempt = new Map<string, number>();
 const pollInFlight = new Set<string>();
@@ -99,12 +62,10 @@ const persist = (): void => {
     } catch { /* private mode — watches live in memory this session */ }
 };
 
-/** REST-poll every armed price symbol whose feed went stale (the visible
- *  chart tick refreshes its symbol ~1s, so in practice only non-visible
- *  symbols reach this — and a unmounted chart degrades to polled, not
- *  silently dead). Each symbol is attempted at most once per
- *  PRICE_POLL_INTERVAL_MS (throttle counts attempts, not successes, so a
- *  dead endpoint can't hot-loop). */
+/**
+ * Asks for the price of every watched coin whose last one is too old, at most once per PRICE_POLL_INTERVAL_MS. Failed
+ * tries count too, so a dead server isn't flooded.
+ */
 const pollStaleSymbols = (nowMs: number): void => {
     const targets = new Set<string>();
     for (const w of watches.values()) {
@@ -139,8 +100,7 @@ const validWatch = (w: unknown): w is WatchItem => {
     return v.kind === 'time' && typeof v.atMs === 'number' && Number.isFinite(v.atMs);
 };
 
-/** Adopt the CURRENT user's armed watches (and drop the previous user's —
- *  the chatStore lesson: track who you loaded for). */
+/** Loads the current trader's watches and drops those of the one before. */
 const loadWatches = (): void => {
     const user = getActiveUsername();
     if (user === loadedFor) return;
@@ -158,10 +118,7 @@ const loadWatches = (): void => {
                     watches.set(w.id, w);
                     if (w.kind === 'price') hydrated.add(w.id);
                 } else if (validWatch(w) && watchExpired(w, nowMs)) {
-                    // The deadline passed while the app was shut. STALE IS NOT
-                    // NEWS covers a level the tape already met; it does not
-                    // cover a promised report — the note said "check back in
-                    // 30 minutes" and the trader deserves the closure line.
+                    // The time ran out while the app was closed. The report was promised, so it still comes.
                     lapsedWhileClosed.push(w);
                 }
             }
@@ -178,10 +135,7 @@ const loadWatches = (): void => {
 };
 
 const syncClock = (): void => {
-    // The clock now serves BOTH kinds: time wakes fire off it, and price
-    // watches on symbols the visible chart isn't feeding rely on it to run
-    // the REST poll — an armed price watch with no clock was the silent
-    // expiry (Tier-0 #6). It stops as soon as nothing is armed.
+    // Both kinds need the clock: reminders to fire, price watches to ask for prices. It stops when nothing is left.
     const needsClock = watches.size > 0;
     if (needsClock && !clock) {
         clock = setInterval(() => {
@@ -193,25 +147,20 @@ const syncClock = (): void => {
     if (!needsClock && clock) { clearInterval(clock); clock = null; }
 };
 
-/** The durable half of a completed watch: the arming thread's harness record,
- *  queued by the SERVICE — before this it was written by whichever component
- *  happened to be mounted, and a fire or lapse with zero listeners (the
- *  trader on another surface) deleted the watch and lost the record with it.
- *  The emit below is presentation only (the OS ping). */
+/**
+ * Queues the report for the thread that set the watch. It happens here and not in a component, so that it isn't lost
+ * when none is on screen.
+ */
 const recordWatch = (fired: WatchFired, remaining: WatchItem[]): void => {
     chatStore.queueHarnessSignal(formatWatchFiredForModel(fired, remaining.length), fired.watch.sid);
 };
 
-/** A watch dropped by the MAX_WATCHES ceiling is NOT a lapse: its deadline had
- *  not passed. The arm receipt promised the seat a wake, so the eviction still
- *  owes it a record — with the reason it actually died. */
+/** A watch that was pushed out by the limit. Its thread was promised a report, so it learns the real reason. */
 const recordEviction = (evicted: WatchItem, remaining: WatchItem[]): void => {
     chatStore.queueHarnessSignal(formatWatchEvictedForModel(evicted, remaining.length), evicted.sid);
 };
 
-/** Simultaneous lapses become ONE record per session — N instruction blocks
- *  for the same close-the-loop ask is noise, and the signal queue caps at 8,
- *  so a 10-lapse burst as separate signals would drop the oldest two. */
+/** One report per session for watches that end together. The queue holds only 8, so more would push out the oldest. */
 const recordLapses = (lapses: WatchFired[], remaining: WatchItem[]): void => {
     if (lapses.length === 0) return;
     const bySid = new Map<string | undefined, WatchFired[]>();
@@ -228,17 +177,13 @@ const recordLapses = (lapses: WatchFired[], remaining: WatchItem[]): void => {
 const emit = (fired: WatchFired, remaining: WatchItem[]): void => {
     for (const cb of subscribers) {
         try { cb(fired, remaining); } catch (e) {
-            // A throwing listener must not stall the harness — and with the
-            // record queued above, this is presentation loss only. Say so.
+            // Only the notification is lost; the report is already queued.
             console.warn('[watchService] subscriber threw:', e);
         }
     }
 };
 
-/** The freshest trustworthy mark for a watch's symbol: the visible chart
- *  feed (tick) or the REST poll both write priceBySymbol; a print older
- *  than PRICE_MAX_AGE_MS means the feed for it died — better none than a
- *  stale cross-symbol number. */
+/** The newest price of the coin, or null when it is older than PRICE_MAX_AGE_MS. */
 const priceFor = (symbol: string, nowMs: number): number | null => {
     const entry = priceBySymbol.get(symbol);
     if (!entry || nowMs - entry.at > PRICE_MAX_AGE_MS) return null;
@@ -255,25 +200,18 @@ const evaluateWatches = (nowMs: number): void => {
         if (watchExpired(w, nowMs)) {
             watches.delete(w.id);
             persist();
-            // A lapse is a fact the trader was promised a report on — the note
-            // said "check back in N minutes". The record is queued here (see
-            // recordWatch); the emit is only the OS-presentation channel, and
-            // a lapse does not ping the OS.
+            // The report is queued here. A watch that ran out shows no system notification.
             lapses.push({ watch: w, price: null, at: nowMs, expired: true });
             continue;
         }
-        // The price only rides the signal when it's THIS symbol's mark —
-        // a cross-symbol number is worse than none.
+        // Only the price of this very coin.
         const price = priceFor(w.symbol, nowMs);
         if (hydrated.has(w.id)) {
             if (price === null) continue;            // still no fresh sight of it
             hydrated.delete(w.id);                  // THIS is the first one
             if (watchConditionHolds(w, price, nowMs)) {
-                // The level was already met when the app came back, so the
-                // crossing happened while nothing was running: history, not
-                // news. Dropped without emitting — and a watch that SURVIVES
-                // this first sight keeps its promise, which is the whole point
-                // of the flag.
+                // The level was reached while the app was closed, so it is dropped silently. A watch that passes this
+                // first look goes on normally.
                 watches.delete(w.id);
                 persist();
                 continue;
@@ -290,12 +228,10 @@ const evaluateWatches = (nowMs: number): void => {
     syncClock();
 };
 
-/** Arm a parsed watch (chartTriggers.parsePriceWatch / parseTimeWake).
- *  `liveMark` is the caller's hint — the desk tool passes the viewed canvas's
- *  mark when the watch is for that same coin. The service's own feed is the
- *  authority when the caller has none, because the chart has been ticking all
- *  session. Returns 'refused' when the condition is already satisfied, in which
- *  case nothing is armed and nothing will ever fire. */
+/**
+ * Sets a watch. `liveMark` is the chart's price, when the chart shows this coin. Returns 'refused' when the condition
+ * is already true; then nothing is set.
+ */
 export const arm = (w: WatchItem, liveMark: number | null = null): 'armed' | 'refused' => {
     loadWatches();
     if (w.kind === 'price') {
@@ -304,7 +240,7 @@ export const arm = (w: WatchItem, liveMark: number | null = null): 'armed' | 're
     }
     let evicted: WatchItem | null = null;
     if (watches.size >= MAX_WATCHES) {
-        // Oldest first out — the newest ask is the one the user just made.
+        // The oldest goes first.
         const oldest = [...watches.values()].sort((a, b) => a.createdAt - b.createdAt)[0];
         if (oldest) {
             watches.delete(oldest.id);
@@ -317,18 +253,15 @@ export const arm = (w: WatchItem, liveMark: number | null = null): 'armed' | 're
     // see next turn (the eviction freed one slot; the new watch took it).
     if (evicted) recordEviction(evicted, [...watches.values()]);
     syncClock();
-    // A TIME wake whose deadline has already passed (an app reopen after the
-    // scheduled minute) still owes the model its turn, so this evaluation stays
-    // — for a PRICE watch it can now only fire on a condition the gate above
-    // just ruled out, which means it is a no-op there.
+    // A reminder whose time has already passed still gets its turn.
     evaluateWatches(Date.now());
     return 'armed';
 };
 
-/** The price watch a trader arms by hand on a level — from the chart's level
- *  menu or a Key Levels row. ONE builder so both places pick the side the
- *  same way (a level under the mark waits for price to come DOWN to it), give
- *  the same 24h life, and tag the thread that should wake when it fires. */
+/**
+ * A price watch the trader sets on a level, from the chart or from Key Levels. It waits from the side the price is on
+ * now, for 24 hours.
+ */
 export const LEVEL_WATCH_TTL_MS = 24 * 60 * 60 * 1000;
 
 export interface LevelWatchRequest {
@@ -403,7 +336,7 @@ export const subscribe = (cb: (fired: WatchFired, remaining: WatchItem[]) => voi
     return () => { subscribers.delete(cb); };
 };
 
-// ── Drawing-anchored watches + isolated sentinel dispatch ────────────────────
+// Watches on drawings, and their quiet notes
 const drawingLatchStates = new Map<string, WatchdogLatchState>();
 
 export interface TickDrawingWatchesInput {
@@ -423,11 +356,8 @@ export interface TickDrawingWatchesInput {
 }
 
 /**
- * The sentinel packet's skill pointer: the ONE usable skill whose name or
- * description names what just fired (the symbol or the drawing kind). The same
- * deterministic string match `buildMemoryHints` runs for trader turns, and the
- * excerpt only NAMES the slug — the body travels on demand via `skill_view`,
- * exactly as it does in the prompt index, so the packet stays compact.
+ * The one skill that fits what fired (coin or kind of drawing), found the same way as for the trader's own turns. Only
+ * its name is given.
  */
 const sentinelSkillHint = (input: TickDrawingWatchesInput): string | undefined => {
     try {
@@ -497,10 +427,7 @@ export const tickDrawingWatches = async (
     return { events, notices };
 };
 
-/**
- * Flush queued sentinel notices into `chatStore.queueHarnessSignal` ONLY when
- * the target session is idle (never mid-stream).
- */
+/** Sends the waiting notes, but only while the thread isn't answering. */
 export const drainIdleSentinelNotices = (isIdle: boolean, sid?: string): SentinelNotice[] =>
     drainSentinelNoticesWhenIdle(
         isIdle,
@@ -508,8 +435,7 @@ export const drainIdleSentinelNotices = (isIdle: boolean, sid?: string): Sentine
         sid,
     );
 
-/** Test hook: reset the singleton (localStorage persists — that's how a
- *  reload is simulated). */
+/** For tests: starts over. What is saved stays, as after a reload. */
 export const __resetForTests = (): void => {
     watches = new Map();
     hydrated.clear();

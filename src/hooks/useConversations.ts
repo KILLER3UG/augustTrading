@@ -19,36 +19,17 @@ import {
     type TurnSnapshot,
 } from '../utils/messageVersions';
 
-// No cap on messages per conversation (owner ruling, 2026-10-27: "store
-// everything"). There used to be a 200-message trim here, FIFO above the first
-// row, justified by save latency and blob size — and it was a SILENT one: the
-// 201st turn evicted an earlier exchange that later re-analyses could still be
-// referencing, so the trader's history shortened without saying so. The whole
-// messages array is re-serialised on the debounced save either way; that cost is
-// now the owner's to accept rather than one this hook pays on their behalf.
-// The one limit that remains on this path is the storage quota itself, and a
-// refused write is reported (getNotebookWriteFailure), not
-// swallowed.
+// Messages per conversation have no limit: the owner wants everything kept. Only the storage itself can run full, and
+// then the failed save is reported (getNotebookWriteFailure).
 
-/** A manual title is a NAME, not a message: whitespace is collapsed and the
- *  shared ceiling stops a paste from becoming the whole row. No word-count
- *  brief — a trader may call a thread "ETH" if that is what it is. */
+/** A name the trader types: spaces are tidied, and very long text is cut. */
 
 type ConversationRenameApplier = (id: string, title: string) => void;
 
-/** The mounted store's rename writer. `ConversationGroups` renders rows for
- *  two surfaces and receives the list READ-ONLY, so the write goes through
- *  this one binding rather than a second copy of the list (the same reason the
- *  dock's rows write through chatStore). */
+/** Set while the conversations are loaded. The menu of a row only gets the list to read, so it renames through this. */
 let applyConversationRename: ConversationRenameApplier | null = null;
 
-/**
- * Rename one conversation from a shared row menu (`ConversationGroups`).
- *
- * A manual rename stamps `titleSource: 'user'`, which the model-title path
- * refuses to overwrite — so the trader's name is final from then on. No-op
- * when no store is mounted (a bare row/test render).
- */
+/** Renames a conversation. After that no model replaces the name. Does nothing while no conversations are loaded. */
 export const renameConversationRow = (id: string, title: string): void => {
     applyConversationRename?.(id, title);
 };
@@ -65,11 +46,8 @@ export function useConversations() {
 
     const messages = activeConversation?.messages || [];
 
-    // Ref to hold the latest messages for async access to prevent stale
-    // closures. Assigned during render (not in a post-commit effect) so async
-    // code reading it after an updateMessages call can never see the previous
-    // array — the effect lag forced multiple in-file workarounds elsewhere
-    // (matches the loggedTradesRef pattern in App).
+    // The newest messages for code that waits for something. It is set during render, because an effect would be one
+    // step late.
     const messagesRef = useRef<Message[]>([]);
     messagesRef.current = messages;
 
@@ -100,12 +78,8 @@ export function useConversations() {
         ));
     }, [activeConversationId]);
 
-    /* ── Titles: the model names a thread once, the trader can name it for good
-       ────────────────────────────────────────────────────────────────────────
-       The fallback needs no write — `conversationTitle` derives it from the
-       first question. These three pieces are the OTHER half: the trader's
-       rename (which must win forever) and the one background model call that
-       replaces that fallback. */
+    /* Names. Without a stored one, `conversationTitle` uses the first question. A model may name a thread once; a
+       name from the trader always wins. */
 
     // Bound while the store is mounted; `renameConversationRow` is how the
     // shared row menu reaches it.
@@ -120,8 +94,7 @@ export function useConversations() {
         return () => { applyConversationRename = null; };
     }, []);
 
-    /** Apply a model title ONLY while the row still carries its fallback — a
-     *  manual rename and an earlier model name both refuse it. */
+    /** Sets the model's name only while the row still has the first question as its name. */
     const applyModelTitle = useCallback((conversationId: string, title: string): void => {
         setConversationHistory(prev => prev.map(c => (
             c.id === conversationId && modelTitleMayReplace(c.titleSource)
@@ -158,7 +131,7 @@ export function useConversations() {
         }
         for (const conv of conversationHistory) {
             if (!sawStreaming.current.has(conv.id)) continue;
-            // Only at a SETTLE — never rename a thread under a live answer.
+            // Never while an answer is running.
             if (conv.messages[conv.messages.length - 1]?.isStreaming) continue;
             if (!modelTitleMayReplace(conv.titleSource)) continue;
             if (titledConversations.current.has(conv.id)) continue;
@@ -187,15 +160,8 @@ export function useConversations() {
     const handleSetVisionModel = (modelId: string) => updateActiveConversation(c => ({ ...c, ocrModel: modelId }));
     const handleSetSelectedOcrModel = (id: string) => updateActiveConversation(c => ({ ...c, ocrModel: id }));
 
-    /* ── Revert and versions ───────────────────────────────────────────────
-       The rule lives on the CONVERSATION store, not in a surface. One
-       conversation has two readers — the Agents surface and the Chart AI dock,
-       joined by `entriesForSession` — and a revert applied inside one of them
-       would appear and then be undone by the other's next merge. Here there is
-       one writer, and both readers see the same thread.
-
-       The counting and the list surgery are in `utils/messageVersions.ts`; this
-       file only knows how a `Message` maps onto a generation. */
+    /* Going back, and versions of a turn. This belongs here and not in a page: the Chat page and the dock show the
+       same conversation, and one would undo the other's change. The list work is in utils/messageVersions.ts. */
 
     /** A message's live fields, as one generation. */
     const snapshot = (m: Message): TurnSnapshot => ({
@@ -211,10 +177,7 @@ export function useConversations() {
         at: Number.isFinite(Date.parse(m.createdAt)) ? Date.parse(m.createdAt) : Date.now(),
     });
 
-    /** Make a generation the live one. Everything a turn is made of travels
-     *  with it — the answer, its trace, its tool trail and the ids that open
-     *  the real payloads — so stepping between versions cannot show one
-     *  answer's prose over another's work. */
+    /** Makes a version the visible one. Answer, thinking and tools change together, so they always belong to each other. */
     const withSnapshot = (m: Message, snap: TurnSnapshot): Message => ({
         ...m,
         text: snap.text,
@@ -231,10 +194,10 @@ export function useConversations() {
             : m.runStats,
     });
 
-    /** Take every turn AFTER `messageId` off the live thread and park it.
-     *  Returns how many turns moved; 0 means nothing did, which is also the
-     *  answer for a stale id — the thread is left intact rather than truncated
-     *  on a bookkeeping miss. */
+    /**
+     * Takes all turns after this message off the thread and keeps them. Returns how many; 0 also when the message
+     * doesn't exist.
+     */
     const revertToMessage = useCallback((messageId: string): number => {
         let moved = 0;
         updateActiveConversation(conv => {
@@ -247,9 +210,7 @@ export function useConversations() {
         return moved;
     }, [updateActiveConversation, activeConversationId]);
 
-    /** Put the most recently parked tail back. A turn that has been re-run in
-     *  the meantime is not duplicated — `mergeParked` drops the id it already
-     *  has live. Returns the number of turns restored. */
+    /** Puts the last turns taken off back, except those that are already there again. Returns how many. */
     const restoreParkedTurns = useCallback((): number => {
         let back = 0;
         updateActiveConversation(conv => {
@@ -263,14 +224,11 @@ export function useConversations() {
         return back;
     }, [updateActiveConversation, activeConversationId]);
 
-    /** The Chart AI dock's committed rewind, on the conversation it reads.
-     *  Parks exactly the rows the dock dimmed (by id: a bot's thread is a
-     *  subset of the conversation, not a suffix of it) and returns the undo —
-     *  the dock calls it when the replacement turn never reaches the model, so
-     *  a stopped send puts the turns back instead of losing them.
-     *
-     *  Keyed by conversation id, not "active": the dock's turn names the thread
-     *  it speaks into, and the Agents surface may be showing another by then. */
+    /**
+     * Takes off exactly the rows the dock names, because a bot's thread is only part of a conversation. Returns a
+     * function that puts them back, for when the new turn never gets sent. The conversation is named, because another
+     * one can be active by now.
+     */
     const parkConversationRows = useCallback((conversationId: string, ids: readonly string[]): (() => void) => {
         const idSet = new Set(ids);
         if (!conversationId || idSet.size === 0) return () => {};
@@ -295,13 +253,10 @@ export function useConversations() {
         };
     }, []);
 
-    /** Edit a prompt the trader already sent. The words they first sent are kept
-     *  on the row, and the answer that grew from them becomes a generation of
-     *  the SAME row rather than a second message — one question, its versions.
-     *  Everything after it is parked by the same rule a revert uses, so the
-     *  caller can re-run the edited question without the old thread trailing it.
-     *
-     *  Returns the superseded answer so the caller can hand it to the re-run. */
+    /**
+     * Changes a question that was already sent. The first wording stays, and the old answer becomes a version of the
+     * same row. Later turns are taken off, as with going back. Returns the old answer for the new run.
+     */
     const editMessageText = useCallback((messageId: string, newText: string): {
         ok: boolean; parked: number; prior: PromptEdit[];
     } => {
