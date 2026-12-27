@@ -228,6 +228,9 @@ export const trainingRecordFromLoggedTrade = (
         decision,
         outcome,
         lesson: (base.lesson as Record<string, unknown>) ?? {},
-        provenance: (base.provenance as Record<string, unknown>) ?? {},
+        provenance: {
+            ...(base.provenance as Record<string, unknown>),
+            ...(t.exchangeTradeId ? { exchangeTradeId: t.exchangeTradeId } : {}),
+        },
     };
 };

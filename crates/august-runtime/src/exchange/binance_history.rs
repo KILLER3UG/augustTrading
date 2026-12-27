@@ -24,6 +24,7 @@ const OVERLAP_MS: u64 = 60_000;
 #[derive(Debug, Clone, PartialEq)]
 struct Fill {
     id: u64,
+    order_id: Option<u64>,
     /// `BOTH`, or `LONG` and `SHORT` when the account holds both sides at once.
     position_side: String,
     /// Positive for a buy.
@@ -37,6 +38,7 @@ struct Fill {
 #[derive(Debug, Default)]
 struct Trade {
     first_fill: u64,
+    entry_orders: BTreeSet<u64>,
     long: bool,
     opened_qty: f64,
     opened_cost: f64,
@@ -94,6 +96,7 @@ fn trades_from_fills(fills: &[Fill], held_now: f64) -> Vec<Trade> {
                 });
             }
             if let Some(t) = current.as_mut() {
+                t.entry_orders.extend(f.order_id);
                 t.opened_qty += opening;
                 t.opened_cost += opening * f.price;
                 t.fees_usd += f.fee_usd * (1.0 - share);
@@ -143,6 +146,7 @@ fn read_fill(row: &Value, bnb_usd: Option<f64>, fee_unknown: &mut bool) -> Optio
     };
     (qty > 0.0 && price > 0.0).then_some(Fill {
         id: row.get("id")?.as_u64()?,
+        order_id: row.get("orderId").and_then(Value::as_u64),
         position_side: text(row, "positionSide").to_owned(),
         signed_qty,
         price,
@@ -266,6 +270,7 @@ fn to_closed_fill(symbol: &str, side: &str, t: &Trade) -> ExchangeClosedFill {
         opened_at: Some(t.opened_at),
         closed_at: t.closed_at,
         still_open: t.still_open,
+        entry_order_ids: t.entry_orders.iter().map(u64::to_string).collect(),
     }
 }
 
@@ -351,7 +356,7 @@ mod tests {
     }
 
     fn fill(id: u64, side: &str, qty: &str, price: &str, pnl: &str, ago_ms: u64) -> Value {
-        json!({ "id": id, "side": side, "positionSide": "BOTH", "qty": qty, "price": price, "realizedPnl": pnl,
+        json!({ "id": id, "orderId": 100 + id, "side": side, "positionSide": "BOTH", "qty": qty, "price": price, "realizedPnl": pnl,
             "commission": "0.5", "commissionAsset": "USDT", "time": NOW - ago_ms })
     }
 
@@ -405,6 +410,7 @@ mod tests {
         assert_eq!(trades.iter().map(|t| t.side.as_str()).collect::<Vec<_>>(), ["long", "short"]);
         assert!(near(trades.iter().map(|t| t.fees_usd).sum(), 1.5), "each fee is counted once");
         assert_eq!(trades[1].quantity, 2.0);
+        assert_eq!((&trades[0].entry_order_ids, &trades[1].entry_order_ids), (&vec!["101".to_owned()], &vec!["102".to_owned()]));
     }
 
     #[tokio::test]

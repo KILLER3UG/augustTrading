@@ -357,6 +357,8 @@ export interface LoggedTrade {
   paperStillOpen?: boolean;
   /** The same for a trade read from an exchange: `pnlAmount` is its result so far. */
   exchangeStillOpen?: boolean;
+  exchangeTradeId?: string; // The position on the exchange. An August order gets it from the first sync that finds its result.
+  exchangeEntryOrderIds?: string[]; // The orders that opened that position, when the exchange says.
   indicatorsAtEntry?: TradeIndicatorSnapshot;
   indicatorsAtExit?: TradeIndicatorSnapshot;
 }

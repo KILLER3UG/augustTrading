@@ -73,6 +73,8 @@ export interface ExchangeClosedFill {
     closedAt: number;
     /** Part of the position is still open, so this is its result so far. */
     stillOpen?: boolean;
+    /** The orders that opened the position or added to it. Missing when the exchange does not say. */
+    entryOrderIds?: string[];
 }
 
 export interface ExchangeAccountSnapshot {
