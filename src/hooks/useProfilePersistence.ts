@@ -22,8 +22,7 @@ interface ProfileSettingsState {
 
 interface UseProfilePersistenceArgs extends ProfileSettingsState {
     activeUsername: string | null;
-    /** True once the ACTIVE profile's data has actually loaded. Read through a
-     *  ref so the autosave can gate without re-arming on every render. */
+    /** True once the active profile has been loaded. A ref, so that a change doesn't start a save. */
     profileReadyRef?: React.MutableRefObject<boolean>;
     activeConversationId: string | null;
     setSaveStatus: React.Dispatch<React.SetStateAction<'SAVED' | 'SAVING' | 'ERROR'>>;
@@ -50,17 +49,10 @@ interface UseProfilePersistenceResult {
 }
 
 /**
- * Profile persistence: split the save into a heavy DATA write (conversations
- * with base64 images + trade log — only on real data changes) and a light
- * SETTINGS write (checkbox toggles, longer debounce), plus a 15s heartbeat
- * that flushes mid-run so a native kill can't lose an entire analysis, and
- * a synchronous flush on tab close/hide. Both writes hit the same profile;
- * dbService merges them, so a settings toggle never re-serializes
- * multi-MB conversation payloads.
+ * Saves the profile. Chats and trades are large and saved only when they change; settings are small and saved
+ * separately. During a run it also saves every 15 seconds, and again when the tab closes.
  */
-/** Shallow, key-wise compare of two settings snapshots. `customInstructions`
- *  is an object, so it is compared by JSON —
- *  settings are a few KB at most and this only runs on unload. */
+/** Are two sets of settings the same? `customInstructions` is an object and compared as text. */
 const settingsEqual = (a: Record<string, unknown> | null | undefined, b: Record<string, unknown> | null | undefined): boolean => {
     if (a === b) return true;
     if (!a || !b) return false;
@@ -91,10 +83,7 @@ export const useProfilePersistence = (args: UseProfilePersistenceArgs): UseProfi
     } = args;
 
     const lastSavedSnapshotRef = useRef<Partial<Omit<UserProfile, 'username'>> | null>(null);
-    // Settings have their OWN last-saved marker: the SETTINGS effect writes a
-    // light payload and never touches the heavy snapshot, so comparing against
-    // lastSavedSnapshotRef.settings would test a value the DATA path wrote at
-    // some earlier moment — not what the settings writer last persisted.
+    // What the settings save last wrote. The save of the data has its own.
     const lastSavedSettingsRef = useRef<Record<string, unknown> | null>(null);
     const buildProfileSnapshot = useCallback((): Partial<Omit<UserProfile, 'username'>> => ({
         conversations: conversationHistory,
@@ -104,58 +93,35 @@ export const useProfilePersistence = (args: UseProfilePersistenceArgs): UseProfi
         globalMemory: globalMemory,
         settings: { activeFrameworks, summaryCharLimit, summarizationProvider, summarizationModel, visionModel, isGlobalMemoryEnabled, isStrategiesEnabled, customInstructions,isHybridIntelligenceEnabled, useAlgorithmicSummary, useAlgorithmicInsights, memoryProvider: memoryConfig?.id || '', memoryModel },
         lastActiveConversationId: activeConversationId || undefined,
-        // Learning rules used to live ONLY in WebView localStorage — they were
-        // excluded from SQLite, backups and migrations, so a WebView data
-        // clear silently destroyed them. Snapshotting them here populates the
-        // users.learningRules column and BackupService payload.
+        // The learned rules go into the profile too, so that they are in backups and survive when the browser's storage
+        // is cleared.
         learningRules: storageService.loadLearningRules(),
     }), [conversationHistory, loggedTrades, activeFrameworks, activeConversationId, tradeSummaries, finalTradeSummary, globalMemory, summaryCharLimit, summarizationProvider, summarizationModel, visionModel, isGlobalMemoryEnabled, isStrategiesEnabled, customInstructions,isHybridIntelligenceEnabled, useAlgorithmicSummary, useAlgorithmicInsights, memoryConfig, memoryModel]);
 
-    // ─── Split save into DATA (heavy) + SETTINGS (light) ───────────
-    // Previously a single effect re-serialized ALL conversations (with base64
-    // images) + ALL trades on ANY of 22 dependency changes, including trivial
-    // settings toggles. Now:
-    //   - The DATA effect only re-serializes when conversations/trades/
-    //     summaries/memory actually change (the heavy payload).
-    //   - The SETTINGS effect handles cheap settings toggles (activeFrameworks,
-    //     summaryCharLimit, etc.) with the same 1500ms debounce but a much
-    //     smaller payload (no base64 images, no trade log).
-    // Both write to the same profile; dbService merges them. The net effect:
-    // toggling a settings checkbox no longer triggers a multi-MB re-serialize.
+    // Two saves: the data when chats, trades, summaries or memory change, and the settings by themselves. dbService
+    // puts them together.
 
-    /** True only while a profile that actually LOADED owns the live state.
-     *  Checked at effect-body time AND again inside every debounced/timed write,
-     *  because a timeout armed before a profile switch still fires after it — and
-     *  the state it would then serialize is the INCOMING profile's rows under the
-     *  OUTGOING username (the 2026-10-27 audit L-2). */
+    /**
+     * True only while the shown data belongs to a loaded profile. Also checked when a delayed save runs, because the
+     * profile may have changed since, and one trader's data would be saved under another's name.
+     */
     const canPersist = (): boolean => !profileReadyRef || profileReadyRef.current === true;
 
     // (1) DATA save — heavy payload, only on real data changes.
     useEffect(() => {
         if (!activeUsername || !canPersist()) return;
-        // Only ever write for a profile that actually LOADED. The loader
-        // already refuses to adopt a username whose load threw; this is the
-        // second lock on the same door, because the failure mode is total and
-        // silent — a transient storage error turning the autosave into a
-        // writer of whatever happens to be in React state (the previous
-        // user's trades, or an empty array on a cold boot) under a username
-        // whose data was never read.
+        // Never save a profile that wasn't loaded: it would overwrite it with whatever is on screen.
         if (profileReadyRef && !profileReadyRef.current) return;
 
-        // Bail out when already SAVING — this effect re-arms on EVERY stream
-        // chunk, and a state write to the same value would still schedule a
-        // full App render each time (setSaveStatus was a raw setter).
+        // This runs with every piece of an answer, so the state changes only when it is different.
         setSaveStatus(prev => (prev === 'SAVING' ? prev : 'SAVING'));
 
         const handler = setTimeout(async () => {
             // Re-checked: the switch may have begun after this timer was armed.
             if (!canPersist()) return;
             try {
-                // buildProfileSnapshot deliberately stays OUT of this effect's
-                // deps (see dep list below): settings-only toggles would re-arm
-                // a heavy full-snapshot save that the SETTINGS effect already
-                // covers. heartbeatSnapshotRef (synced every render, below)
-                // always holds the freshest snapshot without re-arming here.
+                // Not in the list of dependencies: a change of a setting would then save everything. The ref always has
+                // the newest data.
                 const profileData = heartbeatSnapshotRef.current();
                 await dbService.saveUserProfile(activeUsername, profileData);
                 lastSavedSnapshotRef.current = profileData;
@@ -171,21 +137,16 @@ export const useProfilePersistence = (args: UseProfilePersistenceArgs): UseProfi
         };
     }, [conversationHistory, loggedTrades, tradeSummaries, finalTradeSummary, globalMemory, activeUsername, setSaveStatus]);
 
-    // The light payload, in one place so the SETTINGS effect and the unload
-    // dirty-check can never drift on WHICH fields count as settings.
+    // Which fields are settings; used by both the save and the check at closing.
     const buildSettingsSnapshot = useCallback(() => ({
         activeFrameworks, summaryCharLimit, summarizationProvider, summarizationModel, visionModel, isGlobalMemoryEnabled, isStrategiesEnabled, customInstructions,isHybridIntelligenceEnabled, useAlgorithmicSummary, useAlgorithmicInsights, memoryProvider: memoryConfig?.id || '', memoryModel,
     }), [activeFrameworks, summaryCharLimit, summarizationProvider, summarizationModel, visionModel, isGlobalMemoryEnabled, isStrategiesEnabled, customInstructions,isHybridIntelligenceEnabled, useAlgorithmicSummary, useAlgorithmicInsights, memoryConfig, memoryModel]);
 
-    // (2) SETTINGS save — light payload, runs on settings toggles. Uses a
-    // longer debounce (2500ms) since settings changes are low-risk and we
-    // don't want every checkbox tick to trigger a save storm.
+    // Settings, 2.5 seconds after the last change.
     useEffect(() => {
         if (!activeUsername || !canPersist()) return;
 
-        // Surface settings saves in the header status too — the old path
-        // failed silently (console.error only), so a broken write looked
-        // like a successful toggle. Same bail-out as the DATA effect.
+        // Shows in the header whether it worked.
         setSaveStatus(prev => (prev === 'SAVING' ? prev : 'SAVING'));
 
         const handler = setTimeout(async () => {
@@ -210,18 +171,9 @@ export const useProfilePersistence = (args: UseProfilePersistenceArgs): UseProfi
         };
     }, [activeFrameworks, summaryCharLimit, summarizationProvider, summarizationModel, visionModel, isGlobalMemoryEnabled, isStrategiesEnabled, customInstructions,isHybridIntelligenceEnabled, useAlgorithmicSummary, useAlgorithmicInsights, memoryConfig, memoryModel, activeUsername, setSaveStatus, toast]);
 
-    // (3) SAVE HEARTBEAT — the 1500ms DATA debounce restarts on every message
-    // change, so nothing is persisted for the ENTIRE duration of a run (the
-    // RAF-throttled debate updates keep resetting it). A native kill or
-    // background termination mid-run then loses the whole run. Flush every
-    // 15s while a run is active instead.
-    // buildProfileSnapshot changes identity on every conversationHistory
-    // mutation — using it directly in deps would re-arm this interval every
-    // frame during a run (the exact bug this heartbeat exists to fix). Keep
-    // the freshest snapshot in a ref instead. The ref is synced during RENDER
-    // (like loggedTradesRef): the effect body only runs when the run starts,
-    // so an assignment inside it would freeze the snapshot at run-start data
-    // and the mid-run flush would overwrite the profile with stale state.
+    // During a run the messages change all the time, so the normal save never gets its turn. This saves every 15
+    // seconds. The newest data comes from a ref that is set during render; inside the effect it would stay as it was at
+    // the start of the run.
     const heartbeatSnapshotRef = useRef(buildProfileSnapshot);
     heartbeatSnapshotRef.current = buildProfileSnapshot;
     useEffect(() => {
@@ -231,10 +183,7 @@ export const useProfilePersistence = (args: UseProfilePersistenceArgs): UseProfi
             try {
                 const last = lastSavedSnapshotRef.current;
                 const snapshot = heartbeatSnapshotRef.current();
-                // Skip the write when nothing changed since the last persisted
-                // snapshot (reference compare — same as the unload-flush dirty
-                // check). Pure typing or a settled run must not force a
-                // full-profile stringify every 15s.
+                // Nothing changed since the last save.
                 const dirty = !last
                     || last.conversations !== snapshot.conversations
                     || last.tradeLog !== snapshot.tradeLog
@@ -251,17 +200,14 @@ export const useProfilePersistence = (args: UseProfilePersistenceArgs): UseProfi
         return () => clearInterval(interval);
     }, [activeUsername, isAnalysisInProgress]);
 
-    // Flush pending state on tab close / hide. The hook keeps an internal
-    // ref to the freshest snapshot (updated every render via getSnapshot)
-    // so the synchronous unload handler always persists the latest data.
+    // When the tab closes or is hidden, the newest data is saved at once.
     useSaveOnUnload({
         enabled: !!activeUsername && canPersist(),
         getSnapshot: buildProfileSnapshot,
         isDirty: () => {
             const last = lastSavedSnapshotRef.current;
             if (!last) return true; // never saved yet
-            // Shallow reference check on the heavy arrays is sufficient —
-            // any state mutation produces a new array reference (immutable updates).
+            // A change always makes a new array, so comparing the references is enough.
             if (last.conversations !== conversationHistory
                 || last.tradeLog !== loggedTrades
                 || last.tradeSummaries !== tradeSummaries
@@ -270,10 +216,7 @@ export const useProfilePersistence = (args: UseProfilePersistenceArgs): UseProfi
                 || last.lastActiveConversationId !== (activeConversationId || undefined)) {
                 return true;
             }
-            // Settings too. The SETTINGS effect has its own 2500ms debounce, so
-            // a toggle flipped and then closed inside that window reported
-            // "not dirty" here, the unload flush returned early, and the
-            // setting silently reverted on next launch.
+            // A setting changed just before closing isn't saved yet, so it counts as well.
             if (!settingsEqual(lastSavedSettingsRef.current as Record<string, unknown> | null, buildSettingsSnapshot())) {
                 return true;
             }

@@ -1,29 +1,7 @@
 /**
- * useLearningHeartbeat — the learning loop's clock.
- *
- * The scheduled passes (weekly review, monthly report, memory hygiene) were
- * fired once each, from `useUserProfileLoader`'s profile load. That made them
- * BOOT passes: a trader who left the app open for a day got one sweep at open
- * and none after. What they maintain now is the journal digest, the month
- * report and the notebook review — no skill verdict among them, because a skill
- * is a document and nothing demotes one.
- *
- * This is wiring only, deliberately. Every sibling already owns its due-check
- * — `*IfDue` re-reads the stored timestamp and returns null when not due — so
- * the tick can fire unconditionally and a wasted tick costs four early returns.
- * The alternative, teaching the loop to keep its own schedule, is a second
- * clock that can only ever drift from the one the Health tab reports against.
- *
- * Two wake-ups, because one is not enough:
- *   - a 15-minute interval, for a session left in the foreground;
- *   - `visibilitychange` → visible, because a backgrounded tab has its timers
- *     clamped and a backgrounded mobile WebView may not run them at all, so
- *     coming back to the tab is the moment the loop is guaranteed a chance.
- *
- * The first tick is deliberately NOT on mount: `useUserProfileLoader` has
- * already run all four at boot. The due-checks would make a second pass a no-op
- * anyway, but the log lines would double, and a loop log that overstates how
- * often the loop ran is worse than no log.
+ * Starts the regular learning work: reviews, reports, clean-up, checking old signals. It runs when the app opens, every
+ * 15 minutes, and when the tab becomes visible again, because timers slow down in the background. Each piece of work
+ * knows itself whether it is due, so a call too many costs nothing.
  */
 
 import { useEffect, useRef } from 'react';
@@ -35,32 +13,21 @@ import { runHarnessOptimizationPass } from '../services/selfMod/harnessOptimizat
 import { runMemoryOffloadIfDue } from '../services/learning/memoryOffload';
 import { runDeskLearningPass } from '../services/learning/deskReview/runDeskLearning';
 import { devLog } from '../utils/devLog';
-// The trigger clock, hand-off tasks and candidate scan are STARTED here but
-// not needed to paint the first frame. Their static imports pulled ~27 kB of
-// trade machinery into the startup chunk (the CI entry-chunk ratchet caught
-// it at 544 kB vs 520); each is now loaded when the heartbeat effect runs.
+// Loaded only when needed, to keep the start of the app small.
 
-
-/** How often a foreground session wakes the loop. Frequent enough that a
- *  trader sees a stale-skill proposal inside the hour; rare enough that four
- *  early-returning due-checks are not worth minimising. */
 const LEARNING_HEARTBEAT_MS = 15 * 60 * 1000;
 
 export const useLearningHeartbeat = (activeUsername: string | null, trades: LoggedTrade[] = []): void => {
-    // A ref rather than a dependency: the sweeps measure over the trade log as
-    // it is NOW, and listing `trades` in the deps would tear down and restart
-    // the 15-minute timer on every settled trade — so the tick would never come.
+    // A ref: as a dependency, every closed trade would start the 15 minutes again.
     const tradesRef = useRef<LoggedTrade[]>(trades);
     tradesRef.current = trades;
 
     useEffect(() => {
         if (!activeUsername) return;
-        // Captured, not read from the closure of a changing value: a sweep that
-        // started under one profile must finish under that profile.
+        // Fixed at the start, so that work begun for one trader ends for the same one.
         const username = activeUsername;
 
-        // The trader's standing triggers and hand-off tasks run on their own
-        // clocks (15s / 60s) while anything is armed; adopt this user's now.
+        // Triggers and background tasks have their own clocks. Load this trader's.
         const triggerService = import('../services/trade/triggerService');
         const backgroundTasks = import('../services/trade/backgroundTasks');
         const signals = import('../services/signals/settleSignals');
@@ -80,9 +47,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             .then(out => { if (out.resolved > 0) devLog('[SignalSettle] refusal pass graded', out.resolved); })
             .catch(e => console.warn('[SignalSettle] refusal pass failed:', e instanceof Error ? e.message : e));
 
-        // ONE-TIME FORMAT MIGRATION: pre-format skill files get their folder
-        // path and lose the retired ledger face. Idempotent — a conforming
-        // library logs nothing and writes nothing.
+        // Brings older skill files into the present format. Does nothing when they already are.
         void migrateSkillLibrary(username)
             .then(r => {
                 if (r.migrated > 0) devLog(`[SkillFormat] migrated ${r.migrated}/${r.checked}`, r.changed);
@@ -90,11 +55,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             })
             .catch(e => console.warn('[SkillFormat] pass failed:', e instanceof Error ? e.message : e));
 
-        // A self-change window is a promise about TIME, so it is checked on
-        // time: at open (a window that closed while the app was shut) and on
-        // every sweep (one that closes while it is open). Before this the
-        // revert only ran when a trade closed, which made "reverts
-        // automatically in 24h" a label rather than a behavior.
+        // Changes with an end time are taken back in time, also when it passed while the app was closed.
         const expireWindows = (): void => {
             void selfMod.then(m => m.expireSelfChanges(Date.now(), { username }))
                 .then(rows => {
@@ -104,26 +65,20 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
         };
         expireWindows();
 
-        // Boot pass of the harness-optimization loop (Enhancement 3): the
-        // due-check inside makes a boot call free when the 24h has not elapsed,
-        // and a window that closed while the app was shut gets looked at now —
-        // the same reasoning as the expiry pass above.
+        // Looks at the prompt improvement, if 24 hours have passed.
         void runHarnessOptimizationPass(username, tradesRef.current)
             .catch(e => console.warn('[HarnessOpt] boot pass failed:', e instanceof Error ? e.message : e));
 
-        // Meta-RAM OFFLOAD boot pass: a session that CLOSED while the app was
-        // shut gets its digest now, and signal resolutions that landed since
-        // the last stamp fold into the per-coin schemas. The due-check inside
-        // makes a boot call free when nothing is new.
+        // Writes the summary of a session that ended while the app was closed, and adds new signal results to the notes
+        // per coin.
         void runMemoryOffloadIfDue(username, tradesRef.current)
             .then(res => {
                 if (res?.sessionKey) devLog('[MemoryOffload] session digested:', res.sessionKey, `(${res.digestCoins} coins)`);
             })
             .catch(e => console.warn('[MemoryOffload] boot pass failed:', e instanceof Error ? e.message : e));
 
-        // O-51: the scheduled candidate scan + its 4h/24h grading. Deterministic
-        // (screener + bestSetups + klines, no model call), skipped while autonomy
-        // is Paused, and its own 4h clock makes a 15-minute sweep a cheap no-op.
+        // Looks for setups and grades the earlier ones, without a model. Every 4 hours, and not while the autonomy is
+        // paused.
         const candidateCycle = (): void => {
             void import('../services/signals/candidateLog')
                 .then(m => m.runCandidateScanIfDue(username, tradesRef.current))
@@ -131,15 +86,13 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
                     if (res.recorded > 0 || res.graded > 0) devLog(`[CandidateScan] recorded ${res.recorded}, graded ${res.graded}`);
                 })
                 .catch(e => console.warn('[CandidateScan] pass failed:', e instanceof Error ? e.message : e));
-            // Skips are graded on the same clock: what taking each declined
-            // setup would have made, once its 12h window has played out.
+            // What the declined setups would have made, after 12 hours.
             void import('../services/learning/declineGrading')
                 .then(m => m.gradeDueDeclines(username))
                 .then(res => { if (res.graded > 0) devLog(`[DeclineGrading] graded ${res.graded} skip(s)`); })
                 .catch(e => console.warn('[DeclineGrading] pass failed:', e instanceof Error ? e.message : e));
-            // The desk's own learning: shadow rules graded on every pass
-            // (deterministic), and the model-run daily/weekly review when due
-            // and the autonomy budget allows a background call.
+            // The desk's own learning: checks its trial rules, and has a model review the day or week when due and
+            // allowed.
             void runDeskLearningPass(username)
                 .then(res => {
                     for (const t of res.transitions) devLog(`[DeskRules] ${t.from} → ${t.to}: ${t.rule.situation} (${t.reason})`);
@@ -153,20 +106,13 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             const log = tradesRef.current;
             expireWindows();
             candidateCycle();
-            // Settle the desk's own calls on the clock too, not only at boot or
-            // when the Signals feed mounts: in a long session an expired call
-            // otherwise stayed ungraded until the next restart, and every reader
-            // of the record (scorecard, calibration, failure episodes) lagged.
+            // Checks the desk's signals, so that none stays open until the next start.
             void signals.then(m => m.settleDueSignals(username))
                 .then(out => { if (out.resolved > 0) devLog('[SignalSettle] sweep settled', out.resolved); })
-                // Then the refused ones, which take turns only while August runs:
-                // at boot alone, two without prices would block the rest for good.
+                // Then the refused ones. A few at a time, so two without prices must not hold up the rest.
                 .then(() => signals).then(m => m.settleRefusedSignals(username))
                 .catch(e => console.warn('[SignalSettle] sweep failed:', e instanceof Error ? e.message : e));
-            // Enhancement 3 (2026-11-18): the trader-gated harness-optimization
-            // pass rides the same clock. It PROPOSES at most one revision (the
-            // card lives in Journal → analytics); nothing applies without the
-            // trader's tap, so firing it here is safe — the gate is the card.
+            // Proposes at most one improved prompt, as a card in the journal. Nothing changes without the trader.
             void runHarnessOptimizationPass(username, log)
                 .then(res => {
                     if (res?.proposal?.status === 'pending') {
@@ -174,10 +120,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
                     }
                 })
                 .catch(e => console.warn('[HarnessOpt] pass failed:', e instanceof Error ? e.message : e));
-            // Meta-RAM OFFLOAD rides the same clock: signal-resolution fold +
-            // the session-close digest when the UTC date rolls over. Nothing
-            // here writes a prompt or a skill — only the notebook's own index
-            // files, under the notebook write lock.
+            // Adds signal results to the notes, and writes the day's summary when the UTC day changes.
             void runMemoryOffloadIfDue(username, log)
                 .then(res => {
                     if (res?.sessionKey) devLog('[MemoryOffload] session digested:', res.sessionKey, `(${res.digestCoins} coins)`);

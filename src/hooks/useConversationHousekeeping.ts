@@ -11,22 +11,11 @@ interface UseConversationHousekeepingArgs {
     activeConversationId: string | null;
     setActiveConversationId: React.Dispatch<React.SetStateAction<string | null>>;
     updateMessages: (updater: (prev: Message[]) => Message[], conversationId?: string) => void;
-    /**
-     * Stop a run.
-     *
-     * With a conversation id, it stops THAT conversation's run and nothing
-     * else. With no id, it stops the run the trader can see (the active
-     * conversation's) plus any run that belongs to a different trader.
-     *
-     * The optional id is what lets a DELETE stop the deleted conversation's
-     * run while leaving every other thread's run alone.
-     */
+    /** Stops the run of this conversation. Without an id it stops the active one's, and runs of another trader. */
     handleCancelAnalysis: (conversationId?: string) => void;
-    /** Optional predicate to verify whether an App conversation is also blank in
-     *  the dock store (no dock entries, active stream, or panel/bot binding). */
+    /** Is the conversation also empty in the dock? */
     isConversationBlank?: (conv: Conversation) => boolean;
-    /** Optional unified new-chat callback invoked by Ctrl/Cmd+N so the shortcut
-     *  synchronizes both App conversations and the dock session store. */
+    /** Called by Ctrl/Cmd+N, so that the dock follows too. */
     onNewConversationShortcut?: () => void;
     confirmDialog: (opts: ConfirmOptions) => Promise<boolean>;
     toast: { success: (title: string, message?: string) => void };
@@ -42,11 +31,7 @@ interface UseConversationHousekeepingResult {
     handleEditUserMessage: (messageId: string, text: string) => void;
 }
 
-/**
- * Conversation housekeeping: create / reuse / load / delete sessions and
- * edit a sent user message. Also owns Ctrl/Cmd+N, the one shortcut here that
- * still points at something that exists.
- */
+/** Creates, opens and deletes conversations, and changes a sent message. Also Ctrl/Cmd+N. */
 export const useConversationHousekeeping = (args: UseConversationHousekeepingArgs): UseConversationHousekeepingResult => {
     const {
         conversationHistory, setConversationHistory,
@@ -56,13 +41,8 @@ export const useConversationHousekeeping = (args: UseConversationHousekeepingArg
         confirmDialog, toast,
     } = args;
 
-    // Owner 1.3.2, the cleanup half: the duplicate-thread spam the previous
-    // layout minted (a failed turn left a non-blank thread, so every
-    // starter-chip click after it opened a twin) is swept ONCE, when the
-    // history first arrives from storage. A throwaway thread — blank, or a
-    // prompt and its error that never became an answer — is kept if it is
-    // the active one (the trader may be about to retry it) or the newest;
-    // the rest go. A thread with a real answer in it is never touched.
+    // Once, when the conversations are first loaded: removes those that are empty or have only a prompt and an error.
+    // The active and the newest one stay. One with a real answer is never removed.
     const pruneRef = useRef(false);
     useEffect(() => {
         if (pruneRef.current || conversationHistory.length === 0) return;
@@ -92,10 +72,7 @@ export const useConversationHousekeeping = (args: UseConversationHousekeepingArg
             },
         });
         if (ok) {
-            // Every conversation is going, so every conversation's run stops —
-            // each one named, so a run in a thread the trader is not looking at
-            // is stopped too. (The old code cancelled only the ACTIVE run and
-            // left the rest streaming into conversations that no longer exist.)
+            // Every run is stopped, not only the visible one.
             for (const c of conversationHistory) handleCancelAnalysis(c.id);
             const newConv = createNewConversation();
             setConversationHistory([newConv]);
@@ -103,17 +80,9 @@ export const useConversationHousekeeping = (args: UseConversationHousekeepingArg
         }
     };
 
-    // F3: New conversation (Ctrl/Cmd+N shortcut + palette action).
-    // Reuse an existing truly-blank session instead of minting another empty one —
-    // "New" from a filled or streaming session returns to the unused blank tab or mints one.
+    // A new conversation. An empty one is used again.
     const handleNewConversation = useCallback((): string => {
-        // A new thread does NOT stop what is running in the old one. The run
-        // belongs to the conversation it was typed in, and its answer is
-        // written back into that conversation — so opening another thread
-        // moves the view, not the run. (This used to cancel, which is the
-        // defect E-45 names: the machinery to survive a switch was already
-        // in the pipeline, and this call killed the run before it could be
-        // used.)
+        // This doesn't stop a run in the old conversation; its answer still goes there.
         const blankCheck = isConversationBlank ?? isEmptyConversation;
         const active = conversationHistory.find(c => c.id === activeConversationId);
         const reusable = (active && blankCheck(active))
@@ -139,10 +108,7 @@ export const useConversationHousekeeping = (args: UseConversationHousekeepingArg
         return newConv.id;
     }, [conversationHistory, activeConversationId, activeConversation, isConversationBlank, setConversationHistory, setActiveConversationId]);
 
-    // F3: Ctrl/Cmd+N = new conversation. ("/" used to focus the composer; the
-    // #chat-composer element it looked up was deleted in 78bc027, so the branch
-    // had been a permanent no-op and is gone. AgentsView now owns "/" for the
-    // rail search.)
+    // Ctrl/Cmd+N. "/" belongs to AgentsView.
     useEffect(() => {
         const onKey = (e: KeyboardEvent) => {
             if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'n') {
@@ -155,16 +121,7 @@ export const useConversationHousekeeping = (args: UseConversationHousekeepingArg
         return () => document.removeEventListener('keydown', onKey);
     }, [handleNewConversation, onNewConversationShortcut]);
 
-    /**
-     * Load a conversation — a VIEW change, not a run's death.
-     *
-     * This used to cancel the running analysis, which is the defect E-45
-     * names: the pipeline already binds every async write to the conversation
-     * the request started in, so the answer was designed to land in the thread
-     * it was typed in — and the cancel killed it before that could happen.
-     * Switching threads now moves the view; the run keeps going, and the
-     * thread it belongs to says so while you are away.
-     */
+    /** Opens a conversation. A run in another one goes on, and its answer goes there. */
     const handleLoadConversation = useCallback((id: string) => {
         if (id !== activeConversationId) {
             setActiveConversationId(id);
@@ -172,13 +129,10 @@ export const useConversationHousekeeping = (args: UseConversationHousekeepingArg
     }, [activeConversationId, setActiveConversationId]);
 
     const handleDeleteConversations = (ids: string[]) => {
-        // Single source of truth: filter from the same list we store, so the
-        // active-conversation fallback can't reference a stale snapshot.
+        // From the same list that is stored, so that the next active one really exists.
         const remaining = conversationHistory.filter(c => !ids.includes(c.id));
         setConversationHistory(remaining);
-        // A DELETED conversation's run must stop — its answer would land in a
-        // thread that no longer exists. Only the deleted ones: a run in
-        // another thread is none of this delete's business.
+        // Only the runs of the deleted conversations are stopped.
         for (const id of ids) {
             handleCancelAnalysis(id);
             resetStableSystemPrompt(surfacePrefixKey(id));
@@ -187,8 +141,7 @@ export const useConversationHousekeeping = (args: UseConversationHousekeepingArg
             if (remaining.length > 0) {
                 setActiveConversationId(remaining[0].id);
             } else {
-                // Don't reuse via handleNewConversation — that would see the
-                // pre-delete history and resurrect the session we just removed.
+                // Not through handleNewConversation: it still sees the old list and could bring the deleted one back.
                 const newConv = createNewConversation();
                 setConversationHistory([newConv]);
                 setActiveConversationId(newConv.id);

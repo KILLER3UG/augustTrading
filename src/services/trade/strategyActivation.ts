@@ -1,27 +1,7 @@
 /**
- * strategyActivation — the agent's PROPOSED activation or retirement of one
- * strategy plan, and what the trader did with it.
- *
- * WHY THIS EXISTS. The agent may propose a strategy (`propose_strategy` → a
- * DRAFT in the notebook's strategies folder) and may read the journal's
- * verdicts on the plans in force — but today only the trader's Settings
- * screen can move a plan between draft / active / retired, so an agent that
- * can SEE a plan has earned or lost its edge cannot do anything but say so in
- * prose. This store is the same answer the risk card gives: the agent records
- * what it would change and why, the transcript renders it as a decision card,
- * and the trader's confirm applies it through the SAME writer the Settings
- * screen uses (`setStrategyStatus`). The agent never moves a plan's status
- * directly.
- *
- * There is no tighten/loosen asymmetry here — neither direction is a limit.
- * Activation puts a plan IN FRONT of the model every turn (it joins
- * `activeStrategiesBlock`), retirement takes it back out; the card prints the
- * before/after status and the reason either way, and the confirm is one tap.
- * A confirmed change keeps the same 60s revert window the risk card uses.
- *
- * The shape mirrors riskChangeProposal: a proposal that resolves on a
- * decision, keyed by slug, one pending proposal per strategy — a new proposal
- * supersedes an open one.
+ * A model may propose to switch a strategy on or off, but only the trader does it, with one tap on a card. An active
+ * strategy is in every prompt. There is one open proposal per strategy; a new one replaces it. The change goes through
+ * `setStrategyStatus`, as in Settings, and can be undone for a short time.
  */
 
 import { getStrategy } from '../learning/strategies/strategyNotebook';
@@ -34,14 +14,12 @@ export type StrategyAction = 'activate' | 'retire';
 export interface StrategyActivationProposal {
     id: string;
     slug: string;
-    /** The plan's display name, stamped at propose time — the card names the
-     *  plan even if the notebook file is renamed or gone later. */
+    /** The name when it was proposed, so that the card still has it if the file is gone. */
     name: string;
     action: StrategyAction;
     /** Why, in the agent's words. Printed on the card. */
     reason: string;
-    /** The status in force when the agent proposed (stamped at propose time —
-     *  the card's "before" is a fact, never re-derived). */
+    /** The status when it was proposed; the card shows it as "before". */
     currentStatus: StrategyStatus;
     proposedStatus: StrategyStatus;
     createdAt: string;
@@ -58,9 +36,7 @@ const STATUS_FOR_ACTION: Record<StrategyAction, StrategyStatus> = {
     retire: 'retired',
 };
 
-/** Validate a proposal. Pure inputs; exported for the contract check.
- *  `currentStatus` is what the plan holds right now; `slugExists` says the
- *  notebook actually has the file (the caller reads it live). */
+/** Checks a proposal against the present status. */
 export const checkStrategyActivation = (input: {
     slug: unknown;
     action: unknown;
@@ -83,9 +59,7 @@ export const checkStrategyActivation = (input: {
     return {
         ok: true,
         proposal: {
-            // Unique per proposal: the decided/revert state keys on this id, so
-            // a NEW proposal for the same slug is a NEW decision, never one
-            // masked by the previous one's state.
+            // A new id per proposal, so that an earlier decision doesn't count for it.
             id: `strat-${action}-${slug}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
             slug,
             name: slug,
@@ -99,14 +73,10 @@ export const checkStrategyActivation = (input: {
 };
 
 const MAX_PROPOSALS = 100;
-/** Pending is keyed by slug; the decision by the PROPOSAL id — a new proposal
- *  for the same slug is a new decision and must not inherit the previous one's
- *  state. */
+/** Open proposals by strategy, decisions by the id of the proposal. */
 const store = createPendingDecisionStore<string, StrategyActivationProposal, StrategyActivationState>(MAX_PROPOSALS);
 
-/** Record a proposal for `slug`. Reads the plan's CURRENT status itself, so
- *  the card's "before" is stamped from the live notebook at propose time. A
- *  pending proposal for the same slug is superseded. */
+/** Notes a proposal with the present status. It replaces an open one for the same strategy. */
 export const proposeStrategyActivation = (input: { slug: unknown; action: unknown; reason: unknown }): StrategyActivationCheck => {
     const slug = typeof (input ?? {}).slug === 'string' ? (input as { slug: string }).slug.trim() : '';
     const meta = slug ? getStrategy(slug) : null;
@@ -129,14 +99,10 @@ export const openStrategyActivations = (): StrategyActivationProposal[] => store
 
 export const strategyActivationStateOf = (proposalId: string): StrategyActivationState | undefined => store.state(proposalId);
 
-/** The trader confirmed. Clears the proposal — the applied status is the
- *  record from here. Returns the proposal so the applier knows what to write. */
-/** The trader confirmed. Clears the proposal — the applied status is the
- *  record from here. Returns the proposal so the applier knows what to write.
- *  `expectedId` is the tapped card's proposal id: a pending proposal is
- *  superseded in place, so two cards can exist for one slug, and resolving
- *  by slug alone let the older card's tap apply the older change while
- *  marking the newer proposal confirmed. A mismatch refuses — a no-op. */
+/**
+ * The trader said yes. Returns the proposal to apply. `expectedId` is the id of the tapped card: an older card for the
+ * same strategy may still be on screen, and its tap must do nothing.
+ */
 export const confirmStrategyActivation = (slug: string, expectedId?: string): StrategyActivationProposal | undefined => {
     const proposal = store.pending(slug);
     if (!proposal) return undefined;
@@ -157,16 +123,14 @@ export const dismissStrategyActivation = (slug: string, expectedId?: string): bo
     return true;
 };
 
-/** A confirm whose WRITE failed puts the proposal back, so the card can be
- *  retried instead of a resolved card sitting over an unchanged plan. */
+/** If saving failed, the proposal comes back, so that the trader can try again. */
 export const restorePendingStrategyActivation = (proposal: StrategyActivationProposal): void => {
     store.restore(proposal.slug, proposal, proposal.id);
 };
 
-// ── The revert window ────────────────────────────────────────────────────────
+// Undo
 
-/** Same window as the risk card: long enough to notice, short enough that
- *  "revert" never reads as a second decision path. */
+/** The same time as for a risk change. */
 export const STRATEGY_REVERT_WINDOW_MS = 60_000;
 
 const revertWindows = createRevertWindowStore<{ previousStatus: StrategyStatus }>();
@@ -180,8 +144,7 @@ export const strategyRevertOf = (proposalId: string, nowMs = Date.now()): { prev
 
 export const clearStrategyRevertWindow = (proposalId: string): void => { revertWindows.clear(proposalId); };
 
-/** Hydration (F10): seed a mirrored pending card back into the store, or
- *  record the decision evidence says already landed. */
+/** After a reload: brings back a card stored with its message, open or already decided. */
 export const seedStrategyActivationForHydration = (proposal: StrategyActivationProposal, decidedState?: StrategyActivationState): void => {
     if (decidedState) {
         store.seedDecided(proposal.id, decidedState);
@@ -195,17 +158,14 @@ export const __clearStrategyActivationsForTests = (): void => {
     revertWindows.clearAll();
 };
 
-/** Test/contract seed: the propose wrapper reads the live notebook (which a
- *  sandbox has none of), so the pure check + this seed stand in for it. */
+/** For tests, which have no notebook. */
 export const __seedPendingStrategyForTests = (proposal: StrategyActivationProposal): void => {
     store.seedPending(proposal.slug, proposal);
 };
 
-// ── The notes the model reads after the trader decides ──────────────────────
+// Notes to the model
 
-/** The confirm note: the model must learn the plan's status actually moved —
- *  an ACTIVATED plan joins the seat context (activeStrategiesBlock), a
- *  RETIRED one leaves it. */
+/** The status changed. An active strategy is now in the prompts, a retired one isn't. */
 export const formatStrategyActivationAppliedForModel = (p: StrategyActivationProposal): string => harnessTurn(
     `[STRATEGY ${p.action === 'activate' ? 'ACTIVATED' : 'RETIRED'} — the app, not the trader] The trader CONFIRMED your proposal:`
     + ` plan "${p.name}" (${p.slug}) is ${p.proposedStatus} (was ${p.currentStatus}).`
@@ -213,9 +173,7 @@ export const formatStrategyActivationAppliedForModel = (p: StrategyActivationPro
     + ` Do not propose another change to the same plan without a new reason; a revert is the trader's call, not yours.`,
 );
 
-/** The revert note: the plan went back while the model may still be reasoning
- *  about the change. `previousStatus` is the value the applier stamped — what
- *  the revert actually restored, not an assumption. */
+/** The change was undone. `previousStatus` is what it really went back to. */
 export const formatStrategyActivationRevertedForModel = (p: StrategyActivationProposal, previousStatus: StrategyStatus): string => harnessTurn(
     `[STRATEGY CHANGE REVERTED — the app, not the trader] The trader reverted your confirmed change:`
     + ` plan "${p.name}" (${p.slug}) is back at ${previousStatus} (from ${p.proposedStatus}).`

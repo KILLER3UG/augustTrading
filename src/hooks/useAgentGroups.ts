@@ -1,25 +1,9 @@
 /**
- * useAgentGroups — runs a group ROOM:
- * group-rounds semantics in-process. Round 1 = the @mentioned members
- * (@everyone/all = fan-out parity with the old single pass); each turn is
- * fed ONLY the room messages newer than what that member last saw; a
- * reply that @mentions teammates sets next round's speakers; replying
- * exactly "(pass)" is silence — no bubble, no room entry; a round with no
- * mentions settles the room. Bounded by ROOM_ROUND_CAP rounds and
- * ROOM_TURN_CAP model turns per send. Replies stream into their own
- * message attributed by modelsUsed[providerId] = modelId.
- *
- * Learning (the room recorder): a room turn is a real turn — the speaker's
- * own notes ride its system prompt, its reply is stamped with the runId a
- * trade logged from it will carry, and at settlement each participant that
- * spoke earns ONE write-back (lesson line + trade fold) through the same
- * guard and injection record a 1:1 DM earns. Not one per reply: a bot that
- * takes three rounds must not accrue three lesson lines.
- *
- * The caller supplies message append/patch functions (App's
- * updateMessages) and the provider configs; the hook exposes the
- * activity entries ("X is working…", "✓ X replied", "○ X passed")
- * and the currently working bot id for the roster's active-now chip.
+ * Runs a group room of bots.
+ * - The first round has the @mentioned members, or everyone. A member that mentions others in its answer calls them for
+ * the next round. Without a mention the room is done. ROOM_ROUND_CAP and ROOM_TURN_CAP limit it.
+ * - Each turn gets only the messages its member hasn't seen. "(pass)" means it says nothing.
+ * - At the end every member that spoke learns once, not once per answer.
  */
 
 import { useCallback, useRef, useState } from 'react';
@@ -56,20 +40,15 @@ export interface GroupActivityEntry {
     detail?: string;
 }
 
-// Readiness comes from utils/providerUtils.isProviderReady — the shared
-// predicate (isEnabled + models/selectedModel + key OR keyless local server,
-// see shared/providerRequestPolicy.cjs). The old local copy demanded a non-empty
-// apiKey unconditionally, so a room member on Ollama/LM Studio was always
-// "provider offline". The bot's own model must additionally be listed by the
-// provider — checked at the call site.
+// Ready means `isProviderReady`, so local servers without a key count. The place of use also checks that the provider
+// has the bot's model.
 
 interface UseAgentGroupsResult {
     workingBotId: string | null;
     isRunning: boolean;
     activity: GroupActivityEntry[];
     runGroupThread: (group: { id: string; memberIds: string[] }, prompt: string, bots: AgentBot[]) => Promise<void>;
-    /** Abort the in-flight room round: streams are aborted, the loop stops
-     *  at the next member boundary, and partial bubbles are marked done. */
+    /** Stops the running round. Unfinished answers are closed. */
     cancelRun: () => void;
 }
 
@@ -78,10 +57,7 @@ export const useAgentGroups = ({
     appendMessage,
     patchMessage,
     username,
-    /** Hybrid Intelligence: when ON, live market data is fetched once
-     *  per send (symbol detected from the prompt) and the enhanced packet
-     *  injection is added to EVERY member's system prompt — the whole room
-     *  reasons over the same live read, not just the debate pipeline. */
+    /** With live data on, it is loaded once per message and given to every member. */
     hybridEnabled = false,
     loggedTradesRef,
 }: {
@@ -91,9 +67,7 @@ export const useAgentGroups = ({
     /** Active profile — enables per-bot persona/notes in room turns. */
     username?: string | null;
     hybridEnabled?: boolean;
-    /** Trade log (WS-3): a room turn's lesson writes to the speaker's
-     *  memory.md and its closed trades fold into the shared evidence path —
-     *  the same write-back a DM turn gets. Absent ⇒ read-only rooms. */
+    /** The trade log, so that members also learn from their trades. Without it they learn nothing here. */
     loggedTradesRef?: React.MutableRefObject<LoggedTrade[]>;
 }): UseAgentGroupsResult => {
     const [workingBotId, setWorkingBotId] = useState<string | null>(null);
@@ -103,17 +77,16 @@ export const useAgentGroups = ({
     const abortRef = useRef<AbortController | null>(null);
 
     const pushActivity = useCallback((entry: Omit<GroupActivityEntry, 'id' | 'at'>) => {
-        // a room that runs for hours must not grow the
-        // feed unboundedly — the roster renders a recent-history strip, and
-        // the oldest entries are the first anyone would scroll past anyway.
+        // Only the newest entries are kept.
         setActivity(prev => [...prev, { ...entry, id: `act-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`, at: Date.now() }].slice(-100));
     }, []);
     const pushActivityRef = useRef(pushActivity);
     pushActivityRef.current = pushActivity;
 
-    /** User-facing cancel: a stale nonce makes every subsequent turn
-     *  bail (the `runNonce.current !== nonce` guards), the in-flight
-     *  stream's AbortController is fired, and the room settles. */
+    /**
+     * Stops everything: the number of the run changes, so later turns end at once, and the running request is
+     * cancelled.
+     */
     const cancelRun = useCallback(() => {
         runNonce.current += 1;
         abortRef.current?.abort();
@@ -133,10 +106,7 @@ export const useAgentGroups = ({
             .filter((b): b is AgentBot => Boolean(b));
         if (members.length === 0) return;
 
-        // Round 1 speakers: @mention routing (deterministic parse
-        // — name/title/no-space forms + @everyone). No mention = the old
-        // fan-out (every member speaks once), which keeps single-pass
-        // behavior byte-identical for plain prompts.
+        // The mentioned members, or all.
         const mentioned = parseRoomMentions(trimmed, members);
         let speakers: AgentBot[] = mentioned.length > 0 ? mentioned : members;
 
@@ -153,10 +123,7 @@ export const useAgentGroups = ({
         const abort = new AbortController();
         abortRef.current = abort;
 
-        // Hybrid Intelligence for the room: fetched ONCE per send,
-        // injected into EVERY member's system prompt — the whole room
-        // shares the same live market read. Silent fallback to plain
-        // prompts when the symbol can't be detected or the fetch fails.
+        // Loaded once for all. Without a coin in the text, or after a failure, it goes on without.
         let hybridInjection = '';
         if (hybridEnabled) {
             try {
@@ -166,15 +133,10 @@ export const useAgentGroups = ({
             } catch { /* offline / no symbol — the room runs without live data */ }
         }
 
-        // The room log: everything said so far. Each member tracks the
-        // index it last saw — a turn is fed ONLY the newer entries (this
-        // is what makes multi-round cheap).
+        // Everything said so far. Each member remembers how far it has read.
         const room: RoomEntry[] = [{ speaker: ROOM_HUMAN_LABEL, text: trimmed }];
         const lastSeen = new Map<string, number>();
-        // The room recorder's ledger: one entry per participant that spoke,
-        // filled during the rounds and flushed at settlement (below). Bots
-        // stop being read-only learners here — the write-back is deferred so
-        // a chatty participant cannot accrue a lesson line per round.
+        // One entry per member that spoke, used at the end.
         const recorder = new Map<string, { bot: AgentBot; prompt: string; reply: string; username: string }>();
         let turns = 0;
 
@@ -198,10 +160,7 @@ export const useAgentGroups = ({
                     pushActivity({ kind: 'working', botName: bot.name });
 
                     const unseen = room.slice(lastSeen.get(bot.id) ?? 0);
-                    // Advance BEFORE the turn: the member's own reply is
-                    // pushed to the room after this point, so it lands in
-                    // the NEXT window (rendered "You:") — the model sees
-                    // what it said, never the prompt twice.
+                    // Before the turn, so that the member sees its own answer next time as "You:".
                     lastSeen.set(bot.id, room.length);
                     const system = buildRoomSystemPrompt(bot, {
                         persona: username ? readBotSystemMarkdown(bot.id) : null,
@@ -245,11 +204,7 @@ export const useAgentGroups = ({
                             },
                         );
                         if (runNonce.current !== nonce) {
-                            // A CANCELLED run still owns the row it painted.
-                            // `cancelRun` bumps the nonce and then aborts, so this
-                            // early return used to skip the settle below and leave
-                            // the bubble streaming for the rest of the session —
-                            // a row no later write ever finishes (the 2026-10-27 audit L-4).
+                            // A stopped run must still close its row, or it would look unfinished forever.
                             if (abort.signal.aborted) {
                                 patchMessage(replyId, settleMessageRow({
                                     text: visible ? `${visible}
@@ -261,14 +216,8 @@ export const useAgentGroups = ({
                             return;
                         }
                         const rawReply = responseText || visible;
-                        // The room protocol forbids [[dm:@…]] markers (that is
-                        // the 1:1 mailbox's channel), but a model can still
-                        // emit one — and the same is true of the LESSON token.
-                        // Both are stripped from the persisted text so the
-                        // bubble never shows a raw marker: same pattern the
-                        // mailbox uses for its own replies. The RAW reply is
-                        // what the learner reads (the token is the lesson), so
-                        // stripping must not destroy it.
+                        // The marks for direct messages and lessons don't belong in the visible text. The lesson is
+                        // read from the raw answer.
                         const finalText = stripLessonToken(parseDmMarkers(rawReply).clean.trim());
                         if (isPassReply(finalText)) {
                             // Silence is a first-class outcome: no bubble,
@@ -285,20 +234,11 @@ export const useAgentGroups = ({
                             room.push({ speaker: bot.name, text: finalText });
                             pushActivity({ kind: 'replied', botName: bot.name });
                             if (username) {
-                                // The speaker's own notes rode THIS turn's system
-                                // prompt (buildRoomSystemPrompt reads memory.md), and
-                                // that half never comes out of retrieval — so it has
-                                // to be recorded here or nothing downstream can tell
-                                // a room turn was shown anything. Same call the 1:1
-                                // mailbox makes, for the same reason.
+                                // The bot's own notes were in this prompt. Noted here, because only shared memory notes
+                                // itself.
                                 recordBotTurnInjection({ botId: bot.id, username, runId: replyId });
-                                // The room recorder: ONE write-back per participant
-                                // per run, not one per reply. A participant that
-                                // speaks in three rounds earns one lesson line, not
-                                // three — and the line it means is usually in the
-                                // first reply, so a pick that already earned a lesson
-                                // is frozen and a lesson-free pick is displaced by
-                                // anything newer.
+                                // One lesson per member and run. The first answer with a lesson stays; before that, a
+                                // newer answer replaces the older one.
                                 const prior = recorder.get(bot.id);
                                 if (!prior || !lessonFromBotTurn(prior.reply)) {
                                     recorder.set(bot.id, {
@@ -316,15 +256,10 @@ export const useAgentGroups = ({
                             }
                         }
                     } catch (error) {
-                        // `|| abort.signal.aborted`: the same reason as above — a
-                        // stop must settle ITS OWN row, even after a newer run took
-                        // the room.
+                        // Also after a stop: it must close its own row, even when a newer run has started.
                         if (runNonce.current === nonce || abort.signal.aborted) {
                             const aborted = abort.signal.aborted;
-                            // The transport already mapped the raw failure to a
-                            // user-safe message (toFriendlyProviderError) — show
-                            // WHY the turn died instead of a generic
-                            // "provider error" that leaves the user guessing.
+                            // The provider's own reason, in words that can be shown.
                             const rawReason = error instanceof Error ? error.message.trim() : '';
                             const reason = rawReason
                                 ? /[.!?]$/.test(rawReason) ? rawReason.slice(0, 160) : `${rawReason.slice(0, 160)}.`
@@ -346,12 +281,7 @@ export const useAgentGroups = ({
             }
         } finally {
             if (abortRef.current === abort) abortRef.current = null;
-            // ROOM SETTLEMENT: the run is over (settled, capped, or cancelled),
-            // so the room teaches now — one write-back per participant that
-            // spoke, through the same guard and injection record a DM turn
-            // uses. Deferring to here is what makes "one labeled lesson per
-            // participant" true: a bot that took three rounds wrote three
-            // lesson lines before, and only the first is what it meant.
+            // The end of the room, also after a stop or at the limit: each member that spoke learns once.
             for (const { bot, prompt, reply, username } of recorder.values()) {
                 void recordBotTurnOutcome(bot, prompt, reply, {
                     username,

@@ -1,14 +1,7 @@
 /**
- * orderFlowCore — candle-level order flow, pure math.
- *
- * EVERY number this module produces is an ESTIMATE. Taker-buy volume per
- * candle is a real measurement (Binance kline field 9, kept by the tape
- * parser), but candle aggregation is not footprint: delta here means
- * "2 × takerBuy − volume", not matched orders at price levels. The tool
- * layer must label it so. A candle missing the taker-buy field makes the
- * read unavailable — never zero, never approximated from close position
- * (the old `calculateCVD` approximation is exactly what this replaces for
- * the desk tools).
+ * Order flow from candles. These are estimates: the bought volume per candle is measured, but not the price at which it
+ * was traded. Delta is 2 × bought volume − volume, and the tools must say so. If a candle has no bought volume, there
+ * is no result.
  */
 
 import type { Kline } from '../../types/message';
@@ -28,8 +21,7 @@ interface DeltaSeries {
     sellVolume: number;
 }
 
-/** The delta series over candles; `null` when ANY candle lacks taker-buy
- *  volume — a partially-known series would silently misweight the CVD. */
+/** Delta per candle, or `null` when any candle lacks its bought volume, because the sum would be wrong. */
 export const deltaSeries = (candles: Kline[]): DeltaSeries | null => {
     if (candles.length === 0) return null;
     const deltas: Array<{ time: number; delta: number }> = [];
@@ -50,11 +42,8 @@ export const deltaSeries = (candles: Kline[]): DeltaSeries | null => {
 };
 
 /**
- * Price-vs-CVD divergence over a window, read by halves: if the second half
- * makes a higher price high than the first while its net delta is negative,
- * the advance is being sold into (bearish divergence) — and the mirror for
- * bullish. A half-window comparison is coarse but deterministic; finer
- * swing-pairing is a P1 refinement, not a better definition.
+ * Compares the two halves of the window. A higher high with negative delta in the second half is bearish, the opposite
+ * is bullish.
  */
 export const cvdDivergence = (
     candles: Kline[],
@@ -101,16 +90,11 @@ const stdev = (xs: number[]): number => {
 };
 
 /**
- * Absorption and exhaustion events over the recent window.
- *  - absorption: volume z ≥ 2 with a small net move (|close − open| ≤
- *    0.4 × ATR) — heavy effort, no progress. The high-low range is the wrong
- *    ruler: of 2,329 such bars measured on 2026-12-24 none had one under
- *    0.5 × ATR, so that test never fired. `side` is the side being absorbed (the delta
- *    direction that failed to move price).
- *  - exhaustion: volume z ≥ 2 with near-zero |delta|/volume (≤ 0.1) — a
- *    two-sided fight at volume, no net winner.
- * ATR is passed in (price units) by the caller; a non-positive ATR disables
- * the absorption test rather than inventing one.
+ * Two events, both with a volume of at least 2 standard deviations above normal:
+ * - absorption: the body is at most 0.4 × ATR, much effort without movement. The whole range would be the wrong
+ * measure, because such candles nearly always have a large one. `side` is the side that got nowhere.
+ * - exhaustion: |delta| is at most 0.1 of the volume, nobody won.
+ * Without a valid ATR there is no absorption.
  */
 export const flowEvents = (
     candles: Kline[],
@@ -147,7 +131,7 @@ export const flowEvents = (
     return { events: events.slice(-6), windowBars: n };
 };
 
-// ─── Wave B: spot-vs-perp CVD divergence + VPIN ─────────────────────────
+// Spot against futures, and VPIN
 
 interface SpotPerpDivergence {
     available: boolean;
@@ -167,12 +151,10 @@ interface SpotPerpDivergence {
 }
 
 /**
- * Spot-vs-perp CVD divergence over the ALIGNED closed-bar window (timestamp
- * intersection — a missing or misaligned spot bar never masquerades as a
- * zero-delta bar). Classification rules, all volume-normalized:
- *  - same sign and one book ≥ `dominantRatio` (2×) the other → spot_led / perp_chase;
- *  - opposite signs → absorption_risk;
- *  - otherwise → aligned.
+ * Compares buying on the spot and the futures market, only for candles both have:
+ * - same direction and one at least `dominantRatio` times stronger → spot_led or perp_chase
+ * - opposite directions → absorption_risk
+ * - otherwise → aligned
  */
 export const spotPerpCvdDivergence = (
     perpCandles: Kline[],
@@ -263,13 +245,9 @@ interface VpinRead {
 }
 
 /**
- * Volume-synchronized probability of informed trading: closed bars are split
- * into equal-VOLUME buckets (buy vs sell volume accumulated proportionally to
- * each bar's own taker ratio), each bucket scores |buy − sell| / (buy + sell),
- * and the VPIN is the rolling mean of the last `rollingWindow` bucket scores.
- * The percentile is the current rolling VPIN's rank among every rolling value
- * on the bucket history. Refuses under `minBuckets` buckets or when any bar
- * lacks taker-buy volume (a partial series would silently misweight buckets).
+ * VPIN: how one-sided the trading is. The volume is split into equal parts, each gives |bought − sold| / total, and the
+ * result is the average of the last `rollingWindow` parts. The percentile compares it with earlier values. No result
+ * with fewer than `minBuckets` parts, or when bought volume is missing.
  */
 export const vpin = (
     candles: Kline[],

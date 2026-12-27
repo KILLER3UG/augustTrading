@@ -1,13 +1,7 @@
 /**
- * the async half of teammate DMs.
- *
- * Pure logic (validation, protocol text, marker grammar) lives in
- * services/agents/botMailbox.ts. This hook owns the per-target queues and
- * drains them: deliver a DM → run the target bot's turn (persona + notes +
- * teammate protocol over its own thread history) → parse its reply for
- * [[dm:@…]] markers → deliver the next hop or wake the sender with a
- * "replied to your DM" notice. Serial per target (a per-profile
- * lock), TTL at drain time, global rate budget, hop cap.
+ * Direct messages between bots. Delivers a message, lets the bot answer, and passes on what its answer addresses to
+ * others, or tells the sender that there is a reply. One message at a time per bot, with a limit on age, number and
+ * hops. The rules are in services/agents/botMailbox.ts.
  */
 
 import { useCallback, useMemo, useRef, useState } from 'react';
@@ -53,15 +47,9 @@ interface UseBotMailboxArgs {
     messagesRef: React.MutableRefObject<Message[]>;
     appendMessage: (msg: Message) => void;
     patchMessage: (id: string, patch: Partial<Message>) => void;
-    /** Hybrid Intelligence: when ON, a bot answering in its own thread
-     *  gets the same live-market injection the debate analysts and room
-     *  members receive — fetched once per turn, keyed on the symbol the
-     *  prompt names. Without it a DM'd bot reasons blind while the rest
-     *  of the harness sees live prices. */
+    /** With live data on, the bot gets the prices of the coin in the message. */
     hybridEnabled?: boolean;
-    /** Trade log (WS-3): closed bot-authored trades fold back into the shared
-     *  evidence path after a turn. Optional — absent, the bot still learns
-     *  into its own memory.md but no skill evidence is written. */
+    /** The trade log, so that the bot also learns from its closed trades. Without it, it only writes its own notes. */
     loggedTradesRef?: React.MutableRefObject<LoggedTrade[]>;
 }
 
@@ -74,29 +62,18 @@ export interface UseBotMailboxResult {
     dmBusyBotIds: string[];
     /** Deliver an envelope into the target's queue and drain it. */
     deliverDM: (envelope: DMEnvelope, fromBot: AgentBot) => void;
-    /** Scan a finished bot reply for DM markers: strips them from the
-     *  bubble, delivers/queues valid ones, posts refusals as notices.
-     *  Returns true when markers were present. */
+    /**
+     * Looks for messages to other bots in a finished answer, removes them from the text and delivers them. Refusals
+     * become a note. Returns whether there were any.
+     */
     dispatchFromBotReply: (bot: AgentBot, messageId: string, rawText: string, hop: number) => boolean;
-    /** A user-initiated turn in a bot's 1:1 thread: persona + notes +
-     *  teammate protocol, reply dispatched for DM markers. Returns false
-     *  when the bot's provider is not ready (caller falls back). */
+    /** The trader writes to a bot. Returns false when its provider isn't ready. */
     runUserBotTurn: (bot: AgentBot, prompt: string) => Promise<boolean>;
-    /** Abort the bot's in-flight reply (queue-drained or user-initiated).
-     *  Returns true when a turn was actually stopped. The queued envelopes
-     *  behind it keep draining — Stop answers for the reply on screen, not
-     *  for the mailbox contract. */
+    /** Stops the bot's running answer. Messages waiting behind it still come. Returns whether something was stopped. */
     cancelDmTurn: (botId: string) => boolean;
 }
 
-/**
- * Bot-level readiness: the SHARED provider predicate (isEnabled + models +
- * key OR keyless local server — providerUtils.isProviderReady exempts
- * Ollama/LM Studio base URLs, matching ProviderConfigService.getReadyProviders)
- * plus the bot's specific model being offered. The old inline `apiKey` clause
- * ignored the local exemption, so DMs to bots on a keyless local provider were
- * refused as "no provider".
- */
+/** The provider is ready (also local ones without a key) and has the bot's model. */
 const isProviderReadyFor = (configs: ProviderConfig[], providerId: string, modelId: string): boolean => {
     const p = findProviderById(configs, providerId);
     return !!p && isProviderReady(p) && p.models.includes(modelId);
@@ -109,10 +86,8 @@ export const useBotMailbox = ({
     // Per-target serial queues (a per-profile lock, in-memory).
     const queues = useRef<Map<string, DMEnvelope[]>>(new Map());
     const busy = useRef<Set<string>>(new Set());
-    // Bots running a USER-initiated turn. Separate from `busy` on purpose:
-    // that set is the queue's serial lock, and joining it would make a DM
-    // delivered mid-user-turn skip the drain instead of queueing behind it.
-    // The working pulse and Stop still need to see user turns.
+    // Bots answering the trader. Not the same as `busy`, which holds back the queue: a message arriving now must wait
+    // and not be lost.
     const userTurns = useRef<Set<string>>(new Set());
     const rate = useRef<number[]>([]);
     const processed = useRef<Set<string>>(new Set());
@@ -120,9 +95,7 @@ export const useBotMailbox = ({
     const [dmBusy, setDmBusy] = useState(false);
     // Which bots are streaming a reply right now (rail working-pulse).
     const [busyIds, setBusyIds] = useState<string[]>([]);
-    // In-flight requests by bot id. A SET, not one controller: a user turn
-    // does not take the per-target queue lock, so a queue-drained turn and a
-    // user send can legally overlap and both must be stoppable.
+    // Running requests per bot. There can be two, one for the trader and one from the queue, and Stop must reach both.
     const controllers = useRef<Map<string, Set<AbortController>>>(new Map());
     const syncBusy = useCallback(() => {
         const ids = [...new Set([...busy.current, ...userTurns.current])];
@@ -147,9 +120,7 @@ export const useBotMailbox = ({
         triggeredBy?: { envelope: DMEnvelope; from: AgentBot };
     }): Promise<void> => {
         const configs = configsRef.current;
-        // Same shared predicate as isProviderReadyFor (see above) — the old
-        // inline key clause would have refused a keyless local provider even
-        // after runUserBotTurn's readiness check passed.
+        // Also without a key for local servers.
         const provider = configs.find(c => c.id === bot.providerId && isProviderReady(c) && c.models.includes(bot.modelId));
         if (!provider) {
             if (opts.triggeredBy) notice(opts.triggeredBy.from, refuseText('no_provider', bot.name));
@@ -157,27 +128,15 @@ export const useBotMailbox = ({
         }
         const persona = username ? readBotSystemMarkdown(bot.id) : null;
         const notes = username ? readBotMemoryMarkdown(bot.id) : null;
-        // Hybrid Intelligence for the turn: one fetch, keyed on the symbol
-        // the prompt names; silent fallback to the bot's own knowledge when
-        // the fetch fails or no symbol is present (the rooms' exact pattern).
-        // The controller is armed BEFORE the network-bound hybrid fetch, not
-        // just before the model stream: the composer's Stop is already red
-        // while this fetch runs, and a stop that silently no-ops through it
-        // reads as broken. (The repo's own rule — chatTurnRunner arms before
-        // its context fetch for exactly this reason.) The fetch itself does
-        // not take a signal, so an abort here is honoured by the check below.
+        // Live data for the coin in the message. If it can't be loaded, the bot answers without.
         const controller = new AbortController();
         let live = controllers.current.get(bot.id);
         if (!live) { live = new Set(); controllers.current.set(bot.id, live); }
         live.add(controller);
         const replyId = `dmr-${Date.now()}-${bot.id}`;
         try {
-            // Armed BEFORE the network-bound hybrid fetch, not just before the
-            // model stream: the composer's Stop is already red while this fetch
-            // runs, and a stop that silently no-ops through it reads as broken.
-            // (The repo's own rule — chatTurnRunner arms before its context
-            // fetch for exactly this reason.) The fetch itself does not take a
-            // signal, so an abort here is honoured by the check below.
+            // Before loading the data, so that Stop already works then. The loading itself can't be cancelled; it is
+            // checked below.
             let hybridInjection = '';
             if (hybridEnabled) {
                 try {
@@ -185,11 +144,8 @@ export const useBotMailbox = ({
                     if (marketPrompt) hybridInjection = marketPrompt;
                 } catch { /* offline / no symbol — the turn runs without live data */ }
             }
-            // WS-3: the bot reads the shared notebook too — a budgeted retrieval
-            // slice keyed on the prompt's setup, recorded under this turn's id so a
-            // trade that follows the bot's call credits what it was ACTUALLY shown.
-            // The scope comes off the bot now: an isolated bot gets no shared slice
-            // at all (it did not used to, either — the field did not exist).
+            // The bot also reads the shared memory, if its scope allows. Noted under this turn's id, so that a later
+            // trade knows what the bot had seen.
             const memoryScope = bot.memoryScope ?? 'global';
             let sharedMemory = '';
             if (username) {
@@ -200,11 +156,7 @@ export const useBotMailbox = ({
                 + (sharedMemory ? `\n\nSHARED NOTEBOOK (weigh it like your own notes):\n${sharedMemory}` : '')
                 + (hybridInjection ? `\n\n${hybridInjection}` : '');
             const history = threadForProvider(messagesRef.current, bot.providerId, bot.modelId, bot.id);
-            // The incoming DM itself must be VISIBLE in the target's thread
-            // (the texting metaphor): a user-role dmFrom row that the reply
-            // below claims via threadForProvider's pending-user rule. Written
-            // BEFORE the abort check: a stopped turn must not erase the message
-            // it was answering.
+            // The incoming message must be visible in the bot's thread, even if the answer is stopped.
             if (opts.triggeredBy) {
                 appendMessage(dmMessageRow(
                     dmEnvelopeText(opts.triggeredBy.from.name, opts.triggeredBy.envelope),
@@ -218,8 +170,7 @@ export const useBotMailbox = ({
                 ));
             }
             if (controller.signal.aborted) {
-                // Stopped during the hybrid fetch: no bubble was ever opened, so
-                // the receipt is the whole row — never a fabricated premise.
+                // Stopped while loading: no answer was started, so only this note is written.
                 appendMessage({
                     id: replyId, role: MessageRole.AI,
                     text: `(${bot.name}'s reply was stopped.)`,
@@ -235,8 +186,7 @@ export const useBotMailbox = ({
                 text: '',
                 createdAt: new Date().toISOString(),
                 modelsUsed: { [bot.providerId]: bot.modelId },
-                // Identity, not just provider+model: a solo Chat-AI answer from this
-                // same model otherwise looks exactly like this bot's reply.
+                // Two bots can use the same model; only the id tells them apart.
                 botId: bot.id,
                 isStreaming: true,
             });
@@ -248,14 +198,8 @@ export const useBotMailbox = ({
                 system,
                 controller.signal,
             );
-            // The bubble must carry the reply (markers included for now —
-            // dispatch strips them when present). Without this the DM
-            // answer renders as an empty row.
-            // runStats.runId is what makes the provenance above reachable: a
-            // trade logged from this reply carries sourceRunId = replyId, the
-            // same id the injection record of this run is stamped with, so the
-            // strip and the printable report can say what the decision actually
-            // saw. Before this, no bot reply joined to any injection record.
+            // The full answer; messages to other bots are removed afterwards. `runId` is the id under which the bot's
+            // memory was noted, so a trade from this answer can be traced back.
             patchMessage(replyId, settleMessageRow({
                 text: raw,
                 runStats: {
@@ -269,9 +213,7 @@ export const useBotMailbox = ({
             // than the envelope that woke it.
             const nextHop = opts.triggeredBy ? opts.triggeredBy.envelope.hop + 1 : 0;
             dispatchRef.current(bot, replyId, raw, nextHop);
-            // WS-3: the turn teaches the bot. Lesson → its memory.md; closed
-            // bot-authored trades → the shared evidence path (skills, worth
-            // gate) exactly like a chart-AI trade close. Fire-and-forget.
+            // The bot learns from the turn: a note in its memory, and its closed trades. This doesn't hold up anything.
             if (username) {
                 void recordBotTurnOutcome(bot, prompt, raw, {
                     username,
@@ -279,17 +221,13 @@ export const useBotMailbox = ({
                 });
             }
             if (opts.triggeredBy) {
-                // The reply IS the answer to the DM — wake the sender with a
-                // notice in THEIR thread (never auto-run the sender: that is
-                // the storm the hop cap exists to bound).
+                // The sender gets a note that there is a reply. It doesn't answer by itself, or two bots could go on
+                // forever.
                 appendMessage(dmNoticeRow(
                     dmReplyNoticeText(bot.name, raw.trim()),
                     opts.triggeredBy.from.providerId, opts.triggeredBy.from.modelId,
                     `dmw-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
-                    // Stamped for the SAME thread the provider+model pair points
-                    // at. Without it this row is claimed by inference, which is
-                    // how a sibling bot on that pair picked up a DM addressed to
-                    // someone else.
+                    // The sender's own id, or another bot with the same model could show this note.
                     opts.triggeredBy.from.id,
                 ));
                 setDmActivityCount(n => n + 1);
@@ -302,8 +240,7 @@ export const useBotMailbox = ({
                     text: `(${bot.name}'s reply was stopped.)`,
                 }, 'stopped'));
             } else {
-                // Surface the transport's user-safe reason (toFriendlyProviderError)
-                // — a bare "provider error" hid WHY every DM turn was dying.
+                // The provider's own reason, in words that can be shown.
                 const rawReason = error instanceof Error ? error.message.trim() : '';
                 const reason = rawReason
                     ? /[.!?]$/.test(rawReason) ? rawReason.slice(0, 160) : `${rawReason.slice(0, 160)}.`
@@ -378,8 +315,7 @@ export const useBotMailbox = ({
         return true;
     }, []);
 
-    // dispatchFromBotReply needs deliverDM, and runBotTurn (via drain) needs
-    // dispatch — break the cycle with a ref assigned after both exist.
+    // Both functions need each other, so one goes through a ref.
     const dispatchRef = useRef<(bot: AgentBot, messageId: string, rawText: string, hop: number) => boolean>(
         () => false,
     );
@@ -390,12 +326,7 @@ export const useBotMailbox = ({
         if (marks.length === 0) return false;
         processed.current.add(messageId);
         patchMessage(messageId, { text: clean });
-        // Fanout cap (DM_MAX_FANOUT): the protocol ASKS for at most two
-        // teammates per reply; this enforces it. Extra marks get a
-        // model-actionable refusal instead of a delivery. An identical
-        // (handle, text) pair repeated within one reply is deduplicated
-        // silently — the first copy already delivered, and a second notice
-        // would say the same thing twice.
+        // At most DM_MAX_FANOUT messages per answer. More are refused with a note. The same message twice is sent once.
         let delivered = 0;
         const seen = new Set<string>();
         for (const mark of marks) {

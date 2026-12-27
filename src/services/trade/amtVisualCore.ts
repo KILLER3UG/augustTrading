@@ -1,13 +1,6 @@
 /**
- * amtVisualCore — pure, DOM-free parser for the AMT Auction Audit inline
- * visual card (`amt_auction_snapshot` / `august_offline_amt_snapshot`).
- *
- * Reads the deterministic `august_offline_amt_snapshot` JSON (HANDOFF D1
- * schema; field map in `docs/AMT_MASTER_PLAYBOOK.md` §11). Nothing is
- * invented: a missing or null feed stays null and is named in `missingFeeds`.
- *
- * Zero React, DOM, `window`, `localStorage`, or network imports
- * (`check:boundaries`).
+ * Reads the result of the auction snapshot (`amt_auction_snapshot`) for its card in the chat. The fields are explained
+ * in docs/AMT_MASTER_PLAYBOOK.md §11. Nothing is made up: missing data stays null and is listed in `missingFeeds`.
  */
 
 import { isRecord, type UnknownRecord } from '../../utils/isRecord';
@@ -17,9 +10,7 @@ export type AmtAction = 'WAIT' | 'WATCH' | 'LONG_SETUP' | 'SHORT_SETUP' | 'PAUSE
 
 export type AmtScenarioId = 'breakout_retest' | 'shakeout' | 'hvn_chop' | 'breakdown';
 
-/** The tool names the AMT snapshot is stored under. MCP-prefixed names
- *  (`mcp__<server>__<slug>`) whose trailing slug is one of these are accepted
- *  too, because the desk stores MCP calls under their prefixed name. */
+/** The names of the tool. A name with an MCP prefix (`mcp__<server>__…`) counts too. */
 export const AMT_TOOL_NAMES: readonly string[] = [
     'amt_auction_snapshot',
     'august_offline_amt_snapshot',
@@ -39,12 +30,10 @@ export interface AmtLevels {
     vah: number;
 }
 
-/** Value Area bar positions, each a 0..1 fraction of the range spanning every
- *  level the bar draws: `levels.val`, `levels.poc`, `levels.vah`, `price` and
- *  the non-null `next_hvn_level` / `next_lvn_zone` edges (`min`/`max` are that
- *  range in price units, so every plotted level is inside it and none is
- *  clamped to a bar edge). `*Frac` fields are null when the payload omitted the
- *  underlying level. */
+/**
+ * Where the levels and the price are on the bar, from 0 to 1. The range covers everything that is drawn. Null when a
+ * level is missing.
+ */
 export interface AmtValueBar {
     min: number;
     max: number;
@@ -93,8 +82,7 @@ export interface AmtVisualModel {
     coinVsBtcRs: string | null;
     streak: AmtStreak | null;
     missingFeeds: string[];
-    /** Optional snapshot `event` (`val_sweep_reclaimed`, `vah_sweep_rejected`,
-     *  `poc_retest`, `breakout_lvn`, `none`). */
+    /** What just happened, for example `val_sweep_reclaimed`. */
     event: string | null;
     moveClassification: string | null;
     vaOverlapPct: number | null;
@@ -103,9 +91,7 @@ export interface AmtVisualModel {
     btcDominanceTrend: string | null;
     totalMcapTrend: string | null;
     liquidationImbalance: number | null;
-    /** True when `btc_dominance_pct`, `btc_dominance_trend` or
-     *  `total_mcap_trend` is null: the regime leg is `WAIT` (playbook §6),
-     *  never assumed. */
+    /** True when Bitcoin's dominance or the total market value is missing. Then this part says `WAIT`. */
     dominanceLegWait: boolean;
     scenarios: AmtScenario[];
     summary: string;
@@ -121,8 +107,7 @@ const SCENARIO_LABELS: Record<AmtScenarioId, string> = {
     breakdown: 'Breakdown',
 };
 
-/** Default branch rules, read from `docs/AMT_MASTER_PLAYBOOK.md` §5. Used
- *  when the payload carries no well-formed `scenarios` array of its own. */
+/** The default rules (playbook §5), for a snapshot without its own. */
 const SCENARIO_RULES: Record<AmtScenarioId, string> = {
     breakout_retest: 'If the trigger TF accepts beyond VAH (VAL for a short) and the retest holds with confirming delta, then continuation in the accepted direction.',
     shakeout: 'If VAL is swept and reclaimed fast (VAH for a short), then a reversal entry with the stop strictly beyond the sweep.',
@@ -167,16 +152,14 @@ const parseLvnZone = (v: unknown): [number, number] | null => {
     return lo <= hi ? [lo, hi] : [hi, lo];
 };
 
-/** True when `name` is one of the two AMT snapshot tool names, bare or under
- *  the `mcp__<server>__<tool>` prefix the MCP bridge uses. */
+/** Is this the snapshot tool, with or without the MCP prefix? */
 export const isAmtToolPayloadName = (name: string): boolean => {
     if (AMT_TOOL_NAMES.includes(name)) return true;
     const parsed = parseMcpToolName(name);
     return parsed !== null && AMT_TOOL_NAMES.includes(parsed.toolSlug);
 };
 
-/** Position of `value` on the bar as a 0..1 fraction of [min, max] (the
- *  range includes every plotted level, so the clamp is a float guard only). */
+/** The place of a value on the bar, from 0 to 1. */
 const fractionOf = (value: number, min: number, max: number): number => {
     const span = max - min;
     if (!(span > 0)) return 0;
@@ -185,18 +168,13 @@ const fractionOf = (value: number, min: number, max: number): number => {
 };
 
 /**
- * Deterministic branch activation, read straight off the snapshot:
- * 1. An explicit `event` names the branch and only it is active:
- *    `val_sweep_reclaimed` / `vah_sweep_rejected` -> `shakeout`,
- *    `breakout_lvn` / `poc_retest` -> `breakout_retest`,
- *    `breakdown` -> `breakdown`.
- * 2. Otherwise (`event: none` or absent), mirrored for both sides of value:
- *    `discount` or `premium` + `absorption` / `exhaustion` -> `shakeout`;
- *    `premium` + `continuation` + positive delta -> `breakout_retest`;
- *    `discount` + `continuation` + negative delta -> `breakdown`.
- * 3. Everything else (equilibrium, neutral effort, no confirming delta) ->
- *    `hvn_chop`, the honest no-trade branch.
- * Exactly one branch is active for any snapshot.
+ * Which of the four cases fits; always exactly one:
+ * - An `event` decides alone: a sweep → `shakeout`, a breakout or retest → `breakout_retest`, `breakdown` →
+ * `breakdown`.
+ * - Price outside value and buyers or sellers are absorbed or tired → `shakeout`.
+ * - Price outside value and the move goes on, with delta in the same direction → `breakout_retest` above, `breakdown`
+ * below.
+ * - Everything else → `hvn_chop`, no trade.
  */
 export const deriveAmtScenarios = (input: {
     event: string | null;
@@ -238,15 +216,9 @@ export const deriveAmtScenarios = (input: {
 };
 
 /**
- * Deterministic action fallback used ONLY when the payload carries no valid
- * `action` string (HANDOFF's base schema omits it). Mirrors
- * `docs/AMT_MASTER_PLAYBOOK.md` §3 and §9:
- *   - 3 consecutive wins or losses on either side -> `PAUSE_TRADING`;
- *   - step 1 true -> `WATCH`, even with step 2 true: only the detector sees the
- *     BTC filter, the bracket and the 4h structure, so a setup is never inferred;
- *   - otherwise -> `WAIT`.
- * A valid `action` supplied by the payload is trusted verbatim, never
- * recomputed.
+ * What to do, only when the snapshot doesn't say (playbook §3 and §9): three wins or losses in a row → `PAUSE_TRADING`;
+ * the first step is met → `WATCH`; otherwise `WAIT`. It never says that a trade is ready, because this code can't see
+ * everything that is needed for that.
  */
 export const deriveAmtAction = (input: {
     step1: boolean | null;
@@ -258,12 +230,7 @@ export const deriveAmtAction = (input: {
     return input.step1 === true ? 'WATCH' : 'WAIT';
 };
 
-/**
- * Parse the optional `scenarios` array in the payload. It is preferred only
- * when it is well-formed: an array whose objects cover all four fixed ids and
- * give each a non-empty `rule` (or `if`, optionally joined with `then`).
- * A partial or malformed array falls back to the fixed defaults.
- */
+/** The snapshot's own cases, only if all four are there and each has a rule. Otherwise the defaults. */
 const parseScenarios = (
     raw: unknown,
     derived: Record<AmtScenarioId, boolean>,
@@ -297,10 +264,7 @@ const parseScenarios = (
     });
 };
 
-/** `missing_feeds` from the payload, plus every nullable feed that came back
- *  null and was not already listed (a null feed is always named, never
- *  silently treated as present). Non-array values and blank entries are
- *  ignored. */
+/** The missing data the snapshot names, plus every field that is null. */
 const parseMissingFeeds = (obj: UnknownRecord): string[] => {
     const out: string[] = [];
     if (Array.isArray(obj.missing_feeds)) {
@@ -316,13 +280,8 @@ const parseMissingFeeds = (obj: UnknownRecord): string[] => {
 };
 
 /**
- * Parse an AMT snapshot payload into the inline card model.
- *
- * Returns null when `text` is not a JSON object, or when a core field is
- * missing or malformed: `asset` (or `symbol`), a positive `price`, and
- * `levels.val` / `levels.poc` / `levels.vah` as positive numbers ordered
- * `val <= poc <= vah`. Every other field is optional and stays null when
- * absent.
+ * Turns the result into the card. Null when it isn't JSON, or when the coin, a price above zero or the three levels
+ * (`val <= poc <= vah`) are missing. Everything else can be missing.
  */
 export const parseAmtVisual = (toolCallId: string, text: string): AmtVisualModel | null => {
     const obj = parseJsonObject(text);

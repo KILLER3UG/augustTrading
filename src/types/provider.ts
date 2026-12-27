@@ -1,45 +1,25 @@
-// =============================================================================
-// PROVIDER CONFIGURATION TYPES
-// Runtime-configurable AI provider settings with custom provider support
-// =============================================================================
+// AI providers
 
 /**
- * API format determines how requests are sent to the provider.
- * - chat_completions: OpenAI-compatible /v1/chat/completions (most providers)
- * - messages: Anthropic-style /v1/messages
- * - responses: OpenAI Responses API /responses
- * - google: Gemini generateContent (generativelanguage.googleapis.com)
- * - local_cli: Desktop allowlisted local CLI subscription bridge (claude/codex/gemini)
+ * How a request is built:
+ * - chat_completions: OpenAI and most others
+ * - messages: Anthropic
+ * - responses: OpenAI's Responses API
+ * - google: Gemini
+ * - local_cli: a program on this computer (claude, codex, gemini), desktop only
  */
 export type ApiFormat = 'chat_completions' | 'messages' | 'responses' | 'google' | 'local_cli';
 
-/** The formats whose requests carry native tool definitions and whose answers
- *  carry native tool calls. The others use the text tool protocol. */
+/** These formats have real tool calls. The others write them as text. */
 export const hasNativeTools = (format: ApiFormat): boolean => format === 'chat_completions' || format === 'messages';
 
 /**
- * Harness-level reasoning effort — the thinking tier a request was sent under.
- *  - 'off'   = explicitly ask the model NOT to think (composer toggle)
- *  - 'auto'  = no override; the task's own schedule decides
- *  - 'low' … 'max' = an explicit rung on the ladder
- *
- * It lives HERE, in the wire vocabulary, because a `Message` and a stored
- * chat entry both have to carry the tier that produced them: the answer row
- * shows the tier the desk was given, and that fact outlives the request. The
- * services that resolve it (`services/providers/reasoningControls.ts`) own the
- * SCHEDULE and the resolution, and re-export this type, so there is one
- * union — not one per layer that mentions it.
+ * How hard the model should think. 'off' asks it not to, 'auto' leaves it to the task. The type is here because
+ * messages store it; the rules are in services/providers/reasoningControls.ts.
  */
 export type ReasoningEffort = 'off' | 'low' | 'medium' | 'high' | 'max' | 'auto';
 
-/**
- * Which capability route the transport applied to one request.
- *
- *  - 'anthropic-thinking' / 'gemini-thinking' — a thinking block was sent
- *  - 'openai-effort' / 'xai-effort' / 'responses-effort' — an effort knob
- *  - 'glm-thinking' / 'deepseek-thinking' — the vendors' own switches
- *  - 'none' — no route applied, and the reason says why
- */
+/** Which kind of thinking setting was sent. 'none' means nothing was sent, and the reason says why. */
 export type WireAuditRoute =
     | 'xai-effort'
     | 'openai-effort'
@@ -51,16 +31,7 @@ export type WireAuditRoute =
     | 'gemini-thinking'
     | 'none';
 
-/**
- * One audit line per call — what the wire actually received, and why.
- *
- * It lives HERE, in the wire vocabulary, because the answer's row has to carry
- * it: a turn that returned no trace has to be able to say WHY (no route, a
- * closed gate, a model that does not think), and that fact outlives the
- * request. The services that decide the route
- * (`services/providers/reasoningControls.ts`) own the DECISION and re-export
- * this type, so there is one shape — not one per layer that mentions it.
- */
+/** One entry per call: what was sent and why. Stored with the answer, so that a missing trace can be explained later. */
 export interface WireAuditEntry {
     /** Which capability route was applied ('none' = fail-closed no-op). */
     route: WireAuditRoute;
@@ -113,10 +84,7 @@ export interface ModelReadinessBenchmark {
   testedAt: string;
 }
 
-/**
- * Per-model metadata & capability override stored on a ProviderConfig.
- * Every field is optional and backwards-compatible with legacy providers.
- */
+/** Settings for a single model. All optional. */
 export interface ModelOverride {
   displayName?: string;
   contextWindow?: number;
@@ -135,20 +103,14 @@ export interface ModelCatalogEntry extends ModelOverride {
   id: string;
 }
 
-/**
- * Configuration for a single AI provider.
- * Built-in providers have isBuiltIn=true and cannot be deleted.
- * Custom providers have isBuiltIn=false and can be added/removed freely.
- */
+/** One provider. Built-in ones (`isBuiltIn`) can't be deleted. */
 export interface ProviderConfig {
   id: string;                    // Unique ID (e.g., 'gemini', 'custom-1720000000')
   name: string;                  // Display name (e.g., 'Gemini', 'My Local LLM')
   apiKey: string;                // User-entered API key; encrypted at rest on Electron when safeStorage is available
   /**
-   * True when the stored key is NOT encrypted at rest - no working OS
-   * keyring on this machine (e.g. Linux without gnome-keyring/kwallet), or a
-   * web/Capacitor build that never encrypted. Set by the store, shown by the
-   * provider editor, so "encrypted at rest" is a claim the app can back.
+   * The key is stored without encryption, because this computer has no keyring or this is the web version. The editor
+   * shows it.
    */
   apiKeyPlaintext?: boolean;
   baseUrl: string;               // API base URL (e.g., 'https://api.openai.com/v1')
@@ -169,41 +131,23 @@ export interface ProviderConfig {
   /** Optional USD per 1k completion tokens for run cost estimates. */
   outputUsdPer1k?: number;
   /**
-   * Override for Anthropic extended-thinking eligibility on this provider
-   * (apiFormat 'messages'). undefined = decide by model-id regex;
-   * true = always request thinking (thinking-capable ids the regex can't
-   * know yet); false = never (older Claude models that 400 on the thinking
-   * block). Set from the provider editor.
+   * Can this provider think (Anthropic format)? undefined: decide by the model's name. true: always ask for it. false:
+   * never, for older models that refuse it.
    */
   thinkingCapable?: boolean;
   /**
-   * Override for the model context window in tokens — optional, and it wins
-   * over everything else (`utils/contextWindow.resolveContextWindow` puts a
-   * user override above a measured limit and the 1,000,000 default). It sets
-   * the ceiling automatic compaction holds the outbound history to, so a small
-   * window here is how you tell the app "compact earlier". Set from the
-   * provider editor; absent ⇒ best available evidence.
+   * The context window in tokens, set by the trader. It wins over everything else, so a small number makes chats get
+   * shortened earlier.
    */
   contextWindowTokens?: number;
   /**
-   * Context window per model id, in tokens, as reported by the provider's own
-   * `/models` endpoint at discovery (`context_length`, `context_window`,
-   * `max_model_len`, `input_token_limit`, …). INFORMATIONAL since the
-   * 2026-11-23 compaction-thrash fix: a published number is a claim, not an
-   * enforced limit, so it never shrinks the wire below the 1M default —
-   * `utils/contextWindow.resolveContextWindow` reads only a user override, a
-   * rejection-measured limit, or the default. Displayed in Settings so the
-   * trader can see what the model published. Absent ⇒ no per-model claim is
-   * known.
+   * What the provider says about each model's window. Only shown in Settings: it never makes the limit smaller (see
+   * utils/contextWindow.resolveContextWindow).
    */
   modelContextWindows?: Record<string, number>;
   /**
-   * Override for json_schema constrained decoding on chat_completions
-   * providers. undefined = decide by verified-host detection; true = always
-   * send response_format json_schema when requested (an OpenAI-compatible
-   * gateway that supports it); false = never (a host known to 400 on it).
-   * Set from the provider editor. The 400-degrade chain stays as a safety
-   * net either way.
+   * Can this provider force an answer into a JSON schema? undefined: decide by the host. true: always ask. false:
+   * never. If it refuses, simpler formats are tried.
    */
   jsonSchemaCapable?: boolean;
 }
@@ -226,12 +170,10 @@ export const parseApiFormat = (value: unknown): ApiFormat => {
   return 'chat_completions';
 };
 
-/** What an explicit model refresh did: providers that answered, providers
- *  that failed, how many model ids were new, which saved ones left because
- *  their provider no longer lists them, which unlisted ones stayed because the
- *  trader set them up in Settings, and how many providers sent only part of
- *  their list (nothing is removed on those). The menu words its one-line
- *  status from this, so "Up to date" and "kept saved list" are never guesses. */
+/**
+ * What a refresh of the models did: who answered, who failed, what is new, what was removed and what was kept. A
+ * provider that sent only part of its list loses nothing. The menu builds its status line from this.
+ */
 export interface ModelRefreshOutcome {
   successes: number;
   failed: number;
@@ -241,6 +183,5 @@ export interface ModelRefreshOutcome {
   cutOff: number;
 }
 
-/** The refresh a model menu can trigger. `void` is the legacy shape (no
- *  outcome to report), which the menu reads as "Up to date". */
+/** The refresh from a model menu. Without a result the menu says "Up to date". */
 export type RefreshModelsFn = () => Promise<ModelRefreshOutcome | void>;

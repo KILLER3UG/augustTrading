@@ -1,22 +1,11 @@
-/**
- * LiveBacktestService
- * Automatically backtests similar historical setups when AI suggests a trade.
- * 
- * Features:
- * 1. Pattern matching against trade history
- * 2. Win rate calculation by regime/pattern
- * 3. Expected Value (EV) calculation
- * 4. Prompt injection with historical context
- */
+/** Finds earlier trades that are like the present setup and works out how they went. The result goes into the prompt. */
 
 import { LoggedTrade, TradeAnalysis } from '../../types';
 import { parsePrice } from '../../utils/analysisUtils';
 import { nearestTargetPrice } from '../../utils/riskReward';
 import { baseOf } from '../../utils/symbol';
 
-// =============================================================================
-// TYPES
-// =============================================================================
+// Types
 
 interface BacktestMatch {
     tradeId: string;
@@ -25,7 +14,7 @@ interface BacktestMatch {
     pattern: string;
     regime: string;
     outcome: 'WIN' | 'LOSS';
-    /** Percent of the margin, leverage included. Null when the trade recorded no size: show it as unknown, never as 0. */
+    /** Percent of the margin, with leverage. Null when it isn't known; don't show it as 0. */
     pnlPercent: number | null;
     timestamp: string;
     confidence: string;
@@ -75,15 +64,11 @@ export interface LiveBacktestResult {
     worstSession?: TradingSession;
 }
 
-// =============================================================================
-// CONFIGURATION
-// =============================================================================
+// Limits
 
 const MIN_MATCHES_FOR_STATS = 3;
 
-// =============================================================================
-// HELPER FUNCTIONS
-// =============================================================================
+// Helpers
 
 /**
  * Extract regime from trade (fallback to 'unknown' if not stored)
@@ -91,9 +76,7 @@ const MIN_MATCHES_FOR_STATS = 3;
 const normalizeRegime = (regime: string): string => {
     const r = (regime || '').toLowerCase();
     if (r.includes('trend')) return 'trending';
-    // NOTE: 'ranging'.includes('range') is FALSE — the literal normalized
-    // forms need their own stems ('rang', 'volat') or regime matching never
-    // fires for already-normalized labels.
+    // "rang" and not "range", because "ranging" doesn't contain "range".
     if (r.includes('rang') || r.includes('consolidat')) return 'ranging';
     if (r === 'volatile' || r.includes('volat') || r.includes('chop')) return 'volatile';
     if (r === 'compression' || r.includes('compression')) return 'compression';
@@ -110,12 +93,7 @@ const familyKey = (family: string): string | null => {
 };
 
 const extractRegime = (trade: LoggedTrade): string => {
-    // Prefer the persisted regime (now written at log time). Either way the
-    // value is NORMALIZED to the shared buckets ('trending'/'ranging'/…) —
-    // matches used to carry RAW legacy labels ('strong_trend_up') while the
-    // current-regime lookup and the prompt's "← Current" marker used the
-    // normalized buckets, so the regime breakdown NEVER joined and the
-    // regime context was silently absent.
+    // The stored market state, in the four common names. Older rows have other ones.
     if (trade.marketRegime) return normalizeRegime(trade.marketRegime);
 
     // Fallback: try to extract from analysis text
@@ -123,17 +101,7 @@ const extractRegime = (trade: LoggedTrade): string => {
     return normalizeRegime(pattern);
 };
 
-/**
- * Get trading session from timestamp (UTC-based)
- * 
- * Sessions:
- * - Asian: 00:00-08:00 UTC (Tokyo, Sydney, Singapore)
- * - London: 08:00-13:00 UTC (before NY overlap)
- * - Overlap: 13:00-17:00 UTC (London + NY peak volatility)
- * - New York: 17:00-21:00 UTC (after London close)
- * 
- * Note: After 21:00 UTC is considered "Asian" (late/early session)
- */
+/** The session by UTC hour: Asia 21–8, London 8–13, London and New York 13–17, New York 17–21. */
 const getSessionFromTimestamp = (timestamp: string): TradingSession => {
     const hour = new Date(timestamp).getUTCHours();
 
@@ -153,9 +121,7 @@ const calculateSimilarity = (
     currentRegime?: string
 ): number => {
     let score = 0;
-    // How many INDEPENDENT dimensions matched — same-coin ALONE must not
-    // count as a "similar setup": an opposite-direction trade on the same
-    // coin is not evidence for this setup's win rate.
+    // How many things match. The same coin alone doesn't make a trade similar.
     let matchedDimensions = 0;
     const historicalAnalysis = historical.analysis;
 
@@ -167,8 +133,7 @@ const calculateSimilarity = (
             score += 40;
             matchedDimensions++;
         } else {
-            // Same base asset (e.g., both BTC pairs): +15 points. Anchored so a
-            // USDC pair no longer parses to "C" (the old unanchored strip bug).
+            // The same coin with another quote currency also counts.
             const currentBase = baseOf(current.coinName);
             const historicalBase = baseOf(historicalAnalysis.coinName);
             if (currentBase === historicalBase) {
@@ -211,29 +176,16 @@ const calculateSimilarity = (
         }
     }
 
-    // Same-coin-only trades (+40, one dimension) must not pass as "similar"
-    // — require at least two independent matching dimensions.
+    // At least two things must match.
     return matchedDimensions >= 2 ? score : 0;
 };
 
 /**
- * Calculate PnL percent from a logged trade — in ONE unit: the leveraged
- * percent of invested margin (ROE, "+200" = +200% on the margin posted),
- * which is exactly what LoggedTrade.pnlPercent stores.
- *
- * Previously this blended incompatible units into the same avgWin/avgLoss/EV
- * prompt injection: leveraged ROE (pnlPercent), dollar return on investment
- * (pnlAmount/investmentAmount — coincidentally also ROE-ish only when the
- * investment IS the margin), RAW unleveraged price percent from the level
- * estimate, plus fabricated +2/−1 "defaults" that the model read as measured
- * history. Now: real numbers in one unit only; a trade with no computable
- * PnL returns null and is EXCLUDED from the averages (its WIN/LOSS still
- * counts toward win rate).
+ * Profit in percent of the margin, with leverage. Null when it can't be worked out; the trade still counts for the win
+ * rate.
  */
 const calculatePnlPercent = (trade: LoggedTrade): number | null => {
-    // Prefer the autopilot-verified leveraged percent when available — it was
-    // computed from the actual resolution price (TP/SL hit), so level-based
-    // re-estimation below would skew the backtest stats.
+    // The autopilot's value comes from the real exit.
     if (typeof trade.pnlPercent === 'number' && isFinite(trade.pnlPercent)) {
         return trade.pnlPercent;
     }
@@ -242,9 +194,7 @@ const calculatePnlPercent = (trade: LoggedTrade): number | null => {
         return (trade.pnlAmount / trade.investmentAmount) * 100;
     }
 
-    // Level-based estimate, expressed in the SAME ROE unit: the raw price
-    // move scaled by the leverage the trade actually used
-    // (ROE% ≈ price move % × leverage).
+    // From the levels: the move of the price times the leverage.
     const leverage = Number.isFinite(trade.leverage) && (trade.leverage ?? 0) > 0
         ? (trade.leverage as number)
         : 1;
@@ -253,8 +203,7 @@ const calculatePnlPercent = (trade: LoggedTrade): number | null => {
 
     const entry = parsePrice(analysis.entryPoints?.[0]?.price || '') || 0;
     const sl = parsePrice(analysis.stopLoss || '') || 0;
-    // A corrected exit is what actually filled; otherwise use the target the
-    // card quoted (nearest), not array order.
+    // The corrected exit if there is one, else the nearest target.
     const corrected = parsePrice(trade.correctedTakeProfit || '');
     const tp = Number.isFinite(corrected) && corrected > 0
         ? corrected
@@ -269,15 +218,10 @@ const calculatePnlPercent = (trade: LoggedTrade): number | null => {
         }
     }
 
-    // No fabricated ±2/−1 fallback: an unmeasurable trade contributes nothing
-    // rather than a plausible-looking lie.
     return null;
 };
 
-/**
- * The one group-to-stats summary behind every breakdown: win rate counts ALL
- * rows, avgPnl averages only rows with a measured PnL (nulls excluded).
- */
+/** The numbers for one group. The win rate counts all trades, the average only those with a known profit. */
 const summarizeRows = (
     rows: { outcome: 'WIN' | 'LOSS'; pnl: number | null }[]
 ): { winRate: number; count: number; avgPnl: number } => {
@@ -290,19 +234,11 @@ const summarizeRows = (
     };
 };
 
-// =============================================================================
-// MAIN FUNCTIONS
-// =============================================================================
+// For other files
 
 /**
- * Find and analyze similar historical trades.
- *
- * options.asOfMs — point-in-time cutoff (epoch ms) for simulated/older runs:
- * only trades LOGGED by it enter the sample. Caveat kept honest: the outcome
- * of a logged trade was written when it settled (no settle timestamp is
- * stored), so a trade logged just before the cutoff may carry an outcome
- * confirmed after it — keep a healthy margin between asOf and the simulated
- * moment. Omitted ⇒ live behavior, unchanged.
+ * Finds similar trades. With `asOfMs` only trades written down before that time count. Such a trade may still have been
+ * closed after it, so leave some distance.
  */
 export const backtestSimilarSetups = (
     currentAnalysis: TradeAnalysis,
@@ -329,9 +265,7 @@ export const backtestSimilarSetups = (
         .filter(s => s.similarity >= 30)
         .sort((a, b) => b.similarity - a.similarity);
 
-    // Convert to BacktestMatch — computing the single-unit PnL once per
-    // trade. `null` means "no real PnL evidence"; the trade still counts for
-    // win rate but is excluded from avgWin/avgLoss/EV (no fabricated numbers).
+    // Trades without a known profit count for the win rate only.
     const withPnl = matchingTrades.map(({ trade, similarity }) => ({
         trade,
         similarity,
@@ -344,9 +278,7 @@ export const backtestSimilarSetups = (
         pattern: trade.analysis?.detectedPatternFamily || trade.analysis?.marketConditions?.pattern || 'Unknown',
         regime: extractRegime(trade),
         outcome: trade.outcome as 'WIN' | 'LOSS',
-        // null = genuinely unmeasured, NOT a fabricated 0 — UI/journal
-        // renderers must treat null as "magnitude unmeasured". Averages
-        // below already filter nulls via `withPnl`.
+        // Null means not measured.
         pnlPercent: pnl,
         timestamp: trade.timestamp,
         confidence: trade.analysis?.confidence || 'Unknown'
@@ -371,8 +303,7 @@ export const backtestSimilarSetups = (
     // Expected Value
     const expectedValue = calculateExpectedValue(winRate / 100, avgWinPercent, avgLossPercent);
 
-    // Regime breakdown — built from the PnL-carrying rows so avgPnl only
-    // averages REAL numbers (placeholder zeros never pollute it).
+    // By market state, with known profits only.
     const regimeRows = withPnl.map(x => ({
         regime: extractRegime(x.trade),
         outcome: x.trade.outcome as 'WIN' | 'LOSS',
@@ -402,9 +333,7 @@ export const backtestSimilarSetups = (
         return { direction, winRate, count };
     }).filter(d => d.count > 0);
 
-    // Current regime stats — normalize the raw hybrid regime ('strong_trend_up',
-    // 'volatile_chop'…) to the breakdown keys ('trending', 'volatile'…); the
-    // old substring compare never matched and the context was silently absent.
+    // The numbers for the present market state, in the same names.
     const currentRegimeStats = currentRegime
         ? regimeBreakdown.find(r => r.regime === normalizeRegime(currentRegime))
         : undefined;

@@ -1,27 +1,7 @@
 /**
- * LevelCitations — the reader for `TradeAnalysis.levelCitations`.
- *
- * The field has been written by the model and checked at the schema boundary
- * since `schemas/tradeAnalysis.ts` gained it, and NOTHING in `src/` ever read
- * it. The model could name the source of its entry, stop and target and the
- * answer still rendered three bare prices — indistinguishable from a level the
- * model invented. A citation nobody reads is a promise nobody keeps, so an
- * uncited level now says so on the card instead of looking sourced.
- *
- * This is a MEASUREMENT, never a rule:
- *   - it does not remove a level, rewrite a price or refuse an output;
- *   - a level with no citation renders `uncited`, which is a fact about the
- *     evidence, not a warning colour (the charter reserves colour for
- *     direction and interaction);
- *   - a level the model never mentioned still renders. The refusal path here is
- *     the *label* `uncited`, not a missing row.
- *
- * Matching is by LABEL and never by price. `levelCitations[].label` is the
- * model's own name for a level; the price beside it is a restatement of that
- * same level, so matching on it would let a citation claim the source of a
- * *different* level sitting at the same number. A citation whose label names
- * nothing in this plan simply never matches — the evidence list can explain it,
- * and this module will not credit it to the nearest price.
+ * Shows for the entry, the stop and the target whether the model named a source. Nothing is changed or refused; a level
+ * without a source is marked `uncited`. Matched by the level's name and never by price, because the price in a citation
+ * is only repeated.
  */
 
 import type { LevelCitation } from '../../types/analysis';
@@ -32,12 +12,9 @@ type LevelKind = 'entry' | 'stop' | 'target';
 type LevelCitationState = 'cited' | 'uncited';
 
 /**
- * A label that IS a level's name. Containing the word is not enough: "Support
- * below entry" and "Stop hunt low" name some other price. Only a short list of
- * words may stand before the name, and only a price, a place or a separator may
- * come straight after it. Any other label stays uncited, because a false
- * "sourced" is worse than a false "uncited". Order types belong to the entry
- * ("Buy stop entry").
+ * The label must be the level's name. "Support below entry" and "Stop hunt low" mean another price. Only a few words
+ * may come before the name, and only a price, a place or a separator after it. When in doubt it stays uncited, because
+ * a false source is worse. "Buy stop entry" is an entry.
  */
 const LEVEL_LABEL = new RegExp(
     '^(?:(?:long|short|first|primary|main|initial|planned|suggested|price|hard) )*(?:'
@@ -71,8 +48,10 @@ export interface LevelCitationMark {
     citedBy: string | null;
 }
 
-/** Lower-case words with one separator, ";". "stopLoss" and "stop_loss" read
- *  alike, and the zero-based "takeProfit[1]" reads as the second target it is. */
+/**
+ * Small letters and one separator, ";". "stopLoss" and "stop_loss" become the same, and "takeProfit[1]" is the second
+ * target.
+ */
 const words = (label: string): string => label
     .replace(/\[(\d+)\]|(?<=[a-z])\.(\d+)(?=\.|$)/gi, (_, bracket?: string, dotted?: string) => ` ${Number(bracket ?? dotted) + 1} `)
     .replace(/([a-z])([A-Z])/g, '$1 $2')
@@ -83,13 +62,9 @@ const words = (label: string): string => label
     .trim();
 
 /**
- * The ONE level a citation names, or null. Read from the citation's side so a
- * source can never be credited twice: asking each level in turn "does any
- * citation fit you?" once marked all three levels sourced by a single citation.
- *
- * The card draws the first entry and the first target, so a label for a later
- * one credits nothing. A plan has one stop, so a number beside it ("SL 2 ATR")
- * is never an index.
+ * The one level a citation names, or null; so a source never counts for two. The card shows only the first entry and
+ * the first target, so a later one counts for nothing. There is only one stop, so in "SL 2 ATR" the number isn't an
+ * index.
  */
 const levelNamedBy = (label: string): LevelKind | null => {
     const found = LEVEL_LABEL.exec(words(label))?.groups;
@@ -102,12 +77,7 @@ const levelNamedBy = (label: string): LevelKind | null => {
 
 const hasSource = (c: LevelCitation): boolean => typeof c.sourceId === 'string' && !NO_SOURCE.test(c.sourceId.toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim());
 
-/**
- * Grade ONE level against the model's citations. The first citation that names
- * this level and gives a source wins, in the order the model listed them — a plan that cites
- * the same level twice is a wording problem for the evidence list, not a tie
- * this function invents a winner for.
- */
+/** The first citation that names this level and has a source. */
 const citationForLevel = (
     kind: LevelKind,
     label: string,
@@ -148,11 +118,7 @@ export const summarizeLevelCitations = (
     };
 };
 
-/**
- * The word the card draws. Two constants, so the UI and the contract check pin
- * the same two strings — a silent rename here would otherwise leave the check
- * green while the trader reads a new word.
- */
+/** The text on the card. The contract check reads these two as well. */
 export const CITATION_TAG_CITED = (sourceId: string): string => `src:${sourceId}`;
 export const CITATION_TAG_UNCITED = 'uncited';
 

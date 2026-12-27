@@ -1,17 +1,6 @@
 /**
- * dbService.ts
- *
- * The user-profile store, one backend per runtime:
- * - desktop (Electron) → `storeBackend`, i.e. JSON files under
- *   `<userData>/store`. The desktop carries no database: the profile is
- *   stored the same way as the notebook and the chats, with the same atomic
- *   write + `.bak` copy, and it enumerates real files rather than keeping a
- *   second index that could drift from the bytes it describes.
- * - Capacitor-native (Android/iOS) → SQLite. A phone has no renderer-
- *   reachable filesystem, so the database stays.
- * - web → IndexedDB.
- *
- * The public API is identical across backends, so callers never branch.
+ * Stores the traders' profiles: as files on the desktop (storeBackend), in SQLite on phones, in IndexedDB on the web.
+ * Callers don't notice the difference.
  */
 
 import { openDB, IDBPDatabase } from 'idb';
@@ -36,9 +25,7 @@ import {
 } from './PreferencesService';
 import { devLog } from '../../utils/devLog';
 
-// ============================================================================
-// BACKEND SELECTION
-// ============================================================================
+// Which one is used
 
 type Backend = 'desktop-files' | 'native-sqlite' | 'web-indexeddb';
 
@@ -50,20 +37,16 @@ const detectBackend = (): Backend => {
 
 let backend: Backend = detectBackend();
 
-// ============================================================================
-// DESKTOP FILE STORE (no database)
-// ============================================================================
+// Desktop: files
 
-/** The prefix is file-safe on purpose, so `listStoreKeys` can find every
- *  profile by filename. The username itself may carry spaces, which are
- *  escaped on the way to a filename — so enumeration reads the bytes back and
- *  takes `username` from the content rather than decoding filenames. */
+/**
+ * `listStoreKeys` finds all profiles by this beginning. The name itself is read from the content, because it may be
+ * changed in the file name.
+ */
 export const PROFILE_KEY_PREFIX = 'user_profile_v1_';
 const profileKey = (username: string): string => `${PROFILE_KEY_PREFIX}${username}`;
 
-/** Profile writes are read-modify-write over the whole blob, and several fire
- *  concurrently (data debounce, settings debounce, heartbeat, unload flush).
- *  Serialized exactly like the SQLite path's exclusive write. */
+/** Saves run one after another. Each one reads the whole profile, changes it and writes it. */
 let desktopWriteChain: Promise<unknown> = Promise.resolve();
 const withDesktopWriteLock = <T>(fn: () => Promise<T>): Promise<T> => {
   const next = desktopWriteChain.then(fn, fn);
@@ -78,8 +61,7 @@ const desktopReadProfile = async (username: string): Promise<UserProfile | null>
   try {
     return JSON.parse(res.value) as UserProfile;
   } catch (err) {
-    // A corrupt profile is reported, never silently treated as absent: the
-    // caller would otherwise seed a fresh profile over bytes it could save.
+    // A damaged profile must not look like a missing one, or a new profile would overwrite it.
     console.error(`[dbService] the stored profile for "${username}" is unreadable:`, err);
     throw new Error('the stored profile is unreadable', { cause: err });
   }
@@ -110,10 +92,10 @@ const desktopGetAllUsernames = async (): Promise<string[]> => {
   return names.sort((a, b) => a.localeCompare(b));
 };
 
-/** One-time carry: profiles already on this machine live in IndexedDB. Copy
- *  them into the file store, verify the read-back, and only then drop the
- *  database. The IndexedDB bytes are never deleted on an unverified copy — a
- *  failed migration leaves the database in place and retries on next boot. */
+/**
+ * Copies profiles from IndexedDB into files, once. The old database is deleted only after the files were read back and
+ * match. If something fails, it tries again at the next start.
+ */
 const migrateProfilesFromIndexedDB = async (): Promise<void> => {
   try {
     const db = await openDB('FuturesAI-DB');
@@ -133,8 +115,7 @@ const migrateProfilesFromIndexedDB = async (): Promise<void> => {
     await db.close();
     await dropProfilesIndexedDB();
   } catch (err) {
-    // Not there / not openable is a first run, not a failure. Either way the
-    // IndexedDB bytes are untouched and this runs again next boot.
+    // Normal at the very first start. Nothing was changed.
     console.warn('[dbService] no IndexedDB profiles to carry (or the read failed); the database is left as it is:', err);
   }
 };
@@ -159,10 +140,7 @@ const DB_VERSION = 1;
 
 let dbPromise: Promise<IDBPDatabase> | null = null;
 let dbReadyPromise: Promise<void> | null = null;
-/** Fires once: the deleted reasoning corpus owned its own IndexedDB database
- *  ('FuturesAI-Thinking-DB'). Nothing reads it — drop it from every machine
- *  that still carries one. Deliberate best-effort; a refused delete is
- *  harmless because no open connection ever holds the database any more. */
+/** Deletes the old database `FuturesAI-Thinking-DB`, which nothing uses any more. It does no harm if that fails. */
 let deadThinkingDbCleanup: Promise<void> | null = null;
 const cleanupDeadThinkingDb = (): Promise<void> => {
   if (!deadThinkingDbCleanup) {
@@ -185,9 +163,7 @@ const cleanupDeadThinkingDb = (): Promise<void> => {
  */
 const ensureDbReady = async (): Promise<void> => {
   if (!dbReadyPromise) {
-    // Lazy-init: the app usually calls initDatabase() on startup, but a save
-    // can beat it (debounce/heartbeat firing during the first tick). Trigger
-    // init here so every caller waits for the real backend.
+    // A save can come before the app has prepared the storage.
     await initDatabase();
   } else {
     await dbReadyPromise;
@@ -207,10 +183,7 @@ const initIndexedDB = () => {
       }
     },
   }).catch(async (err: unknown) => {
-    // Repair: an older WIP build had ThinkingStoreService (since deleted)
-    // open this same database at a higher version, which makes a v1 request
-    // fail with a VersionError. Open at the current version instead — the
-    // userProfiles store is unaffected.
+    // The database has a newer version than expected; open it as it is.
     if ((err as { name?: string })?.name === 'VersionError') {
       console.warn('[dbService] Database version conflict detected, opening at current version');
       dbPromise = null;
@@ -221,10 +194,7 @@ const initIndexedDB = () => {
   return dbPromise;
 };
 
-/**
- * Fallback opener used only after a VersionError: opens the existing
- * database at its current (higher) version without an upgrade request.
- */
+/** Opens the database with the version it has. */
 const initIndexedDBRepair = () => {
   if (dbPromise) return dbPromise;
   dbPromise = openDB(DB_NAME);
@@ -237,8 +207,6 @@ const initIndexedDBRepair = () => {
 export const initDatabase = async (): Promise<void> => {
   if (!dbReadyPromise) {
     dbReadyPromise = (async () => {
-      // Runs on every backend: the deleted reasoning corpus owned its own
-      // IndexedDB database even on machines that never used it.
       void cleanupDeadThinkingDb();
       backend = detectBackend();
       if (backend === 'desktop-files') {
@@ -261,10 +229,7 @@ export const initDatabase = async (): Promise<void> => {
               idbGetUserProfile,
               idbGetAllUsernames
             );
-            // Only mark the migration as done when it actually succeeded —
-            // migrateFromIndexedDB returns migrated:false on any error. Marking
-            // it anyway meant a failed/partial migration was never retried and
-            // the user's data was permanently lost on native.
+            // Marked as done only when it worked. Otherwise it is tried again at the next start.
             if (migrationResult.migrated) {
               await setSqliteMigrated();
               devLog('[dbService] Migration complete!');
@@ -279,10 +244,7 @@ export const initDatabase = async (): Promise<void> => {
       await initIndexedDB();
     })()
       .catch((err: unknown) => {
-        // Don't leave a permanently-rejected promise: a transient failure
-        // (e.g. the SQLite plugin not ready during the very first tick)
-        // would otherwise poison every later read/write. Reset so the next
-        // access retries initialization.
+        // A failure at the start may be over a moment later, so the next call tries again.
         dbReadyPromise = null;
         throw err;
       });
@@ -290,16 +252,11 @@ export const initDatabase = async (): Promise<void> => {
   return dbReadyPromise;
 };
 
-// ============================================================================
-// IMAGE STRIPPING / REHYDRATION (messageImageStore integration)
-// ============================================================================
+// Pictures
 
 /**
- * Move message chart images into the side store and return the profile
- * payload WITHOUT them — keeps the hot save path (debounce, heartbeat,
- * settings) free of multi-MB base64 serialization. Images are only stripped
- * for keys whose store write committed; a failure leaves them inline
- * (legacy persistence), so images are never dropped.
+ * Stores the pictures of messages separately and returns the profile without them. A picture that couldn't be stored
+ * stays in the profile.
  */
 async function stripMessageImages(data: UserProfile): Promise<UserProfile>;
 async function stripMessageImages(
@@ -332,11 +289,7 @@ async function stripMessageImages(
     return { ...data, conversations };
 };
 
-/**
- * Reattach side-store images to a freshly loaded profile. Messages that
- * still carry inline images (legacy profiles written before this change)
- * are left untouched.
- */
+/** Puts the pictures back into a loaded profile. Older profiles still have theirs inside. */
 const rehydrateMessageImages = async (profile: UserProfile): Promise<void> => {
     if (!Array.isArray(profile.conversations)) return;
     for (const conv of profile.conversations) {
@@ -351,9 +304,7 @@ const rehydrateMessageImages = async (profile: UserProfile): Promise<void> => {
     }
 };
 
-// ============================================================================
-// INDEXEDDB OPERATIONS (for web and migration source)
-// ============================================================================
+// IndexedDB: the web, and the source for the move to files
 
 const idbGetAllUsernames = async (): Promise<string[]> => {
   const db = await initIndexedDB();
@@ -367,10 +318,7 @@ const idbGetUserProfile = async (username: string): Promise<UserProfile | undefi
 };
 
 const idbSaveUserProfile = async (username: string, data: Partial<Omit<UserProfile, 'username'>>): Promise<void> => {
-  // Serialize web writes through the same queue as the SQLite path — the
-  // read-modify-write here is NOT atomic, and overlapping debounced saves
-  // (data 1500ms + settings 2500ms + 15s heartbeat + unload flush) could
-  // interleave and drop fields via stale snapshots.
+  // One after another, or two saves at once would lose each other's fields.
   await runExclusiveWrite(async () => {
     const db = await initIndexedDB();
     const tx = db.transaction(STORE_NAME, 'readwrite');
@@ -395,8 +343,7 @@ const idbSaveUserProfile = async (username: string, data: Partial<Omit<UserProfi
 
     await store.put(updatedProfile);
     await tx.done;
-    // Conversation GC after the write committed (see gcRemovedConversation-
-    // Images): the id diff needs the PREVIOUS stored list, read above.
+    // After the save, with the list from before it.
     await gcRemovedConversationImages(
       existingProfile && typeof existingProfile === 'object' ? existingProfile as UserProfile : undefined,
       updatedProfile
@@ -411,9 +358,7 @@ const idbDeleteUserProfile = async (username: string): Promise<void> => {
   });
 };
 
-// ============================================================================
-// PUBLIC API — identical on every backend
-// ============================================================================
+// For other files
 
 /**
  * Get all usernames
@@ -425,14 +370,9 @@ export const getAllUsernames = async (): Promise<string[]> => {
   return idbGetAllUsernames();
 };
 
-/** Read one profile through whichever backend is selected. Null means "no
- *  such profile"; a corrupt store throws (and is caught by callers that treat
- *  a read failure as "unknown", never as "absent"). */
+/** Reads one profile. Null means it doesn't exist. A damaged one throws. */
 const readStoredProfile = async (username: string): Promise<UserProfile | null> => {
-  // desktopReadProfile returns null ONLY for a profile that was never written;
-  // a corrupt/unreadable file THROWS. Swallowing that into null made the boot
-  // path treat a damaged profile as a brand-new user and resetAppState
-  // overwrote it. A read failure is "unknown", never "absent".
+  // Don't catch this: a damaged profile would look like a new trader and be overwritten.
   if (backend === 'desktop-files') return desktopReadProfile(username);
   if (backend === 'native-sqlite') return sqliteGetUserProfile(username);
   return (await idbGetUserProfile(username)) ?? null;
@@ -445,8 +385,7 @@ export const getUserProfile = async (username: string): Promise<UserProfile | un
   await ensureDbReady();
   const profile = await readStoredProfile(username);
   if (profile) {
-    // Reattach side-store images so the UI (thumbnails, re-run) and
-    // backups (which snapshot via getUserProfile) still see them.
+    // So that the page and the backups have the pictures too.
     await rehydrateMessageImages(profile);
   }
   return profile ?? undefined;
@@ -461,8 +400,7 @@ export const saveUserProfile = async (username: string, data: Partial<Omit<UserP
   await ensureDbReady();
   if (backend === 'desktop-files') {
     await withDesktopWriteLock(async () => {
-      // No catch: an unreadable profile must FAIL the save, not be replaced by
-      // a defaults-merged blob. Only a never-written profile reads as null.
+      // A profile that can't be read must stop the save.
       const existing = await desktopReadProfile(username);
       const updatedProfile: UserProfile = {
         username,
@@ -484,10 +422,7 @@ export const saveUserProfile = async (username: string, data: Partial<Omit<UserP
     return;
   }
   if (backend === 'native-sqlite') {
-    // The read-modify-write must be atomic: overlapping saves (data debounce,
-    // settings debounce, heartbeat, unload flush) each read the whole profile
-    // before writing; without serialization the earlier save's fields could
-    // be lost to a stale snapshot, and the SQLite BEGIN/COMMIT could not nest.
+    // Reading and writing belong together, or a save at the same time would lose fields.
     await runExclusiveWrite(async (permit) => {
       const existing = await sqliteGetUserProfile(username);
       const updatedProfile: UserProfile = {
@@ -504,10 +439,7 @@ export const saveUserProfile = async (username: string, data: Partial<Omit<UserP
       if (!updatedProfile.createdAt) {
         updatedProfile.createdAt = new Date().toISOString();
       }
-      // Pass the permit: sqliteSaveUserProfile holds the write mutex itself,
-      // and re-entering with the permit keeps THIS read-modify-write atomic
-      // instead of deadlocking on a lock we already hold (or splitting into
-      // two separately-locked halves that could interleave).
+      // The save takes the lock itself; with the permit it uses ours and doesn't wait forever.
       await sqliteSaveUserProfile(updatedProfile, permit);
       await gcRemovedConversationImages(existing ?? undefined, updatedProfile);
     });
@@ -547,15 +479,8 @@ export const overwriteUserProfile = async (profile: UserProfile): Promise<void> 
 };
 
 /**
- * GC the side-store image rows of conversations a just-committed save
- * REMOVED from the profile (delete session / clear all / import-restore /
- * user reset). A profile save carries the FULL conversation list whenever it
- * carries one, so an id stored before and absent now is a deleted
- * conversation — its `convId__msgId` image rows would otherwise leak forever
- * (the image store has no other delete path). Deleting through the store's
- * GC also purges the write fingerprints, so a later undo-and-resave re-PUTs
- * the images instead of short-circuiting against a deleted row. Runs AFTER
- * the profile write commits: if the save itself failed, nothing is GC'd.
+ * Deletes the pictures of conversations that a save removed. Runs after the save, so that nothing is lost if that
+ * fails. An undo writes them again.
  */
 const gcRemovedConversationImages = async (
     previous: UserProfile | undefined,
@@ -580,9 +505,7 @@ const gcRemovedConversationImages = async (
  */
 export const deleteUserProfile = async (username: string): Promise<void> => {
     await ensureDbReady();
-    // Enumerate the user's conversations BEFORE the profile row is
-    // removed — the image store is keyed by conversation id, and once
-    // the profile is gone nothing can name its rows anymore.
+    // Before the profile is deleted: only it knows the ids of the pictures.
     let conversationIds: string[] = [];
     try {
         const profile = await readStoredProfile(username);
@@ -599,9 +522,6 @@ export const deleteUserProfile = async (username: string): Promise<void> => {
     } else {
         await idbDeleteUserProfile(username);
     }
-    // (The reasoning corpus's own IndexedDB database is not touched here:
-    // the store was deleted, and initDatabase drops the dead database once.)
-    // Same GC for the image side-store.
     await deleteMessageImagesForConversations(conversationIds);
 };
 

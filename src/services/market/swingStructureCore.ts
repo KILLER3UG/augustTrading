@@ -1,20 +1,8 @@
 /**
- * swingStructureCore — swing structure the way a trader reads it, pure math.
- *
- * Swings are fractal pivots (a high with `k` lower highs on each side, k=2
- * default). From the pivot sequence the module derives the vocabulary the
- * packet only describes in prose: HH/HL/LH/LL labels, break of structure
- * (a CLOSE beyond the last opposing swing), change of character (the first
- * break against the prevailing leg sequence), and the per-timeframe trend
- * state. Fibonacci retracements come from the ACTIVE swing — the last
- * completed opposite-kind pivot pair — with a confluence count (how many
- * prior swings sit within tolerance of each level), which is what makes a
- * fib line more than a formula.
- *
- * `findSwings` (strict, k=2) is THE structural swing (O-168 D9): the chart data's
- * swing high/low reads it. The 5-bar Williams fractal (`taLibrary` › `williamsFractal`)
- * and the half-strict liquidity-pool extreme study (`smcStructure` › `equalLevelExtremes`,
- * owner ruling O-168 Option B) are separately named studies.
+ * Market structure from candles. A swing is a high (or low) with `k` lower highs (higher lows) on each side, 2 by
+ * default. From these come HH/HL/LH/LL, breaks of structure, the trend and Fibonacci levels with the number of earlier
+ * swings near them. `findSwings` is the one definition for the whole app. `williamsFractal` and `equalLevelExtremes`
+ * are different studies.
  */
 
 import type { Kline } from '../../types/message';
@@ -89,8 +77,7 @@ export const readStructure = (candles: Kline[], k = 2): StructureRead | null => 
     const down = lastTwoHighs.includes('LH') && lastTwoLows.includes('LL');
     const trend: StructureRead['trend'] = up && !down ? 'uptrend' : down && !up ? 'downtrend' : 'range';
 
-    // Breaks: a CLOSE beyond the most recent opposing swing. BOS = with the
-    // sequence trend; CHoCH = the first break against it.
+    // A close past the last swing. With the trend it is a BOS; the first one against it is a CHoCH.
     const highsAll = swings.filter(s => s.kind === 'high');
     const lowsAll = swings.filter(s => s.kind === 'low');
     let lastBreak: StructureRead['lastBreak'] = null;
@@ -118,9 +105,10 @@ export const readStructure = (candles: Kline[], k = 2): StructureRead | null => 
 interface FibLevel {
     ratio: string;
     price: number;
-    /** 'retracement' ratios measure the give-back from the swing end;
-     *  'extension' ratios project the leg past its end — never confuse the
-     *  two (a 1.272 continuation is not a 1.272 retracement). */
+    /**
+     * 'retracement' is how far the price came back, 'extension' how far it may go past the end. 1.272 is always an
+     * extension.
+     */
     kind: 'retracement' | 'extension';
     /** Swings whose price sits within tolerance of the level. */
     confluence: number;
@@ -144,10 +132,8 @@ const FIB_EXTENSION_RATIOS: Array<[string, number]> = [
 ];
 
 /**
- * Fibonacci retracements from the ACTIVE swing: the last completed high→low
- * (bearish leg) or low→high (bullish leg) pair, most recent first. Each level
- * counts how many PRIOR swings sit within `toleranceAtr` of it — a level the
- * market has already respected is worth more than a bare ratio.
+ * Fibonacci levels of the last finished move. Each level counts the earlier swings within `toleranceAtr`; a level the
+ * market has respected before is worth more.
  */
 export const activeSwingFib = (candles: Kline[], atr: number, toleranceAtr = 0.25): ActiveFibRead | null => {
     if (!(atr > 0) || candles.length < 10) return null;
@@ -164,16 +150,12 @@ export const activeSwingFib = (candles: Kline[], atr: number, toleranceAtr = 0.2
     const confluenceAt = (price: number): number =>
         swings.filter(s => Math.abs(s.price - price) <= tolerance && s.time < to.time).length;
     const levels: FibLevel[] = [
-        // Retracements: level = end − r × (end − start) — the standard
-        // give-back-from-the-extreme convention, shared with the chart's
-        // fib drawings and calculateFibonacciLevels.
+        // end − r × (end − start), as everywhere in the app.
         ...FIB_RATIOS.map(([ratio, r]) => {
             const price = to.price - (to.price - from.price) * r;
             return { ratio, price, kind: 'retracement' as const, confluence: confluenceAt(price) };
         }),
-        // Extensions: level = start + r × (end − start) with the SIGNED
-        // range — a down-leg extends downward. A level at or below zero
-        // (deep legs × 2.0) is omitted, never emitted as a negative price.
+        // start + r × (end − start), so a move down goes on down. A level at or below zero is left out.
         ...FIB_EXTENSION_RATIOS.map(([ratio, r]) => {
             const price = from.price + (to.price - from.price) * r;
             return { ratio, price, kind: 'extension' as const, confluence: confluenceAt(price) };
@@ -199,12 +181,8 @@ interface PullbackRead {
 }
 
 /**
- * Bar-count pullback engine (Al Brooks H1–H4 / L1–L4). Walking backward from
- * the newest closed bar: a bar whose high exceeds its predecessor's high
- * extends the bull resumption count (H); a bar whose low undercuts its
- * predecessor's low extends the bear count (L). The trigger sits one tick
- * beyond the newest signal bar's extreme; the invalidation is the pullback's
- * opposite extreme. `tickSize` is caller-supplied (0 → trigger = the extreme).
+ * Counts pullback entries after Al Brooks (H1–H4, L1–L4), from the newest closed candle backwards. A higher high counts
+ * for H, a lower low for L. The entry is one tick past the newest candle, the stop at the other end of the pullback.
  */
 export const barCountPullback = (candles: Kline[], tickSize = 0): PullbackRead | null => {
     if (candles.length < 2) return null;
@@ -246,12 +224,9 @@ interface CompositeCandleRead {
     upperTailRatio: number;
     lowerTailRatio: number;
     netDirection: 'bull' | 'bear' | 'doji';
-    /** 2-bar only: shared range of the two bars ÷ the wider bar's range
-     *  (0 when they do not overlap). > 0.75 = Al Brooks' heavy-overlap
-     *  two-bar reversal, where a breakout must clear BOTH bars. */
+    /** For two candles: the range they share, divided by the larger range. Above 0.75 the overlap is heavy. */
     overlapRatio?: number;
-    /** True when the two bars overlap so heavily that the entry trigger must
-     *  clear the extreme of BOTH bars, not just the second. */
+    /** With a heavy overlap, the entry must be past both candles. */
     requiresBothBarsClear?: boolean;
     /** One-tick beyond the extreme the breakout must clear (both bars when
      *  heavily overlapped, else the second bar alone). */
@@ -259,11 +234,7 @@ interface CompositeCandleRead {
     triggerLow?: number;
 }
 
-/**
- * Blend the last `bars` (2 or 3) closed bars into ONE synthetic candle:
- * open = first.open, close = last.close, high/low = extremes. The body and
- * tail ratios describe the blended bar the way a single bar's would.
- */
+/** Joins the last 2 or 3 closed candles into one: the first open, the last close, the highest high and the lowest low. */
 export const compositeCandle = (candles: Kline[], bars: 2 | 3, tickSize = 0): CompositeCandleRead | null => {
     if (candles.length < bars) return null;
     const tail = candles.slice(-bars);
@@ -277,9 +248,7 @@ export const compositeCandle = (candles: Kline[], bars: 2 | 3, tickSize = 0): Co
     const upperTail = high - Math.max(open, close);
     const lowerTail = Math.min(open, close) - low;
     const tick = tickSize > 0 ? tickSize : 0;
-    // Al Brooks' two-bar overlap rule: when the last two closed bars share
-    // more than 75% of the wider bar's range, neither bar alone marks the
-    // reversal — the breakout trigger must clear BOTH extremes.
+    // With more than 75% overlap, neither candle alone shows the turn, so both ends must be passed.
     let overlap: Pick<CompositeCandleRead, 'overlapRatio' | 'requiresBothBarsClear' | 'triggerHigh' | 'triggerLow'> = {};
     if (bars === 2) {
         const [b1, b2] = tail;
@@ -323,10 +292,8 @@ const isInsideBar = (inner: Kline, outer: Kline): boolean =>
     inner.high <= outer.high && inner.low >= outer.low;
 
 /**
- * Wick-inclusive inside-bar clusters over the most recent bars, most recent
- * first (up to `max`): ii (bar inside bar), iii (three nested), ioi (inside,
- * outside, inside). Breakout triggers sit one tick beyond the reference bar's
- * extremes (the outer bar for ii/iii, the outside bar for ioi).
+ * Groups of candles inside each other, wicks included, the newest first: ii (one inside another), iii (three), ioi
+ * (inside, outside, inside). The entry is one tick past the outer candle.
  */
 export const insideClusters = (candles: Kline[], tickSize = 0, max = 3): InsideClusterRead[] => {
     const out: InsideClusterRead[] = [];

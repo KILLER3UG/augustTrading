@@ -1,44 +1,13 @@
 /**
- * chartIndicators — the ONE indicator module the chart renders from.
- *
- * Why this file exists: before it, the chart hand-rolled its own `sma()`
- * (`components/trade/TradingChart.tsx`), the prompt read `technicalindicators`
- * through `services/analysis/TechnicalAnalysisService.ts`, `taLibrary.ts` owned
- * a third set of primitives, and the Python pipeline in `Agentic-Trading` owned
- * a fourth. Nine indicators disagreed (see `design/chart-okx-audit-2026-11-09.md`),
- * two of them changing decisions: `smcStructure.atr14` was a simple average of
- * true range while everything else is Wilder, and the setup scanner's "EMA20"
- * was an SMA20. Both now read this module.
- *
- * This module is the single source for every indicator SERIES in the app:
- * the chart, `get_chart_studies`, the prompt packet (`TechnicalAnalysisService`),
- * the desk's studies (`taLibrary`), the market cores, the scanner and the
- * signal baseline all read it (O-164, closed 2026-12-15). A consumer that
- * needs another shape wraps a series here (`nanSeries`, `denseSeries`,
- * `lastOf`); it never re-derives one. `scripts/check-contracts.cjs` family 45
- * pins this module to `technicalindicators`, and family 45c pins every
- * migrated consumer against the copy it replaced. Structure DEFINITIONS
- * (profile bins, pivot anchor, swing fractal) are O-168, not this module.
- *
- * CONVENTIONS — pinned, and asserted by `check:contracts`:
- *
- *  - **Bar-aligned.** Every series is `(number | null)[]` with one entry per
- *    input bar, `null` before warm-up completes. No offset arrays: an offset
- *    array is how `taLibrary` reads the wrong bar in a composed study.
- *  - **EMA seeds with the SMA of the first `period` values**, `k = 2/(period+1)`,
- *    first value at bar `period-1`. This is the `technicalindicators`
- *    convention and the majority of the repo (`playbooksCore`, `regime`,
- *    `screener`). `taLibrary.emaOf`'s first-value seed is the outlier and is
- *    migrated onto this module rather than copied.
- *  - **RSI and ATR use Wilder smoothing** (`alpha = 1/period`) seeded with the
- *    SMA of the first `period` changes / true ranges, first value at bar
- *    `period`.
- *  - **Bollinger is SMA + population standard deviation**, first value at bar
- *    `period-1`.
- *  - **Every value at bar i reads only bars <= i.** No lookahead, so a series
- *    computed over a window ending at T is safe to print at T.
- *  - **No NaN.** Degenerate input returns `null`s, never NaN — a NaN in a
- *    legend becomes "NaN" in a prompt.
+ * The one place for indicator series: the chart, the tools, the prompts, the scanner and the signals all use it. Need
+ * another shape? Wrap a series (`nanSeries`, `denseSeries`, `lastOf`), don't write a second one. `check:contracts`
+ * holds these rules:
+ * - One entry per candle, `null` until there is enough data. Never an array that starts later.
+ * - EMA starts with the average of the first `period` values, at candle `period-1`.
+ * - RSI and ATR use Wilder's smoothing and start at candle `period`.
+ * - Bollinger uses the population standard deviation and starts at `period-1`.
+ * - A value only uses candles up to its own.
+ * - Never NaN; bad input gives `null`.
  */
 
 export type Series = (number | null)[];
@@ -94,17 +63,13 @@ export const rsiSeries = (closes: number[], period = 14): Series => {
     return out;
 };
 
-/** True range per bar: max(H−L, |H−prevC|, |L−prevC|); bar 0 has no prior
- *  close, so its true range is its own H−L. The one TR every ATR, Vortex and
- *  Choppiness read. */
+/** The largest of high − low, |high − previous close| and |low − previous close|. The first candle has only high − low. */
 export const trueRangeSeries = (highs: number[], lows: number[], closes: number[]): number[] =>
     closes.map((_, i) => (i <= 0
         ? highs[0] - lows[0]
         : Math.max(highs[i] - lows[i], Math.abs(highs[i] - closes[i - 1]), Math.abs(lows[i] - closes[i - 1]))));
 
-/** ATR (Wilder), bar-aligned: `null` until bar `period`. Uses TRUE range.
- *  The one ATR: the chart, `smcStructure.atr14`, the packet, the regime and
- *  squeeze reads and the desk studies all read it. */
+/** ATR after Wilder, `null` until candle `period`. */
 export const atrSeries = (
     highs: number[],
     lows: number[],
@@ -129,13 +94,10 @@ export const atrSeries = (
 export const atrOf = (highs: number[], lows: number[], closes: number[], period = 14): number | null =>
     lastOf(atrSeries(highs, lows, closes, period));
 
-/** ATR for a consumer that must answer on a SHORT tape too (drawing touch
- *  tolerance, the projection cone): the Wilder ATR above when there are more
- *  than `period` bars, else the plain mean of the true ranges available
- *  (bars 1..n-1) — which on exactly `period + 1` bars IS the Wilder seed, so
- *  the two branches meet without a step. `null` with fewer than 2 bars, or
- *  when the result is not a finite positive number (a non-finite bar, a flat
- *  tape): no ATR is better than a NaN or 0 used as a volatility unit. */
+/**
+ * ATR that also works with few candles: the average range when there aren't more than `period`. With exactly `period +
+ * 1` both give the same value. `null` with fewer than 2 candles, or when the result isn't a number above zero.
+ */
 export const atrOrMeanTrueRangeOf = (
     highs: number[],
     lows: number[],
@@ -163,9 +125,7 @@ export interface BollingerSeries {
     lower: Series;
 }
 
-/** Rolling POPULATION standard deviation around the window's SMA,
- *  bar-aligned: `null` until bar `period-1`. The deviation Bollinger, the TTM
- *  squeeze and the Relative Volatility Index all read. */
+/** Rolling standard deviation (population), `null` until candle `period-1`. */
 export const stdevSeries = (values: number[], period: number): Series => {
     const mid = smaSeries(values, period);
     const out: Series = new Array(values.length).fill(null);
@@ -201,8 +161,7 @@ export const macdSeries = (closes: number[], fast = 12, slow = 26, signal = 9): 
     const macd: Series = closes.map((_, i) => (
         fastSeries[i] !== null && slowSeries[i] !== null ? (fastSeries[i] as number) - (slowSeries[i] as number) : null
     ));
-    // The signal is an EMA of the MACD line, seeded with the SMA of its first
-    // `signal` values, so its first value lands at bar `slow - 1 + signal - 1`.
+    // The signal line needs `signal` values of the MACD, so it starts at `slow - 1 + signal - 1`.
     const first = slow - 1;
     const sig: Series = new Array(closes.length).fill(null);
     if (closes.length >= first + signal) {
@@ -222,9 +181,10 @@ export const macdSeries = (closes: number[], fast = 12, slow = 26, signal = 9): 
     return { macd, signal: sig, histogram };
 };
 
-/** EMA over a series that may start with `null`s: the seed is the SMA of the
- *  first `period` NON-NULL values, so a composed study (EMA of an EMA) warms up
- *  after the inner study, not from bar 0. */
+/**
+ * EMA of a series that may begin with `null`. It starts from the first `period` real values, so an EMA of an EMA starts
+ * correctly.
+ */
 export const emaFromSeries = (series: readonly (number | null)[], period: number): Series => {
     const out: Series = new Array(series.length).fill(null);
     const first = series.findIndex(v => v !== null);
@@ -246,10 +206,10 @@ export interface TsiSeries {
     signal: Series;
 }
 
-/** True Strength Index (OKX 25, 13, 13): double-smoothed momentum over
- *  double-smoothed absolute momentum, plus its EMA signal. Bar-aligned.
- *  Not in `technicalindicators`, so it carries no library parity test — the
- *  parity contract here is the definition itself. */
+/**
+ * True Strength Index as on OKX (25, 13, 13), with its signal line. The library has none, so there is nothing to
+ * compare it with.
+ */
 export const tsiSeries = (closes: number[], long = 25, short = 13, signal = 13): TsiSeries => {
     const momentum = closes.map((c, i) => (i === 0 ? 0 : c - closes[i - 1]));
     const doubleSmooth = (values: number[]): Series => emaFromSeries(emaFromSeries(values, long), short);
@@ -281,27 +241,21 @@ export const lastOf = (series: Series): number | null => {
     return null;
 };
 
-// ─── VWAP ────────────────────────────────────────────────────────────────────
+// VWAP
 
 export interface VwapCandle {
     time: number;
     high: number;
     low: number;
     close: number;
-    /** A bar with no volume (or zero) cannot move a volume-weighted average:
-     *  its own entry is `null` and the cumulative carries through untouched. */
+    /** A candle without volume gets `null` and doesn't change the average. */
     volume?: number;
 }
 
-/** Per-bar VWAP, bar-aligned: the volume-weighted typical price
- *  ((H+L+C)/3) accumulated from an anchor. TWO anchor modes, one function:
- *  · `anchorTime === null` — SESSION VWAP: the accumulation RESETS at every
- *    UTC day boundary, which is what OKX draws by default and what
- *    `sessionConvention.utcDayStart` means elsewhere in this app;
- *  · `anchorTime` set — ANCHORED VWAP: every bar before the anchor is `null`;
- *    the accumulation starts at the anchor bar.
- *  The cumulative itself is exact recursion: cumPV and cumV grow, and each
- *  bar's value is cumPV/cumV — a forming bar changes only its own entry. */
+/**
+ * VWAP per candle from (high + low + close) / 3. Without `anchorTime` it starts again every UTC day, as on OKX. With
+ * it, everything before is `null` and it runs from there.
+ */
 export const vwapSeries = (candles: readonly VwapCandle[], anchorTime: number | null = null): Series => {
     const out: Series = new Array(candles.length).fill(null);
     const UTC_DAY_MS = 86_400_000;
@@ -336,19 +290,16 @@ export const vwapSeries = (candles: readonly VwapCandle[], anchorTime: number | 
 
 export interface VwapWindowRead {
     vwap: number;
-    /** Volume-weighted standard deviation of the typical price around `vwap`:
-     *  sqrt(Σ v·(tp − vwap)² / Σ v). The ±1σ/±2σ bands are vwap ± k·sd. */
+    /** Standard deviation around the VWAP, weighted by volume. The bands are vwap ± k × sd. */
     sd: number;
     volume: number;
 }
 
-/** VWAP over ONE window the caller has already anchored (a session, an
- *  anchored range, the last N bars), plus its volume-weighted deviation. The
- *  arithmetic is `vwapSeries`' — same typical price, same rule that a bar with
- *  no positive volume cannot move it — so `vwapWindowOf(bars).vwap` equals the
- *  last value of `vwapSeries(bars, bars[0].time)`. The deviation is the
- *  two-pass form (Σ v·(tp − vwap)²), not E[tp²] − vwap², which cancels
- *  catastrophically at BTC prices. `null` when no bar carries volume. */
+/**
+ * VWAP and deviation over exactly these candles; the same as the last value of `vwapSeries` from the first candle on.
+ * The deviation takes a second pass, because the shorter formula loses its precision at Bitcoin's prices. `null`
+ * without volume.
+ */
 export const vwapWindowOf = (
     candles: readonly Pick<VwapCandle, 'high' | 'low' | 'close' | 'volume'>[],
 ): VwapWindowRead | null => {

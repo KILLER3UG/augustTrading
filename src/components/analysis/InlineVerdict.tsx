@@ -1,14 +1,6 @@
 /**
- * InlineVerdict — the decision table a settled verdict leaves behind.
- *
- * This lived inside `AgentsView`, which made the Agents surface the only home that
- * could draw it. The Chart AI panel drew `VerdictAudit` on its own instead, and
- * that component returns null for a plain Long/High verdict carrying no evidence
- * pack or stage ladder — so ONE conversation showed ENTRY/STOP/TARGET/
- * PROBABILITY on one surface and bare prose on the other. That is exactly the
- * split the merged thread exists to close, and the fix is one renderer rather
- * than a second card: the audit stays folded into this component's disclosure,
- * so a home that draws the table cannot draw the forensic block twice.
+ * The table of a finished analysis: entry, stop, target, probability. Chat and dock both use it. The full check is
+ * inside, behind a fold.
  */
 
 import React from 'react';
@@ -33,12 +25,8 @@ import PlanRulerBar from './PlanRulerBar';
 import VerdictAudit, { verdictNeedsAudit } from './VerdictAudit';
 
 /**
- * The provenance tag beside a level. `src:<id>` when the model named a source,
- * `uncited` when it did not — a word, never a colour, because the charter
- * reserves amber for a warning and green/red for direction, and "the model did
- * not say where this number came from" is neither a warning nor a direction.
- * It is a fact about the evidence, and the fact is the whole point: before this
- * tag existed, an unsourced level was pixel-identical to a sourced one.
+ * `src:<id>` when the model named a source for the level, `uncited` when not. Always a word and no colour, because it
+ * is neither a warning nor a direction.
  */
 const LevelTag: React.FC<{ mark: LevelCitationMark }> = ({ mark }) => {
     const cited = mark.state === 'cited';
@@ -63,9 +51,7 @@ const VerdictLine: React.FC<{
     <div className="flex items-baseline justify-between gap-3">
         <span className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">{label}</span>
         <span className="flex min-w-0 items-baseline gap-1.5 font-figure text-ui-dense font-medium tabular-nums text-zinc-100">
-            {/* Keyed by value: a cell the moderator fills or revises
-                crossfades. No count-up — an intermediate number is a price
-                that never existed. */}
+            {/* A new value fades in. It doesn't count up, because the numbers in between never existed. */}
             <span key={typeof value === 'string' || typeof value === 'number' ? String(value) : undefined} className="motion-value min-w-0 break-words text-right">{value}</span>
             {distance && <span className="shrink-0 text-ui-xs font-normal text-zinc-500" data-testid="level-distance">{distance}</span>}
             {mark && <LevelTag mark={mark} />}
@@ -110,8 +96,7 @@ const InlineVerdict: React.FC<{
         ],
         a.levelCitations,
     );
-    // With no source named at all, the same tag on all three levels is one fact
-    // said three times over the numbers; the line under the grid says it once.
+    // Without any source, one line below the table says it instead of three tags.
     const noneCited = citations.cited === 0;
     const tagFor = (kind: 'entry' | 'stop' | 'target'): LevelCitationMark | undefined =>
         noneCited ? undefined : citations.byKind[kind];
@@ -133,12 +118,7 @@ const InlineVerdict: React.FC<{
                 <StatusPill tone={up ? 'up' : down ? 'down' : 'neutral'} kicker>
                     {a.direction ?? 'No trade'}
                 </StatusPill>
-                {/* Quarantine. An integrity gate OVERRODE this direction, so
-                    the badge to its left is a measurement failure — not a
-                    deliberate no-trade. The Journal has always said so and this
-                    surface rendered the same plan as a confident Neutral, which
-                    is how a truncated plan shipped as a tradeable verdict. Both
-                    homes now draw ONE pill, so they cannot drift apart again. */}
+                {/* The answer couldn't be trusted, so this "Neutral" isn't an opinion. The journal shows the same mark. */}
                 {a.verdictReview && (
                     <VerdictReviewPill reason={a.verdictReview.reason} data-testid="verdict-review" />
                 )}
@@ -148,9 +128,7 @@ const InlineVerdict: React.FC<{
                         {fmtRiskReward(a.rrRatio, 1)} R:R
                     </span>
                 )}
-                {/* Confidence carries a LABEL, like every other value on this
-                    card — an unlabelled `MEDIUM` in mono gray is an affordance
-                    that says nothing about what it is. */}
+                {/* With its name, like every other value. */}
                 {a.confidence && (
                     <span className="ml-auto flex items-baseline gap-1.5">
                         <span className="font-figure text-ui-xs first-letter:uppercase text-zinc-500">confidence</span>
@@ -197,18 +175,14 @@ const InlineVerdict: React.FC<{
                             </div>
                         )}
                     </div>
-                    {/* A level on the wrong side of the entry is moved when the
-                        plan is parsed, so these may not be the model's numbers.
-                        Moved silently, a repaired stop looked like its own. */}
+                    {/* Says that a level was on the wrong side of the entry and was moved, so it isn't the model's number. */}
                     {levelFixes.length > 0 && (
                         <div className="mt-1.5 text-ui-xs text-zinc-300" data-testid="verdict-levels-corrected">
                             <p>Level check found a problem in the model&apos;s plan:</p>
                             {levelFixes.map((fix) => <p key={fix} className="text-zinc-400">{fix}</p>)}
                         </div>
                     )}
-                    {/* The evidence line. Always present, so an unsourced plan can
-                        never look like a sourced one: with no source it says so in
-                        words, with some it gives the count beside the tags. */}
+                    {/* Always there: how many levels have a source, or that none has. */}
                     <p className="mt-1.5 text-ui-xs text-zinc-500" data-testid={noneCited ? 'level-source-uncited' : 'level-citation-count'}>
                         {noneCited
                             ? 'No source named for these levels. Check them on the chart.'
@@ -216,10 +190,7 @@ const InlineVerdict: React.FC<{
                     </p>
                 </>
             )}
-            {/* Progressive disclosure for the audit — rendered ONLY when the
-                verdict actually needs explaining (a decline or a watch). An
-                always-on shell whose body returns null is a control that opens
-                to nothing. */}
+            {/* Only when there is something to explain. */}
             {verdictNeedsAudit(a) && (
                 <details className="group/audit mt-2" open>
                     <summary className="flex cursor-pointer select-none items-center gap-1.5 py-1 text-ui-sm font-semibold text-zinc-500 transition-colors hover:text-zinc-300 list-none">

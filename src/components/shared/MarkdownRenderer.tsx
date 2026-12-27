@@ -16,31 +16,21 @@ import {
 } from '../../utils/markdownBlocksCore';
 import { DONE } from '../../utils/runStatus';
 
-// ─── Math preparation ───────────────────────────────────────────────────────
-// Two things must be true at once here, and remark-math only knows about one
-// of them: `$` is its inline delimiter, and in THIS app `$` is money first.
+// Formulas. `$` starts a formula in markdown, but here it is usually money.
 
-/** Code spans and fences are verbatim — CommonMark lets a single-backtick span
- *  cross line breaks, so the pattern mirrors the parser rather than assuming a
- *  line. Everything between these captures is prose, and only prose gets math
- *  prep: a regex like `/\[0\]/` in a code span must not become math. */
+/**
+ * Code stays as it is; only the text around it is searched for formulas. A code span can go over several lines, as in
+ * markdown.
+ */
 const CODE_SEGMENT = /(`{3,}[\s\S]*?(?:`{3,}|$)|`+[^`]*?`+)/g;
 
-/** A `$` that directly precedes a digit is a price in this app: "$100" opens
- *  nothing. Measured without this guard, "Risk $100 on the entry, target
- *  $200" parsed as ONE inline math span and rendered as
- *  "Risk 100ontheentry,target100 on the entry, target 200" — the money
- *  vanished and the words fused. Not `$500.25`-shaped only: ANY digit. A `$`
- *  behind a backslash (already escaped) or another `$` (a `$$` pair) is left
- *  alone so display math and existing escapes survive. The cost is a formula
- *  that STARTS with a digit (`$0.5$`) stays literal — never the trade of
- *  losing a price. */
+/**
+ * A `$` before a digit is a price. Without this, "Risk $100, target $200" would become one formula. `\$` and `$$` are
+ * left alone. The cost: a formula such as `$0.5$` stays plain text.
+ */
 const protectMoney = (text: string): string => text.replace(/(?<![$\\])\$(?=\d)/g, '\\$');
 
-/** `\[...\]` / `\(...\)` are KaTeX's own delimiters, but markdown eats the
- *  backslash before anyone can typeset them ("\(" renders as "("). Rewriting
- *  them onto `$` only when the body LOOKS like math keeps `\[2\]` — a bracket
- *  escape for a citation or an index — as the "2" it renders as today. */
+/** `\[…\]` and `\(…\)` become `$`, but only when the content looks like a formula. `\[2\]` stays a 2. */
 const LOOKS_LIKE_LATEX = /[\\^_{}=]/;
 
 const rewriteParenDelimiters = (text: string): string => text
@@ -51,12 +41,7 @@ const rewriteParenDelimiters = (text: string): string => text
         LOOKS_LIKE_LATEX.test(inner) ? `$$${inner}$$` : all
     ));
 
-/** A display formula written on ONE line — `$$R:R = …$$`, which is how most
- *  models emit it — parses as INLINE math here, so it typesets as a run-in
- *  span instead of the centered block the author meant. Giving the body its
- *  own lines sends micromark down the flow path. Only whole lines qualify
- *  (`$$` … `$$` with nothing after), so a trailing sentence can never be
- *  swallowed by an unclosed display block. */
+/** `$$…$$` on one line gets its own lines, so that it is shown centered. Only when nothing follows on that line. */
 const expandSingleLineDisplay = (text: string): string => text.replace(
     /^([ \t]*)\$\$([^\n]+?)\$\$[ \t]*$/gm,
     (all, indent: string, body: string) => (body.trim() ? `${indent}$$\n${body}\n${indent}$$` : all),
@@ -76,38 +61,21 @@ const prepareMath = (source: string): string => {
     return expandSingleLineDisplay(out);
 };
 
-/** A formula the model botched renders as its own source in the error color —
- *  KaTeX's default is to THROW, and a throw inside `messages.map()` takes the
- *  whole bubble (or every later row) down with it. AI text is untrusted input
- *  for KaTeX too. */
+/** A broken formula is shown as its text, in red. Otherwise an error would remove the whole message. */
 const KATEX_OPTIONS = { throwOnError: false, errorColor: '#f6465d' };
 
 interface MarkdownRendererProps {
   /** Markdown text to render. */
   content: string;
-  /** True while actively streaming — splits completed top-level blocks into
-   *  frozen memoized units and fades only the newly arrived trailing slice. */
+  /** True while the text arrives: finished paragraphs stay as they are, and only the new part fades in. */
   streaming?: boolean;
   /** Extra classes for the prose wrapper (e.g. text color overrides). */
   className?: string;
 }
 
 /**
- * Heavy markdown renderer (react-markdown + remark-gfm + KaTeX). Kept in its
- * own module so MarkdownContent can lazy-load it — this whole chunk (the
- * largest single dependency in the app, now including katex) is only fetched
- * on the first render of an AI message instead of being bundled into the
- * startup entry. ReactMarkdown escapes raw HTML by default, so AI output
- * can't inject markup; that escaping is pinned in tests/markdownRenderer.
- *
- * Math: `$…$`, `$$…$$` and the paren delimiters models emit are typeset.
- * `$` is also this app's currency symbol, so prepareMath arbitrates before
- * the parser sees the text — prices are never a formula.
- *
- * Typography: tighter paragraphs (my-3,
- * 1.65 line-height instead of my-4/leading-8), neutral zinc inline code
- * pills and blockquote borders (cyan is reserved for interactive links —
- * the monochrome doctrine), denser lists.
+ * Shows markdown. Large, so it loads with the first answer. HTML in the text is never carried out
+ * (tests/markdownRenderer).
  */
 const extractNodeText = (node: React.ReactNode): string => {
   if (typeof node === 'string' || typeof node === 'number') return String(node);
@@ -245,8 +213,7 @@ const MARKDOWN_COMPONENTS: Components = {
   em: ({ children }) => <em className="italic text-zinc-200">{children}</em>,
   strong: ({ children }) => <strong className="font-bold text-zinc-50">{children}</strong>,
   a: ({ children, href }) => {
-    // A `session_search` citation opens the original turn in-app; every other
-    // link keeps leaving in a new window (see utils/turnCitation).
+    // A link to an earlier turn opens inside the app, all others in a new window.
     const citation = parseTurnCitationHref(href);
     if (citation) {
       return (

@@ -1,33 +1,10 @@
 /**
- * tradeDecision — the APPROVE / REJECT / UNDO logic behind the decision card
- * (redesign Phase 3).
- *
- * A presented plan used to offer exactly one trader action: "Track this
- * trade". The decision card replaces it with three one-tap actions —
- * **Approve** (log + monitor + a receipt the model reads in conversation),
- * **Reject** (a recorded decline with an optional reason) and **Ask why**
- * (a pre-filled pushback prompt). This module owns the pure logic all three
- * need, so the card stays presentational and App stays a thin writer:
- *
- *  - STALENESS — a plan is priced for a moment. Before an approval lands,
- *    the live mark is compared with the proposed entry: past a threshold
- *    (a fraction of the stop distance) or past the validity window the plan
- *    is STALE. The card shows the drift and asks for a re-confirm — an
- *    approval is never silent about a market that moved.
- *  - THE RECEIPT — one harness turn per decision, so the model learns in
- *    conversation that its plan was approved and which journal row now
- *    owns it. The receipt is a RECORD, not a request: it carries no tool
- *    call and grants no authority — every authority tool still only records
- *    a proposal that needs the trader's card.
- *  - THE DECLINE — a trader Reject writes the same HOLD ledger the model's
- *    own `decline_trade` writes, with `source: 'desk'`, so "the trader
- *    declined this" is evidence the learning loop can read.
- *  - THE UNDO — a short window after Approve in which the approval can be
- *    reversed cleanly: journal row deleted, receipt message removed, plan
- *    watch disarmed, receipt dedupe cleared so a later approve re-receipts.
- *
- * The module-scope maps are bounded like every other disposition store: a
- * long-lived session must not accumulate state forever.
+ * What happens when the trader answers a plan card.
+ * - Approve: the trade is logged and followed, and the model is told. If the price has moved too far or the plan is too
+ * old, the card asks again first.
+ * - Reject: noted in the same list as the model's own declines, with a reason if given.
+ * - Undo: for a few seconds after Approve, everything is taken back.
+ * The model's note is only information; it allows nothing.
  */
 
 import { harnessTurn } from '../../utils/harnessMarks';
@@ -35,23 +12,18 @@ import { fmtPrice } from '../../utils/formatters';
 import { recordDecline, type DeclineRecord } from './declineLog';
 import { collectLiveMarketContextForSymbol } from './scopedRulesRuntime';
 
-// ── The three thresholds the card's honesty is built on ─────────────────────
+// Limits
 
-/** A proposal older than this is EXPIRED: the market it was priced against
- *  is gone, and the card says so instead of approving a stale plan. */
+/** After this time a plan is too old to approve. */
 export const PROPOSAL_VALIDITY_MS = 30 * 60_000;
 
-/** A plan is STALE when the live mark has moved past this fraction of the
- *  stop distance from the proposed entry. Half the stop is the honest line:
- *  beyond it the plan's R:R is materially not the plan that was presented. */
+/** A plan is out of date when the price has moved more than this share of the stop distance. */
 const DRIFT_STOP_FRACTION = 0.5;
 
-/** How long after Approve the trader may undo it. Long enough to notice a
- *  mis-click, short enough that "undo" never reads as a second decision
- *  path. The row, the receipt and the watch are all reversed inside it. */
+/** How long Approve can be undone. */
 export const UNDO_WINDOW_MS = 12_000;
 
-// ── Staleness ────────────────────────────────────────────────────────────────
+// Is the plan still valid?
 
 interface ProposalStaleness {
     /** True when the plan should not be approved without a re-confirm. */
@@ -70,13 +42,10 @@ interface ProposalStaleness {
 
 const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
-/** Assess one proposal against the live mark and the clock.
- *
- *  Every input is optional-tolerant on purpose: a proposal without a stop
- *  (no ruler), a canvas without a mark (no drift) or an entry without a
- *  timestamp (no age) each degrade to "not stale on that axis" — the card
- *  never invents a drift it cannot measure, and the reasons array says what
- *  IS known when it is stale. */
+/**
+ * Compares a plan with the live price and the clock. What isn't known (no stop, no price, no time) doesn't count as out
+ * of date.
+ */
 export const assessProposalStaleness = (input: {
     entry?: unknown;
     stopLoss?: unknown;
@@ -124,11 +93,9 @@ export const assessProposalStaleness = (input: {
     };
 };
 
-// ── The approval receipt ─────────────────────────────────────────────────────
+// The note after Approve
 
-/** One receipt per decision. Keyed by plan id — a replayed card, a double
- *  tap or a second approve after an undo's re-approve must never enqueue a
- *  second receipt for the same decision. Bounded. */
+/** One note per decision, also after a double tap. */
 const receiptedPlans = new Set<string>();
 const MAX_RECEIPTS = 500;
 
@@ -143,21 +110,15 @@ export const markApprovalReceipt = (planId: string): void => {
     receiptedPlans.add(planId);
 };
 
-/** An undo reverses the decision, so its receipt slot must free: a later
- *  re-approve is a NEW decision and owes the model a fresh receipt. */
+/** After an undo, a new Approve is a new decision and gets its own note. */
 export const clearApprovalReceipt = (planId: string): void => { receiptedPlans.delete(planId); };
 
 export const __clearApprovalReceiptsForTests = (): void => { receiptedPlans.clear(); };
 
-/** The receipt turn the harness runs so the model learns the decision in
- *  conversation.
- *
- *  Same bracket dialect as the `[HARNESS TRIGGER …]` watch signals — this is
- *  the app speaking, not the trader. The last line is the authority fence:
- *  the receipt invites a STATUS update, never an action. (The structural
- *  half of that fence lives in the tools themselves — update_trade /
- *  close_trade / risk changes only ever RECORD a proposal the trader must
- *  confirm — so even a model that ignores this line cannot act on it.) */
+/**
+ * The note that tells the model about the approval. It asks for a short status and nothing more. The tools that change
+ * a trade only make proposals anyway.
+ */
 export const formatApprovalReceiptForModel = (p: {
     planId?: string;
     symbol: string;
@@ -167,10 +128,7 @@ export const formatApprovalReceiptForModel = (p: {
     takeProfits: number[];
     rowId: string;
     watchArmed: boolean;
-    /** The session guard's state at approval time — 'clear' or the active
-     *  warnings. The deterministic limits live in code, not in this text, so
-     *  the model may READ the session state here but is never told it may
-     *  argue with it. */
+    /** The day's limits at that moment: 'clear' or the warnings. The limits themselves are enforced in code. */
     sessionGuard?: string;
 }): string => harnessTurn(
     `[APPROVAL RECEIPT — the app, not the trader] The trader APPROVED your plan`
@@ -181,8 +139,7 @@ export const formatApprovalReceiptForModel = (p: {
     + ` This receipt is a record, not a request: do not move levels, close the trade or change risk on your own — any of those needs a fresh proposal card the trader confirms. You may acknowledge the approval in one short line.`,
 );
 
-/** The undo receipt: the model must learn an approval it saw was reversed,
- *  or it keeps reasoning about a trade that no longer exists. */
+/** Tells the model that the approval was taken back. */
 export const formatApprovalUndoneForModel = (p: { planId?: string; rowId: string }): string =>
     harnessTurn(
         `[APPROVAL UNDONE — the app, not the trader] The trader undid the approval of plan`
@@ -190,12 +147,9 @@ export const formatApprovalUndoneForModel = (p: { planId?: string; rowId: string
         + ` Do not reference it as an open or logged trade. A new proposal card is required before anything is logged again.`,
     );
 
-// ── The trader's decline ─────────────────────────────────────────────────────
+// Reject
 
-/** A trader Reject writes the HOLD ledger — the same store `decline_trade`
- *  writes, so the journal's decline history reads one way regardless of who
- *  declined. The reason is optional: a decline without a stated reason is
- *  still a decline, recorded as such. */
+/** Writes the trader's refusal into the list `decline_trade` uses. A reason is optional. */
 export const recordTraderDecline = (p: {
     symbol?: string;
     direction?: 'Long' | 'Short';
@@ -219,13 +173,12 @@ export const recordTraderDecline = (p: {
     });
 };
 
-// ── The undo window ──────────────────────────────────────────────────────────
+// Undo
 
-/** Which entry's approval is inside its undo window, and what that approval
- *  produced — keyed by the TRANSCRIPT ENTRY id (the card's identity), because
- *  the card is what renders the undo affordance. The dock transcript is
- *  virtualized: a card can unmount and remount mid-window, so this lives at
- *  module scope exactly like the proposal dispositions. */
+/**
+ * The approvals that can still be undone, by the id of the chat entry. Kept outside the card, because the list removes
+ * cards that are scrolled away.
+ */
 const undoWindows = new Map<string, { rowId: string; planId?: string; deadline: number }>();
 
 export const markUndoWindow = (entryId: string, rowId: string, planId?: string, nowMs = Date.now()): void => {

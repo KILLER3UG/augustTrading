@@ -1,36 +1,14 @@
 /**
- * riskChangeProposal — the agent's PROPOSED change to a risk limit or the
- * session-guard preset, and what the trader did with it.
- *
- * WHY THIS EXISTS. The self-modification rails deliberately deny the agent
- * every risk path ("Risk. Sizing, leverage, the edge floor, the session guard
- * and outcome settlement are the trader's"). But the agent may SEE that a
- * limit is wrong for the market and SAY so — so the proposal exists as its
- * own object: the agent records what it would change and why, the transcript
- * renders it as a decision card, and the trader's confirm is the only thing
- * that applies it — through the SAME settings writer the trader's own
- * Settings screen uses. The agent never touches a risk value directly.
- *
- * ASYMMETRY (the owner's rule): TIGHTENING a limit is one tap. LOOSENING it
- * shows the before/after diff and needs an explicit confirm — the first tap
- * only arms the card, the second applies. `classifyRiskChange` is the one
- * place that decides which side a change falls on:
- *
- *   - riskPercent / defaultLeverage / guardDailyLossPct / guardMaxTradesPerDay:
- *     lower is tighter.
- *   - minEdgeR: HIGHER is tighter (a higher edge floor refuses more plans).
- *   - guardPreset: 'default' is the tight preset, 'ftmo' the looser one.
- *   - equityUsd / riskAmountUsd: lower is tighter, except that a risk amount
- *     set to or from 0 switches between "a fixed amount" and "risk %", and a
- *     switch is never called tighter.
- *   - riskConstitution: words, which nothing here can weigh — always loosen.
- *   - exchange.<connection>.<cap>: a cap on REAL orders; lower, or off, is
- *     tighter (services/exchange/exchangeLimits).
- *
- * The shape mirrors tradeActionProposal / settlementCorrection: a proposal
- * that resolves on a decision, keyed by its target. One pending proposal per
- * target — a new proposal supersedes an open one, because risk tuning is
- * ongoing and the newest reasoning is the one worth reading.
+ * A model may propose a change to a risk limit, but only the trader can apply it, on a card. A tighter limit takes one
+ * tap, a looser one two. `classifyRiskChange` decides which it is:
+ * - risk percent, leverage, daily loss, trades per day: lower is tighter.
+ * - lowest expected profit (`minEdgeR`): higher is tighter.
+ * - set of limits: 'default' is tighter than 'ftmo'.
+ * - account size and fixed risk amount: lower is tighter. Switching between a fixed amount and a percent (from or to 0)
+ * is never tighter.
+ * - the trader's own risk rules (text): always looser, because code can't judge them.
+ * - `exchange.<connection>.<cap>`, a limit for real orders: lower or off is tighter.
+ * There is one open proposal per limit; a new one replaces it.
  */
 
 import { getHarnessSettings, getSessionGuardConfig, RISK_CONSTITUTION_MAX_CHARS } from '../../utils/harnessSettings';
@@ -68,8 +46,7 @@ export interface RiskChangeProposal {
     target: RiskTarget;
     /** Why, in the agent's words. Printed on the card. */
     reason: string;
-    /** The value in force when the agent proposed (stamped at propose time —
-     *  the card's "before" is a fact, never re-derived). */
+    /** The value when the change was proposed; the card shows it as "before". */
     currentValue: number | string;
     proposedValue: number | string;
     direction: 'tighten' | 'loosen';
@@ -82,9 +59,7 @@ export type RiskChangeCheck =
     | { ok: true; proposal: RiskChangeProposal }
     | { ok: false; refused: string };
 
-/** The value bounds, mirroring the clamps harnessSettings applies on read —
- *  a proposal outside them would be a card for a setting the app refuses to
- *  hold. */
+/** The same limits as in harnessSettings, so that no card offers a value the app would refuse. */
 export const RISK_TARGET_LIMITS: Record<Exclude<HarnessRiskTarget, 'guardPreset' | 'riskConstitution'>, { min: number; max: number; integer?: boolean; label: string }> = {
     equityUsd: { min: 0, max: 1_000_000_000, label: 'account equity (USD; 0 = not set)' },
     riskPercent: { min: 0.1, max: 10, label: 'risk per trade (%)' },
@@ -108,8 +83,7 @@ export const riskTargetLabel = (target: RiskTarget): string => {
     return RISK_TARGET_LIMITS[target].label;
 };
 
-/** The value in force. A guard limit the trader never set reads as its
- *  preset's number, because that is the limit being enforced. */
+/** The value that counts now. A limit the trader never set comes from the chosen set. */
 export const currentRiskValue = (target: RiskTarget): number | string | undefined => {
     if (isExchangeLimitTarget(target)) return cachedExchangeLimit(target);
     const settings = getHarnessSettings();
@@ -125,8 +99,7 @@ export const currentRiskValue = (target: RiskTarget): number | string | undefine
     }
 };
 
-/** Which way does this change move the risk? The ONE classifier — the card's
- *  colour, its tap count and the contract checks all read it. */
+/** Tighter or looser? Decides the card's colour and the number of taps. */
 export const classifyRiskChange = (
     target: RiskTarget,
     current: number | string,
@@ -145,9 +118,8 @@ export const classifyRiskChange = (
     const p = typeof proposed === 'number' ? proposed : Number(proposed);
     if (!Number.isFinite(c) || !Number.isFinite(p) || c === p) return 'same';
     if (target === 'riskAmountUsd' && (c === 0 || p === 0)) return 'loosen';
-    // Two axes run the OTHER way: a HIGHER edge floor refuses more plans, and
-    // a LONGER cooldown keeps the seat out longer — more of either is tighter.
-    // The streak pause is the normal direction (pausing sooner is tighter).
+    // For these two more is tighter: a higher lowest profit refuses more plans, a longer wait keeps the trader out
+    // longer.
     if (target === 'minEdgeR' || target === 'guardPostLossCooldownMin') return p > c ? 'tighten' : 'loosen';
     return p < c ? 'tighten' : 'loosen';
 };
@@ -184,22 +156,18 @@ const coerceValue = (target: RiskTarget, raw: unknown): { ok: true; value: numbe
     return { ok: true, value: n };
 };
 
-/** How long the applied card offers its revert. Longer than the approval undo
- *  (a risk change deserves a longer look) but still a window, not a state. */
+/** How long the card offers to undo the change. */
 export const RISK_REVERT_WINDOW_MS = 60_000;
 
 const MAX_PROPOSALS = 200;
-/** Pending is keyed by target; the decision by the PROPOSAL id — a new
- *  proposal for the same limit is a new decision and must not inherit the
- *  previous one's state. */
+/** Open proposals by limit, decisions by the id of the proposal. */
 const lifecycle = createProposalLifecycle<
     RiskTarget,
     RiskChangeProposal,
     { previousValue: number | string }
 >(MAX_PROPOSALS, proposal => proposal.target, RISK_REVERT_WINDOW_MS);
 
-/** Validate a proposal against the CURRENT setting. Pure inputs; exported for
- *  the contract check. `current` is what the setting is in force right now. */
+/** Checks a proposal against the value that counts now. */
 export const checkRiskChangeProposal = (input: {
     target: RiskTarget;
     value: unknown;
@@ -219,9 +187,7 @@ export const checkRiskChangeProposal = (input: {
     return {
         ok: true,
         proposal: {
-            // Unique per proposal: the decided/revert state keys on this id, so
-            // a NEW proposal for the same limit is a NEW decision, never one
-            // masked by the previous one's state.
+            // A new id per proposal, so that an earlier decision on the same limit doesn't count for it.
             id: `risk-${target}-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 6)}`,
             target,
             reason,
@@ -233,9 +199,7 @@ export const checkRiskChangeProposal = (input: {
     };
 };
 
-/** Record a proposal for `target`. Reads the CURRENT setting itself, so the
- *  card's "before" is stamped from the live value at propose time. A pending
- *  proposal for the same target is superseded. */
+/** Notes a proposal with the present value. It replaces an open one for the same limit. */
 export const proposeRiskChange = (input: { target: unknown; value: unknown; reason: unknown }): RiskChangeCheck => {
     const target = (input ?? {}).target;
     if (!isRiskTarget(target)) return { ok: false, refused: 'a risk change needs a known target' };
@@ -254,31 +218,20 @@ export const pendingRiskChange = (target: RiskTarget): RiskChangeProposal | unde
 
 export const riskChangeStateOf = (proposalId: string): RiskChangeState | undefined => lifecycle.state(proposalId);
 
-/** The trader confirmed. Clears the proposal — the applied setting is the
- *  record from here. Returns the proposal so the applier knows what it wrote.
- *
- *  `expectedId` is the id of the CARD the tap came from. A pending proposal
- *  is superseded IN PLACE (one slot per target), and two cards can therefore
- *  be on screen for one target: resolving by target alone let a tap on the
- *  OLDER card apply the older change while marking the NEWER proposal
- *  confirmed — one decision recorded, a different one applied, and the tapped
- *  card still undecided. A mismatch refuses: the tap is a no-op, and the
- *  stale card renders beside the live one instead of acting for it. */
+/**
+ * The trader said yes. Returns the proposal to apply. `expectedId` is the id of the card that was tapped: an older card
+ * for the same limit may still be on screen, and its tap must do nothing.
+ */
 export const confirmRiskChange = (target: RiskTarget, expectedId?: string): RiskChangeProposal | undefined =>
     lifecycle.confirm(target, expectedId);
 
-/** The trader declined. Resolves the card; the setting is untouched. Same id
- *  check as confirm — a stale card's Dismiss must not dismiss the newer
- *  proposal that superseded it. */
+/** The trader said no. An older card does nothing here either. */
 export const dismissRiskChange = (target: RiskTarget, expectedId?: string): boolean =>
     lifecycle.dismiss(target, expectedId);
 
-// ── The revert window ────────────────────────────────────────────────────────
+// Undo
 
-/** Record what a confirmed change REPLACED, so the card can offer to put it
- *  back. Keyed by the PROPOSAL id. The previous value is stamped by the
- *  applier from the proposal's own `currentValue` — never re-read after the
- *  fact. */
+/** Notes the value from before the change, by the id of the proposal, so that the card can bring it back. */
 export const markRiskRevertWindow = (proposalId: string, previousValue: number | string, nowMs = Date.now()): void =>
     lifecycle.openRevert(proposalId, { previousValue }, nowMs);
 
@@ -287,19 +240,15 @@ export const riskRevertOf = (proposalId: string, nowMs = Date.now()): { previous
 
 export const clearRiskRevertWindow = (proposalId: string): void => { lifecycle.clearRevert(proposalId); };
 
-/** Hydration (F10): a pending card mirrored into a persisted Message comes
- *  back after a reload with the stores empty — seed the slot so the card is
- *  interactive again, or record the decision evidence says already landed.
- *  Idempotent per proposal id: decided keys on the id, pending on the target. */
+/** After a reload: brings back a card that was stored with its message, open or already decided. */
 export const seedRiskChangeForHydration = (proposal: RiskChangeProposal, decidedState?: RiskChangeState): void =>
     lifecycle.seedForHydration(proposal, decidedState);
 
 export const __clearRiskChangesForTests = (): void => { lifecycle.clear(); };
 
-// ── The notes the model reads after the trader decides ──────────────────────
+// Notes to the model
 
-/** The confirm note: the model must learn the limit actually moved (and that
- *  it may not move it again without a fresh card). */
+/** The limit was changed; the next change needs a new card. */
 export const formatRiskChangeAppliedForModel = (p: RiskChangeProposal): string => harnessTurn(
     `[RISK CHANGE APPLIED — the app, not the trader] The trader CONFIRMED your proposal:`
     + ` ${p.target} ${String(p.currentValue)} -> ${String(p.proposedValue)} (${p.direction}).`
@@ -307,9 +256,7 @@ export const formatRiskChangeAppliedForModel = (p: RiskChangeProposal): string =
     + ` Do not propose another change to the same limit without a new reason; a revert is the trader's call, not yours.`,
 );
 
-/** The revert note: the limit went back while the model may still be reasoning
- *  about the new one. The proposal's `currentValue` IS the value that was
- *  replaced, so the revert reads it — no separate fact to keep in step. */
+/** The change was undone. `currentValue` is the value that counts again. */
 export const formatRiskChangeRevertedForModel = (p: RiskChangeProposal): string => harnessTurn(
     `[RISK CHANGE REVERTED — the app, not the trader] The trader reverted your confirmed change:`
     + ` ${p.target} is back at ${String(p.currentValue)} (from ${String(p.proposedValue)}).`

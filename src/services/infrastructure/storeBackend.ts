@@ -1,27 +1,9 @@
 /**
- * storeBackend — where the app's persistent bytes actually live.
- *
- * ON DESKTOP THEY ARE FILES. Every big store used renderer `localStorage`
- * (`PreferencesService` only takes its native branch on Capacitor; Electron is
- * not that), so chats, the notebook and the small raw stores shared one ~5 MiB
- * origin budget — while the product ruling is "store everything, no cap". This
- * module is the one place that knows the difference:
- *
- *   desktop  → `window.electronAPI.store` → crates/august-runtime/src/store.rs → JSON files
- *              under `<userData>/store`.
- *   web      → `localStorage`, exactly as before.
- *
- * THREE RULES.
- *  1. A WRITE NEVER VANISHES. If the desktop write fails, the value is also
- *     written to `localStorage` (which still exists) and the failure is
- *     RECORDED, so the session is not lost and the trader can be told.
- *  2. A FAILURE IS A VALUE, not a rejection — the bridge already resolves to
- *     `{ok,...}` and this keeps that shape, so no caller has to catch an IPC
- *     error it cannot name.
- *  3. LEGACY BYTES ARE COPIED, NOT MOVED. The first read of a key that exists
- *     only in `localStorage` writes it to the file, reads it BACK, and only then
- *     treats the file as authoritative. The old key stays until that read-back
- *     agrees, so a bad cutover costs nothing.
+ * Where the app keeps its data: files on the desktop (crates/august-runtime/src/store.rs), `localStorage` on the web.
+ * - If a file can't be written, the value goes to `localStorage` and the failure is recorded.
+ * - Errors come back as a value, `{ ok, … }`, and are never thrown.
+ * - Data only in `localStorage` is copied into a file at the first read. The old copy stays until the file was read
+ * back and matches.
  */
 
 export type StoreBackendKind = 'desktop-files' | 'browser-storage';
@@ -39,8 +21,7 @@ export interface StoreFailure {
     key: string;
     error: string;
     at: number;
-    /** True when the value was still written to localStorage — the session is
-     *  not lost, the durability promise is. */
+    /** True when the value went to localStorage instead. */
     fellBack: boolean;
 }
 
@@ -52,37 +33,25 @@ const bridge = (): StoreBridge | undefined => {
 
 export const storeBackendKind = (): StoreBackendKind => (bridge() ? 'desktop-files' : 'browser-storage');
 
-/** Keys this build has already copied out of localStorage, so the copy is tried
- *  once per boot rather than on every read. */
+/** Keys already copied from localStorage since the start. */
 const migrated = new Set<string>();
 let lastFailure: StoreFailure | null = null;
-/** Set when a READ failed outright, per key. While a key is in this set its
- *  FILE is never written: a store whose contents we could not read must not be
- *  overwritten by whatever an empty-looking load would seed into it. The value
- *  still lands in the localStorage fallback (see writeStore), because that copy
- *  is what readStore already serves while the file is unreadable — a later
- *  successful read of that key clears the flag, and the next save rewrites the
- *  file from the in-memory state. A different key's success says nothing about
- *  this one. */
+/**
+ * Keys whose file couldn't be read. Their file isn't written, because that could destroy it; the value goes to
+ * localStorage instead. A later successful read clears this.
+ */
 const failedKeys = new Set<string>();
-/** Set when a FILE write failed and the bytes went to the localStorage
- *  fallback instead. The fallback copy is then NEWER than the file, so the
- *  next successful read must serve it (and heal the file) rather than return
- *  the stale file value and strand the write invisibly. Cleared once the two
- *  agree. */
+/**
+ * Keys whose last write went to localStorage. That copy is newer than the file, so the next read uses it and repairs
+ * the file.
+ */
 const fellBackKeys = new Set<string>();
 
 export const getStoreFailure = (): StoreFailure | null => lastFailure;
 
 const recordFailure = (failure: StoreFailure): void => { lastFailure = failure; };
 
-/**
- * The file name for a preference key. Preference keys are `snake_case_user` but
- * a username can carry spaces and a few stores use `:` — neither is legal in a
- * store path, so every disallowed character is encoded as `-<hex>`. That is
- * reversible and unique for the keys this app actually uses (letters, digits,
- * `.`, `_`, `-`, space and `:`).
- */
+/** The file name for a key. Characters that aren't allowed become `-<hex>`. */
 export const fileKeyFor = (key: string): string =>
     `prefs/${key.replace(/[^A-Za-z0-9._-]/g, ch => `-${ch.codePointAt(0)!.toString(16)}`)}`;
 
@@ -100,8 +69,7 @@ export const readStore = async (key: string): Promise<{ ok: true; value: string 
     const res = await api.read(fileKey);
     if (!res.ok) {
         failedKeys.add(key);
-        // An unusable file store must not hide data that is still in the browser
-        // store; read the legacy copy and say the read went through it.
+        // The file can't be read; use the copy in the browser and say so.
         try {
             const legacy = localStorage.getItem(key);
             if (legacy !== null) return { ok: true, value: legacy };
@@ -109,9 +77,7 @@ export const readStore = async (key: string): Promise<{ ok: true; value: string 
         return { ok: false, error: res.error ?? 'read failed' };
     }
     failedKeys.delete(key);
-    // A write that fell back to localStorage while the file was unwritable is
-    // newer than whatever the file holds. Serve it and put it back in the file
-    // so the fallback copy is never stranded invisibly.
+    // This copy is newer than the file. Use it, and write it to the file.
     if (fellBackKeys.has(key)) {
         let fallback: string | null = null;
         try { fallback = localStorage.getItem(key); } catch { /* private mode */ }
@@ -143,8 +109,7 @@ export const readStore = async (key: string): Promise<{ ok: true; value: string 
     }
     const back = await api.read(fileKey);
     if (!back.ok || back.value !== legacy) {
-        // The copy did not survive a read-back. Serve the legacy bytes and let the
-        // next write try again; nothing has been deleted.
+        // The file doesn't match. Use the old copy; the next write tries again.
         recordFailure({ key, error: back.ok ? 'migration read-back mismatch' : (back.error ?? 'migration read failed'), at: Date.now(), fellBack: true });
         return { ok: true, value: legacy };
     }
@@ -152,8 +117,7 @@ export const readStore = async (key: string): Promise<{ ok: true; value: string 
     return { ok: true, value: back.value };
 };
 
-/** Write one key. On desktop a failed file write falls back to localStorage so
- *  the value is not lost, and records the failure either way. */
+/** Writes one key. If the file fails, the value goes to localStorage. */
 export const writeStore = async (key: string, value: string): Promise<{ ok: boolean; error?: string; backend: StoreBackendKind }> => {
     const api = bridge();
     if (!api) {
@@ -167,11 +131,8 @@ export const writeStore = async (key: string, value: string): Promise<{ ok: bool
         }
     }
     if (failedKeys.has(key)) {
-        // Refuse the FILE (see `failedKeys`) but keep the bytes recoverable: the
-        // same localStorage copy readStore falls back to is the live copy while
-        // the file is unreadable, and letting it go stale would lose every write
-        // for the length of the outage. The flag clears on the next successful
-        // read, and the next save then rewrites the file from memory.
+        // The file couldn't be read, so it isn't overwritten. The value goes to localStorage, which reads use in the
+        // meantime. After a successful read, the next save writes the file again.
         const error = `store key "${key}" is unavailable after a failed read — refusing to overwrite the file`;
         let fellBack = false;
         try {
@@ -184,8 +145,7 @@ export const writeStore = async (key: string, value: string): Promise<{ ok: bool
     }
     const res = await api.write(fileKeyFor(key), value);
     if (res.ok) {
-        // The file is the truth now: a fallback copy from an earlier failed
-        // write is OLDER and must never shadow it on a later read.
+        // The file is newest now; an older copy must not win later.
         fellBackKeys.delete(key);
         try { localStorage.removeItem(key); } catch { /* private mode */ }
         return { ok: true, backend: 'desktop-files' };
@@ -202,8 +162,7 @@ export const writeStore = async (key: string, value: string): Promise<{ ok: bool
 };
 
 export const removeStore = async (key: string): Promise<void> => {
-    // The key is gone from this process's view: neither a fallback copy nor a
-    // prior read failure may resurrect it on the next read or write.
+    // Deleted: nothing may bring it back.
     fellBackKeys.delete(key);
     failedKeys.delete(key);
     const api = bridge();
@@ -222,15 +181,8 @@ export const storeLocation = async (): Promise<string | null> => {
 };
 
 /**
- * Every store key on this machine that starts with `prefix`, or null when the
- * backend cannot enumerate (web/localStorage keeps its own namespace; use
- * PreferencesService.getAllKeys there). Desktop reads the file store directly,
- * so a caller never maintains a second index that can drift from the bytes.
- *
- * The keys are STORAGE ADDRESSES (the file path under the store root, without
- * `.json`) — not the caller-facing key, because a key holding a character
- * outside `[A-Za-z0-9._-]` is escaped on its way to a filename and a filename
- * cannot be un-escaped unambiguously. Read them back with `readStoreByFileKey`.
+ * All stored keys with this beginning, or null on the web. These are file names, not the original keys, so read them
+ * with `readStoreByFileKey`.
  */
 export const listStoreKeys = async (prefix: string): Promise<string[] | null> => {
     const api = bridge();
@@ -243,9 +195,7 @@ export const listStoreKeys = async (prefix: string): Promise<string[] | null> =>
     }
 };
 
-/** Read one storage address exactly as `listStoreKeys` returned it — no second
- *  escaping pass. This is how a caller enumerates-then-reads a store whose
- *  keys are not file-safe. */
+/** Reads a key exactly as `listStoreKeys` returned it. */
 export const readStoreByFileKey = async (fileKey: string): Promise<{ ok: boolean; value?: string | null; error?: string }> => {
     const api = bridge();
     if (!api) return { ok: false, error: 'no file store on this platform' };

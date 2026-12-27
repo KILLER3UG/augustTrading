@@ -1,22 +1,7 @@
 /**
- * SkillLibrary — the ONE skill browser.
- *
- * A skill is a folder: <slug>/SKILL.md plus optional references/, templates/,
- * scripts/ and assets/. The library is a grid of those documents; opening one
- * shows the reference's detail shape — a breadcrumb back, the document header,
- * and two tabs:
- *
- *   Overview — what the skill is for, plus its source and revision.
- *   Contents — the folder as a file tree (SKILL.md and every bundled file) beside
- *              a viewer that toggles between the rendered document and its raw
- *              source, with the frontmatter as a table and a per-file download.
- *
- * Reading is the default; writing is the Edit action, which reuses the same
- * draft/version/conflict machinery as before. There is no status, no approval
- * and no record — those belonged to the retired ledger. The model writes
- * through `skill_write`; this is the human's pen. Both go through
- * `writeSkillFile`, so a save here carries the same optimistic version check a
- * model update does.
+ * The skill library. A skill is a folder with SKILL.md and perhaps more files. An opened skill has two tabs: Overview,
+ * and Contents with its files as text or as they are written. Editing here and `skill_write` by a model both save
+ * through `writeSkillFile`, which refuses to overwrite a newer version.
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
@@ -47,8 +32,7 @@ interface SkillLibraryProps {
     initialSlug?: string | null;
     /** Configured providers, for the format-with-model resolution. */
     providers?: ProviderConfig[];
-    /** The model that reformats a skill, as `providerId::modelId` — the
-     *  composer's SINGLE ACTIVE MODEL (no per-feature picker). */
+    /** The model that brings a skill into the format, as `provider::model`: the one from the composer. */
     formatModel?: string;
 }
 
@@ -60,10 +44,7 @@ interface Draft {
     version?: string;
 }
 
-/** A new skill opens with the four headings already in place: the trader fills
- *  under them rather than remembering them, so a created skill is in the format
- *  by construction. The headings come from the one list `SKILL_BODY_SECTIONS`
- *  owns — the editor hint and the model's rewrite read the same names. */
+/** A new skill starts with the four headings from `SKILL_BODY_SECTIONS`. */
 const emptyDraft = (): Draft => ({
     name: '',
     description: '',
@@ -95,11 +76,9 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
     const [armed, setArmed] = useState<string | null>(null);
     const [formatting, setFormatting] = useState(false);
     const [note, setNote] = useState<{ kind: 'ok' | 'error'; text: string } | null>(null);
-    // The editor body toggles between the raw SKILL.md text and its rendered
-    // markdown, so what is being written is what the reader will see.
+    // Switches the editor between the text and how it will look.
     const [preview, setPreview] = useState(false);
-    // Detail reading state. Contents leads, because the document itself is what
-    // a skill IS; the Overview is the one-screen answer to "should I read it".
+    // Contents first: the document is what matters.
     const [tab, setTab] = useState<DetailTab>('contents');
     const [openFile, setOpenFile] = useState('SKILL.md');
     const [raw, setRaw] = useState(false);
@@ -151,8 +130,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
             || s.description.toLowerCase().includes(needle));
     }, [skills, query]);
 
-    /** Every file in the skill's folder, head first. Content is the live
-     *  notebook bytes (no copy) — the same store the model reads. */
+    /** All files of the skill, SKILL.md first, straight from the notebook. */
     const filesOfCurrent = useMemo<Array<{ path: string; content: string }>>(() => {
         if (!current) return [];
         return [
@@ -175,12 +153,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
 
     const save = async (): Promise<void> => {
         if (!draft || conflict) return;
-        // CREATE only: the human's pen must produce a document IN the format.
-        // The service stays permissive — the model's `skill_write` path is
-        // governed by its own tool description and the duplicate scan, and the
-        // contract pins a sectionless create as legal. The editor is where a
-        // skill is BORN, and it scaffolds the headings precisely so this check
-        // is a guarantee rather than a chore.
+        // Only new skills must have the headings. Models may write skills without them.
         if (!draft.slug) {
             const issues = skillFormatIssues(
                 composeSkillMarkdown(draft.name, draft.description, draft.body),
@@ -292,16 +265,13 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
 
     const editing = draft !== null;
 
-    // Guidance, not a gate: the hint names the suggested headings the body
-    // does not have yet; a save without them is never refused.
+    // Only a hint; saving works without them.
     const missingSections = useMemo(
         () => (draft ? missingSkillSections(draft.body) : []),
         [draft],
     );
 
-    /** The provider config the format picker names, or null when the pick is
-     *  empty or names a model no configured provider lists. A null here is a
-     *  disabled button with a reason, never a call sent to the wrong model. */
+    /** The provider for the format button. Null switches the button off. */
     const formatConfig = useMemo<ProviderConfig | null>(() => {
         if (!formatModel) return null;
         const [providerId, ...rest] = formatModel.split('::');
@@ -327,8 +297,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
         }
     };
 
-    /** Format problems per skill, so a card can say "this one is not in the
-     *  format" without re-deriving the answer in four places. */
+    /** How many format problems each skill has, for its card. */
     const issueCountBySlug = useMemo(() => {
         const map = new Map<string, number>();
         for (const s of skills) {
@@ -346,7 +315,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
     const inputClass = 'min-w-0 flex-1 rounded-control border border-hairline bg-surface-panel px-3 py-1.5 text-ui-dense text-zinc-200 placeholder:text-zinc-600 focus:border-line focus:outline-none';
     const buttonClass = 'inline-flex items-center gap-1.5 rounded-control border border-hairline bg-zinc-800 px-3 py-1.5 text-ui-dense font-medium text-zinc-200 hover:border-line hover:bg-zinc-700';
 
-    /* ── Library view ─────────────────────────────────────────────── */
+    /* The list */
     const libraryView = (
         <>
             <div className="flex flex-wrap items-center gap-2">
@@ -412,9 +381,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
                     {fetching ? 'Fetching…' : 'Fetch URL'}
                 </button>
             </div>
-            {/* The reformat runs on the composer's SINGLE ACTIVE MODEL —
-                App resolves the pair; there is deliberately no picker here
-                (2026-11-23, one model decision in the app). */}
+            {/* Uses the composer's model; there is no choice here. */}
 
             <div className="flex items-center gap-2 pt-1">
                 <h3 className="text-ui-sm text-zinc-500">Your skills</h3>
@@ -494,7 +461,7 @@ export const SkillLibrary: React.FC<SkillLibraryProps> = ({
         </>
     );
 
-    /* ── Detail views ─────────────────────────────────────────────── */
+    /* One skill */
     const detailHeader = current && (
         <div className="flex flex-col gap-3">
             <div className="flex items-center gap-2">

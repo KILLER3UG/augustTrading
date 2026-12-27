@@ -1,33 +1,17 @@
 /**
- * chartTriggers — the pure half of the "watch or schedule" harness: the
- * model arms a PRICE watch ("tell me when BTC prints above 112,000") or a
- * TIME wake ("check the chart back in 30 minutes"), and when the condition
- * holds the harness wakes the model with a trigger signal it can act on —
- * evaluate the setup live and alert the user. Pure + dependency-free (like
- * tradePlanLevels), so the semantics are unit-testable with no React/network.
- *
- * Fire-once: every armed watch fires AT MOST once and is then removed by the
- * service — a "ready to trade" alert that re-pings every tick is a bug.
- * Unlike plan levels (advisory touches on an existing plan), a watch is a
- * promise about the FUTURE: `watchService.arm` REFUSES a price condition the
- * live tape already satisfies, because firing it on the tick it was armed told
- * the trader something they already knew and spent a model turn saying so. A
- * TIME wake is different — its deadline is in the future by construction
- * (`inMinutes ≥ 1`), and one whose minute has already passed on an app reopen
- * still owes the model its turn.
+ * The rules for the watches a model sets: a price ("tell me when BTC is above 112,000") or a time ("look again in 30
+ * minutes"). Each fires at most once. watchService stores and checks them; it refuses a price that is already reached.
+ * A time that passed while the app was closed still counts.
  */
 
 import { phtClock } from '../../utils/timezone';
 import { baseOf, quoteOf } from '../../utils/symbol';
 import { priceArgError } from './tradePlanLevels';
 
-/** Canonical full futures symbol from a model-supplied one ('BTC' → 'BTCUSDT',
- *  'BTC/USDT' → 'BTCUSDT', 'BTCUSDT' unchanged) — the utils/symbol doctrine
- *  (PR#5). Arming a watch under a bare base was a silent death loop: the live
- *  feed ticks the FULL symbol so the watch never matched, the REST poll 400'd
- *  on every 5s attempt (fetchMarkPrice('BTC')), and cancel/disarm by the full
- *  symbol could not remove it. Empty input falls through to the caller's
- *  default (already canonical from the viewed chart). */
+/**
+ * The full name of a coin: 'BTC' and 'BTC/USDT' become 'BTCUSDT'. The live prices use the full name, so a watch on
+ * 'BTC' would never fire. Empty stays empty, and the caller uses the chart's coin.
+ */
 function normalizeWatchSymbol(value: string): string {
     const trimmed = value.trim();
     return trimmed ? `${baseOf(trimmed)}${quoteOf(trimmed)}` : trimmed;
@@ -46,10 +30,7 @@ interface PriceWatch {
     /** Epoch ms deadline; expired watches are dropped silently. */
     expiresAt: number;
     createdAt: number;
-    /** The dock session that armed it. The wake must reach THAT thread: the
-     *  queue used to hand every signal to whichever session was on screen, so a
-     *  watch armed for one chart could be answered in another
-     *  (the 2026-10-27 audit L-7). Absent for a watch armed before this field. */
+    /** The chat session that set it, so that the answer comes back there. Older watches don't have it. */
     sid?: string;
 }
 
@@ -74,10 +55,7 @@ export interface WatchFired {
     price: number | null;
     /** Epoch ms. */
     at: number;
-    /** True when this event is the watch's DEADLINE passing without the
-     *  condition ever holding — a lapse the trader was promised a report
-     *  on, not a trigger. The subscriber records it in the thread that
-     *  armed the watch; it does not ping the OS. */
+    /** True when the time ran out before the price was reached. The session is told, without a system notification. */
     expired?: boolean;
 }
 
@@ -92,14 +70,12 @@ export const watchConditionHolds = (w: WatchItem, price: number | null, nowMs: n
 export const watchExpired = (w: WatchItem, nowMs: number): boolean =>
     w.kind === 'price' && nowMs > w.expiresAt;
 
-/** Parse + validate the watch_price tool arguments. Returns null on reject
- *  (the caller surfaces the reason to the model). */
+/** Reads the arguments of watch_price. Null when they are wrong; the caller tells the model why. */
 export const parsePriceWatch = (args: Record<string, unknown>, defaults: {
     symbol: string; makeId: () => string; nowMs: number;
 }): { watch?: PriceWatch; error?: string } => {
     const priceRaw = typeof args.price === 'number' ? args.price : Number(args.price);
-    // The shared rule, not a third copy: the drawing tools took any finite
-    // number, so 0 became a watch trigger at a price that cannot exist.
+    // 0 or a negative price is refused, as for the drawing tools.
     const badPrice = priceArgError(priceRaw, 'price');
     if (badPrice) return { error: badPrice };    const condition = args.condition === 'below' ? 'below' : args.condition === 'above' ? 'above' : null;
     if (!condition) return { error: 'condition must be "above" or "below"' };
@@ -108,9 +84,7 @@ export const parsePriceWatch = (args: Record<string, unknown>, defaults: {
     return {
         watch: {
             kind: 'price', id: defaults.makeId(),
-            // Model-supplied symbols are normalized to the canonical full
-            // futures form; the default comes from the viewed chart and is
-            // trusted. Empty/garbage-free args.symbol falls through to it.
+            // The full name, or the chart's coin.
             symbol: normalizeWatchSymbol(String(args.symbol ?? '')) || defaults.symbol,
             condition, price: priceRaw,
             note: String(args.note ?? 'target reached').slice(0, 200),
@@ -129,9 +103,7 @@ export const parseTimeWake = (args: Record<string, unknown>, defaults: {
     return {
         wake: {
             kind: 'time', id: defaults.makeId(),
-            // Model-supplied symbols are normalized to the canonical full
-            // futures form; the default comes from the viewed chart and is
-            // trusted. Empty/garbage-free args.symbol falls through to it.
+            // The full name, or the chart's coin.
             symbol: normalizeWatchSymbol(String(args.symbol ?? '')) || defaults.symbol,
             atMs: defaults.nowMs + minutes * 60_000,
             note: String(args.note ?? 'scheduled re-check').slice(0, 200), createdAt: defaults.nowMs,
@@ -148,8 +120,7 @@ const describeWatch = (w: WatchItem, nowMs = Date.now()): string => {
     return `${w.symbol} scheduled re-check at ${phtClock(w.atMs)} PHT, in ${inMin}m [${w.id}]`;
 };
 
-/** The armed-watches block the model reads with every message: what it is
- *  waiting on, so it never double-arms and can reason about pending alerts. */
+/** The watches that are set, sent with every question, so that the model doesn't set one twice. */
 export const describeWatchesForModel = (watches: WatchItem[], nowMs = Date.now()): string => {
     if (watches.length === 0) return '';
     return [
@@ -159,23 +130,15 @@ export const describeWatchesForModel = (watches: WatchItem[], nowMs = Date.now()
     ].join('\n');
 };
 
-/** A watch's OWN deadline — a price watch's expiry, a time wake's scheduled
- *  minute. Never the moment the harness noticed: a watch that lapsed while the
- *  app was shut is noticed on the next boot, and printing `fired.at` there
- *  claimed a deadline as far from the real one as the app was closed. */
+/** The watch's own end time. It can be long before it was noticed, for example while the app was closed. */
 const watchDeadline = (w: WatchItem): number => (w.kind === 'price' ? w.expiresAt : w.atMs);
 
-/** The trigger-fired signal text handed to the model when a watch completes —
- *  either because the condition held or because its deadline passed first.
- *  An EXPIRED watch closes the promise the note made ("check back in 30
- *  minutes"): before this it was deleted in silence and the seat never
- *  learned the wait was over with nothing to report. */
+/** The text for the model when a watch fired or ran out. */
 export const formatWatchFiredForModel = (fired: WatchFired, armedCount: number): string => {
     const { watch, price } = fired;
     const when = phtClock(fired.at);
     if (fired.expired) {
-        // Only a price watch can lapse (watchExpired is price-only); describe
-        // any other kind from its own fields rather than assume.
+        // Only a price watch can run out.
         const cond = watch.kind === 'price'
             ? `${watch.symbol} ${watch.condition} ${watch.price}`
             : describeWatch(watch, fired.at);
@@ -190,8 +153,7 @@ Close the loop in one short line: tell the user the watch lapsed without the lev
     const cond = watch.kind === 'price'
         ? `${watch.symbol} printed ${price ?? '—'}, ${watch.condition} the watched ${watch.price}`
         : `the scheduled ${watch.symbol} re-check time arrived (${phtClock(watch.atMs)} PHT)${price !== null ? ` with mark ${price}` : ''}`;
-    // Instruction on its own line — see formatLevelHitForModel: the notice
-    // row shows the first line, and "ACT ON IT NOW…" is for the model only.
+    // The instruction goes on a second line: the chat shows only the first.
     const event = [
         `[HARNESS TRIGGER — scheduled watch fired, not the user] Watch ${watch.id}: ${cond}. Time ${when} PHT.`,
         `The note you attached when arming it: "${watch.note}".`,
@@ -201,11 +163,7 @@ Close the loop in one short line: tell the user the watch lapsed without the lev
 Act on it now: pull a fresh read (desk tools), tell the user whether their awaited condition is here and whether the setup is ready to trade or not, and arm a new watch only if there is a specific reason to.`;
 };
 
-/** Several watches hitting their deadlines in one sweep (the service's 1s
- *  clock evaluates in a burst) become ONE transcript record — N instruction
- *  blocks for the same close-the-loop ask is noise, and the store's signal
- *  queue caps at 8, so a 10-lapse burst as separate signals would drop the
- *  oldest two. Grouped per session by the caller. */
+/** Several watches that ran out together become one text. The queue holds only 8. */
 export const formatWatchesLapsedForModel = (fireds: WatchFired[], armedCount: number): string => {
     const lines = fireds.map(f => {
         const w = f.watch;
@@ -223,10 +181,7 @@ export const formatWatchesLapsedForModel = (fireds: WatchFired[], armedCount: nu
 Close the loop in one short line per watch: tell the user each wait ended without its level printing. Do not run fresh analyses for these, and do not re-arm the same watches on your own.`;
 };
 
-/** An armed watch DROPPED to make room for a newer one — deliberately NOT
- *  worded as a lapse: the deadline had not passed and the condition was never
- *  tested again. The arm receipt promised the seat a wake, so the drop owes it
- *  a record, and that record must say what actually happened. */
+/** The watch had to make room for a newer one. The text says that, because its time wasn't over. */
 export const formatWatchEvictedForModel = (watch: WatchItem, armedCount: number): string => {
     const cond = watch.kind === 'price'
         ? `${watch.symbol} ${watch.condition} ${watch.price}`
