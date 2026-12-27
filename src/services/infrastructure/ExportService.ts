@@ -254,7 +254,6 @@ const redactForgedTools = (value: unknown): unknown => {
  *   rolling_window_data           services/backtesting/ModelPerformanceService.ts:774
  *   model_confidence_calibration  services/backtesting/ModelPerformanceService.ts:1236
  *   confidence_calibration        (the legacy key the line above migrates FROM)
- *   confluence_historical_stats   services/analysis/TimeframeConfluenceService.ts:206
  *
  * The learning loop added four more that bypass Preferences the same way,
  * all of them invisible to a backup before this list knew them. The symbol is
@@ -321,7 +320,6 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     'rolling_window_data',
     'model_confidence_calibration',
     'confidence_calibration',
-    'confluence_historical_stats',
     'memory_amendments_v1',
     'august_harness_lessons_v1',
     'trader_learning_v1',

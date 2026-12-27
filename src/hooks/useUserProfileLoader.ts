@@ -15,10 +15,6 @@ import { syncProfileMemory } from '../services/learning/notebook/profileNote';
 import { hydrateRegimeLedger } from '../services/learning/regimeLedger';
 import { runWeeklyReviewIfDue } from '../services/learning/periodReviews/weeklyReview';
 import { runMonthlyReportIfDue } from '../services/learning/periodReviews/monthlyReport';
-import {
-    initConfluenceService,
-    syncConfluenceFromTradeLog,
-} from '../services/analysis/TimeframeConfluenceService';
 import { setInsightsUser } from '../services/learning/insights/insightStore';
 import { migrateInsightPreference, migrateProfileInsights } from '../services/learning/insights/migrateInsights';
 import { resolveBootActiveConversation } from '../services/trade/activeConversationPointer';
@@ -387,8 +383,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             await import('../services/trade/autonomySettings').then(m => m.initAutonomy(username));
             await import('../services/trade/autonomyEngine').then(m => m.ensureBackgroundLoops());
             if (isStale()) return;
-            await initConfluenceService();
-            if (isStale()) return;
             await migrateInsightPreference();
             if (isStale()) return;
             await GlobalLearningService.setActiveUser(username);
@@ -454,7 +448,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                         hybridIntelligenceEnabled: (profile?.settings as { isHybridIntelligenceEnabled?: boolean } | undefined)?.isHybridIntelligenceEnabled,
                     });
                 } catch { /* a failed hydration degrades to the pre-F10 behavior */ }
-                syncConfluenceFromTradeLog(loadedTrades);
 
                 void runWeeklyReviewIfDue(username, loadedTrades).then(res => {
                     if (res) devLog('[WeeklyReview] digest generated:', res.impulse.slice(0, 80));
