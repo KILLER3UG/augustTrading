@@ -34,7 +34,7 @@ and [learning-loop.md](learning-loop.md) (the memory loop in depth).
 
 | Node | Trigger | Reads | Writes | Budget | Failure edge |
 |---|---|---|---|---|---|
-| **WebSocket tick** (`TradeView` mark effect) | markPrice ~1s + kline closed flag | chart snapshot (drawings, ATR14, evalCandles), `chatSnap.activeId` | `levelWatch.tick(symbol, price, {atr14})`, `watchService.tick`, `tickDrawingWatches` | none (passive read) | early return on non-finite price; snapshot/symbol mismatch skips |
+| **WebSocket tick** (`usePriceWatches`) | markPrice ~1s + kline closed flag | chart snapshot (drawings, ATR14, evalCandles), `activeId` | `levelWatch.tick(symbol, price, {atr14})`, `watchService.tick`, `tickDrawingWatches` | none (passive read) | early return on non-finite price; snapshot/symbol mismatch skips |
 | **`watchdogCore.evaluateDrawingWatch`** | every tick, per watched drawing | drawing geometry, ATR, candles | latch state map | ATR tolerance + 0.5·ATR hysteresis + bar cooldown | returns no event (no throw) |
 | **`sentinelLoop` via `evaluateSentinelTrigger`** | watchdog event | isolated packet ONLY (profile slice + Tier 0 summary + skill hint + event) — **never chat prose** | notice queue (≤12), autonomy ledger | budget 24/h · 90s/symbol cooldown · backoff 30s→15min · paused = no model | deterministic fallback on any model failure; `SILENT_DISMISS`/`SILENT_MAINTAIN` never reach chat |
 | **`maintainAgentDrawings`** | same tick, 60s/symbol | `model` drawings bucket ONLY (`origin:'agent'`) | expiry + cap ≤8 + `august:agent-drawings-changed` event + ledger record | 60s/symbol throttle | catch → no-op; user bucket structurally unreachable |

@@ -71,7 +71,7 @@ const POLL_INTERVAL_MS = 5000;
  *  frames every 1 s keeps the poll dormant via the early-return in armTimer. */
 const POLL_ARM_MS = 2000;
 
-interface FuturesLiveFeed {
+export interface FuturesLiveFeed {
     markIndex: LiveMarkIndex | null;
     ticker: LiveTicker | null;
     /** The order book, as a store its own components subscribe to: ten pushes a

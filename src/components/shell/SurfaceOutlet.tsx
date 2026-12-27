@@ -29,7 +29,7 @@ import SidebarToggle from './SidebarToggle';
 import { LayoutMiniToggle } from './LayoutSwitch';
 import * as chatStore from '../../services/trade/chatStore';
 import type { AppSurface } from '../../hooks/useSurface';
-import type { TradeViewProps } from '../trade/TradeView';
+import type { TradeViewProps } from '../trade/workspace/tradeViewProps';
 
 import { LoadingFallback } from '../shared/LoadingFallback';
 

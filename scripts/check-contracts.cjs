@@ -3223,7 +3223,8 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 (() => {
     const read = readSource;
     const sessionChip = read('src/components/shared/SessionChip.tsx');
-    const trade = read('src/components/trade/TradeView.tsx');
+    const trade = read('src/components/trade/workspace/TickerBar.tsx') + read('src/components/trade/workspace/ChartFooter.tsx')
+        + read('src/components/trade/TradeView.tsx');
     const composer = read('src/components/trade/panels/ChatComposer.tsx');
     const chart = read('src/components/trade/TradingChart.tsx');
     const chrome = read('src/components/shell/shellChrome.tsx');
