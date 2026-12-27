@@ -1,7 +1,6 @@
 /**
- * "Watch the market and tell me when a setup is tradable": the shortlist, the
- * once-per-candle background scan, the trigger that fires on it, and the
- * exchange budget a 500-coin scan must stay inside.
+ * "Watch the market and tell me when a setup is tradable": the shortlist, the scan once per candle, the trigger, and
+ * the number of requests a scan of 500 coins may use.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

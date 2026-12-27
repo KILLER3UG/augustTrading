@@ -1,11 +1,6 @@
 /**
- * The trader's desktop data for the Settings → Data round trip
- * (`tests/backupRestoreDesktop.test.ts`), shared by the machine that backs up
- * and the fresh machine that restores, so both ends assert the same values.
- *
- * The username carries a space ON PURPOSE: the file store cannot hold one, so
- * every username-scoped key is escaped on its way to a filename — the spelling
- * split where the desktop store defects lived.
+ * The data for the backup test (`tests/backupRestoreDesktop.test.ts`), shared by both machines. The username has a
+ * space on purpose, because file names can't, so its keys must be escaped.
  */
 import { MessageRole, type Conversation, type UserProfile } from '../../src/types';
 
@@ -75,8 +70,7 @@ export const CHAT_SESSIONS = [
 
 export const chatSessionsKey = (user = USER): string => `trade_chat_sessions_v1_${user}`;
 
-/** Raw-localStorage owners (RAW_LOCAL_STORAGE_PREFIXES): their readers call
- *  `localStorage.getItem` directly, so that is where a restore must put them. */
+/** Keys whose readers use localStorage directly, so a restore must put them there. */
 export const RAW_KEYS: Readonly<Record<string, string>> = {
     last_active_user: USER,
     // A plain string, not JSON: travels in the raw-string envelope.

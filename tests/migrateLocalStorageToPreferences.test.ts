@@ -1,18 +1,8 @@
 /**
- * `migrateLocalStorageToPreferences`, run for real on a native (Capacitor) platform.
- *
- * The one-time move `dbService.initDatabase` runs before the SQLite migration:
- * every WebView localStorage key is copied into Capacitor Preferences
- * (SharedPreferences on Android), so a WebView data clear no longer takes the
- * trader's settings and per-user stores with it.
- *
- * Nothing is mocked in the service under test. `CapacitorCustomPlatform` is
- * Capacitor's own hook for a non-web platform: it makes
- * `Capacitor.isNativePlatform()` true, and the Preferences plugin falls back to
- * its shipped JS implementation. That implementation writes
- * `window.localStorage`, so `window.localStorage` here is a store of its own
- * (SharedPreferences), apart from the WebView's `localStorage` the migration
- * reads. That separation is exactly what the native device has.
+ * The one-time move on Android and iOS: every localStorage key is copied to Capacitor Preferences, so clearing the
+ * WebView's data no longer deletes the trader's settings.
+ * `CapacitorCustomPlatform` makes Capacitor think that it is native. Its Preferences plugin then writes to
+ * `window.localStorage`, so that is a separate store here, apart from the `localStorage` the move reads.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

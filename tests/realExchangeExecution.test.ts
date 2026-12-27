@@ -49,7 +49,7 @@ describe('real exchange core — Bitget, Binance Futures, and OKX', () => {
             proposal: sampleProposal(),
             connection: c,
             equityUsd: 10_000,
-            riskPct: 2, // clamped to 1% = $100 risk -> $100 / $1000 stop = 0.1 BTC ($5000 notional) -> capped to $1000 notional = 0.02 BTC
+            riskPct: 2, // Risk is limited to 1% = $100. $100 / $1000 stop = 0.1 BTC ($5000), then limited to $1000 = 0.02 BTC.
             leverage: 20, // clamped to 5x
             orderType: 'limit',
         });
@@ -197,8 +197,8 @@ describe('real exchange core — Bitget, Binance Futures, and OKX', () => {
             `Expected real type="submit" button in RealExchangeForm, got: ${formHtml}`,
         );
 
-        // Structural security invariant: NO desk tool or agent bridge file may
-        // import ExchangeService or call exchange_execute_order / exchange_preview_order.
+        // No desk tool and no agent file may import ExchangeService or call exchange_execute_order or
+        // exchange_preview_order.
         const root = path.resolve(process.cwd(), 'src');
         const scanDirs = [
             path.join(root, 'services', 'analysis', 'deskTools'),

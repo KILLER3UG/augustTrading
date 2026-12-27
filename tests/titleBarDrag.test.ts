@@ -1,8 +1,6 @@
 /**
- * The title bar drags the window through `data-tauri-drag-region`, never through
- * CSS. WebView2 builds a CSS drag area out of small native windows, about 38 around
- * the header's buttons, and moved them all on every price tick: a quarter of a core
- * on the thread that also answers saves and alerts, until the app stopped answering.
+ * The window is dragged by `data-tauri-drag-region`, never by CSS. For CSS, WebView2 makes about 38 small windows
+ * around the buttons and moves them on every price change, until the app stops answering.
  */
 import { it } from 'node:test';
 import assert from 'node:assert/strict';

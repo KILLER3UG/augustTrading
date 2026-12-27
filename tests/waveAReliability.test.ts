@@ -1,7 +1,5 @@
-// Wave A reliability pins — rate limiting, backward range fetch, trade_math
-// guards, VWAP anchors, universe verification, fib conventions, order-book
-// microstructure and funding carry. All deterministic: global fetch is mocked
-// per test and restored immediately.
+// Request limits, reading candles backward, the checks in trade_math, VWAP anchors, coin names, Fibonacci, the order
+// book and funding. `fetch` is replaced for each test and restored after it.
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -26,8 +24,6 @@ import { FIB_EXTENSION_RATIOS } from '../src/services/trade/chartGeometry';
 import { executeDeskTool } from '../src/services/analysis/DeskToolsService';
 import type { ChartDrawing } from '../src/services/trade/chartDrawings';
 import type { EvalCandle } from '../src/services/trade/chartGeometry';
-
-// ─── fetch mock plumbing ─────────────────────────────────────────────────────
 
 type MockResponse = { status?: number; headers?: Record<string, string>; json?: unknown };
 type MockHandler = (url: string) => MockResponse | Promise<MockResponse>;
@@ -107,8 +103,6 @@ const marketHandler = (): MockHandler => (url) => {
 
 const near = (a: number, b: number, eps = 1e-6): boolean => Math.abs(a - b) <= eps;
 
-// ─── F1: rate limiting ───────────────────────────────────────────────────────
-
 describe('Wave A — F1 futures rate limiting', () => {
     beforeEach(() => __futuresRateLimitTestHooks.reset());
 
@@ -159,11 +153,8 @@ describe('Wave A — F1 futures rate limiting', () => {
                 ? { status: 429, headers: { 'retry-after': '1' }, json: {} }
                 : { json: {}, headers: { 'x-mbx-used-weight-1m': '500' } };
         }, async (calls) => {
-            // The 1s inline backoff is real production logic; the WALL wait is
-            // not what this test proves. Run the same decisions on a test clock
-            // that the injected delay advances, so the latched cooldown expires
-            // without sleeping a real second (both restored by withMockedFetch's
-            // reset). Every assertion below is unchanged.
+            // The delay moves a test clock, so the pause of one second ends without waiting. withMockedFetch restores
+            // both.
             let fakeNow = Date.now();
             __futuresRateLimitTestHooks.setNowImpl(() => fakeNow);
             __futuresRateLimitTestHooks.setDelayImpl(async (ms) => { fakeNow += ms + 1; });
@@ -184,9 +175,7 @@ describe('Wave A — F1 futures rate limiting', () => {
             pingCalls += 1;
             return pingCalls === 1 ? { status: 429, json: {} } : { json: {} };
         }, async (calls) => {
-            // Same test-clock swap as above: the default-backoff DECISION is
-            // pinned here, not the 2s wall wait. Reset in withMockedFetch
-            // restores the real clock and the real delay.
+            // The same test clock. What is checked is the decision to wait 2 seconds, not the waiting.
             let fakeNow = Date.now();
             __futuresRateLimitTestHooks.setNowImpl(() => fakeNow);
             __futuresRateLimitTestHooks.setDelayImpl(async (ms) => { fakeNow += ms + 1; });
@@ -246,8 +235,6 @@ describe('Wave A — F1 futures rate limiting', () => {
     });
 });
 
-// ─── F2: backward fetchRange ────────────────────────────────────────────────
-
 describe('Wave A — F2 backward fetchRange', () => {
     beforeEach(() => __futuresRateLimitTestHooks.reset());
 
@@ -291,8 +278,6 @@ describe('Wave A — F2 backward fetchRange', () => {
         });
     });
 });
-
-// ─── F3: trade_math guards ──────────────────────────────────────────────────
 
 describe('Wave A — F3 trade_math guards', () => {
     beforeEach(() => __futuresRateLimitTestHooks.reset());
@@ -357,8 +342,6 @@ describe('Wave A — F3 trade_math guards', () => {
     });
 });
 
-// ─── 8b: funding carry ──────────────────────────────────────────────────────
-
 describe('Wave A — 8b trade_math funding carry', () => {
     beforeEach(() => __futuresRateLimitTestHooks.reset());
 
@@ -409,8 +392,6 @@ describe('Wave A — 8b trade_math funding carry', () => {
     });
 });
 
-// ─── F4: vwap anchors ───────────────────────────────────────────────────────
-
 describe('Wave A — F4 vwap anchor validation', () => {
     beforeEach(() => __futuresRateLimitTestHooks.reset());
 
@@ -429,9 +410,8 @@ describe('Wave A — F4 vwap anchor validation', () => {
 
     it('a valid anchor still computes the anchored VWAP', async () => {
         await withMockedFetch(marketHandler(), async () => {
-            // asof = the mock market's own clock. session_open reads 5m bars
-            // from UTC midnight of asof; on the real clock this failed for the
-            // first ~75 min of every UTC day (fewer than ATR14's 15 bars).
+            // Use the fake market's clock. session_open reads 5m bars from midnight UTC, and ATR14 needs 15, so on the
+            // real clock this fails for the first 75 minutes of each day.
             const raw = await runVwapTool('BTCUSDT', 'session_open', undefined, NOW);
             const parsed = JSON.parse(raw);
             assert.equal(parsed.data_quality.available, true);
@@ -439,8 +419,6 @@ describe('Wave A — F4 vwap anchor validation', () => {
         });
     });
 });
-
-// ─── F5: universe verifier ──────────────────────────────────────────────────
 
 describe('Wave A — F5 verifySymbolAgainstUniverse', () => {
     beforeEach(() => __futuresRateLimitTestHooks.reset());
@@ -456,9 +434,8 @@ describe('Wave A — F5 verifySymbolAgainstUniverse', () => {
         await withMockedFetch(() => { throw new Error('offline'); }, async () => {
             assert.equal(await verifySymbolAgainstUniverse('BTCUSDT'), 'unverified');
         });
-        // A hanging feed must time the budget out — and the coalesced
-        // in-flight universe fetch must SETTLE (reject) so later callers
-        // are not stuck waiting on a wedged promise.
+        // With a feed that hangs, the time limit must end the wait, and the shared request must fail, so that later
+        // callers don't wait forever.
         await withMockedFetch(() => new Promise<MockResponse>((_resolve, reject) => {
             setTimeout(() => reject(new Error('wedged')), 200);
         }), async () => {
@@ -496,8 +473,6 @@ describe('Wave A — F5 verifySymbolAgainstUniverse', () => {
         });
     });
 });
-
-// ─── Fibonacci conventions ──────────────────────────────────────────────────
 
 describe('Wave A — Fibonacci conventions', () => {
     const mkCandles = (n: number): EvalCandle[] => Array.from({ length: n }, (_, i) => ({
@@ -594,8 +569,6 @@ describe('Wave A — Fibonacci conventions', () => {
         assert.ok(L['0.705'] < L['0.618'] && L['0.618'] < L['0.382'], 'deeper ratios sit nearer the swing origin');
     });
 });
-
-// ─── 8a: order-book microstructure ──────────────────────────────────────────
 
 describe('Wave A — 8a order-book slippage & microprice', () => {
     const asks = [{ price: 100, qty: 1 }, { price: 101, qty: 2 }, { price: 102, qty: 4 }];

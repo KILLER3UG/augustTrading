@@ -3,10 +3,8 @@ import assert from 'node:assert/strict';
 import { resolveHorizontalLabelOffsets } from '../src/services/trade/chartGeometry';
 
 /**
- * The horizontal pills an AI plan paints (`AI · SL 59,660`, `AI · Entry
- * 59,380`, `AI · TP1 57,557`) sit 14px tall on a left anchor. On a 4h chart
- * 280 dollars is ~18 screen px, so two of them stack into one unreadable blob
- * unless the renderer deconflicts them. This is that rule, minus the canvas.
+ * A plan's labels are 14px high. On a 4h chart, 280 dollars is about 18px, so two of them would lie over each other
+ * unless they are moved apart.
  */
 
 const LAYOUT = { pillHeight: 14, minGap: 3, minY: 2, maxY: 600 };
@@ -89,8 +87,7 @@ describe('chartGeometry.resolveHorizontalLabelOffsets', () => {
         assert.ok(ys[0] >= LAYOUT.minY);
         assert.ok(ys[ys.length - 1] + LAYOUT.pillHeight <= LAYOUT.maxY + 1e-9,
             `last pill bottom ${ys[ys.length - 1] + LAYOUT.pillHeight} exceeds ${LAYOUT.maxY}`);
-        // A stack that runs off the bottom is nudged UP as a group (the whole
-        // stack cannot sit on the bottom edge), and every moved pill reports it.
+        // A stack that passes the bottom moves up as a whole, and every moved label says so.
         assert.ok(out[0].labelY < 575, 'the stack must move up, not clip');
         assert.ok(out.every(p => p.offsetY < 0));
     });

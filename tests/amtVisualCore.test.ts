@@ -1,16 +1,6 @@
 /**
- * amtVisualCore.test.ts — the AMT Auction Audit inline visual card's pure
- * parser (`src/services/trade/amtVisualCore.ts`) and its dispatch through
- * `parseToolVisualsFromPayloads`.
- *
- * Pins:
- *   1. a full HANDOFF D1 schema fixture parses without inventing values;
- *   2. null feeds stay null and are named in `missingFeeds`;
- *   3. malformed JSON (and missing core fields) -> null, never a throw;
- *   4. value-bar fractions stay inside [0,1] and stay ordered
- *      val <= poc <= vah, across discount / equilibrium / premium prices;
- *   5. the four fixed scenario branches and their deterministic activation;
- *   6. both tool names route through `parseToolVisualsFromPayloads`.
+ * The parser of the auction card (services/trade/amtVisualCore.ts): it makes up no values, missing feeds stay null and
+ * are named, damaged input gives null, the value bar stays within 0 to 1 and in order, and both tool names reach it.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

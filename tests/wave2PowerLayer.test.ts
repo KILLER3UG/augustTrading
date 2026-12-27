@@ -1,20 +1,10 @@
 /**
- * wave2PowerLayer — offline runtime verification for Wave 2 (Claude-Code-for-Trading Power Layer):
- *
- *  1. Read-only Plan Mode: 3-seam lock (wire filter, load_tools filter, hard dispatch
- *     refusal), watch suppression in present_trade, cross-surface chatStore sync, and
- *     TradeProposalCard unlock control.
- *  2. Historical pattern micro-backtester (`setup_replay`): zero-lookahead invariance,
- *     conservative intrabar stop-before-target fill, non-overlapping trades, negative
- *     fee drag on wins & losses, Wilson CI, thin-sample refusal, and <250ms budget.
- *  3. Non-repainting divergences (`divergences`): regular & hidden bullish/bearish
- *     across RSI, MACD histogram, and CVD; unconfirmed tail exclusion; Unix-second
- *     coordinate parity with `drawableLevelsFor` and `drawToolLevels` (`kind: 'trend'`).
- *  4. Condition-scoped trading rules (`scopedRules`): chop, extreme funding, drawdown
- *     cooldown, kill-switch, graceful null omission, and KV-cache prefix purity.
- *  5. Harness diagnostics (`/context`, `/doctor`) & slash parser: safe without
- *     `window.electronAPI`, empty paper store, or 0 mark; safe argument parsing.
- *  6. `TOOL_REGISTRY` parity for `setup_replay` and `divergences`.
+ * 1. Plan Mode: tools that write are not offered, can't be loaded and are refused.
+ * 2. The test of a setup on past bars (`setup_replay`): no look ahead, stop before target in one bar, no overlapping
+ *    trades, fees, and a refusal when there are too few.
+ * 3. Divergences that don't change later (`divergences`).
+ * 4. Rules that apply only in some conditions (`scopedRules`).
+ * 5. `/context` and `/doctor`, also without a desktop or any data.
  */
 
 import { describe, it } from 'node:test';
@@ -290,8 +280,7 @@ describe('Wave 2 Power Layer', () => {
             assert.deepEqual(bad.supportedSetups, REPLAY_SUPPORTED_SETUPS);
         }
 
-        // Construct deterministic Turtle Soup bullish trigger at bar k=40 (after 20-bar low at ~95):
-        // bar 39 closes below 95 (at 94), bar 40 closes back above 95 (at 96).
+        // A Turtle Soup long at bar 40: after a 20-bar low near 95, bar 39 closes at 94 and bar 40 back at 96.
         const baseCandles: Kline[] = [];
         for (let i = 0; i < 60; i += 1) {
             baseCandles.push(makeKline(i, 100, 101, 95, 100));
@@ -342,8 +331,8 @@ describe('Wave 2 Power Layer', () => {
             assert.equal(resB.recentOccurrences[0].entry, resA.recentOccurrences[0].entry);
         }
 
-        // Non-overlapping trades + winning fee drag proof:
-        // Trigger at bar 40, open holds smoothly for 5 bars before hitting TP; trigger another at bar 41 (must be skipped!)
+        // Trades don't overlap, and fees reduce a win: after the trigger at bar 40 the trade runs 5 bars to its target,
+        // so a trigger at bar 41 is skipped.
         const holdCandles = makeFlatRangeCandles(90, 100).map((_c, i) => makeKline(i, 100, 101, 95, 100));
         holdCandles[39] = makeKline(39, 98, 99, 93, 94);
         holdCandles[40] = makeKline(40, 94, 97, 93.5, 96);
@@ -367,12 +356,8 @@ describe('Wave 2 Power Layer', () => {
             assert.ok(resHold.recentOccurrences[0].netR < 2, 'Fee drag must shrink winning netR');
         }
 
-        // Performance budget (< 250ms on 500 synthetic bars, both setups).
-        // Measured like a benchmark, not a stopwatch: one warm-up pass so the
-        // JIT has compiled the replay, then the FASTEST of five passes. A busy
-        // runner only ever adds time, so one slow pass failed this on CI while
-        // the code was unchanged; a real slowdown in the replay slows every
-        // pass, the fastest included, and still fails the same 250ms budget.
+        // Under 250 ms for 500 bars, by the fastest of five passes after a warm-up. A busy computer only adds time, and
+        // a real slowdown shows in every pass.
         const perfCandles = makeFlatRangeCandles(500, 100);
         const replayBoth = (): number => {
             const t0 = performance.now();
@@ -389,7 +374,7 @@ describe('Wave 2 Power Layer', () => {
     it('3. divergences detects all 4 classes across RSI/MACD/CVD, never repaints tail, and matches chartDrawings seconds', () => {
         // Helper to build a candle array where two confirmed swing pivots form a divergence
         const buildBullDivCandles = (): Kline[] => {
-            // Uptrend base -> drop to pivot A (idx 32) -> bounce -> drop lower to pivot B (idx 44) with gentler/higher delta & milder drop
+            // Up, down to pivot A (bar 32), up, then lower to pivot B (bar 44) with less selling.
             const out: Kline[] = [];
             for (let i = 0; i < 55; i += 1) {
                 let close: number;
@@ -689,7 +674,7 @@ describe('Wave 2 Power Layer', () => {
     });
 
     it('7. Wave 2 audit fixes: Chat conv-123 Plan Mode key fallback, MTM drawdown, sweep_structure_shift, and /context dedup', async () => {
-        // 7a. P0 Plan Mode Chat key sync: toggle on active dock session, invoke runChatSurfaceTurn with distinct req.sessionId='conv-123'
+        // Plan Mode is on in the open session, and the turn runs with another session id.
         chatStore.__resetForTests();
         chatStore.setPlanMode(true); // active dock session ON; 'conv-123' not separately toggled
         let capturedWireTools: string[] = [];

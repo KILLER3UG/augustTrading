@@ -1,18 +1,10 @@
 /**
- * autonomyEngine — end-to-end proof of the desk's autonomous loops against a
- * local OpenAI-compatible transport (the same wire format getQuickResponse
- * consumes through the SDK). Four contracts, verified for real:
- *
- *  1. Model SILENT_MAINTAIN mutates ONLY the agent drawing bucket (never a
- *     user shape), spams no chat, and its ledger record carries a working
- *     1-click undo.
- *  2. ALERT_TRADER reaches the harness queue and drains ONLY when idle.
- *  3. Guardrails: paused halts model calls AND maintain (but an armed watch's
- *     deterministic alert still flows); an exhausted budget halts model calls.
- *  4. The closed loop: hindsight-checked post-mortem lessons promote into
- *     memory only past the evidence/sessions floors, risk-shaped lessons
- *     never auto-promote, and the idle maintenance pass prunes memory with a
- *     working undo — and leaves a skill with no losing record untouched.
+ * August working by itself, from end to end against a local model server:
+ * 1. A silent change touches only the agent's drawings, writes nothing in the chat, and can be undone.
+ * 2. An alert goes into the queue, and out of it only when August is idle.
+ * 3. A pause stops the model but not a watch's own alert. A used-up budget stops the model.
+ * 4. A lesson is kept only with enough evidence, never when it is about risk. Clean-up can be undone and leaves a skill
+ *    without losses alone.
  */
 
 import { describe, it, before, after } from 'node:test';
@@ -20,18 +12,17 @@ import assert from 'node:assert/strict';
 import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 
-// ── Storage shims — installed BEFORE any production import ──────────────────
+// The shims must be in place before any production import.
 import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
 installStorageShim({ initial: [['last_active_user', 'Probe User']], session: true });
 installWindowShim({ animationFrame: true });
-// chartDrawings registers a visibilitychange flush at module load; node has
-// no document, so the shim carries the two members production code touches.
+// chartDrawings listens for visibilitychange when it loads, and node has no document.
 installDocumentShim();
 
 const USER = 'Probe User';
 
-// ── The mock transport: routes by prompt content ────────────────────────────
+// The fake model answers by what the prompt contains.
 let nextSentinelDecision = '';
 let memoryOpsJson = '[]';
 let skillMarkdown: string | null = null;
@@ -183,8 +174,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         assert.equal(result.modelRan, true, 'the configured model classified the event');
         assert.equal(requests.length, callsBefore + 1, 'exactly one background call');
 
-        // The AGENT shape is gone from the persisted bucket; the USER shape is
-        // structurally untouched (the pass only ever reads the model bucket).
+        // The agent's drawing is gone from the saved list, and the trader's is unchanged.
         assert.equal(agentCtl.list().some(d => d.id === 'agent-1'), false, 'agent drawing expired');
         assert.deepEqual(userCtl.list(), beforeUser, 'user drawing untouched');
         assert.equal(getPendingSentinelNotices().length, 0, 'SILENT_MAINTAIN never reaches chat');
@@ -204,8 +194,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         const { __resetAutonomyLedgerForTests, listAutonomyRecords } = await import('../src/services/trade/autonomyLedger');
         await __resetAutonomyLedgerForTests(USER);
         const sid = 'sess-auto-1';
-        // A different symbol: T1 just consumed BTCUSDT's per-symbol sentinel
-        // cooldown — a REAL guardrail this test must not dodge.
+        // Another coin, because the test before used up BTCUSDT's waiting time.
         const userCtl = drawingsControl('user', sid, 'SOLUSDT', USER);
         const before = userCtl.list();
 
@@ -431,8 +420,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
 
         memoryOpsJson = JSON.stringify([{ op: 'forget', slug: 'auto-tf-pref-dupe', reason: 'exact duplicate of auto-tf-pref' }]);
         skillMarkdown = SKILL_MD_REFINED;
-        // Capture the skill's stored bytes BEFORE the pass — the undo must
-        // restore exactly what was there, whatever composition the pen uses.
+        // Keep the skill's text from before the pass. Undo must restore exactly that.
         const { getSkill: skillBeforeRefine } = await import('../src/services/learning/skills/skillFiles');
         const skillContentBefore = skillBeforeRefine('trend-discipline')?.file.content ?? '';
         const notes = await runMaintenancePass(USER);
@@ -446,10 +434,8 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         await undoAutonomyRecord(pruneRecord.id, USER);
         assert.ok(getProfileMemory('auto-tf-pref-dupe', USER), 'undo restores the pruned row');
 
-        // Skill revision is EVIDENCE-only (memory layer 3): this profile has no
-        // graded fills under any skill, so no revision prompt is sent, the
-        // skill's bytes are untouched and the ledger carries no skill record —
-        // even though the mock stands ready with a "refined" body.
+        // A skill is changed only on evidence. This profile has no graded trades, so nothing is asked, the text stays
+        // and the ledger has no entry, although the fake model has an answer ready.
         assert.equal(requests.filter(r => r.prompt.includes('trading playbook is LOSING')).length, 0, 'no blind rewrite call');
         assert.equal((getSkill('trend-discipline')?.file.content ?? '').replace(/\s+$/, ''), skillContentBefore.replace(/\s+$/, ''), 'the skill is untouched');
         const recordsAfterSkill = await listAutonomyRecords(USER);

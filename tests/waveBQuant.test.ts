@@ -1,5 +1,4 @@
-// Wave B pins — spot/perp CVD divergence, VPIN, quant volatility/trend pack,
-// and the Al Brooks bar-geometry primitives. All deterministic.
+// Spot against futures CVD, VPIN, volatility and trend measures, and the shapes of single bars after Al Brooks.
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -22,8 +21,6 @@ const bar = (time: number, open: number, high: number, low: number, close: numbe
     time, open, high, low, close, volume,
     ...(takerBuyVolume !== undefined ? { takerBuyVolume } : {}),
 });
-
-// ─── B1: spot/perp CVD divergence ───────────────────────────────────────────
 
 describe('Wave B — spot/perp CVD divergence', () => {
     const mkPair = (n: number, spotBuyShare: number, perpBuyShare: number): { perp: Kline[]; spot: Kline[] } => {
@@ -108,8 +105,6 @@ describe('Wave B — spot/perp CVD divergence', () => {
     });
 });
 
-// ─── B1: VPIN ───────────────────────────────────────────────────────────────
-
 describe('Wave B — VPIN', () => {
     it('builds equal-volume buckets and scores the rolling imbalance', () => {
         // 4 bars of 100 volume, fully one-sided → one bucket per bar.
@@ -162,8 +157,6 @@ describe('Wave B — VPIN', () => {
         assert.match(r.reason ?? '', /taker-buy volume/);
     });
 });
-
-// ─── B2: Yang-Zhang vol, squeeze, NR7, expected move ────────────────────────
 
 describe('Wave B — volatility & compression pack', () => {
     const flatThenWide = (): Kline[] => {
@@ -236,8 +229,6 @@ describe('Wave B — volatility & compression pack', () => {
     });
 });
 
-// ─── B2: Hurst / variance ratio / trend scanning ────────────────────────────
-
 describe('Wave B — Hurst, variance ratio, trend scanning', () => {
     const randomWalk = (seed: number, n: number): number[] => {
         const rnd = createSeededRandom(seed);
@@ -294,8 +285,6 @@ describe('Wave B — Hurst, variance ratio, trend scanning', () => {
         assert.equal(trendScanTStat(ramp.slice(0, 8)), null, 'under 5-bar horizons → refused');
     });
 });
-
-// ─── B3: Al Brooks bar geometry ─────────────────────────────────────────────
 
 describe('Wave B — Brooks bar geometry', () => {
     it('barbwire: overlapping doji/tail bars flag the chop hazard', () => {
@@ -450,8 +439,6 @@ describe('Wave B — Brooks bar geometry', () => {
         assert.ok(liveIi.some(c => c.kind === 'ii' && c.indices[0] === 2 && c.indices[1] === 3 && near(c.breakoutHigh, 107.5) && near(c.breakoutLow, 92.5)), JSON.stringify(liveIi));
     });
 });
-
-// ─── B3: micro measuring gaps ───────────────────────────────────────────────
 
 describe('Wave B — micro measuring gaps', () => {
     it('detects a bull 3-bar gap, its midpoint, and the tested status', () => {

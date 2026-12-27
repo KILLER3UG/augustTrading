@@ -63,9 +63,8 @@ it('a load that is replaced before the chart is shown never moves the view', () 
     assert.equal(listeners.size, 0);
 });
 
-// The defect this pins: the caller said whether a load was the first one, so when
-// the first download failed the retry never opened the view, and the chart sat on
-// its oldest bar looking empty.
+// The first load that succeeds opens the view, also when it is a retry. Otherwise the chart stays on its oldest bar and
+// looks empty.
 it('any load that succeeds first opens the view, a retry included', () => {
     const chart = readFileSync(new URL('../src/components/trade/TradingChart.tsx', import.meta.url), 'utf8');
     const load = chart.slice(chart.indexOf('const load = async ('), chart.indexOf('void load(fittedViewRef.current'));

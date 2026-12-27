@@ -1,7 +1,6 @@
 /**
- * The public demo's sample workspace must never pass for a record: every place
- * a visitor reads it says "Sample", every row stays out of the real stats, and
- * nothing in it can arm a watcher against the live tape.
+ * The sample data of the public demo must never pass for a real record: it says "Sample" everywhere, stays out of the
+ * real statistics, and can start no watch.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

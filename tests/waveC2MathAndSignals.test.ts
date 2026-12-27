@@ -1,20 +1,16 @@
 /**
- * Wave C2 regressions (offline: no network, no provider, no DNS).
- *
- * 1. The trigger-bar 1m drill waits for the entry minute.
- * 2. The base rate never grades the sampled bar's own pre-close range.
- * 3. CSV import takes the POSITION side over the fill side.
- * 4. A drawdown kill-switch tick persists with zero trade events.
- * 5. A pre-init autopilot registration is drained, not re-buffered.
- * 6. Newest-first funding history is read oldest-first.
- * 7. The Schaff Trend Cycle is a real oscillator.
- * 8. Symbol extraction is whole-token only.
- * 9. The previous-UTC-day profile window excludes today.
- * 10. Exchange-reading desk tools are marketRead.
- * 11. Interactive drawings are filtered by the active timeframe.
- *
- * Shims are module-scope because `test:fast` shares one process; anything a
- * test mutates is restored in a finally.
+ * 1. Inside the first bar, 1m bars count only from the minute of the entry.
+ * 2. The base rate leaves out the sampled bar's own range before its close.
+ * 3. CSV import prefers the side of the position over the side of the fill.
+ * 4. The loss limit is saved even when no trade changed.
+ * 5. A signal registered before init is handled, not queued again.
+ * 6. Funding history may come newest first.
+ * 7. The Schaff Trend Cycle moves between its limits.
+ * 8. Coin names are found as whole words only.
+ * 9. The profile of the previous UTC day leaves out today.
+ * 10. Tools that read an exchange are marked marketRead.
+ * 11. Drawings are filtered by the timeframe shown.
+ * The files share one process, so every change is undone in a `finally`.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -52,8 +48,8 @@ test('the trigger-bar 1m drill waits for the entry minute before resolving', asy
     const minute = (i: number, low: number, high: number) => ({
         time: T0 + i * 60_000, open: (low + high) / 2, high, low, close: (low + high) / 2,
     });
-    // The coarse bar touches entry, target AND stop. Minute 0 prints the
-    // TARGET, minute 3 first touches the entry, minute 4 hits the stop.
+    // This bar touches entry, target and stop. The target comes in minute 0, the entry in minute 3 and the stop in
+    // minute 4.
     const coarse = [{ time: T0, open: 100, high: 101.2, low: 98.9, close: 100 }];
     const lows = [100.5, 100.5, 100.5, 99.9, 98.9, 100.2, 100.2, 100.2, 100.2, 100.2, 100.2, 100.2];
     const highs = [101.2, 100.6, 100.6, 100.6, 100.3, 100.6, 100.6, 100.6, 100.6, 100.6, 100.6, 100.6];
@@ -148,8 +144,7 @@ test('a registration queued before init is drained, not re-buffered', async () =
     svc.initialized = false;
     svc.loadedUser = null;
     svc.pendingRegisters = [];
-    // The registration must be REAL (so we can see it survive) but must not
-    // start the price loop or the exchange-facing checks in a unit test.
+    // The registration must be real, but no price loop or request may start here.
     svc.ensureLoop = () => {};
     svc.runChecks = async () => {};
     try {

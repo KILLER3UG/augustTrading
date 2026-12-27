@@ -1,8 +1,4 @@
-/**
- * A paper receipt line names the price the order really has. The lines rounded
- * every price to two decimals, so a limit at 0.00001111 read "@ 0" and an entry
- * at 1.235 read "@ 1.24" while the stored order was exact.
- */
+/** A paper receipt shows the order's real price. With two decimals, 0.00001111 would read as 0 and 1.235 as 1.24. */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { createPaperAccount } from '../src/services/paper/paperCore';

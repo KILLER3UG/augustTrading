@@ -142,8 +142,7 @@ describe('custom-effort reasoning route', () => {
     });
 
     it('sends no knob when a harness wire lesson pins the custom route off', () => {
-        // Scoped checker: only the provider id used here is pinned. No other
-        // test in the suite reads wire pins, so leaving it installed is safe.
+        // Only this file's provider id is pinned, so it can stay installed.
         registerWireRoutePins((route, providerId) => String(route) === 'custom-effort' && providerId === 'pinned-custom');
         const params: Record<string, unknown> = {};
         const audit = applyReasoningToChatParams(

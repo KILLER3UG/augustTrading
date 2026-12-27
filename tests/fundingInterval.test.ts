@@ -1,6 +1,6 @@
 /**
- * Each coin's own funding schedule. Binance's fundingInfo ignores `symbol` and
- * always answers with the whole list, so the first row is some other coin.
+ * Each coin has its own funding times. Binance's fundingInfo ignores `symbol` and always sends the whole list, so its
+ * first row is another coin.
  */
 import { beforeEach, it } from 'node:test';
 import assert from 'node:assert/strict';

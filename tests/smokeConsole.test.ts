@@ -1,7 +1,6 @@
 /**
- * installer-smoke's "harmless" list. The first v1.12.4 release run was stopped
- * by a public CORS relay timing out (408) on a backup price request. An outside
- * relay's outage must not block a release; an error August causes still must.
+ * Errors that installer-smoke ignores. A failing public relay must not stop a release, and an error of August's own
+ * still must.
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';

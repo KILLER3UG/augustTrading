@@ -1,9 +1,6 @@
 /**
- * Pass 4 — single-model authority, provenance durability, context recovery,
- * incremental compaction.
- *
- * Offline and behavioural: every assertion drives real service code through a
- * seam or a deterministic store, never a source-string regex.
+ * One chosen model for everything, rejections that survive a restart, recovery when a chat is too long, and shortening
+ * without reading everything again. All through real code.
  */
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
@@ -12,9 +9,7 @@ import type { ChatMessage } from '../src/services/providers/GenericProviderServi
 import type { SkillFile } from '../src/services/learning/skills/skillFiles';
 import { createStorageShim } from './helpers/testEnvironment';
 
-// Use the suite's existing storage shim when one is installed; only create a
-// private fallback when this file is run alone. Never overwrite another test
-// file's shim — with --test-isolation=none the process is shared.
+// Use the installed shim, and create one only when this file runs alone. The files share one process.
 const { storage: fallbackStorage } = createStorageShim();
 const g = globalThis as unknown as Record<string, unknown>;
 if (typeof g.localStorage === 'undefined') g.localStorage = fallbackStorage;
@@ -43,8 +38,6 @@ const skill = (slug: string, version: string, description: string, body: string)
     bundled: [],
 });
 
-// ─── 1. Single-model authority ──────────────────────────────────────────────
-
 describe('1 — the active composer pick is strictly authoritative for memory calls', () => {
     it('an active pick outranks a stale memoryProvider/memoryModel; the legacy value is only a last resort', async () => {
         const mm = await import('../src/services/learning/MemoryModelService');
@@ -52,8 +45,7 @@ describe('1 — the active composer pick is strictly authoritative for memory ca
         const composer = provider('composer-provider', 'composer-model');
         const legacy = provider('legacy-provider', 'legacy-model');
 
-        // The real composer seam reads the persisted pick synchronously.
-        // Use whichever shim the shared suite installed — never replace it.
+        // The composer reads the saved choice directly, so use the installed shim.
         const ls = globalThis.localStorage;
         if (ls) {
             ls.setItem('casual_chat_model', 'composer-provider::composer-model');
@@ -100,8 +92,6 @@ describe('1 — the active composer pick is strictly authoritative for memory ca
         assert.equal(typeof post.runDiagnosisPass, 'function');
     });
 });
-
-// ─── 2. Rejected-fingerprint provenance durability ──────────────────────────
 
 describe('2 — rejection provenance is durable and bounded, and read failures are loud', () => {
     it('re-record preserves the origin, appends observedOutcome, updates source/at and caps long text', async () => {
@@ -155,8 +145,6 @@ describe('2 — rejection provenance is durable and bounded, and read failures a
     });
 });
 
-// ─── 3. Skill token cache ───────────────────────────────────────────────────
-
 describe('3 — skill library tokens are cached by version', () => {
     it('same version reuses the tokenizer; a version bump re-tokenizes', async () => {
         const { nearDuplicates } = await import('../src/services/learning/skills/skillDuplicates');
@@ -182,8 +170,6 @@ describe('3 — skill library tokens are cached by version', () => {
         assert.ok(calls > afterFirst, 'a version bump re-tokenized the library');
     });
 });
-
-// ─── 4. Context recovery ────────────────────────────────────────────────────
 
 describe('4 — context recovery compacts or refuses loudly', () => {
     beforeEach(async () => {
@@ -229,8 +215,6 @@ describe('4 — context recovery compacts or refuses loudly', () => {
     });
 });
 
-// ─── 5. Numeric limit extraction ────────────────────────────────────────────
-
 describe('5 — provider-stated limits are extracted from more phrasings', () => {
     it('token-count / maximum-of phrasings classify and extract the limit', async () => {
         const cw = await import('../src/utils/contextWindow');
@@ -249,8 +233,6 @@ describe('5 — provider-stated limits are extracted from more phrasings', () =>
         assert.equal(r.source, 'user');
     });
 });
-
-// ─── 6. Incremental compaction ──────────────────────────────────────────────
 
 describe('6 — compaction caches per-message estimates and unchanged inputs', () => {
     it('an unchanged transcript returns the identical result object; mutation invalidates it', async () => {
@@ -291,11 +273,8 @@ describe('6 — compaction caches per-message estimates and unchanged inputs', (
         const elapsed = performance.now() - t0;
         assert.strictEqual(second, first,
             'an unchanged transcript must return the SAME cached result object');
-        // The identity above is the architectural proof (no rescan at all).
-        // Wall-clock is only a smoke ceiling: `verify:fast` runs nine gates
-        // against one CPU, where a 2ms budget measures the scheduler, not the
-        // algorithm (a cold GC pause measured 262ms here). Keep it generous
-        // enough to be deterministic but far below a real 1,500-message rescan.
+        // The same object above already proves that nothing was scanned again. The time is only a rough limit, because
+        // a busy computer or a GC pause adds to it.
         assert.ok(elapsed < 50, `fast path took ${elapsed.toFixed(3)}ms`);
     });
 });

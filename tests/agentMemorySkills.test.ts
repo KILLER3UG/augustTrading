@@ -1,21 +1,7 @@
 /**
- * agentMemorySkills — offline pins for Pass 1 of the Agent-Driven Upgrade:
- *
- *  2A. the two BOUNDED curated stores (USER.md 1,500 / MEMORY.md 2,500),
- *      atomic add/patch/remove, hard-cap REFUSAL (never truncation), undo,
- *      frozen session snapshots and the idempotent legacy-notebook migration;
- *  2B. `session_search` — ranked lexical hits over persisted dock sessions,
- *      verbatim excerpts with neighboring turns and a bounded digest;
- *  2C. `skill_manage` — create/patch/archive/unarchive, the registered-tool
- *      and security gates, mandatory probation + the O-150 promotion floor,
- *      reversible receipts and the 14d/30d inactivity Curator;
- *  2D. the non-blocking post-turn review's trigger + write allow-list, and the
- *      periodic Dream's eligibility, concurrency lock, date normalization,
- *      ledger contradiction pass and cap enforcement.
- *
- * ZERO network, ZERO model calls. Every store is a localStorage shim and every
- * clock is injected. Tests share one process (--test-isolation=none), so each
- * block uses its own username and restores `last_active_user` afterwards.
+ * What an agent keeps by itself: the two limited memory files, search over past chats, the skills it writes, and the
+ * reviews that run in the background. No network, no model, and every clock is given.
+ * The test files share one process, so each block uses its own username and restores `last_active_user`.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -43,8 +29,6 @@ const withUser = async <T,>(user: string, fn: () => Promise<T>): Promise<T> => {
 
 const DAY_MS = 86_400_000;
 const NOW = Date.parse('2026-11-22T12:00:00.000Z');
-
-// ─── 2A: bounded curated memory ─────────────────────────────────────────────
 
 describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () => {
     const U = 'curated-memory-probe';
@@ -240,8 +224,6 @@ describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () =
     });
 });
 
-// ─── 2B: episodic session search ────────────────────────────────────────────
-
 describe('2B — session_search (local, zero-LLM, verbatim)', () => {
     it('ranks exact phrases, returns verbatim excerpts + neighbors, filters, and handles empty/no-match', async () => {
         const SU = 'session-search-probe';
@@ -289,8 +271,6 @@ describe('2B — session_search (local, zero-LLM, verbatim)', () => {
         });
     });
 });
-
-// ─── 2C: self-evolving skills + Curator ─────────────────────────────────────
 
 describe('2C — skill_manage, registered tools, probation gate and Curator', () => {
     const U = 'skill-manage-probe';
@@ -403,10 +383,8 @@ describe('2C — skill_manage, registered tools, probation gate and Curator', ()
             const { getSkill } = await import('../src/services/learning/skills/skillFiles');
             const { MIN_HOLDOUT_SAMPLE } = await import('../src/services/selfMod/harnessOptimization');
 
-            // An agent PATCH is new procedure: it drops even an earned
-            // verified status back to probation (the ledger must re-verify).
-            // Run this BEFORE seeding below — the seeding helper replaces the
-            // WHOLE meta map, so probe-setup's row would otherwise disappear.
+            // A changed skill is new and must prove itself again, so it loses its verified status. Run this before the
+            // seeding below, which replaces the whole table.
             const reVerified = await promoteSkillToVerified('probe-setup', { nEffective: MIN_HOLDOUT_SAMPLE }, U);
             assert.equal(reVerified.promoted, true);
             const repatched = await skillManage({
@@ -468,8 +446,6 @@ describe('2C — skill_manage, registered tools, probation gate and Curator', ()
         });
     });
 });
-
-// ─── 2D: background review + Dream ──────────────────────────────────────────
 
 describe('2D — post-turn review and periodic Dream', () => {
     it('the review trigger needs 4 tool calls or a correction cue, and a switch', async () => {
@@ -557,8 +533,7 @@ describe('2D — post-turn review and periodic Dream', () => {
         assert.equal(unrelated.removed.length, 0, 'an unmatched claim is never judged against an unrelated ledger row');
 
         const { MEMORY_MD_MAX_CHARS } = await import('../src/services/learning/curatedMemory/curatedFiles');
-        // Distinct bodies: mergeDuplicateEntries is date-insensitive, so six
-        // identical bodies would collapse to one before the cap ever applied.
+        // Different texts, or the entries would be merged before the limit applies.
         const big = Array.from({ length: 6 }, (_, i) => `## [2026-11-2${i}]\n${'x'.repeat(600)}${i}`).join('\n\n');
         const core = consolidateMemoryCore({ userMd: '', memoryMd: big, nowMs: NOW, ledger: [] });
         assert.ok(core.memoryMd.length <= MEMORY_MD_MAX_CHARS, `${core.memoryMd.length} <= ${MEMORY_MD_MAX_CHARS}`);
@@ -591,8 +566,6 @@ describe('2D — post-turn review and periodic Dream', () => {
         });
     });
 });
-
-// ─── Phase 2B: SIM provenance + EfficientSkill pruning ──────────────────────
 
 describe('2E — SIM provenance and EfficientSkill post-verification pruning', () => {
             const known = new Set(['get_chart_view', 'setup_base_rate', 'memory', 'skill_manage']);
@@ -658,8 +631,7 @@ describe('2E — SIM provenance and EfficientSkill post-verification pruning', (
                 assert.equal(rows.length, 1);
                 assert.equal(rows[0].provenance?.modelId, 'probe-model-3');
 
-                // Same semantic payload, DIFFERENT provenance → same fingerprint,
-                // one row, refreshed provenance. A reworded wrapper cannot evade.
+                // The same content from another source keeps its fingerprint: one row, with the newer source.
                 const fp2 = await recordRejectedFingerprint(parts, 'background_skip', 'skill · probe', U,
                     { provenance: { rationale: 'a completely different reason', modelId: 'probe-model-4' } });
                 assert.equal(fp2, fp, 'provenance is not a hash input');

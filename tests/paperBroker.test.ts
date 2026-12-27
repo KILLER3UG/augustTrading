@@ -1,9 +1,6 @@
 /**
- * paperBroker — offline pins for the local Paper Trading Broker.
- *
- * ZERO network: the deterministic core is pure, and the service is driven
- * with an injected quote provider + symbol gate. Every clock is injected and
- * every test uses its own persisted username (the suite shares one process).
+ * The paper broker without network. The core is pure, and the service gets its prices and coins from the test. Every
+ * clock is given, and every test has its own username, because the files share one process.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -48,8 +45,6 @@ const openLong = (account: PaperAccount, overrides: Record<string, unknown> = {}
     nextId: prefix => `${prefix}-test`,
 });
 
-// ─── market fill + fees ─────────────────────────────────────────────────────
-
 describe('paper fills — L2 walk, taker fee, flagged fallback', () => {
     it('walks the live L2 ladder and charges 0.05% taker on full notional', () => {
         const depth = {
@@ -92,8 +87,6 @@ describe('paper fills — L2 walk, taker fee, flagged fallback', () => {
         assert.equal(resolveMarketFill('long', 500, {}), null);
     });
 });
-
-// ─── strict-cross limits ────────────────────────────────────────────────────
 
 describe('resting limits fill only on a STRICT cross', () => {
     it('a mere touch does not fill; a cross fills at the limit with a maker fee', () => {
@@ -143,8 +136,6 @@ describe('resting limits fill only on a STRICT cross', () => {
         assert.equal(cross.account.positions.length, 1);
     });
 });
-
-// ─── exits ──────────────────────────────────────────────────────────────────
 
 describe('deterministic exits', () => {
     it('SL takes adverse slippage + taker fee and settles exitReason=sl', () => {
@@ -232,17 +223,14 @@ describe('deterministic exits', () => {
             symbol: SYMBOL, timestamp: Date.parse('2026-11-22T09:00:00Z'), price: 100,
             fundingRate: 0.0001,
         });
-        // Signed funding: a SHORT that RECEIVES credit records a NEGATIVE
-        // `fundingPaidUsd`. A 0 here used to hide the credit from `netPnl`,
-        // which broke the `cash = start + netPnl` invariant.
+        // A short that receives funding has a negative `fundingPaidUsd`. A 0 would leave the credit out of `netPnl` and
+        // break cash = start + netPnl.
         assert.ok(shortFunded.account.positions[0].fundingPaidUsd < 0,
             'a short RECEIVES positive funding, recorded as a signed negative payment');
         assert.ok(shortFunded.account.cashBalanceUsd > shortMade.account!.cashBalanceUsd,
             'a short RECEIVES positive funding');
     });
 });
-
-// ─── hard gates ─────────────────────────────────────────────────────────────
 
 describe('hard execution gates refuse with zero mutation', () => {
     const base = { action: 'open_market' as const, symbol: SYMBOL, side: 'long' as const,
@@ -304,8 +292,6 @@ describe('hard execution gates refuse with zero mutation', () => {
     });
 });
 
-// ─── anti-reward-hacking + journal isolation ────────────────────────────────
-
 describe('anti-reward-hacking and Trade Log isolation', () => {
     it('the order vocabulary has exactly six actions and no equity/reset action', async () => {
         assert.deepEqual([...PAPER_ORDER_ACTIONS],
@@ -341,8 +327,6 @@ describe('anti-reward-hacking and Trade Log isolation', () => {
         assert.equal(mergePaperSettlements(rows, [settled]).length, 1, 'replay is idempotent');
     });
 });
-
-// ─── service persistence + loud refusal ─────────────────────────────────────
 
 describe('PaperBrokerService — persistence and loud refusals', () => {
     const user = 'paper-service-probe';
@@ -384,8 +368,7 @@ describe('PaperBrokerService — persistence and loud refusals', () => {
     });
 
     it('the account receipt prices an open position itself, or names it as unpriced', async () => {
-        // 2026-12-25: a long 180 points in profit read "unrealizedPnl: 0" to an
-        // outside agent, because only the chat passed a mark for the chart coin.
+        // An outside agent must see the profit too, not only the chat, which passes a price for the chart's coin.
         const svc = await import('../src/services/paper/PaperBrokerService');
         const { __futuresRateLimitTestHooks: net } = await import('../src/services/analysis/marketData/binanceFetch');
         const position = (await svc.getPaperAccount(user, NOW)).positions[0];
@@ -419,8 +402,6 @@ describe('PaperBrokerService — persistence and loud refusals', () => {
         assert.equal(reset.config.enabled, true);
     });
 });
-
-// ─── audit regressions (independent review findings) ────────────────────────
 
 describe('audit regressions — funding once, kill-switch walls', () => {
     it('funding is charged ONCE: cash after a funded close equals start + netPnl', () => {
@@ -465,8 +446,8 @@ describe('audit regressions — funding once, kill-switch walls', () => {
         });
         assert.equal(refused.error, 'kill_switch_active');
 
-        // A limit that was resting BEFORE the switch stays resting — unfilled,
-        // uncanceled — and can fill only after the window resets.
+        // A limit that was there before the switch stays, unfilled and not cancelled. It can fill only after the window
+        // resets.
         const resting = placePaperOrder({
             account: createPaperAccount(null, NOW),
             input: { action: 'open_limit', symbol: SYMBOL, side: 'long', notional_usd: 500,
@@ -483,9 +464,8 @@ describe('audit regressions — funding once, kill-switch walls', () => {
     it('the drawdown window opens on EQUITY, not cash', () => {
         const made = openLong(createPaperAccount(null, NOW));
         const account = made.account as PaperAccount;
-        // Mark the open position UP (below its TP so it stays open), then roll
-        // into a new UTC day: the window must start from the marked equity,
-        // not from cash (which excludes the open profit).
+        // Raise the position's price, but below its target, then start a new UTC day. The window must start from the
+        // equity with that profit, not from cash.
         const marked = evaluatePaperTick(account, {
             symbol: SYMBOL, timestamp: NOW + 1000, high: 100.5, low: 100.2, price: 100.3, markPrice: 100.3,
         });

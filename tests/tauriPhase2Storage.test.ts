@@ -1,11 +1,7 @@
 /**
- * Phase 2 desktop file backing for the case-book archive and message images.
- *
- * Runs with a fake `window.electronAPI.store` that enforces the real
- * `crates/august-runtime/src/store.rs` key rule (plain segments, bounded length) so an
- * escaping bug fails here instead of silently dropping bytes on desktop.
- * Node has no `indexedDB`, so the pre-file fallback is exercised through the
- * archive's in-memory mirror, the same source the IndexedDB read uses.
+ * The case book and the pictures as files on the desktop. The fake store has the real rule for keys
+ * (crates/august-runtime/src/store.rs), so a fault in escaping fails here. Node has no `indexedDB`, so the old path is
+ * tested through the copy in memory.
  */
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';

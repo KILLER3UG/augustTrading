@@ -1,18 +1,6 @@
 /**
- * paperDeskCore.test.ts — the Paper desk status parser
- * (`src/services/trade/paperDeskCore.ts`) and the card a parsed status renders
- * (`src/components/settings/PaperDeskCard.tsx` › `PaperDeskCardView`).
- *
- * Pins:
- *   1. a full `paper_desk.py status` + `generated_utc` fixture parses without
- *      inventing values (four curves, graduation, veto counterfactual, basket);
- *   2. every missing / non-numeric number stays `null` — never 0;
- *   3. garbage (non-status object, array, number, blank or malformed JSON text)
- *      returns null, never throws;
- *   4. a missing graduation check is `unknown`, not `pass`;
- *   5. the card renders the four curves, the days-live bar, the graduation
- *      check, the veto counterfactual, the basket and the generated time, and
- *      prints an em dash for a null number instead of 0.
+ * The status of the paper desk (services/trade/paperDeskCore.ts) and its card: no made-up values, a missing number
+ * stays null and shows as a dash, damaged input gives null, and a missing check is "unknown", not "pass".
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

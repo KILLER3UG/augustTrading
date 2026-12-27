@@ -1,8 +1,6 @@
 /**
- * The learning profile's ranked rows carry the label key the profile cards
- * read (`coin`, `pattern`, `direction`, `regime`). They used to carry
- * aggregateStats' generic `name`, hidden behind an `any`, so every row of the
- * Best Coins / Patterns / Direction / Regime cards rendered with no label.
+ * The rows of the learning profile must have the key their cards read (`coin`, `pattern`, `direction`, `regime`), or
+ * they show without a label.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

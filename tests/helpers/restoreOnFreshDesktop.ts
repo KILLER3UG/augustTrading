@@ -1,16 +1,7 @@
 /**
- * A FRESH desktop machine restoring a backup file through Settings → Data.
- *
- * Run as its own process (`node --import tsx <this> <backup.json> <out.json>`)
- * by `tests/backupRestoreDesktop.test.ts`. A new process is what a new install
- * is: an empty file store, an empty localStorage, and none of the in-memory
- * caches (image write fingerprints, the primed chat snapshot) that would let an
- * in-process "wipe" read the old bytes back out of memory and pass for the
- * wrong reason.
- *
- * It does what the trader does — Import file, then Restore — and then reads
- * every store back through the reader the app uses for it. The parent asserts
- * on the JSON this writes; nothing is asserted here.
+ * A fresh desktop that restores a backup file, run by `tests/backupRestoreDesktop.test.ts` as `node --import tsx <this>
+ * <backup.json> <out.json>`. It needs its own process, because caches in memory could still hold the old data. It
+ * imports, restores, reads everything back through the app's own readers and writes the result. The caller checks it.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import { installDesktopMachine } from './desktopMachine';

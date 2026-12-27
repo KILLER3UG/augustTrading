@@ -1,21 +1,6 @@
 /**
- * A signal's reference price is ITS OWN coin's mark, never the viewed chart's.
- *
- * `emit_signal` stamped `markAtEmit` from the chart's mark without asking
- * which coin the chart showed: a ZECUSDT call made while the chart showed BTC
- * went into the signals ledger with BTC's 46,943.96 as its reference price,
- * and outcome scoring graded it against that number. The desk tools'
- * live-price lookup (`get_all_timeframes`, `get_chart_view`) had the same
- * pattern.
- *
- * `deskTools/internal` › `liveMarkForSymbolOf` asks
- * `services/trade/symbolMark` › `liveMarkForSymbol` by the coin in question:
- * the chart's mark only when the chart shows it, else that coin's fresh
- * stream frame, else null. On null, emit_signal tries the coin's REST mark and
- * otherwise records the price as unknown.
- *
- * No network: global fetch and the futures transport seam are stubbed, so the
- * REST fallback answers deterministically.
+ * A signal's reference price is its own coin's price, never that of the coin on the chart. Without one it is saved as
+ * unknown. The tools that look up a live price follow the same rule. No network.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -75,9 +60,10 @@ const zecShort = (id: string) => ({
     },
 });
 
-/** Every network door shut: global fetch (klines) and the futures transport
- *  seam (mark/index). `premiumIndex` answers only when a mark is given, and
- *  only for ZEC. */
+/**
+ * All network calls are closed: `fetch` for candles and the futures transport for prices. `premiumIndex` answers only
+ * for ZEC, and only when a price is given.
+ */
 const stubNetwork = (t: { after: (fn: () => void) => void }, zecRestMark: number | null = null): { calls: string[] } => {
     const original = globalThis.fetch;
     const calls: string[] = [];

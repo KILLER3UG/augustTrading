@@ -1,8 +1,6 @@
 /**
- * O-163: the fixed rule lanes. The baseline and the two candidate lanes share
- * one resolution path (`baselineLane` › `resolveLongLane`); slicing the tape
- * per entry must not change a single grade, and each candidate enters where
- * its declared rule says and nowhere else.
+ * The fixed rules used for comparison. All of them resolve trades through `resolveLongLane`, reading only a part of the
+ * prices changes no grade, and each enters only where its rule says.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

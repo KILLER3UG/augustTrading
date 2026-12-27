@@ -1,11 +1,6 @@
 /**
- * The level scorers judge a drawing only on bars AFTER it was drawn — in
- * whatever unit the bars carry. The badge passes `KlineService` bars, whose
- * `time` is Binance's open time in MILLISECONDS; the chart passes its own rows
- * in SECONDS. A seconds-only comparison let every millisecond bar count as
- * "after", so a level the market touched before the plan existed read as
- * reached (the owner's recording: "LEVELS 100% reached (4/4)" on a plan whose
- * entry price never came back).
+ * A drawing is judged only on bars after it was drawn, whatever unit the bars use: `KlineService` gives milliseconds,
+ * the chart seconds. Mixed up, every older bar would count as later.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

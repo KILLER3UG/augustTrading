@@ -1,12 +1,6 @@
 /**
- * Pass 5 — market grounding on ordinary Chat turns.
- *
- * RED harness: an ordinary Chat turn answered a "Scan top USDT futures setups"
- * request from model memory (0 tool calls) and fabricated a 30-coin scan with
- * AEROUSDT entry/SL/TP/RSI and a "Scan complete" claim. These tests pin the
- * BEHAVIOUR of the fix: intent detection, requireTools resolution, mandate
- * injection, and the post-turn ungrounded notice. No source-string regexes —
- * every assertion calls a function and checks what it returns.
+ * A question about the market in the normal chat must be answered with tools, not from the model's memory: the question
+ * is recognised, tools are required, the prompt says so, and an answer without tools gets a notice.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,7 +1,6 @@
 /**
- * D2 (O-150): every EMA in the app is seeded like the chart's — the SMA of
- * the first `period` values — so the projection cone, the TA library and the
- * chart legend read the same average off the same tape.
+ * Every EMA in the app starts from the average of the first `period` values, as the chart's does, so all of them show
+ * the same number.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

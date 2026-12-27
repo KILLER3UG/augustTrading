@@ -1,14 +1,6 @@
 /**
- * v18Wave1CoreAndPrompts — 100% offline unit tests for Wave 1:
- *  - Shared tradingKernel, Truth Precedence, Anti-Sycophancy, 3-Branch Routing,
- *    Adaptive Prompt Profiles (`auto` / `reasoning` / `standard` / `compact_local`),
- *    and token ceilings (<= 1,750 aggregate)
- *  - Pre-flight `<live_tape>` hydration (mark, 15m/1h/4h cached regimes, funding,
- *    UTC session, open paper BTC-beta heat, #D distances) + KV-cache prefix purity
- *  - Tolerant tool-arg coercion (markdown fences, trailing commas, snake<->camel,
- *    numeric strings, scalar->array), canonical arg hashing, typed repair signals
- *    with 1-repair cap, and preserved `parseTextToolCalls` bounce contract
- *  - Turn write-idempotency (`turnIntentKey`) + >=4 read-only round convergence steer
+ * The shared rules in every prompt and their size, the prompt for each kind of model, the live prices added before a
+ * turn, tolerant reading of tool arguments with one repair, and no double writes in one turn.
  */
 
 import { describe, it, beforeEach } from 'node:test';
@@ -105,8 +97,8 @@ describe('Wave 1 — tradingKernel, Adaptive Profiles & Token Governance', () =>
             assert.ok(kernel.includes('<risk_constitution>'));
             assert.ok(kernel.includes('<live_tape>'));
             assert.ok(kernel.includes('<recalled_memory>'));
-            // The precedence line names the fence untrusted text really arrives in
-            // (utils/untrusted), not an <external_news> tag nothing emits.
+            // It must name the fence that is really used (utils/untrusted), not an <external_news> tag that nothing
+            // writes.
             assert.ok(kernel.includes('AUGUST-UNTRUSTED'));
             assert.ok(kernel.includes('0R') && kernel.includes('-1R'));
             assert.equal(desk.includes('MEMORY ·'), false);

@@ -1,20 +1,7 @@
 /**
- * Single-active-model routing + chart-studies store (2026-11-23).
- *
- * Pins the "one model decision" contract: the composer's persisted pick
- * (`casual_chat_model` = `providerId::modelId`) is what every background and
- * utility call resolves first; legacy stored seat/pick JSON only fills in
- * when the composer has no resolvable pick. Also pins the chart-studies
- * store the ƒ Studies menu rides on: per-user persistence, sanitize-on-read,
- * and exactly-one announcement per write (the live toggle bug was a write
- * firing twice with the inverse value).
- *
- * All offline: no network, no provider. The suite shares one process
- * (`--test-isolation=none --test-concurrency=4`) and these tests SWAP the
- * global localStorage for a private Map for the duration of each test,
- * restoring the previous storage after — so the keys they write never leak
- * into concurrently running suites (the autonomy routing tests read the same
- * keys).
+ * The model chosen in the composer is what every background call uses first. Older saved choices count only without it.
+ * Also the store of the chart studies: saved per user, checked when read, and announced once per write.
+ * The test files share one process, so each test here gets its own localStorage and puts the old one back.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -27,8 +14,7 @@ import {
     DEFAULT_CHART_INDICATOR_SETTINGS,
 } from '../src/services/trade/chartIndicatorSettings';
 
-/** Run one test body against a PRIVATE localStorage, restoring whatever was
- *  installed before it (nothing leaked into the shared process). */
+/** Run a test with its own localStorage, then put the previous one back. */
 const withIsolatedStorage = (body: () => void | Promise<void>): Promise<void> =>
     withSwappedGlobals({ localStorage: createStorageShim().storage }, body);
 

@@ -1,11 +1,6 @@
 /**
- * deskLoop — the four Claude-Code-style desk behaviours, pinned.
- *
- * The desk should (1) keep a tool-verified number apart from its own read,
- * (2) end a setup turn with ONE next step it can do itself, (3) arm an alert
- * instead of asking the trader to watch, and (4) record WHAT a signal waits for,
- * so the card shows the trigger instead of a placeholder. A prompt edit that
- * drops any of these, or a signal parse that drops the trigger, fails here.
+ * Four habits the desk must keep: tell a number from a tool apart from its own opinion, end a setup with one next step
+ * it can do itself, set an alert instead of asking the trader to watch, and save what a signal waits for.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

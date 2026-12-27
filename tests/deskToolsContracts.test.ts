@@ -1,12 +1,6 @@
 /**
- * deskToolsContracts — the desk's safety invariants, executed rather than
- * grepped.
- *
- * The desk implementation is a directory (DeskToolsService.ts is the facade;
- * deskTools/** owns the code). These tests call the real entry points so a
- * refactor that moves a guard cannot quietly unhook it: a seat check, a Plan
- * Mode refusal, MCP denial, untrusted fencing and the retry detector are all
- * exercised through their public behaviour.
+ * The desk's safety rules, tested by calling the real functions: who may call a tool, Plan Mode, refused MCP tools, the
+ * fence around untrusted text, and repeated calls.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -96,8 +90,7 @@ test('two consecutive failures of the SAME call end the loop; a transient outage
     assert.equal(desk.detectConsecutiveToolFailures([fail(1), { ...fail(2), args: '{"symbol":"ETHUSDT"}' }]), null);
 });
 
-// The market watch, background tasks and the next-step strip were built, named
-// in the prompt, and refused in the chat, because the registry lacked one flag.
+// A tool that the prompt names but the registry doesn't allow in the chat would always be refused.
 test('every desk tool is one the chat may call, or is held back by name', async () => {
     const { DESK_TOOL_DEFINITIONS } = await import('../src/services/analysis/DeskToolsService');
     const { DESK_TOOL_NAMES } = await import('../src/utils/toolKinds');

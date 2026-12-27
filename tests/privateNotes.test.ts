@@ -1,8 +1,6 @@
 /**
- * privateNotes — a private note (one flagged `sensitive`) and a deleted note
- * stay out of every list that hands notes over in bulk: what an outside agent
- * can read, and what August's own AI is given without asking. An ordinary note
- * is still listed, so a list that hides everything does not pass.
+ * Private and deleted notes stay out of every list, for outside agents and for August's own AI. A normal note must
+ * still be listed, or an empty list would pass.
  */
 
 import { before, describe, it } from 'node:test';
@@ -39,8 +37,8 @@ describe('private and deleted notes stay out of bulk lists', () => {
         forgetProfileMemory('zqx-deleted');
         await new Promise(res => setTimeout(res, 80));
         startAgentBridge(() => []);
-        // No market data here, and its tools wait between tries. Every wait is
-        // scaled down so their order and time limits still hold without stalling tests.
+        // No market data here, and the tools wait between tries. All waits are made shorter in the same way, so their
+        // order stays.
         globalThis.fetch = async () => new Response('{}', { status: 404 });
         const wait = globalThis.setTimeout;
         globalThis.setTimeout = ((fn: () => void, ms = 0, ...rest: []) => wait(fn, Math.floor(ms / 100), ...rest)) as typeof setTimeout;
@@ -65,8 +63,8 @@ describe('private and deleted notes stay out of bulk lists', () => {
         assert.ok(list.ok);
         const { tools } = list.result as { tools: Array<{ name: string; parameters: { properties?: Record<string, { type?: string; enum?: unknown[] }> } }> };
         assert.ok(tools.length > 50, `${tools.length} tools`);
-        // Every free-text field of every tool gets a word that finds the notes, so a
-        // tool that searches by `topic` or `name` is really asked, not just refused.
+        // Every text field of every tool gets a word that finds the notes, so that a tool really searches and doesn't
+        // only refuse.
         const asking = (word: string) => (tool: typeof tools[number]) => ({
             n: tool.name,
             args: Object.fromEntries(Object.entries(tool.parameters.properties ?? {})

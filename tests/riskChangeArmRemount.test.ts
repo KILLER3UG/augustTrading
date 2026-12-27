@@ -1,13 +1,6 @@
 /**
- * riskChangeArmRemount.test.ts — a LOOSENING risk change stays armed across a
- * remount of its transcript row.
- *
- * The first tap only arms the card; the second applies. The arm lived in
- * component state, and the transcript is virtualized: scrolling recycles the
- * row, the card remounts, and the arm was gone, so "Confirm: apply the looser
- * limit" never appeared (the decision-card probe's "risk-change-confirm never
- * became clickable"). The arm now lives at module scope, keyed by the
- * proposal id, like the proposal dispositions and undo windows.
+ * Looser risk limits need two taps. The first tap must still count after the row was scrolled away and drawn again, so
+ * it is kept by the proposal's id and not in the component.
  */
 
 import test from 'node:test';

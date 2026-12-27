@@ -1,8 +1,6 @@
 /**
- * O-161: local model servers. August finds LM Studio / Ollama from the ONE
- * preset list, filters embedding models out of the chat list, matches a server
- * to the provider already pointing at it, and only ever pulls a valid model
- * name (Electron main enforces the same charset and a local-only address).
+ * Local model servers: LM Studio and Ollama are found from the one list of presets, embedding models are left out, a
+ * server is matched to the provider that already uses it, and only a valid model name is downloaded.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

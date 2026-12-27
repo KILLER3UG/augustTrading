@@ -1,9 +1,6 @@
 /**
- * wave52Capstone — 100% offline unit tests for Wave 5.2 (Final Capstone):
- *   1. In-place `/compact [focus]` (`compactCore` + `compactUndoStore` + `composerRefs`)
- *   2. `spot_vs_perp` (`spotVsPerpCore`: 5 regimes + basis bps + missing spot handling)
- *   3. `scout_market` (`scoutMarket` caps, timeout, <=1200 char brief, Plan Mode & Turn-1=24 parity)
- *   4. Deterministic Pre-Trade Hooks & BTC-beta Correlated Heat (`preTradeHooksCore`, `PaperBrokerService`, `runRiskStateTool`)
+ * `/compact` with undo, `spot_vs_perp`, `scout_market` and its limits, and the checks before a trade, which limit
+ * positions that move together.
  */
 
 import { describe, it } from 'node:test';
@@ -348,7 +345,8 @@ describe('Wave 5.2 Capstone — /compact, spot_vs_perp, scout_market & Pre-Trade
         });
         assert.equal(fundingCounter.ok, true);
 
-        // Live PaperBrokerService end-to-end: 2 alt longs ok -> 3rd alt long blocked -> hedge ok -> close & cancel never blocked
+        // With the real broker: two altcoin longs pass, the third is blocked, a hedge passes, and closing or cancelling
+        // is never blocked.
         const user = 'wave52-hooks-paper-user';
         await __paperBrokerTestHooks.clear(user);
 

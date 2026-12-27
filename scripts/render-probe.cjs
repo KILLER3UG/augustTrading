@@ -1,28 +1,11 @@
 /**
- * render-probe — prove a conversation RENDERS, in the real browser, not that a
- * reducer returned the right array.
- *
- * WHY THIS EXISTS. The jsdom suite (380 files) covers components in isolation
- * and the boot-probe covers "the bundle starts", yet a transcript defect — a
- * message that renders first and disappears after the next one, or a decorative
- * panel that throws inside a `messages.map()` and takes every later row with it
- * — passes all of it. That failure mode is invisible to unit tests precisely
- * because each unit is fine: the crash is in the LIST, and the symptom the user
- * sees is "the second message doesn't render".
- *
- * The shape of this probe is borrowed from a mature harness that solved the
- * same problem: a pageerror tripwire on every run, plus EXPLICIT RENDERED-COUNT
- * assertions (not "is some text present", which an ancestor node satisfies by
- * accident). Counts are the assertion that a dropped row cannot survive.
- *
- * It drives the app the way a person does, with a local OpenAI-compatible mock
- * provider (scripts/mock-provider.cjs) so the whole chat path is exercised
- * without spending a cent of API credit.
- *
- *   node scripts/render-probe.cjs        # self-hosts the dev server on 4183
- *
- * Exits non-zero on any failure, and reports every failed check rather than
- * stopping at the first. PROBE_REUSE=1 expects a server already on PROBE_PORT.
+ * render-probe: uses the app in a real browser as a trader would, with the mock provider (scripts/mock-provider.cjs),
+ * and checks what is really on the screen.
+ * Unit tests check one component at a time. This finds what they can't: a chat row that disappears when the next one
+ * comes, a button that does nothing, a box that leaves the screen. Any page error fails the run.
+ *   npm run render-probe                     # everything
+ *   PROBE_LANE=<lane> npm run render-probe   # one part, see render-lanes.cjs
+ *   PROBE_ONLY=<phase>                       # stop after a phase
  */
 
 const { spawn } = require('child_process');
@@ -38,13 +21,7 @@ const MOCK_PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8787;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ROOT = path.join(__dirname, '..');
 
-// Third-party market hosts (Binance/OKX/Deribit/Bybit) resolve to NOTFOUND at
-// the Chromium DNS layer: the UI probes never touch the live internet, and a
-// market-data call fails in milliseconds instead of stalling on a timeout.
-// Loopback (the probe's own vite/mock servers) is untouched. NOTE: Playwright's
-// page.route() is NOT usable for this — registering ANY route handler aborts
-// the probe's own loopback navigations with net::ERR_ABORTED (measured with
-// .verify-style probes, 2026-11-22) — so the block lives in launch args.
+// Block the exchanges in Chromium's DNS, as in boot-probe.cjs.
 const PROBE_CHROMIUM_ARGS = [`--host-resolver-rules=${[
     'MAP binance.com ~NOTFOUND', 'MAP *.binance.com ~NOTFOUND',
     'MAP okx.com ~NOTFOUND', 'MAP *.okx.com ~NOTFOUND',
@@ -52,19 +29,11 @@ const PROBE_CHROMIUM_ARGS = [`--host-resolver-rules=${[
     'MAP bybit.com ~NOTFOUND', 'MAP *.bybit.com ~NOTFOUND',
 ].join(', ')}`];
 
-/** Deterministic in-page market-data stub for the third-party hosts.
- *
- *  Installed with addInitScript BEFORE the app bundle evaluates (the app's
- *  services bind global fetch at module load, so this is the fetch they see).
- *  It serves shape-correct fixtures for the Binance endpoints the UI reads
- *  (depth ladder, klines, tickers, exchangeInfo, premiumIndex, openInterest)
- *  so checks like the order-book ladder assert RENDERING against known data
- *  instead of depending on the live internet. Any other third-party host gets
- *  an empty 200; loopback (vite + the mock provider) is passed through
- *  untouched. WebSockets stay DNS-blocked (see PROBE_CHROMIUM_ARGS) — the
- *  panels fall back to the REST poll this stub answers. The stub runs in the
- *  PAGE (a standard web context), so Response is reached via globalThis to
- *  keep this Node-side file free of browser globals. */
+/**
+ * Fixed answers for the Binance endpoints the app reads, so that the order book and the chart show known data. Any
+ * other outside host gets an empty 200, and local addresses pass. It must be installed before the app loads, because
+ * the app keeps the first `fetch` it sees. Runs in the page, so it uses globalThis.
+ */
 const PROBE_MARKET_FETCH_STUB = () => {
     const originalFetch = window.fetch.bind(window);
     const THIRD_PARTY = /(^|\.)(binance|okx|deribit|bybit)\.com$/i;
@@ -111,14 +80,10 @@ const PROBE_MARKET_FETCH_STUB = () => {
     };
 };
 
-/** In-page helper: set a textarea's value the way a person's keystrokes would.
- *
- *  React keeps its own record of a field's value on the DOM node, so a plain
- *  `ta.value = text` updates the node but leaves React's record stale, and the
- *  next input event is swallowed as "no change". Writing through the prototype's
- *  native setter updates both, and the input event is what React listens for.
- *  Installed with addInitScript (like the market stub) so every page.evaluate
- *  callback can call it, including after a reload. */
+/**
+ * Set a text field as typing would. React ignores an input event when `ta.value` was set directly, so use the browser's
+ * own setter. Installed with addInitScript, so every page.evaluate can call it, also after a reload.
+ */
 const PROBE_SET_NATIVE_VALUE = () => {
     window.__probeSetNativeValue = (el, value) => {
         Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype, 'value')
@@ -127,28 +92,17 @@ const PROBE_SET_NATIVE_VALUE = () => {
     };
 };
 
-/** The composer's Stop button, by its exact name. A loose /stop/i also matched
- *  the chart's always-present Plan button ("Shade the plan: entry→stop…"): every
- *  "wait until Stop is gone" ran to its limit, and the Stop checks could press
- *  Plan and pass. Installed with addInitScript, like the row helper below. */
+/**
+ * The composer's Stop button, by its exact name. A search for /stop/i also finds the chart's Plan button ("Shade the
+ * plan: entry→stop…").
+ */
 const PROBE_STOP_BUTTON = () => {
     window.__probeStopButton = () => document.querySelector('button[aria-label="Stop"]:not([disabled])');
 };
 
-/** In-page helper: the newest row of a kind, by CONVERSATION index.
- *
- *  The transcript is VIRTUALIZED, so the last node in the DOM is only the last
- *  row of the mounted WINDOW. Rows stamp their own `data-entry-index`, so the
- *  largest one is the newest row of the conversation wherever the window sits.
- *  Five checks need exactly this scan and differ only in where they look, which
- *  rows count, and whether a row without a numeric index is skipped; those
- *  differences are the parameters. Installed with addInitScript (like the
- *  market stub) so every page.evaluate callback can call it, including after a
- *  reload.
- *
- *  @param selector      rows to consider, e.g. '[data-testid="chat-entry-ai"]'
- *  @param root          element to scan (default: document)
- *  @param requireIndex  skip rows whose data-entry-index is not a finite number
+/**
+ * The newest row of a kind, by its `data-entry-index`. Only the rows near the screen are drawn, so the last one in the
+ * page need not be the newest.
  *  @returns {{ index: number, el: Element } | null}
  */
 const PROBE_NEWEST_ROW = () => {
@@ -163,10 +117,10 @@ const PROBE_NEWEST_ROW = () => {
     };
 };
 
-/** Evidence shots land in the TRACKED docs/evidence/ ONLY when the run is
- *  explicitly refreshing them (--update-evidence or UPDATE_EVIDENCE=1). By
- *  default they go to os.tmpdir() and are deleted on a pass, so a green
- *  `npm run render-probe` never dirties git status. */
+/**
+ * Pictures go to docs/evidence/ only with --update-evidence or UPDATE_EVIDENCE=1. Otherwise they go to a temporary
+ * folder that is removed after a pass.
+ */
 const UPDATE_EVIDENCE = process.argv.includes('--update-evidence') || process.env.UPDATE_EVIDENCE === '1';
 const EVIDENCE_DIR = UPDATE_EVIDENCE
     ? path.join(ROOT, 'docs', 'evidence')
@@ -186,18 +140,14 @@ async function waitForServer(url, timeoutMs = 30000) {
     return false;
 }
 
-/** Seed the profile the boot-probe seeds, plus a ready mock provider, BEFORE
- *  the bundle evaluates — the app refuses to send anything until a provider is
- *  "ready", and without that gate this whole probe is unreachable. */
+/** Seed the profile and the mock provider before the app loads. Without a ready provider the app sends nothing. */
 async function seed(page) {
     await page.goto(`${BASE}/favicon.ico`, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => {
         localStorage.clear();
         sessionStorage.clear();
-        // Deliberately NOT seeding `last_active_user` the way boot-probe does:
-        // the workspace modal is what CREATES the profile and its first chat
-        // session, and a dock with no session accepts keystrokes but renders no
-        // row. Skipping it makes the probe fail for the wrong reason.
+        // `last_active_user` is left out on purpose: the workspace window must open, because it creates the profile and
+        // its first chat.
         localStorage.setItem('august_surface_v1', 'trade');
         sessionStorage.setItem('activeUsername', 'Probe User');
     });
@@ -234,32 +184,14 @@ async function seed(page) {
     }, MOCK_PORT);
 }
 
-/**
- * Send one message through the Chart AI dock and wait for its reply.
- *
- * Driven with the native value setter and a DOM click rather than Playwright
- * locators: the composer's send affordance is an icon button whose accessible
- * name varies by state, and clicking by geometry fails on it. This is the exact
- * interaction that was verified against the running app, so the probe exercises
- * the app rather than the selector.
- */
-/**
- * Wait until the streamed answer has actually stopped growing.
- *
- * "Contains the reply text" is not "finished": the mock's first words land
- * almost immediately, and while a run is still streaming the composer's send
- * control is a stop button — so the next send finds no button to click. Two
- * consecutive identical samples is the cheap, portable way to detect the end of
- * a stream without the app having to expose a flag for it.
- */
+/** Send a chat message and wait for the answer. It clicks inside the page, because the Send button changes its name. */
+/** Wait until the answer stops growing: two equal reads. Having the expected text does not mean it is finished. */
 const waitStableAnswer = async (page) => {
     let prev = -1;
     for (let i = 0; i < 60; i++) {
         const len = await page.evaluate(() => {
-            // The STREAMING row is the newest one. With a virtualized transcript
-            // it is also the only honest thing to measure: older rows mount and
-            // unmount as the box follows the answer, so a sum over the mounted
-            // window can repeat itself mid-stream and read as "settled".
+            // Look only at the newest row. Older ones come and go while the chat scrolls, so a sum over them says
+            // nothing.
             const newest = window.__probeNewestRow('[data-testid="chat-entry-ai"]', document, true);
             const row = newest ? newest.el : null;
             return row ? (row.textContent || '').length : 0;
@@ -271,15 +203,7 @@ const waitStableAnswer = async (page) => {
     return false;
 };
 
-/** Wait until the composer is actually able to accept a send.
- *
- *  While a run is in flight the dock's send control is a STOP button, not a
- *  Send button. A probe that looks for "send" the instant the previous answer
- *  lands finds nothing and reports "no send button" — which reads like a
- *  missing control, sends you hunting through the composer JSX, and is really
- *  just "the app is still working". Under load that window is wide enough to
- *  happen on a healthy build, which is how a green gate started reporting
- *  failures that had nothing to do with the change under test. */
+/** Wait until a message can be sent. While an answer arrives, the button is Stop and there is no Send button. */
 async function waitSendable(page, ms) {
     const timeout = ms || 30000;
     try {
@@ -296,14 +220,7 @@ async function waitSendable(page, ms) {
     }
 }
 
-/** Widest element whose right edge sits outside the viewport, if any.
- *
- *  Horizontal overflow is invisible in a screenshot and fatal in use: a row
- *  wider than the window clips whatever is at its right edge. "Expand over
- *  chart" did exactly that — chart 1/3 + dock 3/4 + a fixed 300px order book is
- *  1693px of row inside a 1280px window, and the transcript sentence ran off
- *  the side. Measured here, in a real browser, because no unit test can see a
- *  box that is 413px too wide. */
+/** The widest element that goes past the right edge of the screen, if any. */
 const measureOverflow = async (page) => page.evaluate(() => {
     const vw = window.innerWidth;
     const worst = [];
@@ -319,14 +236,7 @@ const measureOverflow = async (page) => page.evaluate(() => {
         const r = el.getBoundingClientRect();
         if (r.width === 0 || r.height === 0) continue;
         if (r.right - vw > 2) {
-            // A position:fixed element can NEVER create document scroll
-            // overflow — it is out of flow, and the app's drawers park
-            // off-screen by design (`translate-x-full` when closed, e.g. the
-            // strategy search). The same holds for everything INSIDE such a
-            // drawer: its children inherit the off-screen placement without
-            // being fixed themselves. Flagging either is the checker
-            // measuring the wrong thing; document.scrollWidth below is the
-            // binding signal.
+            // Skip fixed elements and what is in them. Closed drawers wait outside the screen on purpose.
             if (isFixed(el)) continue;
             worst.push({ over: Math.round(r.right - vw), tag: el.tagName, tid: el.getAttribute('data-testid') || '' });
         }
@@ -339,15 +249,10 @@ const overflowIsClean = (m) => m.scrollW <= m.vw + 2 && m.worst.length === 0;
 const overflowWhy = (m) => `vw=${m.vw} scrollW=${m.scrollW}`
     + (m.worst.length ? ` worst=${JSON.stringify(m.worst[0])}` : '');
 
-/** True when a MOUNTED transcript row carrying `needle` overlaps the dock's
- *  visible fold.
- *
- *  This is the follow contract, and the reason it is not `textContent.includes`:
- *  once the transcript is virtualized, "the text is somewhere in the DOM" is
- *  satisfied by an ancestor, and "a row with that text exists" is satisfied by
- *  an overscan row parked thousands of pixels below the fold. Neither says the
- *  trader can read what they just sent. Serialized into the page by Playwright,
- *  so it closes over nothing. */
+/**
+ * Whether a chat row with `needle` is on the screen. Being in the page is not enough, because rows are also drawn far
+ * below it. Playwright copies this into the page, so it can use nothing from outside.
+ */
 function promptRowInFold(needle) {
     const log = document.querySelector('[data-testid="trade-chat-panel"] [role="log"]');
     if (!log) return false;
@@ -386,8 +291,7 @@ async function sendInDock(page, text, netIssues = [], expectedAi = 1) {
     if (sent !== 'clicked') {
         throw new Error(`sendInDock("${text}"): ${sent}`);
     }
-    // A probe that only says "timed out" is a probe that makes you guess. On
-    // any wait failure, dump what the dock actually holds before throwing.
+    // On a timeout, first print what the chat holds.
     const awaitRow = async (ms) => {
         try {
             await page.waitForFunction(promptRowInFold, text, { timeout: ms });
@@ -396,10 +300,7 @@ async function sendInDock(page, text, netIssues = [], expectedAi = 1) {
                 const log = document.querySelector('[data-testid="trade-chat-panel"] [role="log"]');
                 const box = log ? log.getBoundingClientRect() : null;
                 return {
-                    // Index + text + where the row sits, because with a
-                    // virtualized transcript "the row is missing" and "the row
-                    // is mounted 4000px below the fold" are different bugs and
-                    // this is the line that tells them apart.
+                    // With the place of each row: "missing" and "drawn 4000px below" are different faults.
                     mounted: [...document.querySelectorAll('[data-entry-id]')].map((e) => {
                         const r = e.getBoundingClientRect();
                         return `${e.getAttribute('data-entry-index')} `
@@ -417,24 +318,15 @@ async function sendInDock(page, text, netIssues = [], expectedAi = 1) {
                     wanted: needle,
                 };
             }, text);
-            // The Playwright error is the CAUSE; the DOM dump is the context.
-            // Discarding `err` (as this used to) threw away the one line that
-            // says whether it was a timeout, a missing element or a detached
-            // handle — which is what you actually need when a gate fails.
+            // Keep the original error. It says whether this was a timeout or a missing element.
             throw new Error(`sendInDock("${text}") never rendered a row in the visible fold`
                 + `${err instanceof Error ? ` — ${err.message}` : ''}.\n    `
                 + JSON.stringify(diag).replace(/","/g, '",\n    "'));
         }
     };
     await awaitRow(30000);
-    // Wait for the ANSWER on the newest MOUNTED AI row — not on a count of
-    // rows. Only a window is in the DOM, so `ais.length` is a window size that
-    // can shrink as the reply grows; it says nothing about the conversation.
-    // The dock prefixes the message with live chart context, so the mock's echo
-    // of the user's own words routinely falls past the reply's 160-char window;
-    // matching it there tested the fixture, not the app. "The newest answer
-    // carries the mock's marker AND the box followed it to the bottom" tests
-    // the app; the conversation-wide count is the census below.
+    // Wait for the answer in the newest row, and for the chat to follow it. A count of rows says nothing, because only
+    // some are drawn. The mock's own mark is checked, not the user's words, which it may cut off.
     try {
         await page.waitForFunction((awayPx) => {
             const log = document.querySelector('[data-testid="trade-chat-panel"] [role="log"]');
@@ -463,9 +355,7 @@ async function sendInDock(page, text, netIssues = [], expectedAi = 1) {
     if (!(await waitStableAnswer(page))) {
         throw new Error(`sendInDock("${text}"): reply never stopped streaming`);
     }
-    // The count the full-DOM census used to give, earned by walking the whole
-    // conversation. A dropped older row still fails this. The walk ends at the
-    // bottom, so the next send starts pinned exactly as a trader's would.
+    // Count all messages by scrolling through the chat. It ends at the bottom, where the next message starts.
     const census = await transcriptCensus(page);
     if (!census.ok || census.ai < expectedAi) {
         throw new Error(`sendInDock("${text}"): expected at least ${expectedAi} AI rows in the`
@@ -475,26 +365,17 @@ async function sendInDock(page, text, netIssues = [], expectedAi = 1) {
     return census;
 }
 
-/** The dock's transcript box. The transcript is VIRTUALIZED (react-virtuoso
- *  with `customScrollParent`), but this is still the one element that scrolls,
- *  the one `role="log"` a screen reader reads, and the one the jump FAB is
- *  anchored to — so it is still the right thing to measure. */
+/** The box of the chat that scrolls. */
 const DOCK_LOG = '[data-testid="trade-chat-panel"] [role="log"]';
-/** The follow distance, from components/shared/JumpToLatestFab.tsx. "At the
- *  bottom" means within this many pixels of it, in the app and in this probe. */
+/** The chat counts as "at the bottom" within this distance. Same value as components/shared/JumpToLatestFab.tsx. */
 const JUMP_AWAY_PX = 240;
 
-/** What is MOUNTED in the transcript window, and where the box sits.
- *
- *  READ THIS BEFORE ASSERTING ON IT. Only the rows near the fold exist in the
- *  DOM now, so `user`/`ai`/`entries` are a WINDOW SIZE, not a conversation
- *  length — a census of them says nothing about whether an older row survived.
- *  Two honest signals come back instead:
- *   - `total`: the newest mounted row's `data-entry-index` + 1, i.e. how many
- *     rows the CONVERSATION has. Only meaningful while the box is at the bottom
- *     (`atBottom`), which is why both are returned together.
- *   - `newestRole` / `newestText`: what the trader is actually looking at.
- *  A dropped row shifts every later index, so `total` still fails on one. */
+/**
+ * What is drawn in the chat now, and where it is scrolled to. `user`, `ai` and `entries` count only drawn rows, not the
+ * conversation.
+ * `total` is the index of the newest row + 1, so the length of the conversation, but only while the box is at the
+ * bottom (`atBottom`).
+ */
 async function counts(page, scope) {
     return page.evaluate(({ sel, awayPx }) => {
         const root = sel ? document.querySelector(sel) : document;
@@ -523,22 +404,13 @@ async function counts(page, scope) {
     }, { sel: scope, awayPx: JUMP_AWAY_PX });
 }
 
-/** The WHOLE conversation, by scrolling it — the virtualization-correct census.
- *
- *  A full-DOM count is meaningless once only a window is mounted, and "the text
- *  is somewhere on the page" is satisfied by an ancestor. So walk the box from
- *  the top to the bottom in half-viewport steps, collect every row once by its
- *  entry id, and report them in CONVERSATION ORDER (each row stamps its own
- *  `data-entry-index`, so the order does not depend on the walk).
- *
- *  It ends at the bottom, which is where the app follows from, so the next send
- *  starts pinned. `contiguous` is the structural half: indices must be 0..n-1
- *  with no hole and no duplicate, which is what a dropped or doubled row breaks.
- *  `cards` counts the decision cards the rows carry, for the same reason. */
+/**
+ * The whole conversation, read by scrolling from top to bottom in half-screen steps. Rows are collected by id and
+ * ordered by their `data-entry-index`. `contiguous` is false when an index is missing or doubled. `cards` counts the
+ * decision cards. It ends at the bottom.
+ */
 async function transcriptCensus(page) {
-    // The walk is a read-only, idempotent measurement, so it can retry once:
-    // a reload or a swapped frame mid-walk destroys the execution context, and
-    // a transient loss should not abort a whole run.
+    // This only reads, so it may run a second time when the page was reloaded meanwhile.
     const walk = () => page.evaluate(async ({ sel, awayPx }) => {
         const nap = (ms) => new Promise((r) => setTimeout(r, ms));
         const log = document.querySelector(sel);
@@ -562,14 +434,8 @@ async function transcriptCensus(page) {
         const step = Math.max(120, Math.floor(log.clientHeight * 0.5));
         let steps = 0;
         let stalls = 0;
-        // Wait for the box to STOP MOVING before walking it. A follow-driven
-        // scroll is still in flight for a few frames after the answer settles:
-        // the Key Levels card mounts on the settled row, the transcript re-pins,
-        // and Virtuoso re-applies that scroll until the list stops changing. A
-        // walk that starts inside that window has the box moved out from under
-        // it and censuses the newest window twice — which reads as a dropped
-        // row. Three identical samples of BOTH height and offset is the end of
-        // the settle, and it is bounded so a runaway scroll still reports.
+        // Wait until the box stops moving: three equal reads of height and position. After an answer the chat scrolls
+        // for some more frames, and would move the box during the walk.
         let quiet = 0;
         let lastH = -1;
         let lastTop = -1;
@@ -581,15 +447,12 @@ async function transcriptCensus(page) {
             lastTop = top;
             await nap(120);
         }
-        // Take the top, and CONFIRM it took: a pending follow scroll can undo
-        // it. A box that will not stay at the top is a real defect (the reader
-        // cannot reach their own history), so it fails the census rather than
-        // silently measuring the bottom half again.
+        // Go to the top and check that it stays there. If it does not, the trader can't reach old messages, and the
+        // walk fails.
         let atTop = false;
         for (let i = 0; i < 6 && !atTop; i++) {
             log.scrollTop = 0;
-            // Virtuoso mounts and measures on the next frames, not synchronously
-            // with the scroll — sample after it has caught up, every step.
+            // The rows are drawn some frames after the scroll.
             await nap(220);
             atTop = log.scrollTop <= 1;
         }
@@ -608,9 +471,7 @@ async function transcriptCensus(page) {
             collect();
             steps++;
             if (log.scrollTop + log.clientHeight >= log.scrollHeight - 2) break;
-            // A box that stops moving before its own bottom is a broken
-            // scroller, not the end of the conversation. Two chances, because
-            // a row measuring taller can push the offset back once.
+            // A box that stops before its end is broken. Allow it once, because a taller row can push it back.
             stalls = log.scrollTop <= before + 1 ? stalls + 1 : 0;
             if (stalls >= 2) break;
         }
@@ -630,10 +491,7 @@ async function transcriptCensus(page) {
     }, { sel: DOCK_LOG, awayPx: JUMP_AWAY_PX });
     let census = await walk().catch(() => null);
     if (!census || !census.ok) {
-        // A thrown walk (a reload or a swapped frame destroyed the context) or
-        // a walk that could not pin the box (the follow-scroll was still
-        // settling) both describe TIMING, not the conversation: the walk is a
-        // read-only, idempotent measurement, so settle and walk once more.
+        // The page was reloaded or still scrolling. Wait and walk once more.
         await sleep(2000);
         census = await walk().catch(() => null);
     }
@@ -658,8 +516,7 @@ const censusWhy = (c) => (c.ok
         + ` prompts=${JSON.stringify(c.prompts)}`
     : `census failed: ${c.why}`);
 
-/** Every needle present, in this order. Order is the point: a transcript that
- *  re-orders or duplicates rows still contains all three prompts. */
+/** Whether all texts are there, in this order. */
 const inOrder = (haystack, needles) => {
     let at = -1;
     return needles.every((n) => {
@@ -671,60 +528,26 @@ const inOrder = (haystack, needles) => {
 };
 
 /**
- * Write a profile whose ACTIVE conversation already contains settled verdicts.
- *
- * The live-chat phase above can only produce solo chat replies, so it never
- * renders a verdict card at all — which is the half of the transcript the
- * decline explanation lives on. These rows go into storage exactly as the app
- * would have written them, and one of them deliberately carries fields the
- * current type no longer declares: an `evidencePack` and a `runContract` whose
- * panels were deleted on 2026-11-06 because nothing ever wrote those bytes. A
- * trader's existing notebook is allowed to contain them, so this row is the
- * control that an old row renders, rather than dropping that message and every
- * message after it — which is what "the second message doesn't render" looks
- * like from the inside.
- *
- * The app must be UNMOUNTED while these bytes are written, and that is not a
- * style choice. A mounted app owns its profile row: its unload flush
- * (useSaveOnUnload) is dirty on every fresh boot until the first save lands
- * (~1500ms after load, the mount-armed DATA debounce), so a reload that
- * happens inside that window writes the in-memory profile OVER whatever an
- * external writer just put in the row — verified live: seed → reload returns
- * the pre-seed row, with `[App] Flushed pending save on unload` in between.
- * seed() below already seeds from favicon.ico for this reason; this seeder
- * was seeding under a live Agents surface, which made the whole verdict
- * family fail whenever the seed+reload finished inside the save window.
+ * Write a profile whose chat already has settled verdicts, which the live chat above never makes. One row has fields of
+ * older versions (`evidencePack`, `runContract`), which a real profile can contain. It must show, and so must every row
+ * after it.
+ * The app must be closed while this writes, or its save on closing would overwrite the rows.
  */
 async function seedVerdicts(page) {
-    // Unmount first: navigate away from the app so its pagehide flush — which
-    // would otherwise overwrite these rows with the pre-seed in-memory state —
-    // fires BEFORE the write, not after it. The caller's reload then boots the
-    // app fresh, which is the persistence claim being made anyway.
+    // Leave the app first, so that its own save happens before this one.
     await page.goto(`${BASE}/favicon.ico`, { waitUntil: 'domcontentloaded' });
     await page.evaluate(async () => {
         const iso = (minsAgo) => new Date(Date.now() - minsAgo * 60000).toISOString();
-        // A roster bot thinking with the SAME provider+model as the answers
-        // below. This is the configuration that made the bug deterministic:
-        // deskThread claimed an AI row by provider+model alone, so the desk pane
-        // deleted the trader's own answers — and no unit test or earlier probe
-        // could see it, because the probe had an empty roster.
+        // A bot with the same provider and model as the answers below. The app must not take the trader's answers for
+        // the bot's.
         localStorage.setItem('agents_bots_v1_Probe User', JSON.stringify([{
             id: 'probe-bot', name: 'Probe Bot', providerId: 'mock', modelId: 'mock-mini',
             avatar: { kind: 'auto' }, createdAt: iso(60),
         }]));
-        // A skill FILE in the notebook store (the Preferences key, served from
-        // localStorage on web). The Learn sweep presses catalog rows, and the
-        // round-trip gate below reads this record: without it the catalog is an
-        // empty state and "Read <skill>" has nothing to open — the probe would
-        // pass by skipping the control it was built to judge. The name is the
-        // one the seeded verdict's evidence pack cites, so a verdict that names
-        // a skill names one that actually exists.
+        // A skill in the notebook, so that the Skills page has a row to open. The seeded verdict names the same skill.
         localStorage.setItem('memory_files_v1_Probe User', JSON.stringify({
             version: 1,
-            // The default folder table, because `isSkillFile` resolves a file's
-            // folder BY ID — a blob with folders: [] leaves the seeded skill in
-            // no folder at all, and the catalog then lists nothing while the
-            // probe looks like a feature failure.
+            // The folders are needed, because `isSkillFile` finds a file's folder by id.
             folders: [
                 { id: 'profile', name: 'profile', order: 0 },
                 { id: 'trader-diary', name: 'trader-diary', order: 1 },
@@ -759,10 +582,7 @@ async function seedVerdicts(page) {
                 createdAt: iso(1500),
                 updatedAt: iso(1500),
             }, {
-                // A skill that arrived as a FOLDER, so it owns bundled files.
-                // The delete arm below proves pressing Delete once more takes
-                // the bundles with it — deleting only the head would leave
-                // three rows' worth of bytes addressed by nothing.
+                // A skill with files of its own. Deleting it must delete those too.
                 id: 'probe-bundle-1',
                 name: 'probe-bundle-skill.md',
                 content: [
@@ -798,13 +618,9 @@ async function seedVerdicts(page) {
             }],
         }));
 
-        // ── The tracked journal row and its diagnosis ─────────────────────
-        // The post-mortem view has no writer in this probe: a real settlement
-        // needs a live tape and a model call. Seed the exact bytes the tracker
-        // stores so the detail is proven to READ them — including the path,
-        // the excursions and the refusal/pending arms that cannot be reached
-        // by clicking. `pt-2` is a settled LOSS; the diagnosis names the skill
-        // file's tradeIds so the linked-skill join is exercised too.
+        // ── A settled trade and its diagnosis ──
+        // Written as the tracker saves it, because a real one needs live prices and a model. `pt-2` is a loss, and its
+        // diagnosis names the skill's trades.
         const now = Date.now();
         const bar = 5 * 60 * 1000;
         const opened = now - 280 * 60 * 1000;
@@ -931,10 +747,7 @@ async function seedVerdicts(page) {
                     createdAt: iso(7),
                     modelsUsed: { mock: 'mock-mini' },
                     analysis: analysis({ direction: 'Neutral', confidence: 'Avoid' }),
-                    // Bytes an older build wrote, in the shape it wrote them:
-                    // `similar`/`skills` absent, and a stage state ('complete')
-                    // that was never in the union. Nothing renders these two
-                    // fields now — the row must simply survive them.
+                    // Fields as an old version wrote them. Nothing shows them now, and the row must still work.
                     evidencePack: {
                         statsLine: 'no comparable setups', causePattern: '', doctrineHeader: '',
                     },
@@ -959,16 +772,9 @@ async function seedVerdicts(page) {
             username: 'Probe User',
             conversations: [conversation],
             lastActiveConversationId: conversation.id,
-            // The Journal's filter chips only have something to act on if the
-            // profile carries trades: sweeping it against an empty list would
-            // report every chip "inert" correctly-by-accident, which is the
-            // false green this file keeps getting bitten by. Two of each type so
-            // scalp/swing and win/loss each change what is on screen.
+            // Trades for the Journal's filters. Two of each type, so that every filter changes the list.
             tradeLog: [
-                // ONE of the four carries a post-mortem, and the check that reads
-                // it asserts exactly one block appears across all four details:
-                // a probe that finds the note on every row would also pass on a
-                // screen that rendered the section unconditionally.
+                // Only one trade has a post-mortem, so a section that shows everywhere is found too.
                 tradeRow('pt-1', 300, 'WIN', 'scalp', 'Long', 'BTCUSDT', {
                     postMortem: 'Post-mortem written by the app at settlement (zz-probe-model).\n\n'
                         + 'The reclaim closed above the swept low before the stop was tested.\n\n'
@@ -980,9 +786,7 @@ async function seedVerdicts(page) {
                 tradeRow('pt-2', 280, 'LOSS', 'scalp', 'Short', 'BTCUSDT'),
                 tradeRow('pt-3', 260, 'WIN', 'swing', 'Long', 'ETHUSDT'),
                 tradeRow('pt-4', 240, 'ENTRY_NOT_HIT', 'swing', 'Short', 'SOLUSDT'),
-                // The tracker's open row: the Journal must show it as OPEN and
-                // offer the OPEN filter, not silently hide a trade that has no
-                // settled outcome yet.
+                // An open trade, which the Journal must show as OPEN and offer as a filter.
                 tradeRow('pt-5', 220, 'PENDING', 'scalp', 'Long', 'BTCUSDT'),
             ],
             tradeSummaries: [],
@@ -1007,17 +811,14 @@ async function seedVerdicts(page) {
             get.onerror = () => resolve(null);
         });
         store.put(put(current));
-        // Commit, not a sleep: the 200ms timeout could race the transaction and
-        // silently drop the row, which then read as 22 unrelated downstream
-        // failures instead of one loud one here.
+        // Wait for the write to finish, not for a fixed time.
         await new Promise((resolve, reject) => {
             tx.oncomplete = () => resolve();
             tx.onerror = () => reject(tx.error);
             tx.onabort = () => reject(tx.error || new Error('userProfiles transaction aborted'));
         });
         db.close();
-        // Read back what the app will read. A seed that verifies itself turns a
-        // storage-layer regression into a single named failure at this step.
+        // Read it back, so that a failed write is reported here.
         const seeded = await new Promise((resolve, reject) => {
             const request = indexedDB.open('FuturesAI-DB', 1);
             request.onsuccess = () => resolve(request.result);
@@ -1037,18 +838,12 @@ async function seedVerdicts(page) {
             throw new Error(`seedVerdicts: the written row does not read back — convs=${JSON.stringify(ids)} activeId=${row && row.lastActiveConversationId}`);
         }
     });
-    // Back into the app: the caller's `page.reload()` is the persistence claim
-    // and must reload the APP, not the favicon this seeder parked on. A reload
-    // of the just-booted app is safe for the seed — its flush, if dirty,
-    // writes back exactly the seeded row it loaded.
+    // Back to the app. The caller's reload must reload the app and not the icon.
     await page.goto(BASE, { waitUntil: 'domcontentloaded' });
 }
 
 const failures = [];
-/** Screenshots are taken ONLY on failure (deepseek-harness's practice). A green
- *  run writes nothing; a red one leaves the frame behind, which is the
- *  difference between "Learn control is inert" and seeing what the surface was
- *  doing at the time. Today's debugging ran entirely on text. */
+/** The page for pictures. They are taken only on a failure. */
 let activePage = null;
 const pendingShots = [];
 const SHOT_DIR = path.join(ROOT, '.probe-artifacts');
@@ -1059,9 +854,7 @@ const check = (name, ok, detail) => {
             const lane = process.env.PROBE_LANE ? `${process.env.PROBE_LANE}-` : '';
             const file = `fail-${lane}${failures.length}.png`;
             try { mkdirSync(SHOT_DIR, { recursive: true }); } catch { /* exists */ }
-            // Tracked, not fired-and-forgotten: `browser.close()` used to win
-            // the race and no PNG was ever written, so the "capture" produced
-            // nothing but a promise nobody kept.
+            // Keep the promise, or the browser closes before the picture is saved.
             pendingShots.push(
                 activePage.screenshot({ path: path.join(SHOT_DIR, file) })
                     .then(() => console.log(`  shot: .probe-artifacts/${file}`))
@@ -1072,13 +865,7 @@ const check = (name, ok, detail) => {
     console.log(`${ok ? '  ok  ' : ' FAIL '} ${name}${detail ? ` (${detail})` : ''}`);
 };
 
-/**
- * Evidence-shot guard (UI audit bugs 2/12): a chat/desk screenshot with a
- * settings window or an aria-modal dialog over the surface PROVES nothing —
- * the modal covering the view IS the defect the shot exists to disprove.
- * Refuse to capture while one is up, so a stale capture cannot pass as
- * evidence.
- */
+/** No picture while a window covers the page. */
 const ensureNoOverlay = async (page, label) => {
     const s = await page.evaluate(() => ({
         settings: !!document.querySelector('[data-testid="settings-window"]'),
@@ -1092,13 +879,8 @@ const ensureNoOverlay = async (page, label) => {
 };
 
 async function main() {
-    // An occupied port is not a busy-port nuisance here, it is a gate that
-    // measures the WRONG TREE: our own vite/mock die on --strictPort (or on
-    // EADDRINUSE), `waitForServer` then answers for whoever owns the port, and
-    // every check below passes against another checkout's app — or an orphan
-    // that is still serving the code from before the change under review.
-    // Ask who owns each port BEFORE spawning, and refuse. PROBE_REUSE is the one
-    // case where an occupied port is the point, so it opts out.
+    // Stop when a port is in use. The checks would run against another program's app. With PROBE_REUSE that is
+    // intended.
     if (!process.env.PROBE_REUSE) {
         const free = (port) => new Promise((resolve) => {
             const probe = net.createServer();
@@ -1116,12 +898,8 @@ async function main() {
         }
     }
     const viteBin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
-    // DEV server, not `vite preview`, and that is deliberate: the app's provider
-    // fetches are same-origin under the dev proxy, so a loopback mock is
-    // reachable exactly as a local Ollama server is for the person using this.
-    // Against the prod bundle the browser makes the call cross-origin itself and
-    // it never leaves the page — and "does the production bundle boot at all" is
-    // already boot-probe's job, with the same pageerror tripwire.
+    // The dev server, not the production build: only that passes the provider calls on to the mock. boot-probe checks
+    // the build.
     const server = process.env.PROBE_REUSE
         ? null
         : spawn(process.execPath, [viteBin, '--port', String(PORT), '--strictPort'], {
@@ -1139,9 +917,7 @@ async function main() {
 
     try {
         if (!(await waitForServer(BASE))) {
-            // exitCode + return, never process.exit(): exiting here skips the
-            // finally that kills the dev server + mock provider, orphaning them
-            // on their ports. Same trap in the catch below.
+            // Never process.exit() here: it would skip the `finally` that stops the servers.
             console.error('RENDER PROBE FAIL: no vite preview on', BASE, '\n', out);
             process.exitCode = 1;
             return;
@@ -1152,38 +928,29 @@ async function main() {
             return;
         }
 
-        // AUGUST_PROBE_WS_ENDPOINT (set by probe:fast) reuses ONE Chromium
-        // across both probes; a bare run still launches its own.
+        // `probe:fast` passes its browser in AUGUST_PROBE_WS_ENDPOINT, so both probes share one.
         const browser = process.env.AUGUST_PROBE_WS_ENDPOINT
             ? await chromium.connect(process.env.AUGUST_PROBE_WS_ENDPOINT)
             : await chromium.launch({ headless: true, args: PROBE_CHROMIUM_ARGS });
         browserRef = browser;
         const page = await browser.newPage();
         activePage = page;
-        // Market-data stub BEFORE the first navigation: the app bundle then
-        // binds the stubbed fetch at module load (see PROBE_MARKET_FETCH_STUB).
+        // Before the first page, so that the app gets this `fetch`.
         await page.addInitScript(PROBE_MARKET_FETCH_STUB);
         await page.addInitScript(PROBE_SET_NATIVE_VALUE);
         await page.addInitScript(PROBE_NEWEST_ROW);
         await page.addInitScript(PROBE_STOP_BUTTON);
         const pageErrors = [];
         page.on('pageerror', (err) => pageErrors.push(String(err && err.stack || err)));
-        // A NATIVE dialog (window.confirm/alert) is the one thing the sweep's
-        // DOM measurements cannot see: it leaves no text, no field, no hash and
-        // no overlay, so a control whose whole job is to open one reads as
-        // inert. Playwright dismisses dialogs by default; record that one
-        // appeared and dismiss it, so the press is credited WITHOUT letting a
-        // destructive confirm (the skill reader's Delete) actually run.
+        // A browser dialog changes nothing in the page, so remember that one opened. It is dismissed, so a delete never
+        // happens.
         let nativeDialogSeen = false;
         page.on('dialog', async (d) => { nativeDialogSeen = true; await d.dismiss(); });
-        // A file picker, a download and a new window only END the sweep's wait, and
-        // only for a control it already lists as not judgeable (Export, Import…).
-        // They never pass one: a late download would credit the next control.
+        // A file picker, a download or a new window ends the wait for a control. It never counts as a pass, because a
+        // late one would be credited to the next control.
         let leftThePage = false;
         for (const event of ['filechooser', 'download', 'popup']) page.on(event, () => { leftThePage = true; });
-        // "Connection error" from the app is a summary of a fetch that failed;
-        // the reason is on the wire, so keep it. Without this a probe failure
-        // forces a choice between guessing and a second debugging harness.
+        // Keep failed requests, because the app only says "Connection error".
         const netIssues = [];
         page.on('requestfailed', (req) => {
             if (req.url().includes(String(MOCK_PORT))) {
@@ -1201,10 +968,7 @@ async function main() {
             }
         });
 
-        // PROBE_ONLY=<phase> stops AFTER that phase. Setup and every phase up
-        // to the named one still run; the tail phases (Settings, sweep, Journal,
-        // composer, phone) are the expensive, optional ones. Unset (or `all`) =
-        // the full run, which stays the release gate.
+        // PROBE_ONLY=<phase> stops after that phase. Unset or `all` runs everything.
         const STOP_AT = (process.env.PROBE_ONLY || 'all').trim().toLowerCase();
         const PHASES = ['core', 'settings', 'stale', 'skilldoc', 'sweep', 'postmortem', 'journal', 'composer', 'phone'];
         if (STOP_AT !== 'all' && !PHASES.includes(STOP_AT)) {
@@ -1213,8 +977,7 @@ async function main() {
             return;
         }
         const stopAfterPhase = (phase) => STOP_AT === phase;
-        // PROBE_LANE=<lane> runs ONE part on its own freshly seeded page, so the
-        // parts can run side by side. Every check belongs to exactly one lane.
+        // PROBE_LANE=<lane> runs one part on its own page. Every check belongs to exactly one lane.
         const LANE = (process.env.PROBE_LANE || 'all').trim().toLowerCase();
         if (LANE !== 'all' && !RENDER_LANES.includes(LANE)) {
             console.error(`RENDER PROBE: unknown PROBE_LANE "${LANE}" — expected one of ${RENDER_LANES.join(', ')} (or all)`);
@@ -1241,9 +1004,8 @@ async function main() {
         };
 
         await seed(page);
-        // The workspace load may not finish before the first message is sent: a
-        // person types as soon as the box is there. The load waits here, at the
-        // first module it fetches on demand.
+        // The first message is sent while the workspace is still loading, as a quick trader would. The load waits here,
+        // at the first file it asks for later.
         let finishLoading = () => {};
         const loadMayFinish = new Promise((resolve) => { finishLoading = resolve; });
         const heldModule = '**/src/services/learning/bundledSkills.ts*';
@@ -1256,8 +1018,7 @@ async function main() {
         await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 });
         await page.waitForSelector('[data-testid="trade-view"]', { timeout: 25000 });
 
-        // Create the workspace the way a person does — this is what establishes
-        // the profile and its first chat session, which the dock writes into.
+        // Create the workspace by hand. This makes the profile and its first chat.
         const ws = page.locator('input[placeholder="Create New Workspace"]');
         if (await ws.count()) {
             await ws.first().fill('Probe User');
@@ -1271,10 +1032,8 @@ async function main() {
         if (await aiTab.count()) await aiTab.click();
         await sleep(500);
 
-        // ── Shared by every lane ─────────────────────────────────────────
-        /** Poll a predicate instead of sleeping a fixed time. Every fixed sleep
-         *  in this sweep eventually read a surface mid-mount and called it blank,
-         *  which is a worse failure than a slow test: it blames the app. */
+        // ── Shared by every lane ──
+        /** Wait until `fn` returns something. A fixed wait would see half-loaded pages and blame the app. */
         const pollFor = async (fn, deadlineMs = 12000) => {
             const until = Date.now() + deadlineMs;
             for (;;) {
@@ -1286,12 +1045,7 @@ async function main() {
         };
 
         const openAgents = async () => {
-            // Direct rail-row click. The rows carry the surface name in their
-            // accessible name in BOTH rail widths (the collapsed 56px row has
-            // no visible label at all), so matching on aria-label is what makes
-            // one click work at any width. Post-merge the row is a ROUTE onto
-            // this same workspace, so the dock panel — not a second view —
-            // must be what appears.
+            // Click a row of the sidebar by its aria-label, which it has at every width.
             await page.evaluate(() => {
                 const hit = document.querySelector('[data-testid="layout-pill-chat"]');
                 if (hit) hit.click();
@@ -1302,61 +1056,28 @@ async function main() {
         const surfaces = [
             { label: 'Analyze', switchId: 'trade', expect: '[data-testid="trade-view"]' },
             { label: 'Trade Log', switchId: 'journal', expect: null },
-            // Skills IS in the rail now — the b3d830c9 v4 migration re-added it
-            // as a real surface (the check at switchCount === 6 below counts
-            // it). The Strategy Studio remains the Skills SETTINGS tab inside
-            // it; the older note here that said 'Skills is gone from the rail'
-            // described the pre-v4 IA and contradicted the count it sat over.
-            // The Agents row is a ROUTE onto the workspace now — the same
-            // TradeView the Analyze row shows. Its mount expectation is the
-            // workspace, not a deleted second page.
+            // Agents shows the same workspace as Analyze, in its chat layout.
             { label: 'Agents', switchId: 'agents', expect: '[data-testid="trade-view"]' },
-            // The Approvals row used to open a fixed OVERLAY mounted outside
-            // <main>, which is why an entry like this asserts the overlay's own
-            // root: measuring <main> re-reported whatever surface was open before
-            // and passed vacuously — one run printed an Approvals byte count
-            // identical to Agents for exactly that reason. The lesson stays:
-            // assert the thing the click actually changes.
-            // Approvals had an entry here while it was a rail row that routed
-            // into Learn's inbox tab. The row is gone — the queue is a tab of the
-            // Learning surface, which the entry below visits and sweeps.
+            // Each entry names what its click must show, not just that something is there.
             { label: 'Learning', switchId: 'learn', expect: '[data-testid="learn-view"]' },
         ];
-        /** Some menu entries open a dialog rather than switch a surface (the
-         *  approvals inbox does). A dialog leaves a full-screen backdrop that
-         *  swallows the next click, so every visit ends by dismissing it —
-         *  otherwise this probe fails on its own housekeeping, not on the app. */
+        /** Close open windows after each visit. Their backdrop would catch the next click. */
         const dismissOverlays = async () => {
             await page.keyboard.press('Escape');
             await page.evaluate(() => {
                 const backdrop = [...document.querySelectorAll('[data-testid="rail-backdrop"], [data-testid="chat-history-backdrop"]')];
                 backdrop.forEach(b => b.dispatchEvent(new MouseEvent('click', { bubbles: true })));
-                // Escape does not reach every dialog: a drawer whose keydown
-                // handling needs focus inside it stayed open after the press
-                // above, and every later press on that surface was then judged
-                // against an already-open overlay. Dialogs carry their own
-                // close controls — use them.
+                // Escape does not close every window, so press their close buttons too.
                 const closers = [...document.querySelectorAll(
                     '[role="dialog"] [aria-label*="close" i], [role="dialog"] [aria-label*="Close" i], '
-                    // The Activity drawer is a fixed aside, not a role=dialog:
-                    // its own close control is reachable ONLY by its testid. A
-                    // dismissal that skipped it left the drawer open, so every
-                    // later press on the surface was judged against an
-                    // already-open overlay and read as inert.
+                    // The Activity drawer has no role=dialog, so it is found by its testid.
                     + '[data-testid="activity-drawer"] [aria-label*="close" i]',
                 )];
                 closers.forEach(b => { try { b.click(); } catch { /* detached */ } });
             });
             await sleep(250);
         };
-        /** Navigate through the rail, at any width.
-         *
-         *  The four-tab fallback is DELETED: when the rail is away there is no
-         *  switch on screen, and the only route back is the expand button (or
-         *  the Agents drawer's opener on a phone). This opens that affordance,
-         *  then presses the destination inside the rail — the path a person
-         *  actually takes. Clicking an off-canvas switch directly would pass
-         *  while the visible UI had no route at all. */
+        /** Go to a page through the sidebar, opening it first when it is hidden, as a person must. */
         const closeRailOverlayAtPhone = async () => {
             const phone = await page.evaluate(() => window.innerWidth < 1024);
             if (!phone) return;
@@ -1368,10 +1089,7 @@ async function main() {
             const IDS = { Analyze: 'trade', Journal: 'journal', 'Trade Log': 'journal', Agents: 'agents', Learning: 'learn', Skills: 'skills', Memory: 'memory' };
             const id = IDS[label];
             if (!id) return 'not found';
-            // The four record surfaces are SECTIONS of the Settings modal —
-            // the rail's Settings entry opens the modal and the modal's
-            // sidebar entry picks the section. The two desk modes remain
-            // rail switches.
+            // The journal and the other records are sections of the Settings window.
             if (id !== 'trade' && id !== 'agents') {
                 await page.evaluate(() => {
                     const railEntry = document.querySelector('[data-testid="surface-switch-settings"]');
@@ -1391,10 +1109,7 @@ async function main() {
                 return picked === 'clicked' ? 'clicked' : 'not found';
             }
             const clickSwitch = () => page.evaluate((surfaceId) => {
-                // Ruling 1.2: the icon strip is gone; the [Desk | Chat] pill's
-                // segments ARE the two desk-mode switches now. The pill also
-                // flips the layout to match the segment — the same thing the
-                // old icons did through selectSurface.
+                // The two layouts are the halves of the [Desk | Chat] button.
                 const PILL = { trade: 'layout-pill-desk', agents: 'layout-pill-chat' };
                 const el = document.querySelector(`[data-testid="${PILL[surfaceId] || `surface-switch-${surfaceId}`}"]`);
                 if (!el) return 'missing';
@@ -1413,9 +1128,7 @@ async function main() {
             await sleep(400);
             const first = await clickSwitch();
             if (first === 'clicked') { await closeRailOverlayAtPhone(); return 'clicked'; }
-            // The rail is put away. Open it from whichever affordance this
-            // surface has: the content bar's expand button, or the Agents
-            // drawer's opener below md.
+            // Open the sidebar with the button this page has for it.
             const revealed = await page.evaluate(() => {
                 const visible = (el) => {
                     if (!el) return false;
@@ -1448,8 +1161,7 @@ async function main() {
             const sel = { Analyze: 'trade-view', Journal: 'journal-view', Agents: 'trade-view', Learning: 'learn-view', Skills: 'learn-view', Memory: 'learn-view' }[label];
             if (sel) await page.waitForSelector(`[data-testid="${sel}"]`, { timeout: 8000 }).catch(() => null);
         };
-        /** The rail width animates (150ms); the surface mounts before it lands.
-         *  Wait for two equal reads so a measurement is not taken mid-slide. */
+        /** Wait until the sidebar's width stops changing (150 ms). */
         const settleRailWidth = async () => {
             await page.evaluate(() => { window.__probeRailW = -1; });
             await page.waitForFunction(() => {
@@ -1461,10 +1173,7 @@ async function main() {
                 return prev === w;
             }, null, { timeout: 4000, polling: 100 }).catch(() => null);
         };
-        /** The rail is always on screen, so there is no menu to open — this now
-         *  only asserts the rail exists and, if the window is narrow enough to
-         *  have forced it collapsed, expands it so the wide sweep is measuring
-         *  what a desktop user sees. */
+        /** Make sure that the sidebar is there and wide. */
         const openMenu = async () => page.evaluate(() => {
             const rail = document.querySelector('[data-testid="shell-rail"]');
             if (rail && rail.offsetParent !== null) return 'already expanded';
@@ -1477,25 +1186,18 @@ async function main() {
             toggle.click();
             return 'expanded';
         });
-        // A lane that starts past the first messages still needs the profile the
-        // seed below writes into: the load has ended once this key exists.
+        // Loading has ended once this key exists.
         if (!inLane('core')) await page.waitForFunction(() => localStorage.getItem('last_active_user') !== null, null, { timeout: 25000 });
 
         if (inLane('core')) {
-        // ── The regression this probe was written for ────────────────────
-        // Three exchanges, censused after EACH one. A transcript that loses a
-        // row when a later one arrives passes "is the text anywhere" and fails
-        // this. The census WALKS the box top to bottom, so it measures the
-        // CONVERSATION: the transcript is virtualized, and a full-DOM count is
-        // a window size that stays flat while older rows are dropped — exactly
-        // the failure this probe exists to catch.
+        // ── No message may disappear when a later one comes ──
+        // Three messages, and after each the whole chat is read from top to bottom.
         const before = await counts(page, null);
         check('dock starts empty',
             before.treeAlive === 1 && before.logPresent && before.entries === 0 && before.quickPrompts,
             JSON.stringify(before));
 
-        // `last_active_user` is written when the load ends. This keeps the next
-        // send honest: it must be made while the workspace is still loading.
+        // `last_active_user` is written when loading ends. The first message must be sent before that.
         const stillLoading = await page.evaluate(() => localStorage.getItem('last_active_user') === null);
         check('the first message is sent while the workspace is still loading', stillLoading, `loading=${stillLoading}`);
         // With a picture: the load switched the chat and that emptied the tray.
@@ -1541,19 +1243,9 @@ async function main() {
             && afterThird.total === 6,
             `${censusWhy(third)} | ${JSON.stringify(afterThird)}`);
         check('trade surface still mounted', afterThird.treeAlive === 1);
-        // ── 20p: a tool round in the transcript, across a reload, and stopped ──
-        // Desk tools are the app's only way to look anything up and every send now
-        // runs through them, yet nothing above asserts a tool LINE is projected at
-        // all — every row-count check passes with the projection missing, and a
-        // card that renders live but not after a reload is invisible to jsdom.
-        // The marker below is what arms the mock's tool scenario for THIS request
-        // only: a second mock instance was tried first and rejected, because it
-        // answers boot-time calls too and the app never reaches the trade screen.
-        // Scoped to the NEWEST answer row, which is always mounted while the
-        // box follows the bottom. A page-wide `[data-testid]` count would be a
-        // window count: it can fall when a tall new answer pushes older rows
-        // out of the mounted range, and "more tool lines than before" would
-        // then fail on a transcript that is working perfectly.
+        // ── A tool call: shown, still there after a reload, and stopped ──
+        // The mark in the message makes the mock call a tool, for this message only. Only the newest answer is read,
+        // because older ones may not be drawn.
         const newestAnswer = () => page.evaluate(() => {
             const log = document.querySelector('[data-testid="trade-chat-panel"] [role="log"]');
             const newest = window.__probeNewestRow('[data-testid="chat-entry-ai"]', log || document);
@@ -1576,23 +1268,12 @@ async function main() {
             return n;
         });
 
-        // The sweep before this one ends on Settings with an overlay open, and a
-        // The sweep before this one leaves the browser on Settings (an overlay
-        // may still be open) at phone width, so a send here has nothing to land
-        // in. Reload first and let the app restore its own surface — the earlier
-        // assertion here waited for the TRADE surface's [data-testid="trade-view"]
-        // after a reload that restores the surface the app persisted, which made
-        // the phase time out on navigation, not on the app.
+        // The part before ends on Settings at phone width, so reload first.
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 });
         await page.waitForSelector('[data-testid="trade-view"]', { state: 'attached', timeout: 25000 }).catch(() => null);
         await sleep(1500);
-        // Then ROUTE to the dock. Reload alone is not navigation: the app
-        // restores the surface the sweep left it on (Settings has no composer),
-        // and that failed as "no enabled Send button and no Stop button" — a
-        // probe that forgot to navigate, reported as a broken app. Waiting for
-        // trade-view without clicking it was the earlier wrong half of the same
-        // mistake, so both halves are here now: click, then wait for the mount.
+        // Then go to the chat. The app reopens the page it was on, which may have no composer.
         const navTrade = await page.evaluate(() => {
             const sw = document.querySelector('[data-testid="layout-pill-desk"]');
             if (!sw) return 'not found';
@@ -1603,8 +1284,7 @@ async function main() {
         await page.waitForSelector('[data-testid="trade-view"]', { timeout: 25000 });
         await sleep(800);
 
-        // The conversation's AI total, walked — the mounted window is not a
-        // count of anything, and `aiBefore + 1` is the claim being made.
+        // The number of answers, read by scrolling.
         const restored = await transcriptCensus(page);
         const aiBefore = restored.ai;
         check('the three exchanges survive the reload, in order',
@@ -1618,15 +1298,8 @@ async function main() {
         const linesAfter = await toolLineCount();
         check('a tool round is projected as a tool line, not only as prose',
             linesAfter > linesBefore, `${linesBefore} tool line(s) before, ${linesAfter} after`);
-        // The row is labelled in the app's own voice, never by the wire name:
-        // `Skill draft saved — <the title the model asked for>`. Asserting
-        // `propose_skill` here would pin the identifier the UI deliberately
-        // hides, so the check is on the verb the harness renders PLUS the title
-        // carried in the tool's own arguments — which proves the call was
-        // identified by content, not by a generic "tool used" line. The verb is
-        // SAVED since the auto-apply ruling (2026-11-03): a draft that passed
-        // the gates is no longer waiting for a human, and the row must not say
-        // it is.
+        // The row must say what happened and the title from the tool's arguments, never the tool's name. It says
+        // "saved", because a skill that passed the checks is saved at once.
         const namesTheCall = (t) => /skill saved/i.test(t) && /probe-session-open-fade-short/.test(t);
         const firstText = await toolLineText();
         check('the tool line names the call the model actually made',
@@ -1635,12 +1308,8 @@ async function main() {
         check('the settled turn grew the usage ledger the Learning panel reads',
             ledgerAfter > ledgerBefore, `ledger bytes ${ledgerBefore} -> ${ledgerAfter}`);
 
-        // ── The rail: icon strip + the conversation column ──────────────
-        // The rebuild mounts the column on every surface: New chat, the
-        // Recent list (rows titled by their first question, one mono age
-        // each) and no workspaces row. Every conversation this run created
-        // is UNTITLED, so a row that still reads "New chat" is the wall of
-        // identical lines the sparse sidebar was meant to remove.
+        // ── The sidebar ──
+        // New chat, and a list with each chat's first question and age. No row may read "New chat".
         const railShape = await page.evaluate(() => {
             const rows = [...document.querySelectorAll('[data-testid="conversation-row"]')];
             const ages = [...document.querySelectorAll('[data-testid="conversation-age"]')]
@@ -1683,12 +1352,8 @@ async function main() {
                 ohlcv: !!ohlcv,
             };
         });
-        // The SHAPE half (one quiet line, no metrics band, no resting OHLC
-        // row) is what the redesign claims and holds in any environment. The
-        // HERO-PRICE half needs the live tape; a CI runner has no Binance
-        // reach, so there the honest result is an EXPLICIT skip — a red here
-        // would measure the network, and a silent green would measure
-        // nothing (gates.md rule 4 cuts both ways).
+        // The layout is checked everywhere. The price needs live data, so without network that half is skipped, and
+        // says so.
         check('chart head is one quiet line: no metrics band, no resting OHLC row',
             chartHead.funding && chartHead.feed && chartHead.tapeGone && !chartHead.ohlcv,
             JSON.stringify(chartHead));
@@ -1699,9 +1364,7 @@ async function main() {
             console.log('  skip  chart head hero price — no tape in this environment (CI has no Binance reach); the price half is measured locally by tool-smoke and the live probes');
         }
         {
-            // The 24h fields are a CROSSHAIR readout: absent at rest, present
-            // while the pointer is over the plot. A row that never appears is a
-            // deleted feature; a row that never leaves is the band back again.
+            // The 24h numbers show only while the pointer is over the chart.
             const plot = await page.locator('[data-testid="trade-chart-pane"] canvas').first().boundingBox();
             if (plot) {
                 await page.mouse.move(plot.x + plot.width / 2, plot.y + plot.height / 2);
@@ -1717,12 +1380,8 @@ async function main() {
             }
         }
 
-        // Drawing drag: a FREEHAND stroke is the trader's pointer gesture (the
-        // shape tools left the rail in Phase 4 P-2 — the desk draws those), and
-        // the store is the only proof it reached the session bucket. The rail's
-        // Undo is the DOM-observable proxy: disabled at zero drawings, enabled
-        // the moment one lands. Needs the tape (a shape is anchored in DATA
-        // space), so it skips with a reason on CI.
+        // Draw a freehand line. Undo is off without drawings, so it shows that the line was saved. Needs prices, or it
+        // is skipped.
         {
             const overlay = page.locator('[data-testid="draw-overlay"]');
             const undo = page.locator('button[title^="Undo last drawing"]');
@@ -1763,11 +1422,7 @@ async function main() {
             drawer.strip && drawer.closed,
             JSON.stringify(drawer));
 
-        // Dock signal card row mount: a settled turn that emitted a signal
-        // renders a SignalCard. (The mock emits no signal here — the card is
-        // absent, not fabricated. Asserting presence would fail the happy path,
-        // so assert the ABSENCE is honest: no card drawn for a turn that
-        // emitted none.)
+        // The mock gives no signal here, so there must be no signal card.
         const signalMount = await page.evaluate(() => {
             const cards = document.querySelectorAll('[data-testid="signal-card"]');
             return { cards: cards.length };
@@ -1776,9 +1431,7 @@ async function main() {
             signalMount.cards === 0,
             JSON.stringify(signalMount));
 
-        // Disclosures: key levels + scorecard. KeyLevelsCard now renders
-        // inside a charter Disclosure ("Key levels · N", closed default).
-        // DeskScorecard renders only when the ledger has rows.
+        // Key levels are in a closed section ("Key levels · N"). The scorecard shows only when there are records.
         const disclosures = await page.evaluate(() => {
             const kl = document.querySelector('[data-testid="key-levels-disclosure"], [data-testid="key-levels-card"]');
             const klOpen = kl && kl.tagName === 'DETAILS' ? kl.open : null;
@@ -1789,11 +1442,8 @@ async function main() {
             disclosures.keyLevels && disclosures.keyLevelsClosed,
             JSON.stringify(disclosures));
 
-        // The chat store is debounced by 1.5s. The reload used to happen at
-        // exactly that boundary, so a slow frame could lose the write and the
-        // next check reported a lost tool line that was never saved yet. Wait
-        // for the stored bytes that carry this call's title — the persistence
-        // check then measures the STORE, not the timer.
+        // Wait until the call's title is really saved, because the app saves after 1.5 seconds. A reload before that
+        // would lose it.
         const toolPersisted = await page.waitForFunction(() => {
             for (const key of Object.keys(localStorage)) {
                 if (!key.startsWith('trade_chat_sessions_v1_')) continue;
@@ -1819,8 +1469,7 @@ async function main() {
             `${linesAfter} before the reload, ${linesReloaded} after (newest answer index ${reloaded.index})`);
         check('it still names the same call after the reload',
             namesTheCall(reloadedText), `rendered: ${reloadedText || '(none)'}`);
-        // The tool round must not have cost the chat rows either: a transcript
-        // that restores only its newest turn is the same bug one layer down.
+        // The older messages must come back after the reload too.
         const afterToolReload = await transcriptCensus(page);
         check('the whole conversation survives the tool round and its reload',
             afterToolReload.ok && afterToolReload.contiguous
@@ -1829,8 +1478,7 @@ async function main() {
                 ['ROW ONE', 'ROW TWO', 'ROW THREE', 'PROBE_TOOL_ROUND']),
             censusWhy(afterToolReload));
 
-        // Stop while a round is in flight: the abort has to reach the tool call and
-        // the row must settle instead of streaming forever.
+        // Stop during an answer: the tool call must end, and so must the row.
         const stopBefore = afterToolReload.ai;
         await page.evaluate((needle) => {
             const ta = document.querySelector('textarea');
@@ -1859,11 +1507,8 @@ async function main() {
         check('a stopped turn leaves one row, not a placeholder beside an answer',
             stopAfter <= stopBefore + 1, `${stopBefore} -> ${stopAfter} answer rows`);
 
-        // The reader's flick wins over the follow. A small upward wheel while
-        // tokens stream stays inside JUMP_AWAY_PX, so the bottom state never
-        // flips — and the next token used to yank the box back down mid-read.
-        // Control: back at the very bottom, the follow resumes, so this cannot
-        // pass by having switched following off altogether.
+        // When the trader scrolls up a little during an answer, the chat must stay there. Back at the bottom it must
+        // follow again.
         const LOG = '[role="log"][aria-label="Chart AI conversation"]';
         const readLog = () => page.evaluate((sel) => {
             const el = document.querySelector(sel);
@@ -1902,12 +1547,8 @@ async function main() {
         });
         await waitSendable(page, 20000);
 
-        // E-51 ruling D-A moved the model control INTO the composer card,
-        // immediately left of the send button. That is a layout claim, so no
-        // jsdom test can make it and no unit test should be trusted for it: the
-        // toolbar row must not overflow its container, and send must stay the
-        // right-most element — at the dock's own width AND when a narrower
-        // column forces the `flex-wrap` row onto a second line.
+        // The model button is left of Send. The row must fit its box, with Send on the right, also when the chat is
+        // narrow.
         const measureComposerRow = () => page.evaluate(() => {
             const group = document.querySelector('[data-testid="composer-model-and-send"]');
             if (!group) return { found: false, why: 'no composer-model-and-send in the dock' };
@@ -1917,9 +1558,7 @@ async function main() {
             if (!row || !send || !chip) return { found: false, why: 'the pair lost a member' };
             const rr = row.getBoundingClientRect();
             const sr = send.getBoundingClientRect();
-            // A zero-size measurement is not a pass. Below its breakpoint the
-            // Analyze surface hides this dock entirely, and a check that reads 0
-            // for every number answers a question about nothing.
+            // A size of zero means that the chat is not shown, so nothing was measured.
             if (rr.width < 40 || sr.width < 8) {
                 return { found: false, why: `not laid out here (row ${Math.round(rr.width)}px, send ${Math.round(sr.width)}px)` };
             }
@@ -1935,10 +1574,7 @@ async function main() {
                 if (r.right > widestRight) widestRight = r.right;
                 if (r.bottom > lowestBottom) lowestBottom = r.bottom;
             }
-            // A LINE is a run of children whose boxes overlap vertically. Counting
-            // distinct top edges read a 28px pill centred beside 32px buttons
-            // (top +2px) as a second line, so this check reported WRAPPED on a
-            // row that is `flex-nowrap` and sits on one line.
+            // Children whose boxes overlap vertically are on one line. Their top edges may differ by some pixels.
             const boxes = [...row.children].filter(visible)
                 .map(c => c.getBoundingClientRect())
                 .sort((a, b) => a.top - b.top);
@@ -1970,13 +1606,7 @@ async function main() {
                 ? `${atRunWidth.detail}, ${atRunWidth.wrapped ? 'WRAPPED' : 'single line'}`
                 : atRunWidth.why);
 
-        // The plan asked for this claim "in both the wrapped and the unwrapped
-        // state". The toolbar row is `flex-nowrap` with the model chip allowed
-        // to shrink, so in the dock it sits on ONE line; the earlier UNMET note
-        // came from a line count that read a centred 28px pill as a second
-        // line. What must hold at every width is unchanged: no horizontal
-        // overflow, and send stays the right-most and bottom-most element. The
-        // single-line state is now asserted, not just logged.
+        // At every width: one line, nothing outside the box, and Send last.
         const probeViewport = page.viewportSize() ?? { width: 1280, height: 720 };
         const seen = [`run width: ${atRunWidth.found ? `${atRunWidth.detail}, ${atRunWidth.wrapped ? 'WRAPPED' : 'single line'}` : atRunWidth.why}`];
         for (const w of [1100, 980, 900]) {
@@ -1992,11 +1622,7 @@ async function main() {
         await page.setViewportSize(probeViewport);
         await page.waitForTimeout(400);
 
-        // E-51 ruling D-B, in the browser rather than in a source regex. The
-        // chord is App-level keyboard handling, so no jsdom test can walk the
-        // path — keydown, guard, store, subscription, trigger label. Pressing
-        // the real key and reading the label is the only proof that the hint
-        // printed inside the panel names a chord that actually fires.
+        // Press the real shortcut for the effort and read the button, because the panel shows that shortcut as a hint.
         const dialBefore = await page.textContent('[data-testid="composer-model-chip"]');
         await page.keyboard.press('Control+Shift+E');
         await page.waitForTimeout(600);
@@ -2004,8 +1630,7 @@ async function main() {
         check('Ctrl/Cmd+Shift+E steps the thinking tier the composer prints',
             !!dialBefore && !!dialAfter && dialBefore.trim() !== dialAfter.trim(),
             `"${(dialBefore ?? 'no composer dial').trim()}" -> "${(dialAfter ?? '').trim()}"`);
-        // And it must come back: the ladder wraps, so six presses return to the
-        // tier the trader started on rather than parking at `max`.
+        // Six presses go round to where it started.
         for (let i = 0; i < 5; i += 1) {
             await page.keyboard.press('Control+Shift+E');
             await page.waitForTimeout(120);
@@ -2015,10 +1640,7 @@ async function main() {
             !!dialFull && dialFull.trim() === (dialBefore ?? '').trim(),
             `after 6 presses: "${(dialFull ?? '').trim()}", started at "${(dialBefore ?? '').trim()}"`);
 
-        // The expanded dock is the one layout in the app whose widths are
-        // mutually exclusive as roles but ADDITIVE as math (chart fraction +
-        // dock fraction + a fixed order book), so it is the one place a
-        // regression hides. Measured after actually expanding it.
+        // The wide chat has the most columns that must fit side by side, so measure it open.
         const expandBtn = await page.evaluate(() => {
             const m = [...document.querySelectorAll('button')]
                 .find(b => b.getAttribute('aria-label') === 'Customization');
@@ -2039,8 +1661,7 @@ async function main() {
                 const exp = await measureOverflow(page);
                 check('the expanded Chart AI dock fits the viewport',
                     overflowIsClean(exp), overflowWhy(exp));
-                // The owner's ruling: the dock KEEPS its Past Conversations
-                // control; the CHAT surface is the one that loses its clock.
+                // The chat beside the chart keeps its Past Conversations button. The Chat layout has none.
                 const dockHistory = await page.evaluate(() => {
                     const dock = document.querySelector('[data-testid="trade-chat-panel"]');
                     return {
@@ -2050,8 +1671,7 @@ async function main() {
                 });
                 check('the Chart AI dock keeps its Past Conversations control',
                     dockHistory.history && dockHistory.newChat, JSON.stringify(dockHistory));
-                // And the chart must survive the expansion as a chart, not a
-                // sliver: it gave way by flexing, so it keeps a real share.
+                // The chart must keep a real share of the width.
                 const paneW = await page.evaluate(() => {
                     const p = document.querySelector('[data-testid="trade-chart-pane"]');
                     return p ? Math.round(p.getBoundingClientRect().width) : 0;
@@ -2087,23 +1707,8 @@ async function main() {
             }
         }
 
-        // The dock header's primary control is a direct hop to Chat, so the
-        // move that a trader makes constantly is one click instead of opening
-        // the hamburger. Asserted HERE, from the Analyze surface, because the
-        // reverse direction (Chat → Desk AI) is the mode pill now:
-        // `chat-mode-chart-ai` in the Chat instrument bar.
-        //
-        // Self-contained on purpose: `navTo`/`openMenu`/`pollFor` are declared
-        // further down, and reaching for them from here hits their temporal
-        // dead zone (const declarations).
-        // Stage 3 moved the hop into the customization (⋯) menu. The click
-        // and the item lookup are TWO evaluates with a settle between them:
-        // the menu is a React portal and one synchronous pass would query
-        // before the commit.
-        // THE WORKSPACE MERGE removed the second home, so the dock menu no
-        // longer offers "Open in Agents" — there is no second page to jump to.
-        // The item was gated on the handler App used to pass; assert its
-        // absence here, where the hop used to be proven.
+        // The ⋯ menu has no "Open in Agents", because there is only one workspace. The click and the search are two
+        // steps, because the menu is drawn after the click.
         const headerSeen = await page.locator('[aria-label="Customization"]')
             .waitFor({ state: 'attached', timeout: 8000 }).then(() => true).catch(() => false);
         const surfaceLive = headerSeen ? '' : await page.evaluate(() => [...document.querySelectorAll('[data-testid]')]
@@ -2130,20 +1735,9 @@ async function main() {
         check('the dock menu no longer offers "Open in Agents" — one workspace',
             openInAgents === 'gone' && stillOnWorkspace === true, `${openInAgents}/onWorkspace=${stillOnWorkspace}`);
 
-        // ── ONE THREAD, TWO HOMES block REMOVED (workspace merge) ──────────
-        // It sent a slow-stream turn and hopped to the Agents surface mid-run
-        // to prove the mirror. There is no second surface any more: both desk
-        // routes render THIS workspace, and the turn's live growth, Stop and
-        // settle are proven in place by the dock checks above and below.
-
-        // ── THE STREAMING ANSWER FORMATS AS IT ARRIVES ────────────────────
-        // ba2a4911: the streamed prefix renders through the SAME MarkdownContent
-        // the settled answer uses, bucketed at PARSE_STEP — so mid-stream the
-        // row already carries a heading, bold and list items instead of raw
-        // pre-wrapped text that jumps at settle. The mock's request-scoped
-        // PROBE_MARKDOWN_STREAM streams a markdown-rich document at the slow
-        // cadence; the measurement is taken WHILE the run is up, so a parse-
-        // once-at-settle regression fails this loudly instead of silently.
+        // ── Formatting shows while the answer arrives ──
+        // The mark in the message makes the mock answer slowly with markdown. Heading, bold and list must show before
+        // the answer ends.
         await page.evaluate((needle) => {
             const ta = document.querySelector('textarea');
             if (!ta || ta.disabled) return;
@@ -2157,17 +1751,11 @@ async function main() {
             mdStreaming = await page.evaluate(() => !!window.__probeStopButton());
             if (!mdStreaming) await sleep(100);
         }
-        // Sample REPEATEDLY while the run is up: the reveal is 3 chars/16ms and
-        // the mock's slow cadence paces ARRIVAL, so the bold mark lands only
-        // once its closing `**` has arrived and the list once its items have —
-        // a single early sample measures the pace, not the behaviour. Pass
-        // when the three are all rendered at some point BEFORE the settle.
+        // Look again and again while it arrives. Bold and lists show only once their text is complete.
         let midStreamMd = null;
         for (let i = 0; i < 30 && !midStreamMd; i++) {
             midStreamMd = await page.evaluate(() => {
-                // The NEWEST answer, by conversation index — not the last node
-                // in the DOM, which in a virtualized transcript is just the
-                // last row of the mounted window.
+                // The newest answer by index, not the last one in the page.
                 const log = document.querySelector('[data-testid="trade-chat-panel"] [role="log"]');
                 const newest = window.__probeNewestRow('[data-testid="chat-entry-ai"]', log || document, true);
                 const row = newest ? newest.el : null;
@@ -2192,39 +1780,16 @@ async function main() {
             await sleep(200);
         }
 
-        // ── THE THINKING CLOCK CROSSES THE HOP ────────────────────────────
-        // The bug was a remount: each surface's row started its clock at mount,
-        // so Agents → Analyze showed 0s for a turn that had been thinking for
-        // 13s. The mock streams a real reasoning trace first (request-scoped),
-        // leaving both homes on the same live row long enough to measure.
-        // Every later reading must be at least the earlier one; a reset fails
-        // loudly instead of looking like a fresh turn.
-        //
-        // The display is a 1s-quantized sample (useSharedTicker's
-        // SHARED_TICK_MS): the value is recomputed at each shared tick, so a
-        // read trails the true elapsed by up to one tick of sample age plus
-        // the round-down (≤0.5s) — 1.5s — plus the cross-clock and evaluate
-        // round-trip latency between the page's read instant and the Node-side
-        // stamp (~0.25s). So each reading is compared against the TRUE elapsed
-        // since the probe's own send, MEASURED AT THE READING'S OWN INSTANT,
-        // with 1.75s of slack. The anchoring matters as much as the bound: a
-        // reading taken at +4.2s but compared against an elapsed measured 1.1s
-        // later (after the liveness sleep) demanded a ≤0.4s trail — tighter
-        // than the quantization floor itself — and failed verified-correct
-        // clocks (fiber dumps put the row's startedAt at send+33ms on BOTH
-        // surfaces while this check still failed). A mount reset or a frozen
-        // clock reads young by seconds at any sample instant, and the
-        // late-mirror-commit start this check was rebuilt for read ~2.5s
-        // young; none of them survives the bound.
+        // ── The thinking time goes on when the page changes ──
+        // A row that is built again would start at 0s. Each reading is compared with the real time since the message,
+        // at the moment of the reading. It may be 1.75 s behind: the clock ticks once a second, and reading takes a
+        // moment.
         const dockThinking = () => page.evaluate(() => {
             const text = document.querySelector('[data-testid="trade-chat-panel"]')?.textContent || '';
             const m = /Thinking\s*·\s*(\d+)s/.exec(text);
             return m ? Number(m[1]) : null;
         });
-        // The merge made the stored Agents route render the SAME workspace, so
-        // the "other surface" reading is the same panel. What the hop now proves
-        // is that the route swap does not REMOUNT the workspace: a remount
-        // would reset the row's clock to 0s, and this reading would catch it.
+        // Both pages show the same workspace, so this reads the same panel. A panel that was built again would show 0s.
         const agentsThinking = dockThinking;
         const clockTurnSentAt = Date.now();
         await page.evaluate((needle) => {
@@ -2251,13 +1816,9 @@ async function main() {
         await page.waitForSelector('main textarea', { timeout: 20000 });
         await sleep(600);
         const clockOnAgents = await agentsThinking();
-        // The elapsed is stamped at the reading's OWN instant — an elapsed
-        // measured after the liveness sleep below would charge this reading
-        // for 1.1s it had not yet lived (see the bound derivation above).
+        // The time at this reading, before the wait below.
         const agentsElapsedAtSample = (Date.now() - clockTurnSentAt) / 1000;
-        // The same row again, one second on. The clock's value advancing on
-        // its own is the liveness half of the claim — a frozen or reset row
-        // cannot produce it.
+        // One second later the number must be higher.
         await sleep(1100);
         const clockOnAgentsLater = await agentsThinking();
         check('the thinking clock continues on the Agents surface',
@@ -2285,40 +1846,23 @@ async function main() {
         }
         await waitStableAnswer(page);
 
-
-        // ── The stored Agents route IS this workspace (the merge) ─────────
-        // There is no second transcript store any more: the Agents rail row
-        // routes onto the SAME TradeView workspace, so what is worth proving
-        // here is that the route swap shows the dock's own thread and that
-        // nothing about it needs a second home to render. The transcript rows
-        // are the dock's chat-entry-*.
-        // (Row counters for a second transcript died with the second home; the
-        // remaining transcript claims are walked via transcriptCensus below.)
+        // ── The Agents page shows the same chat ──
 
         await openAgents();
-        // The route swap must land on the SAME dock thread: the earlier dock
-        // turns are on screen with no second store to sync. The transcript is
-        // virtualized, so the claim is walked, not window-counted.
+        // The earlier messages must all be there, read by scrolling.
         const routed = await transcriptCensus(page);
         const routedText = routed.rows.map((r) => r.text).join('\n');
         check('the stored Agents route renders the dock’s own exchange',
             routed.ok && routed.rows.length >= 2 && /PROBE_TOOL_ROUND/.test(routedText),
             `${routed.rows.length} rows walked, the tool turn ${/PROBE_TOOL_ROUND/.test(routedText)}`);
 
-        // The phase's own send/rows/order coverage died with the second home:
-        // the dock phase already drives THIS transcript (send, order, tool
-        // rows, reload persistence) and there is no separate desk store left
-        // to isolate. What remains below is the coverage that has no other
-        // home: seeded verdict rows, the audit and the settled thinking row.
+        // End of the first lane.
 
         } // lane: core, before the seed
 
-        // ── Seeded verdict rows ────────────────────────────────────────
-        // The live-chat phase never renders a verdict card, so this is the only
-        // browser coverage of the decline explanation and of a stored row that
-        // carries bytes the current type no longer declares. The seed writes
-        // the profile's ONE conversation (probe-seeded) and points
-        // lastActiveConversationId at it, so the dock rebinds to it on reload.
+        // ── Seeded verdicts ──
+        // The only check in a browser of a declined trade's explanation, and of a row with old fields. After a reload
+        // the chat shows the seeded conversation.
         await seedVerdicts(page);
         await page.reload({ waitUntil: 'domcontentloaded' });
         await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 });
@@ -2326,10 +1870,8 @@ async function main() {
             null, { timeout: 25000 }).catch(() => null);
         await openAgents();
         if (inLane('core')) {
-        // The transcript is VIRTUALIZED: a mounted-window count or innerText
-        // sees only the tail. Walk it, then judge the seeded rows by CONTENT —
-        // the dock's session may also carry its own earlier entries beside the
-        // canonical conversation, so an exact total is not the claim.
+        // Read by scrolling, and judged by content. The chat may have other messages too, so the exact number is not
+        // checked.
         const seededCensus = await transcriptCensus(page);
         const seededMarks = ['SEEDED ALPHA', 'Long BTC from the reclaim', 'SEEDED BETA', 'No trade — the reclaim failed'];
         const foundSeeded = seededMarks.filter((t) => seededCensus.rows.some((r) => r.text.includes(t)));
@@ -2349,10 +1891,7 @@ async function main() {
         check('the declined verdict explains itself',
             !!declinedRow && /why avoid|why no trade/i.test(declinedRow.text),
             declinedRow ? declinedRow.text.slice(0, 160) : 'no row');
-        // The reference's thinking block: one bare settled line with a frozen
-        // duration, an avatar instead of a byline, and the trace behind it.
-        // Post-merge these render in the dock's own rows (ChatWorkTimeline →
-        // ReasoningRow), so the scope is the panel.
+        // The thinking block of a finished answer: one line with its time, and the text behind it.
         const thinkingLines = await page.locator(
             '[data-testid="trade-chat-panel"] [data-testid="chat-entry-ai"]')
             .filter({ hasText: /Thought for|Thinking complete/ }).count();
@@ -2374,24 +1913,10 @@ async function main() {
         check('the thinking line expands its trace',
             expandedThinking === true, `${expandedThinking}`);
 
-        // (The "no box, no fill" styling rule died with the surface that set
-        // it: the dock's work timeline wraps the same ReasoningRow in its own
-        // hairline-separated container, so a 1px separator there is the dock's
-        // design, not the regression this check was written to catch.)
-
-        // ── Every nav surface must actually mount something ────────────
-        // The four nav surfaces are separate lazy trees; a blank one is
-        // the same class of defect this probe was written for, and no jsdom
-        // suite covers the nav that mounts them. Each is checked for content
-        // AND for a pageerror delta, so a surface that renders then throws is
-        // caught at the surface that caused it rather than at the end.
-        // ── The Agents switch is a ROUTE onto the one workspace ───────────
-        // The merge removed the second page: pressing the Agents row must land
-        // on the SAME workspace — chart, dock and the live thread included —
-        // and switching back must not remount the page or move the chrome. The
-        // old build swapped a chartless copy of the panel in place of the
-        // thread; measuring the destination is what keeps that class of
-        // regression visible.
+        // ── Every page must show something ──
+        // Each is a file of its own that loads later. Each is checked for content and for new page errors, so a fault
+        // is reported at the page that caused it.
+        // Agents comes first: the same workspace, with chart and chat, and back without rebuilding it.
         {
             const landed = await navTo('Agents');
             const before = landed === 'clicked' ? await page.evaluate(() => {
@@ -2405,8 +1930,7 @@ async function main() {
                     swTop: swBox ? Math.round(swBox.top) : -1,
                 };
             }) : null;
-            // The thread half of the claim is WALKED: the transcript is
-            // virtualized, so a mounted-window count is a viewport size.
+            // The messages are read by scrolling.
             const wsCensus = landed === 'clicked' ? await transcriptCensus(page) : null;
             check('the Agents route lands on the one workspace — chart, dock, thread',
                 !!before && before.chart && before.dock && !before.secondHome
@@ -2437,25 +1961,14 @@ async function main() {
                     : String(pressed));
         }
 
-        // ── The nav rail itself (D2) ────────────────────────────────────
-        // Placed HERE, after navTo/openMenu, because it calls both — and those
-        // are `const`, so reaching them from above this line hits their
-        // temporal dead zone (the same trap the Chat-hop block documents).
-        //
-        // The surfaces below are only reachable at all if the rail is mounted,
-        // so the rail is checked rather than assumed by them. "Navigation still
-        // works" is NOT the same claim as "navigation is on screen with no menu
-        // to open", and only this block makes the second one.
-        // The merge left ONE rail host: the shell rail. On the workspace it is
-        // the icon strip (the conversation column mounts only on the record
-        // surfaces — measured further down on Journal).
+        // ── The sidebar ──
+        // It must be on the screen without opening a menu. The other checks only need it to work.
         {
             await navTo('Agents');
             await settleSurface('Agents');
             const nav = await page.evaluate(() => {
                 const sw = [...document.querySelectorAll('[data-testid^="surface-switch-"]')];
-                // Ruling 1.2: the two desk modes are the pill's segments; the
-                // gear (the modal sections' one entry) rides the account row.
+                // Two layout buttons, and one gear for all sections of Settings.
                 const segs = [...document.querySelectorAll('[data-testid^="layout-pill-"]')];
                 const rail = document.querySelector('[data-testid="shell-rail"]');
                 return {
@@ -2467,10 +1980,7 @@ async function main() {
                     railIcons: !!document.querySelector('[data-testid="layout-pill"]')
                         && !!document.querySelector('[data-testid="shell-rail-collapse"]'),
                     railTop: rail ? Math.round(rail.getBoundingClientRect().top) : -1,
-                    // No global band above the rail: the proxy is a FULL-WIDTH
-                    // header at the top of the window — a panel's own <header>
-                    // (the dock's) is not a band stacked above the rail, and
-                    // treating it as one failed this check on a correct layout.
+                    // No bar across the whole window above the sidebar. The chat's own header does not count.
                     headerAbove: [...document.querySelectorAll('header')]
                         .some(h => {
                             const r = h.getBoundingClientRect();
@@ -2490,16 +2000,11 @@ async function main() {
                 nav.railTop === 0 && !nav.headerAbove,
                 `shell-rail top ${nav.railTop}px, header above=${nav.headerAbove}`);
 
-            // Ctrl+B belongs to the RAIL specifically, which the Agents surface no
-            // longer mounts — so press it on a surface that has one.
+            // Ctrl+B hides the sidebar.
             await navTo('Analyze');
             await settleSurface('Analyze');
 
-            // The shell rail is a sibling of <main> and runs full height, so
-            // the workspace begins exactly where the rail ends — at the window
-            // edge when the rail is put away, at the column's right edge when
-            // it is open. (The content bar is gone since 1.3.1: there is no
-            // header inside main to measure any more.)
+            // The workspace starts where the sidebar ends, or at the window's edge when it is hidden.
             const band = await page.evaluate(() => {
                 const rail = document.querySelector('[data-testid="shell-rail"]');
                 const main = document.querySelector('main');
@@ -2525,11 +2030,7 @@ async function main() {
             await navTo('Analyze');
             await settleSurface('Analyze');
 
-            // The rail rebuild: the column (pill row / New chat / Pinned /
-            // Recent over the account row) mounts on EVERY surface. Ruling 1.2
-            // folded the 48px icon strip into the pill row, so the whole rail
-            // is the dragged column width, and the column's edge is the
-            // resize handle.
+            // The sidebar is one column that can be made wider, on every page.
             const railBox = () => page.evaluate(() => {
                 const el = document.querySelector('[data-testid="shell-rail"]');
                 return el ? Math.round(el.getBoundingClientRect().width) : -1;
@@ -2548,12 +2049,8 @@ async function main() {
             await settleSurface('Analyze');
             await settleRailWidth();
             const railBefore = await railBox();
-            // Ruling 1.2: the collapse control lives IN the sidebar, paired
-            // with the [Desk | Chat] pill (pill left, toggle right); the
-            // content bar carries nothing while the rail is open — the old
-            // title-row control is the duplicate the ruling deleted. A
-            // put-away rail is 0px, and the way back is the header's
-            // collapsed bar (asserted right after the click below).
+            // The hide button is in the sidebar, beside [Desk | Chat]. When the sidebar is hidden, the way back is in
+            // the header.
             const placed = await page.evaluate(() => {
                 const b = document.querySelector('[data-testid="shell-rail-collapse"]');
                 const pill = document.querySelector('[data-testid="layout-pill"]');
@@ -2596,9 +2093,7 @@ async function main() {
                     && railGone.switches === 0 && !railGone.oldMenu,
                 `${railCollapsed} rail=${railGone.rail} expand=${railGone.expand} `
                 + `visibleTabs=${railGone.switches} oldMenu=${railGone.oldMenu}`);
-            // The owner asked for the old tabs to be gone permanently, not
-            // hidden behind a breakpoint. Pin the SOURCE too: a later "restore
-            // the fallback" change has to delete this check to land.
+            // The old tabs must stay deleted, also in the source.
             const oldSwitchFile = require('fs').existsSync(
                 path.join(ROOT, 'src', 'components', 'shell', 'SurfaceSwitch.tsx'));
             const oldMenuFile = require('fs').existsSync(
@@ -2617,11 +2112,7 @@ async function main() {
             check('the content bar brings the rail back at its stored width',
                 railRevived && railBack === railBefore, `${railBack}px (want ${railBefore})`);
 
-            // The column is ON the workspace now: the list, the New chat row
-            // and the ONE collapse control (the header toggle beside the
-            // [Desk | Chat] pill) all coexist. The second collapse icon that
-            // used to sit beside RECENT is GONE — the UI audit's bug 8 — and
-            // check:contracts pins its absence, so this check refuses it too.
+            // The chat list, New chat and exactly one hide button.
             const recent = await page.evaluate(() => {
                 const rail = document.querySelector('[data-testid="shell-rail"]');
                 return {
@@ -2637,9 +2128,7 @@ async function main() {
                     && !recent.duplicateHide && recent.headerToggle,
                 JSON.stringify(recent));
 
-            // The record moved HERE. The same ConversationRow contract the old
-            // Agents rail carried: every row titled by its first question, one
-            // mono age each, no "New chat" placeholders.
+            // Each chat has its first question as title, and one age.
             const chatRailShape = await page.evaluate(() => {
                 const list = document.querySelector('[data-testid="shell-conversations"]');
                 const rows = list ? [...list.querySelectorAll('[data-testid="conversation-row"]')] : [];
@@ -2660,10 +2149,8 @@ async function main() {
                 && chatRailShape.untitled === 0,
                 JSON.stringify(chatRailShape));
 
-            // The column's own controls, where they now live: the edge handle
-            // drags and resets, the account row names the trader, and the
-            // in-column hide icon puts the whole rail away — the title-row
-            // toggle is the way back.
+            // The edge can be dragged and reset, the account row shows the name, and the hide button puts the sidebar
+            // away.
             await settleRailWidth();
             const columnBefore = await railBox();
             const columnHandle = await page.locator('[data-testid="shell-rail-resize"]').boundingBox();
@@ -2730,9 +2217,7 @@ async function main() {
         let prevSurfaceText = '';
         for (const surface of surfaces) {
             const errorsBefore = pageErrors.length;
-            // Open the menu first: navTo's in-menu search is the correct one,
-            // and the global fallback it falls back to is what a button labelled
-            // "Trade symbol" can hijack.
+            // Open the menu first. Without it, the search would also find "Trade symbol".
             await openMenu();
             await sleep(400);
             let how = await navTo(surface.label);
@@ -2742,22 +2227,12 @@ async function main() {
                 how = await navTo(surface.label);
             }
             check(`can navigate to ${surface.label}`, how === 'clicked', how);
-            // The TAB must READ the name we meant to open. Navigation resolves
-            // by surface id, so a stale label would still route correctly and
-            // still mislead the trader — the label is a promise about the
-            // surface, and the 2026-10-29 rename exists because 'Trade'
-            // promised execution this app never performs.
-            // Read the ANNOUNCED name, not the raw text: a tab may carry a badge
-            // count inside the same button (Learning renders "Learning9+"), and
-            // the accessible name is what a reader actually hears.
+            // The button must have the right name for screen readers. Its text may include a count, such as
+            // "Learning9+".
             const switchText = await page.evaluate((id) => {
-                // The four record surfaces are sidebar entries of the Settings
-                // modal now — their testids derive from their labels, not from
-                // the old surface-switch ids.
+                // The records are entries in the sidebar of Settings.
                 const modalSection = { journal: 'journal', learn: 'learning-accuracy', skills: 'skills', memory: 'memory' }[id];
-                // Ruling 1.2: the two desk modes are the [Desk | Chat] pill's
-                // segments, and the trader-facing name they promise is Desk /
-                // Chat (the surface ids trade/agents stay the router's business).
+                // The layouts are called Desk and Chat; their ids are trade and agents.
                 const PILL = { trade: 'layout-pill-desk', agents: 'layout-pill-chat' };
                 const testId = PILL[id]
                     || (modalSection ? 'settings-section-' + modalSection : 'surface-switch-' + id);
@@ -2773,17 +2248,11 @@ async function main() {
                 return ((pane && pane.innerText) || (document.querySelector("main") || document.body).innerText || "").replace(/\s+/g, " ");
             });
             if (readsModal) {
-                // The section mounts lazily inside the modal (the Journal
-                // loads its whole chunk graph) — a single read raced the
-                // chunk and judged a skeleton. Poll for the pane to carry
-                // the section before judging it.
+                // A section loads later, so wait for its content.
                 let body = '';
                 for (let i = 0; i < 40; i += 1) {
                     body = await surfaceText();
-                    // Wait for THIS section to replace the previous one, not
-                    // merely for the pane to be non-empty. The previous section
-                    // already left the pane long, so a length-only check read
-                    // the old section and reported the new one as "unchanged".
+                    // Wait until the text differs from the section before, not just until there is some.
                     if (body.length > 40 && body !== prevSurfaceText) break;
                     await sleep(300);
                 }
@@ -2806,14 +2275,9 @@ async function main() {
                 check(`${surface.label} panel renders content`, text.length > 40, `${text.length} chars`);
             } else {
                 const body = await surfaceText();
-                // 20: an emptiness guard, not a content floor — chat layout hides the
-                // dock's bias strip by ruling, so an EMPTY thread's <main> reads
-                // ~39 chars. The switch proof is the byte-diff check beside this.
+                // Only a check that it isn't empty. An empty chat has about 39 characters.
                 check(`${surface.label} surface renders content`, body.length > 20, `${body.length} chars`);
-                // A click that leaves <main> byte-identical did not switch
-                // surfaces however green the content check above looks — this
-                // is what caught the Approvals entry re-reporting the Agents
-                // surface, since the inbox mounts outside <main> entirely.
+                // Text that did not change means that the page did not either.
                 check(`${surface.label} replaced the surface before it`,
                     body !== prevSurfaceText,
                     body === prevSurfaceText ? '<main> is unchanged by the click' : 'changed');
@@ -2828,21 +2292,11 @@ async function main() {
             await dismissOverlays();
         }
 
-        // The Health tab's telemetry used to rest behind a whole-view density
-        // preset. That setting is gone (owner's call, 2026-10-10): the loop
-        // telemetry, the market stats and the dashboards render on a first run
-        // with nothing to toggle. The gate now proves the data is simply THERE
-        // — a surface that only shows its panels after a press is a surface a
-        // first run never meets.
+        // The Learning page shows its data at once, without a setting or a click.
         {
             await openMenu(); await sleep(300);
             await navTo('Learning'); await settleSurface('Learning');
-            // Learning IS the Health panel now (2026-11-08): Skills and Memory
-            // are surfaces of their own, so there is no tab to press. The
-            // panels are lazy chunks, so POLL for the block instead of
-            // sampling after a fixed sleep — on a loaded machine any fixed
-            // wait samples a pre-mount frame and blames the app for the
-            // probe's own timing.
+            // Its panels load later, so wait for them.
             let shown = 0;
             let resting = 0;
             for (let i = 0; i < 40 && shown === 0; i++) {
@@ -2854,8 +2308,7 @@ async function main() {
                 `blocks=${shown} resting=${resting}`);
         }
 
-        // ── A message queued while August answers ────────────────────────
-        // It used to leave the queue and never be sent.
+        // ── A message queued while August answers must be sent after ──
         await navTo('Analyze'); await settleSurface('Analyze');
         const queueBox = page.locator('[data-testid="composer-input"]:visible').first();
         const stopShown = () => page.evaluate(() => !!window.__probeStopButton());
@@ -2885,9 +2338,7 @@ async function main() {
 
         if (inLane('records')) {
 
-        // ── The Learning surface IS the Health panel now, and its read-only
-        //    panels mount lazily. This is the check that notices a wiring that
-        //    only exists in code.
+        // ── The panels of the Learning page load ──
         await navTo('Learning'); await settleSurface('Learning');
         const hasAnalytics = await pollFor(async () => (await page.locator('[data-testid="learn-analytics"]').count()) > 0);
         const hasDiagnostics = await pollFor(async () => (await page.locator('[data-testid="learn-system"]').count()) > 0);
@@ -2895,19 +2346,8 @@ async function main() {
             hasAnalytics === true && hasDiagnostics === true,
             `analytics=${hasAnalytics} diagnostics=${hasDiagnostics}`);
 
-        // ── The proposal gate's verdict and the analytics panel are DAILY paths
-        //    with no render guard. The verdict (`services/trade/proposalGate.ts`)
-        //    renders on every settled result — it is NOT behind the accuracy-mode
-        //    toggle — and the Advanced Analytics panel is the only place Monte Carlo
-        //    renders at all. A crash in either took a surface down silently:
-        //    the row-count sweep covers the four nav surfaces only, so nothing
-        //    else would have noticed.
-        // Navigate FIRST. Reading document.body from whatever surface happens
-        // to be open is the "check whose measurement is identical across two
-        // different states" trap: on Learn there is no verdict, so the check
-        // measures the wrong screen and fails for the wrong reason.
-        // The surface menu is the persistent nav rail, so a bare navTo always finds
-        // the row — no "open the menu first" dance is needed any more.
+        // ── The verdict of the trade check, and the analytics panel ──
+        // Go to Analyze first, or this would read the wrong page.
         let toTrade = await navTo('Analyze');
         if (toTrade === 'not found') {
             await openMenu();
@@ -2917,16 +2357,8 @@ async function main() {
         await sleep(500);
         check('returned to Trade for the daily-path checks', toTrade !== 'not found', `${toTrade}`);
 
-        // The order book is a DAILY surface and until now had NO test hooks at
-        // all — the panel shipped without a single data-testid, so nothing
-        // outside its own unit test could assert it rendered. The ladder is
-        // 12 asks + spread band + 12 bids; a row count catches a ladder that
-        // silently emptied (a dead socket, an all-zero-qty frame) and a spread
-        // band that stopped painting, both of which a pageerror check misses
-        // because neither throws.
-        // v3: the book is a DRAWER closed by default (30px strip), not a
-        // resizable right column. Open it the way the trader does — press the
-        // strip — then assert the ladder, the band and the header.
+        // The order book: 12 asks, the spread and 12 bids. An empty book gives no error, so count the rows. It is a
+        // drawer that starts closed, so press its strip first.
         const stripPressed = await page.evaluate(() => {
             const b = document.querySelector('[data-testid="orderbook-drawer-strip"]');
             if (!b) return 'no strip';
@@ -2934,8 +2366,7 @@ async function main() {
             return 'clicked';
         });
         const bookRows = page.locator('[data-testid="orderbook-row"]');
-        // The panel's REST fallback polls every 5s; 8s raced the first
-        // successful frame. The property is "paints a full ladder", not "in 8s".
+        // The book asks every 5 seconds when the live stream is blocked, so allow time for that.
         const bookRowCount = await pollFor(async () => {
             const n = await bookRows.count();
             return n >= 24 ? n : 0;
@@ -2949,8 +2380,7 @@ async function main() {
         const bookHead = page.locator('[data-testid="orderbook-header"]');
         check('the order book has its Price/Size/Total header', (await bookHead.count()) === 1,
             `${await bookHead.count()}`);
-        // Closing must REMOVE the panel, not merely hide the ladder: a shut
-        // drawer that still lays out 320px is a panel pretending to be closed.
+        // Closing must remove the panel, not only its content.
         await page.evaluate(() => {
             document.querySelector('[data-testid="orderbook-drawer-strip"]')?.click();
         });
@@ -2969,9 +2399,7 @@ async function main() {
             closedByStrip === 'false' && drawerGone.rows === 0 && drawerGone.expanded === 'false'
             && drawerGone.stripH <= 32,
             JSON.stringify(drawerGone));
-        // ONE control for the drawer (v3): the strip is the only book control on
-        // the desktop head — a second toggle in the chart head would be two
-        // controls for one action, which is the chrome the mock deletes.
+        // Only one control for the drawer.
         const bookControls = await page.evaluate(() => ({
             heads: document.querySelectorAll('[data-testid="trade-book-toggle"]').length,
             strips: document.querySelectorAll('[data-testid="orderbook-drawer-strip"]').length,
@@ -2980,10 +2408,7 @@ async function main() {
             bookControls.heads === 0 && bookControls.strips === 1,
             JSON.stringify(bookControls));
 
-// The Chart AI dock: its separator drags to size it and its header X
-        // collapses it to the rail — while the panel stays mounted, so a draft
-        // or an in-flight turn survives. Both are the contract the shared
-        // right-panel hook promises; this is the browser seeing it happen.
+// The chat beside the chart: its edge changes the width, and its X puts it away. It is only hidden, so a draft stays.
         const dockWidth = () => page.evaluate(() => {
             const el = document.querySelector('[data-testid="trade-dock"]');
             return el ? Math.round(el.getBoundingClientRect().width) : -1;
@@ -3038,27 +2463,8 @@ async function main() {
         check('the dock expands again from its rail', dockRevived && dockBack === 'false',
             `revived=${dockRevived} hidden=${dockBack}`);
 
-        // NOTE: the gate's per-criterion `validationScores` (risk/reward,
-        // confluence, regime…) are computed and stored on the analysis but
-        // never rendered by ANY component — grepping components/ for
-        // `validationScores` returns nothing. So there is no risk/reward text
-        // to assert here, and an earlier version of this check looked for it
-        // and failed for that reason. The gate's user-visible effect is the
-        // confidence/direction/verdict block, which the settled-verdict checks
-        // above already cover. Asserting a string the app never prints would be
-        // a check that can only ever fail.
-
-        // The Advanced Analytics panel is lazy-on-demand: it mounts only after
-        // `isAdvancedAnalyticsEverOpened` flips, and its only trigger is
-        // selecting an analysis message from a per-message control — not the
-        // message row itself, and not any global nav item. An earlier version
-        // of this block clicked the row and asserted the panel mounted; it did
-        // not, and shipping that as a gate would have reddened CI on a surface
-        // the probe genuinely cannot reach.
-        //
-        // So this is reported, not asserted: the COVERAGE GAP is the finding.
-        // The panel now carries data-testid hooks so the day someone wires a
-        // stable entry point, the assertion is one locator away.
+        // The analytics panel opens only from a control of an analysis message, which this can't reach. So it is
+        // reported, not checked.
         const analyticsPanel = page.locator('[data-testid="advanced-analytics-panel"]');
         const analyticsMounted = await pollFor(async () => (await analyticsPanel.count()) === 1, 1500);
         check('Advanced Analytics render coverage', true, analyticsMounted
@@ -3070,10 +2476,8 @@ async function main() {
             check('the Monte Carlo panel renders inside it', mcRendered === true, `${mcRendered}`);
         }
 
-        // ── The desk pane and the roster bot share a model: both seeded answers
-        //    must still be on screen. This is the browser proof for the row that
-        //    used to render NOWHERE — claimed out of the desk pane by
-        //    provider+model, never shown in the bot's own thread.
+        // ── A bot with the same model as the trader's chat ──
+        // Both answers must be on the screen.
         let backToChat = await navTo('Agents');
         if (backToChat === 'not found') {
             await openMenu();
@@ -3082,21 +2486,7 @@ async function main() {
         }
         check('can return to the Agents surface', backToChat === 'clicked', backToChat);
 
-        // ── A turn asked in the DOCK is visible in the Agents surface's bot
-        //    thread. Nothing measured this until now: the probe proved both
-        //    surfaces render, never that a turn CROSSES between them. It is
-        //    easy to break — a composer appending to the chat session instead
-        //    of the conversation — and invisible in every other check, because
-        //    both surfaces look healthy while the exchange has never happened
-        //    anywhere the trader can reach.
-        //
-        //    The menu is opened BEFORE navigating, deliberately. `navTo` falls
-        //    back to a page-wide search when the menu is not mounted, and on
-        //    the Agents surface that search matches SymbolPicker's "Trade
-        //    symbol" trigger — clicking the coin picker and reporting
-        //    'clicked'. Opening the menu first makes the scoped search find
-        //    the real nav item, which is the whole reason that helper scopes
-        //    to the menu before falling back.
+        // ── A message sent in a bot's chat is still there on the Agents page ──
         const HOP_ASK = 'SYNC ACROSS SURFACES probe';
         let askedInDock = false;
         {
@@ -3150,12 +2540,8 @@ async function main() {
 
         if (askedInDock) {
             await openMenu();
-            // Wait for the dock turn to be committed before switching routes.
-            // A fixed sleep here raced the store write, and the failure it
-            // produced was reported against the WRONG surface — "not in the bot
-            // thread on the Agents surface" — for a turn that had not yet landed
-            // in the dock at all. Two defects are now distinguished: the dock
-            // never took it, or the route swap dropped it.
+            // Wait until the chat has the message. So a message that never arrived is told apart from one that the page
+            // change lost.
             const landedInDock = await pollFor(async () => {
                 const text = await page.locator('[data-testid="trade-chat-panel"], [data-testid="trade-dock"]').first().innerText();
                 return text.includes(HOP_ASK) ? true : null;
@@ -3163,17 +2549,10 @@ async function main() {
             check('a turn asked in the dock shows in the dock', landedInDock != null,
                 landedInDock == null ? 'the dock never rendered the turn' : 'rendered');
 
-            // The stored Agents route renders the SAME dock. The turn must still
-            // be on screen after the route swap — a remount that dropped the
-            // thread would fail here.
+            // The message must still be there after the page change.
             await navTo('Agents');
             await settleSurface('Agents');
-            // The roster lives in the dock's New menu now (existing bots appear
-            // as "… · as bot"). The owner asked for the tab strip to go; a panel
-            // with one is the defect, and the roster must need no mode switch
-            // to be reachable. The menu may ALREADY be open — the bot turn
-            // above pressed it and a roster press does not close it — so open
-            // it only when it is not.
+            // The bots are in the New menu. It may be open already, so open it only when it is not.
             await page.evaluate(() => {
                 const open = document.querySelector('[data-testid="chat-new-menu"]');
                 if (open) return;
@@ -3192,10 +2571,7 @@ async function main() {
             check('the dock has no conversation tabs and the roster needs no switch',
                 roster.menuOpen && roster.panelTablists === 0 && roster.bots >= 1,
                 JSON.stringify(roster));
-            // The turn was asked IN this bot session and the route swap above
-            // must not have dropped it: poll the panel as it stands. (No second
-            // roster press — opening the bot entry again would mint a FRESH
-            // bot session and the poll would measure nothing.)
+            // Wait for the message, without choosing the bot again, which would start a new chat.
             const found = await pollFor(async () => {
                 const pane = page.locator('[data-testid="trade-chat-panel"]');
                 const t = await pane.innerText();
@@ -3205,11 +2581,8 @@ async function main() {
                 found != null,
                 found == null ? 'the dock turn never appeared in the bot thread' : `${found} rows`);
         }
-        // Back on the trader's own thread: open the dock's Past-conversations
-        // palette and press the first non-panel row that is not the active
-        // (bot) session. The canonical conversation now carries the bot's rows
-        // too — the deskThread regression this check guards dropped the
-        // TRADER's rows from exactly such a view when a bot shared its model.
+        // Back to the trader's own chat, through Past conversations: the first one that isn't open. The trader's
+        // messages must all be there, although a bot has the same model.
         await page.evaluate(() => {
             const b = [...document.querySelectorAll('button')]
                 .find(x => x.getAttribute('aria-label') === 'Past conversations');
@@ -3238,9 +2611,7 @@ async function main() {
             deskCensus.ok && deskCensus.rows.length >= 4,
             `${deskCensus.rows.length} rows walked`);
 
-        // ── Journal, Learning, Skills and Memory are SECTIONS of the Settings
-        //    modal now — the rail carries the ONE Settings entry. Open the modal
-        //    through it and assert its sidebar carries all four sections.
+        // ── Settings has Journal, Learning, Skills and Memory ──
         await page.evaluate(() => {
             const gear = document.querySelector('[data-testid="surface-switch-settings"]')
                 || document.querySelector('[data-testid="nav-settings"]');
@@ -3257,16 +2628,7 @@ async function main() {
             railRows.journal && railRows.learn && railRows.skills && railRows.memory,
             `journal=${railRows.journal} learn=${railRows.learn} skills=${railRows.skills} memory=${railRows.memory}`);
         const customize = 'modal';
-        // The Studio rides a React.lazy chunk behind a Suspense, so the surface
-        // appears BEFORE the Studio mounts. A fixed 1.5s wait sampled once and
-        // raced the chunk — the merge that deleted the automation chunk
-        // re-chunked the bundle enough to lose. Poll for the Studio's own
-        // root: the claim is the route MOUNTS it, not that it lands within a
-        // hard-coded window. The fallthrough re-samples once at the deadline
-        // so a failure still names which of the three facts was missing.
-        // Land on the Skills SECTION itself: the gear opens the modal on its
-        // own current page, and a poll for the Studio there would wait on a
-        // section that was never selected.
+        // Open the Skills section and wait for the Studio, which loads later.
         await page.evaluate(() => {
             document.querySelector('[data-testid="settings-section-skills"]')?.click();
         });
@@ -3283,23 +2645,15 @@ async function main() {
                 skillsTab: !!document.querySelector('[data-testid="settings-section-skills"]'),
                 studio: !!document.querySelector('[data-testid="studio-view"]'),
             }));
-        // Three things, because landing on the right SURFACE is not the claim —
-        // the row promises the library, so the Skills panel must be the one
-        // showing and the Studio must actually be mounted inside it.
+        // The Skills section must be the one that shows, with the Studio inside.
         check('the Settings modal lands on the Skills section with the Studio mounted',
             customize === 'modal' && reached.knowledge && reached.skillsTab && reached.studio,
             `${customize} knowledge=${reached.knowledge} skills=${reached.skillsTab} studio=${reached.studio}`);
         await page.waitForTimeout(600);
 
-        // ── The Studio's URL importer (item 6). It is the one control in the
-        //    app that pulls bytes off the network into the skill library, and
-        //    the shipped rule is "https only" — which has to REACH THE TRADER
-        //    as text, not vanish. `http://` is used deliberately: it refuses
-        //    before any request leaves, so this arm needs no network, cannot
-        //    flake on DNS, and still exercises the whole click → fetch →
-        //    toast chain. The button's empty state is measured first because
-        //    two zeros are not a contrast: an always-dead button would answer
-        //    the same click with the same nothing.
+        // ── Import a skill from a URL ──
+        // Only https is allowed, and the trader must be told. `http://` is refused before any request, so no network is
+        // needed. The button is checked while the field is empty too, or a dead button would pass.
         const urlBox = page.locator('[data-testid="skills-import-url"]');
         const urlGo = page.locator('[data-testid="skills-import-url-go"]');
         const disabledBefore = await urlGo.isDisabled().catch(() => null);
@@ -3314,11 +2668,8 @@ async function main() {
             refusalShown === 1, refusalShown === 1 ? '' : 'no refusal text on the page');
         await urlBox.fill('').catch(() => {});
 
-        // ── The row's two-click Delete must take the BUNDLED files with the
-        //    head. A skill that arrived as a folder owns `<slug>__…` siblings
-        //    that only it addresses, so a head-only delete leaves bytes in the
-        //    library nothing can open — invisible in the DOM, which is exactly
-        //    why this reads the stored notebook rather than the row count.
+        // ── Deleting a skill deletes its files ──
+        // Checked in the saved notebook, because the page can't show files that nothing links to.
         const bundleNames = ['probe-bundle-skill.md',
             'probe-bundle-skill__references__note.md',
             'probe-bundle-skill__scripts__helper.py.md'];
@@ -3357,17 +2708,8 @@ async function main() {
             cleared === 0, JSON.stringify(await readBundles()));
         await page.waitForTimeout(400);
 
-        // ── Settings → Data hosts the backup manager. Its "Import from file"
-        //    control is new, and the Settings overlay mounts outside <main> like
-        //    the approvals inbox, so <main> can never show it. The trigger's
-        //    accessible name is not pinned by any test, so discover it and
-        //    report the candidates rather than assuming a selector.
-        // ── Settings → Data hosts the backup manager, whose "Import from file"
-        //    control is new. No element in the DOM carries an accessible name
-        //    matching "settings" — this run's own diagnostics proved it, listing
-        //    every aria-label instead of failing on a guessed selector — so reach
-        //    it the way a bookmark does: the hash route App.tsx already parses.
-        //    The overlay also mounts outside <main>, so <main> can never show it.
+        // ── Settings → Data: backups and "Import from file" ──
+        // Opened by its address. Settings is outside <main>.
         await page.evaluate(() => { window.location.hash = '#/settings'; });
         const dataTab = await pollFor(async () => page.evaluate(() => {
             const tab = [...document.querySelectorAll('button')]
@@ -3389,10 +2731,7 @@ async function main() {
                 await page.locator('[data-testid="backup-import-button"]').count() === 1
             ) ? 1 : null);
             check('the backup manager offers an import control', importMounted === 1, `${importMounted}`);
-            // Export lives on a backup ROW, so with an empty list there is
-            // nothing to sit beside the import control — create a backup first,
-            // which is also the only way to prove the panel's write path works
-            // from a real click.
+            // Create a backup first, because Export is on a backup's row.
             const created = await page.evaluate(() => {
                 const btn = [...document.querySelectorAll('button')]
                     .find(b => /back up now/i.test((b.textContent || '').trim()));
@@ -3413,23 +2752,12 @@ async function main() {
                     .map(b => (b.getAttribute('aria-label') || b.textContent || '').trim())
                     .filter(Boolean).slice(0, 10).join(' | '))).slice(0, 200));
 
-            // ── decision 3: the chat backup round trip, in a real browser ────
-            // The unit suites prove stripChatSessionImages and the live-image
-            // reconciliation against a jsdom localStorage. This runs the SAME two
-            // exported functions in Chromium on the app's own dev-server modules,
-            // so the question asked of it is the one a unit test cannot answer:
-            // does restoring a stripped backup over live data keep the screenshot
-            // that is still on the device? Reached through the app's module graph
-            // rather than a downloaded file, because the panel's file round trip is
-            // a Blob + dialog the probe cannot observe; everything under test is the
-            // same code the panel calls.
+            // ── A restored chat backup keeps the pictures on the device ──
+            // Backups leave pictures out. This runs the app's own two functions in the browser.
             const restoreProbe = await page.evaluate(async () => {
                 const user = localStorage.getItem('last_active_user') || 'default';
                 const key = `trade_chat_sessions_v1_${user}`;
-                // A REAL decodable 1x1 PNG: the fixture rides the live session,
-                // so a garbage payload used to render the transcript's
-                // broken-image glyph in every chat screenshot taken after this
-                // seeding (the UI audit's "attached" defect).
+                // A real 1x1 PNG, or the chat would show a broken picture.
                 const dataUrl = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==';
                 const live = [{
                     id: 'probe-session', title: 'Probe chat', createdAt: 1, updatedAt: 2,
@@ -3451,10 +2779,7 @@ async function main() {
                     liveStillHasImage: after.includes(dataUrl),
                     liveTextKept: after.includes('probe text before'),
                     failed: report.failedKeys.length,
-                    // The key under test, not the whole run: a live app carries
-                    // plain-string and probe-owned keys that the restore allow-list
-                    // is SUPPOSED to skip, and asserting zero skips browser-wide
-                    // would only prove the guard works.
+                    // Only this key. A restore skips others on purpose.
                     chatSkipped: report.skippedKeys.includes(key),
                     chatFailed: report.failedKeys.includes(key),
                     skippedCount: report.skippedKeys.length,
@@ -3470,11 +2795,8 @@ async function main() {
                 restoreProbe.failed === 0 && !restoreProbe.chatSkipped && !restoreProbe.chatFailed,
                 JSON.stringify(restoreProbe));
 
-            // ── Settings → Memory: the Claude-shaped page ─────────────────
-            // Seed four entries, one per subject, then prove the page groups
-            // them, opens an entry's own page, and offers the two real
-            // switches. A memory page that renders empty passes every
-            // component test there is.
+            // ── Settings → Memory ──
+            // Four entries, one per subject. The page must group them, open one, and show its two switches.
             await page.evaluate(() => {
                 const user = localStorage.getItem('last_active_user') || 'Probe User';
                 const at = (d) => new Date(Date.UTC(2026, 9, d, 4, 0)).toISOString();
@@ -3492,12 +2814,7 @@ async function main() {
                         body: 'The notebook is the record.', createdAt: at(12), updatedAt: at(25), tag: 'stated', version: 1 },
                 ]));
             });
-            // Profile facts live in the notebook's facts/ folder now; the legacy
-            // blob above is what an UPGRADED trader (or a restored backup) still
-            // has, and it is migrated at boot. Reload so the real migration runs:
-            // seeding the retired key and reading it back without a boot would
-            // assert against a store the app no longer reads. The six checks
-            // below are unchanged — this proves the legacy rows BECOME visible.
+            // The entries are written where old versions kept them, and the app moves them when it starts. So reload.
             await page.reload({ waitUntil: 'domcontentloaded' });
             await page.waitForSelector('[data-testid="trade-view"]', { state: 'attached', timeout: 25000 }).catch(() => null);
             await sleep(1800);
@@ -3516,11 +2833,7 @@ async function main() {
             ) ? 1 : null);
             check('the Memory page mounts', memoryTab === 1, `${memoryTab}`);
             if (memoryTab === 1) {
-                // Poll for the grouped page rather than sampling it once: the
-                // Memory tab mounts its rows in a second pass after the page
-                // root, and a single read raced that pass (the rows check below
-                // passed while this one saw no groups). The property is the
-                // grouping and its order, not the latency.
+                // The rows are drawn after the page, so wait for the groups.
                 const readGroups = () => page.evaluate(() => ['trading', 'preferences', 'profile', 'topics', 'areas']
                     .filter(g => document.querySelector(`[data-testid="memory-group-${g}"]`)));
                 const groups = await pollFor(async () => {
@@ -3576,20 +2889,14 @@ async function main() {
 
         if (stopAfterPhase('settings')) { await finishPartial('settings'); return; }
 
-        // ── The stale-model banner, on the surface that shipped without one ─
-        // The dock has warned about a dead chat-model pick for a while; the Chat
-        // surface ran the SAME pick with NO warning. Unit tests can prove the
-        // component renders — only the real app proves App's prop actually
-        // reaches it. Both states are measured: a check that reads the same
-        // either way is measuring nothing.
+        // ── The warning about a model that no longer exists ──
+        // Checked with and without such a model.
         const bannerOnChat = async (stale) => {
             await page.evaluate((v) => {
                 if (v) localStorage.setItem('casual_chat_model', v);
                 else localStorage.removeItem('casual_chat_model');
             }, stale ? 'probe-provider::probe-stale-model' : null);
-            // domcontentloaded like every other reload here — the 'load'
-            // event waits on every subresource and timed out under load even
-            // though the app was fine; the banner reads below do the waiting.
+            // 'domcontentloaded', because 'load' waits for every file and timed out on a busy computer.
             await page.reload({ waitUntil: 'domcontentloaded' });
             await page.waitForSelector('[data-testid="trade-view"]', { state: 'attached', timeout: 25000 }).catch(() => null);
             await sleep(1800);
@@ -3617,14 +2924,9 @@ async function main() {
         if (stopAfterPhase('stale')) { await finishPartial('stale'); return; }
         } // lane: records, before the sweep
 
-        // ── Dead-control sweep ───────────────────────────────────────────
-        // Mounting a surface proves the surface renders, not that its buttons
-        // work. This is the shape of the Approvals hole: the pane was there, the
-        // control was there, and the probe had asserted nothing about the click.
-        // A control counts as alive if it changes the surface's text, opens an
-        // overlay, or routes anywhere — each candidate gets a FRESH visit so one
-        // control's effect cannot be credited to the next, and it is found by
-        // label rather than index because a click can add or remove rows.
+        // ── Every button must do something ──
+        // A button passes when it changes the text, opens a window or changes the page. Each gets a fresh visit, so
+        // that nothing is credited to the wrong one. Buttons are found by name, because a click can add or remove rows.
         const sweepSurface = async (label, cap, tabs = []) => {
             /** The page has stopped changing: same text for 400ms. */
             const waitQuiet = async () => {
@@ -3638,8 +2940,7 @@ async function main() {
                     prev = text;
                 }
             };
-            // The first visit to a view loads its code and data, so it keeps the
-            // long pauses; the ones between presses only wait for a still page.
+            // The first visit loads code and data, so it waits longer.
             const seen = new Set();
             const visit = async (tabTestId) => {
                 const warm = seen.has(tabTestId);
@@ -3656,10 +2957,7 @@ async function main() {
                 }
                 if (warm) { await waitQuiet(); return; }
                 await sleep(1200);
-                // The modal sections mount lazily (a Journal visit loads its
-                // whole chunk graph); sweeping a skeleton would press the
-                // chart's controls BEHIND the open modal and call them inert.
-                // Wait for the pane to actually carry the section first.
+                // Wait for the section, or the buttons behind the Settings window would be pressed.
                 await pollFor(async () => page.evaluate(() => {
                     const pane = document.querySelector('[data-testid="settings-content-pane"]');
                     return !!pane && (pane.innerText || '').trim().length > 40 ? 1 : null;
@@ -3669,27 +2967,16 @@ async function main() {
             const inert = [];
             const unverifiable = [];
             const FLIP_HOLD_MS = 1000;
-            // A tabbed surface keeps everything off its default tab OUT of the
-            // DOM, so pressing only the tab buttons would sweep one view and
-            // call the other panels judged. Enter each tab and sweep what it
-            // reveals; the press budget is split across the views.
+            // Only the open tab is in the page, so visit each one. The number of presses is shared among them.
             const perView = Math.max(2, Math.ceil(cap / (tabs.length + 1)));
             for (const tabTestId of [null, ...tabs]) {
             for (let n = 0; n < perView; n += 1) {
                 await visit(tabTestId);
-                // Pick from what is ON SCREEN NOW and click in the same
-                // evaluate, so the measurement is of the control that was
-                // actually pressed. Enumerating a name list up front and
-                // clicking it later measured nothing on a tabbed surface: half
-                // the names had unmounted by the time their turn came, and a
-                // sweep that clicks nothing reports "zero inert controls".
+                // Choose and click in one step, or the button may be gone by then.
                 nativeDialogSeen = false;
                 leftThePage = false;
                 const picked = await page.evaluate((skip) => {
-                    // A Settings-modal section is swept INSIDE the pane: the
-                    // document's <main> still holds the chart surface behind
-                    // the modal, and pressing those controls proves nothing
-                    // about the section. The pane is the surface being judged.
+                    // In Settings, only the section itself. <main> is the chart behind it.
                     const pane = document.querySelector('[data-testid="settings-content-pane"]');
                     const main = (pane && (pane.innerText || '').trim().length > 40)
                         ? pane
@@ -3697,78 +2984,34 @@ async function main() {
                     const nameOf = b => (b.getAttribute('aria-label') || b.textContent || '').trim();
                     const btn = [...main.querySelectorAll('button')]
                         .find(b => !b.disabled && b.offsetParent !== null
-                            // A control that is already the selected/pressed one
-                            // is SUPPOSED to no-op. This app marks that three
-                            // different ways depending on the component —
-                            // aria-pressed (journal chips), aria-current (Learn
-                            // tabs), aria-selected (the Log/History switch) — so
-                            // the sweep has to honour all three or it cries
-                            // wolf at working code.
+                            // A button that is already chosen may do nothing. The app marks that with aria-pressed,
+                            // aria-current or aria-selected.
                             && b.getAttribute('aria-pressed') !== 'true'
-                            // ANY aria-current marks the control as the one you
-                            // are already on — the nav rows and the title-bar
-                            // switch say `page`, the Learning tabs say `true`. The
-                            // sweep only recognised 'true', so it judged the
-                            // current screen's own switch button inert.
+                            // Any aria-current, 'page' or 'true'.
                             && !b.getAttribute('aria-current')
                             && b.getAttribute('aria-selected') !== 'true'
-                            // An OPEN disclosure is the same case: the Activity
-                            // button opens a drawer rather than toggling it, so
-                            // while the drawer stands open a press is correctly
-                            // a no-op, and judging that "inert" would be the
-                            // sweep crying wolf at working code.
+                            // The same for a button whose panel is already open.
                             && b.getAttribute('aria-expanded') !== 'true'
                             && !skip.includes(nameOf(b)));
                     if (!btn) return null;
-                    // Baselines, not absolutes. The app keeps a hash for the
-                    // current surface at all times, so testing "is the hash
-                    // non-empty" made this check pass for every control however
-                    // dead it was — an inverted comparison proved it, by also
-                    // passing. Only a CHANGE is evidence. An already-pressed
-                    // control is skipped for the same reason: a no-op is the
-                    // correct behavior for the chip that is already on.
+                    // Compare with before. There is always an address in the hash, so only a change counts.
                     const state = () => ({
                         text: main.innerText.trim(),
-                        // An inline editor is alive even though it adds no text:
-                        // "New folder" reveals an empty, focused <input>, and
-                        // innerText alone cannot tell that from a dead button.
+                        // A new empty field adds no text, so count the fields too.
                         fields: main.querySelectorAll('input, textarea, [contenteditable="true"]').length,
                         hash: window.location.hash,
-                        // This app's drawers mount OUTSIDE <main> — the trap the
-                        // repo's own doctrine names — so "no new text inside
-                        // main" is not evidence of a dead control. The Activity
-                        // drawer is listed by its root because it carries no
-                        // role=dialog; without it the sweep called the drawer's
-                        // only opener inert the moment the title bar moved inside
-                        // <main> and the sweep reached it. The model picker's
-                        // flyout is a `role="menu"` portaled to <body> for the
-                        // same reason, and it was judged inert until it was
-                        // listed too.
+                        // Drawers and menus are outside <main>. The Activity drawer has no role=dialog, so it is listed
+                        // by name.
                         overlay: !!document.querySelector(
                             '[role="dialog"], [role="alertdialog"], [role="menu"], [data-testid="activity-drawer"]'),
                     });
                     const before = state();
-                    // A switch's OWN state flip is movement no text change can
-                    // show: a toggle persists a setting and leaves the page's
-                    // words exactly as they were, which is why the sweep used
-                    // to call "Toggle Global Memory" inert. Captured here, not
-                    // inferred — the flip itself is the evidence, and a switch
-                    // that does NOT flip still fails, as it should.
-                    //
-                    // aria-pressed is the SAME kind of fact and needs the same
-                    // read: the Journal's range presets (7D/30D/90D/All) re-filter
-                    // a canvas dashboard, so a working press can change no text,
-                    // no field, no hash and no overlay — the selected chip is the
-                    // only pixel that moves. A toggle whose pressed state does not
-                    // flip still fails, exactly as a switch's must.
+                    // A switch or a filter button may change nothing but itself, so read its aria-checked or
+                    // aria-pressed.
                     const ownChecked = btn.getAttribute('aria-checked');
                     const ownPressed = btn.getAttribute('aria-pressed');
-                    // The arm/confirm pattern RENAMES the control on its first
-                    // press ("Delete X" → "Confirm delete X"), so a lookup by
-                    // its own name after the press can no longer find it.
-                    // Capture the handle the after-snapshot needs: its label
-                    // and its testid (the index fallback would point at
-                    // whatever button now sits there).
+                    // A delete button changes its name on the first press ("Confirm delete X"), so remember its label
+                    // and testid.
                     const ownLabel = nameOf(btn);
                     const ownTestId = btn.getAttribute('data-testid');
                     btn.click();
@@ -3791,15 +3034,8 @@ async function main() {
                 if (!picked) break;         // nothing left untried on this surface
                 tried.add(picked.name);
                 console.log(`SWEEP ${label}: press "${picked.name}" overlayAtPress=${picked.ctx.match(/overlayAtPress=(\w+)/)?.[1]}`);
-                // Poll for the change instead of sleeping a fixed second: a
-                // control whose first press loads a lazy overlay (the Skills
-                // tab's Strategies → StrategySearch chunk) can legitimately
-                // take longer than 1s to move ANY measured thing — the first
-                // such press also pays for the learning modules the auto-apply
-                // sweep imports — and a fixed sleep judged it inert while the
-                // chunk was still in flight.
-                // Read the same element as before the press (the pane, when there is
-                // one): comparing the pane with the whole page always "moved".
+                // Wait for a change, not for a fixed time, because some windows load first. Read the same element as
+                // before the press.
                 const viaBrowserChrome = /export|import|download|copy|save|print/i.test(picked.name);
                 let moved = '';
                 let flipSince = 0;
@@ -3811,17 +3047,13 @@ async function main() {
                         const main = (pane && (pane.innerText || '').trim().length > 40) ? pane : (document.querySelector('main') || document.body);
                         const overlay = !!document.querySelector(
                             '[role="dialog"], [role="alertdialog"], [role="menu"], [data-testid="activity-drawer"]');
-                        // A rename is movement: the arm/confirm delete changes
-                        // its own label and nothing else, so the poll has to
-                        // look for it or it waits out its whole deadline.
+                        // A new name counts as a change.
                         let renamed = false;
                         if (p.ownTestId) {
                             const byId = main.querySelector(`[data-testid="${p.ownTestId}"]`);
                             if (byId) renamed = (byId.getAttribute('aria-label') || byId.textContent || '').trim() !== p.ownLabel;
                         }
-                        // The toggle's own flip, as the verdict below reads it.
-                        // Without it every working switch waited out the whole
-                        // deadline and passed anyway: 7.5s a press.
+                        // So does the switch's own state. Without this, every switch would wait the full time.
                         let flipped = false;
                         if (p.ownChecked !== null || p.ownPressed !== null) {
                             const again = [...main.querySelectorAll('button, [role="switch"]')]
@@ -3852,17 +3084,11 @@ async function main() {
                         text: (main.innerText || '').trim(),
                         fields: main.querySelectorAll('input, textarea, [contenteditable="true"]').length,
                         hash: window.location.hash,
-                        // MUST mirror `state()` above. It did not, so a drawer
-                        // that opened was invisible to the after-snapshot and the
-                        // sweep called its opener inert: two halves of one
-                        // comparison measuring different things.
+                        // Must be the same as in `state()` above.
                         overlay: !!document.querySelector(
                             '[role="dialog"], [role="alertdialog"], [role="menu"], [data-testid="activity-drawer"]'),
                     };
-                    // The toggle check: the pressed control's aria-checked or
-                    // aria-pressed flipped. Only a control that HAD one of those
-                    // values is eligible, so this reads exactly the toggle type
-                    // and never a plain button.
+                    // Only a control that had such a value can pass this way.
                     let flipped = false;
                     if (p.ownChecked !== null || p.ownPressed !== null) {
                         const again = [...main.querySelectorAll('button, [role="switch"]')]
@@ -3890,9 +3116,7 @@ async function main() {
                 if (!after.moved && !nativeDialogSeen) {
                     if (viaBrowserChrome) unverifiable.push(picked.name);
                     else {
-                        // A targeted trace for the one press whose target mounts
-                        // lazily OUTSIDE main: was the drawer there, hidden, or
-                        // never asked to open?
+                        // More detail for the one button whose window loads late.
                         const trace = /strateg/i.test(picked.name)
                             ? await page.evaluate(() => {
                                 const drawer = document.querySelector('[aria-label="Playbook & Strategy Search"]');
@@ -3926,14 +3150,8 @@ async function main() {
         };
 
         if (inLane('records')) {
-        // ── The skill document round trip ────────────────────────────────
-        // The sweep presses a library row and credits it if the surface moved.
-        // That proves the click did SOMETHING; this proves the thing it did is
-        // the READ the library promises: the row opens with its description (the
-        // retrieval trigger) and its SKILL.md body, Edit hands the SAME body
-        // back as a draft, and Cancel returns to the reader still showing it.
-        // A unit test mounts the component in jsdom and passes; only this can
-        // see the document actually appear.
+        // ── Reading and editing a skill ──
+        // The row opens with its description and text, Edit has the same text, and Cancel goes back to it.
         {
             let how = await navTo('Skills');
             if (how === 'not found') {
@@ -3990,11 +3208,7 @@ async function main() {
             check('Cancel returns to the reader with the document still rendered', backToReader === true, `${backToReader}`);
         }
 
-        // Skills, Memory and Learning (Health) are three surfaces now, so each
-        // is swept on its own; the old tab list was three views of ONE surface,
-        // and sweeping only the default left the others unjudged. 18 rounds for
-        // Learning, because it stacks several panels and a sweep that runs out
-        // before the last one leaves controls unjudged.
+        // Skills, Memory and Learning are checked one by one. Learning has the most panels, so it gets 18 presses.
         await sweepSurface('Skills', 12, []);
         await sweepSurface('Memory', 12, []);
         await sweepSurface('Learning', 18, []);
@@ -4003,19 +3217,14 @@ async function main() {
 
         if (inLane('journal')) {
 
-        // Precondition, checked not assumed: if the seeded journal had not
-        // loaded, every filter chip would look inert and the sweep would fail
-        // for the wrong reason — or worse, pass by skipping everything.
+        // Check that the journal has loaded, or every filter would seem dead.
         let journalHow = await navTo('Trade Log');
         if (journalHow === 'not found') {
             await openMenu();
             await sleep(400);
             journalHow = await navTo('Trade Log');
         }
-        // The Journal is a SECTION of the Settings modal now: its lazy chunk
-        // is waited for (a fixed sleep raced the chunk and read an empty pane),
-        // and every read scopes to the modal's content pane — <main> holds the
-        // chart surface behind the modal and knows nothing of the journal.
+        // The Journal is a section of Settings, so wait for it and read only that part.
         const journalMounted = await pollFor(async () => page.evaluate(() => {
             const pane = document.querySelector('[data-testid="settings-content-pane"]');
             return !!pane && !!pane.querySelector('[data-testid="journal-view"]');
@@ -4028,8 +3237,7 @@ async function main() {
             journalHow === 'clicked' && journalMounted && journalText.length > 40
             && !/No trades logged yet/i.test(journalText),
             journalText.slice(0, 120));
-        // The tracker writes PENDING journal rows while a trade is open. This
-        // is the only gate that can see the rendered OPEN state and its filter.
+        // An open trade must show as OPEN, with a filter.
         const openFilterPresent = await page.evaluate(() => {
             const pane = document.querySelector('[data-testid="settings-content-pane"]');
             if (!pane) return false;
@@ -4037,9 +3245,7 @@ async function main() {
                 .some(el => /^open$/i.test((el.textContent || '').trim()));
         });
         check('the journal offers an OPEN filter', openFilterPresent === true);
-        // The list is virtualized, so the oldest row is not in the DOM until
-        // the filter brings it in. Clicking OPEN must leave the PENDING row
-        // (and its badge) on screen; a filter that changes nothing is inert.
+        // The oldest row is not drawn until the filter brings it up. After a click on OPEN it must show.
         const openFilterClicked = await page.evaluate(() => {
             const pane = document.querySelector('[data-testid="settings-content-pane"]');
             const button = [...(pane?.querySelectorAll('button') ?? [])]
@@ -4064,17 +3270,13 @@ async function main() {
         });
         await sleep(300);
 
-        // Journal → Stats: the three standalone dashboards left in P-5 — the
-        // desk's StatsCard renders the stats tools' receipts VERBATIM (the
-        // parity probe walks those tools and reads the card). What stays here
-        // is the tab itself and the one-tap trigger into the desk.
+        // The Stats tab, and its button that asks August.
         const statsTabPresent = await page.evaluate(() => {
             const tab = document.querySelector('#journal-tab-analytics');
             if (tab) tab.click();
             return !!tab;
         });
-        // Checked, not assumed: without this a wrong selector would report
-        // "no card" and read as a broken feature rather than a broken probe.
+        // Without this, a wrong selector would look like a broken feature.
         check('the Stats tab is reachable from the Trade Log', statsTabPresent === true,
             statsTabPresent ? 'clicked' : 'no #journal-tab-analytics control');
         const dashboardsGone = await page.evaluate(() => ({
@@ -4086,13 +3288,8 @@ async function main() {
             JSON.stringify(dashboardsGone));
         if (stopAfterPhase('skilldoc')) { await finishPartial('skilldoc'); return; }
 
-        // ── The post-mortem the app writes at settlement (E-57 §1) ─────────
-        // jsdom mounts the detail component; mounting is not the LIST rendering,
-        // and a note the app writes into the trader's journal must be provably
-        // READABLE in a real browser. One of the four seeded rows carries a note,
-        // and the last check asserts EXACTLY one detail shows a block — so a
-        // section rendered unconditionally, or a selector that matches nothing,
-        // both fail here instead of reporting a quiet pass.
+        // ── The post-mortem of a settled trade ──
+        // One of the seeded trades has a note, and exactly one must show it.
         const reflectionSeen = await page.evaluate(async () => {
             const sleep = (ms) => new Promise(r => setTimeout(r, ms));
             const tab = document.querySelector('#journal-tab-log');
@@ -4105,16 +3302,8 @@ async function main() {
             };
             const details = [];
             for (let attempt = 0; attempt < 6; attempt += 1) {
-                // The row is the coin-named button in the History panel. It
-                // used to read `<COIN>.md`; the 2026-10-29 refactor made the
-                // label the coin alone, so matching `.md` found nothing and
-                // reported "opened=0" on a screen that was rendering fine.
-                // The `·` is the row's metadata line; filter chips carry the
-                // coin alone, so they cannot match.
-                // No word boundary after the coin: textContent concatenates the
-                // coin span and the outcome badge ("BTCUSDTWIN"), so `\b` never
-                // matched. The `·` is the row's metadata line; a filter chip
-                // carries the coin alone and cannot match.
+                // A row is a button with the coin's name and a `·`. The filters have the coin alone. The text runs
+                // together ("BTCUSDTWIN"), so `\b` can't be used.
                 const rows = Array.from(document.querySelectorAll('#journal-panel-log button'))
                     .filter(b => /^(?:BTCUSDT|ETHUSDT|SOLUSDT)/.test((b.textContent || '').trim())
                         && (b.textContent || '').includes('·'));
@@ -4156,9 +3345,7 @@ async function main() {
         check('control: only the seeded row shows a post-mortem block',
             reflectionSeen.opened >= 2 && reflectionSeen.withNote === 1,
             `opened=${reflectionSeen.opened} withNote=${reflectionSeen.withNote}`);
-        // The TRACKED record is a second read of a different store. Its control
-        // is separate from the legacy note's: a component that mounted for
-        // every trade would pass "the text is somewhere" and fail this one.
+        // The tracker's own record comes from another place, so it is checked by itself.
         check('the tracked record renders on the trade the tracker followed',
             reflectionSeen.withTracked === 1
                 && !!reflectionSeen.trackedSample
@@ -4186,11 +3373,8 @@ async function main() {
 
         if (stopAfterPhase('postmortem')) { await finishPartial('postmortem'); return; }
 
-        // ── Journal → Signals: the desk's own call record ─────────────────
-        // The feed is a rendered LIST, so no other gate can see it. Seed one
-        // emitted-and-resolved call into the ledger and assert the card draws
-        // the settled outcome in R — a feed that mounts empty passes every
-        // component-level check there is.
+        // ── Journal → Signals ──
+        // Seed one settled signal. Its row must show the result in R.
         const signalKey = await page.evaluate(() => {
             const user = localStorage.getItem('last_active_user') || 'default';
             const at = Date.now() - 60 * 60 * 1000;
@@ -4245,14 +3429,9 @@ async function main() {
             check('the feed states the hit rate against the same-levels base rate',
                 /vs base/i.test(feedText) && /35\.0%/.test(feedText) && /thin/i.test(feedText),
                 feedText.slice(0, 220));
-            // The rows are a table now. A chevron that flips aria-expanded but
-            // renders nothing is the exact inert-control failure the sweep
-            // cannot see, so the detail row is asserted by presence, not style.
+            // The arrow must really open the details, not only change its state.
             const detailBefore = await page.locator('[data-testid="signal-detail-sig-probe-1"]').count();
-            // DOM click, not Playwright's: an Activity drawer left open by the
-            // earlier sweep sits over the Journal and intercepts pointer
-            // events. The click handler is what is under test, and a DOM click
-            // reaches it without pretending the drawer is not there.
+            // Click inside the page, because an open drawer may be over the button.
             const expandClicked = await page.evaluate(() => {
                 const btn = document.querySelector('[data-testid="signal-expand-sig-probe-1"]');
                 if (btn) btn.click();
@@ -4274,17 +3453,11 @@ async function main() {
         await page.evaluate(() => document.querySelector('#journal-tab-log')?.click());
         await sleep(400);
 
-        // The Journal is a THREE-tab surface (History | Signals | Stats), and
-        // the History tab is where the trade ledger's filters, row actions and
-        // insight controls live — the screenshot of it is not "a header and two
-        // exports". Sweep both views at the generic cap; the sweep's per-view
-        // budget splits it, so neither tab can hide behind the other.
+        // The Journal has three tabs, and the presses are shared among them.
         await sweepSurface('Trade Log', 12, ['journal-tab-analytics']);
 
-        // ── The screener's door ───────────────────────────────────────────
-        // Gone with P-3, back on the owner's word (2026-12-24): the picker's
-        // foot opens it, its watch button arms and disarms the market scan,
-        // and Escape closes it.
+        // ── The screener ──
+        // The coin list opens it, its watch button turns the market scan on and off, and Escape closes it.
         {
             // The Journal sweep left the modal open over a dead surface.
             await navTo('Analyze');
@@ -4310,36 +3483,22 @@ async function main() {
                 JSON.stringify(seen));
         }
 
-        // ── The session chip names the region and opens the disclosure ────
-        // A session indicator that only ever said "Live" answered the wrong
-        // question: the trader asks "is it Asia or London right now". The chip
-        // beside the instrument line names the region (SessionService's own
-        // enum via SESSION_CHIP_LABEL), and the disclosure it opens is
-        // interactive: Escape and a click outside both put it away.
+        // ── The session button names the region ──
+        // It opens a list, which Escape and a click outside close.
         {
             const chipInfo = await page.evaluate(() => {
                 const chip = [...document.querySelectorAll('[data-testid="session-chip"]')].find(c => c.offsetParent);
                 return chip ? { label: chip.textContent.replace(/\s+/g, ' ').trim() } : null;
             });
             const KNOWN_REGIONS = ['Asia', 'London', 'New York', 'London · NY', 'Off hours'];
-            // The off-hours chip carries a suffix ("Off hours· next Asia in
-            // 21m" — the label and the suffix are separate spans, so the
-            // joined text has no space before the dot). Normalize the dot to
-            // a space before matching, or the check passes only during the
-            // hours a session is OPEN and fails every night in between.
+            // Outside market hours the text goes on ("Off hours· next Asia in 21m"). Treat the dot as a space.
             const namesARegion = !!chipInfo
                 && KNOWN_REGIONS.some(r => {
                     const label = chipInfo.label.replace(/·/g, ' ');
                     return label === r || label.startsWith(r + ' ');
                 });
             await page.evaluate(() => [...document.querySelectorAll('[data-testid="session-chip"]')].find(c => c.offsetParent)?.click());
-            // The session rows are component state the header fills from
-            // getAllSessionsStatus; a single sample at a fixed delay read
-            // rows=0 whenever it landed before that state committed, which
-            // made this check fail spuriously at some hours and pass at
-            // others. Poll for the rows the disclosure exists to show, and
-            // keep a final sample so a genuine empty list still reports
-            // itself with the chip's own label.
+            // The rows come a moment later, so wait for them.
             const readPopover = () => page.evaluate(() => {
                 const pop = document.querySelector('[role="dialog"][aria-label="Session details"]');
                 return {
@@ -4363,26 +3522,15 @@ async function main() {
                 && closed.gone && closed.expanded === 'false',
                 `${chipInfo ? chipInfo.label : 'no chip'} / rows=${opened.rows} / esc=${closed.gone}`);
 
-            // The disclosure is viewport-wide on a phone: the chip sits
-            // mid-header at 390px, and an absolutely-anchored w-80 popover ran
-            // 104px past the right edge — the countdown column (the numbers a
-            // session table exists for) was unreachable. The fixed inset
-            // anchor is the claim; measured here so the check carries its own
-            // viewport instead of trusting a later phase's app state.
-            // The chip lives in the dock's bias row (1.3.1), and below lg the
-            // dock shows only in the AI pane — so seed the mode and RELOAD:
-            // booting straight into the pane keeps this check measuring the
-            // popover rather than riding the pane flip (a flip mid-run is the
-            // mount-storm window the transcript's virtualizer is still
-            // sensitive to).
+            // On a phone the list must fit the width. Start the page in the AI layout, because the button is in the
+            // chat there.
             const restoreViewport = page.viewportSize();
             await page.evaluate(() =>
                 localStorage.setItem(`august_trade_mode_v1_${'Probe User'}`, 'ai'));
             await page.setViewportSize({ width: 390, height: 720 });
             await page.reload({ waitUntil: 'domcontentloaded' });
             await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 25000 }).catch(() => null);
-            // The workspace lazy-chunk mounts after the splash; wait for the
-            // chip itself rather than hoping a fixed sleep lands after it.
+            // The workspace loads later, so wait for the button.
             await page.waitForSelector('[data-testid="session-chip"]:visible', { timeout: 15000 }).catch(() => null);
             await sleep(400);
             await page.evaluate(() => [...document.querySelectorAll('[data-testid="session-chip"]')].find(c => c.offsetParent)?.click());
@@ -4419,13 +3567,8 @@ async function main() {
             await sleep(800);
         }
 
-        // ── The instrument picker, and the claim it makes ────────────────
-        // A coin/timeframe control is only worth having if it MOVES THE CHART.
-        // Both surfaces bind to the same chat session, so a coin chosen on Chat
-        // must be the coin the chart draws by the time the trader gets there.
-        // Last in the run, on purpose: it hops between surfaces, and an earlier
-        // version placed mid-sweep left the sweep asserting against the wrong
-        // screen.
+        // ── Choosing a coin moves the chart ──
+        // Last in this part, because it changes the page.
         {
             const goSurface = async (name) => {
                 return page.evaluate((n) => {
@@ -4449,13 +3592,7 @@ async function main() {
             // on the dock panel it lives in.
             const onChat = await page.locator('[data-testid="trade-chat-panel"]')
                 .waitFor({ timeout: 10000 }).then(() => true).catch(() => false);
-            // The Agents route lands CHAT-FIRST by ruling (the rail's two
-            // icons name their layouts: Analyze opens the desk, Agents the
-            // chat focus view — one workspace, the layout mode is the
-            // difference), so the instrument row is hidden HERE by design.
-            // The picker's reachability claim now runs through the layout
-            // toggle: flip to desk ON this route and the row returns — same
-            // session, no second surface.
+            // The Agents page opens in the Chat layout, where the coin button is hidden. Switch to Desk to reach it.
             const deskFlip = await page.evaluate(() => {
                 const pill = document.querySelector('[data-testid="layout-pill-desk"]');
                 if (!pill) return 'no layout pill';
@@ -4469,13 +3606,7 @@ async function main() {
                 check('the Agents surface carries an instrument picker', false, `${landedChat}/${onChat}/${deskFlip}`);
             } else {
                 const opened = await page.evaluate(() => {
-                    // The picker lives in the workspace's INSTRUMENT ROW (the
-                    // strip above the chart) — the composer-area arrangement
-                    // died with the second surface, and the chat focus view
-                    // hides that row with the chart by ruling. The claim that
-                    // survives is reachability THROUGH THE LAYOUT TOGGLE: on
-                    // this route, desk mode puts the trigger on screen and it
-                    // opens the symbol menu.
+                    // In the Desk layout the button must be there and open the list.
                     const trig = document.querySelector('[data-testid="symbol-picker-trigger"]');
                     if (!trig) return 'no picker trigger';
                     if (trig.getClientRects().length === 0) return 'trigger not visible';
@@ -4507,21 +3638,12 @@ async function main() {
                 const onTrade = await page.locator('[data-testid="trade-view"]')
                     .waitFor({ timeout: 10000 }).then(() => true).catch(() => false);
                 const readChart = () => page.evaluate(() => {
-                    // Ask the chart WHICH coin it is drawing. Reading the panel's
-                    // text with a /[A-Z]{2,10}USDT/ scrape glues adjacent labels
-                    // together ("USDTBTCUSDT") whenever two symbols sit without a
-                    // separator between them — a measurement that fails on the
-                    // DOM's whitespace rather than on the app's behavior.
+                    // Ask the chart itself, because the texts around it run together ("USDTBTCUSDT").
                     const el = document.querySelector('[data-testid="trading-chart"]');
                     return el?.getAttribute('data-symbol') ?? null;
                 });
                 const shown = onTrade ? await readChart() : null;
-                // The chart adopts the session's coin in an effect, so the frame
-                // TradeView first paints shows the coin it opened with. Wait for
-                // the binding to settle before calling it broken — but report the
-                // first read too, because a surface that opens on the WRONG coin
-                // is a coin of its own bug (the strip comment at
-                // TradeView.tsx:513 says exactly that).
+                // The chart takes the coin over a moment later. Wait for that, and also report the first read.
                 let settled = shown;
                 if (onTrade && shown !== picked) {
                     const converged = await page.waitForFunction(
@@ -4538,20 +3660,9 @@ async function main() {
 
         if (stopAfterPhase('journal')) { await finishPartial('journal'); return; }
 
-        // ── The keyboard focus indicator, in BOTH states ───────────────────
-        // `:focus-visible` in index.css gives every focusable element a 2px
-        // outline, and a second rule then took it away from
-        // input/textarea/select/[contenteditable] on the theory that each of
-        // those fields draws its own `focus-visible:ring-*`. 25 sites in the
-        // tree carry a ring against ~114 editable controls, so unscoped that
-        // rule deleted the ONLY focus indicator from most of the app — the
-        // composer's textarea included, and it set `focus:outline-none` on top.
-        // No unit test could see it: jsdom mounts markup, it never resolves a
-        // stylesheet. Only a browser that focuses a control and reads back the
-        // computed outline can. Both states are measured because the rule is a
-        // trade — too wide and fields go unmarked, removed and a ringed field
-        // draws a double box — so a check that reads the same either way is
-        // measuring nothing.
+        // ── The focus ring ──
+        // Every control needs a ring when it is reached by keyboard: its own, or the 2px outline from index.css, but
+        // not both. Only a real browser applies the stylesheet.
         const readFocus = () => page.evaluate(() => {
             const probe = (el) => {
                 el.focus();
@@ -4574,9 +3685,8 @@ async function main() {
                 if (before.visibility === 'hidden' || before.display === 'none') continue;
                 rows.push(probe(el));
             }
-            // The stylesheet pair, on controls this screen happens not to have:
-            // a field that declares no ring must keep the outline, and one that
-            // declares a ring must keep the ring WITHOUT a second box.
+            // Two test fields: one without a ring of its own must get the outline, one with a ring must not get a
+            // second.
             const synthetic = (cls) => {
                 const el = document.createElement('textarea');
                 el.className = `bg-transparent ${cls}`.trim();
@@ -4591,8 +3701,7 @@ async function main() {
 
         await navTo('Analyze');
         await page.locator('[data-testid="trade-view"]').waitFor({ timeout: 10000 }).catch(() => {});
-        // Keyboard modality: :focus-visible is modality-aware, and a JS-driven
-        // focus() only inherits it if the last real input was the keyboard.
+        // The browser shows the ring only when the last input was the keyboard.
         await page.keyboard.press('Tab');
         await sleep(300);
         const focus = await readFocus();
@@ -4610,14 +3719,8 @@ async function main() {
             `plain: outline=${focus.plain.outline} shadow=${focus.plain.shadow}; `
             + `ringed: outline=${focus.ringed.outline} shadow=${focus.ringed.shadow}`);
 
-        // ── The composer: clicked must show nothing, tabbed must show the ring ─
-        // A browser matches :focus-visible on a text field after a MOUSE CLICK —
-        // correct for "can I type here", wrong for "did the keyboard move focus
-        // here", and the visible result was a blue box every time the trader
-        // clicked into the composer. utils/navModality.ts answers the second
-        // question and index.css obeys it. Measured with real input events, in
-        // both orders, because a click that leaks a box and a Tab that shows no
-        // box are the same bug seen from two sides.
+        // ── The composer: no ring after a click, a ring after Tab ──
+        // A browser treats a clicked text field like a tabbed one. utils/navModality.ts tells them apart.
         const composer = page.locator('[data-testid="composer-input"]');
         const composerState = () => composer.evaluate((el) => {
             const cs = window.getComputedStyle(el);
@@ -4639,26 +3742,16 @@ async function main() {
             tabbedState.focused && tabbedState.nav === 'keyboard' && tabbedState.outline === true,
             JSON.stringify(tabbedState));
 
-        // ── An attached image mounts NOW, in its loading state ────────────
-        // The old path appended the chip only after FileReader.onload, so a
-        // picker click showed NOTHING for the length of the read — a dead
-        // affordance. The chip must exist from the change event, pulsing,
-        // and fill in place. A 4 MB buffer keeps the read observably pending,
-        // so "it mounted before the decode landed" is measurable rather than
-        // a race the probe wins by luck.
+        // ── A picture shows as soon as it is chosen ──
+        // Its chip must be there, marked as loading, before the file has been read.
         const attachInput = page.locator('input[type="file"]').first();
         await attachInput.setInputFiles({
             name: 'probe-attach.png',
             mimeType: 'image/png',
-            // 16 MB: the FileReader read must stay observably pending while
-            // the probe samples the chip. A smaller buffer decodes before the
-            // probe's own round-trip on a loaded machine, and the check then
-            // measures that race instead of the mount.
+            // 16 MB, so that reading takes long enough to see.
             buffer: Buffer.alloc(16 * 1024 * 1024, 0x89),
         });
-        // The chip mounts with the change event; waitForFunction polls IN the
-        // browser (50ms), so the first sample lands well inside the read. The
-        // handle is unwrapped to the plain state object.
+        // Checked inside the browser every 50 ms, to be early enough.
         const mounting = await page.waitForFunction(() => {
             const chip = document.querySelector('[data-testid="chat-attachment"]');
             return chip ? {
@@ -4683,11 +3776,7 @@ async function main() {
             !document.querySelector('[data-testid="chat-attachment"]'));
         check('the chip’s Remove control takes it away', attachRemoved);
 
-        // ── The composer's height follows the draft, not a fixed slab ──────
-        // The old field reserved two lines at rest (56px) and could not grow
-        // past 128px, so a one-line question sat in a tall empty card and a
-        // long one scrolled inside it. Measure the resting height, the growth,
-        // and the return.
+        // ── The composer grows and shrinks with the text ──
         const composerSizes = () => page.evaluate(() => {
             const ta = document.querySelector('[data-testid="composer-input"]');
             const card = ta ? ta.parentElement : null;
@@ -4717,10 +3806,7 @@ async function main() {
             grownComposer.ta > emptyComposer.ta + 30 && grownComposer.ta <= 164
                 && grownComposer.card > emptyComposer.card,
             `${emptyComposer.ta}px -> ${grownComposer.ta}px field, card ${emptyComposer.card} -> ${grownComposer.card}`);
-        // The first keystroke must not reveal a control that wraps the action
-        // row: the UI jumped ~42px when "Full analysis" appeared only once the
-        // draft was non-empty. The button is now always present; the toolbar
-        // height is the invariant.
+        // Typing must not move the buttons.
         check('typing does not add a toolbar row or move the composer actions',
             grownComposer.toolbar === emptyComposer.toolbar,
             `toolbar ${emptyComposer.toolbar}px -> ${grownComposer.toolbar}px`);
@@ -4730,13 +3816,8 @@ async function main() {
         check('clearing the draft returns the composer to one line',
             clearedComposer.ta <= 44, `${clearedComposer.ta}px`);
 
-        // ── Composer click-through: pointer coordinates, not a bypass ─────────
-        // The P0 this encodes: a full-viewport click-outside backdrop under the
-        // dock's permanent z-drawer (50) layer could never see a click in the
-        // dock, so the symbol picker stayed open behind its own backdrop and
-        // the desk looked fine while the chart and the nav stayed blocked.
-        // .fill() bypasses hit-testing, which is precisely the defect class
-        // here — every assertion below lands through page.mouse at coordinates.
+        // ── Real clicks in the composer ──
+        // With the mouse at coordinates, because .fill() would also work when something covers the field.
         {
             const composerBox = async () => page.locator('[data-testid="composer-input"]').boundingBox();
             const stuckShields = () => page.evaluate(() => [...document.querySelectorAll('div')]
@@ -4757,20 +3838,13 @@ async function main() {
                 }));
             };
             const typeAndSubmit = async (needle) => {
-                // A live run turns Enter into steering (the two-speed input),
-                // and a virtualized log can take longer than a fixed sleep to
-                // scroll the new row into the fold — both measure the runner's
-                // speed, not the composer. Wait for a Send button before
-                // arming (Enter must be a SUBMIT here, not a steer) and wait
-                // for the row the way sendInDock does. The assertion is
-                // unchanged: no row in the fold within 8s is still a failure.
+                // Wait for a Send button first, because Enter means something else while an answer arrives. Then wait
+                // up to 8 seconds for the row to be on the screen.
                 if (!(await waitSendable(page))) return { typed: 'composer never sendable' };
                 const typed = await page.evaluate((n) => {
                     const ta = document.querySelector('[data-testid="composer-input"]');
                     if (!ta || ta.disabled) return 'no composer';
-                    // keyboard.type lands on activeElement — proof the click
-                    // above really focused the field (a stranded backdrop
-                    // swallows the click and the typing lands nowhere).
+                    // The keyboard types into the focused element, so this shows that the click worked.
                     return 'armed';
                 }, needle);
                 if (typed !== 'armed') return { typed };
@@ -4794,8 +3868,7 @@ async function main() {
                 !focus1.why && focus1.focused === true && flow1.value === needle1 && flow1.rowInFold === true,
                 JSON.stringify({ focus: focus1, value: flow1.value === needle1, row: flow1.rowInFold }));
 
-            // 2) Symbol picker open → the backdrop must take the composer
-            //    click (dismiss), and the NEXT click must land on the field.
+            // 2) With the coin list open, the first click closes it and the next one reaches the field.
             await page.locator('[data-testid="symbol-picker-trigger"]').click();
             await sleep(300);
             const pickerOpen = await page.locator('[data-testid="symbol-picker"]').count();
@@ -4806,8 +3879,7 @@ async function main() {
                 pickerOpen === 1 && pickerAfterClick === 0 && clickOnPicker.focused === false && focusAfterDismiss.focused === true,
                 JSON.stringify({ pickerOpen, pickerAfterClick, clickOnPicker, focusAfterDismiss }));
 
-            // 3) Escape closes the picker wherever focus sits (the field was
-            //    never focused here — the composer is, and that is the point).
+            // 3) Escape closes the list wherever the focus is.
             await page.locator('[data-testid="symbol-picker-trigger"]').click();
             await sleep(300);
             await page.keyboard.press('Escape');
@@ -4816,9 +3888,7 @@ async function main() {
             check('symbol-picker closes on Escape with focus elsewhere', pickerOpen === 1 && pickerAfterEsc === 0,
                 `open=${pickerOpen} afterEsc=${pickerAfterEsc}`);
 
-            // 4) After a drawing drag the composer still takes a real message.
-            //    Needs the tape (drawings anchor in data space) — skip honestly
-            //    on CI, where the freehand block above already skipped.
+            // 4) After drawing on the chart, a message can still be sent. Needs prices, or it is skipped.
             const needle2 = `PROBE CLICK-THROUGH AFTER DRAW ${Date.now()}`;
             const overlay2 = await page.locator('[data-testid="draw-overlay"]').boundingBox();
             const brush2 = page.locator('button[title^="Freehand — drag to draw"]');
@@ -4836,11 +3906,7 @@ async function main() {
                 check('composer click-through after a chart drawing drag: focus, typing and submit all land',
                     !focus2.why && focus2.focused === true && flow2.value === needle2 && flow2.rowInFold === true,
                     JSON.stringify({ focus: focus2, value: flow2.value === needle2, row: flow2.rowInFold }));
-                // Leave the chart as the freehand block expects to find it on
-                // later runs of the same phase.
-                // Undo lives in the chart's floating tool pill, which shows only
-                // while the pointer is over the chart: reach it the way a trader
-                // does, across the chart, not straight from the composer.
+                // Remove the drawing. Undo shows only while the pointer is over the chart.
                 const undoAfter = page.locator('button[title^="Undo last drawing"]');
                 if ((await undoAfter.count()) > 0 && !(await undoAfter.isDisabled())) {
                     await page.locator('[data-testid="trading-chart"]').hover();
@@ -4854,13 +3920,8 @@ async function main() {
                 `stuckShields=${shieldsAtRest}`);
         }
 
-
-        // ── Hit targets: a control you have to click cannot be a 16px strip ──
-        // Measured at desktop width on purpose: below `lg` the 44px touch bump in
-        // index.css already lifts every control, which is why the same rows that
-        // measure 21-25px tall here measure fine at phone width. jsdom reports
-        // every box as 0x0, so no unit test in the suite can see a target size at
-        // all — this is the only gate that has ever looked.
+        // ── Buttons must be large enough to click ──
+        // At desktop width. Below `lg`, index.css makes every control 44px.
         const FLOOR_PX = 24;
         const offendersBySurface = [];
         for (const surface of surfaces) {
@@ -4878,10 +3939,7 @@ async function main() {
                             'button, a[href], input:not([type="hidden"]), select, [role="tab"], [role="switch"], [role="checkbox"], [role="menuitem"], [role="button"]')) {
                             if (seen.has(el)) continue;
                             seen.add(el);
-                            // The property is the AREA YOU CAN CLICK, not the box of
-                            // the tag: a checkbox inside a label is hit through the
-                            // label, so measuring the 16px input would report a
-                            // target no user ever has to aim at.
+                            // A checkbox is clicked through its label, so measure that.
                             const target = (el.tagName === 'INPUT' || el.tagName === 'SELECT')
                                 ? (el.closest('label') || el)
                                 : el;
@@ -4914,13 +3972,8 @@ async function main() {
 
         if (stopAfterPhase('composer')) { await finishPartial('composer'); return; }
 
-        // ── Phone width: the page itself must never scroll sideways ────────
-        // Only the DOCUMENT property is asserted. A wide table inside its own
-        // `overflow-x-auto` frame is the doctrine's last-resort guard and is
-        // allowed to extend past the viewport; the page breaking is a different
-        // thing, and it was real: the Skills surface measured 707px of shell
-        // inside a 430px viewport while the library was a ten-column table that
-        // answered narrow viewports by dropping columns.
+        // ── On a phone the page must not scroll sideways ──
+        // A wide table inside its own scroll box is fine.
         await page.setViewportSize({ width: 430, height: 860 });
         const wideAtPhone = [];
         for (const surface of surfaces) {
@@ -4935,9 +3988,7 @@ async function main() {
         check('no surface scrolls the page sideways at phone width',
             wideAtPhone.length === 0, wideAtPhone.join(' | '));
 
-        // The desk's top bar held one 44px line whatever the width, so on a
-        // phone its labels printed over each other. The page never scrolled
-        // sideways, so the check above could not see it.
+        // The texts of the top bar must not lie over each other.
         await navTo('Analyze');
         await sleep(600);
         const barClashes = [];
@@ -4964,8 +4015,7 @@ async function main() {
         await page.setViewportSize({ width: 430, height: 860 });
         await navTo(surfaces[surfaces.length - 1].label);
 
-        // The old four-tab fallback used to reappear exactly here. With the
-        // rail away there must be no destination switch on screen at all.
+        // With the sidebar hidden, no page buttons may show.
         const phoneTabsBefore = await page.evaluate(() => {
             const visible = (el) => {
                 const cs = window.getComputedStyle(el);
@@ -4978,9 +4028,7 @@ async function main() {
         check('no old surface tabs return at phone width',
             phoneTabsBefore === 0, `${phoneTabsBefore} visible tab(s)`);
 
-        // At phone width the rail is a DRAWER over the surface, not a column
-        // that squeezes it. Opening and backdrop-closing is the whole contract;
-        // a static rail here is the 240px wall this replaced.
+        // On a phone the sidebar is a drawer over the page, and a click beside it closes it.
         const phoneRailOpen = await page.evaluate(() => {
             const t = document.querySelector('[data-testid="nav-rail-toggle-header"]');
             if (!t) return 'no toggle';
@@ -4999,9 +4047,7 @@ async function main() {
                 rail: !!rail,
                 backdrop: !!document.querySelector('[data-testid="shell-rail-backdrop"]'),
                 position: rail ? window.getComputedStyle(rail).position : 'none',
-                // Ruling 1.2: the two desk modes are the pill's segments; the
-                // gear rides the account row. The drawer "carries every
-                // route" = 2 segments + 1 gear.
+                // Two layout buttons and one gear.
                 switches: [...document.querySelectorAll('[data-testid^="layout-pill-"], [data-testid^="surface-switch-"]')]
                     .filter((el, i, all) => all.indexOf(el) === i && visible(el)).length,
             };
@@ -5024,21 +4070,16 @@ async function main() {
             phoneRailClosed === 'clicked' && phoneRailGone,
             `${phoneRailClosed} gone=${phoneRailGone}`);
 
-        // ── The [Desk | Chat] layout toggle (owner ruling 1): a LAYOUT mode of
-        // the one workspace. Chat hides the chart pane and centers the stream;
-        // Desk restores it. The switch must be instant and zero-loss — the
-        // same TradeView and chatStore stay mounted. The phone-drawer checks
-        // above shrank the viewport — the layout classes are lg+, so restore
-        // the desktop viewport first.
+        // ── The [Desk | Chat] layouts ──
+        // Chat hides the chart and centers the text, Desk brings it back, and nothing is lost. Back to desktop width
+        // first.
         const evidenceDir = EVIDENCE_DIR;
         mkdirSync(evidenceDir, { recursive: true });
         await page.setViewportSize({ width: 1440, height: 900 });
         await page.evaluate(() => localStorage.setItem('workspace_layout_v1', 'chat'));
-        // 60s: this reload re-runs the whole dev-module graph and on a cold or
-        // loaded machine the default 30s measured the machine, not the app.
+        // 60 seconds, because this loads everything again, which is slow on a busy computer.
         await page.reload({ waitUntil: 'domcontentloaded', timeout: 60000 });
-        // Measured the loading outline on a busy machine: wait for the column the
-        // checks are about. One that never appears still fails them.
+        // Wait for the column that is checked.
         await page.waitForSelector('[data-testid="chat-reading-column"]', { state: 'attached', timeout: 25000 }).catch(() => null);
         await sleep(2500);
         const measureChatGeometry = () => page.evaluate(() => {
@@ -5067,9 +4108,7 @@ async function main() {
             };
         });
         const chatMode = await measureChatGeometry();
-        // Real pixel boxes, not class-name guesses: a `hidden` chart pane
-        // inside a still-flexing wrapper LEFT THE BLACK GUTTER the old check
-        // called green because it measured the inner pane only.
+        // Measure real boxes. A hidden chart in a box that still takes room would leave a gap.
         const chatCenterDelta = chatMode.workspace && chatMode.reading
             ? Math.abs(chatMode.workspace.center - chatMode.reading.center) : Number.NaN;
         check('Chat layout removes the void: chart column 0px, full-width dock, centered 760px column',
@@ -5115,8 +4154,8 @@ async function main() {
         await ensureNoOverlay(page, 'chat layout 960x720');
         await page.screenshot({ path: path.join(evidenceDir, 'stop2-chat-960x720.png') });
 
-        // At 960x720 (< lg), flip Desk <-> Chat and Chart <-> AI <-> Book mid-conversation:
-        // must produce zero "Maximum update depth exceeded" / zero pageerrors.
+        // Below lg, switch the layouts back and forth. There may be no page error, such as "Maximum update depth
+        // exceeded".
         const errorsBeforeFlip = pageErrors.length;
         await page.evaluate(() => {
             localStorage.setItem('workspace_layout_v1', 'desk');
@@ -5205,8 +4244,7 @@ async function main() {
             const tab = [...document.querySelectorAll('[role="dialog"] button')].find(b => /analysis|general/i.test((b.textContent || '').trim()));
             tab?.click();
         });
-        // The tab is loaded on demand, so its first paint has no fixed time. A page
-        // that never draws the rows still fails the check below.
+        // The tab loads later. If the rows never come, the check below fails.
         await page.waitForSelector('[data-testid="setting-status-hybridIntelligence"]', { timeout: 5000 }).catch(() => undefined);
         const settingsReadOnly = await page.evaluate(() => ({
             hybridStatus: !!document.querySelector('[data-testid="setting-status-hybridIntelligence"]'),
@@ -5217,9 +4255,7 @@ async function main() {
         check('Settings → Analysis renders read-only status pills and Change-in-chat triggers for Hybrid Intelligence and Desk Tools',
             settingsReadOnly.hybridStatus && settingsReadOnly.deskStatus && settingsReadOnly.hybridAsk && settingsReadOnly.deskAsk,
             JSON.stringify(settingsReadOnly));
-        // UI audit bug 1: the modal's prompt bar is docked INSIDE the settings
-        // window — a bar floating over the app behind the backdrop is the
-        // defect. Measured as containment of boxes, not class-name proximity.
+        // The prompt bar of Settings must be inside its window.
         const tellAugustBox = await page.evaluate(() => {
             const bar = document.querySelector('[data-testid="tell-august-bar"]');
             const win = document.querySelector('[data-testid="settings-window"]');
@@ -5291,16 +4327,10 @@ async function main() {
         await Promise.allSettled(pendingShots);
         await browser.close();
     } catch (err) {
-        // Do NOT process.exit() here: this catch runs BEFORE the finally below,
-        // so exiting would orphan the vite dev server and the mock provider.
-        // They then hold port 3000 / the mock port and break the next run.
-        // (boot-probe.cjs documents the same trap.) Set the code and return —
-        // finally still runs and kills the children.
+        // Never process.exit() here: it would skip the `finally` that stops the servers.
         console.error('RENDER PROBE FAIL (driver):', err);
-        // A driver timeout usually means the app crashed INTO the error
-        // boundary — the page's own record is the only thing that says why.
-        // `page`/`pageErrors` live inside the try, so reach the page through
-        // `browserRef` (the one handle the finally also trusts).
+        // A timeout often means that the app crashed, so print the page's own errors. `page` belongs to the try, so
+        // reach it through `browserRef`.
         try {
             const live = browserRef?.contexts().flatMap(c => c.pages()) ?? [];
             for (const p of live) {
@@ -5321,8 +4351,7 @@ async function main() {
     } finally {
         if (server) server.kill('SIGTERM');
         mock.kill('SIGTERM');
-        // A partial run returns from inside the try; close the browser here so
-        // the stop cannot leave a headless chromium process behind.
+        // A partial run returns early, so close the browser here.
         if (browserRef) await browserRef.close().catch(() => { /* already closed */ });
     }
 
@@ -5333,8 +4362,7 @@ async function main() {
         process.exit(1);
     }
     if (!UPDATE_EVIDENCE) {
-        // Green run: the evidence shots were written to tmpdir and are never
-        // tracked — remove them so a passing probe leaves nothing behind.
+        // Remove the temporary pictures after a pass.
         try { rmSync(EVIDENCE_DIR, { recursive: true, force: true }); } catch { /* best-effort */ }
     }
     const lane = (process.env.PROBE_LANE || 'all').trim().toLowerCase();

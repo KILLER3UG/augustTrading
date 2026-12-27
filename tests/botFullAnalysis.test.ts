@@ -1,8 +1,4 @@
-/**
- * Full analysis pressed in a bot's own chat is answered by that bot, there.
- * (Seen in the running app, 2026-12-23: it went to the desk instead, without
- * the bot's persona, in another chat, and nothing said so.)
- */
+/** Full analysis pressed in a bot's chat is answered by that bot, in that chat, and not by the desk in another one. */
 import { after, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';
 import http from 'node:http';

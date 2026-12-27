@@ -1,13 +1,9 @@
 /**
- * The prompt's STRUCTURE, held in code:
- *  1. every tool a static prompt names exists and is not a retired alias —
- *     the per-turn context used to send `skill_write` (a retired alias that
- *     cannot load) and three older writers on every message;
- *  2. every tag the TRUST ORDER names is one a producer really emits — a
- *     precedence rule over a tag nothing emits is a rule the model cannot apply;
- *  3. the static tool guide lives in the cached system prompt, not in each turn;
- *  4. the app's own mark (O-61) and the one confidence ladder (O-15) reach the
- *     prompt the desk actually receives.
+ * What the prompts must have:
+ * 1. Every tool they name exists under its current name.
+ * 2. Every tag in the order of trust is really used somewhere.
+ * 3. The guide to the tools is in the system prompt, which is cached, and not in every turn.
+ * 4. The app's own price and the one table of confidence words reach the prompt.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

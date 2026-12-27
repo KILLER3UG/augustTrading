@@ -1,6 +1,6 @@
 /**
- * jsonStore: one JSON read/write path over storeBackend, a typed key, and the
- * optional count / byte bounds. The web backend is localStorage.
+ * jsonStore: one way to read and write JSON, a typed key, and optional limits by number and bytes. On the web it uses
+ * localStorage.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

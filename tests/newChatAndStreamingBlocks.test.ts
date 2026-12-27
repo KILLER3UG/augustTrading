@@ -6,18 +6,12 @@ import { createBrowserSseParser } from '../src/services/providers/GenericProvide
 import { runDeskToolLoop } from '../src/services/analysis/DeskToolsService';
 import type { ProviderConfig } from '../src/types/provider';
 
-// This file's stores touch `window` (the debounced persist and the frame
-// coalescer) and `localStorage` (the active user). Under the shared-process
-// runner another file's shim happened to be installed first; under process
-// isolation nothing is, and three tests failed with "window is not defined".
-// Install the environment HERE so the file passes standalone, exactly as it
-// does in the full suite.
+// These stores use `window` and `localStorage`. Install both here, so that the file also passes alone.
 import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
 const { storage: storageShim } = installStorageShim();
 installWindowShim({ localStorage: storageShim, animationFrame: true, forwardTimerArgs: true });
 installDocumentShim({ visibilityState: true });
-
 
 describe('chatStore — new-chat isolation & blank conversation detection', () => {
     beforeEach(() => {
@@ -66,7 +60,6 @@ describe('chatStore — new-chat isolation & blank conversation detection', () =
         assert.equal(chatStore.isConversationEmptyInStore('conv-live'), true);
     });
 });
-
 
 describe('thinkingSplit — live tag peeling', () => {
     it('routes split <think> tags across chunks cleanly with zero leaked tags', () => {

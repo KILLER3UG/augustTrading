@@ -1,17 +1,6 @@
 /**
- * proposalCardPlacement.test.ts — where the trade-plan card sits in a turn,
- * and how few boxes it stacks.
- *
- * Placement: the card used to mount the moment `present_trade` ran. A model
- * that kept thinking and writing after the call left the card wedged between
- * its later steps and its prose, and when the turn settled the scorecard and
- * the message footer mounted between the answer and its own card. Like a file
- * Claude desktop presents, the card now belongs under the FINAL answer, once
- * the turn settles; while running the row shows one pending line.
- *
- * Look: blockers (breached stop, gate refusal, session guard, stale plan) read
- * as ONE hairline panel, and every caution folds into ONE disclosure whose
- * summary still carries the first caution's words.
+ * The plan card stands under the final answer, once the turn is finished. Before that, one line says that it is coming.
+ * What blocks a plan is one panel, and all cautions are one closed section that starts with the first of them.
  */
 
 import test from 'node:test';

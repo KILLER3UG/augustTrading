@@ -1,16 +1,8 @@
 /**
- * Signal-trust regressions (offline: no network, no provider).
- *
- * O-26 — an untriggered setup's ENTRY has a window even when the model stated
- *        none, so the autopilot writes ENTRY_NOT_HIT and the accuracy
- *        denominator counts setups that never fired. A position whose entry
- *        fired is NOT closed by that default window.
- * O-23 — a fixed risk amount sizes the ticket from the stop distance, with or
- *        without equity; nothing configured still fails closed.
- * O-24 — the default leverage is the trader's setting (10×), not 100×.
- *
- * Shims are module-scope because `test:fast` shares one process; anything a
- * test mutates is restored in a finally.
+ * An entry has a time limit even when the model gave none, but a filled position isn't closed by it. A fixed amount of
+ * risk gives a size from the stop distance; without a setting there is none. The default leverage is the trader's 10x,
+ * not 100x.
+ * The files share one process, so every change is undone in a `finally`.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,8 +17,6 @@ const sizing = await import('../src/utils/ticketSize');
 const settings = await import('../src/utils/harnessSettings');
 
 const HOUR = 3_600_000;
-
-// ─── O-26: the entry window ───────────────────────────────────────────────────
 
 test('O-26: the entry window falls back to the plan rule when the model stated none', () => {
     const t0 = '2026-12-01T00:00:00.000Z';
@@ -60,8 +50,6 @@ test('O-26: the autopilot closes an untriggered entry by default, but never a li
     assert.equal(isPlanExpired(noWindow), false,
         'the open-position check does NOT inherit the default — a filled setup keeps being watched');
 });
-
-// ─── O-23: position size from a fixed risk amount ─────────────────────────────
 
 const analysis = (extra: Record<string, unknown> = {}) => ({
     direction: 'Long',
@@ -116,8 +104,6 @@ test('O-23: the percent path is unchanged when no fixed amount is set', () => {
     assert.equal(t.riskUsd, 100);
     assert.equal(t.riskAmountUsd, 0);
 });
-
-// ─── Settings: the risk amount and the leverage default ──────────────────────
 
 test('O-23/O-24: the risk amount and leverage are stored settings with sane defaults', () => {
     const key = 'harness_settings_v1';

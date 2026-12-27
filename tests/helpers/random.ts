@@ -1,9 +1,4 @@
-/**
- * Deterministic pseudo-random numbers for synthetic market data: the same
- * seed replays the same walk on every run and every machine.
- *
- * mulberry32: one 32-bit state word, uniform in [0, 1).
- */
+/** Random numbers from 0 to 1 (mulberry32). The same seed gives the same numbers on every machine. */
 export const createSeededRandom = (seed: number): (() => number) => {
     let state = seed >>> 0;
     return () => {

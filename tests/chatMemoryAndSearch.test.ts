@@ -1,10 +1,6 @@
 /**
- * chatMemoryAndSearch — the four gaps taken from Claude's chat search + memory
- * design (2026-12-10):
- *   1. per-chat memory off, fixed at the first message (`ChatSession.memoryOff`);
- *   2. `session_search` hits carry a citation back to the original turn;
- *   3. the Dream moves what it removes to `profile/memory-history.md`;
- *   4. synonym-aware search, scored below the trader's own words.
+ * Chat search and memory: memory switched off for one chat, from its first message; search results that link to their
+ * message; removed memories moved to `profile/memory-history.md`; and synonyms, ranked below the trader's own words.
  */
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';

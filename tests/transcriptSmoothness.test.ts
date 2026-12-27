@@ -1,14 +1,7 @@
 /**
- * transcriptSmoothness — the pure pieces behind three owner reports
- * (2026-12-14):
- *   1. Thinking rows printed encrypted reasoning (`rt1.0.…`) as text:
- *      `readableReasoning` / `isOpaqueReasoningToken` drop ciphertext and keep
- *      every readable word, URL, price, ticker and id.
- *   2. A streamed answer sometimes "started over": an EDIT mid-stream (a
- *      marker peeled) re-faded the whole text. `appendStreamChunk` now keeps
- *      the shared prefix settled and fades only what changed.
- *   3. A provider needed a Display name: `resolveProviderDisplayName` falls
- *      back to the Provider ID.
+ * 1. Thinking rows leave out encrypted text (`rt1.0.…`) and keep every word, URL, price and id.
+ * 2. A change in the middle of an arriving answer fades in only what changed.
+ * 3. A provider without a display name shows its id.
  */
 
 import { describe, it } from 'node:test';

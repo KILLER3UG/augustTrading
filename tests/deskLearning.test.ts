@@ -1,7 +1,4 @@
-/**
- * deskRules + deskReview — the desk reviews its graded record (model) and
- * shadow-tests the rules it writes (code). Steps 3 and 4 of the learning plan.
- */
+/** A model reviews the graded record and writes rules. Code tests each rule on later cases before it counts. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installStorageShim } from './helpers/testEnvironment';
@@ -151,12 +148,10 @@ test('O-157: a skip rule is judged on expectancy — a 40% hitter at +2R is not 
     const a = rules.proposeDeskRule({ situation: 'long · range · Asia', action: 'skip', why: 'low hit rate' }, user, T0);
     const b = rules.proposeDeskRule({ situation: 'short · down · London', action: 'skip', why: 'loses' }, user, T0);
     assert.ok(a.ok && b.ok);
-    // 20 forward cases at 40% hit, +2R winners / −1R losers: avg +0.2R. The
-    // old hit-rate gate (Wilson upper < 0.45) would have adopted a skip on
-    // a profitable situation once the sample grew; expectancy refuses it.
+    // 20 later cases with 40% wins, +2R and -1R: +0.2R on average. By hit rate alone this would become a skip, although
+    // it makes money.
     const profitable = Array.from({ length: 20 }, (_, i) => mk({ at: T0 + (i + 1) * H, worked: i % 5 < 2, r: i % 5 < 2 ? 2 : -1 }));
-    // 30 forward cases at 20% hit with 1.5R winners: avg −0.5R, bound under 0 —
-    // a real skip. (12 such cases would NOT be enough: the t-bound is honest.)
+    // 30 later cases with 20% wins of 1.5R: -0.5R on average, and surely below 0. 12 such cases would not be enough.
     const losing = Array.from({ length: 30 }, (_, i) => mk({ at: T0 + (i + 1) * H, dir: 'short', situation: { regime: 'down', session: 'London' }, worked: i % 5 === 0, r: i % 5 === 0 ? 1.5 : -1 }));
     const t = rules.advanceDeskRules([...profitable, ...losing], user, T0 + 3 * D);
     const byId = new Map(t.map(x => [x.rule.situation, x]));

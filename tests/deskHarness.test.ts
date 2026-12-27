@@ -1,7 +1,6 @@
 /**
- * The four harness features borrowed from the coding-agent environment:
- * standing triggers, the end-of-turn next-step strip, background tasks that
- * report back, and the decision digest compaction leaves behind.
+ * Standing triggers, the suggested next steps after a turn, background tasks that report back, and the list of
+ * decisions that stays when a chat is shortened.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -176,9 +175,7 @@ test('the service persists triggers, wakes the thread that set them, and the des
     assert.equal(ts.listTriggers(T0 + 30_000).length, 1);
 
     const { beforeCommitHoldFor } = await import('../src/services/analysis/DeskToolsService');
-    // The hold reads the REAL clock (`beforeCommitRequirements()` defaults to
-    // Date.now()), so the rule is created now: created at the fixed T0 it
-    // expired 14 days later and this test failed from 2026-12-15 03:00 UTC.
+    // The hold uses the real clock, so create the rule now. From the fixed T0 it would have expired after 14 days.
     ts.createTrigger({ condition: { kind: 'before_commit', requireTool: 'trade_math' }, instruction: 'always size it' }, Date.now());
     const call = { id: 'c1', name: 'emit_signal', arguments: {} };
     const held = await beforeCommitHoldFor(call, new Set(['get_chart_view']));

@@ -1,24 +1,7 @@
 /**
- * runtimeWiringE2E — end-to-end proof that the runtime subsystems are WIRED,
- * through the real production entrypoints, not through mocks of the modules
- * under test. The unit suites prove the pieces; this file proves the CHAIN:
- *
- *   boot session (chatStore) → memory tools persist + dedupe (executeDeskTools)
- *   → skill index rides the frozen system prompt, Tier 0 manifest rides the
- *     LATEST USER TURN (tradeChatContext) → two real turns through the bounded
- *   tool loop against a local OpenAI-compatible mock transport
- *     (streamChatWithDeskTools) with image pruning (pruneHistoryImages)
- *   → a tick across a watched drawing fires watchdogCore → sentinelLoop →
- *     drainIdleSentinelNotices → chatStore harness queue (the live wiring the
- *     TradeView tick + TradeChatPanel idle drain run in production)
- *   → an emitted signal carries its dimension stamps, resolves with MFE/MAE,
- *     and `calibrateByDimensions` reads the buckets back.
- *
- * The LLM transport is a local HTTP server speaking OpenAI SSE chunks — the
- * same wire format `GenericProviderService.streamChatRequest` consumes — so
- * the loop, its round ceiling, its result budgeting and its dispatch all run
- * for real. Everything persists through the same Preferences/localStorage
- * seam the app uses, behind a Map-backed shim (node has no localStorage).
+ * The parts work together through the app's real entry points: memory is saved without duplicates, the list of skills
+ * is in the system prompt and the drawings in the last message, two turns run against a local model server, a price
+ * tick at a drawing reaches the queue, and a signal is resolved and counted with its tags.
  */
 
 import { describe, it, before, after } from 'node:test';
@@ -27,31 +10,20 @@ import { createServer, type Server } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import { installStorageShim, installWindowShim } from './helpers/testEnvironment';
 
-// ── Storage shims — installed BEFORE any production import ──────────────────
-// Production modules reach persistence through PreferencesService, which on a
-// non-native platform (node here, Electron/desktop in production) falls back
-// to `localStorage`. The shim is a Map: each test run starts empty, which is
-// exactly the "fresh install" boot the wiring must survive. `last_active_user`
-// is seeded the way a returning profile boots, so every store key lands under
-// the ONE username the whole chain reads.
+// Before any production import. Without a native platform, saved data goes to `localStorage`, which starts empty here.
+// `last_active_user` is set, so that all keys belong to one user.
 const globalShim = globalThis as unknown as Record<string, unknown>;
 const { storage: storageShim } = installStorageShim({ initial: [['last_active_user', 'Probe User']] });
-// Production timers are `window.*` in this codebase (chatStore's debounced
-// persist, the desk tool deadline). Node exposes the same timers as globals,
-// so the shim forwards to them; a fake window WITHOUT `electronAPI` keeps the
-// provider service on the direct-fetch path, exactly like a browser tab.
+// The app uses the timers of `window`. Without `electronAPI` the provider service calls `fetch` directly, as in a
+// browser.
 installWindowShim({ animationFrame: true });
-// `getActiveUsername()` reads the LOCAL store (`last_active_user`), not the
-// session — the shim above seeds it, so every store key lands under
-// `memory_files_v1_Probe User` and friends consistently.
+// `getActiveUsername()` reads `last_active_user` from localStorage, not from the session.
 globalShim.sessionStorage = { ...storageShim };
 
 const USER = 'Probe User';
 
-// ── The mock OpenAI-compatible transport ────────────────────────────────────
-// Round 1 answers with a native tool_call (memory_add); every later round
-// answers with a final text delta. The request log is what the prefix-stability
-// assertion reads.
+// The fake model server. Its first answer calls memory_add, and every later one is text. The requests are kept for the
+// check of the system prompt.
 interface RecordedRequest { system: string; user: string; toolNames: string[] }
 const requests: RecordedRequest[] = [];
 let server: Server | null = null;
@@ -126,7 +98,6 @@ const startMockProvider = async (): Promise<string> => new Promise((resolve) => 
     });
 });
 
-// ── Fixtures ────────────────────────────────────────────────────────────────
 const makeCandles = (count: number, startSec = 1_700_000_000, stepSec = 300, basePrice = 100) =>
     Array.from({ length: count }, (_, i) => {
         const p = basePrice + i * 0.5;
@@ -179,8 +150,7 @@ const seedSkillLibrary = async (): Promise<void> => {
 describe('Runtime wiring E2E — the production chain, live', () => {
     before(async () => {
         mockBaseUrl = await startMockProvider();
-        // Seed the notebook store FIRST, then hydrate the memory cache from it
-        // (initMemoryFiles is the same boot read the app runs).
+        // Fill the notebook first, then load the memory from it, as the app does when it starts.
         await seedSkillLibrary();
         const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
         await initMemoryFiles(USER);
@@ -228,9 +198,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
         assert.equal(first.length, 1);
         assert.equal(first[0].ok, true, `memory_add ok: ${first[0].content.slice(0, 200)}`);
 
-        // The dedupe scan refuses a RE-STATEMENT of the same fact under a new
-        // slug (the same-slug call is an upsert by design — memory_update is
-        // the edit path).
+        // The same fact under a new name is refused. Under the same name it would be an update.
         const dupe = await executeDeskTools([{
             id: 'm2', name: 'memory_add',
             arguments: {
@@ -269,9 +237,8 @@ describe('Runtime wiring E2E — the production chain, live', () => {
         const indexBlock = buildSkillsIndexForPrompt(rows);
         assert.match(indexBlock, /trend-discipline/, 'the index block names the skill');
 
-        // The FROZEN system prompt = the mandate + the index built once at
-        // session boot. Two builds over an unchanged store must be identical —
-        // that is the provider KV-cache contract.
+        // The system prompt must be the same in every build while nothing changed, so that the provider can use its
+        // cache.
         const promptA = `${TRADE_CHAT_SYSTEM_PROMPT}\n\n${indexBlock}`;
         const indexBlockAgain = buildSkillsIndexForPrompt(usableSkillRows(skillIndexRows()));
         const promptB = `${TRADE_CHAT_SYSTEM_PROMPT}\n\n${indexBlockAgain}`;
@@ -317,9 +284,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
         assert.ok(manifest.includes('#D1'), 'the manifest carries the drawing shortId');
         assert.ok(manifest.includes('BTCUSDT'), 'the manifest names the symbol');
 
-        // And the manifest belongs to the USER turn — the system prompt block
-        // built in the previous test never carries it (the prompt TEXT names
-        // the #D convention, but no manifest content rides it).
+        // The drawings belong to the user's message. The system prompt only explains the #D names.
         const { TRADE_CHAT_SYSTEM_PROMPT } = await import('../src/services/trade/tradeChatContext');
         assert.equal(TRADE_CHAT_SYSTEM_PROMPT.includes('[CHART MANIFEST'), false, 'no manifest rides the system prompt');
         assert.equal(manifest.includes('[CHART MANIFEST'), true, 'the manifest IS the user-turn wrapper');
@@ -339,16 +304,11 @@ describe('Runtime wiring E2E — the production chain, live', () => {
             isBuiltIn: false,
             models: ['mock-e2e-model'],
             selectedModel: 'mock-e2e-model',
-            // The mock listens on 127.0.0.1, which auto-resolves to the
-            // compact_local profile (its own swapped Turn-1 set, pinned in
-            // compactLocalTurnOne.test.ts). This test is about the loop, so it
-            // pins the default profile whose Turn-1 set it asserts.
+            // A server on 127.0.0.1 would get the smaller tool set for local models, so choose the normal one.
             modelOverrides: { 'mock-e2e-model': { promptProfile: 'standard' as const } },
         };
 
-        // Image pruning is the Pass-0 compaction the loop runs every round:
-        // 4 history images in, ≤2 out (the newest kept). The images ride as
-        // `image_url` content parts — the vision shape the loop sends.
+        // Only the newest pictures are sent: at most 2 of the 4 here.
         const imgs = Array.from({ length: 4 }, (_, i) => ({
             role: 'user',
             content: [
@@ -387,9 +347,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
 
         assert.equal(requests.length, 3, 'turn 1 = tool round + final round; turn 2 = one round');
         assert.equal(toolCallSeen, 'memory_add', 'the loop dispatched the real tool call');
-        // Prefix stability: the SYSTEM message the loop forwarded is identical
-        // in every request of both turns (the frozen-prompt contract the
-        // provider KV cache rides).
+        // The system message must be the same in every request of both turns.
         assert.ok(requests.every(r => r.system === requests[0].system), 'system prefix identical across every round');
         // The tool schema the loop OFFERED includes the memory family.
         assert.ok(requests[0].toolNames.includes('memory_add'), 'memory_add offered to the model');
@@ -414,16 +372,14 @@ describe('Runtime wiring E2E — the production chain, live', () => {
         const drawing = {
             id: 'd-watch-1', shortId: '#D1', kind: 'trend' as const, origin: 'user' as const,
             color: '#f4f1ea', createdAt: candles[0].time * 1000, createdOnTf: '5m',
-            // Rising line from bar 0 (100) to bar 29 (~114.5). The projected
-            // price at the last bar is ~114.5; a live price INSIDE the ATR
-            // tolerance band (0.15 * ATR) around that projection is the touch.
+            // A line that rises from 100 at bar 0 to about 114.5 at bar 29. A price within 0.15 * ATR of it counts as a
+            // touch.
             points: [
                 { t: candles[0].time, p: 100 },
                 { t: candles[29].time, p: 114.5 },
             ],
         };
-        // A second identical geometry under its own id: the candle-close leg
-        // needs a FRESH latch (the first tick spent the first drawing's).
+        // The same line under a new id, because the first tick already used the first one.
         const drawing2 = { ...drawing, id: 'd-watch-2', shortId: '#D2' };
         const sid = chatStore.getActiveId();
 
@@ -448,8 +404,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
         const pendingBefore = sentinelLoop.getPendingSentinelNotices();
         assert.ok(pendingBefore.length >= 1, 'the notice waits in the sentinel queue');
 
-        // The idle drain (TradeChatPanel's idle effect) flushes into the SAME
-        // harness queue the level hits use — one wake path into a turn.
+        // The idle queue is the same one that level alerts use.
         const drained = watchService.drainIdleSentinelNotices(true, sid);
         assert.equal(drained.length, notices.length, 'the drain delivered every notice');
         const signals = chatStore.takeHarnessSignals(sid);
@@ -457,9 +412,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
         assert.match(signals[0].text, /SENTINEL/i);
         assert.equal(sentinelLoop.getPendingSentinelNotices().length, 0, 'queue is empty after the drain');
 
-        // The candle-close trigger: the same tick with `isCandleClose: true`
-        // (the kline frame's closed flag) is the OTHER watchdog entry — a
-        // fresh latch on the second drawing, price in band.
+        // The other way in: a tick that closes a candle, on the second drawing.
         const second = await watchService.tickDrawingWatches({
             symbol: 'BTCUSDT',
             drawings: [drawing2],
@@ -496,9 +449,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
             evidence: ['structure up', 'level held'],
         }, {
             defaultSymbol: 'BTCUSDT',
-            // The dimension stamps the DeskToolsService emit handler now
-            // derives from the live turn (chart drawings, regime read, HTF
-            // read, and the skill the turn viewed).
+            // The tags that a signal gets from the current turn.
             skillSlug: 'trend-discipline',
             marketRegime: 'bull',
             htfAligned: true,
@@ -513,11 +464,8 @@ describe('Runtime wiring E2E — the production chain, live', () => {
         assert.equal(row.signal.htfAligned, true, 'htfAligned stamped');
         assert.equal(row.signal.hadUserDrawings, true, 'hadUserDrawings stamped');
 
-        // Resolution: synthetic 5m tape that touches entry at bar 0 and hits
-        // the target (106) inside the settled window. The resolver's `now` is
-        // an explicit test clock 55 minutes after emission, so bars 0..10
-        // count as CLOSED (bar n closes at emit + (n+1)*5m) and bar 10's
-        // high (107) reaches the target.
+        // 5m bars that touch the entry at bar 0 and the target (106) at bar 10. `now` is 55 minutes later, so bars 0 to
+        // 10 are closed.
         const tape = Array.from({ length: 20 }, (_, i) => ({
             time: emittedAt + i * SIGNAL_BAR_MS,
             open: 100, high: 100 + i * 0.7, low: 99.5, close: 100 + i * 0.7,
@@ -534,8 +482,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
         const write = recordSignalResolution(row.signal.id, resolution as never);
         assert.equal(write.ok, true, `resolution folded: ${write.ok ? '' : write.error}`);
 
-        // The rollup: the bucket carries the REAL dimensions, not the
-        // degenerate untagged/unknown one the orphaned wiring produced.
+        // The group must have the real tags, not "untagged" or "unknown".
         const buckets = calibrateByDimensions(readSignals());
         const bucket = buckets.find(b => b.skillSlug === 'trend-discipline');
         assert.ok(bucket, 'the stamped dimension forms its own bucket');

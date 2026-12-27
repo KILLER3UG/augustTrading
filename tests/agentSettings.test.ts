@@ -1,7 +1,6 @@
 /**
- * settings_read / settings_update: what an agent the trader connected may
- * change, what waits on the trader's card, and what it can never reach.
- * Everything goes through the bridge's own handler, on the real stores.
+ * What a connected agent may change in the settings, what waits for the trader's card, and what it can never reach.
+ * Through the real bridge handler and stores.
  */
 import test, { beforeEach } from 'node:test';
 import assert from 'node:assert/strict';

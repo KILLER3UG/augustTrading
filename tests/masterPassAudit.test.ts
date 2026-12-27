@@ -1,8 +1,4 @@
-/**
- * Master Architecture, Streaming, Autonomy, Paper Broker & Dynamic Registry Audit
- *
- * Behavioural runtime regression suite (zero live network calls).
- */
+/** Behaviour across streaming, August's own work, paper trading and the tool registry. No network. */
 import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';

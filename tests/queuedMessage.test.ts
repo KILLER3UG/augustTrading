@@ -1,7 +1,6 @@
 /**
- * A message queued while August answers is sent when the answer is done.
- * (Seen in the running app, 2026-12-23: it left the queue while the run still
- * counted as busy, so the send refused it and it was gone.)
+ * A message queued while August answers is sent when the answer is done. It must not leave the queue while the run
+ * still counts as busy, or it would be lost.
  */
 import { after, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,7 +1,6 @@
 /**
- * The gate ladder runs as parallel jobs, so a gate can go missing without any gate
- * going red: a step whose part no job runs is skipped, and a skipped step is green.
- * These hold the action, the job matrix and the render lanes to one list.
+ * The gates run as parallel jobs. A gate that no job runs is skipped, and skipped shows as green. So the action, the
+ * jobs and the render lanes must name the same list.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

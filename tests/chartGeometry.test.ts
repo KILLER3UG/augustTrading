@@ -99,9 +99,8 @@ describe('chartGeometry — scale-aware diagonal projection & pre-window HTF anc
             { time: base + 7200 + 48 * 3600, open: 115, high: 116, low: 114, close: 115 },
             { time: base + 7200 + 49 * 3600, open: 120, high: 121, low: 119, close: 120 },
         ];
-        // Line from bar 0 (100) to bar 2 (110): +5 per logical bar.
-        // At bar 4 (logical index 4), logical-index projection must yield 120,
-        // NOT raw-timestamp extrapolation (~350).
+        // A line from bar 0 (100) to bar 2 (110) rises 5 per bar, so bar 4 gives 120. Going by time instead of bars
+        // would give about 350.
         const proj = projectDiagonalPrice(
             { t: candles[0].time, p: 100 },
             { t: candles[2].time, p: 110 },
@@ -132,9 +131,8 @@ describe('chartGeometry — scale-aware diagonal projection & pre-window HTF anc
         const windowStart = 1_700_000_000;
         const candles15m = makeCandles(200, windowStart, barSec15m, 65_000, 120);
 
-        // Anchor 1 is 16 hours (64 x 15m bars) BEFORE evalCandles[0].time -> logical index -64.
-        // Anchor 2 is at bar index 36 inside the 15m window -> delta = 100 bars.
-        // Target is the current bar (index 199) -> u = (199 - (-64)) / (36 - (-64)) = 263 / 100 = 2.63.
+        // The first anchor is 64 bars (16 hours) before the window and the second at bar 36, so 100 bars apart. The
+        // target is bar 199, so u = (199 + 64) / 100 = 2.63.
         const anchor1 = { t: windowStart - 64 * barSec15m, p: 60_000 };
         const anchor2 = { t: candles15m[36].time, p: 62_000 };
 

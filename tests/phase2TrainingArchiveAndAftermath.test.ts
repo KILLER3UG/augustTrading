@@ -299,8 +299,8 @@ describe('Phase 2: Unified Training Archive, Aftermath, Backfill & Exports', () 
         const realizedIdx = TABULAR_COLUMNS.indexOf('y_realizedR');
         assert.equal(cells[realizedIdx], '1.96');
 
-        // SFT JSONL — user prompt must NOT contain outcome/aftermath/realizedR/recordType/declineReason,
-        // and assistant completion must NOT hallucinate future outcome/aftermath text
+        // In the SFT export the question must not contain the result, and the answer must not mention what happened
+        // later.
         const sft = formatTrainingSftJsonl([rec]);
         const parsedSft = JSON.parse(sft);
         assert.equal(parsedSft.messages.length, 3);

@@ -1,8 +1,6 @@
 /**
- * `importRemoteSkillPack` reads a stranger's server. These run the real
- * importer into a real (in-memory) notebook, with only `fetch` faked, and pin
- * what it refuses: another origin at any hop, anything over a cap, and half a
- * skill.
+ * `importRemoteSkillPack` reads a stranger's server. It must refuse another address at any redirect, anything too
+ * large, and half a skill. Only `fetch` is a fake.
  */
 import { beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';

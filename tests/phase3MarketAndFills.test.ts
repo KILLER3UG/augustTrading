@@ -1,7 +1,6 @@
 /**
- * Phase 3A — equity basis, exchange CSV fill import, and the multi-venue
- * public adapter. 100% offline: every payload below is a literal copied from
- * the venues' documented response shapes, and no request is made.
+ * The balance used for sizing, importing fills from an exchange's CSV, and data from several exchanges. The replies are
+ * copied from the exchanges' documentation. No network.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -35,13 +34,9 @@ import {
     setSelectedMarketVenue,
 } from '../src/utils/marketVenue';
 
-// The desk reads the venue preference from localStorage; give the offline run
-// a real (in-memory) Storage rather than depending on a Node flag.
+// The choice of exchange is in localStorage, so give the test one.
 installStorageShim();
 
-// ---------------------------------------------------------------------------
-// Equity basis — the live context never borrows the paper number.
-// ---------------------------------------------------------------------------
 describe('equity basis', () => {
     it('live mode with 0 manual equity stays unconfigured even when paper has equity', () => {
         const basis = resolveEquityBasis({
@@ -96,9 +91,6 @@ describe('equity basis', () => {
     });
 });
 
-// ---------------------------------------------------------------------------
-// CSV fill import — 5 formats, BOM, quoted commas, fees, skips, idempotency.
-// ---------------------------------------------------------------------------
 const binanceCsv = [
     'Symbol,Side,Realized Profit,Price,Qty,Fee,Date(UTC)',
     'BTCUSDT,BUY,125.50,64000,0.01,1.25,2026-11-03 14:21:07',
@@ -221,9 +213,6 @@ describe('CSV fill import', () => {
     });
 });
 
-// ---------------------------------------------------------------------------
-// Adapter — symbols, intervals, normalizers, and honest nulls.
-// ---------------------------------------------------------------------------
 describe('exchange adapter core', () => {
     it('translates symbols per venue', () => {
         assert.equal(toVenueSymbol('BTCUSDT', 'binance'), 'BTCUSDT');
@@ -342,10 +331,8 @@ describe('backup parity', () => {
     });
 });
 
-// ---------------------------------------------------------------------------
-// Audit fixes (2026-12-07) — opening fees, position-transition directions,
-// intra-file dedup, OKX OI units, and the live venue dispatch.
-// ---------------------------------------------------------------------------
+// Fees when opening, the direction of a position, duplicates inside one file, units of OKX open interest, and the
+// choice of exchange.
 describe('CSV opening fills and directions', () => {
     it('never turns an opening fill fee into a LOSS row (Binance + OKX)', () => {
         const binance = parseExchangeFillsCsv([
@@ -437,8 +424,7 @@ describe('live venue dispatch', () => {
     it('reads Bybit candles when that venue is selected, and Binance otherwise', async () => {
         const { fetchFuturesOHLCV, __futuresRateLimitTestHooks } = await import('../src/services/analysis/MarketDataService');
         const probe = installFetch();
-        // The Binance path uses the service's INJECTABLE transport (never
-        // globalThis.fetch), so both legs are mocked with zero real network.
+        // The Binance path uses the service's own transport, not globalThis.fetch, so both are replaced.
         __futuresRateLimitTestHooks.reset();
         __futuresRateLimitTestHooks.setFetchImpl(probe.fetch);
         try {
@@ -479,8 +465,7 @@ describe('live venue dispatch', () => {
             const failed = await fetchKlinesTagged('BTCUSDT', '15m', 2);
             assert.equal(failed.candles.length, 0);
             assert.equal(failed.source, 'unavailable');
-            // The failure was NOT pinned: the very next read retries the venue
-            // instead of serving an empty series until the bar closes.
+            // A failure is not kept: the next read asks the exchange again.
             const recovered = await fetchKlinesTagged('BTCUSDT', '15m', 2);
             assert.equal(recovered.candles.length, 1);
             assert.equal(recovered.source, 'venue');

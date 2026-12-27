@@ -1,7 +1,6 @@
 /**
- * Grading open signals: an old one is graded from the exchange's past prices, one
- * nobody has prices for cannot hold up the rest, and a loss counts from when it
- * happened, not from when August got round to grading it.
+ * Grading open signals: an old one is graded from past prices, one without prices doesn't hold up the others, and a
+ * loss counts from when it happened, not from when it was graded.
  */
 import { afterEach, beforeEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';

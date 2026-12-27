@@ -1,9 +1,6 @@
 /**
- * tauriBridge: the Tauri adapter must expose the same surface as the Electron
- * preload, map every channel to its command, and stay a no-op outside Tauri.
- *
- * The Tauri internals are faked exactly as `@tauri-apps/api` uses them:
- * `invoke` for commands and `transformCallback` for event handlers.
+ * The Tauri bridge has the same functions as Electron's preload had, maps each to its command, and does nothing outside
+ * Tauri. The fakes work as in `@tauri-apps/api`: `invoke` for commands and `transformCallback` for events.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

@@ -1,12 +1,8 @@
 /**
- * Wave A data-integrity regressions (offline, no network, no provider).
- *
- * 1. The case-book archive keeps graded history past the display ledger's
- *    150-row cap, dedupes re-ingested ids, and survives the ledger emptying.
- * 2. Skill revision is gated on the memory switch, on EXPECTANCY (not hit
- *    rate), and on a per-bucket cooldown.
- * 3. The OFFLOAD watermark advances only when its schema write landed, and
- *    the bounded note writer prunes only AFTER a successful create.
+ * 1. The case book's archive keeps graded cases beyond the 150 rows of the list, once each, even when the list is
+ *    emptied.
+ * 2. A skill is changed only when memory is on, by its average result and not its hit rate, and not too often.
+ * 3. A note counts as done only when it was saved, and old notes are removed only after a new one was written.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -14,8 +10,7 @@ import { installStorageShim } from './helpers/testEnvironment';
 
 const { storage } = installStorageShim();
 
-/** Run `fn` with writes to ONE user's notebook file refused. Scoped by key so a
- *  concurrently running test file is never affected. */
+/** Run `fn` while writes to one user's notebook fail. Other test files are not affected. */
 const withNotebookWriteFailure = async <T>(user: string, fn: () => Promise<T>): Promise<T> => {
     const original = storage.setItem.bind(storage);
     storage.setItem = (key: string, value: string) => {
@@ -58,8 +53,7 @@ test('case-book archive keeps history the display ledger prunes, and dedupes', a
     await __resetCaseArchiveForTests();
 
     const all = Array.from({ length: 200 }, (_, i) => caseAt(i));
-    // The first 50 are older than the display window: archived earlier, then
-    // pruned from the 150-row ledger. The archive still holds them.
+    // The first 50 are older than the list shows: archived earlier, then dropped from its 150 rows.
     await appendCaseArchive(user, all.slice(0, 50));
     await appendCaseArchive(user, all.slice(50));
     assert.equal((await readCaseArchive(user)).length, 200, 'all 200 survive the display cap');
@@ -151,8 +145,7 @@ test('memoryOffload advances its signal stamp only when the schema write lands',
         lastSessionKey: currentSessionDateKey(Date.now()),
     });
 
-    // Failure FIRST: the coin has no schema yet, so a write is genuinely
-    // attempted. The same evidence must stay unconsumed when it fails.
+    // First the failure. The coin has no schema yet, so a write is really tried, and the evidence must stay unused.
     await setPreferenceObject(stateKey, freshState());
     await initMemoryFiles(user);
     await withNotebookWriteFailure(user, () => runMemoryOffloadIfDue(user, [], Date.now()));
@@ -199,8 +192,7 @@ test('memoryOffload drains a backlog wider than its per-pass cap, oldest first',
         lastSessionKey: currentSessionDateKey(Date.now()),
     });
 
-    // Pass 1 sees more pending coins than it may refresh. Oldest-first means the
-    // refreshed set is the head of the stamp walk, so the stamp MOVES.
+    // There are more coins than one pass may refresh. It takes the oldest first, so the stamp must move.
     await setPreferenceObject(stateKey, freshState());
     await runMemoryOffloadIfDue(user, [], Date.now());
     const first = await getPreferenceObject<OffloadState>(stateKey);
@@ -231,8 +223,7 @@ test('bounded note writer prunes only after a successful create', async (t) => {
     const { getMemoryFiles } = await import('../src/services/learning/notebook/notebookState');
     await initMemoryFiles(user);
     const folder = 'waveA-notes';
-    // Write past the cap: with prune-after-create the count settles at the cap
-    // instead of growing, and the newest note is always kept.
+    // Write more than the limit. The number stays at the limit, and the newest note is kept.
     for (let i = 0; i < 50; i += 1) {
         await writeModelNote({ folder, fileName: `note-${i}`, content: `note ${i}` }, user);
     }

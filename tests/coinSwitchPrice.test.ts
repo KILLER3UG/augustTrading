@@ -1,7 +1,6 @@
 /**
- * The trade screen's price belongs to the coin and moment on screen. Alerts read
- * it in an effect, so one render that still holds the previous coin's price (or
- * the price from when the coin was opened) fires them for a move that never happened.
+ * The price on the trade screen belongs to the coin shown now. Alerts read it, so one render with the previous coin's
+ * price would fire them for a move that never happened.
  */
 import { beforeEach, it } from 'node:test';
 import assert from 'node:assert/strict';

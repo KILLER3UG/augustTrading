@@ -1,8 +1,6 @@
 /**
- * Two turns can run at once (RunCoordinator is per session). A speculative
- * pre-warm belongs to the turn that started it, and a cached payload belongs to
- * the chart it was read for. Both are exercised through the real tool loop and
- * the real executor, with only the model stream and `fetch` faked.
+ * Two turns can run at once. Data loaded in advance belongs to the turn that started it, and cached data to the chart
+ * it was read for. Real tool loop; only the model and `fetch` are fakes.
  */
 import { afterEach, describe, it } from 'node:test';
 import assert from 'node:assert/strict';

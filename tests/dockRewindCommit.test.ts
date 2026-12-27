@@ -1,16 +1,6 @@
 /**
- * dockRewindCommit — "Rewind to here" in the Chart AI dock really drops the
- * rewound turns when the replacement prompt is sent.
- *
- * The defect (2026-12-21): the composer committed the staged rewind before it
- * called send, so the turn runner's own commit found nothing and never trimmed.
- * Removing the composer's call was not enough on its own: the runner trimmed
- * AFTER painting the new question and answer (`slice(0, cut)` deleted them) and
- * after building the model's history (the rewound turns were still sent). A
- * session bound to a conversation also merged the canonical rows back in.
- *
- * These drive the real `send` against a local provider endpoint, so "what the
- * model sees" is the request body that actually left, not a reconstruction.
+ * "Rewind to here" really removes the later messages when the new one is sent: from the screen, from what the model
+ * reads, and from the conversation. Uses the real `send` and checks the request that left.
  */
 import { describe, it, beforeEach, after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -25,9 +15,8 @@ const { storage } = installStorageShim();
 installWindowShim({ localStorage: storage, animationFrame: true, forwardTimerArgs: true });
 installDocumentShim({ visibilityState: true });
 
-// Market data is offline here: every packet fetch fails fast and the context
-// block degrades, which is the path the runner already tolerates. A test can
-// hook the first fetch to stop the turn mid-fetch.
+// No market data here, so every fetch fails at once, which the runner accepts. A test can act at the first fetch, to
+// stop the turn there.
 let onMarketFetch: (() => void) | null = null;
 (globalThis as { fetch: typeof fetch }).fetch = async () => {
     const hook = onMarketFetch;
@@ -110,9 +99,10 @@ const runnerFor = (sid: string, extra: Partial<Deps> = {}) => createChatTurnRunn
     ...extra,
 });
 
-/** The turn's own request: the one that carries the new question. Each test
- *  asks its own question, because a previous test's fire-and-forget title call
- *  can land late and quote that test's words. */
+/**
+ * This turn's request, found by its question. Every test asks another one, because a late call for a title can still
+ * quote the test before.
+ */
 const turnRequest = (question: string): string => {
     const hit = requests.map(r => JSON.stringify(r.messages ?? [])).find(s => s.includes(question));
     assert.ok(hit, `the provider received the turn carrying ${question}`);
@@ -295,8 +285,7 @@ describe('dock rewind — pure pieces', () => {
         assert.deepEqual(back.live.map(r => r.id), ['u1', 'x', 'u2', 'y', 'a2'], 'each row returns to where it was');
         assert.deepEqual(back.parked, [older], 'an older parked tail stays parked');
 
-        // A row that arrived after the park stays after the restored ones; an
-        // anchor deleted in the meantime falls back to the end.
+        // A row that came later stays after the restored ones. If the anchor was deleted, they go to the end.
         const grown = unparkById([...parked.keep, { id: 'z2' }], [parked.parked!], new Set(['u2']));
         assert.deepEqual(grown.live.map(r => r.id), ['u1', 'x', 'u2', 'y', 'a2', 'z2']);
         const lost = unparkById(parked.keep.filter(r => r.id !== 'x'), [parked.parked!], new Set(['u2']));

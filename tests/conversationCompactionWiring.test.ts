@@ -1,14 +1,7 @@
 /**
- * The background compaction digest must land on the conversation it
- * summarises.
- *
- * `useBackgroundCompaction` reports `onSummary(summary, conversationId)`; the
- * conversation store writes `setThreadSummary(conversationId, threadSummary)`.
- * App used to hand the store's writer straight to the hook, so every digest
- * was keyed by its own text, matched no conversation, and was never saved.
- * This mounts the REAL store (`useConversations`) and the REAL compaction hook
- * (`useConversationCompaction`) wired the way App wires them, in a jsdom
- * document, with only the model call injected.
+ * The summary made in the background must be saved to the conversation it is about. `onSummary` gives (summary,
+ * conversationId) and `setThreadSummary` takes (conversationId, threadSummary); passed straight on, nothing was ever
+ * saved. Real store and real hook, as in App; only the model call is a fake.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

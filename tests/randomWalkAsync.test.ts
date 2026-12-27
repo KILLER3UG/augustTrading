@@ -1,4 +1,4 @@
-/** The simulation in a web worker: it gives the same answer as the main thread, and survives a worker that hangs or crashes. */
+/** The simulation in a web worker gives the same answer as the main thread, and survives a worker that hangs or crashes. */
 import { afterEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
 import { simulateRandomWalk, type RandomWalkConfig } from '../src/services/analysis/monteCarlo/randomWalk';

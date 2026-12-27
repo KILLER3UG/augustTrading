@@ -1,16 +1,7 @@
 /**
- * pass2Backend — offline pins for the Pass 2 backend fixes:
- *
- *  - per-session re-prime of the frozen curated-memory snapshot;
- *  - unified Chat+Desk `session_search` with a surface tag;
- *  - turn-scoped `update_plan` validation and its ephemeral store;
- *  - consecutive failed-call stall exit;
- *  - the durable rejected-fingerprint list;
- *  - the complete skill_manage undo snapshot contract.
- *
- * ZERO network and ZERO model calls. Every store is a localStorage shim, every
- * username is unique to this file, and clocks are injected. Tests share one
- * process (--test-isolation=none), so `withUser` restores the ambient user.
+ * The memory text fixed per session, search over both chats, the plan of a turn, the stop after repeated failed calls,
+ * the list of rejected skills, and undo for skill changes. No network and no model.
+ * The files share one process, so every username is used only here and `withUser` restores the previous one.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -130,7 +121,6 @@ describe('2A.4 — durable rejected fingerprints', () => {
         });
     });
 });
-
 
 describe('2A.4 — undo records the SAME rule the background writer refuses', () => {
     it('a memory undo refuses the NEW content, not the restored bytes', async () => {

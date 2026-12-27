@@ -1,20 +1,13 @@
 /**
- * Wave C1 regressions (offline: no network, no provider, no DNS).
- *
- * 1. Desktop `getAllKeys` enumerates the FILE store as well as localStorage.
- * 2. A failed v1→v2 notebook migration keeps the loaded notebook (never a
- *    writable empty seed over the trader's bytes).
- * 3. A desktop write that fell back to localStorage is served by the next read.
- * 4. The live session cap is pin-aware, like the disk trim.
- * 5. Memory-off and Plan Mode cover the newly named tools; `memory_update`
- *    enforces the privacy filter and the sensitive-memory switch.
- * 6. Curated MEMORY.md/USER.md mutations from the Dream and the post-turn
- *    review serialize on ONE queue.
- * 7. A forged tool refuses the shared policy's private ranges and `localhost.`.
- * 8. Multiple system messages are joined, not dropped, for messages/responses.
- *
- * Shims are installed here and restored where a test mutates them, because
- * `test:fast` shares one process across files.
+ * 1. The desktop's list of keys has files and localStorage.
+ * 2. When moving the notebook to its new format fails, the loaded one stays and is not replaced by an empty one.
+ * 3. A write that had to go to localStorage is what the next read returns.
+ * 4. The limit on open chats keeps pinned ones.
+ * 5. Memory off and Plan Mode also cover the newer tools, and `memory_update` respects private notes.
+ * 6. Two background reviews can't write the memory files at the same time.
+ * 7. A tool made by the model can't reach private addresses or `localhost.`.
+ * 8. Several system messages are joined.
+ * The files share one process, so everything is restored.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -137,8 +130,7 @@ test('a desktop write that fell back to localStorage is served by the next read'
         },
     };
     const key = 'wavec1-fallback-key';
-    // The file already holds OLDER bytes: without the reconcile the next read
-    // would serve them and the fallback write would be stranded.
+    // The file has older data. The next read must still return the newer write.
     files.set(`prefs/${key}`, 'old-bytes');
     try {
         const { writeStore, readStore } = await import('../src/services/infrastructure/storeBackend');
@@ -256,8 +248,7 @@ test('curated MEMORY.md mutations from the Dream and the review serialize on one
     assert.equal(maxActive, 1, 'one curated-memory mutation runs at a time');
     assert.equal(value, 3, 'every read-modify-write sees the previous one');
 
-    // Both REAL entry points take that queue: the Dream replaces texts while
-    // the review appends an entry, and neither write is lost.
+    // Through both real functions: one replaces texts while the other adds an entry, and neither is lost.
     const user = 'waveC1-curated-user';
     await curated.setCuratedMemoryTexts([{ target: 'memory', text: 'seed line' }], user);
     await Promise.all([

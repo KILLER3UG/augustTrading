@@ -1,8 +1,6 @@
 /**
- * A tool result over its budget is shortened, and the seat must not misread
- * what is left. On 2026-12-25 `paper_account` came back with
- * `_omitted: { pendingOrders: 2 }` (the LENGTH of `[]`), and the desk told the
- * trader "Two pending orders remain open". There were none.
+ * A tool result over its size limit is shortened, and the model must not misread the rest. `_omitted: { pendingOrders:
+ * 2 }` was the length of the text `[]`, and was read as two open orders.
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';

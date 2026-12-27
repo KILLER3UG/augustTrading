@@ -1,9 +1,6 @@
 /**
- * A message sent while August is still starting waits for the workspace, and is
- * sent once. (Seen in the running app seconds after a restart, 2026-12-23: the
- * load wiped it, or left it in a conversation the chat then jumped away from.)
- * That both chats really wait is proven in the browser: render-probe holds the
- * load back until its first message is sent.
+ * A message sent while August is starting waits for the workspace and is sent once. render-probe checks the same in the
+ * browser.
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';

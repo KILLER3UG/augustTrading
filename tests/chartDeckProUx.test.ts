@@ -1,13 +1,6 @@
 /**
- * chartDeckProUx — 100% offline unit test suite for Desk Chart Layout,
- * Pro Drawing UX & Interactive Position/Paper Handles:
- *   1. `chartDeckCore` (6 grouped rail categories, magnet Off/Weak/Strong + Ctrl flip,
- *      favorites normalization/toggle, Measure/Ruler delta math, editable hotkey guard)
- *   2. `positionHandleCore` (Smart Long/Short Position Box Net R:R / Risk $ / Qty / Liq %,
- *      deterministic paper SL/TP handle parsing & live rAF preview, AI plan line drag sync
- *      & inversion refusal, Audit prompt builder)
- *   3. `paperDrawingsFromAccount`, `placePaperOrder` `modify_sl_tp` & Plan Mode / `chatStore`
- *      proposal sync integration (100% offline, zero network).
+ * The chart's layout and drawing tools without network: the tool rail, the magnet, the ruler and the hotkeys; the
+ * position box and the handles for stop and target; and paper orders and plans changed on the chart.
  */
 
 import { describe, it } from 'node:test';

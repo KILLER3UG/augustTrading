@@ -1,9 +1,6 @@
 /**
- * wave5PaperAutopsy — offline unit tests for Wave 5.1 Part C:
- *   - `TradeProposalCard` Playbook chip (`proposal-playbook-chip`)
- *   - `TradeProposalCard` `Paper execute` Plan Mode lock & Paper Mode disable (`proposal-paper-execute`)
- *   - `buildPaperOrderFromProposal` + `submitPaperOrder` / `placePaperOrder` risk walls + `skillSlug` preservation
- *   - `LearningDashboard` 0-trade empty state preserved & `Execution Autopsy` card (`learning-execution-autopsy`) rendered for N >= 5 combined signals + paper trades
+ * The plan card's Playbook chip and its paper button, which Plan Mode locks; the paper order made from a plan, with its
+ * limits and skill; and the review card on the Learning page, shown from 5 trades on.
  */
 
 import { describe, it } from 'node:test';

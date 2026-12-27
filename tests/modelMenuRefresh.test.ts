@@ -1,12 +1,9 @@
 /**
- * modelMenuRefresh — offline tests for the explicit model refresh and the
- * model menu's honest status, plus the native agent-client commands:
- *   1. `planProviderRefresh`: an explicit refresh makes the list MATCH the
- *      provider: new models are appended, gone ones leave, hand-typed ones
- *      stay; the quiet sweep removes nothing; a cut-off answer removes nothing.
- *   2. `refreshStatusText`: failure says the saved list was kept, never "Up
- *      to date"; `providerKindLabel` reads Local vs API from the base URL.
- *   3. `agentClientSetups`: a native `.exe` runs directly, a `.cjs` keeps node.
+ * Refreshing the model list:
+ * 1. A refresh by hand makes the list match the provider and keeps names typed by hand. The quiet refresh, or an answer
+ *    that was cut off, removes nothing.
+ * 2. A failure says that the saved list was kept, never "Up to date".
+ * 3. An agent client that is an `.exe` runs directly, and a `.cjs` through node.
  */
 
 import { describe, it } from 'node:test';
@@ -67,8 +64,8 @@ describe('a click on Refresh makes the list match the provider', () => {
     it('moves the selection when the selected model is gone', () => {
         const plan = planProviderRefresh({ ...cloud, selectedModel: 'gpt-old' }, { ids: ['gpt-x'] }, CLICK);
         assert.equal(plan.updates?.selectedModel, 'my-typed-model');
-        // A preset that ships no models starts with nothing selected; storage then
-        // fills in the first saved model, which may be the one that is leaving.
+        // A preset without models starts with none chosen. Storage then fills in the first saved one, which may be the
+        // one that is leaving.
         const unset = planProviderRefresh({ ...local, models: ['a', 'b'], selectedModel: '' }, { ids: ['b'] }, CLICK);
         assert.deepEqual(unset.updates, { models: ['b'], selectedModel: 'b' });
     });

@@ -1,13 +1,6 @@
 /**
- * Shared environment shims for the offline `node:test` suites.
- *
- * Each test file runs in its own process (`tsx --test`), so installing a shim
- * here cannot leak into another file. Within a file the tests share the
- * process: the returned backing map lets a test seed or restore
- * `last_active_user`.
- *
- * Install the shims at the TOP of a test file, before any production import
- * that reaches storage at module load.
+ * Shims for tests without a browser. Install them at the top of a test file, before any production import. The returned
+ * map lets a test set or restore `last_active_user`.
  */
 
 const globals = (): Record<string, unknown> => globalThis as unknown as Record<string, unknown>;
@@ -40,10 +33,7 @@ export interface InstallStorageOptions {
     session?: boolean;
 }
 
-/**
- * Install a fresh storage shim as `localStorage` (and optionally
- * `sessionStorage`), replacing whatever was there. Call once at module load.
- */
+/** Install a new `localStorage`, and `sessionStorage` if asked, over the existing one. Call it once when the file loads. */
 export const installStorageShim = (options: InstallStorageOptions = {}): StorageShim => {
     const g = globals();
     const shim = createStorageShim(options.initial);
@@ -131,10 +121,8 @@ export const installDocumentShim = (options: DocumentShimOptions = {}): void => 
 };
 
 /**
- * Replace properties on `target` with the given values, returning a restore
- * that puts each one back exactly as it was (a key that did not exist is
- * deleted again). Restores run in reverse order of the swaps, so nested swaps
- * of the same key unwind correctly.
+ * Set properties on `target` and return a function that puts them back. A key that did not exist is deleted again. They
+ * are restored in reverse order, so nested swaps work.
  */
 export const swapProperties = <T extends object>(
     target: T,

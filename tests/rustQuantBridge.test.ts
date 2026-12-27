@@ -1,7 +1,4 @@
-/**
- * rustQuantBridge: the Rust answer when the command answers, the TypeScript
- * core when it rejects - and the rejection is recorded, never swallowed.
- */
+/** Rust's answer when the command works, and the TypeScript code when it fails. The failure is recorded. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { installDocumentShim, installStorageShim, installWindowShim } from './helpers/testEnvironment';

@@ -1,11 +1,6 @@
 /**
- * quantEngineToggle.test.ts — the opt-in K2-CSMF quant engine.
- *
- * Pins: the setting is OFF unless the trader stored an explicit `true`; when
- * OFF the two quant MCP tools are dropped from discovery (matched on the TOOL
- * slug, never the server slug) and the executor refuses a quant name typed
- * anyway; when ON they pass through unchanged. Turn-1 promotion of the trap/
- * news pair is unchanged by the quant tools being present.
+ * The K2-CSMF engine is off unless the trader turned it on. When off, its two MCP tools are not offered and are refused
+ * when called anyway. They are matched by tool name, not by server name.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';

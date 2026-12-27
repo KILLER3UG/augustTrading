@@ -1,12 +1,6 @@
 /**
- * pass5ReasoningRender — runtime proof for 0-tool reasoning rows.
- *
- * These tests mount the REAL components in a jsdom document (no mocks of the
- * components under test) and read the rendered disclosure: its label, its
- * collapsed state, and the native `<summary>` toggle that keeps keyboard
- * access for free. The settled case is the regression this file exists for:
- * a reasoning-only turn is the whole receipt, so it must carry the reference
- * "Thought for 14s" headline instead of the card-step "Thinking complete".
+ * The thinking rows as they are really drawn: label, closed state and opening. An answer that only thought must say
+ * "Thought for 14s", not "Thinking complete".
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
@@ -17,9 +11,7 @@ import type { ReactElement } from 'react';
 const require = createRequire(import.meta.url);
 const { JSDOM } = require('jsdom');
 
-// Node has no CSS loader; the real (lazy) MarkdownRenderer imports KaTeX's
-// stylesheet. Stub .css to an empty module so the lazy chunk resolves, while
-// every other specifier still goes through tsx's normal loader chain.
+// Node can't load CSS, and the markdown renderer imports KaTeX's. Give every .css an empty module.
 register('data:text/javascript,' + encodeURIComponent(`
 export async function load(url, context, nextLoad) {
     if (url.endsWith('.css')) return { format: 'module', source: 'export default {};', shortCircuit: true };
@@ -27,9 +19,7 @@ export async function load(url, context, nextLoad) {
 }
 `));
 
-// The production modules capture `document` at import time (idleMotion applies
-// its body class on load), and react-dom binds to a document when it loads.
-// Install the DOM globals BEFORE the dynamic imports below.
+// The app's modules and react-dom take `document` when they load, so set it before the imports below.
 const dom = new JSDOM('<!doctype html><html><body></body></html>', { url: 'http://localhost/' });
 const g = globalThis as unknown as Record<string, unknown>;
 g.window = dom.window;
@@ -223,9 +213,8 @@ describe('pass5 — multi-round tool reasoning render', () => {
         const view = await render(page(true));
         try {
             assert.equal(blocks(view.container).length, 3, 'one Thinking row per received reasoning round');
-            // Owner references (2026-12-14): a settled round inside the work
-            // card reads as one line of its OWN words (not a bare label), and
-            // opens in place. Readable means its text is on screen.
+            // A finished round inside the work card is one line of its own words, not only a label, and it opens in
+            // place.
             assert.ok(blocks(view.container).every(block => /Round (one|two|three)/.test(block.textContent ?? '')), 'earlier rounds stay readable while later tools run');
             assert.match(blocks(view.container)[0].textContent ?? '', /Round one/);
             assert.match(blocks(view.container)[1].textContent ?? '', /Round two/);

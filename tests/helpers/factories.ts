@@ -1,8 +1,4 @@
-/**
- * Factories for the two records most suites hand-build: a logged trade and a
- * debate turn. Import these AFTER the environment shims when the module they
- * pull in touches storage at load time.
- */
+/** Make a logged trade and a debate turn. Import this after the environment shims. */
 import { createDefaultTradeAnalysis } from '../../src/schemas/tradeAnalysis';
 import { TradeOutcome } from '../../src/types/enums';
 import type { TradeAnalysis } from '../../src/types/analysis';

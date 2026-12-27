@@ -1,6 +1,6 @@
 /**
- * A chat panel in real React: real queue hook, turn runner, chat store and
- * conversation sync, with a pretend provider. Only the panel's JSX is left out.
+ * A chat panel in real React, with the real queue, turn runner, chat store and conversation sync. The provider is a
+ * fake, and only the panel's own JSX is left out.
  */
 import { after } from 'node:test';
 import http from 'node:http';

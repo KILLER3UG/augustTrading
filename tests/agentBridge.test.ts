@@ -1,8 +1,6 @@
 /**
- * The agent bridge end to end: the scope filter and request parsing (core),
- * the renderer handler on the REAL desk executor, the shared client, and the
- * MCP server speaking stdio. The desktop endpoint itself (token, Origin, Host,
- * readiness, native-client install) is tested in Rust: crates/august-runtime.
+ * The agent bridge from end to end: scopes and requests, the app's handler on the real desk tools, the shared client,
+ * and the MCP server over stdio. The desktop endpoint has its own tests in crates/august-runtime.
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -293,12 +291,9 @@ test('open signals: an agent with read access sees each open call and its levels
 
 /** Main's module with fake IPC, wired to the real renderer handler. */
 /**
- * A stand-in for the desktop endpoint (crates/august-runtime/src/agent_bridge.rs),
- * with its wire contract: POST /rpc, a bearer token from agent-bridge.json, the
- * scope re-read from that file on every request, and the renderer's
- * `handleAgentRequest` answering. The endpoint's own token, Origin, Host and
- * readiness checks are tested in Rust; this test proves the agent-side clients
- * and the renderer handler end to end.
+ * Stands in for the desktop endpoint (crates/august-runtime/src/agent_bridge.rs): POST /rpc, a token from
+ * agent-bridge.json, and the scope read again from that file for every request. The app's real `handleAgentRequest`
+ * answers.
  */
 const standInBridge = async (dir: string) => {
     const configPath = path.join(dir, 'agent-bridge.json');
