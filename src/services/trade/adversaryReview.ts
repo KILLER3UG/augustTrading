@@ -1,21 +1,8 @@
 /**
- * adversaryReview — the isolated read-only reviewer for `present_trade`
- * (Claude Code's zero-history subagent, adapted to a trade plan).
- *
- * WHY IT EXISTS: the thread that proposes a plan cannot be the one that
- * confirms it — self-confirming bias is the failure mode every deterministic
- * gate already fights, and the gates are shape/fee checks, not market reads.
- * This reviewer is a SECOND seat call over an OBJECTIVE packet only: the plan
- * bracket, its net R:R after fees, ATR distances, the measured trend biases,
- * and the trader's own calibration history for the coin. NO chat prose, no
- * thesis, no self-justification — the reviewer sees the plan and the tape, in
- * that order, and answers with a strict verdict.
- *
- * The verdict is ADVISORY-TO-THE-CARD, never a trade decision: APPROVE/CAUTION
- * arm as usual, a VETO withdraws the auto-armed watch until the trader
- * explicitly overrides on the card. A timeout, a missing provider, or an
- * unparseable answer is `UNAVAILABLE` — the plan proceeds exactly as it would
- * have without the reviewer, and the card says so.
+ * A second model checks a plan before the trader sees it. It gets only the numbers (levels, profit against risk after
+ * fees, ATR, trend, the trader's record with this coin), not the reasons of the first model. Its answer is advice on
+ * the card: after a VETO the plan isn't watched until the trader says so. If it can't answer, it is `UNAVAILABLE`, and
+ * the plan goes on as usual.
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
@@ -83,9 +70,7 @@ export const fallbackAdversaryVerdict = (input: AdversaryInput): AdversaryReview
     const netRr = signed.inverted ? 0 : Math.max(0, signed.ratio - (cost.known ? (cost.costR as number) : 0));
     const objections: string[] = [];
     let verdict: AdversaryVerdict = 'APPROVE';
-    // A bracket with a non-positive/NaN target or an unknown direction cannot
-    // be scored: `nearestTargetPrice` only checks finiteness, so a target of
-    // -5 turns a Short into a fictitious 52.5R and used to APPROVE it.
+    // A plan with a target at or below zero, or without a clear direction, can't be rated.
     if (plan.direction !== 'Long' && plan.direction !== 'Short') {
         objections.push(`direction ${String(plan.direction)} is not Long/Short — the bracket cannot be scored.`);
         verdict = 'VETO';
@@ -151,11 +136,7 @@ const parseAdversaryJson = (raw: string, fallback: AdversaryReview): AdversaryRe
     }
 };
 
-/**
- * One adversary pass. Deterministic-first: the fallback verdict is computed
- * BEFORE the model call, so a timeout, a missing provider, or garbage output
- * degrades to an honest measured answer instead of a shrug.
- */
+/** Works out an answer from the numbers first, so that there is one even if the model fails. */
 export const runAdversaryReview = async (input: AdversaryInput): Promise<AdversaryReview> => {
     const fallback = fallbackAdversaryVerdict(input);
     try {
@@ -198,9 +179,7 @@ export const runAdversaryReview = async (input: AdversaryInput): Promise<Adversa
         ]);
         return parseAdversaryJson(raw, fallback);
     } catch {
-        // Timeout or transport failure: UNAVAILABLE, per the contract — the
-        // plan proceeds exactly as it would have without the reviewer, and
-        // the card says so instead of carrying a verdict nobody produced.
+        // No answer in time, or no connection: the card says so, and the plan goes on.
         return { verdict: 'UNAVAILABLE', objections: [], invalidationCheck: '', at: Date.now() };
     }
 };

@@ -1,22 +1,6 @@
 /**
- * DeclinePanel — the Health tab's reader for the HOLD record.
- *
- * WHY THIS EXISTS. `decline_trade` writes one bounded row per declined setup
- * (`services/trade/declineLog.ts`) so "are we skipping winners?" has an
- * object to answer against — but until this panel, `listDeclines` had no
- * caller outside that module and the key was only carried in backup/export.
- * The store is write-only, which is the same invisible state it was built to
- * end: the skip exists, and nobody can see it.
- *
- * Read-only on purpose: this panel never writes, never clears and never
- * re-reasons a decline. It re-reads `listDeclines`, the ONE store, so the
- * record's semantics stay in the one file that owns them.
- *
- * It renders nothing while there is no decline to show, because a clean bill
- * of health the trader did not ask for is just noise — and it renders an
- * explicit error panel when the store cannot be read, because "unreadable"
- * shown as "nothing was ever declined" is the silent state this panel exists
- * to end. The two are never the same screen.
+ * The setups August decided not to trade. Only to read. Shows nothing when there are none, and says so when the list
+ * can't be read.
  */
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle, Ban, History } from '../shared/Icons';
@@ -28,16 +12,10 @@ import {
 } from '../../services/trade/declineLog';
 import { toneClass, TONE } from '../../utils/runStatus';
 
-/** The getter reads one small localStorage key, so the cost of re-reading it
- *  on a short interval is nothing — and `decline_trade` has no event to wait
- *  for, so polling is the only way a desk turn's HOLD appears while this tab
- *  is already open without adding a second store. */
+/** Nothing reports a new entry, so it looks again every 2 seconds; the list is small. */
 const REFRESH_MS = 2000;
 
-/** The store is newest-first (`recordDecline` prepends), and the Health tab is
- *  a glance, not an audit: the ten most recent skips are what a trader means
- *  by "what did we skip?". The full bounded set stays reachable through
- *  backup/export, which is its one other home. */
+/** Only the newest. All of them are in a backup. */
 const VISIBLE_DECLINES = 10;
 
 const DIRECTION_LABEL: Record<DeclineRecord['direction'], string> = {

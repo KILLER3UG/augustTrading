@@ -1,18 +1,6 @@
 /**
- * ConversationGroups — the shell's shared conversation list.
- *
- * ONE home since 4217c135: AgentsView (the Chat surface) renders it. The
- * shell column mounts only on the record surfaces — Analyze has NO
- * conversation column (the icon rail alone), and the ownership test is
- * pinned in render-probe (`newChats === 1 && !shellColumn && agentsColumn`).
- * Quiet, date-grouped (the 2026-12 minimal redesign): New chat and Search
- * on top, then Pinned (only when there are pinned rows), Today, Yesterday
- * and Earlier. Rows: hollow dot (filled active, ink pulsing running),
- * truncated title, a symbol tag that surfaces on hover, and one mono age
- * from `workspaceAgeLabel` (single source).
- *
- * This file did NOT exist on clean HEAD — created for mock-redesign-v3.
- * The age helper lives here; nothing else defines it.
+ * The list of conversations: New chat and Search, then Pinned, Today, Yesterday and Earlier. Each row has a dot (filled
+ * when active, pulsing while running), the name, the coin and its age.
  */
 
 import React, { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
@@ -26,9 +14,7 @@ import * as chatStore from '../../services/trade/chatStore';
 import { formatThreadBadge } from '../../utils/uiFormatting';
 import { ageMinutes, floorShortAgeLabel } from '../../utils/relativeTime';
 
-/** The side of the thread's latest signal — the mock's `Long` tag. Read from
- *  the ledger's own id on the turn's actions, never guessed from prose; a
- *  thread that emitted nothing shows no tag. */
+/** Long or short, from the last signal of the conversation. Never guessed from the text. */
 const conversationSide = (conversation: Conversation): 'Long' | 'Short' | null => {
     for (let i = conversation.messages.length - 1; i >= 0; i -= 1) {
         const id = signalIdFromActions(conversation.messages[i].toolActions);
@@ -47,8 +33,7 @@ const workspaceAgeLabel = (timestamp: number): string =>
 /** The quiet date buckets the sidebar groups unpinned rows into. */
 type ConversationDayGroup = 'today' | 'yesterday' | 'earlier';
 
-/** Which bucket a conversation's last activity falls in, by LOCAL calendar
- *  day (a row from 23:50 is "Yesterday" at 00:10, not "Today"). */
+/** By the calendar day on this computer. */
 export const conversationDayGroup = (timestamp: number, now: Date = new Date()): ConversationDayGroup => {
     if (!Number.isFinite(timestamp)) return 'today';
     const startOfToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
@@ -62,8 +47,6 @@ const DAY_GROUP_LABEL: Record<ConversationDayGroup, string> = {
     yesterday: 'Yesterday',
     earlier: 'Earlier',
 };
-
-
 
 interface ConversationGroupsProps {
     conversations: Conversation[];
@@ -79,11 +62,9 @@ interface ConversationGroupsProps {
     /** Pin/unpin from the row's actions menu (the trader's own keep-at-top). */
     onTogglePin?: (id: string) => void;
     onOpenSearch?: () => void;
-    /** Utility routes beside Recents: Settings (Memory/Skills) and the
-     *  Jobs/Activity drawer. Both already exist — these rows only name them. */
+    /** Opens Settings. */
     onOpenSettings?: () => void;
-    /** Customize lands on a specific Settings tab (Memory) rather than the
-     *  gear's remembered section. Falls back to onOpenSettings. */
+    /** Opens a certain page of Settings. */
     onOpenCustomize?: () => void;
     onOpenWatches?: () => void;
     onOpenActivity?: () => void;
@@ -111,8 +92,7 @@ const ConversationRow: React.FC<{
     onTogglePin?: (id: string) => void;
 }> = ({ conversation, selected, running, pinned, threadBadge, onOpen, onDelete, onClear, onTogglePin }) => {
     const [menuOpen, setMenuOpen] = useState(false);
-    // Inline rename: the row's own name becomes an input. Enter commits,
-    // Escape cancels, a blur commits (unless Escape already cancelled it).
+    // Enter saves the name, Escape doesn't, leaving the field saves.
     const [renaming, setRenaming] = useState(false);
     const [draft, setDraft] = useState('');
     const renameCancelled = useRef(false);
@@ -120,9 +100,7 @@ const ConversationRow: React.FC<{
     const title = conversationTitle(conversation);
     const side = conversationSide(conversation);
 
-    /** Commit a manual name through the store that owns the list (the row is
-     *  rendered by two surfaces and receives the list read-only). Stamps
-     *  `titleSource: 'user'`, which the model-title path can never replace. */
+    /** Goes through the store that owns the list. No model can replace the name afterwards. */
     const commitRename = (): void => {
         if (!renaming) return;
         setRenaming(false);
@@ -133,10 +111,7 @@ const ConversationRow: React.FC<{
         const next = draft.replace(/\s+/g, ' ').trim();
         if (next && next !== title) renameConversationRow(conversation.id, next);
     };
-    // The actions menu FLOATS above the list instead of pushing rows down:
-    // an inline strip re-flowed every row under the opened one, which read
-    // as the list jumping. Dismisses on Escape and on a click outside — the
-    // same contract the header's session popover keeps.
+    // The menu lies over the list, so that no rows move. Escape or a click outside closes it.
     useEffect(() => {
         if (!menuOpen) return;
         const onKey = (e: KeyboardEvent): void => {
@@ -278,8 +253,7 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
     onDeleteConversation, onClearConversation, runningAgentIds, pinnedIds,
     onTogglePin, onOpenSearch, onOpenWatches, onOpenActivity,
 }) => {
-    // A conversation with no messages is a placeholder, not a record: it is
-    // hidden unless it is the one on screen (a fresh New chat stays visible).
+    // Empty conversations are hidden, except the open one.
     const [pinnedCollapsed, setPinnedCollapsed] = useState(false);
 
     const rows = useMemo(
@@ -294,8 +268,7 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
         chatStore.getSidebarMetaSnapshot,
     );
 
-    // The host owns the pin set; an absent source means "nothing pinned" rather
-    // than a phantom field on the row (there is no `Conversation.pinned`).
+    // Which rows are pinned comes from outside.
     const pinSet = useMemo(() => pinnedIds ?? new Set<string>(), [pinnedIds]);
     const pinned = useMemo(() => rows.filter(c => pinSet.has(c.id)), [rows, pinSet]);
     const badgeByConvId = useMemo(() => {
@@ -307,8 +280,7 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
         }
         return m;
     }, [sidebarMeta]);
-    // Unpinned rows, bucketed by local calendar day. Empty buckets render
-    // nothing — a "Yesterday" header over no rows is a label with no promise.
+    // The others by day; empty groups aren't shown.
     const dayGroups = useMemo(() => {
         const now = new Date();
         const buckets: Record<ConversationDayGroup, Conversation[]> = { today: [], yesterday: [], earlier: [] };
@@ -321,9 +293,7 @@ export const ConversationGroups: React.FC<ConversationGroupsProps> = ({
             .filter(g => g.rows.length > 0);
     }, [rows, pinSet]);
     const isRunning = (id: string): boolean => runningAgentIds?.has(id) ?? false;
-    // Search is app-level: the row publishes a window event and App opens its
-    // search drawer over the existing unified session search. The optional
-    // callback is a direct route for hosts that own the drawer themselves.
+    // App opens the search. A caller with its own search can pass `onOpenSearch`.
     const openSearch = (): void => {
         window.dispatchEvent(new CustomEvent('august:open-search'));
         onOpenSearch?.();

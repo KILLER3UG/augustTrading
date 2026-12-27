@@ -1,10 +1,4 @@
-/**
- * NewBotDialog — the "New Bot" dialog: big avatar
- * preview, face picker (Auto + the 10 built-in faces, our pixel
- * avatars on a second tab), Randomize with a "face follows the name"
- * hint, Name / Title / Description fields, and the provider+model
- * this bot thinks with. Create adds the bot to the roster.
- */
+/** The window for a new bot: picture, name, title, description, instructions, and its provider and model. */
 
 import React from 'react';
 import { ModalShell } from '../shared/ModalShell';
@@ -220,9 +214,7 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
                                         const reader = new FileReader();
                                         reader.onload = (): void => {
                                             const dataUrl = typeof reader.result === 'string' ? reader.result : '';
-                                            // Downscale to 96px cover-cropped before storing —
-                                            // the avatar persists to localStorage and raw phone
-                                            // photos would blow the quota instantly.
+                                            // Reduced to 96 pixels, because pictures are kept in localStorage.
                                             const img = new Image();
                                             img.onload = (): void => {
                                                 const S = 96;
@@ -306,9 +298,7 @@ export const NewBotDialog: React.FC<NewBotDialogProps> = ({ open, onClose, onCre
                         />
                     </div>
 
-                    {/* Trader instructions — the bot's whole persona now: the
-                        built-in analyst roles are gone, so what is written here
-                        IS the mandate. Empty = the general-analyst default. */}
+                    {/* What the bot should do. Empty means a general analyst. */}
                     <div className="space-y-3 rounded-control border border-hairline bg-surface-panel/50 p-3">
                         <div>
                             <span className="mb-1 block text-ui-dense font-semibold text-zinc-500">Trader instructions</span>

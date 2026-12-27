@@ -1,18 +1,7 @@
 /**
- * ToolActionsRow — transcript status rows for model
- * side-effects. When a seat proposes a tool (forge_tool), amends
- * memory (amend_memory), or runs a custom tool, the run persists
- * ToolAction entries and this renders them as one-line status rows
- * (count chip on grouped rows). A row expands to its per-item detail
- * with the review location — the human knows where to act without a
- * hover.
- *
- * Refusals are AGGREGATED: every rejected action in the turn renders as
- * ONE quiet "Blocked" line ("2 skill drafts, 1 memory note rejected ·
- * nothing stored") no matter how many tool classes tripped a gate —
- * three alarming red rows for one turn read as the product failing, not
- * the harness enforcing. A refusal is still a status, not a footnote:
- * the line expands to the same per-item detail.
+ * Lines for what a model changed: saved a memory, proposed a tool, and so on. A line opens to its details and where to
+ * check them. Everything that was refused is in one quiet line, "Blocked", so that one turn doesn't look like many
+ * errors.
  */
 
 import React, { useState } from 'react';
@@ -36,9 +25,7 @@ const ICON_OK: Record<string, React.ReactNode> = {
     custom: <FilePlus2 className="h-3.5 w-3.5 shrink-0 text-zinc-500" aria-hidden="true" />,
 };
 
-/** The action classes whose review lives in the Skills home (forged desk
- *  tools, saved skills, proposed strategy plans): their row carries an Open
- *  chip, so the count it shows has a destination. */
+/** These are reviewed on the Skills page, so their line has a button to it. */
 const SKILLS_HOME_TOOLS = new Set(['forge_tool', 'skill_write', 'propose_strategy']);
 
 /** Human label per tool class — where it lands and who reviews it. */
@@ -55,8 +42,7 @@ const actionLabel = (tool: string, items: ToolAction[]): string => {
                 ? `Skill saved — ${items[0].label} (Skills)`
                 : `${n} skills saved (Skills)`;
         case 'propose_strategy':
-            // Without this the row falls through to "Ran <slug>" and the trader
-            // reads a plan awaiting their review as something already done.
+            // It waits for the trader; "Ran …" would sound as if it were done.
             return n === 1
                 ? `Strategy plan proposed — ${items[0].label} (Skills → Trade plans; inactive until you activate it)`
                 : `${n} strategy plans proposed — drafts, not active until you activate them`;
@@ -102,8 +88,7 @@ interface Group {
 export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
     const [undoneSlugs, setUndoneSlugs] = useState<Set<string>>(new Set());
     if (!actions.length) return null;
-    // Group by tool+ok — one row per class ("N items"). Fails are gathered
-    // across classes into the single Blocked line below.
+    // One line per kind. Refused ones are collected below.
     const groups = new Map<string, Group>();
     for (const a of actions) {
         const key = `${a.tool}::${a.ok ? 'ok' : 'fail'}`;
@@ -115,9 +100,7 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
     const okGroups = [...groups.values()].filter(g => g.ok);
     const failGroups = [...groups.values()].filter(g => !g.ok);
     const failItems = failGroups.flatMap(g => g.items);
-    // The ONE undo the chip style carries: a memory the model just saved can
-    // be taken back right here, without going to Settings. Shared by the
-    // hoisted summary-row chip and the per-item detail rows.
+    // Takes back a memory that was just saved.
     const undoMemory = (slug: string): void => {
         void (async () => {
             try {
@@ -141,10 +124,7 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
                 const who = g.speakers.filter(Boolean).join(', ');
                 const icon = ICON_OK[g.tool] ?? ICON_OK.custom;
                 const label = actionLabel(g.tool, g.items);
-                // One-line action rows (OpenBot ToolLine shape): muted while
-                // fine. Every row expands to the per-item detail with where
-                // each item is reviewed — that location used to live only in
-                // a hover tooltip.
+                // Quiet lines that open to the details.
                 return (
                     <details
                         key={`${g.tool}-ok`}
@@ -210,10 +190,7 @@ export const ToolActionsRow: React.FC<ToolActionsRowProps> = ({ actions }) => {
                         </summary>
                         <div className="mb-1 mt-1 space-y-0.5 border-l border-hairline pl-4">
                             {g.items.map((a, i) => {
-                                // The ONE undo the chip style carries: a memory
-                                // the model just saved can be taken back right
-                                // here, without going to Settings. The slug
-                                // rides the label ('kind/slug').
+                                // The label is `kind/slug`.
                                 const slug = a.tool === 'remember' ? (a.label.split('/')[1] ?? '') : '';
                                 const undone = slug !== '' && undoneSlugs.has(slug);
                                 return (

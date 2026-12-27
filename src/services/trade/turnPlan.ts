@@ -1,12 +1,4 @@
-/**
- * turnPlan — the EPHEMERAL, turn-scoped `update_plan` checklist.
- *
- * A plan is not memory: it lives only while one turn is streaming and is
- * cleared when that turn settles. It is keyed by session so a dock turn and a
- * Chat turn cannot overwrite each other's checklist. The React pill subscribes
- * here rather than reading a tool receipt, because the plan is UI state the
- * model proposed — never a persisted document, never a signal, never a skill.
- */
+/** The list of steps a model shows while it works (`update_plan`). It exists only during a turn and is kept per session. */
 
 export type TurnPlanStepStatus = 'pending' | 'in_progress' | 'completed';
 
@@ -37,11 +29,7 @@ export const PLAN_LABEL_MAX_CHARS = 80;
 export const PLAN_ID_MAX_CHARS = 40;
 const STATUSES: readonly TurnPlanStepStatus[] = ['pending', 'in_progress', 'completed'];
 
-/**
- * Validate and normalize the model's plan AT THE EXECUTOR. Never trust the
- * shape: a 40-step plan would bury the composer, a duplicate id would make a
- * UI row ambiguous, and an unknown status would leave a step with no glyph.
- */
+/** Checks the steps: not too many, each id once, only known states. */
 export const normalizePlanSteps = (raw: unknown): NormalizedPlan | RefusedPlan => {
     const steps = (raw as { steps?: unknown } | null)?.steps;
     if (!Array.isArray(steps)) {
@@ -70,12 +58,10 @@ export const normalizePlanSteps = (raw: unknown): NormalizedPlan | RefusedPlan =
     return { ok: true, steps: normalized };
 };
 
-// ─── Per-session live store ─────────────────────────────────────────────────
+// The lists of the running sessions
 
 type Listener = (sessionId: string, plan: TurnPlan | null) => void;
-/** A listener bound to ONE key — the pill's per-key `useSyncExternalStore`
- *  subscriber. It is told only about plans written under its own key, so a
- *  second concurrent session cannot repaint this pill. */
+/** Is only told about its own session. */
 type KeyedListener = (plan: TurnPlan | null) => void;
 const plans = new Map<string, TurnPlan>();
 const listeners = new Set<Listener>();
@@ -110,12 +96,7 @@ export const setTurnPlan = (sessionId: string, steps: TurnPlanStep[]): TurnPlan 
 
 export const getTurnPlan = (sessionId: string): TurnPlan | null => plans.get(sessionId || 'default') ?? null;
 
-/**
- * The latest plan across all sessions. Kept for callers that genuinely want a
- * global view (and for back-compat); the pill no longer uses it — it subscribes
- * PER KEY now, because a global "latest" let a second concurrent session's
- * plan repaint this composer's checklist.
- */
+/** The newest list of any session. The composer doesn't use it. */
 export const getLatestTurnPlan = (): TurnPlan | null => {
     let latest: TurnPlan | null = null;
     for (const plan of plans.values()) {
@@ -130,10 +111,7 @@ export const clearTurnPlan = (sessionId: string): void => {
     notify(key);
 };
 
-/** A transport loop settles a whole turn at once and has no sessionId of its
- *  own. Clearing the (tiny, capped) map there is the turn's end-of-life; the
- *  UI also clears on its own settle signal, so this is a belt-and-suspenders
- *  guard against a stale pill after a provider error. */
+/** Removes all lists at the end of a turn, for a caller that doesn't know the session. */
 export const clearAllTurnPlans = (): void => {
     const keys = [...plans.keys()];
     if (keys.length === 0) return;
@@ -146,13 +124,7 @@ export const subscribeTurnPlan = (listener: Listener): (() => void) => {
     return () => { listeners.delete(listener); };
 };
 
-/**
- * Subscribe to ONE key only. This is the pill's subscription: a `useCallback`
- * closes over the resolved plan key, and `useSyncExternalStore` re-subscribes
- * when that key changes. A write (or clear) under any OTHER key does NOT call
- * this listener, so two concurrent sessions cannot cross-talk through the
- * store even though they share one module-level map.
- */
+/** Listens to one session only, so that two sessions at once don't mix. */
 export const subscribeTurnPlanKey = (key: string, listener: KeyedListener): (() => void) => {
     const k = key || 'default';
     let set = keyedListeners.get(k);
@@ -167,14 +139,8 @@ export const subscribeTurnPlanKey = (key: string, listener: KeyedListener): (() 
 };
 
 /**
- * Every key a composer's plan may live under, conversation id first.
- *
- * A Chat-surface session stores its plan under its bound conversation id; a
- * dock session has no conversation and stores under its own session id. The
- * pill used to resolve only through the ACTIVE session, so a dock composer
- * whose session was not the active one (or a session bound to a conversation
- * mid-turn) read the wrong key and stayed blank. Looking the session up by id
- * and returning BOTH candidates lets one subscription follow either writer.
+ * Where the list of a composer can be: under the conversation's id, or under the dock session's own. Both are returned,
+ * the conversation first.
  */
 export const resolveTurnPlanKeys = (
     sessionId: string | null | undefined,

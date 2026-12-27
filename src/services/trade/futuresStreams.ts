@@ -1,9 +1,4 @@
-/**
- * futuresStreams — pure parsers for the Binance FUTURES websocket payloads
- * the trade surface consumes (wss://fstream.binance.com). Kept pure +
- * exported so the wire contract is unit-tested against recorded payloads
- * without opening a socket. All numeric fields arrive as strings.
- */
+/** Reads the live messages of Binance Futures (wss://fstream.binance.com). All numbers arrive as text. */
 
 import { BINANCE_FUTURES_WS } from '../../config/exchangeEndpoints';
 import { mapBinanceInterval } from '../analysis/KlineService';
@@ -51,8 +46,7 @@ const num = (v: unknown): number => {
     return Number.isFinite(n) ? n : NaN;
 };
 
-/** One decoded frame from the futures combined stream. Every field is read
- *  through `num()`, so each stays unknown until it is. */
+/** One message. Every field may be missing or wrong until `num()` has read it. */
 type StreamFrame = {
     e?: unknown; p?: unknown; i?: unknown; P?: unknown; r?: unknown; T?: unknown; c?: unknown; q?: unknown;
     b?: unknown; a?: unknown;
@@ -83,8 +77,7 @@ const toLevels = (rows: unknown): LiveLevel[] => Array.isArray(rows)
         .filter(l => Number.isFinite(l.price) && Number.isFinite(l.qty))
     : [];
 
-/** depth20@100ms (diff-style update): { e:'depthUpdate', b: bids, a: asks } —
- *  a zero qty means "remove that level" and is filtered out. */
+/** The order book. A size of 0 means the level is gone. */
 export const parseDepth = (frame: unknown): LiveDepth | null => {
     const msg = frame as StreamFrame;
     if (!msg || msg.e !== 'depthUpdate') return null;
@@ -120,13 +113,8 @@ export const unwrapCombined = (raw: string): unknown => {
     } catch { return null; }
 };
 
-// ── shared live-frame cache (paper tick monitor) ────────────────────────────
-//
-// The Trade surface already owns a combined futures socket. Its parsed frames
-// are published here so the paper broker can settle SL/TP/liquidation from the
-// SAME intra-window high/low instead of a 30 s REST poll that synthesizes
-// high=low=last (and therefore misses every wick that would have filled an
-// order). This is pure module state: no socket, no timer, no network.
+// The newest prices, shared with the paper account. It needs the high and low between two checks, or it would miss a
+// short wick that fills an order.
 
 /** How old a cached frame may be before the paper monitor treats it as stale. */
 export const PAPER_FRAME_FRESH_MS = 3000;
@@ -170,9 +158,10 @@ export const subscribePaperLiveTicks = (listener: (symbol: string) => void): (()
     return () => { liveTickListeners.delete(listener); };
 };
 
-/** After a silence this long the old prices are dropped: a frame carries one
- *  price, and the others beside it would be from before the silence. The candle
- *  stays, so a stop its range reached meanwhile still counts. */
+/**
+ * After this long without a message the old prices are dropped. The candle stays, so that a stop it reached still
+ * counts.
+ */
 const FEED_GAP_MS = 10_000;
 
 const entryFor = (symbol: string, at: number): PaperFrameEntry => {
@@ -209,10 +198,10 @@ export const publishPaperMark = (
     notifyLiveTick(symbol);
 };
 
-/** kline_1m frame: accumulate the high/low envelope so wicks between ticks are
- *  never lost. A candle carries its whole minute, so only what it gained since
- *  its last frame counts. A candle that was already running when this feed or an
- *  order began counts as its close alone at first. */
+/**
+ * Adds a 1-minute candle to the high and low. A candle covers its whole minute, so only what is new since its last
+ * message counts. One that was already running when the feed or an order began counts with its close only.
+ */
 export const publishPaperKline = (
     symbol: string,
     kline: LiveKline,
@@ -274,8 +263,7 @@ export const getPaperLiveFrame = (
     return { ...frame };
 };
 
-/** Consume the accumulated high/low wick envelope for one tick evaluation,
- *  leaving the latest mark/last/funding intact while resetting pending wicks. */
+/** Returns the high and low since the last call and starts them over. The prices stay. */
 export const consumePaperLiveFrame = (
     symbol: string,
     maxAgeMs: number = PAPER_FRAME_FRESH_MS,
@@ -292,9 +280,7 @@ export const consumePaperLiveFrame = (
     return snapshot;
 };
 
-/** Consume the frame and start its highs and lows over, for an order about to be
- *  placed: a feed runs with nothing at risk too, and an order must not be filled
- *  or stopped by a move from before it existed. */
+/** The same, for an order about to be placed: a move from before must not fill or stop it. */
 export const cutPaperLiveFrame = (symbol: string, nowMs: number = Date.now()): PaperLiveFrame | null => {
     const frame = consumePaperLiveFrame(symbol, PAPER_FRAME_FRESH_MS, nowMs);
     const entry = paperFrameCache.get(keyOf(symbol));
@@ -319,9 +305,10 @@ export const registerLivePaperFeed = (symbol: string): (() => void) => {
 export const hasLivePaperFeed = (symbol: string): boolean =>
     (liveFeedOwners.get(keyOf(symbol)) ?? 0) > 0;
 
-/** The broker opens its OWN combined socket ONLY when real exposure exists
- *  AND no Trade-surface feed already owns that symbol. Never a permanently
- *  open socket with nothing at risk. */
+/**
+ * The paper account opens its own connection only when something is at risk and the Trade page doesn't already follow
+ * the coin.
+ */
 export const shouldOpenPaperWs = (symbol: string, hasExposure: boolean): boolean =>
     hasExposure && !hasLivePaperFeed(symbol);
 

@@ -1,26 +1,6 @@
 /**
- * ModelPicker — the cascading provider + model flyout used by Settings, the
- * panel-seat picker (both since deleted — Settings is its only host).
- *
- * It used to be a SECOND implementation of the composer's model menu: its own
- * two-column hover flyout, its own "free models only" checkbox, no stars, no
- * capability badge, no arrow-key model. Both panels read the same stored
- * preference but presented it differently, so a trader who starred or narrowed
- * the list in one home saw a different list in the other (E-51 G-4). The body is
- * now `ModelMenu` — one panel, one keyboard model, one set of preferences — and
- * this component keeps only what a picker inside a form has to keep: the
- * trigger's display text, the value shape each `mode` speaks, and the
- * discovery-refresh state a Settings user needs to see.
- *
- * `mode` collapsed to two meanings (G-7). `provider-model` speaks
- * `"<providerId>::<modelId>"`; `model-only` is the same panel opened on the
- * provider that owns the stored model, writing the bare model id back. The old
- * `provider-only` mode had no render site anywhere in the app and is deleted —
- * a mode nobody can reach is vocabulary, not a capability.
- *
- * The flyout is portaled by `ModelMenu`, not rendered in place: a transformed or
- * backdrop-filtered ancestor (the Settings sheet has both) becomes the
- * containing block for `fixed` and misaligns the panel from its trigger.
+ * The choice of a model in Settings. It opens the same menu as the composer (ModelMenu), so stars and filters are the
+ * same. With `provider-model` the value is `"<provider>::<model>"`, with `model-only` just the model.
  */
 
 import type { RefreshModelsFn } from '../../types/provider';
@@ -35,10 +15,7 @@ type ModelPickerMode = 'provider-model' | 'model-only';
 interface ModelPickerProps {
     /** All configured providers. */
     providers: ProviderConfig[];
-    /** Current value. The format depends on `mode`:
-     *  - provider-model: `"providerId::modelId"`, or a legacy bare `"modelId"`
-     *  - model-only: `"modelId"`
-     */
+    /** With provider-model `"provider::model"`, or only the model in older settings. With model-only the model. */
     value: string;
     /** Called when the user selects. Same format as `value`. */
     onChange: (value: string) => void;
@@ -58,11 +35,7 @@ interface ModelPickerProps {
     compact?: boolean;
 }
 
-// The "ready provider" filter is the SHARED providerUtils.isProviderReady
-// predicate — the same single source of truth the roster and the pipeline
-// use. A local copy here previously diverged from it (readiness rules like
-// keyless providers must be picked up by every surface at once), so it was
-// deleted rather than re-synced.
+// Which providers are ready is decided by `isProviderReady`, as everywhere.
 
 const ModelPicker: React.FC<ModelPickerProps> = ({
     providers,
@@ -81,10 +54,10 @@ const ModelPicker: React.FC<ModelPickerProps> = ({
     const triggerRef = useRef<HTMLButtonElement>(null);
     const readyProviders = useMemo(() => providers.filter(isProviderReady), [providers]);
 
-    /** The pair the panel highlights and opens on. `model-only` stores a bare
-     *  model id, so the owning provider is looked up: the panel is
-     *  providers-first, and an id no ready provider lists opens on the first one
-     *  with nothing checked — the trigger's own label is what says so. */
+    /**
+     * What the menu marks and opens. With only a model, its provider is looked up; if none has it, the first one opens
+     * with nothing marked.
+     */
     const pairValue = useMemo(() => {
         if (mode === 'provider-model') return value.includes('::') ? value : '';
         const owner = readyProviders.find(p => p.models.includes(value));
@@ -97,9 +70,7 @@ const ModelPicker: React.FC<ModelPickerProps> = ({
         setIsOpen(false);
     }, [mode, onChange]);
 
-    /** A stale or unusable stored pick says so instead of rendering a dead slug
-     *  as though it would answer — the same honesty the composer's amber banner
-     *  carries, in the one line a form field gets. */
+    /** Says so when the stored model is no longer available. */
     const displayText = useMemo((): string => {
         if (!value) return placeholder;
         if (mode === 'model-only' || !value.includes('::')) {
@@ -116,9 +87,7 @@ const ModelPicker: React.FC<ModelPickerProps> = ({
 
     return (
         <div className={`relative inline-block ${className}`}>
-            {/* Trigger — bare model name + chevron, no boxed chrome: it sits in
-                form rows and panel headers, where a second border reads as a
-                disabled field. */}
+            {/* The button: only the name and an arrow. */}
             <button
                 ref={triggerRef}
                 type="button"

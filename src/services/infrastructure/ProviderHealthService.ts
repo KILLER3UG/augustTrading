@@ -1,33 +1,13 @@
 /**
- * ProviderHealthService — in-memory health telemetry for configured providers.
- *
- * Records per-provider call counts, latency and last errors so the Settings
- * provider list can show a live health view (and a Test button). Purely
- * additive instrumentation — it never throws into the provider path.
- *
- * Cooldown (opengrok F11): a provider that keeps failing PERSISTED requests
- * is benched for a window instead of burning a seat on every run. Only
- * PERSISTED errors count — the transports retry transient blips FIRST (the
- * 10-retry automatic 429/upstream/5xx recovery in `retryPolicyCore` +
- * `withRetry`/`withStreamOpenRetry`), and an error is recorded here only
- * after that budget is exhausted, never while retries are still in
- * progress — a rate-limited gateway under backoff is NOT a benched
- * provider. 3+ persisted errors within 15 minutes → 10-minute cooldown,
- * cleared by the next success.
- *
- * Scope ruling: the bench is IN-MEMORY by design — it is a
- * live-run circuit breaker, not durable state; an app restart clears it
- * (the errors that caused it are gone too). A success clearing the whole
- * window is likewise intentional: a provider that answers one request
- * correctly is not benched, even if it flaps.
+ * How well each provider works: calls, speed and last errors, for Settings. A provider with 3 errors within 15 minutes
+ * is left out for 10 minutes, or until it works again. Only errors that remain after all retries count. Kept in memory
+ * only.
  */
 
 interface ProviderHealth {
   providerId: string;
   requestCount: number;
-  /** Successes ONLY — the denominator behind avgLatencyMs. requestCount
-   *  counts errors too, and errors carry no latency: averaging over it
-   *  pulled the mean toward 0 as failures accumulated. */
+  /** Successful calls only, for the average time. Failed ones have no time. */
   successCount?: number;
   errorCount: number;
   rateLimitCount: number;
@@ -69,9 +49,7 @@ export const recordProviderSuccess = (providerId: string, latencyMs: number): vo
   entry.requestCount++;
   entry.lastSuccessAt = new Date().toISOString();
   entry.lastLatencyMs = latencyMs;
-  // The running average is over SUCCESSFUL requests only: errors increment
-  // requestCount (and never a latency sample), so folding them into the
-  // denominator silently dragged avgLatencyMs toward 0 as failures piled up.
+  // The average over successful calls.
   const successes = (entry.successCount ?? 0) + 1;
   entry.successCount = successes;
   entry.avgLatencyMs = successes === 1
@@ -98,12 +76,7 @@ export const recordProviderError = (providerId: string, error: unknown): void =>
   entry.recentErrorAts!.push(new Date().toISOString());
 };
 
-/**
- * Whether the provider is benched: ≥ COOLDOWN_ERROR_THRESHOLD persisted
- * errors in the last COOLDOWN_WINDOW_MS, and the bench window (starting at
- * the most recent error) has not elapsed. Consulted at roster build so a
- * failing provider loses its seat instead of sabotaging runs.
- */
+/** Is the provider left out at the moment? The time counts from the last error. */
 export const isProviderOnCooldown = (providerId: string, now = Date.now()): boolean => {
   const entry = health.get(providerId);
   if (!entry) return false;
@@ -114,6 +87,4 @@ export const isProviderOnCooldown = (providerId: string, now = Date.now()): bool
 };
 
 /** Remaining cooldown milliseconds (0 when not benched). */
-
-
 

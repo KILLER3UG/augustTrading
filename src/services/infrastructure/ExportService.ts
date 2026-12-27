@@ -332,9 +332,7 @@ export const EXPORT_RAW_KEY_CAP_BYTES = 512 * 1024;
  * that is too large is left out and named, and the data on the device stays as it is.
  */
 const EXPORT_KEY_CAPS: ReadonlyArray<{ prefix: string; bytes: number }> = [
-    // The chat store's own file ceiling is 32 MiB on desktop; a backup must be
-    // able to carry what the store can hold (chat images are stripped first).
-    // The shared 512 KB raw-key cap is for small preference blobs, not this.
+    // The chat files may be this large on the desktop, without pictures.
     { prefix: 'trade_chat_sessions_v1', bytes: 32 * 1024 * 1024 },
     // Kept apart from the chats, so that large results don't push chats out of the backup.
     { prefix: 'trade_tool_payloads_v1', bytes: 256 * 1024 },
@@ -342,9 +340,7 @@ const EXPORT_KEY_CAPS: ReadonlyArray<{ prefix: string; bytes: number }> = [
     { prefix: 'trade_session_model_v1', bytes: 1024 * 1024 },
     { prefix: 'desk_tools_forged_v1', bytes: 256 * 1024 },
     { prefix: 'trading_checklist_v1', bytes: 64 * 1024 },
-    // The ledger's own store cap is 200 KiB (`LEDGER_BYTE_CAP`); the backup cap
-    // sits just above it so a normally-pruned store is never left out, and a
-    // corrupt oversized one is named rather than silently truncated.
+    // Just above the store's own limit of 200 KiB.
     { prefix: 'signal_ledger_v1', bytes: 256 * 1024 },
     // Store cap is 480 KiB (`CANDIDATE_LOG_BYTE_CAP`); same headroom rule.
     { prefix: 'candidate_log_v1', bytes: 512 * 1024 },
@@ -356,9 +352,7 @@ const EXPORT_KEY_CAPS: ReadonlyArray<{ prefix: string; bytes: number }> = [
     { prefix: 'background_tasks_v1', bytes: 128 * 1024 },
     // 120 days × 16 counters.
     { prefix: 'feature_usage_v1', bytes: 64 * 1024 },
-    // The tracker's own caps are 240 path points + 60 context points per
-    // position and 100 closed positions; 8 MiB carries a full store without
-    // truncating, while still bounding a runaway backup.
+    // Room for a full store: 100 closed positions with all their points.
     { prefix: 'tracked_positions_v1', bytes: 8 * 1024 * 1024 },
     { prefix: 'tracked_diagnoses_v1', bytes: 8 * 1024 * 1024 },
     { prefix: 'tracked_diagnosis_queue_v1', bytes: 256 * 1024 },
@@ -421,9 +415,10 @@ const STOREBACKED_DRAWING_PREFIXES: readonly string[] = [
     'trade_session_model_v1_',
 ];
 
-/** The tracker's dedicated store: FILE-backed on desktop, SQLite on native,
- *  and therefore invisible to both generic sweeps. The explicit loop below
- *  reads it through `readTrackingSnapshot`, the tracker's own backend. */
+/**
+ * Followed positions: files on the desktop, SQLite on phones. The general search doesn't find them, so
+ * `readTrackingSnapshot` reads them below.
+ */
 const TRACKED_STORE_PREFIXES: readonly string[] = [
     'tracked_positions_v1_',
     'tracked_diagnoses_v1_',
@@ -467,8 +462,7 @@ const mirrorToLocalStorage = (key: string, value: unknown): void => {
             ? value[RAW_STRING_ENVELOPE]
             : JSON.stringify(value));
     } catch (e) {
-        // Quota here is not a restore failure: the Preferences copy is written
-        // and reported. Say so, rather than marking the key failed.
+        // No room in localStorage isn't a failed restore: the main copy was written.
         console.warn(`[ExportService] Mirrored write to localStorage skipped for ${key}:`, e);
     }
 };
@@ -476,9 +470,7 @@ const mirrorToLocalStorage = (key: string, value: unknown): void => {
 const byteLength = (s: string): number =>
     (typeof TextEncoder !== 'undefined' ? new TextEncoder().encode(s).length : s.length);
 
-/** Put one swept value into the backup, applying the per-store cap. A capped
- *  store is LEFT OUT with a notice rather than truncated: a backup that silently
- *  lost the transcripts is worse than one that says it did. */
+/** Adds one value to the backup. A store that is too large is left out with a note, never cut. */
 const putSweptValue = (
     backup: Record<string, unknown>,
     notices: string[],
@@ -518,9 +510,7 @@ const hasImageBytes = (s: unknown): boolean => {
 export const mergeChatSessionsWithLive = async (key: string, backupValue: unknown): Promise<unknown> => {
     if (!Array.isArray(backupValue)) return backupValue;
     let live: unknown = null;
-    // On desktop the live sessions are in storeBackend files, not localStorage;
-    // the localStorage copy is a deliberate legacy mirror and can be older.
-    // Read the canonical preference/store path first, then fall back to web.
+    // On the desktop the files have the newest chats; the copy in localStorage can be older.
     try {
         const stored = await getPreference(key);
         if (stored !== null) live = JSON.parse(stored);
@@ -623,9 +613,7 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
         console.warn('[ExportService] Session-store sweep failed:', e);
     }
 
-    // The tracker's dedicated store is not part of the profile blob. Read it
-    // through its OWN backend: on native that is SQLite, which `readStore`
-    // cannot see.
+    // Through its own store: on phones this is SQLite.
     try {
         const user = getActiveUsername();
         const snapshot = await readTrackingSnapshot(user);
@@ -658,9 +646,7 @@ export const exportPreferencesData = async (): Promise<Record<string, unknown>> 
         console.warn('[ExportService] Case-book archive export failed:', e);
     }
 
-    // Only present when something was left out. Restores skip it as an
-    // un-allow-listed key, which is what makes the omission visible on both ends
-    // instead of a silent hole in the backup.
+    // Only when something was left out. A restore skips and reports it.
     if (notices.length) backup._backup_notices = notices;
 
     return backup;
@@ -773,10 +759,7 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'agent_threads_opened_v1',
     'desk_tools_forged_v1',
     'mcp_servers_v1_',
-    // The paper broker's account and its trade log (`paper_account_v1_<user>`,
-    // services/paper/PaperBrokerService). The export sweep already carries it;
-    // without this prefix a restore returned the fills but not the account
-    // that owns them.
+    // The paper account. Without it, a restore would bring back the trades but not their account.
     'paper_account_v1_', 'global_memory_v1', 'profile_memory_ext_v1_',
     'desk_idle_motion_v1',
     // Whatever a backup holds must be accepted here. `scripts/check-contracts.cjs` compares the two lists.
@@ -801,9 +784,7 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
 export const isRestorablePreferenceKey = (key: string): boolean =>
     RESTORABLE_PREFERENCE_KEYS.has(key) ||
     RESTORABLE_PREFERENCE_KEY_PREFIXES.some(prefix =>
-        // A desktop backup lists file-backed keys under their ESCAPED spelling
-        // (PreferencesService.getAllKeys → listedKeyFor), so a `:`-scoped or
-        // username-scoped key would be skipped by a canonical-prefix-only match.
+        // A desktop backup has the keys as in the file names, so both spellings count.
         key.startsWith(prefix) || key.startsWith(listedKeyFor(prefix)));
 
 /** Outcome of an importPreferencesData run (returned + logged; callers may ignore). */
@@ -840,8 +821,7 @@ const mergeProviderConfigsForImport = async (
     let grafted = 0;
     let reentry = 0;
 
-    // Normalize an endpoint for same-host comparison: validated → normalized
-    // URL, absent/empty → '', present-but-invalid → null (never equal).
+    // For comparing two addresses: the checked address, '' when missing, null when invalid.
     const normalizeEndpoint = (baseUrl: string): string | null => {
         if (!baseUrl) return '';
         const validation = validateProviderUrl(baseUrl);
@@ -936,9 +916,7 @@ export const importPreferencesData = async (
 
     for (const [key, value] of Object.entries(backup)) {
         try {
-            // The case-book archive is not a Preferences row: it belongs to its
-            // own IndexedDB store. Intercept it BEFORE the allow-list, which is
-            // about what may be written into Preferences.
+            // The archive of cases has its own database, so it is handled before the list of allowed keys.
             if (key.startsWith(`${CASE_ARCHIVE_KEY_PREFIX}:`)) {
                 const { restoreCaseArchive } = await import('../learning/caseBook/caseArchiveStore');
                 const restored = await restoreCaseArchive(key, value);
@@ -983,8 +961,6 @@ export const importPreferencesData = async (
             if (typeof writeValue === 'object') {
                 await setPreferenceObject(key, writeValue);
             } else {
-                // If it's a string, we might need setPreference, but setPreferenceObject handles objects
-                // wrapper might be needed if base is string
                 await setPreferenceObject(key, writeValue);
             }
             // The place where the store reads it.
@@ -996,9 +972,7 @@ export const importPreferencesData = async (
         }
     }
 
-    // A restore of the file-backed session stores replaced bytes under the
-    // running caches. Re-prime the chat store and drop the drawings mirror so
-    // the next read is the restored file, not the pre-import copy.
+    // The files behind the running caches have changed, so the chats and drawings are loaded anew.
     const restoredSessionStores = Object.keys(backup).some(k =>
         k.startsWith('trade_chat_sessions_v1')
         || k.startsWith('trade_session_drawings_v1_')

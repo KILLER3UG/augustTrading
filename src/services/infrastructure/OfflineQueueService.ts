@@ -1,12 +1,6 @@
 /**
- * OfflineQueueService - Queues failed requests when offline and syncs when back online
- * Uses IndexedDB for persistence across sessions
- *
- * PROFILE ISOLATION: every item is stamped with the username that enqueued
- * it, and processQueue only replays items belonging to the CURRENT active
- * user (setActiveUser is wired into the profile-switch path). Without that
- * gate, one profile's queued analyses would run inside another profile's
- * session — the audit §2.5 unscoped-service finding for this file.
+ * Keeps requests that failed without internet and sends them later. They survive a restart (IndexedDB). Each one
+ * belongs to a trader and is only sent while that trader is active.
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
@@ -26,9 +20,7 @@ interface QueuedRequest {
     type: 'analysis' | 'summary' | 'strategySearch';
     /** Read back from storage, so untrusted: each handler narrows its own payload. */
     payload: unknown;
-    /** Profile that enqueued the item. Populated at enqueue time (callers
-     *  may omit it); items written before user-scoping have no field and
-     *  are treated as belonging to whoever is active on first processing. */
+    /** The trader. Older entries have none and count for whoever is active. */
     username?: string;
     createdAt: string;
     retryCount: number;
@@ -40,10 +32,7 @@ let db: IDBDatabase | null = null;
 /** The profile whose items processQueue may replay. */
 let activeUser: string = getActiveUsername();
 
-/**
- * Wire the profile-switch path: from now on, only this user's items are
- * processed (another profile's queued work stays parked until they return).
- */
+/** Sets the active trader. The entries of others wait. */
 export const setActiveUser = (username: string): void => {
     activeUser = username;
 };
@@ -81,11 +70,7 @@ const initDB = (): Promise<IDBDatabase> => {
     });
 };
 
-/**
- * Run one request against the queue's object store and resolve with its
- * result. Every CRUD function below shares this transaction/onsuccess/
- * onerror shape; `onSuccess` is for the few that act on the stored value.
- */
+/** Runs one request on the database. `onSuccess` is for callers that need the stored value. */
 const runStoreRequest = async <T>(
     mode: IDBTransactionMode,
     operation: (store: IDBObjectStore) => IDBRequest<T>,
@@ -105,13 +90,7 @@ const runStoreRequest = async <T>(
     });
 };
 
-/**
- * Add a request to the offline queue. The `username` is stamped here (from
- * the argument when the caller knows it, otherwise from the module's
- * ACTIVE-USER marker — the same value processQueue gates on, so an item
- * enqueued by this session is always replayable by this session). Callers
- * that never pass it still get correct attribution.
- */
+/** Adds an entry for the given or the active trader. */
 const addToQueue = async (
     request: Omit<QueuedRequest, 'id' | 'createdAt' | 'retryCount' | 'username'> & { username?: string },
 ): Promise<string> => {
@@ -137,10 +116,7 @@ const getAllQueued = async (): Promise<QueuedRequest[]> => {
     return runStoreRequest('readonly', store => store.getAll());
 };
 
-/**
- * Get count of queued requests. Pass a username to count only that profile's
- * items (the badge should reflect what THIS session can actually replay).
- */
+/** The number of entries, for one trader if given. */
 const getQueueCount = async (username?: string): Promise<number> => {
     const items = await runStoreRequest<QueuedRequest[]>('readonly', store => store.getAll());
     return username ? items.filter(i => i.username === username).length : items.length;
@@ -176,12 +152,7 @@ const clearQueue = async (): Promise<void> => {
     devLog('[OfflineQueue] Queue cleared');
 };
 
-/**
- * Clear only one profile's queued requests — the delete-profile path needs
- * this: `clearQueue()` would destroy every other user's pending work too.
- * (Items enqueued before user-scoping carry no username and are left alone;
- * they can't be attributed to the deleted profile.)
- */
+/** Removes one trader's entries, for deleting a profile. Entries without a name stay. */
 export const clearQueueForUser = async (username: string): Promise<number> => {
     const items = await getAllQueued();
     let removed = 0;
@@ -203,12 +174,7 @@ interface QueueProcessingHandlers {
     onQueueEmpty?: () => void;
 }
 
-/** In-flight marker for processQueue. Two `online` transitions during one
- *  long replay used to snapshot the SAME items twice and run every callback
- *  concurrently (double-submit of a queued analysis). A reentrant call
- *  returns an all-zero result immediately instead of queueing behind — the
- *  in-flight pass already covers every currently-stored item, and anything
- *  enqueued mid-flight is picked up by the next trigger/backoff tick. */
+/** True while entries are being sent. A second call at the same time returns zeros, or everything would be sent twice. */
 let processingInFlight = false;
 
 /**
@@ -252,10 +218,7 @@ export const processQueue = async (handlers: QueueProcessingHandlers): Promise<{
         devLog(`[OfflineQueue] Processing ${items.length} queued items...`);
 
         for (const item of items) {
-            // PROFILE GATE: another user's queued item must never execute inside
-            // this session (wrong provider prefs, wrong trade log, wrong chat).
-            // Items predating the username field stay attributable to nobody —
-            // they run for whoever processes first (legacy, one-time window).
+            // Never send another trader's entry: it would use the wrong provider, trades and chat.
             if (item.username && item.username !== activeUser) {
                 devLog(`[OfflineQueue] Skipping ${item.id} - belongs to another profile`);
                 skipped++;

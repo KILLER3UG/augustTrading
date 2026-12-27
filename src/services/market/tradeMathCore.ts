@@ -1,18 +1,7 @@
 /**
- * tradeMathCore — the trade's arithmetic as a tool, pure math.
- *
- * It COMPOSES the canonical modules instead of re-deriving them: the planned
- * R:R is `utils/riskReward.plannedRiskRewardSigned` (nearest target,
- * direction-aware, refuses an inverted plan), the costs are
- * `utils/netRiskReward.roundTripCostR` (taker bps, slippage explicitly NOT
- * modeled), the break-even is `utils/netRiskReward.breakEvenWinRate`. A
- * second cost model here is exactly how the card and the journal drifted
- * apart once already.
- *
- * Sizing is ATR-aware: risk% of equity ÷ stop distance. The liquidation
- * price uses the isolated-margin approximation (1/leverage, maintenance
- * margin ignored) — the SAME approximation `utils/ticketSize.computeLiquidationBuffer`
- * documents — and is labelled as an estimate with the model named.
+ * The numbers of a trade: profit against risk, costs, break-even, size and liquidation. It uses the app's own
+ * functions, so that card and journal agree. The liquidation price is an estimate, 1 / leverage, without the exchange's
+ * maintenance margin.
  */
 
 import { plannedRiskRewardSigned, type PlannedRiskDirection } from '../../utils/riskReward';
@@ -28,8 +17,7 @@ export interface TradeMathInput {
     equityUsd?: number;
     /** Risk as a percent of equity (default 1). */
     riskPercent?: number;
-    /** Optional fixed dollar risk budget — takes precedence over `riskPercent`
-     *  of equity (matching `utils/ticketSize.computeContractSize`, O-170). */
+    /** A fixed amount to risk. It goes before `riskPercent`. */
     riskAmountUsd?: number;
     /** Leverage for the liquidation estimate (default 10). */
     leverage?: number;
@@ -75,15 +63,13 @@ export interface TradeMathRead {
         netRewardR: number | null;
     };
     atr: number | null;
-    /** Plan-shape checks derived from the numbers above — no new cost model,
-     *  no network. A flag is a reason to look again, never a refusal. */
+    /** Hints about the shape of the plan. They never refuse it. */
     checks: {
         /** |entry − stop| as % of entry. */
         stopPct: number;
         /** Stop wider than WIDE_STOP_PCT of entry. */
         wideStop: boolean;
-        /** Net reward at the nearest target is ≤ 0R after round-trip cost:
-         *  the fee eats the whole target (a fee-negative scalp). */
+        /** The fees eat the whole profit at the first target. */
         feeNegative: boolean;
         /** Cost as a share of gross reward at the nearest target (null when
          *  either is unknown or the plan is inverted). */
@@ -103,9 +89,7 @@ export const NOISE_STOP_ATR = 0.5;
 export const computeTradeMath = (input: TradeMathInput, candles: Kline[]): TradeMathRead | null => {
     const { entry, stopLoss } = input;
     if (!Number.isFinite(entry) || !Number.isFinite(stopLoss) || entry <= 0 || stopLoss <= 0) return null;
-    // A supplied target that is not a positive finite price REFUSES the read —
-    // silently dropping one used to let the remaining arithmetic print a bogus
-    // net figure (10.49R, 199.9R) beside the INVERTED PLAN stamp.
+    // A bad target stops the whole calculation. Leaving it out would give wrong numbers.
     for (const tp of input.takeProfits) {
         if (typeof tp === 'number' && (!Number.isFinite(tp) || tp <= 0)) return null;
     }
@@ -115,10 +99,7 @@ export const computeTradeMath = (input: TradeMathInput, candles: Kline[]): Trade
     });
     const stopDistancePct = (Math.abs(entry - stopLoss) / entry) * 100;
     const cost = roundTripCostR({ stopDistancePct });
-    // Net reward at the nearest target: gross reward in R minus the cost.
-    // An INVERTED plan quotes NO net figure: its signed reward is the distance
-    // to a level on the wrong side of entry, and arithmetic on it read like a
-    // real expectancy beside the refusal stamp.
+    // The profit at the nearest target after costs. A plan with its levels on the wrong side gets none.
     const grossRewardR = signed.risk > 0 && !signed.inverted ? signed.reward / signed.risk : 0;
     const netRewardR = !signed.inverted && cost.known ? Math.round((grossRewardR - (cost.costR as number)) * 10000) / 10000 : null;
     const breakEven = breakEvenWinRate({ rewardRatio: signed.ratio, costR: cost.costR });
@@ -151,8 +132,7 @@ export const computeTradeMath = (input: TradeMathInput, candles: Kline[]): Trade
         };
     }
 
-    // Liquidation: the isolated approximation, named. MMR ignored — the same
-    // stated limit computeLiquidationBuffer documents.
+    // An estimate; see above.
     let liquidation: TradeMathRead['liquidation'] = null;
     const leverage = input.leverage ?? 10;
     if (leverage > 0) {
@@ -242,11 +222,8 @@ export interface FundingDragInput {
 }
 
 /**
- * Funding carry in R: notional funding ÷ risk. A LONG pays a positive rate
- * (positive dragR = cost); a SHORT receives it (negative dragR = credit).
- * dragR = sign × rate × settlements × (entry / |entry − stop|) — e.g.
- * entry 100 / stop 95, rate 0.0001, 3 settlements → 3 × 0.0001 / 0.05
- * = +0.006 R of cost for the Long (earned by the Short). Pure — pinned.
+ * Funding in R: rate × number of payments × entry / |entry − stop|. A long pays a positive rate (a cost, so positive),
+ * a short receives it. Example: entry 100, stop 95, rate 0.0001, 3 payments → 0.006 R.
  */
 export const computeFundingDrag = (input: FundingDragInput): number => {
     const stopDistance = Math.abs(input.entry - input.stopLoss);

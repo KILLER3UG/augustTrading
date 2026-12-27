@@ -1,29 +1,9 @@
 /**
- * useRightPanel — the ONE right-panel contract (Stage 2, C3).
- *
- * Every surface in this app used to invent its own right-hand panel: the Trade
- * Chart AI dock pushes and drag-resizes, Advanced Analytics slides over the top
- * as a fixed overlay, the Journal aside is neither. A trader who learned one of
- * them had to learn three. This hook is the shared behaviour they now agree on:
- *
- *   PRESENTATION  `push` (takes its place beside the content) or `fullscreen`
- *                 (covers it). Below `fullscreenBelow` the window has no room
- *                 for a pushed panel beside a chart, so `push` silently stops
- *                 being an option — the panel goes fullscreen rather than
- *                 squeezing the content to nothing.
- *   HIDE ≠ CLOSE  A closed panel stays MOUNTED. Collapsing the dock must not
- *                 throw away a composer draft or an in-flight turn; see
- *                 tests/rightPanelContract.test.tsx.
- *   WIDTH         Persisted per SURFACE, not globally: the width that suits the
- *                 Trade chart is not the width that suits the Journal.
- *   NO TRANSITION ON RESIZE  A drag that eases is a drag that lags behind the
- *                 pointer, which reads as a broken handle. Transitions are
- *                 suppressed for the duration and restored on release.
- *   TABS          More than one open panel gets capsules in one strip. Panels
- *                 stay mounted behind them, so switching does not reset work.
- *
- * Deliberately NOT here: what a panel CONTAINS. This is geometry and lifecycle
- * only, so a panel cannot grow its own idea of how it should be sized.
+ * How every panel on the right works.
+ * - It is beside the content (`push`) or covers it (`fullscreen`). In a narrow window it always covers it.
+ * - Closing hides it but keeps it alive, so a draft or a running answer isn't lost.
+ * - Each page remembers its own width.
+ * - While it is being dragged there is no animation.
  */
 
 import { useCallback, useEffect, useMemo, useState } from 'react';
@@ -48,11 +28,7 @@ interface UseRightPanelOptions {
     minWidth: number;
     maxWidth: number;
     fullscreenBelow?: number;
-    /**
-     * A pre-Phase-2 width key to adopt on first read, so upgrading does not
-     * silently reset the width someone already dragged to. Migrated once; the
-     * new key is written immediately so the legacy key is never consulted twice.
-     */
+    /** An older key for the width. Read once, then stored under the new one. */
     legacyWidthKey?: string;
 }
 
@@ -73,9 +49,10 @@ interface UseRightPanel {
     close: (id: string) => void;
     setActive: (id: string) => void;
     resetWidth: () => void;
-    /** Commit a width directly. Used when the real layout width differs from the
-     *  stored one — an expanded panel sized by flex, for instance — so the next
-     *  drag gesture starts from what the user can actually see. */
+    /**
+     * Sets the width. For when the visible width differs from the stored one, so that dragging starts from what is
+     * seen.
+     */
     setWidth: (px: number) => void;
     startResize: (event: React.PointerEvent) => void;
 }
@@ -115,7 +92,7 @@ export function useRightPanel(options: UseRightPanelOptions): UseRightPanel {
         try { localStorage.setItem(widthKey, String(clamped)); } catch { /* private mode */ }
     }, [minWidth, maxWidth, widthKey]);
 
-    // ── Presentation ──────────────────────────────────────────────────────
+    // Beside or full
     const [viewportWidth, setViewportWidth] = useState(() =>
         (typeof window === 'undefined' ? 1280 : window.innerWidth));
     useEffect(() => {
@@ -126,15 +103,13 @@ export function useRightPanel(options: UseRightPanelOptions): UseRightPanel {
     const presentation: RightPanelPresentation =
         viewportWidth < fullscreenBelow ? 'fullscreen' : 'push';
 
-    // ── Registry ──────────────────────────────────────────────────────────
+    // Which panels there are
     const register = useCallback((dock: RightPanelDock) => {
         setDocks(prev => (prev.some(d => d.id === dock.id) ? prev : [...prev, dock]));
     }, []);
 
     const open = useCallback((id: string) => {
-        // One rule for "bring this panel to the front": if it is already open it
-        // moves to the end, if not it opens. The alternative — treating a repeat
-        // open as a no-op — leaves a second click looking like nothing happened.
+        // Opening a panel that is already open brings it to the front.
         setOpenIds(prev => (prev.includes(id)
             ? [...prev.filter(x => x !== id), id]
             : [...prev, id]));
@@ -143,24 +118,18 @@ export function useRightPanel(options: UseRightPanelOptions): UseRightPanel {
     const close = useCallback((id: string) => {
         setOpenIds(prev => {
             const next = prev.filter(x => x !== id);
-            // Closing the visible panel must leave a visible one behind, not an
-            // empty panel with the strip showing a tab that no longer exists.
+            // When the visible panel closes, the one before it shows.
             return next;
         });
     }, []);
 
     const activeId = openIds.length ? openIds[openIds.length - 1] : null;
-    // Selecting a capsule and opening a panel are the same operation — both mean
-    // "show this one" — so there is one code path and one ordering rule.
+    // Choosing a tab is the same as opening it.
     const setActive = open;
 
     const resetWidth = useCallback(() => commitWidth(defaultWidth), [commitWidth, defaultWidth]);
 
-    // ── Drag resize ───────────────────────────────────────────────────────
-    // The gesture is shared with the column handles (useDragResize); the
-    // transition suppression is released only on pointerup — see the note on
-    // UseRightPanel.isResizing. The panel is on the right, so dragging LEFT
-    // grows it.
+    // Dragging. The panel is on the right, so dragging left makes it wider.
     const handleDrag = useCallback((deltaX: number, startWidth: number) => {
         commitWidth(quantizeDragDimension(startWidth - deltaX, minWidth, maxWidth, true));
     }, [commitWidth, minWidth, maxWidth]);

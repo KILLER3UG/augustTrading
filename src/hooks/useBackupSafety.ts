@@ -1,25 +1,9 @@
-/**
- * useBackupSafety — the two backup guards that belong to the session, not to a
- * surface: the best-effort snapshot when the desktop app closes, and the
- * freshness watchdog that says so out loud when the cadence stops.
- *
- * Both were lifted out of App.tsx unchanged. The watchdog's numbers are
- * documented below; the exit backup is throttled so quick relaunches do not
- * churn backup files.
- */
+/** Makes a backup when the desktop app closes, and warns when the automatic backups stop. */
 import { useEffect, useRef } from 'react';
 import type { BackupMetadata } from '../services/infrastructure/BackupService';
 
-// ─── Backup freshness watchdog ───────────────────────────────────────────────
-// `createBackup` catches its own error and returns NULL (BackupService.ts:223-226),
-// so a caller's `.catch()` never even fires — a failed backup was invisible.
-// The 30-minute scheduler ignores that null too, so the trader's "I have a
-// backup every 30 minutes" belief could be wrong for as long as the app ran.
-//
-// These are the watchdog's own numbers. The cadence is BackupService's
-// AUTO_BACKUP_INTERVAL_MS (30 minutes); the grace is one extra round, so a
-// single slow write is not an alarm; the repeat is long, because a broken
-// cadence does not need re-announcing every 40 minutes.
+// A backup is due every 30 minutes. `createBackup` returns null when it fails, so nobody would notice otherwise. The
+// warning comes after one missed round and isn't repeated often.
 const BACKUP_CADENCE_MS = 30 * 60 * 1000;
 const BACKUP_WATCHDOG_GRACE_MS = 10 * 60 * 1000;
 const BACKUP_WATCHDOG_REPEAT_MS = 2 * 60 * 60 * 1000;
@@ -35,10 +19,7 @@ interface UseBackupSafetyArgs {
 }
 
 export function useBackupSafety({ activeUsername, activeUsernameRef, toast }: UseBackupSafetyArgs): void {
-    // F6: best-effort backup when the desktop app closes — the unload flush
-    // protects the DB, but a fresh snapshot guards against IndexedDB
-    // eviction/corruption between the 30-minute auto-backups. Throttled to
-    // once per 10 minutes so quick relaunches don't churn backup files.
+    // At most one every 10 minutes, so that quick restarts don't make many files.
     const lastExitBackupRef = useRef(0);
     useEffect(() => {
         const onBeforeUnload = () => {
@@ -46,14 +27,8 @@ export function useBackupSafety({ activeUsername, activeUsernameRef, toast }: Us
             if (Date.now() - lastExitBackupRef.current < 10 * 60 * 1000) return;
             lastExitBackupRef.current = Date.now();
             if (activeUsernameRef.current) {
-                // Best-effort: IndexedDB transactions started in beforeunload
-                // usually complete in Chromium, and a failed write is
-                // non-fatal — the 30-minute auto-backup is the real safety
-                // net. But it is NOT silent: `createBackup` swallows its own
-                // error and resolves to null, so the null IS the failure
-                // signal and it used to be dropped on the floor here.
-                // The window is closing, so a toast is not an option — the
-                // console is the signal, and it names what was lost.
+                // This usually finishes while the window closes. If not, the automatic backups remain. A failure can
+                // only go to the console here.
                 void import('../services/infrastructure/BackupService').then(m => m.createBackup(activeUsernameRef.current ?? ''))
                     .then((metadata) => {
                         if (metadata) return;
@@ -75,16 +50,7 @@ export function useBackupSafety({ activeUsername, activeUsernameRef, toast }: Us
         return () => window.removeEventListener('beforeunload', onBeforeUnload);
     }, []);
 
-    // ── Backup freshness watchdog ───────────────────────────────────────────
-    // A failed backup used to produce NO signal at all: `createBackup` returns
-    // null on failure and the 30-minute scheduler ignores that null, so the
-    // trader believed they had a backup cadence and learned the truth only
-    // when they needed a restore. This watches the one signal the backup
-    // store already publishes — the newest backup's timestamp — and says so
-    // out loud when the cadence stops.
-    //
-    // It NEVER writes anything: it is a watchdog, not a backup, so it cannot
-    // double the cadence or change what lands on disk.
+    // Looks at the time of the newest backup and warns when it is too old. It never writes a backup itself.
     useEffect(() => {
         if (!activeUsername) return;
         let cancelled = false;

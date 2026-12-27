@@ -1,25 +1,12 @@
 /**
- * agentBridgeService — the renderer half of the AGENT BRIDGE
- * (agentBridgeCore explains the path and the scopes).
- *
- * Main forwards each authenticated request over IPC; this answers it with the
- * desk's own machinery:
- *   status       who is connected to what (user, chart symbol, scope, tools).
- *   tools.list   the desk tools this scope may call, with their JSON schemas.
- *   tools.call   one desk tool through `executeDeskTools` — the executor every
- *                seat uses, with its allow-list, memory switch and cache. An
- *                emit_signal / present_trade gets the SAME holds the desk loop
- *                applies (the trader's before_commit triggers, then the recall
- *                hold): the agent reads the hold and calls again to commit.
- *   desk.ask     a message to August itself: it becomes a harness turn in the
- *                thread on screen, August answers with its own seat and tools,
- *                and the reply comes back to the agent (full scope only).
- *   desk.read    the latest entries of a desk thread.
- *
- * Every call that changes something (a write, a presented plan, a drawing) is
- * written to the autonomy ledger as subsystem "agent", so the trader's
- * activity feed shows which agent did what. Memory tools honour the trader's
- * global memory switch exactly as the desk does.
+ * Answers the requests of outside agents (agentBridgeCore has the rules).
+ * - status: who is connected, the chart's coin, the access and the tools.
+ * - tools.list: the tools this access allows.
+ * - tools.call: runs one tool, in the same code as August's own. A trade can be held first; the agent reads why and
+ * calls again.
+ * - desk.ask: a question to August, answered in the open thread (full access only).
+ * - desk.read: the newest entries of a thread.
+ * Everything that changes something is shown to the trader.
  */
 import { memoryProfile, profileStatus, requestedProfile } from './agentProfileBinding';
 import type { LoggedTrade } from '../../types';
@@ -34,14 +21,11 @@ import { savedConversations, wholeChat } from '../trade/savedChats';
 import { noteAgentRequest } from '../learning/featureUsage';
 
 interface AgentSession {
-    /** Tools that returned ok in this agent session — a before_commit rule
-     *  checks against it, like the desk's `toolsRunThisTurn`. */
+    /** The tools that worked in this agent's session. The trader's "before a trade" rules look at this. */
     ran: Set<string>;
     /** Coin+direction pairs whose recall record was already shown. */
     recallShown: Set<string>;
-    /** The skill review the one pen requires, carried across calls exactly
-     *  as the desk loop carries it across rounds: a skill_manage needs a
-     *  skill_index from an EARLIER call and the version skill_view showed. */
+    /** For changing a skill: the agent must have read the list of skills and the present version in an earlier call. */
     skillIndexVersion?: string;
     skillOpened: Map<string, string>;
     /** Set by `profile_use`, `profile_setup` or `profile_create`. */
@@ -51,8 +35,7 @@ interface AgentSession {
 
 /** The journal as the app holds it now; null until it is loaded. */
 let readTrades: () => readonly LoggedTrade[] | null = () => null;
-/** The desk tools that read the journal (`context.trades`). From a missing one
- *  they would say "no trades", so they wait for it. A test keeps this list whole. */
+/** These tools read the journal and wait until it is loaded. Otherwise they would say "no trades". */
 export const JOURNAL_TOOLS: ReadonlySet<string> = new Set([
     'get_trade_log', 'risk_state', 'setup_base_rate', 'playbook_attribution', 'meta_label', 'recall',
     'get_setup_history_stats', 'run_monte_carlo', 'amt_auction_snapshot', 'run_screener', 'find_best_setups',
@@ -118,8 +101,7 @@ const logAgentCall = async (agent: string, name: string, ok: boolean, detail: st
     } catch { /* the ledger never blocks the call it records */ }
 };
 
-/** Local usage counters (featureUsage) — what `bench:usage` judges agent
- *  access by. Never sent anywhere; a lost count never fails the request. */
+/** Counts calls on this computer, for `bench:usage`. Nothing is sent anywhere, and a failed count is ignored. */
 const countAgent = async (kind: 'call' | 'ask', outcome: { ok: boolean; write?: boolean }): Promise<void> => {
     try {
         noteAgentRequest(kind, outcome);
@@ -158,8 +140,7 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
     const trades = readTrades();
     if (!trades && JOURNAL_TOOLS.has(name)) throw new Error(`${name} needs the trade journal, which August has not loaded yet: open August and try again in a moment`);
 
-    // Chart, watch and plan-card tools run on the live canvas, and proposals
-    // put a card in the thread: both through the desk panel's own executor.
+    // These need the open chart, or show a card, so the desk panel runs them.
     if (chartTools.includes(name) || needsTraderCard(name, args)) {
         const refusal = agentChartRefusal(name, args);
         if (refusal) throw new Error(refusal);
@@ -183,8 +164,7 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
         sessionId: `agent:${req.agent}`,
         ...(profile ? { profileUsername: profile } : {}),
         skillReview: { indexVersion: session.skillIndexVersion, opened: session.skillOpened },
-        // The canvas the trader is looking at: `get_chart_view` reads it and
-        // an emit_signal stamps its live mark, exactly as in the desk's turn.
+        // The chart the trader is looking at.
         ...(sink?.getChartSnapshot ? { getChartSnapshot: sink.getChartSnapshot, chartInterval: sink.interval } : {}),
     });
     if (res.ok) session.ran.add(name);
@@ -221,8 +201,7 @@ const show = (chat: string): string => {
     return chat;
 };
 
-/** Put the chat an ask names on screen and return its id: a chat by id, a
- *  bot's own chat, a new chat, or the one already there. */
+/** Opens the chat the question names and returns its id: by id, a bot's chat, a new one, or the one already open. */
 const openAskedChat = async (params: Record<string, unknown>): Promise<string> => {
     const chat = text(params.chat);
     const botName = text(params.bot);
@@ -264,9 +243,7 @@ const chatShown = async (sid: string): Promise<void> => {
     for (let i = 0; i < 60 && !shown(); i += 1) await new Promise(r => setTimeout(r, 50));
 };
 
-/** Ask August: queue the message as a harness turn in the asked chat and wait
- *  for the answer. The desk panel drains the queue when the thread is idle
- *  (TradeChatPanel), so the app must be open on the desk. */
+/** Sends the question to August and waits for the answer. The desk must be open in the app. */
 const deskAsk = async (req: BridgeRequest): Promise<unknown> => {
     const message = text(req.params.message);
     if (!message) throw new Error('message is required');
@@ -276,8 +253,7 @@ const deskAsk = async (req: BridgeRequest): Promise<unknown> => {
     cs.queueHarnessSignal(asked, sid, req.params.fullAnalysis === true);
     const timeout = Math.max(10_000, Math.min(ASK_TIMEOUT_MS, Number(req.params.timeoutMs) || ASK_TIMEOUT_MS));
     return new Promise((resolve) => {
-        // What the chat held when this ask left the queue: an answer that was
-        // already on its way belongs to someone else's question.
+        // What was in the chat before. An answer already on its way belongs to another question.
         let seen: Set<string> | null = null;
         let sawRun = false;
         const finish = (out: unknown): void => { clearTimeout(timer); unsubscribe(); resolve(out); };
@@ -288,8 +264,8 @@ const deskAsk = async (req: BridgeRequest): Promise<unknown> => {
             seen ??= new Set(entries.map(e => e.id));
             if (snap.running[sid]) { sawRun = true; return; }
             const fresh = entries.filter(e => !seen?.has(e.id) && e.role === 'ai' && !e.notice && !e.streaming);
-            // The first run after the ask left the queue is its own. One that
-            // ended without a row was stopped; the next answer is not ours.
+            // The first run after that is ours. If it ended without an answer it was stopped, and the next answer isn't
+            // ours.
             if (sawRun && fresh.length === 0) finish({ sessionId: sid, reply: '', error: 'the trader stopped this turn before August answered' });
             else if (sawRun) {
                 const reply = fresh[fresh.length - 1];
@@ -361,13 +337,10 @@ export interface AgentBridgeStatus {
     error: string | null;
 }
 
-/** True for the Node client scripts; a native `august-mcp(.exe)` /
- *  `august-cli(.exe)` from `crates/august-cli` runs on its own. */
+/** Is this one of the Node scripts, or a program of its own from crates/august-cli? */
 export const isScriptClient = (path: string): boolean => /\.c?js$/i.test(path.trim());
 
-/** The command that launches a client file: `node "<path>"` for the Node
- *  scripts, the quoted binary alone for a native one. Quoted: the installed
- *  app's folder has a space. */
+/** The command that starts a client. In quotes, because the app's folder has a space in its name. */
 export const clientCommand = (path: string): string => {
     const quoted = `"${path.replace(/\\/g, '/')}"`;
     return isScriptClient(path) ? `node ${quoted}` : quoted;
@@ -435,8 +408,7 @@ export const connectAgentClient = async (clientId: string): Promise<ConnectAgent
 
 let stop: (() => void) | null = null;
 
-/** Listen for forwarded requests (desktop only; a no-op in the browser build).
- *  `trades` lets an agent's trade log and risk check see what the trader sees. */
+/** Listens for requests, on the desktop only. `trades` gives an agent the same trades the trader sees. */
 export const startAgentBridge = (trades?: () => readonly LoggedTrade[] | null): void => {
     if (trades) readTrades = trades;
     if (stop) return;

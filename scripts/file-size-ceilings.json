@@ -23,7 +23,6 @@
   "src/services/infrastructure/SessionService.ts": 499,
   "src/services/infrastructure/SqliteService.ts": 677,
   "src/services/infrastructure/dbService.ts": 547,
-  "src/services/market/setupReplayCore.ts": 457,
   "src/services/providers/GenericAnalysisService.ts": 973,
   "src/services/providers/GenericProviderService.ts": 2437,
   "src/services/providers/contextCompact.ts": 777,

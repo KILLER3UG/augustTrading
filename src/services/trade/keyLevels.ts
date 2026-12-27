@@ -1,14 +1,7 @@
 /**
- * keyLevels — the protocol for "the model found key levels": Chart AI ends
- * an analysis with a fenced `key-levels` block (one level per line:
- * `LABEL | PRICE | CONTEXT`); the dock parses it out of the answer, renders
- * it as the prototype's Key Levels card, and the card's chart toggle pushes
- * the levels to the canvas as price lines (master switch = show all, row
- * click = pin — pinned lines survive the switch turning off, row hover =
- * transient preview). This module is the single source of truth for both
- * surfaces (table rows and chart lines are derived from the same parse), and
- * it is PURE — no React, no chart, no network — so the parser and the
- * visibility rules are unit-testable.
+ * Reads the levels a model writes at the end of an analysis: a `key-levels` block with one level per line, `LABEL |
+ * PRICE | CONTEXT`. The dock shows them as a card, and the chart as lines. A switch shows all; a click pins one, so
+ * that it stays when the switch is off; pointing at a row shows it briefly.
  */
 
 import { parsePrice as parsePriceCanonical } from '../../utils/analysisUtils';
@@ -27,11 +20,13 @@ export interface ModelKeyLevel {
     color: string;
 }
 
-/** How a level line should look on the canvas right now:
- *  hidden  → no line at all
- *  shown   → the default dimmed dashed line (master switch on)
- *  pinned  → the user clicked the row; stays on even with the switch off
- *  preview → the user is hovering the row; full strength until they leave  */
+/**
+ * How a level looks on the chart:
+ * - hidden: no line
+ * - shown: a pale dashed line
+ * - pinned: stays, also with the switch off
+ * - preview: strong while the mouse is on the row
+ */
 type KeyLevelState = 'hidden' | 'shown' | 'pinned' | 'preview';
 
 interface ChartLevelLine {
@@ -42,9 +37,7 @@ interface ChartLevelLine {
     state: KeyLevelState;
 }
 
-/** One message's level set, stamped with the coin it belongs to — the chart
- *  ignores a payload drawn for another instrument (BTC levels never paint on
- *  an ETH chart), mirroring the model-drawings coin guard. */
+/** The levels of one message, with their coin. The chart ignores them for another coin. */
 export interface MessageLevelLines {
     symbol: string;
     lines: ChartLevelLine[];
@@ -63,14 +56,10 @@ const MAX_LEVELS = 12;
 const MAX_LABEL = 24;
 const MAX_CONTEXT = 140;
 
-/** Closed fenced blocks + (for stripping) an OPEN block — a `key-levels`
- *  fence with no closer is mid-stream: its partial body must never flash in
- *  the transcript, so `clean` cuts from the opening fence to the end. */
+/** A block without an end is still being written. The text is cut before it, so that it doesn't show. */
 const OPEN_FENCE_RE = /```[ \t]*(?:august-)?key-levels[^\n]*\n?/i;
 
-/** Positive-price read over the CANONICAL parser (utils/analysisUtils) —
- *  range-aware and annotation-safe, so a chart line uses the same value the
- *  plan math reads ("3210 - 3220" → midpoint, never "94500 4h" → 945004). */
+/** A price above zero, read as everywhere: a range is its middle, and "94500 4h" is 94500. */
 const parsePrice = (raw: string): number | null => {
     const n = parsePriceCanonical(raw);
     return Number.isFinite(n) && n > 0 ? n : null;
@@ -112,15 +101,11 @@ interface ParsedKeyLevels {
     hadBlock: boolean;
 }
 
-/** Pull every `key-levels` block out of a model answer. Tolerant by design:
- *  junk lines are skipped, caps clamp the rest, and an unterminated block
- *  (streaming) is stripped from the display text without yielding levels —
- *  the card only ever renders from a CLOSED block.
- *
- *  Memoized by text on purpose: the dock re-renders every second (mark-price
- *  tick) and re-parses every AI message; without a stable result identity
- *  `React.memo(KeyLevelsCard)` never hits and each toggle/hover push repaints
- *  the whole transcript. Same text → same object. */
+/**
+ * Finds all `key-levels` blocks in an answer. Bad lines are skipped. An unfinished block is removed from the text but
+ * gives no levels. Results are remembered by text, because the dock draws every second and the card should only be
+ * drawn when something changed.
+ */
 const PARSE_CACHE_MAX = 48;
 const parseCache = new Map<string, ParsedKeyLevels>();
 export const parseKeyLevels = (text: string): ParsedKeyLevels => {
@@ -153,9 +138,7 @@ const parseKeyLevelsUncached = (text: string): ParsedKeyLevels => {
     levels.sort((a, b) => b.price - a.price);
     // Re-id after sorting so ids stay positional (kl0 = top row = top line).
     levels.forEach((l, i) => { l.id = `kl${i}`; });
-    // Display text: drop closed blocks, then — if a still-OPEN fence remains
-    // (mid-stream) — cut it and everything after it, so the partial body
-    // never flashes in the transcript.
+    // First the finished blocks, then everything from an unfinished one on.
     let clean = text.replace(/```[ \t]*(?:august-)?key-levels[^\n]*\n[\s\S]*?```[ \t]*\n?/gi, '');
     const open = OPEN_FENCE_RE.exec(clean);
     if (open) clean = clean.slice(0, open.index);
@@ -164,10 +147,8 @@ const parseKeyLevelsUncached = (text: string): ParsedKeyLevels => {
 };
 
 /**
- * The chart visibility model (mirrors the prototype's CSS exactly):
- * master ON  → every level is drawn (dim), pinned/hovered at full strength;
- * master OFF → only PINNED levels stay drawn (hover does nothing while off);
- * hover previews only a level that is currently drawn.
+ * Which lines are drawn. With the switch on, all of them, and those pinned or pointed at stronger. With it off, only
+ * the pinned ones.
  */
 export const deriveChartLines = (
     levels: ModelKeyLevel[],

@@ -1,25 +1,7 @@
 /**
- * Prompt registry — every user-editable prompt in the app.
- *
- * The Settings → Prompts tab renders this list; edits are stored by
- * PromptOverrideService and applied at call time via getPrompt(id, fallback).
- * `fallback` is the built-in default (shown in the editor and used by
- * "Reset to default"). `usage` is a human-readable list of where the prompt
- * reaches a model.
- *
- * THE FALLBACK IS IMPORTED, NEVER RESTATED. An entry used to carry its own
- * copy of the prompt text, and three of those copies had drifted from the
- * constant they shadowed: `strategy.summarize_pdf` was 366 characters short
- * and dropped the mandatory `Family` line, so "Reset to default" installed a
- * prompt that made every uploaded strategy parse with no `strategyFamily`
- * (the field the skill attribution and the family grouping both read);
- * the notebook prompts were each 107 characters short and
- * missing the line that forbids writing into `skills/`. A restated copy is a
- * drift waiting to happen, so every fallback below is the SAME STRING the
- * call site passes to `getPrompt` — imported, so the two cannot diverge.
- * The registry↔ids equality is pinned by `scripts/check-contracts.cjs`; the
- * vitest suite that used to pin the fallback identity was deleted with the
- * whole suite on 2026-10-23.
+ * All prompts that can be changed in the app. PromptOverrideService stores the changes, and `getPrompt(id, fallback)`
+ * reads them. `fallback` is the original text and is always imported, never copied: a copy would drift from the real
+ * one, and a reset would install the wrong text. `usage` says where the prompt is used.
  */
 
 import {
@@ -81,9 +63,6 @@ export const PROMPT_REGISTRY: PromptRegistryEntry[] = [
         name: 'PDF Strategy Summarizer',
         description: 'Turns uploaded PDF book text into concise, actionable trading strategies (used when summarizing an upload in Settings → Strategies).',
         usage: ['PDF upload summarization (Settings → Strategies)'],
-        // IMPORTED, not restated: the restated copy was 366 characters short and
-        // dropped the mandatory `Family` line, so a reset installed a prompt
-        // that made every uploaded strategy parse with no strategyFamily.
         fallback: DEFAULT_SUMMARIZE_PROMPT,
     },
     {
@@ -107,11 +86,8 @@ export const PROMPT_REGISTRY: PromptRegistryEntry[] = [
         name: 'Closed-trade reflection (post-mortem at settlement)',
         description: 'When a trade closes, the memory model writes the row\'s post-mortem from the facts the settlement path already measured — the R it earned, the cost, the excursion, the benchmark, the regime and what the pre-trade gate said. Its `When …, do …` line feeds the journal-rules store; it no longer drafts a skill.',
         usage: ['Every closed WIN/LOSS trade (E-57 §1; the leg `craftSkillFromPostMortem` and the diary/lesson readers have been waiting on)'],
-        // IMPORTED, not restated: the note-shape contract (a plain `Lesson:`
-        // line and one When/do sentence) is read back by
-        // `extractLessonFromPostMortem` and `parseLessonClauses`, so an override
-        // that drops it costs the notebook its lesson — and the Settings diff
-        // has to show the truth about what runs.
+        // Its form matters: `extractLessonFromPostMortem` and `parseLessonClauses` read the `Lesson:` line and the
+        // When/do sentence.
         fallback: SETTLEMENT_REFLECTION_FALLBACK,
     },
     {

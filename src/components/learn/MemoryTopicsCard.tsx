@@ -15,50 +15,11 @@ import {
 
 import { TONE } from '../../utils/runStatus';
 /**
- * MemoryTopicsCard — the notebook read as CONTENT (gap 2 of
- * docs/plan/open-items.md).
- *
- * The reference's Settings → Memory opens on a list of named topics, each
- * with a one-line summary and an "Updated" stamp. August's memory tab opened
- * on the raw file manager, so finding out what the app believed meant reading
- * folders and markdown. This card is the index: every row IS a notebook file
- * (no copy, no second store — read live through the store subscription), and
- * pressing one opens the entry's detail in the right panel.
- *
- * The ROW GRAMMAR is the reference's, because the reference is what the owner
- * asked for:
- *
- *   - a SECTION HEADING per group (the notebook folder), the way the
- *     reference heads its list with "Topics" and "Areas";
- *   - THREE COLUMNS — the label (what the entry is called), the description
- *     (what it says, in one line) and the updated date (when it was last
- *     written). The columns are real: they come from the file's name, its
- *     summary and its `updatedAt`. Nothing here invents a timestamp;
- *   - HAIRLINES between the rows, not cards;
- *   - the SELECTED row is a raised panel, and it alone carries the
- *     pencil and the trash.
- *
- * What is deliberately NOT here: skills (the Skills tab's library owns those)
- * and harness-maintained files (diary/profile/rules — they regenerate, and a
- * Delete that does not stick is a lie the surface must not tell). Those stay
- * browsable in the file manager below.
+ * The list of memory entries: name, one line of text and the date, in groups by folder. Each row is a real file of the
+ * notebook, and a click opens it on the right. The dates come from the files; nothing is made up.
  */
 
-/**
- * The list's date column — ONE formatter for every memory surface.
- *
- * The reference writes the column two ways: "Updated Aug 21" for an entry
- * that has settled, and "Updated 4 days ago" for one that is still moving.
- * This keeps that rule and uses the repo's own clock (PHT day keys, so a
- * trading evening does not split across two days) and the repo's own date
- * formatter (`phtDay`).
- *
- * It LIVES in `services/learning/memoryTopics.ts` — the module that owns this
- * surface's vocabulary — because a vocabulary that two components import is
- * two vocabularies the moment one of them edits it. This re-export keeps the
- * old import path working, and the Settings card now reads the service
- * directly.
- */
+/** Defined in services/learning/memoryTopics.ts, so that every page writes the date the same way. */
 export { memoryUpdatedLabel };
 
 interface MemoryTopicsCardProps {
@@ -82,8 +43,7 @@ const MemoryTopicsCard: React.FC<MemoryTopicsCardProps> = ({ onOpenTopic }) => {
         return memoryTopicsFromStore(store.files, store.folders);
     }, [version]);
 
-    /** The rows, grouped by the notebook folder they live in. The group order
-     *  is the order the folders first appear in the (newest-first) list. */
+    /** By folder, in the order in which the folders first appear. */
     const groups = useMemo(() => {
         const byFolder = new Map<string, MemoryTopic[]>();
         for (const t of topics) {
@@ -94,8 +54,7 @@ const MemoryTopicsCard: React.FC<MemoryTopicsCardProps> = ({ onOpenTopic }) => {
         return [...byFolder.entries()].map(([name, rows]) => ({ name, label: memorySectionLabel(name), rows }));
     }, [topics]);
 
-    /** The notebook's owner — the cache this list reads is loaded for one
-     *  user, and a write must go to that user's notebook, not to a default. */
+    /** The trader the loaded notebook belongs to. Changes must go there. */
     const owner = (): string => getMemoryFilesOwner() ?? 'default';
 
     const openTopic = (t: MemoryTopic): void => {
@@ -147,9 +106,7 @@ const MemoryTopicsCard: React.FC<MemoryTopicsCardProps> = ({ onOpenTopic }) => {
         const editing = editingId === t.file.id;
 
         if (editing) {
-            // The pencil edits the entry where the entry is listed — the
-            // reference's list edits in place, and the notebook browser below
-            // keeps the full editor for the raw markdown.
+            // Editing happens in the row. The full text can be edited in the browser below.
             return (
                 <li key={t.file.id} className="px-1 py-2">
                     <div className="rounded-control bg-zinc-800 p-3">
@@ -210,9 +167,7 @@ const MemoryTopicsCard: React.FC<MemoryTopicsCardProps> = ({ onOpenTopic }) => {
                             {memoryUpdatedLabel(t.file.updatedAt)}
                         </span>
                     </button>
-                    {/* The actions sit in their own column, and that column is
-                        the same width on every row — so the dates above stay
-                        aligned whether or not this row is the selected one. */}
+                    {/* The buttons have a column of the same width in every row, so that the dates line up. */}
                     <span className="flex w-16 shrink-0 justify-end gap-1">
                         {selected && (
                             <>

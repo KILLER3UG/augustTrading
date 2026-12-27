@@ -1,23 +1,10 @@
 /**
- * setupReplayCore — pure deterministic historical OHLCV pattern micro-backtester
- * ("`npm test` for Setups").
- *
- * Reuses the canonical playbook/structure detectors (`playbooksCore`,
- * `regimeCore`, `swingStructureCore`, `wyckoffCore`, `orderFlowCore`,
- * `vwapCore`, `zonesCore`, `smcStructure`), canonical fee math
- * (`utils/netRiskReward.roundTripCostR` / `FEE_TAKER_BPS`), and canonical
- * binomial CI (`signals/signalAccuracy.wilsonInterval95`).
- *
- * Anti-bias invariants:
- *   1. STRICT ZERO LOOKAHEAD: bar `i` sees ONLY `candles[0..i]` (bounded
- *      sliding suffix ending at `i`) and incremental Wilder ATR up to `i`.
- *   2. REALISTIC ENTRY: triggers on closed bar `i` enter at `candles[i + 1].open`.
- *   3. CONSERVATIVE INTRABAR RESOLUTION: if bar `j` touches BOTH stop and
- *      target, ALWAYS resolve as a LOSS (`stop`) first.
- *   4. NON-OVERLAPPING TRADES: at most one simulated trade open at a time;
- *      scan advances past `exitIdx` before evaluating the next trigger.
- *   5. FEE DRAG SIGN: subtract round-trip taker fee drag in R from EVERY
- *      closed trade's `netR` (winners shrink, losers deepen).
+ * Tests a setup on past candles, with the same detectors and fees as the live app. Kept strict:
+ * - A candle sees only itself and earlier ones.
+ * - Entry is at the open of the next candle.
+ * - Stop and target in one candle count as a loss.
+ * - Only one trade at a time.
+ * - Fees are taken off every trade.
  */
 
 import type { Kline } from '../../types/message';
@@ -162,8 +149,7 @@ export const evaluateSetupAtPrefix = (
     if (setup === 'wyckoff_spring' || setup === 'wyckoff_utad') {
         if (prefix.length < 40) return null;
         const slice = prefix.length > 50 ? prefix.slice(-50) : prefix;
-        // `readWyckoff` drops its trailing candle (`slice(0, -1)`), so appending
-        // a copy of `lastBar` evaluates bar `i` itself without touching `i + 1`.
+        // `readWyckoff` ignores its last candle, so it is given twice.
         const wy = readWyckoff([...slice, lastBar], atr);
         if (!wy || !wy.range) return null;
         const wantedKind = setup === 'wyckoff_spring' ? 'spring' : 'upthrust';
@@ -184,16 +170,15 @@ export const evaluateSetupAtPrefix = (
         const slice = prefix.length > 80 ? prefix.slice(-80) : prefix;
         ctx.candles = slice;
         ctx.structure = readStructure(slice);
-        // `detectEqualLevels` slices off its trailing candle (forming bar) — pass `slice` directly
-        // so equal-level pools are extracted strictly BEFORE `lastBar` (never cloning `lastBar`).
+        // `detectEqualLevels` ignores its last candle, which is right here: the levels must be from before it.
         const eq = detectEqualLevels(slice, 60);
         const poolLevels = [
             ...eq.equalHighs.map(h => ({ price: h.level, label: 'equal_highs' })),
             ...eq.equalLows.map(l => ({ price: l.level, label: 'equal_lows' })),
         ];
         if (poolLevels.length === 0 || !ctx.structure) return null;
-        // `detectSweepReversals` drops its trailing candle (`.slice(0, -1)`), so pad one extra element
-        // only here and require confirmation strictly on `lastBar` (`slice.length - 1`).
+        // `detectSweepReversals` ignores its last candle, so it is given twice, and only a result on the real last one
+        // counts.
         const padded = [...slice, lastBar];
         const sweeps = detectSweepReversals(padded, poolLevels, { atr }).filter(
             s => s.status === 'confirmed' && s.confirmIndex === slice.length - 1,
