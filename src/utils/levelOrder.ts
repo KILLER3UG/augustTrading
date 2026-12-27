@@ -7,7 +7,7 @@
  * entry" as an instant same-candle WIN. This module is the single rule
  * source, reused by:
  *  - schemas/tradeAnalysis.ts   — sanitize-time REPAIR (mirror + re-sort)
- *  - AccuracyValidationService  — direction-aware R:R validation
+ *  - proposalGate               — refuses a plan with its levels on the wrong side
  *  - outcomeEngine              — defense-in-depth refusal to score inverted plans
  *
  * Canonical rules (tolerant of missing legs):

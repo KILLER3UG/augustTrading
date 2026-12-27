@@ -8,7 +8,7 @@ import { APP_VERSION } from '../../constants/version';
 
 // Import services
 import { ReinforcementSignalService, ReinforcementSignal } from '../../services/learning/ReinforcementSignalService';
-import { getCalibrationSummary } from '../../services/validation/calibrationStore';
+import { highConfidenceWinRate as readHighConfidenceWinRate } from '../../services/validation/calibrationStore';
 import { fmtPercent } from '../../utils/formatters';
 import { chartColor } from '../../utils/themeColors';
 import GlobalLearningService from '../../services/learning/GlobalLearningService';
@@ -101,7 +101,7 @@ export const VersionHistoryDashboard: React.FC = () => {
     const providerLabel = (provider: string): string =>
         provider === 'pattern-memory-severity-detector' ? 'Severity Detector' : provider;
 
-    const highConfidenceWinRate = calibration ? getCalibrationSummary(calibration).high.winRate : null;
+    const highConfidenceWinRate = calibration ? readHighConfidenceWinRate(calibration) : null;
 
     // -- Modern Card Component --
     interface ModernCardProps {

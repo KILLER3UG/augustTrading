@@ -115,9 +115,48 @@ Scan like a pro: structure, liquidity, volume, session, the indicators that actu
 Public reply: first sentence is the call. Then a short brief of what you found — no numbered template, no TRADE PLAN BLOCK. If there is a trade, name Direction, Entry, Stop Loss, Take Profit 1, Probability: N%. If not, Neutral + the reason. Name the price that kills the idea.
 `;
 
-// Relocated here from the deleted debate-prompt file: these two are consumed by the
-// hybrid-packet path (hybridPacket/roomPrompt), never by a registry entry, so the
-// prompt-override registry deletion must not have taken them with it.
+/** This one and the two below go to agent rooms with the market picture (`hybridPacket/roomPrompt`). */
+export const ACCURACY_VALIDATION_PROMPT = `
+ **ACCURACY VALIDATION PROTOCOL (MANDATORY)**
+
+Before finalizing any trade recommendation, you MUST validate against these criteria:
+
+**1. MULTI-TIMEFRAME CONFLUENCE (Required for High Confidence)**
+- At least 2 timeframes must agree on direction for "Medium" confidence
+- At least 3 timeframes must agree for "High" confidence  
+- Any conflicting major timeframe (4H vs 1H) caps confidence at "Medium"
+
+**2. RISK/REWARD REQUIREMENTS**
+| Confidence | Min R:R Required |
+|------------|------------------|
+| High       | 2.0:1           |
+| Medium     | 1.5:1           |
+| Low        | 1.2:1           |
+
+- Stop loss MUST be at least 1x ATR from entry (otherwise: "Avoid")
+- Stop loss should respect technical structure (key levels, not arbitrary %)
+
+**3. VOLUME CONFIRMATION**
+- Low volume breakouts → Cap confidence at "Medium" (Family A trap risk)
+- OBV divergence against trade direction → "Low" or "Avoid"
+- CVD must align with trade direction for "High" confidence
+
+**4. MARKET REGIME ALIGNMENT**
+- Strong Trend (ADX>25): Avoid counter-trend trades
+- Ranging Market: Avoid breakout trades, use mean-reversion
+- Volatile Chop: Reduce position size, widen stops
+
+**5. DEVIL'S ADVOCATE (MANDATORY)**
+Before recommending any trade, list:
+• 3 reasons this trade could FAIL
+• 1 liquidity trap scenario
+• Current crowding risk (funding rate, L/S ratio)
+
+**6. CANDLE CONFIRMATION**
+- Warn if entering on unclosed candles
+- Suggest waiting for close confirmation on key breakouts
+`;
+
 export const INVALIDATION_THESIS_PROMPT = `
 🚫 **TRADE INVALIDATION THESIS (MANDATORY)**
 

@@ -1,7 +1,7 @@
 /** How often each confidence level proved right, for the active trader. Kept in a file, or in the preferences where files fail. */
 
 import { ConfidenceCalibration, GranularCalibrationEntry } from '../../types';
-import { initializeCalibration, updateGranularCalibration } from '../validation/calibrationStore';
+import { addCalibrationEntry, emptyCalibration } from '../validation/calibrationStore';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 import { devLog } from '../../utils/devLog';
 
@@ -27,7 +27,7 @@ const readFile = async (path: string): Promise<ConfidenceCalibration | null> => 
 };
 
 class GlobalLearningService {
-    private calibration: ConfidenceCalibration = initializeCalibration();
+    private calibration: ConfidenceCalibration = emptyCalibration();
     private activeUser: string | null = null;
     /** True only after a load that worked. Until then nothing is saved, or an empty record would replace the real one. */
     private isLoaded = false;
@@ -90,7 +90,7 @@ class GlobalLearningService {
             );
             return;
         }
-        this.calibration = updateGranularCalibration(this.calibration, entry);
+        this.calibration = addCalibrationEntry(this.calibration, entry);
         await this.save();
     }
 

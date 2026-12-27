@@ -113,7 +113,7 @@ export interface ProposalGate {
      * Plan-shape cautions (E-57 §5): the R:R floor for the stated confidence, a
      * stop tighter than 1× ATR, a stop wider than 3×, a stop further from entry
      * than 5%. Computed by the ONE function that owns those bands
-     * (`AccuracyValidationService.validateRiskReward`); `proposalGate.ts` is
+     * (`planShapeWarnings`); `proposalGate.ts` is
      * its one call site.
      *
      * They WARN. Per the owner's ruling, only an inverted plan refuses (that is

@@ -44,8 +44,6 @@
   "src/services/ui/AutoCaptureService.ts": 942,
   "src/services/ui/PriceAlertService.ts": 487,
   "src/services/validation/GateKeeperService.ts": 499,
-  "src/services/validation/calibrationPolicy.ts": 772,
-  "src/services/validation/calibrationStore.ts": 456,
   "src/types/analysis.ts": 474,
   "src/types/message.ts": 460,
   "src/types/trade.ts": 461,

@@ -1,35 +1,21 @@
-// Confidence Calibration - tracks actual outcomes per AI confidence level
-
-/**
- * Individual calibration entry for time-decay calculations.
- * Each logged trade creates a new entry to enable recency weighting.
- */
+/** One closed trade: the confidence the model gave, and how it ended. */
 export interface CalibrationEntry {
-  timestamp: string;  // ISO string when trade was logged
+  timestamp: string;
   confidence: 'High' | 'Medium' | 'Low' | 'Avoid';
   outcome: 'WIN' | 'LOSS';
 }
 
-/**
- * Trading session based on UTC time
- * - Asian: 00:00-08:00 UTC (Tokyo/Singapore)
- * - London: 08:00-16:00 UTC
- * - New York: 13:00-21:00 UTC
- * - Overlap: 13:00-16:00 UTC (London/NY overlap - highest volume)
- */
+/** `detectTradingSession` has the hours. `overlap` is when both London and New York are open. */
 export type TradingSession = 'asian' | 'london' | 'new_york' | 'overlap';
 
-/**
- * Extended calibration entry with granular tracking dimensions.
- * Tracks accuracy by coin, pattern, timeframe, regime, and AI provider.
- */
 export interface GranularCalibrationEntry extends CalibrationEntry {
-  coin?: string;                    // e.g., "BTCUSDT"
-  pattern?: string;                 // e.g., "Family C", "Bull Flag"
-  timeframe?: string;               // e.g., "1h", "4h"
+  coin?: string;
+  pattern?: string;
+  timeframe?: string;
   regime?: 'trending' | 'ranging' | 'volatile' | 'compression';
-  provider?: string;              // Which AI made this prediction (ProviderConfig id)
-  session?: TradingSession;         // Trading session when trade was taken
+  /** The provider's id. */
+  provider?: string;
+  session?: TradingSession;
 }
 
 export interface ConfidenceCalibrationStats {
@@ -38,24 +24,14 @@ export interface ConfidenceCalibrationStats {
   total: number;
 }
 
-/**
- * Provider-specific calibration stats
- */
-interface ProviderCalibration {
-  [providerId: string]: ConfidenceCalibrationStats;
-}
-
-/**
- * Granular calibration data for multi-dimensional accuracy tracking
- */
 export interface GranularCalibration {
   byCoin: { [coin: string]: ConfidenceCalibrationStats };
   byPattern: { [pattern: string]: ConfidenceCalibrationStats };
   byTimeframe: { [tf: string]: ConfidenceCalibrationStats };
   byRegime: { [regime: string]: ConfidenceCalibrationStats };
-  byProvider: ProviderCalibration;
-  bySession: { [session: string]: ConfidenceCalibrationStats }; // Asian/London/NY/Overlap
-  byDayOfWeek: { [day: string]: ConfidenceCalibrationStats };   // Monday, Tuesday, etc.
+  byProvider: { [providerId: string]: ConfidenceCalibrationStats };
+  bySession: { [session: string]: ConfidenceCalibrationStats };
+  byDayOfWeek: { [day: string]: ConfidenceCalibrationStats };
 }
 
 /**
@@ -102,20 +78,8 @@ export interface ConfidenceCalibration {
   low: ConfidenceCalibrationStats;
   avoid: ConfidenceCalibrationStats;
   lastUpdated?: string;
-  /**
-   * Individual timestamped entries, the raw history behind the buckets above.
-   * Kept so `updateCalibration` can prune entries past MAX_TRADE_AGE_DAYS
-   * instead of letting a months-old record keep a provider reading as
-   * calibrated forever.
-   */
+  /** The trades behind the counts above, from the last 90 days. */
   entries?: CalibrationEntry[];
-  /**
-   * Granular calibration data for multi-dimensional accuracy tracking.
-   * Tracks accuracy by coin, pattern, timeframe, regime, and provider.
-   */
   granular?: GranularCalibration;
-  /**
-   * Extended entries with granular dimensions for detailed analysis.
-   */
   granularEntries?: GranularCalibrationEntry[];
 }

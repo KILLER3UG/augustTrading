@@ -11,8 +11,7 @@
 
 import { fetchGateInputData, runProgrammaticGate } from '../validation/GateKeeperService';
 import type { GateInput } from '../validation/GateKeeperService';
-import { validateRiskReward } from '../validation/AccuracyValidationService';
-import type { ConfidenceLevel } from '../validation/AccuracyValidationService';
+import { planShapeWarnings, type ConfidenceLevel } from '../validation/planShape';
 import { plannedRiskRewardSigned } from '../../utils/riskReward';
 import type { LoggedTrade, ProposalGate } from '../../types';
 import type { TradeProposal } from './proposedTrade';
@@ -97,7 +96,7 @@ interface PlanShapeVerdict {
 /** Judge the plan's reward to risk and stop distance.
  *
  *  These only warn, because the trader decides. Only levels on the wrong side of the entry are refused.
- *  The limits themselves live in `AccuracyValidationService.validateRiskReward`. */
+ *  The limits themselves live in `planShapeWarnings`. */
 const assessPlanShape = (proposal: PlanForGate, atr: number): PlanShapeVerdict => {
     // Checked here too: some callers skip `parseTradeProposal`.
     if (!proposal.takeProfits.some(tp => Number.isFinite(tp) && tp > 0)) {
@@ -118,15 +117,12 @@ const assessPlanShape = (proposal: PlanForGate, atr: number): PlanShapeVerdict =
             refusal: `levels are inverted for a ${proposal.direction} plan — a ${proposal.direction} risks with ${sides}, and these levels are not. There is no ratio to grade.`,
         };
     }
-    const verdict = validateRiskReward(
-        proposal.entry,
-        proposal.stopLoss,
-        proposal.takeProfits,
-        atr,
-        (proposal.confidence ?? 'Medium') as ConfidenceLevel,
-        proposal.direction as 'Long' | 'Short' | undefined,
-    );
-    const warnings = verdict.warnings.map(w => w.trim()).filter(w => w.length > 0);
+    const warnings = planShapeWarnings({
+        entry: proposal.entry,
+        stopLoss: proposal.stopLoss,
+        takeProfits: proposal.takeProfits,
+        confidence: (proposal.confidence ?? 'Medium') as ConfidenceLevel,
+    }, atr);
     return warnings.length > 0 ? { warnings } : {};
 };
 
