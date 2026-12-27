@@ -5,34 +5,18 @@ import { pickActiveModelConfig } from '../infrastructure/ActiveModelConfig';
 import { getFirstReadyProvider } from '../../utils/providerUtils';
 
 /**
- * The Memory Model (Settings → AI setup) owns every background learning
- * pass that remains: the pattern-memory synthesis and the notebook review.
- *
- * ONE MODEL, STRICTLY: the composer's active pick (`pickActiveModelConfig`)
- * resolves first and wins outright. A legacy `profile.settings.memoryProvider`
- * / `memoryModel` pair may remain on disk for old installs, but it is a SILENT
- * last-resort fallback used only when no active composer pick resolves — never
- * a second picker, never a rival to the composer. When neither resolves, the
- * first ready provider keeps background learning alive.
- *
- * `sessionTitle.ts`, `reflectOnTrade.ts` and `postMortemDiagnosis.ts`
- * inherit this resolver; their call shape (`resolveMemoryConfig(username)`) is
- * unchanged by the optional injection seam below.
+ * Picks the model for background work such as reviews and chat titles: the one chosen in the chat box, else the one an old
+ * version saved for memory, else the first that is ready.
  */
 
-/** The legacy profile fields this resolver reads. Deliberately narrow: the
- *  profile type may carry more, but only these two can name a model. */
 export interface LegacyMemoryPicker {
     settings?: { memoryProvider?: string; memoryModel?: string };
 }
 
-/** Optional dependency injection so resolution can be exercised offline.
- *  Production always takes the real imports; tests supply a ready list and a
- *  profile without touching the provider store. */
+/** For tests. */
 export interface MemoryConfigResolutionDeps {
     ready?: readonly ProviderConfig[];
-    /** `null` means "no stored legacy picker". Omitting the key uses the real
-     *  profile lookup. */
+    /** Null means that nothing was saved. Leave it out to look it up. */
     profile?: LegacyMemoryPicker | null;
     pickActive?: () => Promise<ProviderConfig | null>;
 }
@@ -45,14 +29,11 @@ export const resolveMemoryConfig = async (
         ? [...deps.ready]
         : getReadyProviders(await loadProviderConfigs());
 
-    // 1. The active composer pick is authoritative.
     const active = deps?.pickActive
         ? await deps.pickActive()
         : await pickActiveModelConfig();
     if (active) return active;
 
-    // 2. Legacy JSON, read SILENTLY and only as a last resort. A stale picker
-    //    must not log noise or surface as a selectable second model.
     let profile: LegacyMemoryPicker | null = null;
     if (deps && 'profile' in deps) {
         profile = deps.profile ?? null;
@@ -73,6 +54,5 @@ export const resolveMemoryConfig = async (
         return chosen;
     }
 
-    // 3. Keep background learning alive with the first ready provider.
     return getFirstReadyProvider([...ready]);
 };
