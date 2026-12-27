@@ -5218,9 +5218,11 @@ async function main() {
             historyTab?.click();
         });
         await sleep(400);
+        const visibleCb = page.locator('[role="dialog"] input.form-checkbox:visible');
+        // The log is loaded on demand too; rows that never draw still fail below.
+        await visibleCb.first().waitFor({ timeout: 5000 }).catch(() => undefined);
         const clearAllPresent = await page.evaluate(() =>
             [...document.querySelectorAll('[role="dialog"] button')].some(b => /clear all/i.test((b.textContent || '').trim())));
-        const visibleCb = page.locator('[role="dialog"] input.form-checkbox:visible');
         const cbCount = await visibleCb.count();
         if (cbCount > 0) {
             await visibleCb.first().click();
