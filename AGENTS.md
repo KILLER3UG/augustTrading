@@ -82,7 +82,7 @@ npm run tauri:release       # REFUSES locally by design; releases run in CI
 |---|---|---|
 | `typecheck` | the TS/TSX program compiles | `shared/*.cjs`, `scripts/*.ts`, the Rust crates |
 | `typecheck:scripts` | script TS compiles against real app types | runtime behaviour |
-| `typecheck:cjs` | the shipped CommonJS (`shared/providerRequestPolicy.cjs`) parses | everything runtime |
+| `typecheck:cjs` | the shipped CommonJS (`shared/*.cjs`) parses | everything runtime |
 | `lint` | zero errors, warnings under a binding ratchet | layout, rendered text, taste |
 | `build` | a production bundle is produced | a prod-only boot failure |
 | `check:contracts` | the pure-logic contracts hold | anything needing a DOM, a store or a network |
@@ -117,6 +117,8 @@ crates/                           august-core (pure logic), august-runtime (stor
                                   agent bridge, MCP host), august-cli (august-cli + august-mcp exes)
 agentClient/                      the shipped agent signal skill (`skills/august-signal/SKILL.md`)
 shared/providerRequestPolicy.cjs  the ONE JS wire policy: renderer + Vite proxy (Rust port: august-core › policy)
+shared/claudeRequestPolicy.cjs    its Claude half: thinking, effort, temperature, prompt cache (same Rust port)
+shared/anthropicMessages.cjs      chat history and tools ↔ Anthropic's shape (Rust port: august-core › anthropic_messages)
 scripts/                          gates, probes, dev instruments
 docs/                             the reading path and the plan (see docs/README.md)
 ```

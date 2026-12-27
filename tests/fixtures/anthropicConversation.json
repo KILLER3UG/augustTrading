@@ -1,0 +1,754 @@
+[
+  {
+    "name": "a tool round pairs every call with its result in one user turn",
+    "input": {
+      "messages": [
+        {
+          "role": "system",
+          "content": "desk"
+        },
+        {
+          "role": "user",
+          "content": "Read BTC"
+        },
+        {
+          "role": "assistant",
+          "content": "Checking.",
+          "tool_calls": [
+            {
+              "id": "functions.quote:0",
+              "type": "function",
+              "function": {
+                "name": "get_quote",
+                "arguments": "{\"symbol\":\"BTC\"}"
+              }
+            },
+            {
+              "id": "b",
+              "type": "function",
+              "function": {
+                "name": "get_news",
+                "arguments": "not json"
+              }
+            },
+            {
+              "id": "lost",
+              "type": "function",
+              "function": {
+                "name": "get_quote",
+                "arguments": "{}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "functions.quote:0",
+          "content": "65000"
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "b",
+          "content": ""
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "stray",
+          "content": "left over"
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "chart"
+            },
+            {
+              "type": "image_url",
+              "image_url": {
+                "url": "data:image/jpeg;base64,AAA"
+              }
+            }
+          ]
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "get_quote",
+            "description": "get_quote tool",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          }
+        },
+        {
+          "type": "function",
+          "function": {
+            "name": "get_news",
+            "description": "get_news tool",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          }
+        }
+      ],
+      "toolChoice": "auto",
+      "canForceTool": false
+    },
+    "expected": {
+      "fields": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Read BTC"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Checking."
+              },
+              {
+                "type": "tool_use",
+                "id": "functions_quote_0",
+                "name": "get_quote",
+                "input": {
+                  "symbol": "BTC"
+                }
+              },
+              {
+                "type": "tool_use",
+                "id": "b",
+                "name": "get_news",
+                "input": {}
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "functions_quote_0",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "65000"
+                  }
+                ]
+              },
+              {
+                "type": "tool_result",
+                "tool_use_id": "b"
+              },
+              {
+                "type": "text",
+                "text": "left over"
+              },
+              {
+                "type": "text",
+                "text": "chart"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "type": "base64",
+                  "media_type": "image/jpeg",
+                  "data": "AAA"
+                }
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "name": "get_quote",
+            "description": "get_quote tool",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          },
+          {
+            "name": "get_news",
+            "description": "get_news tool",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          }
+        ],
+        "tool_choice": {
+          "type": "auto"
+        }
+      },
+      "toolContinuation": true
+    }
+  },
+  {
+    "name": "a words-only round after tools names them and forbids calling",
+    "input": {
+      "messages": [
+        {
+          "role": "system",
+          "content": "desk"
+        },
+        {
+          "role": "user",
+          "content": "Read BTC"
+        },
+        {
+          "role": "assistant",
+          "content": "Checking.",
+          "tool_calls": [
+            {
+              "id": "functions.quote:0",
+              "type": "function",
+              "function": {
+                "name": "get_quote",
+                "arguments": "{\"symbol\":\"BTC\"}"
+              }
+            },
+            {
+              "id": "b",
+              "type": "function",
+              "function": {
+                "name": "get_news",
+                "arguments": "not json"
+              }
+            },
+            {
+              "id": "lost",
+              "type": "function",
+              "function": {
+                "name": "get_quote",
+                "arguments": "{}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "functions.quote:0",
+          "content": "65000"
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "b",
+          "content": ""
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "stray",
+          "content": "left over"
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": "chart"
+            },
+            {
+              "type": "image_url",
+              "image_url": {
+                "url": "data:image/jpeg;base64,AAA"
+              }
+            }
+          ]
+        }
+      ],
+      "canForceTool": false
+    },
+    "expected": {
+      "fields": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Read BTC"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Checking."
+              },
+              {
+                "type": "tool_use",
+                "id": "functions_quote_0",
+                "name": "get_quote",
+                "input": {
+                  "symbol": "BTC"
+                }
+              },
+              {
+                "type": "tool_use",
+                "id": "b",
+                "name": "get_news",
+                "input": {}
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "functions_quote_0",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "65000"
+                  }
+                ]
+              },
+              {
+                "type": "tool_result",
+                "tool_use_id": "b"
+              },
+              {
+                "type": "text",
+                "text": "left over"
+              },
+              {
+                "type": "text",
+                "text": "chart"
+              },
+              {
+                "type": "image",
+                "source": {
+                  "type": "base64",
+                  "media_type": "image/jpeg",
+                  "data": "AAA"
+                }
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "name": "get_news",
+            "description": "Not available for this answer.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          },
+          {
+            "name": "get_quote",
+            "description": "Not available for this answer.",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        ],
+        "tool_choice": {
+          "type": "none"
+        }
+      },
+      "toolContinuation": true
+    }
+  },
+  {
+    "name": "a forced first call becomes an instruction on a model that thinks",
+    "input": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Read BTC"
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "get_quote",
+            "description": "get_quote tool",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          }
+        }
+      ],
+      "toolChoice": "required",
+      "canForceTool": false
+    },
+    "expected": {
+      "fields": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Read BTC"
+              },
+              {
+                "type": "text",
+                "text": "Call at least one of the available tools before you answer."
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "name": "get_quote",
+            "description": "get_quote tool",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          }
+        ],
+        "tool_choice": {
+          "type": "auto"
+        }
+      },
+      "toolContinuation": false
+    }
+  },
+  {
+    "name": "a forced first call stays forced elsewhere",
+    "input": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "Read BTC"
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "get_quote",
+            "description": "get_quote tool",
+            "parameters": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          }
+        }
+      ],
+      "toolChoice": "required",
+      "canForceTool": true
+    },
+    "expected": {
+      "fields": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "Read BTC"
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "name": "get_quote",
+            "description": "get_quote tool",
+            "input_schema": {
+              "type": "object",
+              "properties": {
+                "symbol": {
+                  "type": "string"
+                }
+              },
+              "required": [
+                "symbol"
+              ]
+            }
+          }
+        ],
+        "tool_choice": {
+          "type": "any"
+        }
+      },
+      "toolContinuation": false
+    }
+  },
+  {
+    "name": "unpaired halves and empty rows never reach the wire",
+    "input": {
+      "messages": [
+        {
+          "role": "tool",
+          "tool_call_id": "gone",
+          "content": "old result"
+        },
+        {
+          "role": "assistant",
+          "content": null,
+          "tool_calls": [
+            {
+              "id": "x",
+              "type": "function",
+              "function": {
+                "name": "get_quote",
+                "arguments": "{}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "assistant",
+          "content": ""
+        },
+        {
+          "role": "assistant",
+          "content": "Done.",
+          "tool_calls": [
+            {
+              "id": "y",
+              "type": "function",
+              "function": {
+                "name": "get_quote",
+                "arguments": "{}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "user",
+          "content": [
+            {
+              "type": "text",
+              "text": ""
+            },
+            {
+              "type": "text",
+              "text": "next"
+            }
+          ]
+        }
+      ],
+      "canForceTool": true
+    },
+    "expected": {
+      "fields": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "old result"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "Done."
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "next"
+              }
+            ]
+          }
+        ]
+      },
+      "toolContinuation": false
+    }
+  },
+  {
+    "name": "a later round starts its own turns",
+    "input": {
+      "messages": [
+        {
+          "role": "user",
+          "content": "go"
+        },
+        {
+          "role": "assistant",
+          "content": "",
+          "tool_calls": [
+            {
+              "id": "1",
+              "type": "function",
+              "function": {
+                "name": "get_quote",
+                "arguments": "{\"symbol\":\"BTC\"}"
+              }
+            }
+          ]
+        },
+        {
+          "role": "tool",
+          "tool_call_id": "1",
+          "content": "65000"
+        },
+        {
+          "role": "assistant",
+          "content": "BTC is 65000."
+        },
+        {
+          "role": "user",
+          "content": "and ETH?"
+        }
+      ],
+      "tools": [
+        {
+          "type": "function",
+          "function": {
+            "name": "ping"
+          }
+        }
+      ],
+      "toolChoice": "none",
+      "canForceTool": true
+    },
+    "expected": {
+      "fields": {
+        "messages": [
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "go"
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "tool_use",
+                "id": "1",
+                "name": "get_quote",
+                "input": {
+                  "symbol": "BTC"
+                }
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "tool_result",
+                "tool_use_id": "1",
+                "content": [
+                  {
+                    "type": "text",
+                    "text": "65000"
+                  }
+                ]
+              }
+            ]
+          },
+          {
+            "role": "assistant",
+            "content": [
+              {
+                "type": "text",
+                "text": "BTC is 65000."
+              }
+            ]
+          },
+          {
+            "role": "user",
+            "content": [
+              {
+                "type": "text",
+                "text": "and ETH?"
+              }
+            ]
+          }
+        ],
+        "tools": [
+          {
+            "name": "ping",
+            "description": "",
+            "input_schema": {
+              "type": "object",
+              "properties": {}
+            }
+          }
+        ],
+        "tool_choice": {
+          "type": "none"
+        }
+      },
+      "toolContinuation": false
+    }
+  }
+]

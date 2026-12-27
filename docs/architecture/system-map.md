@@ -453,7 +453,7 @@ own agents after it; nothing is seeded.
 ```mermaid
 flowchart LR
     GA["GenericAnalysisService — one of the two provider clients; the per-provider services are gone"] --> GP["GenericProviderService — 4 formats types/provider.ts, dispatch"]
-    GP --> PO["shared/providerRequestPolicy.cjs — thinking, budget, temperature, host rules, one redirect walker"]
+    GP --> PO["shared/*.cjs — thinking, effort, temperature, tool shape, host rules, one redirect walker"]
     GP --> W1["renderer fetch"]
     GP --> W2["dev proxy /__provider_proxy → vite.config.ts"]
     GP --> W3["desktop IPC → main.cjs → sseParser → provider:chunk"]
@@ -472,7 +472,9 @@ four dialects, `google` included.
 ### F.1 The window, the compactor and the error
 
 The provider layer is four formats (`types/provider.ts`) behind one policy
-(`shared/providerRequestPolicy.cjs`): thinking gates, temperature, host rules and
+(`shared/providerRequestPolicy.cjs`, with Claude's settings in
+`shared/claudeRequestPolicy.cjs` and its message and tool shape in
+`shared/anthropicMessages.cjs`): thinking gates, temperature, host rules and
 the redirect walker are shared by the renderer and the Vite dev proxy, and the
 desktop's Rust port (`crates/august-core/src/policy.rs`) mirrors them. `GenericProviderService` is the one transport: `sendChatRequest`
 (`src/services/providers/GenericProviderService.ts › sendChatTurn`), `sendChatTurn` (`src/services/providers/GenericProviderService.ts › sendChatTurn`) and
