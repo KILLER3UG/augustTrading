@@ -13,7 +13,10 @@ import type { AgentBot } from '../../../services/agents/agentRoster';
 import { PAPER_TRADING_PROMPT } from '../../../services/analysis/deskToolShared';
 import { buildGoalsIndex } from '../../../services/goals/GoalService';
 import { storageService } from '../../../services/infrastructure/StorageService';
-import { buildCuratedMemoryPromptBlock, getCachedCuratedMemorySnapshot } from '../../../services/learning/curatedMemory';
+import {
+    buildCuratedMemoryPromptBlock,
+    getCachedCuratedMemorySnapshot,
+} from '../../../services/learning/curatedMemory/promptSnapshot';
 import { getMemoryFiles } from '../../../services/learning/notebook/notebookState';
 import { buildNotebookTopicsIndex } from '../../../services/learning/memoryTopics';
 import { buildProfileMemoryIndex } from '../../../services/learning/facts/factIndex';

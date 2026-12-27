@@ -335,7 +335,10 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             // system prefix reads (one read per boot/user switch), then run
             // the one-time legacy-notebook preservation. Both are idempotent;
             // the migration never deletes the legacy notebook bytes.
-            const { primeCuratedMemorySnapshot, migrateLegacyNotebookToCuratedMemory } = await import('../services/learning/curatedMemory');
+            const {
+                migrateLegacyNotebookToCuratedMemory,
+            } = await import('../services/learning/curatedMemory/migrateNotebookMemory');
+            const { primeCuratedMemorySnapshot } = await import('../services/learning/curatedMemory/promptSnapshot');
             // Overlap the notebook reads with the profile/catalog awaits below,
             // but keep THEIR original order: prime the frozen snapshot first,
             // then run the one-time legacy preservation. Joining the chain at

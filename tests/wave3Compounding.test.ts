@@ -30,17 +30,18 @@ import {
     formatAutopsyForPrompt,
 } from '../src/services/learning/executionAutopsyCore';
 import type { SignalRow } from '../src/types/signal';
-import {
-    consolidateMemoryCore,
-    runMemoryDream,
-} from '../src/services/learning/memoryDream';
+import { consolidateMemoryCore } from '../src/services/learning/memoryDream/consolidateMemory';
+import { runMemoryDream } from '../src/services/learning/memoryDream/runMemoryDream';
 import { buildWeeklyImpulsePrompt } from '../src/services/learning/weeklyReview';
 import { runBackgroundReview } from '../src/services/learning/backgroundReview';
 import { maybeRunAgentLearningPass } from '../src/services/learning/learningPassWiring';
 import { appendSignalEvent, signalLedgerKey } from '../src/services/signals/signalLedger';
 import { saveHarnessSettings } from '../src/utils/harnessSettings';
 import { recordRejectedFingerprint } from '../src/services/learning/rejectedFingerprints';
-import { MEMORY_MD_MAX_CHARS, getCachedCuratedMemorySnapshot, getCuratedMemoryText, setCuratedMemoryTexts } from '../src/services/learning/curatedMemory';
+import { MEMORY_MD_MAX_CHARS } from '../src/services/learning/curatedMemory/curatedFiles';
+import { getCuratedMemoryText } from '../src/services/learning/curatedMemory/curatedStore';
+import { setCuratedMemoryTexts } from '../src/services/learning/curatedMemory/editCuratedMemory';
+import { getCachedCuratedMemorySnapshot } from '../src/services/learning/curatedMemory/promptSnapshot';
 import {
     executeDeskTool,
     INITIAL_DESK_TOOL_NAMES,

@@ -17,16 +17,15 @@ import * as chatStore from '../../services/trade/chatStore';
 import {
     captureCuratedMemorySnapshot,
     type CuratedMemorySnapshot,
-} from '../../services/learning/curatedMemory';
+} from '../../services/learning/curatedMemory/promptSnapshot';
+import { formatDreamResultSummary, runMemoryDream } from '../../services/learning/memoryDream/runMemoryDream';
 import {
     applyDreamUndo,
     buildDreamUndoPayload,
-    formatDreamResultSummary,
     getLastDreamUndo,
-    runMemoryDream,
     subscribeLastDreamUndo,
     type DreamUndoPayload,
-} from '../../services/learning/memoryDream';
+} from '../../services/learning/memoryDream/undoMemoryDream';
 import { openSkillsHome } from '../chat/skillDeepLink';
 import { getActiveUsername } from '../../utils/activeUser';
 import { toneClass } from '../../utils/runStatus';

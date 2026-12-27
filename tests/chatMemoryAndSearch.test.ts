@@ -18,8 +18,8 @@ installDocumentShim({ visibilityState: true });
 const chatStore = await import('../src/services/trade/chatStore');
 const { turnCitationHref, parseTurnCitationHref } = await import('../src/utils/turnCitation');
 const { expandSearchTerms, scoreWeightedTerms, SYNONYM_WEIGHT } = await import('../src/utils/searchSynonyms');
-const { mergeMemoryHistory, formatDreamHistorySection } = await import('../src/services/learning/memoryHistory');
-const { consolidateMemoryCore } = await import('../src/services/learning/memoryDream');
+const { mergeMemoryHistory, formatDreamHistorySection } = await import('../src/services/learning/memoryDream/memoryHistory');
+const { consolidateMemoryCore } = await import('../src/services/learning/memoryDream/consolidateMemory');
 const fu = await import('../src/services/learning/featureUsage');
 
 describe('gap 1 — per-chat memory off', () => {

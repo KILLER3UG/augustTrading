@@ -685,7 +685,7 @@ export default defineConfig(() => {
             // in the existing engine chunk also avoids a circular service chunk.
             if (normalized.endsWith('/src/services/selfMod/harnessOptimization.ts')) return 'desk-engine';
             // What the engine reads of past learning. Otherwise it moves into the entry chunk.
-            if (/\/src\/services\/learning\/(?:notebook|skills|insights|pastTrades|tradeRules)\//.test(normalized)) return 'desk-engine';
+            if (/\/src\/services\/learning\/(?:notebook|skills|insights|pastTrades|tradeRules|curatedMemory|memoryDream)\//.test(normalized)) return 'desk-engine';
             // With chatSessions, which the engine already pulls in. Otherwise it moves into the entry chunk.
             if (normalized.endsWith('/src/services/trade/chatThread.ts')) return 'desk-engine';
             if (id.includes('node_modules/technicalindicators')) return 'vendor-crypto';

@@ -36,11 +36,12 @@ describe('2A.1 — frozen snapshot is re-primed at a session boundary', () => {
     it('stays frozen mid-session but picks up disk writes on re-prime', async () => {
         const U = 'pass2-snapshot-user';
         await withUser(U, async () => {
-            const m = await import('../src/services/learning/curatedMemory');
-            await m.setCuratedMemoryText('user', '## [2026-01-01]\nOriginal rule.', U);
+            const m = await import('../src/services/learning/curatedMemory/promptSnapshot');
+            const { setCuratedMemoryText } = await import('../src/services/learning/curatedMemory/editCuratedMemory');
+            await setCuratedMemoryText('user', '## [2026-01-01]\nOriginal rule.', U);
             const first = await m.primeCuratedMemorySnapshot(U);
             assert.match(first.userMd, /Original rule/);
-            await m.setCuratedMemoryText('user', '## [2026-01-02]\nRewritten rule.', U);
+            await setCuratedMemoryText('user', '## [2026-01-02]\nRewritten rule.', U);
             // The frozen prefix is unchanged within the session (KV cache).
             assert.match(m.getCachedCuratedMemorySnapshot(U).userMd, /Original rule/);
             // The named session-boundary re-prime reads the NEW disk bytes.
@@ -135,7 +136,7 @@ describe('2A.4 — undo records the SAME rule the background writer refuses', ()
     it('a memory undo refuses the NEW content, not the restored bytes', async () => {
         const U = 'pass2-reject-shape-user';
         await withUser(U, async () => {
-            const cm = await import('../src/services/learning/curatedMemory');
+            const cm = await import('../src/services/learning/curatedMemory/editCuratedMemory');
             const rf = await import('../src/services/learning/rejectedFingerprints');
             const ops: Array<{ action: 'add'; content: string; old_text?: string }> = [{ action: 'add', content: 'Never trade the London open.' }];
             const receipt = await cm.applyCuratedMemoryOps('user', ops, { username: U });

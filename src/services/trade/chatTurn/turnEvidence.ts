@@ -9,7 +9,7 @@ import { selectFailureEpisodes, selectPreTurnMemories } from '../../learning/mem
 import { listDeclines } from '../declineLog';
 import { readSignals } from '../../signals/signalLedger';
 import { autopsyRowsFromSignals, classifyUtcSession } from '../../learning/executionAutopsyCore';
-import { getCachedCuratedMemorySnapshot } from '../../learning/curatedMemory';
+import { getCachedCuratedMemorySnapshot } from '../../learning/curatedMemory/promptSnapshot';
 import { listProfileMemories } from '../../learning/facts/readFacts';
 import { skillFormatIssues } from '../../../utils/skillFrontmatter';
 import type { ChatTurnRunnerDeps } from './runnerDeps';

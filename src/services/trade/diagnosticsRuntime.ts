@@ -16,12 +16,8 @@ import { loadProviderConfigs } from '../infrastructure/ProviderConfigService';
 import { detectWireCapabilities } from '../providers/reasoningControls';
 import * as chatStore from './chatStore';
 import { APP_VERSION } from '../../constants/version';
-import {
-    buildCuratedMemoryPromptBlock,
-    getCachedCuratedMemorySnapshot,
-    USER_MD_MAX_CHARS,
-    MEMORY_MD_MAX_CHARS,
-} from '../learning/curatedMemory';
+import { USER_MD_MAX_CHARS, MEMORY_MD_MAX_CHARS } from '../learning/curatedMemory/curatedFiles';
+import { buildCuratedMemoryPromptBlock, getCachedCuratedMemorySnapshot } from '../learning/curatedMemory/promptSnapshot';
 import { listRejectedFingerprints } from '../learning/rejectedFingerprints';
 import { skillIndexRows, usableSkillRows } from '../learning/skills/skillIndex';
 import { getPaperAccount, getPaperCorruptionWarning } from '../paper/PaperBrokerService';

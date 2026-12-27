@@ -42,15 +42,15 @@ import { initMemoryFiles } from '../src/services/learning/notebook/loadNotebook'
 import { getSkill } from '../src/services/learning/skills/skillFiles';
 import { writeSkillFile, deleteSkillFile } from '../src/services/learning/skills/writeSkill';
 import { undoSkillMetaSnapshot, getSkillMeta } from '../src/services/learning/skills/skillStatus';
+import { runMemoryDream, formatDreamResultSummary } from '../src/services/learning/memoryDream/runMemoryDream';
 import {
-    runMemoryDream,
     undoMemoryDream,
-    formatDreamResultSummary,
     buildDreamUndoPayload,
     applyDreamUndo,
     getLastDreamUndo,
-} from '../src/services/learning/memoryDream';
-import { setCuratedMemoryTexts, getCuratedMemoryText } from '../src/services/learning/curatedMemory';
+} from '../src/services/learning/memoryDream/undoMemoryDream';
+import { getCuratedMemoryText } from '../src/services/learning/curatedMemory/curatedStore';
+import { setCuratedMemoryTexts } from '../src/services/learning/curatedMemory/editCuratedMemory';
 import type { SignalRow } from '../src/types/signal';
 import { readSignals, __clearSignalLedgerForTests } from '../src/services/signals/signalLedger';
 import { getPaperAccount, __paperBrokerTestHooks } from '../src/services/paper/PaperBrokerService';
