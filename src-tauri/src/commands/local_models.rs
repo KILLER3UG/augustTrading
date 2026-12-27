@@ -1,7 +1,5 @@
-//! `local-models:*` → `local_models_*`. The pull loop lives in
-//! `august_runtime::provider`; progress is relayed as the
-//! `local-models:progress` event with the same `{requestId, status, total?,
-//! completed?}` payload the Electron main process sent.
+//! Commands to download local models. The work is in `august_runtime::provider`. Progress goes out
+//! as `local-models:progress` events with `{requestId, status, total?, completed?}`.
 
 use serde_json::Value;
 use tauri::{AppHandle, Emitter, State};
@@ -12,8 +10,7 @@ use crate::state::AppState;
 
 use super::{guarded_client, string_field};
 
-/// Pull a model into the local server; resolves with the pull outcome once
-/// the stream ends, while progress events paint the card.
+/// Download a model. Answers when it is finished; the events show the progress.
 #[tauri::command]
 pub async fn local_models_pull(
     app: AppHandle,

@@ -1,10 +1,11 @@
-//! Leftover Binance exits. When a stop or target fires, or the trader closes a
-//! position, Binance keeps the other exit open, and `closePosition` means it would
-//! close whatever is opened there next.
+//! Removes exits that Binance leaves behind.
 //!
-//! Removing an exit that is still needed is worse than leaving one behind, so one
-//! goes only when August placed it, its own entry is over and settled, and the
-//! position reads flat twice. Exits August did not place are only reported.
+//! When a stop or target fires, or the trader closes a position, the other exit stays open. It
+//! would close whatever is opened on that symbol next.
+//!
+//! Removing an exit that is still needed is worse than leaving one. So August removes only its own,
+//! only when the entry is over and settled, and only when the position reads flat twice. Other
+//! exits are just reported.
 
 use std::collections::BTreeMap;
 
@@ -136,8 +137,8 @@ async fn sweep_symbol<A: BinanceApi>(api: &A, symbol: &str, rows: &[&Value]) -> 
             None => sweep.foreign_entries += 1,
         }
     }
-    // Ages count from BEFORE the flat reads: a fill after them was never looked for,
-    // however long Binance takes to answer what follows.
+    // Count ages from before the flat reads. A fill after them was never looked for, however late
+    // Binance answers.
     let as_of = api.now_ms();
     match reads_flat(api, symbol).await {
         Ok(true) => {}
@@ -334,8 +335,8 @@ mod tests {
         }
     }
 
-    /// The limit fills just after the flat reads and Binance answers late: by then the
-    /// fill looks old, but the position was never seen after it.
+    /// The limit order fills just after the flat reads, and Binance answers late. The fill then
+    /// looks old, but no read of the position came after it.
     #[tokio::test]
     async fn a_slow_answer_does_not_make_a_new_fill_look_settled() {
         let filled = Ok(json!({ "status": "FILLED", "executedQty": "0.01", "updateTime": now_ms() + 600 }));

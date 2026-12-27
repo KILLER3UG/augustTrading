@@ -1,19 +1,14 @@
-//! `repo:*` → `repo_*`. Ported from the `setupRepoBridge` handlers in
-//! `electron/main.cjs`.
+//! Commands to read and edit August's own source code.
 //!
-//! `repo_setup` clones the owner's `AUGUSTTRADING_CLONE_URL` into
-//! `<appData>/harness-src`, installs and builds it in the background, and
-//! switches the window onto that build (the path, record and serving rules
-//! live in `crate::selfhost`).
+//! They work on the active checkout: `AUGUSTTRADING_REPO` in development, else the copy that
+//! `repo_setup` made in the installed app (see `crate::selfhost`). Every path goes through
+//! `crate::repo_sandbox` › `resolve_repo_path`.
 //!
-//! The file operations work on the active checkout (`AUGUSTTRADING_REPO` in
-//! dev, the self-hosted clone in the installed app). Every path goes through
-//! `crate::repo_sandbox` › `resolve_repo_path`; every write leaves a copy of
-//! the old bytes under `.august-checkpoints/` and names it in the receipt, so
-//! a human can put them back by hand (the app has no restore path, and does
-//! not promise one). `repo_apply` is the gate: `npm run typecheck` in dev,
-//! `npm run build` + reload when self-hosted, run in the background like
-//! setup because a desk tool call is capped at 20 s.
+//! A write first saves the old file under `.august-checkpoints/` and names that copy in its answer.
+//! The app has no button to restore it.
+//!
+//! `repo_apply` checks an edit: `npm run typecheck` in development, `npm run build` and a reload in
+//! the installed app. It runs in the background, because a desk tool may take only 20 seconds.
 
 use std::env;
 use std::fs;
@@ -35,7 +30,7 @@ const INSTALL_TIMEOUT: Duration = Duration::from_secs(900);
 const BUILD_TIMEOUT: Duration = Duration::from_secs(600);
 const APPLY_TIMEOUT: Duration = Duration::from_secs(300);
 const OUTPUT_TAIL: usize = 8000;
-/// Largest file `repo_read` returns and `repo_write` accepts (Electron's cap).
+/// Largest file `repo_read` returns and `repo_write` accepts.
 const FILE_CAP: u64 = 200 * 1024;
 /// Most entries one `repo_list` returns.
 const LIST_CAP: usize = 200;
@@ -112,9 +107,8 @@ fn now_ms() -> u64 {
         .unwrap_or(0)
 }
 
-/// `{ok:true, available, mode, reason?, cloneUrlConfigured}` or, with a
-/// checkout, its root, mode and what the window serves. `setup` is the
-/// background job's progress.
+/// The state of the checkout: `{ok:true, available, mode, reason?, cloneUrlConfigured}`, plus its
+/// folder and what the window shows when there is one. `setup` is the progress of the setup job.
 #[tauri::command]
 pub fn repo_info(app: AppHandle, host: State<'_, SelfHost>) -> Value {
     let setup = host.progress();
@@ -158,8 +152,8 @@ pub fn repo_info(app: AppHandle, host: State<'_, SelfHost>) -> Value {
     }
 }
 
-/// `{ok, path, entries:[{path, dir}], truncated}` for a folder of the
-/// checkout; the root when `rel` is empty. Environment files are not listed.
+/// The files of a folder: `{ok, path, entries:[{path, dir}], truncated}`. An empty `rel` is the top
+/// folder. Environment files are left out.
 #[tauri::command]
 pub fn repo_list(host: State<'_, SelfHost>, rel: Option<String>) -> Value {
     let Some(root) = repo_root(&host) else {
@@ -232,9 +226,8 @@ fn read_file(root: &Path, rel: &str) -> Value {
     }
 }
 
-/// Replace one text file. The old bytes are copied to
-/// `.august-checkpoints/<stamp>/<path>` first, then the new content lands
-/// through a temp file and a rename, so a reader never sees half a file.
+/// Replace one text file. The old one is copied to `.august-checkpoints/<stamp>/<path>` first, and
+/// the new one gets its name last, so a reader never sees half a file.
 #[tauri::command]
 pub fn repo_write(host: State<'_, SelfHost>, rel: String, content: String) -> Value {
     let Some(root) = repo_root(&host) else {
@@ -306,15 +299,12 @@ pub enum ApplyAction {
     ReportFinished,
 }
 
-/// The `repo_apply` policy. `wrote_since_start` is true when a `repo_write`
-/// landed after the last job began, so its result no longer describes the
-/// files on disk.
+/// What a `repo_apply` call does. `wrote_since_start` means a file changed after the last job
+/// began, so its result is out of date.
 pub fn apply_action(job: &ApplyJob, wrote_since_start: bool) -> ApplyAction {
-    // A running job owns the slot. A finished result is returned exactly
-    // once, and only while it still describes the files on disk: a write after
-    // the job began makes it stale, so the next call checks the new bytes
-    // instead of reporting "passed" for code it never saw. Once reported, the
-    // next call is a fresh run (the caller already has the result).
+    // A finished result is returned once, and only while no file changed since the job began.
+    // Otherwise the call starts a new run, so that "passed" is never said about code that was not
+    // checked.
     if job.progress.running {
         ApplyAction::ReportRunning
     } else if job.progress.ok.is_some() && !job.reported && !wrote_since_start {
@@ -324,10 +314,8 @@ pub fn apply_action(job: &ApplyJob, wrote_since_start: bool) -> ApplyAction {
     }
 }
 
-/// The gate after an edit. Dev: `npm run typecheck` (the Vite server already
-/// applied the save). Self-hosted: `npm run build`, then the window reloads
-/// onto the new `dist/`. It runs in the background: the first call starts it,
-/// later calls report progress, then the result.
+/// Check an edit: `npm run typecheck` in development, or `npm run build` and a reload in the
+/// installed app. The first call starts it, and later calls return the progress, then the result.
 #[tauri::command]
 pub fn repo_apply(app: AppHandle, host: State<'_, SelfHost>) -> Value {
     let Some(root) = repo_root(&host) else {
@@ -384,10 +372,8 @@ fn start_apply(app: &AppHandle, host: &SelfHost, root: PathBuf) -> Value {
     let job_app = app.clone();
     tauri::async_runtime::spawn(async move {
         let host = job_app.state::<SelfHost>();
-        // `--ignore-scripts` runs the named script and SKIPS npm's pre/post
-        // hooks around it: a hook is a shell command, a different privilege
-        // from "the model may edit the source" (and the manifest that holds
-        // hooks is not editable either, see `repo_sandbox`).
+        // `--ignore-scripts` leaves out npm's scripts before and after this one. They are shell
+        // commands, and a model that may edit source code may not run those.
         let outcome = run_step("apply", npm(), &["run", "--ignore-scripts", script], &root, APPLY_TIMEOUT).await;
         let applied = match &outcome {
             Err(_) => None,
@@ -430,11 +416,9 @@ fn start_apply(app: &AppHandle, host: &SelfHost, root: PathBuf) -> Value {
     })
 }
 
-/// Start (or report) the self-host setup. It returns at once: the clone,
-/// install and build take minutes, and a desk tool call is capped at 20 s.
-/// Calling it again while the job runs reports its progress; `repo_info`
-/// carries the same `setup` object, and every step is published as
-/// `repo-setup:progress`.
+/// Start the setup, or report on it. The download, install and build take minutes, so this returns
+/// at once. Each step goes out as a `repo-setup:progress` event, and `repo_info` has the same
+/// `setup` object.
 #[tauri::command]
 pub fn repo_setup(app: AppHandle, host: State<'_, SelfHost>) -> Value {
     if host.apply_job().progress.running {
@@ -479,11 +463,8 @@ pub fn repo_setup(app: AppHandle, host: State<'_, SelfHost>) -> Value {
     }
 }
 
-/// Boot: the installed app with an owner URL and no checkout folder at all
-/// installs the self-hosted build in the background (Electron's first-run
-/// behaviour). A folder that exists is never retried automatically: a failed
-/// install or build, or a stale checkout after an update, waits for an
-/// explicit `repo_setup`.
+/// On start: when the owner set a URL and there is no checkout folder, run the setup in the
+/// background. An existing folder is never retried here; that needs `repo_setup`.
 pub fn auto_start(app: &AppHandle) {
     if tauri::is_dev() || env::var("AUGUST_SMOKE_TEST").ok().as_deref() == Some("1") {
         return;
@@ -580,8 +561,8 @@ async fn run_setup(app: &AppHandle, host: &SelfHost, plan: SetupPlan, url: &str)
             return Err(StepFailure::new("clone", "the clone has no package.json — AUGUSTTRADING_CLONE_URL must name the August repository"));
         }
     }
-    // From here the folder is a checkout. Nothing is served from it until the
-    // build below lands, so a failed step leaves the bundled build in place.
+    // The folder is a checkout now. The window uses it only after the build below, so a failed step
+    // changes nothing.
     record.phase = Phase::Cloned;
     save(host, "clone", &record)?;
     let _ = host.refresh_serving(&version);
@@ -620,8 +601,7 @@ fn npm() -> &'static str {
     }
 }
 
-/// Run one step to completion (or its timeout) on the async runtime, never
-/// the main thread. A step that times out is killed with its future.
+/// Run one step until it ends or its time is up, which stops it. Never on the main thread.
 async fn run_step(step: &'static str, program: &str, args: &[&str], cwd: &Path, timeout: Duration) -> Result<Option<String>, StepFailure> {
     let mut command = tokio::process::Command::new(program);
     command

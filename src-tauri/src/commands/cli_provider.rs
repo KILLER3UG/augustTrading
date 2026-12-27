@@ -1,9 +1,5 @@
-//! `cli-provider:*` → `cli_provider_*` Tauri IPC handlers.
-//!
-//! Read-only detection of allowlisted local subscription CLIs (`claude`,
-//! `codex`, `gemini`). Actual chat execution flows through `provider_chat`
-//! when `config.apiFormat === "local_cli"`, reusing `provider:chunk` and
-//! `provider_cancel` cancellation tokens.
+//! Finds the subscription programs (`claude`, `codex`, `gemini`) on this computer. A chat with one
+//! goes through `provider_chat` with `config.apiFormat === "local_cli"`.
 
 use august_runtime::cli_provider::detect_cli_backends;
 use serde_json::{json, Value};

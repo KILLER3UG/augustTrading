@@ -1,6 +1,4 @@
-//! Pure RFC 2104 HMAC-SHA256 built directly on `sha2::Sha256` (zero extra
-//! Cargo dependencies) plus exchange-specific signing helpers for Bitget v2,
-//! Binance USDT-M Futures, and OKX v5.
+//! HMAC-SHA256 (RFC 2104) and the request signatures of Bitget v2, Binance USDT-M and OKX v5.
 
 use base64::engine::general_purpose::STANDARD as B64;
 use base64::Engine;
@@ -49,8 +47,7 @@ pub fn sign_base64(secret: &str, payload: &str) -> String {
     B64.encode(hmac_sha256(secret.as_bytes(), payload.as_bytes()))
 }
 
-/// Format an epoch-ms timestamp as UTC ISO-8601 `YYYY-MM-DDTHH:MM:SS.sssZ`
-/// (required by OKX v5 `OK-ACCESS-TIMESTAMP`, zero extra chrono crate needed).
+/// A time in ms as `YYYY-MM-DDTHH:MM:SS.sssZ`, for OKX's `OK-ACCESS-TIMESTAMP`.
 pub fn format_iso_utc_ms(epoch_ms: u64) -> String {
     let secs = epoch_ms / 1000;
     let millis = epoch_ms % 1000;

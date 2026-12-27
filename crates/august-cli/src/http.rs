@@ -1,6 +1,5 @@
-//! A minimal HTTP/1.1 POST over `std::net`, for the desk's loopback bridge
-//! (`http://127.0.0.1:<port>/rpc`). Plain `http://` only: the bridge never
-//! listens on anything else, so TLS would be dead weight in the binary.
+//! A minimal HTTP/1.1 POST for the desk's bridge (`http://127.0.0.1:<port>/rpc`). No TLS, because
+//! the bridge only listens on this computer.
 
 use std::io::{Read, Write};
 use std::net::{TcpStream, ToSocketAddrs};

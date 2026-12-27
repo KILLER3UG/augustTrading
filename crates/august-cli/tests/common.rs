@@ -7,8 +7,8 @@ use std::process::{Command, Output, Stdio};
 
 use serde_json::{json, Value};
 
-/// 400 hourly bars of a swinging tape: trend legs, pullbacks and sweeps, so
-/// the setups have something to find. Deterministic — no RNG.
+/// 400 hourly bars with trends, pullbacks and sweeps, so the setups find something. Always the same
+/// bars.
 pub fn tape(bars: usize) -> Value {
     let mut out = Vec::with_capacity(bars);
     let mut price = 100.0_f64;
@@ -27,8 +27,8 @@ pub fn tape(bars: usize) -> Value {
     Value::Array(out)
 }
 
-/// Run a binary with every discovery path pointed at an empty folder, so no
-/// test can ever reach (or be confused by) the trader's real desk.
+/// Run a binary with every lookup path pointed at an empty folder, so a test never reaches the
+/// trader's real desk.
 pub fn run(bin: &str, args: &[&str], isolated: &Path, extra_env: &[(&str, &str)], stdin: Option<&str>) -> Output {
     let mut cmd = Command::new(bin);
     cmd.args(args)

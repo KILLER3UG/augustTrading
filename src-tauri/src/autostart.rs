@@ -1,8 +1,8 @@
-//! Start August at login, hidden in the tray, so outside agents keep the desk
-//! across a reboot. Off by default; the trader turns it on in Settings → Data
-//! → Agent access. On Windows it is one value under the per-user Run key
-//! (`HKCU\…\Run`, no admin rights), pointing at THIS exe with `--background`.
-//! A dev build refuses, so a debug exe never registers itself to run at login.
+//! Starts August at login, hidden in the tray, so outside agents still reach the desk after a
+//! restart. Off by default (Settings → Data → Agent access).
+//!
+//! On Windows it is one value under `HKCU\…\Run` for this user, with `--background`. A development
+//! build refuses, so a debug program never registers itself.
 
 use std::path::Path;
 
@@ -17,9 +17,8 @@ pub fn login_command(exe: &Path) -> String {
     format!("\"{}\" {}", exe.display(), BACKGROUND_FLAG)
 }
 
-/// Is a stored Run value ours, for this exe? A value left by another install
-/// (another path) does not count as on: the switch shows off, and turning it
-/// on rewrites it to this exe.
+/// Whether a stored Run value is ours, for this program. A value of another install shows as off,
+/// and turning the switch on replaces it.
 pub fn entry_matches(stored: &str, exe: &Path) -> bool {
     stored.trim().eq_ignore_ascii_case(&login_command(exe))
 }

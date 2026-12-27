@@ -1,48 +1,20 @@
-//! Port of `src/utils/contextWindow.ts` - what the app believes about a
-//! model's context window, and what that belief may be used for.
+//! How large a model's context window is, and how much of it a prompt may use. Twin of
+//! `src/utils/contextWindow.ts`: change both. The tests replay
+//! `tests/fixtures/context_window.json`, which `scripts/export-rust-parity-fixtures.ts` writes from
+//! the TypeScript.
 //!
-//! ONE window is resolved from three sources, best evidence first: the
-//! trader's override (`user`), a limit the provider itself stated in a
-//! rejection (`measured`), then the 1,000,000 default. A `/models`-published
-//! window is recorded for display but NEVER sizes the wire (see the TS header
-//! for the Kilocode-Ernie thrash that ruled this). The same module owns the
-//! prompt ceiling (90% trigger vs. window - reserve - framing, floored at
-//! 1,024), the remaining output budget, and the reader that pulls a stated
-//! limit out of a provider error message.
+//! The window comes from the first of: the trader's setting (`user`), a limit the provider stated
+//! in an error (`measured`), 1,000,000. The size in a provider's model list is only shown, because
+//! August can't check it.
 //!
-//! The TypeScript module stays authoritative until parity is proven:
-//! `crates/august-core/tests/fixtures/context_window.json` is generated
-//! FROM it by `scripts/export-rust-parity-fixtures.ts`, and the tests below
-//! replay every case.
+//! Where JavaScript behaves differently:
 //!
-//! JavaScript semantics handled explicitly:
-//!  - every number is a JS number (f64): there is no integer cast anywhere, so
-//!    a 1e300 window stays 1e300 and `Math.floor` is `f64::floor`;
-//!  - `positiveInt` rejects `<= 0` BEFORE flooring, so a positive fraction
-//!    under 1 floors to `0` (kept, not treated as absent), while
-//!    0/negative/NaN/Infinity read as absent and fall back to the default;
-//!  - `null`/`undefined` parameters are `Option<f64>`; non-finite values
-//!    arrive as `Some(NaN)`/`Some(INFINITY)` and are filtered by the same
-//!    `is_finite` guards the TS uses;
-//!  - `toLocaleString()` depends on the runtime locale. The port pins comma
-//!    grouping of the exact integer digits (the shape the fixture recorded
-//!    under an en-* locale: `1,000,000`);
-//!  - JavaScript regexes match UTF-16 code units. `utf16_shadow` keeps that
-//!    count (an astral char becomes two BMP placeholders), so every bounded
-//!    gap (`\D{0,12}`, `.{0,80}`, `[^0-9]{0,30}`) counts code units exactly
-//!    like JS;
-//!  - `\s` is the ECMAScript WhiteSpace + LineTerminator set (includes
-//!    U+FEFF, excludes U+0085 NEL), not Rust's Unicode `\s`;
-//!  - `\d`/`\D` are ASCII (`[0-9]`/`[^0-9]`), and `\b` is the ASCII word
-//!    boundary - Rust's regex is Unicode-aware by default for all three;
-//!  - `/i` without the `u` flag never maps a non-ASCII code unit onto an ASCII
-//!    one (spec Canonicalize), so the shadow is ASCII-lowercased and the
-//!    patterns are lowercase literals; Rust's Unicode folding would wrongly
-//!    equate `ſ`/`s` and `K`/`k`;
-//!  - `Number(raw.replace(/,/g, ''))` is `to_number`: an all-comma capture
-//!    becomes `Number('') === 0`, not a parse failure;
-//!  - a JS string can hold a lone surrogate; a Rust `str` cannot, so that
-//!    input is out of scope (the TS type is `string | null | undefined`).
+//! - Numbers are `f64` and never cast to an integer.
+//! - `positiveInt` checks `> 0` before it rounds down, so 0.5 becomes 0 and is kept.
+//! - Regexes count UTF-16 units. `utf16_shadow` keeps that count.
+//! - `\s`, `\d`, `\b` and `/i` match JavaScript's sets, which are not Rust's Unicode ones.
+//! - `Number('')` is 0, so a capture of only commas is 0.
+//! - `toLocaleString()` is fixed to commas: `1,000,000`.
 
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -105,14 +77,12 @@ pub struct ContextWindowInput {
     pub selected_model: Option<String>,
     pub context_window_tokens: Option<f64>,
     pub model_overrides: Option<HashMap<String, ContextWindowModelOverride>>,
-    /// Part of the TS input type and deliberately never read here either: a
-    /// published catalog window must not shrink the wire (see the TS header).
+    /// Not read here: the size from a model list must not shrink a request.
     pub model_context_windows: Option<HashMap<String, f64>>,
 }
 
-/// `positiveInt`: a positive, finite JS number floored; everything else is
-/// absent. Note the floor comes AFTER the `> 0` check, so `0.5` reads as `0`
-/// (present), not as absent.
+/// A positive finite number, rounded down, else `None`. The check comes first, so `0.5` gives
+/// `Some(0)`.
 fn positive_int(v: Option<f64>) -> Option<f64> {
     let v = v?;
     if !v.is_finite() || v <= 0.0 {
@@ -121,8 +91,7 @@ fn positive_int(v: Option<f64>) -> Option<f64> {
     Some(v.floor())
 }
 
-/// `n.toLocaleString()` for the integer-valued numbers this module produces:
-/// exact decimal digits, grouped by three with commas.
+/// `n.toLocaleString()` for whole numbers: digits in groups of three, with commas.
 fn js_locale_string(n: f64) -> String {
     let raw = format!("{n:.0}");
     let (sign, digits) = match raw.strip_prefix('-') {
@@ -141,9 +110,8 @@ fn js_locale_string(n: f64) -> String {
 
 // ── measured limits (learned from a rejection) ────────────────────────────
 
-/// `providerId::modelId` → the limit that provider stated. Session-scoped on
-/// purpose: a restart re-learns it from the first rejection at the cost of
-/// one retried turn.
+/// `providerId::modelId` to the limit that provider stated. Lost on restart; the first rejected
+/// turn finds it again.
 #[derive(Debug, Clone, Default, PartialEq)]
 pub struct MeasuredContextWindows {
     entries: HashMap<String, f64>,
@@ -159,9 +127,8 @@ impl MeasuredContextWindows {
         self.entries.clear();
     }
 
-    /// Record a window the provider itself stated. Clamped to the same
-    /// plausible band as the error reader: a misread number persists, and a
-    /// 4-token window would compact every later turn into nothing.
+    /// Save a limit the provider stated. Values outside a sensible range are refused, because a
+    /// misread 4-token window would compact every later turn to nothing.
     pub fn record(&mut self, provider_id: &str, model_id: Option<&str>, tokens: f64) {
         let Some(model_id) = model_id.filter(|m| !m.is_empty()) else {
             return;
@@ -218,9 +185,7 @@ pub fn resolve_context_window(config: &ContextWindowInput) -> ResolvedContextWin
     with_measured(|store| resolve_context_window_in(config, store))
 }
 
-/// The one implementation, replayable against a local store (the TS module
-/// exposes `resetMeasuredContextWindows` as the same kind of seam).
-/// Order: per-model override → global override → measured → 1M default.
+/// The window from a given store. Order: setting for this model, general setting, measured, 1M.
 pub fn resolve_context_window_in(
     config: &ContextWindowInput,
     measured_windows: &MeasuredContextWindows,
@@ -233,9 +198,8 @@ pub fn resolve_context_window_in(
             .and_then(|entry| positive_int(entry.context_window)),
         _ => None,
     };
-    // The TS tests these with truthiness (¤if (override)¤), not ¤??¤: a positive
-    // fraction under 1 floors to 0 and FALLS THROUGH here, while the budgets
-    // below keep that 0 as a real value. The fixtures pin both readings.
+    // The TypeScript checks these with `if (override)`, so a 0 (from a fraction under 1) falls
+    // through here. The budgets below use `??` and keep it.
     if let Some(tokens) = per_model_override.filter(|tokens| *tokens != 0.0) {
         return ResolvedContextWindow {
             tokens,
@@ -285,8 +249,7 @@ pub fn prompt_token_ceiling(window_tokens: Option<f64>, output_reserve_tokens: O
     trigger.min(wire_fit).max(1_024.0)
 }
 
-/// `outputTokenBudget`: how much output the wire can still afford after this
-/// prompt and the framing reserve (never negative).
+/// Output tokens left after this prompt and the framing reserve. Never negative.
 pub fn output_token_budget(
     window_tokens: Option<f64>,
     prompt_tokens: Option<f64>,
@@ -303,9 +266,8 @@ pub fn output_token_budget(
 
 // ── reading a provider's own limit out of a rejection ─────────────────────
 
-/// The ECMAScript WhiteSpace + LineTerminator set, as a character-class body.
-/// Rust's `\s` differs both ways: it has U+0085 NEL (JS does not) and lacks
-/// U+FEFF (JS has it).
+/// JavaScript's whitespace, as a character class. Unlike Rust's `\s` it has U+FEFF and lacks
+/// U+0085.
 const JS_WS_INNER: &str =
     r"\t\n\u{0B}\u{0C}\r \u{00A0}\u{1680}\u{2000}-\u{200A}\u{2028}\u{2029}\u{202F}\u{205F}\u{3000}\u{FEFF}";
 
@@ -357,12 +319,9 @@ static CONTEXT_ERROR_RE: Lazy<Regex> = Lazy::new(|| {
 static INVALID_REQUEST_RE: Lazy<Regex> = Lazy::new(|| Regex::new("invalid_request").unwrap());
 static TOKEN_RE: Lazy<Regex> = Lazy::new(|| Regex::new("token").unwrap());
 
-/// JS strings are UTF-16 code units; Rust strings are chars. A JS regex (no
-/// `u` flag) matches per code unit, so an astral char counts TWO for every
-/// bounded gap. Each astral char becomes two U+E000 placeholders - a BMP
-/// private-use char that is not a digit, not whitespace, not a word char and
-/// has no case mapping - so offsets into the shadow are UTF-16 offsets. ASCII
-/// letters are lowercased to model `/i`'s Canonicalize (see the module doc).
+/// The text with JavaScript's length. A character outside the BMP counts as two there, so it
+/// becomes two U+E000 placeholders, which match nothing. ASCII letters become lowercase, as `/i`
+/// would treat them.
 fn utf16_shadow(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
     for ch in text.chars() {
@@ -391,11 +350,8 @@ fn is_context_length_error_shadow(shadow: &str) -> bool {
     if CONTEXT_ERROR_RE.is_match(shadow) {
         return true;
     }
-    // The last TS alternative is `invalid_request.{0,80}token`: `.` is a code
-    // unit that is not a line terminator, so the gap is measured in UTF-16
-    // units (the shadow has no astral chars, so char counts are units). Only
-    // the FIRST `token` at/after a start can ever match - a later one is
-    // farther away and crosses anything the first crossed.
+    // The last pattern is `invalid_request.{0,80}token`, where `.` stops at a line end. Only the
+    // first `token` after a start can match, because any later one is farther away.
     let starts: Vec<usize> = INVALID_REQUEST_RE
         .find_iter(shadow)
         .map(|m| shadow[..m.end()].chars().count())
@@ -424,9 +380,8 @@ fn is_context_length_error_shadow(shadow: &str) -> bool {
     false
 }
 
-/// `toNumber(raw)` after the commas are stripped. JS `Number('')` is 0, which
-/// an all-comma capture produces; a digit string too long for f64 parses to
-/// infinity, which the callers' finite checks reject.
+/// `Number(raw)` without commas. An empty text is 0, and too many digits give infinity, which the
+/// callers refuse.
 fn to_number(raw: &str) -> f64 {
     let stripped: String = raw.chars().filter(|ch| *ch != ',').collect();
     if stripped.is_empty() {
@@ -435,8 +390,7 @@ fn to_number(raw: &str) -> f64 {
     stripped.parse::<f64>().unwrap_or(f64::NAN)
 }
 
-/// `contextLengthLimitFromError`: the window a provider's error text states,
-/// clamped to the plausible band [512, 100_000_000], or None.
+/// The window that a provider's error states, or `None`. Only 512 to 100,000,000 counts.
 pub fn context_length_limit_from_error(message: Option<&str>) -> Option<f64> {
     let text = message.unwrap_or("");
     if text.is_empty() {
@@ -458,9 +412,8 @@ pub fn context_length_limit_from_error(message: Option<&str>) -> Option<f64> {
     fallback_limit_from_error(&shadow)
 }
 
-/// The fallback for phrasings that classify but whose number no named pattern
-/// captured: the smallest plausible integer, preferring one within 32 units
-/// of a maximum/limit/window/context keyword.
+/// For errors that no pattern captured: the smallest sensible number, preferring one within 32
+/// units of a word such as maximum, limit or window.
 fn fallback_limit_from_error(shadow: &str) -> Option<f64> {
     let mut numbers: Vec<(f64, usize, usize)> = Vec::new();
     let mut cursor = 0usize;
@@ -532,9 +485,8 @@ mod tests {
             })
     }
 
-    /// A JS number at the JSON boundary: `null` is null/undefined, and the
-    /// exporter spells non-finite numbers as sentinel strings (JSON has no
-    /// NaN/Infinity).
+    /// A number from the fixture. `null` is `None`, and NaN and infinity are written as strings,
+    /// because JSON has neither.
     fn js_num(v: &Value) -> Option<f64> {
         match v {
             Value::Null => None,

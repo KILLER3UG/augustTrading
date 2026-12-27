@@ -1,7 +1,5 @@
-//! `agent-bridge:*` → `agent_bridge_*`. The loopback endpoint lives in
-//! `august_runtime::agent_bridge`; forwarded requests reach the renderer as
-//! `agent-bridge:request` events and are answered through
-//! `agent_bridge_response`.
+//! Commands for the agent bridge of `august_runtime::agent_bridge`. Requests reach the window as
+//! `agent-bridge:request` events, and it answers with `agent_bridge_response`.
 
 use std::path::{Path, PathBuf};
 
@@ -12,14 +10,13 @@ use august_runtime::agent_bridge::{first_native_client, AgentScope, ConfigureOpt
 
 use crate::state::AppState;
 
-/// The renderer has registered its request listener: requests may now be
-/// forwarded to it (Electron's `agent-bridge:ready`).
+/// The window is ready to answer requests, so they may be sent to it now.
 #[tauri::command]
 pub fn agent_bridge_ready(state: State<'_, AppState>) {
     state.channel_host.set_ready(true);
 }
 
-/// Answer one forwarded request. Fire-and-forget, like `ipcRenderer.send`.
+/// The window's answer to one request.
 #[tauri::command]
 pub fn agent_bridge_response(state: State<'_, AppState>, res: Value) {
     let id = res
@@ -32,9 +29,8 @@ pub fn agent_bridge_response(state: State<'_, AppState>, res: Value) {
     }
 }
 
-/// Where a NATIVE client (`crates/august-cli`) may sit: the installed copy
-/// under `<appData>/agent`, beside the app's own executable, then the bundled
-/// resources. A dev checkout also offers `target/release`.
+/// Where the client programs can be: `<appData>/agent`, beside the app, then the app's resources. A
+/// development checkout adds `target/release`.
 pub(crate) fn native_client_candidates(app: &tauri::AppHandle) -> Vec<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(data) = app.path().app_data_dir() {
@@ -60,9 +56,8 @@ fn first_client_dir(candidates: impl IntoIterator<Item = PathBuf>) -> Option<Pat
         .find(|dir| dir.join(SIGNAL_SKILL_FILE).is_file())
 }
 
-/// Where the bundled agent client (MCP server + CLI) lives. A packaged build
-/// stages the repo's `agentClient/` under the resource directory as
-/// `agentClient/`; a dev checkout reads it from the repo beside `src-tauri`.
+/// The folder with the bundled `agentClient/` files: in the app's resources, or in the repository
+/// beside `src-tauri` during development.
 pub fn agent_client_source(app: &tauri::AppHandle) -> Option<PathBuf> {
     let mut candidates = Vec::new();
     if let Ok(resource_dir) = app.path().resource_dir() {
@@ -74,9 +69,8 @@ pub fn agent_client_source(app: &tauri::AppHandle) -> Option<PathBuf> {
     first_client_dir(candidates)
 }
 
-/// The settings surface's view of the endpoint. `mcpPath` / `cliPath` come
-/// from the bundled client files when the app ships them, so the settings card
-/// can show the install line before the bridge has ever been enabled.
+/// The bridge's state for Settings. `mcpPath` and `cliPath` are filled in even before the bridge
+/// was ever on, so that the install line can be shown.
 #[tauri::command]
 pub async fn agent_bridge_status(
     app: tauri::AppHandle,
@@ -84,9 +78,8 @@ pub async fn agent_bridge_status(
 ) -> Result<Value, String> {
     let mut status = serde_json::to_value(state.agent_bridge.status().await)
         .map_err(|error| error.to_string())?;
-    // Native Rust clients (`crates/august-cli`) are the single client pair:
-    // installed copy under <appData>/agent is checked first because its
-    // `../agent-bridge.json` resolves to the live config.
+    // The copy under <appData>/agent comes first, because its `../agent-bridge.json` is the live
+    // config.
     if let Some((mcp, cli)) = first_native_client(native_client_candidates(&app)) {
         status["mcpPath"] = json!(mcp.display().to_string());
         status["cliPath"] = json!(cli.display().to_string());
@@ -115,8 +108,8 @@ pub async fn agent_bridge_configure(
     serde_json::to_value(state.agent_bridge.configure(options).await).map_err(|error| error.to_string())
 }
 
-/// Start at login (hidden in the tray): `{ supported, enabled }`. `supported`
-/// is false in a dev build and off Windows, so the card can say why.
+/// Start at login: `{ supported, enabled }`. Not supported in a development build or outside
+/// Windows.
 #[tauri::command]
 pub fn agent_autostart_status() -> Value {
     let enabled = std::env::current_exe()

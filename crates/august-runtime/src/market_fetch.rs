@@ -1,15 +1,7 @@
-//! Keyless public crypto market data fetch (Binance USDT-M Futures public REST).
+//! Public market data for the command line and offline tools, while the app is closed: Binance
+//! USDT-M candles, mark price and funding, plus Bybit and OKX for comparison.
 //!
-//! Used by `august-cli market`, `quant ... --live`, and `august_offline_market`
-//! so an agent or shell can pull live OHLCV candles, mark price, and funding
-//! even when the August desktop window is closed.
-//!
-//! Security:
-//! - Hardcoded public HTTPS hosts only (`fapi.binance.com`, fallback `fapi1.binance.com`;
-//!   `api.bybit.com` and `www.okx.com` for the venue comparison).
-//! - Routed through [`crate::net::GuardedClient`] (HTTPS-only, DNS-TOCTOU safe,
-//!   SSRF-refused, capped body size, short timeout).
-//! - Read-only, zero credentials, zero order endpoints.
+//! Only fixed hosts, through [`crate::net::GuardedClient`]. No keys and no orders.
 
 use std::time::Duration;
 
@@ -57,8 +49,7 @@ fn as_num(v: Option<&Value>) -> Option<f64> {
     }
 }
 
-/// Convert Binance `/fapi/v1/klines` array rows into August's canonical candle
-/// JSON array (`{time (unix seconds), open, high, low, close, volume, takerBuyVolume}`).
+/// Binance `/fapi/v1/klines` rows as August's candles. `time` is in seconds.
 pub fn parse_binance_klines(raw: &Value) -> Result<Vec<Value>, String> {
     let rows = raw
         .as_array()
@@ -232,8 +223,7 @@ struct DerivativeFeeds {
     okx_oi: Feed,
 }
 
-/// One read from the replies. A feed that failed, or answered without its
-/// number, is `null` here and named in `missing` — never a zero.
+/// One read from the replies. A feed that failed is `null` and listed in `missing`, never a zero.
 fn derivatives_json(symbol: &str, feeds: &DerivativeFeeds) -> Result<Value, String> {
     let mut missing: Vec<Value> = Vec::new();
     let mut read = |name: &str, feed: &Feed, path: &str| -> Option<f64> {
@@ -286,8 +276,8 @@ fn derivatives_json(symbol: &str, feeds: &DerivativeFeeds) -> Result<Value, Stri
     }))
 }
 
-/// Funding, open interest and crowding for one symbol. `venues` also asks
-/// Bybit and OKX; without it they are null and named as not asked.
+/// Funding, open interest and crowding of one symbol. Without `venues`, Bybit and OKX are `null`
+/// and marked as not asked.
 pub async fn fetch_public_derivatives_async(symbol: &str, venues: bool) -> Result<Value, String> {
     let symbol = validate_symbol(symbol)?;
     let client = public_client()?;

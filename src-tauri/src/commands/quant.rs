@@ -1,6 +1,5 @@
-//! `quant:*` → `quant_*`. Tauri wrappers over `august_runtime::quant_wire`,
-//! the one adapter the native CLI and MCP server share; nothing is converted
-//! or computed here.
+//! Commands for the calculations in `august_runtime::quant_wire`, which the command line uses too.
+//! Nothing is calculated here.
 
 use serde_json::Value;
 
@@ -12,8 +11,7 @@ pub fn quant_setup_replay(candles: Value, input: Value) -> Result<Value, String>
     quant_wire::quant_setup_replay(candles, input)
 }
 
-/// `parseExchangeFillsCsv(text, existingTradeLog)`: a dry-run import that
-/// persists nothing; the existing journal crosses the wire as its ids.
+/// Read an exchange export without saving anything. The journal arrives as its ids.
 #[tauri::command]
 pub fn quant_csv_import(text: String, existing_ids: Option<Vec<String>>) -> Value {
     quant_wire::quant_csv_import(text, existing_ids)
@@ -31,8 +29,8 @@ pub fn quant_resolve_signal(
     quant_wire::quant_resolve_signal(signal, coarse, drill, now)
 }
 
-/// `baseRateFor(signal, candles)`: what the same bracket did at every entry on
-/// this tape, or null when the tape cannot support a sample.
+/// What the same stop and target distances did from every bar, or `null` when the candles are not
+/// enough.
 #[tauri::command]
 pub fn quant_base_rate(signal: Value, candles: Value) -> Result<Value, String> {
     quant_wire::quant_base_rate(signal, candles)

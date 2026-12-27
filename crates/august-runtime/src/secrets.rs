@@ -1,25 +1,14 @@
-//! OS-backed secret encryption.
+//! Encrypts secrets with the operating system, on Windows with DPAPI. An encrypted value is
+//! `enc:v1:<base64>`, and the prefix tells it from old plain text.
 //!
-//! Port of the `crypto:encrypt` / `crypto:decrypt` handlers in
-//! `electron/main.cjs` (Electron `safeStorage`) and the `encryptSecret` /
-//! `decryptSecret` bridge consumed by
+//! Every failure is a [`SecretsError`], and an empty secret is never encrypted. Used by
 //! `src/services/infrastructure/ProviderConfigService.ts`.
-//!
-//! Envelopes are `enc:v1:<base64>`: the prefix lets callers tell an encrypted
-//! value from legacy plaintext and fall back gracefully. On Windows the
-//! ciphertext is DPAPI (`CryptProtectData` / `CryptUnprotectData`), the same
-//! OS facility Electron's `safeStorage` uses there.
-//!
-//! The JavaScript bridge returns `null` on every failure; here each failure is
-//! a typed [`SecretsError`]. Callers that want the JS fallback behaviour treat
-//! any `Err` like that `null` (store/read the plaintext instead). This module
-//! never panics and never encrypts an empty secret.
 
 use base64::engine::general_purpose::{STANDARD, STANDARD_NO_PAD};
 use base64::Engine;
 use thiserror::Error;
 
-/// Prefix that marks an encrypted secret, matching the renderer's `enc:v1:`.
+/// The prefix of an encrypted secret. The app checks for the same one.
 pub const ENCRYPTED_PREFIX: &str = "enc:v1:";
 
 /// Why a secret could not be encrypted or decrypted.
@@ -28,7 +17,7 @@ pub enum SecretsError {
     /// The OS secret store is not available on this platform.
     #[error("OS secret encryption is unavailable on this platform")]
     Unavailable,
-    /// Empty secrets are never encrypted (the JS bridge returns `null`).
+    /// Empty secrets are never encrypted.
     #[error("empty secrets are never encrypted")]
     EmptyPlaintext,
     /// The payload does not carry the `enc:v1:` prefix.
@@ -53,10 +42,7 @@ pub fn is_encrypted(value: &str) -> bool {
     value.starts_with(ENCRYPTED_PREFIX)
 }
 
-/// Encrypt `plaintext` into an `enc:v1:<base64>` envelope.
-///
-/// Mirrors `crypto:encrypt`: an empty secret is refused, and an OS failure is
-/// returned as an error instead of panicking.
+/// Encrypt a text as `enc:v1:<base64>`. An empty one is refused.
 pub fn encrypt_secret(plaintext: &str) -> Result<String, SecretsError> {
     if plaintext.is_empty() {
         return Err(SecretsError::EmptyPlaintext);
@@ -65,10 +51,8 @@ pub fn encrypt_secret(plaintext: &str) -> Result<String, SecretsError> {
     Ok(format!("{ENCRYPTED_PREFIX}{}", STANDARD.encode(ciphertext)))
 }
 
-/// Decrypt an `enc:v1:<base64>` envelope back to its plaintext.
-///
-/// Mirrors `crypto:decrypt`: a value without the prefix, a malformed payload
-/// and an OS decryption failure are all errors.
+/// Decrypt an `enc:v1:<base64>` value. A missing prefix, broken data and a refusal by the system
+/// are errors.
 pub fn decrypt_secret(payload: &str) -> Result<String, SecretsError> {
     let encoded = payload
         .strip_prefix(ENCRYPTED_PREFIX)
@@ -78,8 +62,7 @@ pub fn decrypt_secret(payload: &str) -> Result<String, SecretsError> {
     String::from_utf8(plaintext).map_err(|_| SecretsError::InvalidUtf8)
 }
 
-/// Node's `Buffer.from(x, 'base64')` tolerates missing padding and surrounding
-/// whitespace; accept the same shapes before giving up.
+/// Accept base64 without padding or with spaces around it.
 fn decode_base64(encoded: &str) -> Result<Vec<u8>, SecretsError> {
     let trimmed = encoded.trim();
     STANDARD

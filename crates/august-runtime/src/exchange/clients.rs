@@ -1,6 +1,5 @@
-//! Official REST adapters for Bitget v2 (USDT-M Futures), Binance USDT-M
-//! Futures, and OKX v5 (USDT Perpetual Swaps), supporting both Demo/Testnet
-//! and Live modes behind a strict host allowlist.
+//! Requests to Bitget v2 (USDT-M futures), Binance USDT-M futures and OKX v5 (USDT swaps), demo and
+//! live. Only listed hosts are allowed.
 
 use std::time::Duration;
 
@@ -100,9 +99,8 @@ fn percent_encode_param(value: &str) -> String {
     out
 }
 
-/// Convert a base-coin quantity into OKX v5 contract count (`sz`) using
-/// instrument `ctVal`, `lotSz`, and `minSz`. Always floors to `lotSz` so we
-/// NEVER round UP past the trader-approved risk/notional cap.
+/// A coin amount as OKX contracts (`sz`), from the instrument's `ctVal`, `lotSz` and `minSz`.
+/// Always rounds down, so an order never exceeds what the trader approved.
 pub fn base_qty_to_okx_contracts(
     base_qty: f64,
     ct_val: f64,
@@ -134,8 +132,7 @@ pub fn base_qty_to_okx_contracts(
 }
 
 fn http_client() -> Result<reqwest::Client, String> {
-    // Redirects MUST be disabled so custom auth headers (API keys, secrets,
-    // passphrases) can never be forwarded to an unapproved redirect target.
+    // No redirects, because the key headers would go along to the new address.
     reqwest::Client::builder()
         .timeout(Duration::from_secs(20))
         .redirect(reqwest::redirect::Policy::none())
@@ -382,9 +379,8 @@ async fn bitget_snapshot(
     })
 }
 
-/// Pure Bitget v2 post-entry stop verification parser. Checks either active
-/// `profit_loss` plan orders matching `symbol` and `expected_sl` (within 0.5%)
-/// or a resting limit order matching `order_id` with `presetStopLossPrice`.
+/// Whether Bitget has the stop. Either an active `profit_loss` plan order for the symbol within
+/// 0.5% of `expected_sl`, or the waiting limit order `order_id` with a `presetStopLossPrice`.
 pub fn bitget_has_live_stop(
     plan_data: &Value,
     pending_orders: Option<&Value>,
@@ -725,8 +721,8 @@ async fn binance_call(
         .send()
         .await
         .map_err(|e| {
-            // A connection that never opened cannot have carried the request;
-            // anything later (timeout, reset) may have reached Binance.
+            // Without a connection the request was never sent. After any later error, Binance may
+            // have it.
             let never_sent = e.is_connect();
             let text = format!("Binance network error: {}", e.without_url());
             if never_sent {
@@ -1050,9 +1046,8 @@ async fn okx_snapshot(
     })
 }
 
-/// Pure OKX v5 post-entry stop verification parser. Checks either live algo
-/// conditional/OCO orders matching `inst_id` and `expected_sl` (within 0.5%)
-/// or a resting limit order matching `order_id` with `attachAlgoOrds`.
+/// Whether OKX has the stop. Either a live conditional or OCO order within 0.5% of `expected_sl`,
+/// or the waiting limit order `order_id` with `attachAlgoOrds`.
 pub fn okx_has_live_stop(
     algo_data: &Value,
     pending_orders: Option<&Value>,
@@ -1099,9 +1094,8 @@ pub fn okx_has_live_stop(
     false
 }
 
-/// Pure parser for OKX v5 `/api/v5/account/positions-history?instType=SWAP`.
-/// Converts contract count `closeTotalPos` into base units via `ct_vals` map
-/// (`instId -> ctVal`, defaulting to `1.0` only when caller has no spec).
+/// Closed trades from OKX's `/api/v5/account/positions-history?instType=SWAP`. `ct_vals` turns
+/// contracts into coins (`instId -> ctVal`). A missing instrument counts as 1.0.
 pub fn parse_okx_closed_fills_with_ct_vals(
     data: &Value,
     ct_vals: &std::collections::HashMap<String, f64>,
@@ -1122,8 +1116,8 @@ pub fn parse_okx_closed_fills_with_ct_vals(
                 .get("posId")
                 .and_then(Value::as_str)
                 .filter(|s| !s.is_empty())
-                // OKX reuses a position id for the next trade, and updates one row until the position is closed.
-                // Together with the opening time the id stays the same for the whole trade.
+                // OKX uses a position id again for the next trade, so the id here includes the
+                // opening time.
                 .map(|id| format!("{id}-{}", if opened_at > 0 { opened_at } else { closed_at }))
                 .unwrap_or_else(|| format!("{symbol}-{closed_at}"));
             let dir = item.get("direction").and_then(Value::as_str).unwrap_or("long");
@@ -1166,8 +1160,8 @@ async fn okx_place_order(
         return Err("an OKX entry needs a stop-loss".into());
     }
     let inst_id = to_okx_inst_id(&symbol);
-    // OKX v5 swap `sz` is in CONTRACTS (`1 contract = ctVal base coins`).
-    // Always fetch `ctVal` and floor to `lotSz` so we never exceed approved size.
+    // OKX sizes are in contracts of `ctVal` coins. Read that value and round down to `lotSz`, so
+    // the order never exceeds the approved size.
     let (ct_val, lot_sz, min_sz) = okx_fetch_instrument_spec(client, creds, &inst_id).await?;
     let contracts = base_qty_to_okx_contracts(draft.quantity, ct_val, lot_sz, min_sz)?;
     let actual_base_qty = (contracts * ct_val * 1e8).round() / 1e8;
@@ -1369,8 +1363,8 @@ pub async fn fetch_account_snapshot(
     }
 }
 
-/// The account, after removing exits August left behind on Binance and reading
-/// recent closed fills for Trade Log auto-sync. A disabled connection is only read.
+/// The account and recent closed trades. Also removes exits August left behind on Binance. A
+/// disabled connection is only read.
 pub async fn sync_account(creds: &DecryptedCredentials) -> Result<ExchangeAccountSnapshot, String> {
     let mut snapshot = fetch_account_snapshot(creds).await?;
     let client = http_client()?;

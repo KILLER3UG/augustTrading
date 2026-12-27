@@ -1,6 +1,5 @@
-//! One bridge call: `POST /rpc {method, params}` with the bearer token and the
-//! agent's display name. The desk answers `{ok, result}` or `{ok:false,
-//! error}`; a refusal comes back as the desk's own words.
+//! One bridge call: `POST /rpc {method, params}` with the bearer token and the agent's name. The
+//! desk answers `{ok, result}` or `{ok:false, error}`.
 
 use std::time::Duration;
 
@@ -35,8 +34,7 @@ pub fn call_bridge(bridge: &Bridge, method: &str, params: Value, agent: &str, ti
     }
 }
 
-/// The live desk as the MCP server and CLI see it. A trait so tests can stand
-/// in a closed (or scripted) desk without a socket.
+/// The live desk. A trait, so that tests can use a closed or scripted desk.
 pub trait Desk: Send + Sync {
     fn call(&self, method: &str, params: Value, timeout_ms: u64) -> Result<Value, String>;
     /// The name the activity feed shows (MCP `clientInfo.name`).

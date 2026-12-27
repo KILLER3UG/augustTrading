@@ -1,6 +1,5 @@
-//! Port of `shared/anthropicMessages.cjs`: the app's OpenAI-shaped history and
-//! tool definitions mapped onto Anthropic's `messages` shape, and the answer's
-//! `tool_use` blocks mapped back. Keep the two in step.
+//! Converts the app's OpenAI-style history and tools to Anthropic's `messages` format, and the
+//! answer's `tool_use` blocks back. Twin of `shared/anthropicMessages.cjs`: change both.
 
 use std::collections::BTreeSet;
 
@@ -17,8 +16,8 @@ fn text_block(text: &str) -> Value {
     json!({ "type": "text", "text": text })
 }
 
-/// Tool ids travel between providers in one chat; Anthropic refuses anything
-/// outside this set (`functions.quote:0`). Both halves of a pair map the same.
+/// A tool id Anthropic accepts. Other providers in the same chat use characters it refuses
+/// (`functions.quote:0`). A call and its result get the same id.
 fn tool_id(id: &str) -> String {
     if id.is_empty() {
         return "call_0".to_string();
@@ -77,11 +76,11 @@ fn tool_input(arguments: Option<&Value>) -> Value {
     }
 }
 
-/// The history as `(role, blocks)` turns. System rows are the caller's. A tool
-/// call becomes a `tool_use` block and its `role:"tool"` replies become
-/// `tool_result` blocks at the head of ONE user message. Anthropic refuses a
-/// half pair, so a call nobody answered is dropped and a result whose call was
-/// compacted away stays as plain text.
+/// The history as `(role, blocks)` turns, without the system rows. A tool call becomes a `tool_use`
+/// block, and its results go first in one user message.
+///
+/// Anthropic refuses half a pair. A call without a result is dropped, and a result without its call
+/// is kept as plain text.
 fn turns(messages: &[Value]) -> Vec<(String, Vec<Value>)> {
     let rows: Vec<&Value> = messages
         .iter()
@@ -182,13 +181,13 @@ fn turns(messages: &[Value]) -> Vec<(String, Vec<Value>)> {
     out
 }
 
-/// Insert `messages`, `tools` and `tool_choice` into an Anthropic body. Returns
-/// whether the request answers a tool call.
+/// Add `messages`, `tools` and `tool_choice` to an Anthropic body. Returns whether the request
+/// answers a tool call.
 ///
-/// Current Claude models refuse a forced call (`any`), and so does any model
-/// while it thinks, so `required` becomes `auto` plus a written instruction
-/// unless `can_force_tool`. A history that holds tool blocks must still declare
-/// those tools, so a words-only round names them with `tool_choice: none`.
+/// Current Claude models refuse a forced call (`any`), and every model does while it thinks. So
+/// `required` becomes `auto` plus a written instruction, unless `can_force_tool`. A history with
+/// tool blocks must still declare those tools, so a text-only round sends them with `tool_choice:
+/// none`.
 pub fn insert_conversation(
     body: &mut Map<String, Value>,
     messages: &[Value],

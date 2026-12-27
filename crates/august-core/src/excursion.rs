@@ -1,19 +1,9 @@
-//! Excursion arithmetic shared by the two candle-walking engines.
+//! The price-move helpers that `signals` and `outcome_engine` share.
 //!
-//! `signals` folds a resolved signal's excursion in R: `mfe` is the best
-//! signed favourable move (>= 0), `mae` the worst signed adverse move (<= 0).
-//! `outcome_engine` folds a held trade's excursion in raw price percent where
-//! BOTH reads are positive magnitudes (worst move against, best move for) and
-//! the TS uses `Math.max` for each.
-//!
-//! The shared pieces are the directional move and the two folds. The pair fold
-//! itself is deliberately not shared: the adverse side is a signed minimum in
-//! one engine and a magnitude maximum in the other, and pretending they match
-//! is how the numbers would drift.
+//! The two do not store the adverse move alike. `signals` keeps it as a number of zero or less, in
+//! R. `outcome_engine` keeps it as a positive percent. So only the pieces below are shared.
 
-/// The signed move of `price` from `entry` in the position's direction:
-/// `price - entry` for a long, `entry - price` for a short. In R it is this
-/// over the risk distance; in percent it is this over the entry.
+/// How far `price` moved from `entry` in the trade's favour. Negative means against it.
 pub(crate) fn signed_move(is_long: bool, entry: f64, price: f64) -> f64 {
     if is_long {
         price - entry
@@ -22,8 +12,7 @@ pub(crate) fn signed_move(is_long: bool, entry: f64, price: f64) -> f64 {
     }
 }
 
-/// Keep the larger observation. Strict `>`, so a NaN observation is ignored
-/// (the TS guards are `if (value > best)`, not `Math.max`).
+/// Keep the larger value. NaN is ignored.
 pub(crate) fn extend_max(best: &mut f64, observed: f64) {
     if observed > *best {
         *best = observed;

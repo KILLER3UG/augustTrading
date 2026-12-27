@@ -1,6 +1,5 @@
-//! `august-mcp` over real stdio with August CLOSED: the handshake, the
-//! catalogue (tools, resources, prompts) and an offline tool that answers
-//! anyway.
+//! `august-mcp` over real stdio while August is closed: the handshake, the lists of tools,
+//! resources and prompts, and an offline tool that still answers.
 
 mod common;
 
@@ -139,8 +138,7 @@ fn offline_trade_math_and_market_validation_work_with_desk_closed() {
     assert!(replies[1]["result"]["content"][0]["text"].as_str().unwrap().contains("invalid symbol"));
 }
 
-/// The prompts the Node server (`agentClient/august-mcp.cjs`) answers with,
-/// pinned by `tests/mcpSignalProcedure.test.ts` to the same file.
+/// The expected prompts. `tests/mcpSignalProcedure.test.ts` uses the same file.
 const GOLDEN: &str = include_str!("../../../tests/fixtures/mcpPrompts.golden.json");
 
 /// `tape`, moved so its last 30m bar opened `open_for_ms` ago.

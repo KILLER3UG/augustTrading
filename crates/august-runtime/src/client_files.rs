@@ -1,8 +1,6 @@
-//! Put a new file in place, also over a program that is running.
-//!
-//! An agent app keeps `august-mcp` running for as long as it is open, and
-//! Windows refuses to write over a running program. It does let the program be
-//! renamed, so the running one steps aside and a later start deletes it.
+//! Replaces a program file, also while it runs. Windows refuses to overwrite a running program but
+//! lets it be renamed, so the old one is moved aside and a later start deletes it. Agent apps keep
+//! `august-mcp` running all day.
 
 use std::fs;
 use std::io;
@@ -37,8 +35,8 @@ fn same_content(a: &Path, b: &Path) -> bool {
     size(b).is_some() && size(a) == size(b) && matches!((fs::read(a), fs::read(b)), (Ok(x), Ok(y)) if x == y)
 }
 
-/// Make `to` a copy of `from`. The new file is written beside `to` first, so a
-/// copy that fails half way leaves the old one working.
+/// Make `to` a copy of `from`. The copy is written beside `to` first, so a failure leaves the old
+/// file working.
 pub fn replace_file(from: &Path, to: &Path) -> io::Result<()> {
     sweep_aside(to);
     if same_content(from, to) {

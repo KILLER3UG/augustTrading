@@ -1,16 +1,11 @@
-//! Allowlisted Local CLI Subscription Bridge (`claude`, `codex`, `gemini`).
+//! Runs a subscription program on this computer (`claude`, `codex`, `gemini`) as an AI provider.
+//! The safety rules:
 //!
-//! SECURITY INVARIANTS:
-//! - Strict binary allowlist: ONLY `claude`, `codex`, and `gemini` (via
-//!   `cli://claude`, `cli://codex`, `cli://gemini`). Arbitrary paths, URLs,
-//!   flags, or executables are unconditionally refused.
-//! - ZERO shell execution: never spawns `cmd.exe`, `powershell`, `sh`, or
-//!   `bash`. Native executables run directly; npm `.cmd` shims on Windows are
-//!   parsed safely to spawn `node.exe <script>` directly.
-//! - Prompt text is ALWAYS passed over `stdin` (never CLI argv), and optional
-//!   model IDs are regex-restricted (`[A-Za-z0-9._:/-]`, never starting with `-`).
-//! - Child processes set `kill_on_drop(true)` and hook into
-//!   `CancellationRegistry` so pressing Stop immediately kills the subprocess.
+//! - Only these three programs can run. Any other path, URL or flag is refused.
+//! - No shell is ever started. An npm `.cmd` file on Windows is read to run `node.exe <script>`.
+//! - The prompt goes in through `stdin`, never as an argument. Model ids allow only
+//!   `[A-Za-z0-9._:/-]` and cannot start with `-`.
+//! - Stop ends the program at once.
 
 use std::path::{Path, PathBuf};
 use std::process::Stdio;
@@ -182,10 +177,8 @@ pub struct ResolvedCliLaunch {
     pub prefix_args: Vec<String>,
 }
 
-/// Parse an npm-generated Windows `.cmd` shim (e.g. `claude.cmd`) to find the
-/// underlying JS script path so we can spawn `node.exe` directly without `cmd.exe`.
-/// Rejects drive-rooted paths, UNC prefixes, parent traversal, and symlinks
-/// escaping `shim_dir`.
+/// The script an npm `.cmd` file starts, so that `node.exe` can run it without `cmd.exe`. Refuses
+/// absolute paths, network paths, `..`, and links that leave `shim_dir`.
 pub fn parse_npm_cmd_shim_script(shim_dir: &Path, shim_text: &str) -> Option<PathBuf> {
     let canonical_root = shim_dir.canonicalize().ok()?;
     for line in shim_text.lines() {
@@ -371,9 +364,7 @@ impl Drop for CancelGuard<'_> {
     }
 }
 
-/// Incremental UTF-8 decoder that buffers incomplete trailing multi-byte sequences
-/// across `read(&mut buf)` chunk boundaries so characters (`→`, `—`, CJK, emoji)
-/// are never split into replacement glyphs.
+/// UTF-8 decoder that keeps an incomplete character until the next chunk.
 pub fn decode_utf8_chunk(pending: &mut Vec<u8>, incoming: &[u8], flush_eof: bool) -> String {
     pending.extend_from_slice(incoming);
     let mut out = String::new();
@@ -409,8 +400,7 @@ pub fn decode_utf8_chunk(pending: &mut Vec<u8>, incoming: &[u8], flush_eof: bool
     out
 }
 
-/// Spawn one allowlisted local CLI subprocess, stream stdout to `sender`,
-/// and kill the child immediately if `cancellations` aborts or timeout fires.
+/// Run one program and send its output to `sender`. Ends it on Stop or after the time limit.
 pub async fn run_cli_chat(
     request: &ProviderRequest,
     cancellations: &CancellationRegistry,
@@ -459,8 +449,8 @@ pub async fn run_cli_chat(
         .spawn()
         .map_err(|e| ProviderError::Config(format!("Could not start {}: {e}", backend.label())))?;
 
-    // Write prompt over stdin in a concurrent task so large prompts (>64 KB)
-    // can never deadlock against stdout/stderr buffers and stay cancellable.
+    // Write the prompt in its own task. A prompt over 64 KB would otherwise block while the program
+    // waits for its output to be read.
     let mut stdin_opt = child.stdin.take();
     let prompt_bytes = prompt.into_bytes();
     let stdin_task = tokio::spawn(async move {

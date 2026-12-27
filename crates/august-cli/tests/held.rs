@@ -1,5 +1,5 @@
-//! The live paths through a scripted desk: a HELD commit stays a hold, a
-//! refusal is an error, and resources read the desk's own answers.
+//! The live paths against a scripted desk: a held commit stays a hold, a refusal is an error, and
+//! resources return the desk's answers.
 
 use std::sync::Mutex;
 

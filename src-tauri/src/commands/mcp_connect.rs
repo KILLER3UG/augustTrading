@@ -1,15 +1,14 @@
-//! One-click MCP client detection & safe config installer for August Trading.
+//! Finds the AI apps on this computer (Claude Code, Claude Desktop, Antigravity, Codex CLI, Cursor,
+//! Gemini CLI, LM Studio) and adds August's `august-mcp` server to the one the trader picks. Turns
+//! the bridge on when it is off.
 //!
-//! Lets the trader open the Agent/MCP hub, pick their preferred AI environment
-//! (Claude Code, Claude Desktop, Antigravity, Codex CLI, Cursor, Gemini CLI,
-//! LM Studio), automatically start the local bridge if off, and register
-//! August's `august-mcp` stdio server safely:
-//!   - NEVER deletes or overwrites unrelated keys, existing MCP servers, or
-//!     custom fields (`env`, `timeout`, `autoApprove`, etc.) on `august`.
-//!   - Refuses to overwrite if an existing config cannot be read (e.g. file lock,
-//!     permission error, or non-UTF-8 encoding) or parsed cleanly.
-//!   - Creates a collision-free nanosecond `.bak` copy before modifying an existing file.
-//!   - Writes to a unique temp file and restores from backup if replacement fails.
+//! These files belong to other programs, so:
+//!
+//! - Other keys and servers stay, and so do extra fields on `august` (`env`, `timeout`,
+//!   `autoApprove`).
+//! - A config that can't be read or parsed is never overwritten.
+//! - An existing file gets a `.bak` copy with a unique name first.
+//! - The new text goes to a temporary file. If the replacement fails, the backup is put back.
 
 use std::fs;
 use std::io::ErrorKind;
@@ -71,10 +70,8 @@ fn appdata_dir(home: &Path) -> PathBuf {
     }
 }
 
-/// Resolve Antigravity's `mcp_config.json` path: modern installs use
-/// `~/.gemini/config/mcp_config.json`; fall back to the legacy
-/// `~/.gemini/antigravity/mcp_config.json` only when that file already exists
-/// and the modern file does not.
+/// Antigravity's `mcp_config.json`: `~/.gemini/config/`, or the older `~/.gemini/antigravity/` when
+/// only that file exists.
 fn resolve_antigravity_paths(home: &Path) -> (PathBuf, PathBuf) {
     let modern_dir = home.join(".gemini").join("config");
     let modern_cfg = modern_dir.join("mcp_config.json");
@@ -200,8 +197,8 @@ enum TomlSectionHeader {
     ArrayOfTables,
 }
 
-/// Parse a TOML section header: `[table]` or `[[array_of_tables]]`.
-/// Recognizing `[[...]]` is critical so merging never deletes array-of-tables sections.
+/// Read a TOML header, `[table]` or `[[array_of_tables]]`. Both must be known, or a merge would
+/// delete the second kind.
 fn parse_toml_section_header(line: &str) -> Option<TomlSectionHeader> {
     let clean = strip_toml_comment(line).trim();
     if clean.starts_with("[[") && clean.ends_with("]]") && clean.len() > 4 {
@@ -236,8 +233,7 @@ fn is_mcp_servers_header(parts: &[String]) -> bool {
     parts.len() == 1 && parts[0] == "mcp_servers"
 }
 
-/// Split a TOML key (left-hand side of `=`) into normalized unquoted segments,
-/// handling spaces and quoted segments like `mcp_servers . "august" . command`.
+/// Split a TOML key into its parts without quotes, as in `mcp_servers . "august" . command`.
 fn parse_toml_key_parts(lhs: &str) -> Vec<String> {
     let mut parts = Vec::new();
     let mut current = String::new();
@@ -286,8 +282,8 @@ fn is_august_inline_or_dotted_key(in_mcp_servers: bool, parts: &[String]) -> boo
         || (parts.len() >= 2 && parts[0] == "mcp_servers" && parts[1] == "august")
 }
 
-/// Quote-aware scan for unclosed multiline string delimiters (`"""` or `'''`)
-/// on an already-comment-stripped TOML line. Literal `'"""'` never latches.
+/// Follow whether a line opens or closes a multi-line string (`"""` or `'''`). Comments must be
+/// removed already. `'"""'` opens nothing.
 fn update_multiline_state(uncommented: &str, in_multiline: &mut Option<&'static str>) {
     let bytes = uncommented.as_bytes();
     let mut i = 0;
@@ -498,8 +494,7 @@ fn safe_write_with_restore(path: &Path, content: &str, backup: Option<&Path>) ->
     Err(format!("failed to write {}", path.display()))
 }
 
-/// Pure JSON merge preserving every existing key, every other MCP server, and
-/// any custom fields (`env`, `timeout`, `autoApprove`, etc.) already on `mcpServers.august`.
+/// Add August to a JSON config. Everything else stays, also extra fields on `mcpServers.august`.
 pub fn merge_json_mcp_config(existing: Option<&str>, mcp_path: &str) -> Result<String, String> {
     let mut root: Value = match existing.map(strip_utf8_bom).map(str::trim).filter(|s| !s.is_empty()) {
         Some(text) => serde_json::from_str(text)
@@ -542,11 +537,9 @@ fn toml_quote(s: &str) -> String {
     format!("\"{escaped}\"")
 }
 
-/// Pure TOML merge for Codex `config.toml`: replaces only `[mcp_servers.august]`
-/// `command` & `args` (preserving extra keys in `[mcp_servers.august]`, all
-/// `[[array_of_tables]]` sections, subtables, BOM, inline comments, and multiline
-/// strings). Refuses if `august` is declared via an inline table or dotted key
-/// so we never emit duplicate TOML keys.
+/// Add August to Codex's `config.toml` by replacing `command` and `args` in `[mcp_servers.august]`.
+/// Everything else stays. Refuses when `august` is written as an inline table or dotted key,
+/// because the result would have the key twice.
 pub fn merge_codex_toml_config(existing: Option<&str>, mcp_path: &str) -> Result<String, String> {
     let (cmd, args) = mcp_command_entry(mcp_path);
     let args_toml = args
@@ -753,8 +746,8 @@ pub async fn agent_client_connect(
         .find(|s| s.id == client_id.trim())
         .ok_or_else(|| format!("Unknown MCP client \"{client_id}\""))?;
 
-    // Resolve the binary and validate/merge the config BEFORE mutating bridge
-    // state so a missing binary or corrupt config never leaves the bridge half-on.
+    // Find the program and merge the config before turning the bridge on, so a failure changes
+    // nothing.
     let mut status = state.agent_bridge.status().await;
     let mcp_path = first_native_client(native_client_candidates(&app))
         .map(|(mcp, _)| mcp.display().to_string())

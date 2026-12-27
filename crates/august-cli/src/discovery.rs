@@ -1,20 +1,16 @@
-//! Where the live desk is, and where its store lives.
+//! Finds the live desk and its store. `agent-bridge.json` is looked up in this order:
 //!
-//! `agent-bridge.json` lookup order (the Node client's, plus the Tauri app):
-//! 1. `AUGUST_BRIDGE_URL` + `AUGUST_BRIDGE_TOKEN`;
-//! 2. `AUGUST_BRIDGE_CONFIG=<file>`, alone;
-//! 3. `../agent-bridge.json` beside the executable (the installed copy under
-//!    `<appData>/agent/`) and every app folder in [`APP_DIRS`] under the
-//!    platform's app-data roots — the newest config that is switched on and
-//!    carries a url and a token wins.
+//! 1. `AUGUST_BRIDGE_URL` + `AUGUST_BRIDGE_TOKEN`.
+//! 2. `AUGUST_BRIDGE_CONFIG=<file>`, and nothing else.
+//! 3. `../agent-bridge.json` beside the executable, and every app folder in [`APP_DIRS`]. The
+//!    newest config that is switched on and has a url and a token wins.
 
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
 
 use serde_json::Value;
 
-/// The folders an August build has written its data under: the Tauri app's
-/// identifier first, then every name the Electron product used.
+/// The folders August stores its data in: the current app first, then the names of older versions.
 pub const APP_DIRS: [&str; 5] = [
     "com.augusttrading.desktop",
     "August Trading",
@@ -23,8 +19,8 @@ pub const APP_DIRS: [&str; 5] = [
     "August 3.5",
 ];
 
-/// A reachable desk: where to POST and the bearer token. `source` names the
-/// file (or `environment`) it came from; the token is never printed.
+/// A reachable desk. `source` names where it was found (a file, or `environment`). The token is
+/// never printed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Bridge {
     pub url: String,
@@ -80,8 +76,8 @@ impl DiscoveryEnv {
     }
 }
 
-/// The per-user app-data roots: `%APPDATA%` on Windows, Application Support on
-/// macOS, `$XDG_CONFIG_HOME` (or `~/.config`) elsewhere.
+/// The app-data folders of this user: `%APPDATA%` on Windows, Application Support on macOS,
+/// `$XDG_CONFIG_HOME` or `~/.config` elsewhere.
 pub fn platform_data_roots() -> Vec<PathBuf> {
     let home = non_empty("USERPROFILE").or_else(|| non_empty("HOME")).map(PathBuf::from);
     if cfg!(windows) {
@@ -150,8 +146,8 @@ pub fn find_bridge(env: &DiscoveryEnv) -> Result<Bridge, String> {
     ))
 }
 
-/// The store root for read-only offline reads: `AUGUST_STORE_DIR`, else the
-/// most recently written `<app>/store` folder among [`APP_DIRS`].
+/// The store folder for offline reads: `AUGUST_STORE_DIR`, else the most recently written
+/// `<app>/store` among [`APP_DIRS`].
 pub fn find_store_root(env: &DiscoveryEnv) -> Option<PathBuf> {
     if let Some(dir) = &env.store_dir {
         return Some(dir.clone());

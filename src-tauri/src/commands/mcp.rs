@@ -1,6 +1,4 @@
-//! `mcp:*` → `mcp_*`. The host and its JSON-RPC sessions live in
-//! `august_runtime::mcp`; these handlers translate the bridge payloads and
-//! wrap results in the `{ok, ...}` envelopes `electron/mcpHost.cjs` returned.
+//! Commands for the MCP servers of `august_runtime::mcp`. Results are wrapped as `{ok, ...}`.
 
 use serde_json::{json, Value};
 use tauri::State;
@@ -33,7 +31,7 @@ pub async fn mcp_connect(state: State<'_, AppState>, config: Value) -> Result<Va
     })
 }
 
-/// Always `{ok:true}`, like the JS host.
+/// Always `{ok:true}`.
 #[tauri::command]
 pub async fn mcp_disconnect(state: State<'_, AppState>, id: String) -> Result<Value, String> {
     state.mcp.disconnect_server(&id).await;

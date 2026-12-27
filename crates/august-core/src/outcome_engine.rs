@@ -1,44 +1,25 @@
-//! Port of `src/services/backtesting/outcomeEngine.ts` — the shared
-//! trade-outcome engine behind post-mortem validation, backtest simulation
-//! and auto-capture verification.
+//! Decides how a trade plan ended by walking its candles. Twin of
+//! `src/services/backtesting/outcomeEngine.ts`: change both. The tests replay
+//! `tests/fixtures/outcome_engine.json`, which `scripts/export-rust-parity-fixtures.ts` writes from
+//! the TypeScript. The app still uses the TypeScript.
 //!
-//! The TypeScript module stays authoritative: `scripts/export-rust-parity-fixtures.ts`
-//! replays literal inputs through it into
-//! `crates/august-core/tests/fixtures/outcome_engine.json`, and the tests
-//! below assert every case. Nothing is wired into `rustQuantBridge` yet.
+//! The rules:
 //!
-//! The canonical semantics, all pinned by the fixture:
-//!  - the entry trigger is the first candle touching the entry level
-//!    (limit-fill: a long fills coming DOWN, a short coming UP);
-//!  - a resting stop fills before any target the SAME candle realizes, so a
-//!    same-candle SL+TP is a LOSS;
-//!  - an initial SL touch does NOT end the scan: price may recover inside the
-//!    150% extended-SL zone and hit a target on a later candle;
-//!  - a 150% zone breach before TP1 is a hard-stop LOSS;
-//!  - TP1 scales out and moves the effective stop to breakeven; the 150% zone
-//!    is disarmed and a later breakeven touch exits the remainder flat;
-//!  - outcome priority is TP(s) → zone breach → SL touch → OPEN;
-//!  - an inverted plan is never scored: `utils/levelOrder.ts` refuses it and
-//!    the resolution is INVALID.
+//! - The first candle that touches the entry fills it: a long from above, a short from below.
+//! - The stop fills before a target on the same candle, so that is a loss.
+//! - A stop touch does not end the walk. The price may recover inside the 150% stop zone and hit a
+//!   target later.
+//! - A move past the 150% zone before TP1 is a loss.
+//! - TP1 closes a part and moves the stop to break-even. The 150% zone then no longer counts.
+//! - The result is the first of: targets, zone, stop, OPEN.
+//! - A plan whose levels contradict its direction is INVALID.
 //!
-//! JavaScript semantics handled explicitly:
-//!  - `Math.max` PROPAGATES NaN (Rust's `f64::max` ignores it) and prefers
-//!    `+0` over `-0`; [`js_max`] is the port used for `maxDrawdown`;
-//!  - `Math.round` is [`js_round`] (half toward +∞), used by
-//!    [`to_leveraged_excursion_pct`];
-//!  - `new Date(ms).toISOString()` truncates fractional ms toward zero and
-//!    throws outside ±8.64e15 ms; [`iso_timestamp`] truncates and returns an
-//!    empty string instead of throwing;
-//!  - a missing take-profit is `undefined` in the comparisons: modelled as
-//!    NaN, which is never `> 0` and never touched by `high >= tp`;
-//!  - `excludeFormingCandle` slices the last candle only when there is more
-//!    than one, and only when the flag is truthy;
-//!  - indices are JS numbers: [`compute_trade_excursions`] takes `f64`
-//!    indices so `Number.isInteger` (including NaN) is modelled exactly;
-//!  - `startIndex` in TS is any number: `-1` returns an untriggered result and
-//!    any other out-of-range value throws on `klines[startIndex].time`. The
-//!    port takes `Option<i64>` and returns the untriggered result for every
-//!    index outside `[0, len)` instead of panicking.
+//! Where JavaScript behaves differently:
+//!
+//! - `Math.max` passes NaN on and prefers `+0` over `-0` ([`js_max`]).
+//! - A missing target is NaN here, which no price ever touches.
+//! - Indices are `f64` in [`compute_trade_excursions`], so that NaN is handled the same way.
+//! - Where the TypeScript throws (bad date, bad start index), this returns an empty result.
 
 use serde::{Deserialize, Serialize};
 
@@ -46,8 +27,8 @@ use crate::excursion::{extend_max, signed_move};
 use crate::market::Kline;
 use crate::math::{js_number_to_string, js_round, level_ordering_fixes, PlannedRiskDirection};
 
-/// `Math.round(ms / 60000)` minutes folded into `h m`; the hours part only
-/// shows when positive, so a negative duration reads `-1m`, exactly like TS.
+/// Milliseconds as `h m`, rounded to the minute. Hours show only when positive, so a negative time
+/// reads `-1m`.
 pub fn format_duration_ms(ms: f64) -> String {
     let minutes = (ms / 60_000.0).floor();
     let hours = (minutes / 60.0).floor();
@@ -86,9 +67,8 @@ pub struct TradeScanHit {
     pub time_after_entry: String,
 }
 
-/// What one candle scan observed. Field-for-field the TS `TradeScanResult`;
-/// `entry_triggered_at_index` keeps the TS `-1` sentinel and the optional
-/// fields stay `None` where TS leaves the key off.
+/// What one walk over the candles saw. `entry_triggered_at_index` is `-1` when the entry was not
+/// reached.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct TradeScanResult {
@@ -122,8 +102,7 @@ pub struct TradeScanResult {
     /// TP1→breakeven exit as `(TP1 + breakeven) / 2`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub breakeven_price: Option<f64>,
-    /// The plan's SL/TP ordering contradicts the direction even after the
-    /// sanitizer: nothing triggered, and the resolution is INVALID.
+    /// The levels contradict the direction. Nothing is scored, and the result is INVALID.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan_invalid: Option<bool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -181,10 +160,8 @@ pub struct OutcomeResolution {
 pub struct ScanOptions {
     /// Drop the final (still-forming) candle of live data.
     pub exclude_forming_candle: bool,
-    /// The caller already resolved a multi-entry trigger: skip entry
-    /// detection, treat this candle as the entry, and skip the fill-candle
-    /// ambiguity gate. Any value outside `[0, len)` returns the untriggered
-    /// result (TS throws for everything but `-1`).
+    /// Treat this candle as the entry, because the caller already found it. A value outside the
+    /// candles gives the "not triggered" result.
     pub start_index: Option<i64>,
 }
 
@@ -222,10 +199,8 @@ fn civil_from_days(z: i64) -> (i64, i64, i64) {
     (if m <= 2 { y + 1 } else { y }, m, d)
 }
 
-/// `new Date(ms).toISOString()` for the representable range. Fractional ms
-/// truncate toward zero (Date's TimeClip); a non-finite or out-of-range value
-/// reads `""` where JS throws a RangeError. Expanded years (`+010000`,
-/// `-000001`) follow the ECMAScript format.
+/// `new Date(ms).toISOString()`. Fractions are cut toward zero, and an impossible date is `""`.
+/// Years outside 0-9999 use the long form (`+010000`).
 fn iso_timestamp(ms: f64) -> String {
     const DATE_LIMIT_MS: f64 = 8.64e15;
     if !ms.is_finite() || ms.abs() > DATE_LIMIT_MS {
@@ -282,8 +257,8 @@ fn has_tp(hits: &[TradeScanHit], level: ScanTpLevel) -> bool {
     hits.iter().any(|hit| hit.level == level)
 }
 
-/// Scan candles for the entry trigger, SL/zone touches and TP hits under the
-/// canonical semantics. Callers map the neutral result onto their own output.
+/// Walk the candles for the entry, the stop, the 150% zone and the targets. See the rules at the
+/// top of this file.
 pub fn scan_trade_outcome(
     klines: &[Kline],
     entry_price: f64,
@@ -306,10 +281,8 @@ pub fn scan_trade_outcome(
         stop_loss + sl_distance * 0.5
     };
 
-    // Inverted-plan refusal: the AI-boundary sanitizer already repairs
-    // ordering, so a plan that still arrives inverted bypassed it. The
-    // abs/zone math below cannot tell an inverted target from a real one, so
-    // refuse to score instead of handing out a phantom same-candle win.
+    // Refuse levels that contradict the direction. The math below cannot tell such a target from a
+    // real one and would report a win.
     let ordering: Vec<Option<f64>> = take_profits
         .iter()
         .map(|tp| Some(*tp).filter(|v| v.is_finite() && *v > 0.0))
@@ -349,8 +322,7 @@ pub fn scan_trade_outcome(
     if entry_triggered_at_index == -1 {
         return empty_scan(extended_sl_price);
     }
-    // TS dereferences `scanKlines[startIndex]` here and throws for anything
-    // outside the tape except -1 (handled above); refusing is the non-panic port.
+    // The TypeScript throws for an index outside the candles.
     let Some(entry_index) =
         usize::try_from(entry_triggered_at_index).ok().filter(|index| *index < scan_klines.len())
     else {
@@ -365,11 +337,9 @@ pub fn scan_trade_outcome(
     let entry_candle_time = entry_candle.time;
     let time_label = |t: f64| format_duration_ms(t - entry_candle_time);
 
-    // Order-aware entry-candle crediting: a limit fills SOMEWHERE inside its
-    // candle, so a target printed on the same candle may have touched before
-    // the fill. Only the fill candle is gated, and only when it did not open
-    // already executable. `startIndex` callers hand us an already-filled
-    // position, so their candle is never gated.
+    // A limit order fills somewhere inside its candle, so a target on that candle may have come
+    // before the fill. This applies only when the candle did not already open at a price that fills
+    // it. A caller with `startIndex` already has the position.
     let entry_candle_ambiguous = options.start_index.is_none()
         && !(if is_long {
             entry_candle.open <= entry_price
@@ -402,10 +372,9 @@ pub fn scan_trade_outcome(
                     result.breakeven_price = Some(entry_price);
                 }
             } else if candle.low <= stop_loss {
-                // The LATEST touch, not the first: the resolution compares the
-                // first TP candle against this index, so a same-candle SL+TP
-                // after a re-touch must resolve LOSS (the resting stop fills
-                // first). Do not break: TPs still count inside the zone.
+                // Keep the latest touch, not the first. The first target is compared with it, so
+                // stop and target on one candle stay a loss. No break here: targets still count
+                // inside the zone.
                 result.sl_touched = true;
                 result.sl_touch_index = Some(i);
                 result.sl_touch_time = Some(candle_time.clone());
@@ -541,9 +510,8 @@ pub fn resolve_outcome_from_scan(scan: &TradeScanResult) -> OutcomeResolution {
             };
         }
         let last_tp = scan.tp_hits.last().expect("non-empty");
-        // TP1 is a partial exit: blend it with the last target (or the
-        // breakeven stop when the remainder exited flat), so a full-size
-        // entry→last-TP move is never credited to a scaled-out position.
+        // TP1 closed only a part, so mix its price with the last target, or with the break-even
+        // stop.
         let blended_exit = if scan.tp_hits.len() > 1
             && first_tp.price.is_finite()
             && last_tp.price.is_finite()
@@ -600,16 +568,11 @@ pub struct TradeExcursions {
     pub mfe_percent: f64,
 }
 
-/// MAE / MFE bounded to the candles the position actually occupied,
-/// `[entry_index, exit_index]` inclusive, clamped to the tape.
+/// MAE and MFE over the candles the position was open, `[entry_index, exit_index]`.
 ///
-/// Deliberately NOT derived from `TradeScanResult.max_drawdown`: the scan keeps
-/// running past an SL touch (it must still see later TP prints and the zone
-/// breach), so its drawdown accumulates movement a closed position never held.
-///
-/// Indices are JS numbers (`f64`) so `Number.isInteger` is modelled exactly,
-/// NaN included. A malformed bar (non-finite high/low) is skipped rather than
-/// poisoning the pair, and an empty window is `None`, never a clean-looking 0.
+/// Not `TradeScanResult.max_drawdown`: that walk goes on after a stop touch, so it includes moves
+/// the closed position never had. A bar without a finite high and low is skipped. No bars give
+/// `None`, not 0.
 pub fn compute_trade_excursions(
     klines: &[Kline],
     entry_index: f64,
@@ -636,8 +599,8 @@ pub fn compute_trade_excursions(
         if !candle.high.is_finite() || !candle.low.is_finite() {
             continue;
         }
-        // Both read as positive magnitudes, exactly like the TS:
-        // mae is the worst move AGAINST (always >= 0 here), mfe the best FOR.
+        // Both are positive sizes: mae is the worst move against the trade, mfe the best one for
+        // it.
         let (favourable, adverse) = if is_long {
             (candle.high - entry_price, entry_price - candle.low)
         } else {
@@ -650,9 +613,8 @@ pub fn compute_trade_excursions(
     Some(TradeExcursions { mae_percent, mfe_percent })
 }
 
-/// Raw price percent → leveraged percent on the trade row, one decimal.
-/// `Math.round` is half toward +∞; a missing/non-finite raw value stays
-/// absent; leverage is applied only when it is a positive number.
+/// Price percent to percent at leverage, with one decimal. Leverage counts only when it is a
+/// positive number.
 pub fn to_leveraged_excursion_pct(raw_percent: Option<f64>, leverage: Option<f64>) -> Option<f64> {
     let raw = raw_percent?;
     if !raw.is_finite() {
@@ -665,9 +627,8 @@ pub fn to_leveraged_excursion_pct(raw_percent: Option<f64>, leverage: Option<f64
     Some(js_round(raw * leverage * 10.0) / 10.0)
 }
 
-/// Realized R from PRICE levels only: the raw move the position made over the
-/// raw entry→stop distance it risked. `None` when any input is unusable or the
-/// stop distance is zero.
+/// Realized R: the price move over the distance from entry to stop. `None` when an input is
+/// unusable or that distance is zero.
 pub fn realized_r_from_prices(
     entry_price: f64,
     stop_price: f64,
@@ -706,8 +667,7 @@ mod tests {
             .unwrap_or_else(|| panic!("fixture case {name} exists"))
     }
 
-    /// Non-finite numbers have no JSON spelling: the fixture writes sentinel
-    /// strings, and `null` reads as NaN for a raw number slot.
+    /// A number from the fixture. Non-finite ones are written as strings, and `null` is NaN.
     fn read_num(v: &Value) -> f64 {
         match v {
             Value::Number(n) => n.as_f64().expect("number"),
@@ -729,8 +689,7 @@ mod tests {
         }
     }
 
-    /// Candles are read field by field: a malformed bar in the fixture carries
-    /// sentinel strings (JSON cannot spell NaN), which `serde` would reject.
+    /// Read field by field, because a broken bar in the fixture has strings in it.
     fn read_kline(v: &Value) -> Kline {
         Kline {
             time: read_num(&v["time"]),

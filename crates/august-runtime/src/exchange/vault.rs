@@ -1,17 +1,12 @@
-//! Dedicated encrypted exchange credential vault & single-use order
-//! confirmation token registry.
+//! Stores exchange keys encrypted, and gives out the tokens that confirm an order. The safety
+//! rules:
 //!
-//! SECURITY INVARIANTS:
-//! - Credentials are stored in `<appData>/exchange-vault.json`, OUTSIDE the
-//!   generic `Store` key-value map (`store_read` and backups can NEVER read it).
-//! - Secrets and passphrases are encrypted via OS DPAPI (`crate::secrets`).
-//!   If OS encryption fails on Windows, saving is REFUSED (never downgraded to
-//!   plaintext on disk).
-//! - Public listing (`list_connections`) returns ONLY masked metadata
-//!   (`apiKeyLast4`) — secrets and passphrases never cross back into the UI.
-//! - Every real order must first pass `preview_order` (which enforces risk caps
-//!   and mints a single-use 60-second `confirmationToken`), and `consume_token`
-//!   burns it atomically so replay or unpreviewed execution is impossible.
+//! - The keys are in `<appData>/exchange-vault.json`, outside the `Store`, so `store_read` and
+//!   backups never see them.
+//! - Secrets are encrypted by Windows (`crate::secrets`). If that fails there, nothing is saved.
+//! - `list_connections` shows only masked data (`apiKeyLast4`).
+//! - An order needs a token from `preview_order`, which checks the risk limits. It lasts 60
+//!   seconds, and `consume_token` uses it up.
 
 use std::collections::HashMap;
 use std::fmt;
@@ -233,8 +228,8 @@ impl ExchangeVault {
             let _ = fs::remove_file(&tmp);
             return Err(err);
         }
-        // Windows rename can fail with PermissionDenied while AV/indexer holds
-        // the target briefly; retry a few short ticks before giving up.
+        // On Windows an antivirus or indexer can hold the file for a moment, so try the rename a
+        // few times.
         let mut last_err = None;
         for attempt in 0..5 {
             match fs::rename(&tmp, &self.path) {
@@ -450,8 +445,8 @@ impl ExchangeVault {
         })
     }
 
-    /// Validate a real order against the connection's hard risk caps and mint a
-    /// single-use 60-second confirmation token. Never hits the network.
+    /// Check an order against the connection's risk limits and give out a token that works once,
+    /// for 60 seconds. No network.
     pub fn preview_order(
         &self,
         draft: RealOrderDraft,

@@ -1,13 +1,5 @@
-//! Live and offline wiring for the deterministic AMT auction snapshot
-//! (`august-cli quant amt-snapshot`, `august_offline_amt_snapshot`).
-//!
-//! The pure rule engine is `august_core::amt`. This module only fetches the
-//! closed candles (SYMBOL and BTCUSDT at the setup TF, the trigger TF and 4h)
-//! through `august_runtime::market_fetch`, drops the still-open last bar, and
-//! hands the series to `august_core::amt::detect`.
-//!
-//! Already-fetched candle JSON goes through `quant_wire::amt_snapshot_from_candles`,
-//! the adapter the desktop app shares.
+//! Fetches the candles for the AMT auction snapshot: SYMBOL and BTCUSDT on the setup, trigger and
+//! 4h timeframes. The rules are in `august_core::amt`.
 
 use serde_json::Value;
 
@@ -15,10 +7,8 @@ use august_core::amt::{self, AmtInput, StreakState};
 use august_core::market::Kline;
 use august_runtime::{market_fetch, quant_wire};
 
-/// Default number of candles fetched per timeframe. The detector needs 50
-/// closed setup bars for the value area; 500 half-hour bars also give the 1h
-/// EMA50 BTC filter 250 hours to forget its seed, as in the backtest. (ATR and BTC
-/// return windows need far less.)
+/// Default number of candles per timeframe. 500 half-hour bars are 250 hours, enough for the 1h
+/// EMA50 BTC filter to forget its first value. Everything else needs far fewer.
 pub const DEFAULT_BARS: usize = 500;
 pub const DEFAULT_TF_SETUP: &str = "30m";
 pub const DEFAULT_TF_TRIGGER: &str = "15m";
@@ -32,8 +22,7 @@ pub fn now_ms() -> i64 {
         .map_or(0, |d| d.as_millis() as i64)
 }
 
-/// Drop the last bar of a list: the still-open bar the exchange returns last.
-/// Used by the live fetch, where the forming candle is always the final row.
+/// Drop the last bar, which the exchange returns while it is still open.
 pub fn drop_open_last(mut bars: Vec<Kline>) -> Vec<Kline> {
     bars.pop();
     bars
@@ -42,10 +31,9 @@ pub fn drop_open_last(mut bars: Vec<Kline>) -> Vec<Kline> {
 /// Hours of BTC a 1h EMA50 needs to forget its seed.
 const BTC_TREND_HOURS: i64 = 125;
 
-/// How many BTC trigger bars to read. BTC's 1h trend comes from the setup
-/// series, or from the trigger series when the setup bars are longer than 1h:
-/// 500 five-minute bars are only 41 hours, too few for the EMA.
-/// (TypeScript twin: `amtSnapshotTool.ts`.)
+/// How many BTC trigger bars to read. When the setup bars are longer than 1h, BTC's 1h trend comes
+/// from this series, and 500 five-minute bars (41 hours) are too few for the EMA. TypeScript twin:
+/// `amtSnapshotTool.ts`.
 fn btc_trigger_bars(tf_setup: &str, tf_trigger: &str) -> usize {
     const HOUR_MS: i64 = 3_600_000;
     match (amt::timeframe_ms(tf_setup), amt::timeframe_ms(tf_trigger)) {
@@ -57,8 +45,7 @@ fn btc_trigger_bars(tf_setup: &str, tf_trigger: &str) -> usize {
     }
 }
 
-/// Fetch one symbol's series for the three timeframes and drop the still-open
-/// last bar of each (the exchange returns the forming candle last).
+/// Fetch one symbol's closed candles for the three timeframes.
 fn fetch_series(symbol: &str, tf_setup: &str, tf_trigger: &str, trigger_bars: usize) -> Result<(Vec<Kline>, Vec<Kline>, Vec<Kline>), String> {
     let pull = |tf: &str, bars: usize| -> Result<Vec<Kline>, String> {
         let fetched = market_fetch::fetch_public_market_blocking(symbol, tf, bars)?;
@@ -72,9 +59,7 @@ fn fetch_series(symbol: &str, tf_setup: &str, tf_trigger: &str, trigger_bars: us
     Ok((setup, trigger, higher))
 }
 
-/// Live snapshot: fetch SYMBOL and BTCUSDT klines for the setup TF, the
-/// trigger TF and 4h, drop the still-open last bar of each, and run the core
-/// detector. Returns the snapshot JSON object (with `ok: true`).
+/// The live snapshot of a symbol, as JSON with `ok: true`.
 pub fn snapshot_live(symbol: &str, tf_setup: &str, tf_trigger: &str, streak: StreakState) -> Result<Value, String> {
     let symbol = market_fetch::validate_symbol(symbol)?;
     let tf_setup = market_fetch::validate_interval(tf_setup)?.to_string();
