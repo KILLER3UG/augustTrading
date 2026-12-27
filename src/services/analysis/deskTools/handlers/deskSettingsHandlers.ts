@@ -16,7 +16,7 @@ import { setAutoJournalRule, type AutoJournalPolicy } from '../../../../utils/au
 import { getUserProfile, saveUserProfile } from '../../../infrastructure/dbService';
 import { updatePaperConfigForUser } from '../../../paper/PaperBrokerService';
 import type { CustomInstruction, UserSettings } from '../../../../types/user';
-import { resolveExistingTargetProfile } from './profileHandlers';
+import { resolveExistingTargetProfile } from './targetProfile';
 import { readDeskSettingsSection, SETTINGS_READ_SECTIONS, type SettingsReadSection } from './deskSettingsReaders';
 import { whyTraderOnly } from './traderOnlySettings';
 import {

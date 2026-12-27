@@ -9,7 +9,7 @@ import { fetchMarkIndex } from '../../MarketDataService';
 import { rejectedResult } from '../toolResults';
 import { asString, asSymbol, liveFormingCandleOf, liveMarkForSymbolOf } from '../internal';
 import type { DeskToolHandlers } from '../types';
-import { resolveExistingTargetProfile } from './profileHandlers';
+import { resolveExistingTargetProfile } from './targetProfile';
 
 /** The signal ledger and declined trades. */
 export const signalTools: DeskToolHandlers = {
