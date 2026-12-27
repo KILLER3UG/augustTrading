@@ -4,6 +4,8 @@
  * Recording is off until the trader turns it on. While it is off, nothing is read or written. Turns stay in the
  * desktop file store and are never uploaded. The web version has no such store, so it records nothing.
  */
+import { isRecord } from '../../../utils/isRecord';
+import { desktopStore, type DesktopStoreBridge } from '../../infrastructure/desktopFileStore';
 import { isDesktopShell } from '../../infrastructure/runtimePlatform';
 import type { TrainingCaptureRecord } from './captureRecord';
 
@@ -27,15 +29,10 @@ export interface CaptureStatus {
     lastAt: string | null;
 }
 
-interface CaptureFileStore {
-    read: (key: string) => Promise<{ ok: boolean; value?: unknown }>;
-    write: (key: string, value: unknown) => Promise<{ ok: boolean }>;
-}
-
-const store = (): CaptureFileStore => {
-    const api = (window as { electronAPI?: { store?: CaptureFileStore } }).electronAPI?.store;
-    if (!api) throw new Error('desktop store unavailable');
-    return api;
+const store = (): DesktopStoreBridge => {
+    const desk = desktopStore();
+    if (!desk) throw new Error('desktop store unavailable');
+    return desk;
 };
 
 // The switch is kept outside the profile, so restoring a backup on another computer can't turn recording on.
@@ -60,26 +57,33 @@ type CorpusRead =
     | { ok: true; corpus: Corpus }
     | { ok: false; reason: string };
 
-/** A failed read is reported as failed. Treating it as empty would let the next write erase every stored turn. */
+/**
+ * A failed read, or a file that makes no sense, is reported as failed. Treating it as empty would let the next
+ * write erase every stored turn.
+ */
 export const readCorpus = async (): Promise<CorpusRead> => {
-    let res: { ok: boolean; value?: unknown };
     try {
-        res = await store().read(TRAINING_CAPTURE_KEY);
+        const res = await store().read(TRAINING_CAPTURE_KEY);
+        if (!res.ok) return { ok: false, reason: 'the corpus store could not be read' };
+        if (!res.value) return { ok: true, corpus: emptyCorpus() };
+        const saved: unknown = JSON.parse(res.value);
+        if (!isRecord(saved) || !Array.isArray(saved.records)) return { ok: false, reason: 'the corpus file is damaged' };
+        return {
+            ok: true,
+            corpus: {
+                schemaVersion: 1,
+                records: saved.records as TrainingCaptureRecord[],
+                refusedOnce: saved.refusedOnce === true,
+            },
+        };
     } catch (err) {
         return { ok: false, reason: err instanceof Error ? err.message : String(err) };
     }
-    if (!res.ok) return { ok: false, reason: 'the corpus store could not be read' };
-    const value = res.value;
-    if (!value || typeof value !== 'object') return { ok: true, corpus: emptyCorpus() };
-    const c = value as Partial<Corpus>;
-    if (!Array.isArray(c.records)) return { ok: true, corpus: emptyCorpus() };
-    return {
-        ok: true,
-        corpus: { schemaVersion: 1, records: c.records as TrainingCaptureRecord[], refusedOnce: c.refusedOnce },
-    };
 };
 
-export const writeCorpus = (corpus: Corpus): Promise<{ ok: boolean }> => store().write(TRAINING_CAPTURE_KEY, corpus);
+/** The desktop store only takes text. */
+export const writeCorpus = (corpus: Corpus): Promise<{ ok: boolean }> =>
+    store().write(TRAINING_CAPTURE_KEY, JSON.stringify(corpus));
 
 /** Every stored turn, for the exports. On the web there are none. */
 export const readCapturedTurns = async (): Promise<{ ok: true; records: TrainingCaptureRecord[] } | { ok: false; reason: string }> => {

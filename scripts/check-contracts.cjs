@@ -5517,11 +5517,17 @@ const runCaptureChecks = async () => {
                     if (failReads) return { ok: false };
                     return backing.has(k) ? { ok: true, value: backing.get(k) } : { ok: true, value: null };
                 },
-                write: async (k, v) => { backing.set(k, v); return { ok: true }; },
+                write: async (k, v) => {
+                    // The real store takes text only.
+                    if (typeof v !== 'string') throw new TypeError('expected a string');
+                    backing.set(k, v);
+                    return { ok: true };
+                },
             },
         };
         global.localStorage.removeItem(tc.TRAINING_CAPTURE_ENABLED_KEY);
 
+        const stored = () => JSON.parse(backing.get(tc.TRAINING_CAPTURE_KEY) ?? 'null');
         const turn = (planId) => ({
             surface: 'chat', symbol: 'BTCUSDT',
             model: { provider: 'probe', model: 'probe-model' }, effort: 'medium',
@@ -5538,8 +5544,8 @@ const runCaptureChecks = async () => {
         const on2 = await tc.captureTurn({ ...turn('plan-b'), reasoning: 'second trace', playbookId: 'turtle_soup' });
         ok('capture: ON appends one record per settled turn, readable back whole',
             on1.ok && on2.ok && on2.recordCount === 2
-            && backing.get(tc.TRAINING_CAPTURE_KEY).records[0].reasoning === 'thinking trace verbatim'
-            && backing.get(tc.TRAINING_CAPTURE_KEY).records[1].planId === 'plan-b');
+            && stored().records[0].reasoning === 'thinking trace verbatim'
+            && stored().records[1].planId === 'plan-b');
 
         const status = await tc.captureStatus();
         ok('capture: the status card reads the real count and the flag',
@@ -5550,8 +5556,8 @@ const runCaptureChecks = async () => {
         const capped = await tc.captureTurn(turn('over-the-cap'));
         ok('capture: at the cap the append is REFUSED with the corpus intact — nothing evicted',
             capped.ok === false && capped.reason === 'cap'
-            && backing.get(tc.TRAINING_CAPTURE_KEY).records.length === tc.TRAINING_CAPTURE_MAX_RECORDS
-            && backing.get(tc.TRAINING_CAPTURE_KEY).refusedOnce === true);
+            && stored().records.length === tc.TRAINING_CAPTURE_MAX_RECORDS
+            && stored().refusedOnce === true);
 
         // The real export, against the same store the captures wrote. A
         // contract that returns `true` without calling the exporter is how the
@@ -5575,7 +5581,7 @@ const runCaptureChecks = async () => {
         // read-modify-write is serialized, so both appends land.
         backing.clear();
         const pair = await Promise.all([tc.captureTurn(turn('race-a')), tc.captureTurn(turn('race-b'))]);
-        const raceRecords = backing.get(tc.TRAINING_CAPTURE_KEY)?.records ?? [];
+        const raceRecords = stored()?.records ?? [];
         ok('capture: concurrent turns are serialized — both records land, neither is lost',
             pair.every(r => r.ok)
             && raceRecords.length === 2
@@ -5585,13 +5591,13 @@ const runCaptureChecks = async () => {
         // A read failure is NOT an empty corpus: the write is refused, so the
         // stored bytes are never replaced by the one record in hand.
         failReads = true;
-        const beforeFail = JSON.stringify(backing.get(tc.TRAINING_CAPTURE_KEY));
+        const beforeFail = backing.get(tc.TRAINING_CAPTURE_KEY);
         const failed = await tc.captureTurn(turn('after-failure'));
         const exportedFail = await tc.exportCorpusJsonl([]);
         ok('capture: a failed read refuses the write and the export, never overwrites the corpus',
             failed.ok === false && failed.reason === 'store-failed'
             && exportedFail.ok === false
-            && JSON.stringify(backing.get(tc.TRAINING_CAPTURE_KEY)) === beforeFail);
+            && backing.get(tc.TRAINING_CAPTURE_KEY) === beforeFail);
         failReads = false;
         ok('capture: the toggle flag does not ride in backups — it is a standalone key',
             tc.TRAINING_CAPTURE_ENABLED_KEY === 'training_capture_v1_enabled');
