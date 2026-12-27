@@ -47,7 +47,7 @@ import {
     paperTpDrawingId,
     parsePaperHandleId,
 } from '../src/services/trade/positionHandleCore';
-import { paperDrawingsFromAccount } from '../src/components/trade/drawingsPrimitive';
+import { paperDrawingsFromAccount } from '../src/components/trade/chart/paperDrawings';
 import { createPaperAccount, placePaperOrder } from '../src/services/paper/paperCore';
 import type { TradeProposal } from '../src/services/trade/proposedTrade';
 import * as chatStore from '../src/services/trade/chatStore';

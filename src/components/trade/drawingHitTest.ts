@@ -1,11 +1,4 @@
-/**
- * drawingHitTest — pure screen-space coordinate projection (including offscreen
- * and future whitespace bars), drawing hit-testing (handles + bodies), and
- * 12px OHLC magnet snapping.
- *
- * Kept DOM-free so hit-testing, offscreen logical-index projection, and magnet
- * thresholds are directly unit-tested via `node:test`.
- */
+/** Places drawings on screen, finds the one under the pointer, and snaps to candle prices. No DOM, so it can be tested. */
 
 import type { ChartDrawing, DrawPoint } from '../../services/trade/chartDrawings';
 import { timeToLogicalIndex, type EvalCandle } from '../../services/trade/chartGeometry';
@@ -40,7 +33,6 @@ const DEFAULT_HANDLE_HIT_RADIUS = 9;
 const DEFAULT_BODY_HIT_TOLERANCE = 7;
 const DEFAULT_MAGNET_THRESHOLD_PX = 12;
 
-/** Distance from point `(px, py)` to line segment `(ax, ay) -> (bx, by)`. */
 const distToSegment = (
     px: number,
     py: number,
@@ -57,14 +49,8 @@ const distToSegment = (
     return Math.hypot(px - (ax + t * dx), py - (ay + t * dy));
 };
 
-/**
- * Project ANY unix-second timestamp `t` to a screen X coordinate via logical
- * bar-index space — including anchors predating `candles[0]` (negative logical
- * index) and anchors extending into future whitespace bars past `candles[last]`.
- *
- * This prevents trendlines, rays, channels, rectangles, and position boxes from
- * disappearing when panned offscreen or stretched into future bars.
- */
+/** Goes through bar numbers and not the candles, so points before the first candle or past the last one get a
+ *  place too. */
 export const projectTimestampToX = (
     t: number,
     candles: ReadonlyArray<Pick<EvalCandle, 'time'>>,
@@ -78,10 +64,7 @@ export const projectTimestampToX = (
     return x !== null && x !== undefined && Number.isFinite(Number(x)) ? Number(x) : null;
 };
 
-/**
- * Convert ANY screen X coordinate (including future whitespace bars or bars
- * before `candles[0]`) into a unix-second timestamp via logical bar-index space.
- */
+/** The other way: also gives a time to a point past either end. */
 export const screenXToTimestamp = (
     x: number,
     candles: ReadonlyArray<Pick<EvalCandle, 'time'>>,
@@ -109,7 +92,6 @@ export const screenXToTimestamp = (
     return Math.round(candles[lo].time + (candles[hi].time - candles[lo].time) * frac);
 };
 
-/** Return the draggable handle points in screen coordinates for a drawing. */
 export const handlePointsForDrawing = (
     drawing: ChartDrawing,
     projected: ReadonlyArray<ScreenXY>,
@@ -167,12 +149,8 @@ const hitTestBody = (
             if (Math.abs(dx) < 0.001) return distToSegment(x, y, a.x, a.y, b.x, b.y) <= tol;
             const slope = (b.y - a.y) / dx;
             const offset = a.y - b.y;
-            const yTop = a.y + slope * (x - 0) - slope * a.x;
-            // Match drawingGeometry.channelGeometry: top line passes through a? Wait:
-            // channelGeometry uses lineY(x, a.y) = a.y + slope * x. Better: pass through (a.x, a.y).
             const line1Y = a.y + slope * (x - a.x);
             const line2Y = line1Y + offset;
-            void yTop;
             if (Math.abs(y - line1Y) <= tol || Math.abs(y - line2Y) <= tol) return true;
             const loY = Math.min(line1Y, line2Y);
             const hiY = Math.max(line1Y, line2Y);
@@ -220,13 +198,7 @@ const hitTestBody = (
     }
 };
 
-/**
- * Unified top-down hit-tester:
- *  1. Checks anchor handles of the currently selected drawing FIRST so handles
- *     remain effortlessly grabbable even when overlapping another shape.
- *  2. Walks drawings top-down (last item in array = topmost visual layer) to
- *     match body hits.
- */
+/** Handles of the selected drawing first, so they can be grabbed under another drawing. Then the topmost body. */
 export const hitTestDrawings = (
     x: number,
     y: number,
@@ -240,7 +212,6 @@ export const hitTestDrawings = (
     const handleRadius = opts?.handleRadius ?? DEFAULT_HANDLE_HIT_RADIUS;
     const bodyTol = opts?.bodyTolerance ?? DEFAULT_BODY_HIT_TOLERANCE;
 
-    // 1. Selected drawing handle priority.
     if (selectedId) {
         const selected = drawings.find(d => d.id === selectedId);
         if (selected) {
@@ -264,15 +235,13 @@ export const hitTestDrawings = (
         }
     }
 
-    // 2. Top-down body hit test.
+    // The last one is on top.
     for (let i = drawings.length - 1; i >= 0; i -= 1) {
         const d = drawings[i];
         const pts = d.points.map(projectPoint).filter((p): p is ScreenXY => p !== null);
         if (pts.length === 0) continue;
         if (!hitTestBody(x, y, d, pts, plotW, plotH, bodyTol)) continue;
-        // A position box's RIGHT EDGE is the duration handle: grabbing it
-        // slides SL+TP together in time (prices preserved). It wins over the
-        // body drag whenever the pointer is on the edge band.
+        // The right edge of a position box changes how long it is, and keeps its prices.
         if ((d.kind === 'long_position' || d.kind === 'short_position') && pts.length >= 3) {
             const [entry, sl, tp] = pts;
             const right = Math.max(entry.x, sl.x, tp.x);
@@ -292,11 +261,7 @@ export const hitTestDrawings = (
     return null;
 };
 
-/**
- * OHLC Magnet Snapper:
- * Snaps screen point `pt` to the nearest candle's O/H/L/C coordinate ONLY when
- * within `thresholdPx` (default 12px) so clicks far from candles stay exact.
- */
+/** Snap to the nearest open, high, low or close, if one is within `thresholdPx`. */
 export const snapToOhlcMagnet = (
     pt: ScreenXY,
     candles: ReadonlyArray<EvalCandle>,

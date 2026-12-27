@@ -7,8 +7,7 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import type { PlanOverlayOptions } from './drawingsPrimitive';
-import { findPlanLevelDrawingId, type PlanSpotlightLevel } from '../../services/trade/positionHandleCore';
+import type { PlanOverlayOptions } from './chart/committedDrawings';
 import {
     createChart,
     CandlestickSeries,
@@ -43,6 +42,7 @@ import {
 import {
     allocateDrawingShortId,
     computeAtr14,
+    countHiddenLowerTf,
     ensureStableShortIds,
     type EvalCandle,
     type PriceScaleMode,
@@ -62,14 +62,12 @@ import {
 } from '../../services/trade/drawingCommandStack';
 import { isPositionBoxKind } from '../../services/trade/positionBoxMath';
 import {
-    computePositionBoxReadout,
-    type PaperHandlePreview,
-    type PositionBoxSizing,
+    computePositionBoxReadout, findPlanLevelDrawingId,
+    type PaperHandlePreview, type PlanSpotlightLevel, type PositionBoxSizing,
 } from '../../services/trade/positionHandleCore';
 import { getHarnessSettings, subscribeHarnessSettings } from '../../utils/harnessSettings';
 import type { PaperAccount } from '../../services/paper/paperCore';
 import { drawingsControl } from '../../services/trade/drawingsControl';
-import { countHiddenLowerTf } from '../../services/trade/chartGeometry';
 import type { LiveKline } from '../../services/trade/futuresStreams';
 import type { MessageLevelLines } from '../../services/trade/keyLevels';
 import { getActiveUsername } from '../../utils/activeUser';
@@ -85,7 +83,6 @@ import { ChartContextMenu } from './ChartContextMenu';
 import ChartFrame from '../shared/ChartFrame';
 import * as watchService from '../../services/trade/watchService';
 import * as chatStore from '../../services/trade/chatStore';
-import { submitPaperOrder } from '../../services/paper/PaperBrokerService';
 import {
     computeMeasureMetrics,
     filterInteractiveDrawings,
@@ -98,7 +95,8 @@ import {
     type MagnetMode,
     type MeasureMetrics,
 } from '../../services/trade/chartDeckCore';
-import { ChartDrawingsPrimitive, paperDrawingsFromAccount } from './drawingsPrimitive';
+import { paperDrawingsFromAccount } from './chart/paperDrawings';
+import { ChartDrawingsPrimitive } from './drawingsPrimitive';
 import { PaperTradesPrimitive } from './paperTradesPrimitive';
 import { DrawingInspectorPopover } from './DrawingInspectorPopover';
 import { hitTestDrawings, type MagnetSnapResult, type ScreenXY } from './drawingHitTest';
@@ -130,7 +128,7 @@ import {
     type HoverReadout,
 } from './ChartHoverReadouts';
 import type { Series } from '../../services/trade/chartIndicators';
-import { getPaperAccount, subscribePaperAccount } from '../../services/paper/PaperBrokerService';
+import { getPaperAccount, submitPaperOrder, subscribePaperAccount } from '../../services/paper/PaperBrokerService';
 import {
     readChartIndicatorSettings,
     subscribeChartIndicatorSettings,

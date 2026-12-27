@@ -1,10 +1,4 @@
-/**
- * SymbolPicker — TradingView-style instrument search for the Analyze surface.
- * The whole USDT-perp universe (/fapi/v1/exchangeInfo ∩ 24hr tickers) sits
- * behind one button: a search field filters by ticker or base asset, rows
- * show last price + 24h change, and ↑↓/↵/Esc navigate — no more 20-symbol
- * dropdown.
- */
+/** Search and pick a coin, from every USDT perpetual on Binance. */
 
 import React, { useEffect, useId, useMemo, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
@@ -21,10 +15,7 @@ interface SymbolPickerProps {
     symbols: SymbolMeta[];
     value: string;
     onChange: (symbol: string) => void;
-    /** The chart head is the symbol, the price and the funding (v3) — the
-     *  market TOOLS that used to sit there live in this menu's foot, so they
-     *  keep a door without decorating the head: the screener and the pinned
-     *  signals. */
+    /** Adds the screener and the pinned signals below the list. */
     onOpenScreener?: () => void;
     onOpenWatchList?: () => void;
     watchOpenCount?: number;
@@ -38,8 +29,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
     const [open, setOpen] = useState(false);
     const [query, setQuery] = useState('');
     const [cursor, setCursor] = useState(0);
-    // The search field keeps focus and drives the list, so it is the combobox
-    // and names the cursor row through aria-activedescendant (O-68).
+    // The focus stays in the search box while the arrows move through the list.
     const listId = useId();
     const rowId = (i: number): string => `${listId}-row-${i}`;
     const [anchor, setAnchor] = useState<{ left: number; top?: number; bottom?: number }>({ left: 0 });
@@ -47,14 +37,10 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
     const inputRef = useRef<HTMLInputElement>(null);
     const listRef = useRef<HTMLDivElement | null>(null);
 
-    // Escape closes the picker wherever focus sits. The search field's own
-    // onKeyDown handles Escape while it is focused; without this document-level
-    // close, a trader who clicked away first (composer, transcript) had a
-    // full-viewport backdrop that no keyboard could lift.
+    // Also when the focus is not in the search box, whose own handler covers that case.
     useEscapeClose(open, () => setOpen(false));
 
-    // startsWith ranks above includes; each group keeps the volume order the
-    // feed already arrives in, so liquid names lead both.
+    // Names that start with the text first. Within each group, by volume, which is the order they arrive in.
     const filtered = useMemo(() => {
         const q = query.trim().toUpperCase();
         if (!q) return symbols;
@@ -66,11 +52,9 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
         }
         return [...starts, ...includes];
     }, [symbols, query]);
-    // Rows that survive a narrowing query slide up into place instead of jumping.
     const flipSignature = useMemo(() => filtered.map(s => s.symbol).join('|'), [filtered]);
     const flipRef = useFlipList<HTMLDivElement>(flipSignature);
 
-    // Fresh search + cursor every open; the field takes focus after paint.
     useEffect(() => {
         if (open) {
             setQuery('');
@@ -79,8 +63,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
         }
     }, [open]);
 
-    // Keep the cursor row in view while arrowing (scrollIntoView is
-    // optional-called: jsdom embeds don't implement it).
+    // `scrollIntoView` is missing in jsdom.
     useEffect(() => {
         if (!open) return;
         const row = listRef.current?.querySelector<HTMLElement>(`[data-idx="${cursor}"]`);
@@ -92,22 +75,13 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
         setOpen(false);
     };
 
-    // The popover PORTALS to <body> and pins to the trigger's rect — the
-    // stats strip is an overflow-x container that would otherwise clip the
-    // dropdown to its own box (the later-5 menu-clip bug, again).
-    /** The list's own ceiling: `max-h-80` (320px) plus the search row and the
-     *  border. Used only to decide which way to open — see
-     *  utils/popoverPlacement.ts, the same rule the timeframe chip uses. The
-     *  panel is anchored by its bottom edge when it flips, so a short result
-     *  list leaves no gap. */
+    // Drawn in <body>, because the strip that holds the button would cut the list off.
+    /** The tallest it gets: the list, the search row and the border. Used to choose between opening up and down. */
     const PANEL_MAX_H = 364;
     const toggle = (): void => {
         const r = triggerRef.current?.getBoundingClientRect();
         if (r) {
-            // The composer sits at the bottom of the window, so a picker that
-            // always opened downward ran off its edge and across the disclaimer
-            // line under the card. Flip when the space below cannot hold the
-            // list AND there is more room above.
+            // The message box is at the bottom of the window, so there it opens upward.
             const left = Math.min(r.left, Math.max(8, window.innerWidth - 336));
             setAnchor(shouldOpenUpward(r, PANEL_MAX_H)
                 ? { left, bottom: window.innerHeight - r.top + 4 }
@@ -120,12 +94,6 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
 
     return (
         <div className="relative">
-            {/* CHROME (the reference's title bar). The trigger is a TITLE with
-                a chevron, not a box: the reference's own window chrome puts the
-                title and its caret on the bare page and keeps the small icon
-                set beside it. The old trigger was a bordered, filled pill —
-                the loudest object in a title bar. The panel it opens is still
-                a bordered card, because that is what a popover is. */}
             <button
                 ref={triggerRef}
                 type="button"
@@ -141,13 +109,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
             </button>
             {open && createPortal(
                 <>
-                    {/* z-shield, not the old ad-hoc z-40: the Chart AI dock is a
-                        permanent z-drawer (50) layer, so a backdrop below it
-                        could never see a click in the dock — the picker stayed
-                        open behind its own backdrop and the dock looked fine
-                        while every other surface was blocked. The panel rides
-                        z-flyout: a portaled dropdown list, the rung's own
-                        definition. */}
+                    {/* z-shield, so that a click in the chat beside the chart closes the list too. */}
                     <div className="fixed inset-0 z-shield" aria-hidden="true" onClick={() => setOpen(false)} />
                     <div
                         data-testid="symbol-picker"
@@ -165,8 +127,7 @@ export const SymbolPicker: React.FC<SymbolPickerProps> = ({
                                     if (next !== null) { e.preventDefault(); setCursor(next); }
                                     else if (e.key === 'Enter') { e.preventDefault(); if (active) commit(active.symbol); }
                                     else if (e.key === 'Escape') {
-                                        // Closing the picker must not reach the host: an
-                                        // Escape that bubbled would abort a live turn.
+                                        // Escape must not go on to the app, where it stops the running reply.
                                         e.preventDefault();
                                         e.stopPropagation();
                                         setOpen(false);

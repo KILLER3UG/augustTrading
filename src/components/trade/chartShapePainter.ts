@@ -1,23 +1,15 @@
-/**
- * chartShapePainter — the canvas calls for the in-progress drawing shape.
- *
- * Lifted out of `TradingChart`'s repaint loop as a pure move: a shape needs
- * only the 2D context, the plot rect and one price-at-Y accessor, so it can
- * live beside `drawingGeometry` instead of inside the chart component. The
- * chart still owns WHEN to paint and the draw order.
- */
+/** Paints the shape that is being drawn right now. Saved drawings are painted by `drawingsPrimitive`. */
 import { priceDecimals } from '../../utils/formatters';
 import { chartFont } from '../../utils/themeColors';
 import { FIB_RATIOS, type DrawKind } from '../../services/trade/chartDrawings';
 import { computePositionBoxMetrics } from '../../services/trade/positionBoxMath';
 import { shapeGeometry } from './drawingGeometry';
 
-/** Everything a shape needs from the chart that owns it. */
 interface ShapePaintContext {
     ctx: CanvasRenderingContext2D;
     plotW: number;
     plotH: number;
-    /** Price at a screen Y, or NaN when the series is mid-teardown. */
+    /** NaN while the chart cannot tell. */
     priceAt: (y: number) => number;
 }
 
@@ -109,9 +101,7 @@ export const drawShape = (
             strokeLine(ctx, pts, stroke, false, width);
             break;
         case 'fib': {
-            // Retracement levels between the two anchors — dashed
-            // interior lines, solid 0%/100%, each tagged with ratio +
-            // real price (like TradingView's level captions).
+            // Dashed inside, solid at 0% and 100%, each with its price.
             if (pts.length < 2) return;
             const [a, b] = pts;
             const left = Math.min(a.x, b.x);
@@ -137,8 +127,6 @@ export const drawShape = (
         case 'channel':
         case 'arrow':
         case 'measured_move': {
-            // The maths lives in drawingGeometry so it is unit-testable
-            // without a canvas; this block only issues the draw calls.
             const geo = shapeGeometry(kind, pts, { plotW, stroke, priceAt: y => paint.priceAt(y) });
             if (!geo) return;
             for (const line of geo.lines) strokeLine(ctx, line, stroke, false, width);

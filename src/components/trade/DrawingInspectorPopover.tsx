@@ -1,13 +1,4 @@
-/**
- * DrawingInspectorPopover — minimal monochrome inline editor opened on
- * double-clicking any committed chart drawing.
- *
- * Lets the trader edit exact numeric prices (Entry / SL / TP for Long/Short
- * position boxes with live signed R:R via `plannedRiskRewardSigned`, or
- * anchor prices for lines/zones/fibs), edit the label/callout text, or delete
- * the shape. Strictly monochrome `zinc-*` + semantic `emerald-*`/`rose-*`
- * chrome (`check:palette` compliant).
- */
+/** Edit one drawing's exact prices and label, or delete it. Opened with a double click. */
 
 import React, { useMemo, useState } from 'react';
 import { Trash2, X } from '../shared/Icons';

@@ -1,219 +1,59 @@
-/**
- * ChartToolRail — grouped matte-monochrome 38px left drawing rail for the Desk
- * chart (inspired by TradingView / OKX / Binance, zero glassmorphism).
- *
- * Three hairline-separated blocks:
- *  - Block 1: 6 grouped drawing categories (`Cursor`, `Lines` including
- *    Trendline / Horizontal Line / Horizontal Ray / Vertical Line / Channel,
- *    `Fib & Rays`, `Zones & Shapes`, `Position & Risk` with Long Position &
- *    Short Position, and `Annotations` with Freehand — drag to draw, Callout,
- *    Arrow, and Eraser — click a shape to remove it). Each group shows its
- *    active tool icon + a `▸` corner trigger opening a matte flyout with tool
- *    name, hotkey badge, and ★ star pin-to-Favorites toggle.
- *  - Block 2: Measure/Ruler (`Shift+Drag`), Magnet `▸` (`Off` / `Weak` /
- *    `Strong`, `Ctrl` flips), Stay-in-Drawing-Mode pin.
- *  - Block 3: Lock All Drawings, Visibility Eye `▸`, Trash `▸` (`Clear AI
- *    Drawings`, `Clear User Drawings`, `Clear All`), and bottom rail-collapse
- *    chevron (`Ctrl+Alt+D`). Undo last drawing (`Ctrl+Z`) & Redo live in the
- *    36px top chart bar so the rail stays compact and un-overlaid.
- *
- * Strictly `zinc-*` chrome with semantic `emerald-*` / `rose-*` reserved for
- * Long / Short position icons (`check:palette` compliant).
- */
+/** The column of drawing tools at the left of the chart. Zinc only; green and red are for long and short. */
 
 import React, { useMemo, useState } from 'react';
-import {
-    ArrowDown,
-    ArrowRight,
-    ArrowUp,
-    ArrowUpRight,
-    ChevronLeftIcon,
-    Eraser,
-    Eye,
-    EyeOff,
-    Grid3x3,
-    Layers,
-    Lock,
-    Magnet,
-    Minus,
-    MousePointer2,
-    Pencil,
-    Pin,
-    Ruler,
-    Square,
-    StarIcon,
-    Trash2,
-    TrendingUp,
-    Type,
-    Unlock,
-} from '../shared/Icons';
-import type { DrawTool } from '../../services/trade/chartDrawings';
-import {
-    CHART_RAIL_GROUPS,
-    findCategoryForTool,
-    type ChartRailCategory,
-    type DrawingVisibilityScope,
-    type MagnetMode,
-} from '../../services/trade/chartDeckCore';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
-import { toneClass, TONE } from '../../utils/runStatus';
+import { CHART_RAIL_GROUPS, findCategoryForTool, type ChartRailCategory } from '../../services/trade/chartDeckCore';
+import type { DrawTool } from '../../services/trade/chartDrawings';
+import { ChevronLeftIcon, Eye, EyeOff, Lock, Magnet, Pin, Ruler, Trash2, Unlock } from '../shared/Icons';
+import { RailButton } from './rail/RailButton';
+import { RailFlyout, type OpenFlyout, type RailFlyoutProps } from './rail/RailFlyout';
+import { renderRailToolIcon } from './rail/railToolIcon';
 
-import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';
-/** Rail width in px — dedicated flex column to the left of the chart canvas. */
+/** In CSS pixels. */
 export const CHART_RAIL_WIDTH = 38;
-
-export const renderRailToolIcon = (tool: DrawTool): React.ReactNode => {
-    switch (tool) {
-        case 'cursor':
-            return <MousePointer2 className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'trend':
-            return <TrendingUp className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'hline':
-            return <Minus className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'hray':
-            return <ArrowRight className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'vline':
-            return <span className="inline-block h-3.5 w-px bg-current" aria-hidden="true" />;
-        case 'channel':
-            return <Layers className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'fib':
-            return <Grid3x3 className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'ray':
-            return <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'rect':
-            return <Square className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'price_range':
-            return <Ruler className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'long_position':
-            return <ArrowUp className={`h-3.5 w-3.5 ${toneClass('positive')}`} aria-hidden="true" />;
-        case 'short_position':
-            return <ArrowDown className={`h-3.5 w-3.5 ${toneClass('negative')}`} aria-hidden="true" />;
-        case 'brush':
-            return <Pencil className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'text':
-            return <Type className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'arrow':
-            return <ArrowUpRight className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'erase':
-            return <Eraser className="h-3.5 w-3.5" aria-hidden="true" />;
-        case 'measure':
-            return <Ruler className="h-3.5 w-3.5" aria-hidden="true" />;
-        default:
-            return <MousePointer2 className="h-3.5 w-3.5" aria-hidden="true" />;
-    }
-};
-
-interface RailButtonProps {
-    title?: string;
-    ariaLabel?: string;
-    active?: boolean;
-    disabled?: boolean;
-    role?: React.AriaRole;
-    ariaChecked?: boolean;
-    ariaExpanded?: boolean;
-    testId?: string;
-    className?: string;
-    onClick: (ev: React.MouseEvent<HTMLButtonElement>) => void;
-    onContextMenu?: (ev: React.MouseEvent<HTMLButtonElement>) => void;
-    children: React.ReactNode;
-}
-
-const RailButton: React.FC<RailButtonProps> = ({
-    title,
-    ariaLabel,
-    active = false,
-    disabled = false,
-    role,
-    ariaChecked,
-    ariaExpanded,
-    testId,
-    className,
-    onClick,
-    onContextMenu,
-    children,
-}) => (
-    <button
-        type="button"
-        role={role}
-        title={title}
-        aria-label={ariaLabel ?? title}
-        aria-pressed={role ? undefined : active}
-        aria-checked={ariaChecked}
-        aria-expanded={ariaExpanded}
-        disabled={disabled}
-        data-testid={testId}
-        onClick={onClick}
-        onContextMenu={onContextMenu}
-        className={className ?? `relative flex h-7 w-7 shrink-0 items-center justify-center rounded-control transition-colors ${
-            active
-                ? 'bg-white/[0.10] text-zinc-100'
-                : 'text-zinc-500 hover:bg-white/[0.05] hover:text-zinc-200 disabled:opacity-30 disabled:hover:bg-transparent'
-        }`}
-    >
-        {children}
-    </button>
-);
-
-type OpenFlyout =
-    | { kind: 'group'; category: ChartRailCategory; top: number; left: number }
-    | { kind: 'magnet'; top: number; left: number }
-    | { kind: 'visibility'; top: number; left: number }
-    | { kind: 'trash'; top: number; left: number }
-    | null;
 
 const RailSep: React.FC = () => <span className="my-1 h-px w-5 shrink-0 bg-white/[0.06]" aria-hidden="true" />;
 
-interface ChartToolRailProps {
-    tool: DrawTool;
+/** The small corner arrow that opens a button's menu. */
+const FlyoutArrow: React.FC<{ testId: string; title: string; className: string; onToggle: (el: HTMLElement) => void }> = ({
+    testId, title, className, onToggle,
+}) => (
+    <span
+        data-testid={testId}
+        title={title}
+        onClick={(ev) => {
+            ev.stopPropagation();
+            onToggle(ev.currentTarget);
+        }}
+        className={`absolute bottom-0 right-0 flex h-3 w-3 cursor-pointer items-center justify-center text-[7px] leading-none text-zinc-600 ${className}hover:text-zinc-200`}
+    >
+        ▸
+    </span>
+);
+
+interface ChartToolRailProps extends RailFlyoutProps {
     onSelectTool: (t: DrawTool) => void;
-    /** Currently starred tools for the draggable Favorites micro-bar. */
-    favorites: ReadonlyArray<DrawTool>;
-    onToggleFavorite: (t: DrawTool) => void;
-    /** Magnet snap mode (`off` | `weak` 12px | `strong` 36px; `Ctrl` flips). */
-    magnetMode: MagnetMode;
-    onMagnetModeChange: (mode: MagnetMode) => void;
-    /** Keep the active drawing tool selected after placing a shape. */
+    /** Keep the tool after a shape is placed. */
     stayInDrawingMode: boolean;
     onToggleStayInDrawingMode: () => void;
-    /** Global lock state across all drawings on the current chart. */
     allLocked: boolean;
     onToggleLockAll: () => void;
-    /** Visibility scope across user + AI drawing layers. */
-    visibilityScope: DrawingVisibilityScope;
-    onVisibilityScopeChange: (scope: DrawingVisibilityScope) => void;
-    /** Counts & destructive actions in the Trash flyout. */
-    userDrawingCount: number;
-    agentDrawingCount: number;
-    onClearAgentDrawings?: () => void;
-    onClearUserDrawings?: () => void;
-    onClearAllDrawings?: () => void;
-    /** Whether the left rail is collapsed (`Ctrl+Alt+D`). */
     collapsed?: boolean;
     onToggleCollapsed?: () => void;
 }
 
 export const ChartToolRail: React.FC<ChartToolRailProps> = ({
-    tool,
     onSelectTool,
-    favorites,
-    onToggleFavorite,
-    magnetMode,
-    onMagnetModeChange,
     stayInDrawingMode,
     onToggleStayInDrawingMode,
     allLocked,
     onToggleLockAll,
-    visibilityScope,
-    onVisibilityScopeChange,
-    userDrawingCount,
-    agentDrawingCount,
-    onClearAgentDrawings,
-    onClearUserDrawings,
-    onClearAllDrawings,
     collapsed = false,
     onToggleCollapsed,
+    ...flyoutProps
 }) => {
-    const [openFlyout, setOpenFlyout] = useState<OpenFlyout>(null);
+    const { tool, magnetMode, onMagnetModeChange, visibilityScope, onVisibilityScopeChange, userDrawingCount, agentDrawingCount } = flyoutProps;
+    const [openFlyout, setOpenFlyout] = useState<OpenFlyout | null>(null);
     const [lastToolByCategory, setLastToolByCategory] = useState<Record<ChartRailCategory, DrawTool>>(() => {
         const init = {} as Record<ChartRailCategory, DrawTool>;
         for (const g of CHART_RAIL_GROUPS) init[g.category] = g.defaultTool;
@@ -279,18 +119,12 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                     {renderRailToolIcon(def.tool)}
                 </RailButton>
                 {hasSubmenu && (
-                    <span
-                        data-testid={`rail-group-chevron-${group.category}`}
+                    <FlyoutArrow
+                        testId={`rail-group-chevron-${group.category}`}
                         title={`${group.label} tools (click corner or right-click)`}
-                        onClick={(ev) => {
-                            ev.stopPropagation();
-                            if (flyoutOpen) setOpenFlyout(null);
-                            else setOpenFlyout({ kind: 'group', category: group.category, ...anchorFor(ev.currentTarget) });
-                        }}
-                        className="absolute bottom-0 right-0 flex h-3 w-3 cursor-pointer items-center justify-center text-[7px] leading-none text-zinc-600 transition-colors hover:text-zinc-200"
-                    >
-                        ▸
-                    </span>
+                        className="transition-colors "
+                        onToggle={el => setOpenFlyout(flyoutOpen ? null : { kind: 'group', category: group.category, ...anchorFor(el) })}
+                    />
                 )}
             </div>
         );
@@ -305,7 +139,6 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                 style={{ width: CHART_RAIL_WIDTH }}
                 className="relative z-20 flex h-full shrink-0 flex-col items-center gap-0.5 overflow-y-auto overflow-x-hidden border-r border-hairline bg-surface-page py-1.5 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
             >
-                {/* Block 1: 6 Grouped Drawing Categories */}
                 {renderGroupSlot('cursor')}
                 {renderGroupSlot('lines')}
                 {renderGroupSlot('fib')}
@@ -315,7 +148,6 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
 
                 <RailSep />
 
-                {/* Block 2: Measure/Ruler, Magnet ▸, Stay-in-Drawing-Mode */}
                 <RailButton
                     testId="rail-tool-measure"
                     title="Measure / Ruler — Shift+Drag anywhere or drag to measure % / $ / bars"
@@ -345,18 +177,12 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                             <span className="absolute right-0.5 top-0.5 h-1.5 w-1.5 rounded-full bg-zinc-200" aria-hidden="true" />
                         )}
                     </RailButton>
-                    <span
-                        data-testid="rail-magnet-chevron"
+                    <FlyoutArrow
+                        testId="rail-magnet-chevron"
                         title="Magnet mode options"
-                        onClick={(ev) => {
-                            ev.stopPropagation();
-                            if (openFlyout?.kind === 'magnet') setOpenFlyout(null);
-                            else setOpenFlyout({ kind: 'magnet', ...anchorFor(ev.currentTarget) });
-                        }}
-                        className="absolute bottom-0 right-0 flex h-3 w-3 cursor-pointer items-center justify-center text-[7px] leading-none text-zinc-600 hover:text-zinc-200"
-                    >
-                        ▸
-                    </span>
+                        className=""
+                        onToggle={el => setOpenFlyout(openFlyout?.kind === 'magnet' ? null : { kind: 'magnet', ...anchorFor(el) })}
+                    />
                 </div>
 
                 <RailButton
@@ -371,10 +197,7 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
 
                 <span className="flex-1" aria-hidden="true" />
 
-                {/* Block 3: Lock All, Visibility Eye ▸, Trash ▸ — shown only when
-                    they can act: with no drawing on the chart all three are no-ops,
-                    so the block stays out until one exists (or a mode is still on,
-                    so it can always be turned off; Ctrl+Alt+H works regardless). */}
+                {/* Nothing to lock, hide or clear until there is a drawing. A mode that is on can still be turned off. */}
                 {(totalDrawings > 0 || allLocked || hiddenActive) && (<>
                 <RailSep />
 
@@ -401,18 +224,12 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                     >
                         {hiddenActive ? <EyeOff className="h-3.5 w-3.5" aria-hidden="true" /> : <Eye className="h-3.5 w-3.5" aria-hidden="true" />}
                     </RailButton>
-                    <span
-                        data-testid="rail-visibility-chevron"
+                    <FlyoutArrow
+                        testId="rail-visibility-chevron"
                         title="Visibility layer options"
-                        onClick={(ev) => {
-                            ev.stopPropagation();
-                            if (openFlyout?.kind === 'visibility') setOpenFlyout(null);
-                            else setOpenFlyout({ kind: 'visibility', ...anchorFor(ev.currentTarget) });
-                        }}
-                        className="absolute bottom-0 right-0 flex h-3 w-3 cursor-pointer items-center justify-center text-[7px] leading-none text-zinc-600 hover:text-zinc-200"
-                    >
-                        ▸
-                    </span>
+                        className=""
+                        onToggle={el => setOpenFlyout(openFlyout?.kind === 'visibility' ? null : { kind: 'visibility', ...anchorFor(el) })}
+                    />
                 </div>
 
                 <RailButton
@@ -446,205 +263,9 @@ export const ChartToolRail: React.FC<ChartToolRailProps> = ({
                 )}
             </div>
 
-            {/* Matte flyout menus positioned cleanly outside the rail overflow */}
+            {/* Beside the rail and not in it, because the rail cuts off what overflows. */}
             {openFlyout && (
-                <>
-                    <div
-                        className="fixed inset-0 z-shield"
-                        aria-hidden="true"
-                        onClick={() => setOpenFlyout(null)}
-                    />
-                    {openFlyout.kind === 'group' && (() => {
-                        const grp = CHART_RAIL_GROUPS.find(g => g.category === openFlyout.category);
-                        if (!grp) return null;
-                        return (
-                            <div
-                                data-testid={`drawing-flyout-${grp.category}`}
-                                role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
-                                style={{ top: openFlyout.top, left: openFlyout.left }}
-                                className="fixed z-flyout w-52 rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated"
-                            >
-                                <div className="px-2 py-1 font-figure text-ui-2xs first-letter:uppercase text-zinc-500">
-                                    {grp.label}
-                                </div>
-                                {grp.tools.map(t => {
-                                    const active = tool === t.tool;
-                                    const starred = favorites.includes(t.tool);
-                                    return (
-                                        <div
-                                            key={t.tool}
-                                            className={`flex items-center gap-1 rounded-control pr-1 transition-colors ${
-                                                active ? 'bg-white/[0.08] text-zinc-100' : 'text-zinc-300 hover:bg-white/[0.04]'
-                                            }`}
-                                        >
-                                            <RailButton
-                                                role="menuitem"
-                                                testId={`flyout-tool-${t.tool}`}
-                                                onClick={() => pickTool(grp.category, t.tool)}
-                                                className="flex min-w-0 flex-1 items-center gap-2 px-2 py-1.5 text-left text-ui-dense"
-                                            >
-                                                <span className="shrink-0 text-zinc-400">{renderRailToolIcon(t.tool)}</span>
-                                                <span className="min-w-0 flex-1 truncate">{t.label}</span>
-                                                {t.hotkey && (
-                                                    <span className="shrink-0 font-figure text-ui-2xs text-zinc-600">{t.hotkey}</span>
-                                                )}
-                                            </RailButton>
-                                            {t.starrable && (
-                                                <RailButton
-                                                    testId={`rail-star-${t.tool}`}
-                                                    title={starred ? 'Remove from favorites bar' : 'Pin to favorites bar'}
-                                                    ariaLabel={starred ? `Unstar ${t.label}` : `Star ${t.label}`}
-                                                    active={starred}
-                                                    onClick={(ev) => {
-                                                        ev.stopPropagation();
-                                                        onToggleFavorite(t.tool);
-                                                    }}
-                                                    className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-control transition-colors ${
-                                                        starred
-                                                            ? 'text-zinc-100 hover:bg-white/[0.08]'
-                                                            : 'text-zinc-600 hover:bg-white/[0.06] hover:text-zinc-300'
-                                                    }`}
-                                                >
-                                                    <StarIcon
-                                                        className={`h-3 w-3 ${starred ? 'fill-zinc-200 text-zinc-200' : ''}`}
-                                                        aria-hidden="true"
-                                                    />
-                                                </RailButton>
-                                            )}
-                                        </div>
-                                    );
-                                })}
-                            </div>
-                        );
-                    })()}
-
-                    {openFlyout.kind === 'magnet' && (
-                        <div
-                            data-testid="drawing-flyout-magnet"
-                            role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
-                            style={{ top: openFlyout.top, left: openFlyout.left }}
-                            className="fixed z-flyout w-48 rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated"
-                        >
-                            <div className="px-2 py-1 font-figure text-ui-2xs text-zinc-500">
-                                Magnet (Ctrl flips)
-                            </div>
-                            {([
-                                { mode: 'off', label: 'Off', hint: 'Free' },
-                                { mode: 'weak', label: 'Weak Magnet', hint: '12px' },
-                                { mode: 'strong', label: 'Strong Magnet', hint: '36px' },
-                            ] as const).map(item => (
-                                <RailButton
-                                    key={item.mode}
-                                    role="menuitemradio"
-                                    ariaChecked={magnetMode === item.mode}
-                                    testId={`magnet-mode-${item.mode}`}
-                                    onClick={() => {
-                                        onMagnetModeChange(item.mode);
-                                        setOpenFlyout(null);
-                                    }}
-                                    className={`flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense transition-colors ${
-                                        magnetMode === item.mode
-                                            ? 'bg-white/[0.08] text-zinc-100'
-                                            : 'text-zinc-300 hover:bg-white/[0.04]'
-                                    }`}
-                                >
-                                    <span>{item.label}</span>
-                                    <span className="font-figure text-ui-2xs text-zinc-500">{item.hint}</span>
-                                </RailButton>
-                            ))}
-                        </div>
-                    )}
-
-                    {openFlyout.kind === 'visibility' && (
-                        <div
-                            data-testid="drawing-flyout-visibility"
-                            role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
-                            style={{ top: openFlyout.top, left: openFlyout.left }}
-                            className="fixed z-flyout w-52 rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated"
-                        >
-                            <div className="px-2 py-1 font-figure text-ui-2xs text-zinc-500">
-                                Drawing Visibility
-                            </div>
-                            {([
-                                { scope: 'all', label: 'Show All Layers', hint: '' },
-                                { scope: 'hide_all', label: 'Hide All', hint: 'Ctrl+Alt+H' },
-                                { scope: 'hide_ai', label: 'Hide AI Levels Only', hint: '' },
-                                { scope: 'hide_user', label: 'Hide User Drawings Only', hint: '' },
-                            ] as const).map(item => (
-                                <RailButton
-                                    key={item.scope}
-                                    role="menuitemradio"
-                                    ariaChecked={visibilityScope === item.scope}
-                                    testId={`visibility-scope-${item.scope}`}
-                                    onClick={() => {
-                                        onVisibilityScopeChange(item.scope);
-                                        setOpenFlyout(null);
-                                    }}
-                                    className={`flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense transition-colors ${
-                                        visibilityScope === item.scope
-                                            ? 'bg-white/[0.08] text-zinc-100'
-                                            : 'text-zinc-300 hover:bg-white/[0.04]'
-                                    }`}
-                                >
-                                    <span>{item.label}</span>
-                                    {item.hint && <span className="font-figure text-ui-2xs text-zinc-600">{item.hint}</span>}
-                                </RailButton>
-                            ))}
-                        </div>
-                    )}
-
-                    {openFlyout.kind === 'trash' && (
-                        <div
-                            data-testid="drawing-flyout-trash"
-                            role="menu" onKeyDown={rovingKeyDown({ role: 'menuitem' })} ref={focusFirstMenuItem}
-                            style={{ top: openFlyout.top, left: openFlyout.left }}
-                            className="fixed z-flyout w-52 rounded-card border border-hairline bg-surface-panel p-1 shadow-elevated"
-                        >
-                            <div className="px-2 py-1 font-figure text-ui-2xs text-zinc-500">
-                                Clear Drawings
-                            </div>
-                            <RailButton
-                                role="menuitem"
-                                testId="rail-clear-ai"
-                                disabled={agentDrawingCount === 0 || !onClearAgentDrawings}
-                                onClick={() => {
-                                    onClearAgentDrawings?.();
-                                    setOpenFlyout(null);
-                                }}
-                                className="flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense text-zinc-300 transition-colors hover:bg-white/[0.05] disabled:opacity-30"
-                            >
-                                <span>Clear AI Drawings</span>
-                                <span className="font-figure text-ui-2xs text-zinc-500">{agentDrawingCount}</span>
-                            </RailButton>
-                            <RailButton
-                                role="menuitem"
-                                testId="rail-clear-user"
-                                disabled={userDrawingCount === 0 || !onClearUserDrawings}
-                                onClick={() => {
-                                    onClearUserDrawings?.();
-                                    setOpenFlyout(null);
-                                }}
-                                className="flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense text-zinc-300 transition-colors hover:bg-white/[0.05] disabled:opacity-30"
-                            >
-                                <span>Clear User Drawings</span>
-                                <span className="font-figure text-ui-2xs text-zinc-500">{userDrawingCount}</span>
-                            </RailButton>
-                            <RailButton
-                                role="menuitem"
-                                testId="rail-clear-all"
-                                disabled={totalDrawings === 0 || !onClearAllDrawings}
-                                onClick={() => {
-                                    onClearAllDrawings?.();
-                                    setOpenFlyout(null);
-                                }}
-                                className={`flex w-full items-center justify-between rounded-control px-2 py-1.5 text-ui-dense ${toneClass('negative')} transition-colors ${TONE.negative.hoverSurface} disabled:opacity-30`}
-                            >
-                                <span>Clear All</span>
-                                <span className="font-figure text-ui-2xs">{totalDrawings}</span>
-                            </RailButton>
-                        </div>
-                    )}
-                </>
+                <RailFlyout {...flyoutProps} open={openFlyout} onClose={() => setOpenFlyout(null)} onPickTool={pickTool} />
             )}
         </>
     );

@@ -1,17 +1,4 @@
-/**
- * ChartContextMenu — clean 4-action matte-monochrome menu opened either by
- * clicking the right price-axis `+` button or by right-clicking on the Desk
- * chart canvas at cursor price `$P`.
- *
- * Actions:
- *  1. Draw Horizontal Line @ $P
- *  2. Arm Price Watch @ $P
- *  3. Stage Paper Limit Long/Short @ $P (guarded by Plan Mode & Paper Mode)
- *  4. Ask August about $P
- *
- * Strictly `zinc-*` surfaces + semantic emerald/rose only on Long/Short side
- * accent (`check:palette = 0`, zero glassmorphism).
- */
+/** The menu for one price on the chart, from a right click or the `+` on the price axis. */
 
 import React from 'react';
 import { BellIcon, MessageSquare, Minus, Target } from '../shared/Icons';
