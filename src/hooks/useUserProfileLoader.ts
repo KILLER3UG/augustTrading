@@ -123,7 +123,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
     const [profileReady, setProfileReady] = useState(false);
     const profileSelectionStartedRef = useRef(false);
     // Monotonic generation token for loadUserData (mirrors
-    // GlobalLearningService._initGeneration). A profile switch mid-load
+    // `GlobalLearningService.generation`). A profile switch mid-load
     // bumps it; every post-await write site in the loader bails when its
     // captured seq is no longer current, so a superseded load can never
     // stampede the outgoing profile's data into the incoming one's state.

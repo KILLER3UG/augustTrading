@@ -1,22 +1,9 @@
 /**
- * recallBenchmarkCore — the pure half of the recall benchmark
- * (`scripts/learning-benchmark.cjs`): does showing the desk its own graded
- * record before it commits make its calls better?
+ * The calculations of `scripts/learning-benchmark.cjs`: does a model make better calls after it sees its own record?
  *
- * The live loop (DeskToolsService › recallHoldFor) holds an emit_signal /
- * present_trade when RECALL_HOLD_MIN_CASES+ similar graded cases exist, shows
- * the record, and lets the seat re-issue, revise or abstain. The benchmark
- * replays exactly that on past data:
- *
- *   HISTORY  the model decides on an older window; the real resolver grades
- *            each call; graded calls become TradeCases (the model's OWN record).
- *   EVAL     on a later window, one shared first call per sample. Arm
- *            "norecall" keeps it. Arm "recall" is held when the record — only
- *            cases RESOLVED before the decision time — has enough similar
- *            cases, and answers again after reading it.
- *
- * Everything model-facing here reuses the shipped pieces: `similarCases`,
- * `recallBlock`, `recallHoldHead` and the threshold all come from caseBook.
+ * First the model decides on an older period, and those graded calls become its record. Then it decides on a later period.
+ * Where the record holds enough similar cases, it sees them and answers again, just as the desk does before a signal
+ * (`DeskToolsService › recallHoldFor`). The benchmark compares the first and the second answers.
  */
 import { classifyUtcSession } from '../../utils/utcSession';
 import { trendBias } from '../trade/regime';
@@ -33,13 +20,13 @@ export interface BenchDecision {
     confidence: number | null;
 }
 
-/** The situation a decision was made in, from the as-of tape only. */
+/** Uses only prices from before the decision. */
 export const benchSituation = (closes: readonly number[], decisionTime: number): CaseSituation => ({
     ...(closes.length >= 30 ? { regime: normaliseRegime(trendBias([...closes])) } : {}),
     session: classifyUtcSession(decisionTime),
 });
 
-/** A graded history call, with WHEN its outcome became knowable. */
+/** A graded call and when its result was known. */
 export interface HistoryCase {
     case: TradeCase;
     resolvedAt: number;
@@ -70,8 +57,7 @@ export const historyCaseFrom = (input: {
     },
 });
 
-/** The record visible at `decisionTime`: only cases whose outcome was known
- *  by then. A case still open at the decision is not in anyone's record. */
+/** Only cases with a known result by then. A trade that was still open is in no record. */
 export const recordAsOf = (history: readonly HistoryCase[], decisionTime: number): TradeCase[] =>
     history.filter(h => h.resolvedAt < decisionTime).map(h => h.case);
 
@@ -81,9 +67,7 @@ export interface HoldPlan {
     summary: RecallSummary | null;
 }
 
-/** Would the live desk hold this first decision? Same predicate, same
- *  similarity, same summary — `recallHoldPasses` is the one home of "the floor
- *  AND the record separates from the base rate", shared with the live hold. */
+/** Would the desk stop this first decision and show the record? It uses the same test as the app. */
 export const planHold = (
     first: BenchDecision | null,
     symbol: string,
@@ -96,9 +80,7 @@ export const planHold = (
     return { held: recallHoldPasses(summary), query, summary };
 };
 
-/** The hold message, as the benchmark's second user turn. The head and the
- *  record block are the shipped text; only the instruction is surface-specific
- *  (a JSON decision here, a tool call on the desk). */
+/** What the model reads before it answers again. Only the last line differs from the app. */
 export const holdMessage = (query: CaseQuery, summary: RecallSummary): string => [
     recallHoldHead('your decision'),
     recallBlock(query, summary),
@@ -107,7 +89,7 @@ export const holdMessage = (query: CaseQuery, summary: RecallSummary): string =>
 
 export type Revision = 'not_held' | 'kept' | 'revised' | 'abstained' | 'flipped' | 'unparseable';
 
-/** What the hold changed. "kept" tolerates float noise in the restated levels. */
+/** What the second answer changed. */
 export const classifyRevision = (first: BenchDecision | null, second: BenchDecision | null, held: boolean): Revision => {
     if (!held) return 'not_held';
     if (!second) return 'unparseable';
@@ -118,15 +100,13 @@ export const classifyRevision = (first: BenchDecision | null, second: BenchDecis
         ? 'kept' : 'revised';
 };
 
-/** The dry-run stand-in for the second call: abstain when the record says the
- *  situation mostly fails, otherwise keep. Deterministic, provider-free. */
+/** Stands in for the second answer in a dry run: skip when the record mostly failed, or else keep the call. */
 export const dryRunSecond = (first: BenchDecision, summary: RecallSummary): BenchDecision =>
     summary.n > 0 && summary.worked / summary.n < 0.4
         ? { direction: 'abstain', entry: null, stop: null, target: null, confidence: null }
         : first;
 
-/** The dry-run stand-in for a first call that READ the review's lessons:
- *  abstain when a lesson covers this situation and its row mostly failed. */
+/** Stands in for a first answer after reading the lessons: skip when a lesson about this situation mostly failed. */
 export const dryRunWithLessons = (
     first: BenchDecision,
     situation: CaseSituation,
@@ -138,8 +118,7 @@ export const dryRunWithLessons = (
     return hit ? { direction: 'abstain', entry: null, stop: null, target: null, confidence: null } : first;
 };
 
-/** The dry-run stand-in for the review itself: a lesson (and a skip rule to
- *  shadow-test) for each table row under 40% worked, worst first. */
+/** Stands in for the review: a lesson for each situation that worked less than 40% of the time, worst first. */
 export const dryRunReview = (table: readonly { key: string; n: number; worked: number }[]): {
     note: string;
     lessons: { situation: string; lesson: string }[];

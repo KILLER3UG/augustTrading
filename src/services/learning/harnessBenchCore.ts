@@ -1,25 +1,12 @@
 /**
- * harnessBenchCore — the pure half of `npm run bench:harness`: the parts of
- * the learning loop and the harness that can be measured WITHOUT a model.
+ * The calculations of `npm run bench:harness`: the parts of learning that can be measured without a model.
  *
- *   recallSignal  Does the graded record of similar cases predict how the
- *                 next case goes? If it does not, the recall hold shows the
- *                 seat noise and costs a round. Brier of the similar-case rate
- *                 vs the plain base rate, on the cases the hold would fire for,
- *                 at the shipped similarity floor and a stricter one (O-154).
- *   simulateRules Run the shadow test (deskRules › gradeDeskRule, unchanged)
- *                 over a case stream with stand-in weekly proposals. Did the
- *                 rules it ADOPTED keep their edge out of sample — would the
- *                 skips it put in force have removed losers?
- *   replayTrigger Run a standing trigger (triggerCore › stepTrigger,
- *                 unchanged) over a 5m tape. How often does it wake the desk,
- *                 how much of that is a whipsaw, and does price follow through?
- *   digest        Synthetic long conversations compacted with the dropped-turn
- *                 digest on vs off: how many decisions survive, at what cost.
+ * - `recallSignal`: does the record of similar cases predict the next case?
+ * - `simulateRules`: do rules that passed their trial keep working afterwards?
+ * - `replayTrigger`: how often does a price trigger wake the desk, and does price follow through?
+ * - `syntheticConversation`: how many decisions survive when a long chat is shortened?
  *
- * Everything decision-making here is the shipped code; only the inputs are
- * replayed. What a stand-in stream says is about the MECHANISM; the owner's
- * own case book (exported backup, `--backup`) is the evidence.
+ * The decisions come from the app's own code; only the input is replayed.
  */
 import type { ChatMessage } from '../providers/GenericProviderService';
 import { RECALL_HOLD_MIN_CASES } from './caseBook/recallHold';
@@ -31,20 +18,18 @@ import { gradeDeskRule } from './deskReview/gradeDeskRules';
 import { stepTrigger, TRIGGER_COOLDOWN_MS, type StandingTrigger, type TriggerCondition, type TriggerObservation } from '../trade/triggerCore';
 import { atrSeries } from '../trade/chartIndicators';
 
-// ── recall signal ─────────────────────────────────────────────────────────
-
 export interface StreamCase {
     case: TradeCase;
-    /** When the outcome became knowable — the record only holds earlier ones. */
+    /** When the result was known. */
     resolvedAt: number;
 }
 
 export interface RecallSignalRow {
     index: number;
     worked: 0 | 1;
-    /** Laplace-smoothed hit rate of the similar cases shown. */
+    /** How often the similar cases worked. One success and one failure are added, so that few cases stay near half. */
     pRecord: number;
-    /** Laplace-smoothed hit rate of every earlier case in that direction. */
+    /** The same for all earlier cases in this direction. */
     pBase: number;
     n: number;
 }
@@ -61,17 +46,17 @@ export interface RecallSignalResult {
 const laplace = (k: number, n: number): number => (k + 1) / (n + 2);
 const mean = (xs: readonly number[]): number | null => (xs.length ? xs.reduce((s, x) => s + x, 0) / xs.length : null);
 
-/** For each graded case in time order: would the hold fire, and how well did
- *  the record it shows predict the outcome? `minSimilarity` defaults to the
- *  shipped floor; the hold threshold and the 30-case cap are the shipped ones. */
+/**
+ * Goes through the cases in order of time. Where the desk would show a record, it scores how well that record predicted
+ * the result. A lower Brier score is better.
+ */
 export const recallSignal = (
     stream: readonly StreamCase[],
     minSimilarity: number = MIN_SIMILARITY,
     minCases: number = RECALL_HOLD_MIN_CASES,
-    /** O-154 candidate: hold only when the record differs from the base rate. */
+    /** Count only records that differ from the base rate. */
     requireDiffers = false,
-    /** O-154 addendum: shrink the record's rate toward the base rate with a
-     *  prior of this many cases (0 = the raw Laplace rate). */
+    /** Pulls the record toward the base rate, as if this many cases said the base rate. 0 turns it off. */
     shrinkPrior = 0,
 ): RecallSignalResult => {
     const ordered = [...stream].sort((a, b) => a.case.at - b.case.at);
@@ -119,14 +104,12 @@ export const recallSignal = (
     };
 };
 
-// ── rules: the shadow test over a stream ──────────────────────────────────
-
 export interface RulesSimOptions {
-    /** First proposal this long after the stream starts (a record to read). */
+    /** Time before the first proposal, so that there is a record to read. */
     warmupMs?: number;
     proposeEveryMs?: number;
     gradeEveryMs?: number;
-    /** Stand-in proposals: rows at/under this hit rate → skip, at/over 1−x → take. */
+    /** Situations that worked this rarely get a "skip" rule. Those that failed this rarely get a "take" rule. */
     proposeEdge?: number;
     maxPerProposal?: number;
 }
@@ -136,18 +119,15 @@ export interface RulesSimResult {
     adopted: number;
     retired: Record<string, number>;
     rules: DeskRule[];
-    /** Every graded case after warm-up with an R: what it made, and whether an
-     *  ADOPTED skip rule covered it at its decision time. */
+    /** Each case after the warm-up with a result in R. `skipped`: a rule in force at that time said to skip it. */
     affected: { index: number; r: number; skipped: boolean; worked: boolean }[];
-    /** Hit rate of the cases adopted TAKE rules covered, vs all cases then. */
+    /** The cases that "take" rules covered, against all cases of that time. */
     take: { n: number; worked: number; baseN: number; baseWorked: number };
 }
 
 const retireKind = (reason: string | undefined): string => (reason ?? 'unknown').split(':')[0].trim();
 
-/** Replays the review→shadow→adopt/retire pipeline. Stand-in proposals replace
- *  the model's choice (the model's proposals are what bench:learning runs);
- *  the grading is gradeDeskRule itself. */
+/** Runs rules through proposal, trial, and use or removal. Simple stand-ins propose them; the app's own code grades them. */
 export const simulateRules = (stream: readonly StreamCase[], opts: RulesSimOptions = {}): RulesSimResult => {
     const DAY = 86_400_000;
     const warmup = opts.warmupMs ?? 21 * DAY;
@@ -212,27 +192,22 @@ export const simulateRules = (stream: readonly StreamCase[], opts: RulesSimOptio
     return { proposed, adopted, retired, rules, affected, take };
 };
 
-// ── triggers: replay on a 5m tape ─────────────────────────────────────────
-
 export interface Bar5m { time: number; open: number; high: number; low: number; close: number }
 
 export interface TriggerReplayFire {
     at: number;
-    /** The bar the fire is measured FROM: the bar that printed the mark, or —
-     *  for a close-confirmed cross — the bar whose close confirmed it. */
+    /** The bar that set it off. For a trigger that waits for a close, that is the bar that closed. */
     barIndex: number;
     detail: string;
 }
 
-/** Marks inside one bar, in the order price most plausibly printed them. */
+/** The likely order of prices inside a bar. */
 export const intrabarMarks = (b: Bar5m): number[] =>
     b.close >= b.open ? [b.open, b.low, b.high, b.close] : [b.open, b.high, b.low, b.close];
 
 /**
- * Step one trigger through a 5m tape from `armedAt` to `expiresAt`, four marks
- * per bar. `cooldown: false` replays the same trigger with the cooldown
- * disabled — the count it would have woken the desk without it.
- * `range` supplies the last completed session range for session_sweep.
+ * Runs a trigger over 5-minute bars, four prices for each bar. `cooldown: false` shows how often it would fire without
+ * the pause between two alerts. `range` gives the last full session range, for a session sweep.
  */
 export const replayTrigger = (
     condition: TriggerCondition,
@@ -243,12 +218,10 @@ export const replayTrigger = (
 ): TriggerReplayFire[] => {
     let t: StandingTrigger = { id: 'bench', condition, instruction: 'bench', createdAt: armedAt, expiresAt, fires: 0, state: {} };
     const fires: TriggerReplayFire[] = [];
-    // ATR(14) over the SAME 5m tape, bar-aligned — the clearance filter the
-    // shipped triggerCore applies to a close-confirmed cross.
+    // A cross that waits for a close must clear the level by part of the ATR, as in the app.
     const atr = atrSeries(bars.map(b => b.high), bars.map(b => b.low), bars.map(b => b.close), 14);
     bars.forEach((b, barIndex) => {
         if (b.time < armedAt || b.time >= expiresAt) return;
-        // While bar i prints, the last CLOSED 5m bar is i−1.
         const prev = barIndex > 0 ? bars[barIndex - 1] : null;
         const close5m = prev ? { time: prev.time, close: prev.close } : null;
         const byClose = condition.kind === 'price_cross' && condition.confirm !== 'touch';
@@ -269,9 +242,10 @@ export const replayTrigger = (
     return fires;
 };
 
-/** After a price_cross fire: did price trade back through the level within
- *  `bars` bars (a whipsaw), and the signed move in the cross direction after
- *  `horizonBars`, in ATR. */
+/**
+ * What price did after a cross: did it come back through the level within `whipsawBars`, and how far did it go in the
+ * direction of the cross after `horizonBars`, in ATR?
+ */
 export const crossFollowThrough = (
     bars: readonly Bar5m[],
     fire: TriggerReplayFire,
@@ -283,7 +257,7 @@ export const crossFollowThrough = (
 ): { whipsaw: boolean; closeBack: boolean; moveAtr: number | null } => {
     const after = bars.slice(fire.barIndex + 1, fire.barIndex + 1 + whipsawBars);
     const whipsaw = after.some(b => (side === 'above' ? b.low < level : b.high > level));
-    // Diagnostic, not the declared line: a 5m CLOSE back through the level.
+    // A close back through the level, which is stricter than a touch.
     const closeBack = after.some(b => (side === 'above' ? b.close < level : b.close > level));
     const at = bars[fire.barIndex + horizonBars];
     if (!at || !(atr > 0)) return { whipsaw, closeBack, moveAtr: null };
@@ -291,17 +265,13 @@ export const crossFollowThrough = (
     return { whipsaw, closeBack, moveAtr: signed / atr };
 };
 
-// ── digest: synthetic conversations ───────────────────────────────────────
-
 export interface SyntheticConversation {
     messages: ChatMessage[];
-    /** One distinctive number per decision the conversation made. */
+    /** One number for each decision, found nowhere else in the chat. */
     facts: string[];
 }
 
-/** A long desk conversation: every turn reads a bulky market packet (a
- *  re-readable read) and then decides (emit_signal or watch_price) with a
- *  distinctive level. The decisions are what the digest is meant to keep. */
+/** A long chat: each turn reads a lot of market data and then makes one decision with its own price. */
 export const syntheticConversation = (turns: number, seed = 1): SyntheticConversation => {
     let a = seed >>> 0;
     const rnd = (): number => {
@@ -334,7 +304,7 @@ export const syntheticConversation = (turns: number, seed = 1): SyntheticConvers
     return { messages, facts };
 };
 
-/** Fraction of facts still present anywhere in what would be sent. */
+/** How many of the facts are still in the messages, from 0 to 1. */
 export const factSurvival = (messages: readonly ChatMessage[], facts: readonly string[]): number => {
     if (facts.length === 0) return 1;
     const text = JSON.stringify(messages);

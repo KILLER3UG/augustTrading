@@ -1,6 +1,6 @@
 import React, { useMemo } from 'react';
 import { LoggedTrade } from '../../../types';
-import type { PersonalizedLearningProfile } from '../../../services/learning/SelfLearningService';
+import type { PersonalizedLearningProfile } from '../../../services/learning/learningProfile/computeLearningProfile';
 import { getCalibrationSummaries } from '../../../services/backtesting/ModelPerformanceService';
 import { StatCard } from './StatCard';
 import { getWinRateColor } from './shared';

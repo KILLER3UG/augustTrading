@@ -1,6 +1,6 @@
 
 import React from 'react';
-import type { PersonalizedLearningProfile } from '../../../services/learning/SelfLearningService';
+import type { PersonalizedLearningProfile } from '../../../services/learning/learningProfile/computeLearningProfile';
 import { getWinRateColor } from './shared';
 
 import { SurfaceTitle } from '../../ui/SurfaceTitle';

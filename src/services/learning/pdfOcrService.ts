@@ -1,15 +1,4 @@
-/**
- * pdfOcrService — vision-model OCR for scanned PDF pages.
- *
- * pdfjs only extracts the embedded text layer; scanned books have none.
- * When pdfTextExtractor finds image-only pages it renders them to PNGs,
- * and this service transcribes them with the user's configured VISION model
- * (Settings → AI setup → Vision Model) — the same model that OCRs chart
- * screenshots, so one selection powers every vision feature.
- *
- * The transcription prompt is registered as `strategy.ocr_page`, so it is
- * editable in Settings → Prompts like every other prompt the app sends.
- */
+/** Reads scanned PDF pages with the vision model from Settings. The trader can edit the prompt in Settings. */
 
 import { ProviderConfig } from '../../types/provider';
 import { ChatMessage, sendChatRequest } from '../providers/GenericProviderService';
@@ -17,8 +6,7 @@ import { getPrompt } from '../infrastructure/PromptOverrideService';
 import { TASK_BUDGETS } from '../providers/taskBudgets';
 import { PdfPageToOcr } from '../infrastructure/pdfTextExtractor';
 
-// Exported so `constants/promptRegistry.ts` can IMPORT the built-in default
-// instead of restating it — the two copies were a silent-drift hazard.
+// Also the default in `constants/promptRegistry.ts`.
 export const DEFAULT_OCR_PAGE_PROMPT = `You are a precise OCR engine. Transcribe ALL text visible in this page image of a trading book, exactly as written — headings, body text, tables, captions, numbers, and footnotes.
 
 Rules:
@@ -26,11 +14,6 @@ Rules:
 - Do not add commentary, explanations, or markdown formatting.
 - Output ONLY the transcribed text.`;
 
-/**
- * Transcribe one rendered page with the vision model. Sequential by design —
- * OCR calls are token-heavy, and parallel pages would multiply cost and
- * provider rate limits.
- */
 const ocrPdfPage = async (
     page: PdfPageToOcr,
     config: ProviderConfig,
@@ -47,7 +30,7 @@ const ocrPdfPage = async (
     return (text || '').trim();
 };
 
-/** Transcribe all image-only pages, returning text with page markers. */
+/** One page at a time, because these requests are large and the provider limits them. */
 export const ocrPdfPages = async (
     pages: PdfPageToOcr[],
     config: ProviderConfig,
