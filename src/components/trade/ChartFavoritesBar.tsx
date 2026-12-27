@@ -1,16 +1,10 @@
-/**
- * ChartFavoritesBar — draggable matte-monochrome Favorites micro-bar floating
- * inside `chart-canvas-wrapper` via GPU `translate3d` (zero CLS, zero layout
- * reflow). Appears whenever the trader has starred `>= 1` drawing tool from
- * any left-rail `▸` flyout, and stays usable even when the left rail is
- * collapsed (`Ctrl+Alt+D`).
- */
+/** The floating bar of starred drawing tools. It can be dragged, and stays when the tool rail is hidden. */
 
 import React, { useEffect, useRef, useState } from 'react';
 import { GripVertical } from '../shared/Icons';
 import type { DrawTool } from '../../services/trade/chartDrawings';
 import { findRailToolDef } from '../../services/trade/chartDeckCore';
-import { renderRailToolIcon } from './ChartToolRail';
+import { renderRailToolIcon } from './rail/railToolIcon';
 import { getActiveUsername } from '../../utils/activeUser';
 
 interface ChartFavoritesBarProps {

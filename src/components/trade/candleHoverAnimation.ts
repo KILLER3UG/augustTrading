@@ -1,16 +1,9 @@
-/**
- * candleHoverAnimation — pure geometry, color-luminance, and animation-step
- * math for the TradingChart candle hover focus effect.
- *
- * Separated from `TradingChart.tsx` (following `drawingGeometry.ts`) so the
- * animation state machine, scale geometry, and semantic brightness lift are
- * deterministic and unit-tested without a canvas or browser.
- */
+/** The math for growing and brightening the candle under the pointer. No canvas, so it can be tested. Lengths are in
+ *  CSS pixels, times in milliseconds. */
 
-/** Enter/leave durations (ms): snappy response on focus, gentle settle when sweeping. */
 export const HOVER_ENTER_MS = 140;
 export const HOVER_LEAVE_MS = 200;
-/** Max per-frame delta clamp so a backgrounded tab never leaps violently. */
+/** So the animation does not jump when a hidden tab comes back. */
 const MAX_DT_MS = 64;
 
 interface RgbColor {
@@ -27,49 +20,36 @@ interface HoveredCandleInput {
     lowY: number;
     barSpacing: number;
     baseColor: string;
-    /** Raw linear progress in [0, 1]. */
+    /** From 0 to 1. */
     progress: number;
 }
 
 interface HoveredCandleGeometry {
-    /** Eased progress in [0, 1]. */
     eased: number;
-    /** Horizontal scale factor applied to the candle body width (>= 1). */
     scaleX: number;
-    /** Scaled candle body bounding box in CSS pixels. */
     bodyX: number;
     bodyY: number;
     bodyWidth: number;
     bodyHeight: number;
-    /** Corner radius for the subtle elevated body polish. */
     bodyRadius: number;
-    /** Scaled wick geometry in CSS pixels. */
     wickX: number;
     wickTopY: number;
     wickBottomY: number;
     wickWidth: number;
-    /** Brightened semantic fill & wick color. */
     fillColor: string;
-    /** Crisp subtle luminous rim highlight around the scaled body. */
+    /** The thin light edge around the body. */
     rimColor: string;
-    /** Soft semantic glow color and blur radius behind the focused candle. */
     glowColor: string;
     glowBlur: number;
-    /** Opacity for the hover overlay pass (smoothly enters from 0 to 1). */
     alpha: number;
 }
 
-/** Smooth cubic ease-out: fast initial lift with a crisp settle. */
 export const easeOutCubic = (t: number): number => {
     const c = Math.max(0, Math.min(1, t));
     return 1 - Math.pow(1 - c, 3);
 };
 
-/**
- * Matches `lightweight-charts`' `optimalCandlestickWidth` in CSS pixel space
- * (`pixelRatio = 1`) so at progress = 0 the hovered candle starts at the exact
- * resting width of the underlying bar.
- */
+/** The body width that `lightweight-charts` uses, so the effect starts at the candle's real size. */
 export const optimalCandleWidth = (barSpacing: number): number => {
     if (!Number.isFinite(barSpacing) || barSpacing <= 0) return 1;
     const specialFrom = 2.5;
@@ -84,7 +64,7 @@ export const optimalCandleWidth = (barSpacing: number): number => {
     return Math.max(1, Math.min(res, scaledSpacing));
 };
 
-/** Parse `#rgb`, `#rrggbb`, `rgb(...)`, or `rgba(...)` into 0..255 channels. */
+/** `#rgb`, `#rrggbb`, `rgb()` or `rgba()`, as 0 to 255. */
 export const parseRgbColor = (color: string): RgbColor | null => {
     const trimmed = color.trim();
     const hexMatch = /^#([0-9a-f]{3}|[0-9a-f]{6})$/i.exec(trimmed);
@@ -115,11 +95,7 @@ export const parseRgbColor = (color: string): RgbColor | null => {
     return null;
 };
 
-/**
- * Increase a candle's brightness while keeping its semantic hue vivid: boosts
- * luminance cleanly and lifts the dominant channel slightly more strongly so
- * bullish emerald and bearish rose stay crisp instead of washing out to pastel.
- */
+/** Lifts the strongest channel a little more, so green and red do not turn pastel. */
 export const brightenCandleColor = (baseColor: string, amount: number): string => {
     const rgb = parseRgbColor(baseColor);
     if (!rgb) return baseColor;
@@ -134,19 +110,16 @@ export const brightenCandleColor = (baseColor: string, amount: number): string =
     return `rgb(${lift(rgb.r)}, ${lift(rgb.g)}, ${lift(rgb.b)})`;
 };
 
-/** Soft semantic glow color derived from the active candle token. */
 export const candleGlowColor = (baseColor: string, alpha: number): string => {
     const rgb = parseRgbColor(baseColor);
     const a = Math.max(0, Math.min(1, alpha));
     if (!rgb) return `rgba(255, 255, 255, ${a.toFixed(3)})`;
-    // Lift the glow hue slightly so it reads clean and luminous on dark graphite.
     const r = Math.round(rgb.r + (255 - rgb.r) * 0.18);
     const g = Math.round(rgb.g + (255 - rgb.g) * 0.18);
     const b = Math.round(rgb.b + (255 - rgb.b) * 0.18);
     return `rgba(${r}, ${g}, ${b}, ${a.toFixed(3)})`;
 };
 
-/** Binary search for a bar timestamp in ascending-sorted candle rows. */
 export const findCandleIndexByTime = (bars: readonly { time: number }[], time: number): number => {
     let lo = 0;
     let hi = bars.length - 1;
@@ -160,15 +133,8 @@ export const findCandleIndexByTime = (bars: readonly { time: number }[], time: n
     return -1;
 };
 
-/**
- * Advance the per-candle hover animation map by `dtMs` milliseconds.
- *
- * - `targetTime` ramps toward `1` over `HOVER_ENTER_MS`.
- * - Every other entry ramps down toward `0` over `HOVER_LEAVE_MS` and is pruned
- *   once settled, allowing multiple candles to cross-fade fluidly when sweeping.
- * - Returns `true` while any entry still needs another animation frame, `false`
- *   once every active candle has settled (allowing the rAF loop to stop idle).
- */
+/** One frame: the candle at `targetTime` goes toward 1, all others toward 0, where they are removed. True while
+ *  another frame is needed. */
 export const stepCandleHoverMap = (
     states: Map<number, number>,
     targetTime: number | null,
@@ -209,17 +175,11 @@ export const stepCandleHoverMap = (
     return stillAnimating;
 };
 
-/**
- * Compute the scaled + brightened geometry of a hovered candlestick in CSS
- * pixels for a given animation progress `0..1`.
- */
 export const computeHoveredCandleStyle = (input: HoveredCandleInput): HoveredCandleGeometry => {
     const eased = easeOutCubic(input.progress);
     const baseW = optimalCandleWidth(input.barSpacing);
 
-    // Subtle, immediate scale expansion: ~26% wider body (at least +2px when
-    // densely zoomed out so focus is unmistakably clear), capped gently so wide
-    // candles don't collide clumsily with neighbors.
+    // About a quarter wider, at least 2 px, and not so wide that it covers the next candle.
     const desiredExtraW = Math.max(2, baseW * 0.26);
     const maxExtraW = Math.max(2.5, Math.min(baseW * 0.34, 6.5));
     const extraW = Math.min(desiredExtraW, maxExtraW) * eased;
@@ -230,8 +190,7 @@ export const computeHoveredCandleStyle = (input: HoveredCandleInput): HoveredCan
     const bottomBodyY = Math.max(input.openY, input.closeY);
     const rawBodyH = Math.max(1, bottomBodyY - topBodyY);
 
-    // Slight vertical body swell around its center (keeps price read accurate
-    // while giving dojis and thin bars tactile visual weight on hover).
+    // A little taller, evenly up and down.
     const extraH = Math.min(2.4, Math.max(1.2, rawBodyH * 0.055)) * eased;
     const bodyHeight = rawBodyH + extraH;
     const bodyY = topBodyY - extraH * 0.5;
@@ -262,8 +221,7 @@ export const computeHoveredCandleStyle = (input: HoveredCandleInput): HoveredCan
         rimColor,
         glowColor,
         glowBlur,
-        // Fast initial opacity ramp so the brighter/scaled bar takes over smoothly
-        // without ghosting, then fades cleanly back to the base chart bar on leave.
+        // Solid early, so the plain candle does not show through.
         alpha: Math.min(1, eased * 1.15),
     };
 };

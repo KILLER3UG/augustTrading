@@ -1,11 +1,4 @@
-/**
- * FloatingChartComposer — slim, non-glassmorphic matte composer pill rendered
- * near the bottom center of the chart when Full-Chart Focus (`Ctrl+\`) hides
- * the right chat dock.
- *
- * Dispatches normal prompts, `/slash` commands, and `/<skill-slug>` triggers
- * directly to the active Chart AI session without remounting the dock.
- */
+/** The message box shown over the chart while the chat is hidden (Ctrl+\). It sends to the same chat. */
 
 import React, { useEffect, useRef, useState } from 'react';
 import { Minimize2, SendIcon } from '../shared/Icons';

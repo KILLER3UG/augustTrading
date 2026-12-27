@@ -1,19 +1,9 @@
-/**
- * Seconds to the close of the bar that opened at `barTime`, as m:ss.
- *
- * Lifted out of `TradingChart` as a pure move. It ticks itself, so a
- * countdown does not re-render the whole chart every second.
- */
+/** Time left in the candle that opened at `barTime`, as m:ss. It ticks by itself, so the chart does not re-render
+ *  every second. */
 import { useEffect, useState, type ReactElement } from 'react';
 import { intervalSeconds, type ChartInterval } from '../../utils/chartIntervals';
 
-/**
- * Whole seconds left in the CURRENT bar. When the feed has not delivered the
- * next bar yet, `barTime` still names the one that just closed; clamping to 0
- * then froze the label at `0:00` until the next kline landed. Rolling over by
- * whole periods keeps the clock honest about the bar that is actually open:
- * at the boundary it reads the full period, never a stuck zero.
- */
+/** Counts on into the next candle when the feed is late with it, so the clock does not stop at 0:00. */
 export const barSecondsLeft = (barTime: number, periodSeconds: number, nowSeconds: number): number => {
     if (!Number.isFinite(barTime) || !Number.isFinite(periodSeconds) || periodSeconds <= 0) return 0;
     const elapsed = nowSeconds - barTime;

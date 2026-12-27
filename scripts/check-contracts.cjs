@@ -3140,21 +3140,19 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     // The rest of the mock's details: four resting tools, four level lines, a
     // Long/Short tag read from the ledger, and a Chat surface whose column
     // starts closed (centred thread).
-    // Phase 2 (interactive Binance/OKX drawing UX parity): the rail carries the
-    // full interactive drawing tools (trendline, ray, hline, channel, rect, fib,
-    // long/short position boxes, callout, freehand, eraser), magnet, undo/redo,
-    // and one-click Clear AI Drawings in monochrome chrome.
     ok('chart: the rail carries interactive drawing tools, position boxes, magnet, undo/redo, and Clear AI Drawings',
-        /Trendline/.test(read('src/components/trade/ChartToolRail.tsx'))
-            && /Long Position/.test(read('src/components/trade/ChartToolRail.tsx'))
-            && /Short Position/.test(read('src/components/trade/ChartToolRail.tsx'))
-            && /Freehand — drag to draw/.test(read('src/components/trade/ChartToolRail.tsx'))
-            && /Eraser — click a shape/.test(read('src/components/trade/ChartToolRail.tsx'))
-            && /Magnet/.test(read('src/components/trade/ChartToolRail.tsx'))
-            && /Undo last drawing/.test(read('src/components/trade/ChartToolRail.tsx'))
-            && /Clear AI Drawings/.test(read('src/components/trade/ChartToolRail.tsx'))
-            && (read('src/components/trade/ChartToolRail.tsx').match(/<RailButton\b/g) || []).length >= 15,
-        'Phase 2 tool rail must expose interactive shape tools, Long/Short position boxes, magnet, undo/redo, and Clear AI Drawings');
+        (() => {
+            const tools = read('src/services/trade/chartDeckCore.ts');
+            const rail = read('src/components/trade/ChartToolRail.tsx');
+            const flyout = read('src/components/trade/rail/RailFlyout.tsx');
+            return ['Trendline', 'Long Position', 'Short Position', 'Freehand — drag to draw', 'Eraser — click a shape'].every(name => tools.includes(name))
+                && /findCategoryForTool/.test(rail) && /grp\.tools\.map/.test(flyout)
+                && /<Magnet\b/.test(rail)
+                && /Undo last drawing/.test(read('src/components/trade/chart/ChartToolPill.tsx'))
+                && /Clear AI Drawings/.test(flyout)
+                && (rail.match(/<RailButton\b/g) || []).length >= 8;
+        })(),
+        'the tool rail must offer interactive shape tools, Long/Short position boxes, magnet, undo/redo, and Clear AI Drawings');
     ok('chart: a verdict draws at most four level lines',
         /\.slice\(0, 2\)/.test(read('src/services/trade/chartData.ts')),
         'five labelled lines turned the tape into a ladder');

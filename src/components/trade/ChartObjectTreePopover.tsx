@@ -1,12 +1,4 @@
-/**
- * ChartObjectTreePopover — compact matte-monochrome Object Tree anchored to
- * the top-right Layers button on the Desk chart bar.
- *
- * Separates AI Plan Levels, User Drawings (`#D1..#Dn`), and Active Studies
- * with 1-click visibility toggle, lock toggle, inline rename (user drawings),
- * click-to-select/focus, and delete. Strictly `zinc-*` + semantic emerald/rose
- * (`check:palette` compliant, zero glassmorphism).
- */
+/** The list of everything on the chart: the model's plan levels, the trader's drawings and the studies. */
 
 import React, { useState } from 'react';
 import { Check, Eye, EyeOff, Lock, Pencil, Trash2, X } from '../shared/Icons';
@@ -207,7 +199,6 @@ export const ChartObjectTreePopover: React.FC<ChartObjectTreePopoverProps> = ({
                     </button>
                 </div>
 
-                {/* Section 1: AI Plan Levels */}
                 <div className="mb-2" data-testid="object-tree-section-ai">
                     <p className="mb-1 px-1 text-ui-2xs font-medium text-zinc-500">
                         AI Plan Levels ({modelDrawings.length})
@@ -219,7 +210,6 @@ export const ChartObjectTreePopover: React.FC<ChartObjectTreePopoverProps> = ({
                     )}
                 </div>
 
-                {/* Section 2: User Drawings */}
                 <div className="mb-2 border-t border-hairline pt-2" data-testid="object-tree-section-user">
                     <p className="mb-1 px-1 text-ui-2xs font-medium text-zinc-500">
                         User Drawings ({userDrawings.length})
@@ -231,7 +221,6 @@ export const ChartObjectTreePopover: React.FC<ChartObjectTreePopoverProps> = ({
                     )}
                 </div>
 
-                {/* Section 3: Active Studies */}
                 <div className="border-t border-hairline pt-2" data-testid="object-tree-section-studies">
                     <p className="mb-1 px-1 text-ui-2xs font-medium text-zinc-500">
                         Active Studies ({activeStudies.length})
