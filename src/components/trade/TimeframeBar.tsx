@@ -11,7 +11,7 @@ import React, { useRef, useState } from 'react';
 import { Check, ChevronDown, Settings } from '../shared/Icons';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
 import { shouldOpenUpward } from '../../utils/popoverPlacement';
-import { readTfBarSelection, writeTfBarSelection } from './TradingChart';
+import { readTfBarSelection, writeTfBarSelection } from './chart/timeframeSelection';
 import { CHART_INTERVALS, type ChartInterval } from '../../utils/chartIntervals';
 
 import { rovingKeyDown, focusFirstMenuItem } from '../shared/rovingKeys';

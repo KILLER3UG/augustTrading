@@ -1,6 +1,6 @@
 /** One dock tool call and what it may act on. */
 
-import type { ChartSnapshot } from '../../../components/trade/TradingChart';
+import type { ChartSnapshot } from '../../../components/trade/chart/chartTypes';
 import type { DeskToolCall, DeskToolResult } from '../../analysis/DeskToolsService';
 import type { PanelToolDeps, PanelTurnContext, PlanCapture } from '../panelToolExecutor';
 

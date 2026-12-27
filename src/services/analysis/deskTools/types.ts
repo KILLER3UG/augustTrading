@@ -20,7 +20,7 @@ import type { SignalMemoryRecipe } from '../../../types/signal';
 import type { LoggedTrade } from '../../../types';
 import type { ToolAction } from '../../../types/message';
 import type { ChartDrawing } from '../../trade/chartDrawings';
-import type { ChartSnapshot } from '../../../components/trade/TradingChart';
+import type { ChartSnapshot } from '../../../components/trade/chart/chartTypes';
 import { type PanelMailbox } from '.././PanelMailbox';
 import { type SeatToolGrant } from '../../../utils/toolKinds';
 
