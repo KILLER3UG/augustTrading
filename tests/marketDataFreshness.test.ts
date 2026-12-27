@@ -7,7 +7,7 @@
 
 import { afterEach, beforeEach, describe, it, mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { __futuresRateLimitTestHooks } from '../src/services/analysis/marketDataFetch';
+import { __futuresRateLimitTestHooks } from '../src/services/analysis/marketData/binanceFetch';
 import { fetchFuturesOHLCV } from '../src/services/analysis/MarketDataService';
 import { fetchRecentForTools } from '../src/services/analysis/marketTools';
 import { journalStreak } from '../src/services/trade/amtSnapshotTool';

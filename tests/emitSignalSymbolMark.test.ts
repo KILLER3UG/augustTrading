@@ -32,7 +32,7 @@ import type { DeskToolContext } from '../src/services/analysis/deskTools/types';
 import type { ChartSnapshot } from '../src/components/trade/chart/chartTypes';
 import { readSignals } from '../src/services/signals/signalLedger';
 import { publishPaperMark, resetPaperFrameCache } from '../src/services/trade/futuresStreams';
-import { __futuresRateLimitTestHooks } from '../src/services/analysis/marketDataFetch';
+import { __futuresRateLimitTestHooks } from '../src/services/analysis/marketData/binanceFetch';
 
 const BTC_MARK = 46943.96;
 const ZEC_MARK = 707.65;

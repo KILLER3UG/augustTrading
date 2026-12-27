@@ -5,9 +5,9 @@
 import { coerceCandles } from '../../../utils/candleShape';
 import { devLog } from '../../../utils/devLog';
 import { getSelectedMarketVenue } from '../../../utils/marketVenue';
-import { cachedCandles, fetchOnceInFlight } from '../marketDataCache';
-import { robustBinanceFetch, robustFuturesFetch } from '../marketDataFetch';
-import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from '../marketDataSymbols';
+import { cachedCandles, fetchOnceInFlight } from './cache';
+import { robustBinanceFetch, robustFuturesFetch } from './binanceFetch';
+import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from './symbols';
 import type { Kline } from './types';
 
 /** Spot and futures send the same row. Prices and volumes are text. */

@@ -387,7 +387,7 @@ describe('PaperBrokerService — persistence and loud refusals', () => {
         // 2026-12-25: a long 180 points in profit read "unrealizedPnl: 0" to an
         // outside agent, because only the chat passed a mark for the chart coin.
         const svc = await import('../src/services/paper/PaperBrokerService');
-        const { __futuresRateLimitTestHooks: net } = await import('../src/services/analysis/marketDataFetch');
+        const { __futuresRateLimitTestHooks: net } = await import('../src/services/analysis/marketData/binanceFetch');
         const position = (await svc.getPaperAccount(user, NOW)).positions[0];
         const answer = (markPrice: string | null) => async (url: string): Promise<Response> => {
             if (markPrice && url.includes('premiumIndex')) {

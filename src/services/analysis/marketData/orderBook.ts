@@ -1,7 +1,7 @@
 /** The futures order book: depth near the price, large orders, and which side is heavier. */
-import { getCached, setCache } from '../marketDataCache';
-import { POINT_IN_TIME_FETCH_MS, robustFuturesFetch } from '../marketDataFetch';
-import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from '../marketDataSymbols';
+import { getCached, setCache } from './cache';
+import { POINT_IN_TIME_FETCH_MS, robustFuturesFetch } from './binanceFetch';
+import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from './symbols';
 import { computeMicroprice } from './bookMath';
 import { fetchMarkIndex, POINT_IN_TIME_TTL } from './prices';
 import type { BookLevel, OrderBookData } from './types';

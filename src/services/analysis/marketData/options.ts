@@ -1,9 +1,9 @@
 /** What BTC and ETH options say about expected movement, from Deribit. */
 import { DERIBIT_API_BASE } from '../../../config/exchangeEndpoints';
 import { yangZhangVol } from '../../market/volRegimeCore';
-import { getCached, setCache } from '../marketDataCache';
-import { deribitFetch } from '../marketDataFetch';
-import { normalizeSymbol } from '../marketDataSymbols';
+import { getCached, setCache } from './cache';
+import { deribitFetch } from './binanceFetch';
+import { normalizeSymbol } from './symbols';
 import { fetchFuturesOHLCV } from './candles';
 
 const DAY_MS = 86_400_000;

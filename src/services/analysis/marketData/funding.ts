@@ -1,8 +1,8 @@
 /** Funding: the current rate, how often it is paid, and its history. */
 import { devLog } from '../../../utils/devLog';
-import { getCached, setCache } from '../marketDataCache';
-import { POINT_IN_TIME_FETCH_MS, robustFuturesFetch } from '../marketDataFetch';
-import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from '../marketDataSymbols';
+import { getCached, setCache } from './cache';
+import { POINT_IN_TIME_FETCH_MS, robustFuturesFetch } from './binanceFetch';
+import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from './symbols';
 import { POINT_IN_TIME_TTL } from './prices';
 import type { FundingPoint } from './types';
 

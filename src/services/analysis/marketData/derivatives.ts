@@ -1,9 +1,9 @@
 /** How futures traders are positioned: open interest, long/short ratios, funding and the gap to spot. */
 import { getSelectedMarketVenue, type MarketVenue } from '../../../utils/marketVenue';
-import { getCached, setCache } from '../marketDataCache';
-import { robustFuturesFetch } from '../marketDataFetch';
-import { fetchLongShortRatio, fetchTakerBuySellRatio, fetchTopTraderRatio } from '../marketDataRatios';
-import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from '../marketDataSymbols';
+import { getCached, setCache } from './cache';
+import { robustFuturesFetch } from './binanceFetch';
+import { fetchLongShortRatio, fetchTakerBuySellRatio, fetchTopTraderRatio } from './ratios';
+import { ensureKnownSymbol, isUnknownSymbol, normalizeSymbol } from './symbols';
 import { fetchFundingRateHistory, fundingStreakOf } from './funding';
 import { fetchFuturesTicker24h, fetchMarkIndex, fetchMarketData } from './prices';
 import type { BasisPoint, DerivativesData, OpenInterestPoint } from './types';
