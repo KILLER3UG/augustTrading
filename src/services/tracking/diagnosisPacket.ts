@@ -1,13 +1,7 @@
 /**
- * diagnosisPacket — the pure half of the post-mortem diagnosis.
- *
- * It turns a tracked position, its source row(s) and the captured context into
- * the deterministic packet a model reads, and renders the stored diagnosis
- * back into the journal note. No store, no network, no provider — so the
- * packet's facts (and its printed ABSENCES) are directly testable.
- *
- * The tape's outcome is authoritative. A model's claim is kept as
- * `modelOutcome`; it never replaces the measured result.
+ * The text a post-mortem model reads about one trade, and the journal note made from its answer. No storage, no
+ * network, no model. Missing facts are printed as missing. The measured outcome is final; the model's own claim
+ * is only kept beside it.
  */
 
 import type { LoggedTrade } from '../../types/trade';
@@ -23,6 +17,7 @@ import type {
 import { TradeOutcome } from '../../types/enums';
 import { clipNote } from '../../utils/harnessMarks';
 import { stopDistancePercent } from '../../utils/netRiskReward';
+import { finite } from './positionBasics';
 
 const PATH_SAMPLE = 16;
 export const CONTEXT_TIMEFRAMES = ['15m', '1h', '4h', '1d'] as const;
@@ -34,8 +29,6 @@ interface DiagnosisFacts {
     journalRow?: LoggedTrade;
     context: readonly TrackedContextPoint[];
 }
-
-export const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 export const fnv1a = (text: string): string => {
     let hash = 0x811c9dc5;
@@ -82,8 +75,7 @@ const samplePoints = <T extends { t: number }>(points: readonly T[], max: number
     return [...new Map(out.map(point => [point.t, point])).values()];
 };
 
-/** The tape's / journal's / ledger's outcome. The model's claim is kept
- *  separately and never replaces this. */
+/** The outcome from the journal row, the signal ledger or the exit, in that order. */
 export const authoritativeOutcome = (
     position: TrackedPosition,
     journalRow?: LoggedTrade | null,
@@ -129,11 +121,8 @@ interface PostMortemHindsightAudit {
 }
 
 /**
- * Deterministic post-mortem hindsight-separation guard.
- * Forward-looking fields (`when`, `action`, `lesson`) must ONLY reference facts
- * from `KNOWN_AT_DECISION_TIME`; citing post-entry price path facts (`MFE`,
- * `MAE`, `reversed after`, `wicked out`, `SUBSEQUENT_PRICE_PATH`, etc.) is a
- * hindsight leak and must be refused before entering the journal/notebook.
+ * Finds hindsight in a lesson. `when`, `action` and `lesson` are advice for the next trade, so they may only use
+ * what was known before entry. An answer that cites MFE, MAE or what price did later is refused.
  */
 export const auditPostMortemForHindsightLeak = (answer: {
     lesson?: string;
@@ -162,11 +151,7 @@ export const auditPostMortemForHindsightLeak = (answer: {
     };
 };
 
-/** The packet the model reads. Pure and exported so a test can assert the
- *  facts — and the ABSENCES — the model was given. Explicitly separated into
- *  `KNOWN_AT_DECISION_TIME` (pre-entry facts) and `SUBSEQUENT_PRICE_PATH`
- *  (post-entry outcome/excursion/tape) so post-mortems never leak hindsight
- *  into forward rules. */
+/** The packet, in two parts: what was known at the decision, then what price did after it. */
 export const diagnosisPacket = (facts: DiagnosisFacts): string => {
     const { position, outcome, signalRow, journalRow, context } = facts;
     const exit = position.exit;
@@ -174,7 +159,7 @@ export const diagnosisPacket = (facts: DiagnosisFacts): string => {
     const closedAt = position.closedAt ?? exit?.at ?? Date.now();
     const riskPct = stopDistancePercent(position.entry, position.stop);
 
-    // ── Section 1: Strictly pre-entry / decision-time facts ──────────────────
+    // ── Known at the decision ──
     const lines: string[] = [
         KNOWN_AT_DECISION_HEADER,
         `SOURCE: ${position.source}`,
@@ -222,7 +207,7 @@ export const diagnosisPacket = (facts: DiagnosisFacts): string => {
         );
     }
 
-    // ── Section 2: Strictly post-entry outcome & price path ──────────────────
+    // ── After the entry ──
     lines.push(
         '',
         SUBSEQUENT_PRICE_PATH_HEADER,
@@ -306,7 +291,7 @@ export const diagnosisPacket = (facts: DiagnosisFacts): string => {
     return lines.join('\n');
 };
 
-/** A stored refusal is an audit fact, not a fabricated lesson. */
+/** The stored record for a trade that could not be diagnosed. */
 export const refusalDiagnosis = (
     item: DiagnosisQueueItem,
     position: TrackedPosition | null,
@@ -333,9 +318,7 @@ export const refusalDiagnosis = (
     refusal: reason,
 });
 
-/** The journal note. Its `Lesson:` line and `When …, do …` sentence are what
- *  the existing diary and skill readers parse; the structured diagnosis is
- *  stored beside it. */
+/** The journal note. Other readers look for its `Lesson:` line and its `When …, do …` sentence, so keep both. */
 export const renderDiagnosisPostMortem = (diagnosis: TrackedDiagnosis): string => [
     `Post-mortem written by the app at settlement${diagnosis.model ? ` (${diagnosis.model})` : ''}.`,
     '',

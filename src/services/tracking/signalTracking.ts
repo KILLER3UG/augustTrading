@@ -1,12 +1,6 @@
 /**
- * signalTracking — the pure bridge from a SignalRecord to a TrackedPosition.
- *
- * The signal ledger remains the authoritative settlement. This module only
- * translates its rows so the tracker can attach a path/MFE/MAE and the
- * diagnosis can attach a lesson. When the ledger has a resolution, it WINS:
- * `applySignalResolution` copies that status and R onto the tracked row and
- * records any disagreement in `discrepancy` rather than letting two numbers
- * drift apart.
+ * Translates signal ledger rows into tracked positions. The ledger's result always wins: it is copied onto the
+ * position, and a disagreement is written to `discrepancy`.
  */
 
 import type { Kline } from '../../types';
@@ -17,14 +11,10 @@ import type {
 } from '../../types/tracking';
 import type { SignalCandle } from '../signals/signalResolver';
 import { SIGNAL_BAR_MS } from '../signals/signalResolver';
+import { finite } from './positionBasics';
 
-/** Resolved signals are still adopted for this long, so a call that closed
- *  while the tracker was off still gets a path and a post-mortem. The signal
- *  expiry ceiling is 24h, so anything older is a ledger record, not a live
- *  position. */
+/** A signal that resolved while the app was closed is still tracked for this long. Signals expire within 24 hours. */
 const SIGNAL_ADOPT_WINDOW_MS = 24 * 60 * 60_000;
-
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
 
 const trackedIdForSignal = (signalId: string): string => `signal-${signalId}`;
 
@@ -52,8 +42,7 @@ export const trackedPositionFromSignal = (signal: SignalRecord): TrackedPosition
             dataHash: signal.dataHash,
         },
     },
-    // The next 5m bar that can CLOSE after the emission. A signal emitted
-    // mid-bar must not make the tracker fetch the forming bar.
+    // The first bar that can close after the signal, so the bar still forming is never fetched.
     cursor: {
         lastClosedBarTime: Math.floor(signal.emittedAt / SIGNAL_BAR_MS) * SIGNAL_BAR_MS + SIGNAL_BAR_MS,
         timeframe: '5m',
@@ -107,14 +96,7 @@ const exitFromLedger = (
     };
 };
 
-/**
- * Overlay the ledger's settlement on a tracked signal position.
- *
- * A resolution that matches the tracker is a no-op. A disagreement is recorded
- * and the ledger's status/R win — the resolver is the deterministic owner, and
- * the tracker must not keep two outcomes for one call. The path and MFE/MAE
- * computed by the tracker are preserved; only the verdict and its R move.
- */
+/** Copy the ledger's result onto its position. The path, MFE and MAE stay as the tracker measured them. */
 export const applySignalResolution = (
     position: TrackedPosition,
     row: SignalRow,
@@ -179,19 +161,14 @@ export const applySignalResolution = (
     };
 };
 
-/** Open calls are always worth tracking; a resolved call is worth tracking
- *  only while its tape is still in the 300-bar window. */
+/** Open signals are always tracked; resolved ones only while they are recent. */
 export const isSignalAdoptable = (
     row: SignalRow,
     now: number = Date.now(),
     windowMs: number = SIGNAL_ADOPT_WINDOW_MS,
 ): boolean => row.status === 'open' || row.signal.emittedAt >= now - windowMs;
 
-/**
- * SignalCandle → Kline. The signal venue feed may omit volume (a cross-check
- * normalizer drops it); NaN marks "not fetched" and the tracker's path omits
- * the field rather than printing a false zero.
- */
+/** Candles as bars. A missing volume becomes NaN, so the stored path leaves it out and does not show zero. */
 export const signalBarsToKlines = (candles: readonly SignalCandle[]): Kline[] =>
     candles.map(candle => ({
         time: candle.time,

@@ -32,7 +32,7 @@ import { DEFAULT_SUMMARIZE_PROMPT } from '../services/learning/strategySummarize
 import { CHAT_NOTE_FALLBACK } from '../services/learning/NotebookWriterService';
 import { DEFAULT_OCR_PAGE_PROMPT } from '../services/learning/pdfOcrService';
 import { SETTLEMENT_REFLECTION_FALLBACK } from '../services/learning/settlementReflection';
-import { POST_MORTEM_DIAGNOSIS_FALLBACK } from '../services/tracking/postMortemDiagnosis';
+import { POST_MORTEM_DIAGNOSIS_FALLBACK } from '../services/tracking/diagnosisPrompt';
 
 export interface PromptRegistryEntry {
     /** Stable id — the key user overrides are stored under. */

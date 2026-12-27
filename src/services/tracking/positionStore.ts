@@ -1,27 +1,12 @@
 /**
- * positionStore — the dedicated home for tracked positions and post-mortems.
+ * Stores tracked positions, post-mortems and the post-mortem queue, apart from the user profile so that a
+ * profile save cannot overwrite them. Mobile uses the `tracking_store` SQLite table; desktop and web use
+ * `storeBackend`.
  *
- * NOT the UserProfile blob. A position carries a capped path/context timeline,
- * and the profile is rewritten by the ordinary save/heartbeat path; a trading
- * tracker that lived there would either be lost by a stale save or make every
- * settings write pay for the timeline. The read API is the same on every
- * backend:
- *
- *   native (Capacitor)  → the shared SQLite connection, `tracking_store`
- *                         (username, kind, payload). A Preferences copy left by
- *                         a backup restore is adopted once, then SQLite owns it.
- *   desktop (Electron)  → `<userData>/store/prefs/…` JSON files through
- *                         `storeBackend` (atomic write + backup + 32 MiB cap).
- *   web                 → the same `storeBackend` key, localStorage.
- *
- * WRITES ARE READ-BACK VERIFIED, like the signal ledger: a backend that
- * silently drops bytes must not report a save. A failed read refuses the
- * write, so a corrupt store is never overwritten by an empty-looking load.
- *
- * CAPS. Open positions are never pruned. Closed/expired/cancelled rows keep
- * the newest `TRACKED_MAX_CLOSED_POSITIONS`; diagnoses keep the newest
- * `TRACKED_MAX_DIAGNOSES`. The diagnosis QUEUE is not pruned — a pending
- * diagnosis is a debt, and the per-pass cap must never turn it into a loss.
+ * - Every write is read back before it counts as saved.
+ * - If a read fails, the write is refused, so a damaged store is not replaced by an empty one.
+ * - Closed positions are limited to the newest `TRACKED_MAX_CLOSED_POSITIONS`. Open positions, post-mortems and
+ *   the queue are never cut.
  */
 
 import type {
@@ -42,6 +27,7 @@ import {
 import { isNativePlatform } from '../infrastructure/runtimePlatform';
 import { getSqliteDb, runExclusiveWrite } from '../infrastructure/SqliteServiceHelpers';
 import { getPreference, removePreference } from '../infrastructure/PreferencesService';
+import { isTerminal } from './positionBasics';
 
 export type TrackingKind = 'positions' | 'diagnoses' | 'diagnosis_queue';
 
@@ -58,8 +44,7 @@ const storeKey = <T>(kind: TrackingKind, username: string): JsonStoreKey<T> =>
 
 const errorText = (e: unknown): string => (e instanceof Error ? e.message : String(e));
 
-/** Per-key write chains. The storeBackend and SQLite writes are
- *  read-modify-write; two overlapping saves would otherwise lose one. */
+/** One queue of writes per key, so two saves at the same time do not lose one. */
 const writeChains = new Map<string, Promise<unknown>>();
 const withKeyLock = <T>(key: string, body: () => Promise<T>): Promise<T> => {
     const previous = writeChains.get(key) ?? Promise.resolve();
@@ -81,9 +66,7 @@ const nativeRead = async (
         );
         const payload = result.values?.[0]?.payload;
         if (typeof payload === 'string') return { ok: true, value: payload };
-        // A backup restore writes through Preferences; adopt that copy once,
-        // then SQLite is the one owner. Never let a stale Preferences copy
-        // shadow a row SQLite already has.
+        // A restored backup puts its copy in Preferences. Move it into SQLite once; an existing SQLite row always wins.
         let legacy: string | null = null;
         try {
             legacy = await getPreference(storeKey(kind, username));
@@ -175,19 +158,14 @@ const readArray = async <T>(
         else value.push(valid);
     }
     if (skipped > 0) {
-        // Serving the readable subset would let the next read-modify-write save
-        // persist it over the corrupt store, destroying the rows that could not
-        // be parsed. Fail closed instead: the raw bytes stay, the error is named.
+        // Returning only the readable rows would let the next save delete the others. Refuse and keep the file as it is.
         console.warn(`[positionStore] ${skipped} unreadable ${kind} row(s); refusing to serve a partial list a save would overwrite`);
         return { ok: false, error: `stored ${kind} has ${skipped} unreadable row(s); refusing to overwrite them` };
     }
     return { ok: true, value, skipped };
 };
 
-const isTerminal = (p: TrackedPosition): boolean =>
-    p.status === 'closed' || p.status === 'expired' || p.status === 'cancelled';
-
-/** Keep every open/pending row, plus the newest N terminal rows. */
+/** Every running position plus the newest finished ones. */
 export const prunePositions = (positions: readonly TrackedPosition[]): TrackedPosition[] => {
     const byId = new Map<string, TrackedPosition>();
     for (const p of positions) byId.set(p.id, p);
@@ -204,8 +182,7 @@ export const readTrackedPositions = async (
 ): Promise<TrackingRead<TrackedPosition[]>> =>
     readArray('positions', username, parseTrackedPosition);
 
-/** Read-modify-write one position. Refuses to write when the store cannot be
- *  read — an empty-looking load must not overwrite a corrupt file. */
+/** Add or replace one position. */
 export const saveTrackedPosition = async (
     username: string,
     position: TrackedPosition,
@@ -235,8 +212,7 @@ export const saveDiagnosis = async (
         if (!read.ok) return { ok: false as const, error: read.error };
         const next = read.value.filter(d => d.id !== diagnosis.id);
         next.push(diagnosis);
-        // The diagnosis is the audit record; it is never count-pruned. It is
-        // small (prose, not a price path), and the skill provenance points here.
+        // The post-mortems are the record that skills point to, so they are never cut.
         return writeRaw('diagnoses', username, next);
     });
 };
@@ -267,7 +243,6 @@ export const readDiagnosisQueue = async (
 ): Promise<TrackingRead<DiagnosisQueueItem[]>> =>
     readArray('diagnosis_queue', username, parseQueueItem);
 
-/** The queue is intentionally not pruned: a pending diagnosis is a debt. */
 export const writeDiagnosisQueue = async (
     username: string,
     queue: readonly DiagnosisQueueItem[],
@@ -284,9 +259,7 @@ export interface TrackingSnapshot {
     diagnosis_queue: string | null;
 }
 
-/** The raw documents, read through the SAME backend the tracker uses. The
- *  backup must not read `storeBackend` directly: on native the live store is
- *  SQLite, and a `readStore` there would export an empty localStorage copy. */
+/** The stored documents as raw text, for backups. Read through the tracker's own backend: on mobile that is SQLite. */
 export const readTrackingSnapshot = async (
     username: string,
 ): Promise<{ ok: true; snapshot: TrackingSnapshot } | { ok: false; error: string }> => {
@@ -306,7 +279,7 @@ export const readTrackingSnapshot = async (
     };
 };
 
-/** Test-only: wipe this user's tracker namespace on the active backend. */
+/** For tests: delete this user's tracking data. */
 export const __clearTrackingForTests = async (username: string): Promise<void> => {
     for (const kind of ['positions', 'diagnoses', 'diagnosis_queue'] as const) {
         if (isNativePlatform()) {

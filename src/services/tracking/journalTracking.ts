@@ -1,15 +1,8 @@
 /**
- * journalTracking — the pure bridge between a journal row and the tracker.
+ * Translates between a journal row (what the trader logged) and a tracked position (what the bars show).
  *
- * A journal row is the trader's record; a TrackedPosition is the tape's
- * record of the same plan. This module maps one to the other and merges a
- * settled row back over its PENDING self without losing the plan the trader
- * actually logged.
- *
- * The entry is NOT assumed filled. A row logged as PENDING is a plan waiting
- * for its limit, so the tracker uses the same touch rule as the signal
- * resolver. A row comes with a validity window; that becomes the tracker's
- * expiry, so a plan that never triggers cannot live forever.
+ * A pending row is a plan waiting for its entry; it is never assumed to be filled. Its validity becomes the
+ * tracker's expiry, so a plan that never triggers does not live forever.
  */
 
 import type { LoggedTrade, TradeResolutionRecord } from '../../types/trade';
@@ -17,16 +10,11 @@ import type { JournalOutcomeSnapshot, TrackedPosition } from '../../types/tracki
 import { parsePrice } from '../../utils/analysisUtils';
 import { stopDistancePercent } from '../../utils/netRiskReward';
 import { isSimulatedTrade, normalizePaperFillAssumptions } from './paperExecution';
-import { TRACKED_BAR_MS } from './positionTracker';
+import { finite, TRACKED_BAR_MS } from './positionBasics';
 
 const journalTrackedId = (tradeId: string): string => `journal-${tradeId}`;
 
-const finite = (v: unknown): v is number => typeof v === 'number' && Number.isFinite(v);
-
-/** Extra facts the caller may hold that the row itself does not: the tracker
- *  knows its own entry/stop and exit bar, and the autopilot may have observed
- *  an SL touch followed by a recovery. Every field is optional — an absent
- *  measurement stays a gap, never a zero. */
+/** Measurements the caller has and the row does not. Leave out what was not measured; never pass zero for it. */
 interface ResolutionMeta {
     entry?: number;
     stop?: number;
@@ -53,14 +41,9 @@ const humanDuration = (ms: number): string => {
 };
 
 /**
- * The structured resolution record, computed purely from a (possibly partial)
- * journal row plus optional caller measurements. A `LoggedTrade` is assignable
- * to `Partial<LoggedTrade>`, so the log path can pass the row it just built and
- * the tracker can pass the few fields it owns without inventing a fake row.
- *
- * Knowable-at-entry facts (plan adherence, regime, context) are kept beside —
- * never merged into — the post-resolution excursions, because the review loop
- * must be able to refuse a rule that cites only hindsight.
+ * The record of how a trade resolved: excursions, time taken and whether price reversed after the stop.
+ * What was known at entry (plan, regime, context) is kept in its own fields, so the review can reject a rule
+ * that uses only hindsight.
  */
 export const buildTradeResolutionRecord = (
     trade: Partial<LoggedTrade>,
@@ -95,11 +78,7 @@ export const buildTradeResolutionRecord = (
         record.timeToResolution = humanDuration(endMs - startMs);
     }
 
-    // A missing measurement is a GAP, never a zero. Only stamp the reversal
-    // when a caller actually measured it (an explicit meta flag, a recovered
-    // after-touch observation, or a recorded SL touch that resolved as a win).
-    // Otherwise leave the field absent — a false here would silently claim a
-    // measurement nobody took, and the review loop would treat it as evidence.
+    // Only set when someone measured it. A false here would claim that the stop was not touched.
     const measured: boolean | undefined =
         typeof meta.slHitThenReversedToTp === 'boolean' ? meta.slHitThenReversedToTp
             : typeof meta.recoveredAfterSlTouch === 'boolean' ? meta.recoveredAfterSlTouch
@@ -120,9 +99,7 @@ export const buildTradeResolutionRecord = (
     return record;
 };
 
-/** A journal row becomes a tracked plan, or null when its levels/direction do
- *  not form one. Null is a refusal the caller reports; it never invents a
- *  level to keep the button working. */
+/** A journal row as a tracked plan, or null when its direction, symbol or levels are not usable. */
 export const trackedPositionFromJournalTrade = (trade: LoggedTrade): TrackedPosition | null => {
     const analysis = trade.analysis;
     if (!analysis) return null;
@@ -220,10 +197,10 @@ export const trackedPositionFromJournalTrade = (trade: LoggedTrade): TrackedPosi
     };
 };
 
-/** The tracker's exit as a journal settlement. A target is a win, a stop a
- *  loss; an expiry/manual exit follows the tape's R sign. MFE/MAE go back as
- *  RAW price percent (R × stop distance) because the journal applies leverage
- *  exactly once. */
+/**
+ * The tracker's exit as a journal result. A target is a win and a stop a loss; any other exit follows the sign
+ * of its R. MFE and MAE go back as raw price percent, because the journal applies leverage.
+ */
 export const journalSettlementFromPosition = (position: TrackedPosition): {
     outcome: 'WIN' | 'LOSS';
     exitPrice?: number;
@@ -251,9 +228,7 @@ export const journalSettlementFromPosition = (position: TrackedPosition): {
         }
         : undefined;
     const resolvedAt = new Date(position.closedAt ?? exit.at + TRACKED_BAR_MS).toISOString();
-    // A target exit after MAE of at least one full stop is the tape's honest
-    // proxy for "the stop was touched, then price reversed". The trader's own
-    // autopilot observation overrides this when it is available downstream.
+    // A win that first went against the trade by a full stop distance: price touched the stop, then came back.
     const recoveredAfterSlTouch = exit.reason === 'target' && (position.maeR ?? 0) <= -1;
     return {
         outcome,
@@ -285,12 +260,8 @@ export const journalSettlementFromPosition = (position: TrackedPosition): {
 };
 
 /**
- * Merge a settled row over the PENDING row it came from.
- *
- * The identity, open time, decision time, analysis and entry-only facts are
- * the PENDING row's; the outcome and measured facts are the settlement's.
- * A re-log of an already-settled row never reaches here — the caller treats
- * that as a duplicate.
+ * Put a result on the pending row it belongs to. The plan (id, times, analysis, sizes) stays as logged; the
+ * outcome and its measurements come from the result.
  */
 export const mergePendingJournalRow = (pending: LoggedTrade, settled: LoggedTrade): LoggedTrade => {
     const merged: LoggedTrade = {
@@ -333,15 +304,14 @@ export const mergePendingJournalRow = (pending: LoggedTrade, settled: LoggedTrad
         outcomeResolvedAt: settled.outcomeResolvedAt,
         resolutionSource: settled.resolutionSource,
     };
-    // A settlement that already measured the resolution is the authority; the
-    // merge recomputes it only for older writers that did not carry one.
+    // Older results carry no record, so it is worked out here.
     return {
         ...merged,
         resolutionRecord: settled.resolutionRecord ?? buildTradeResolutionRecord(merged),
     };
 };
 
-/** True when a row's outcome no longer needs the tracker to write one. */
+/** True when the journal already has a final answer for the row. */
 export const isJournalSettled = (outcome: JournalOutcomeSnapshot['outcome']): boolean =>
     outcome === 'WIN'
     || outcome === 'LOSS'

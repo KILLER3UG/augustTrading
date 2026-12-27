@@ -1,11 +1,7 @@
 /**
- * csvFillImportCore — parse public exchange fill exports into real journal
- * rows, offline and deterministically.
- *
- * No exchange keys, no network, no DOM/storage: the trader exports a CSV from
- * the venue and this module turns closed fills into `LoggedTrade` rows. Opening
- * fills with zero realized PnL are counted, not stored as fake breakevens. A
- * deterministic fingerprint makes re-importing an overlapping export idempotent.
+ * Turns an exchange's CSV export of fills into journal rows, with no keys and no network. Opening fills are
+ * counted but not stored, because they have no result yet. Each row gets a fingerprint, so importing the same
+ * fills twice adds nothing.
  */
 
 import type { LoggedTrade } from '../../types/trade';
@@ -56,9 +52,7 @@ const normalizeSymbol = (raw: string): string => {
 
 const normalizeDirection = (raw: string): 'Long' | 'Short' | null => {
     const text = raw.trim().toLowerCase().replace(/\s+/g, ' ');
-    // Hyperliquid / OKX / Bybit export the position TRANSITION, not a side:
-    // "Close Long" closes a long, "Long > Short" flips one. Both are reads of
-    // a long position, so both map to Long — the same as the plain labels.
+    // Hyperliquid, OKX and Bybit name the change of position: "Close Long" and "Long > Short" both end a long.
     if (text === 'close long' || text === 'open long' || text === 'long > short') return 'Long';
     if (text === 'close short' || text === 'open short' || text === 'short > long') return 'Short';
     if (text === 'buy' || text === 'long' || text === 'b' || text === 'l') return 'Long';
@@ -97,7 +91,7 @@ interface ParsedTable {
     errors: CsvImportError[];
 }
 
-/** RFC-4180 CSV: quoted commas, escaped `""`, BOM, CRLF/LF, empty tails. */
+/** Split CSV text into rows. Handles quoted commas, escaped `""`, a byte-order mark and both line endings. */
 export const parseCsvTable = (text: string): ParsedTable => {
     const errors: CsvImportError[] = [];
     const source = text.replace(/^\uFEFF/, '');
@@ -182,15 +176,10 @@ const buildRow = (
 ): { trade?: LoggedTrade; skipOpening?: boolean; error?: string } => {
     const pick = cellPicker(headers, cells);
     const symbolRaw = pick('symbol', 'instrument', 'instid', 'coin');
-    // The POSITION's side wins over the fill's side: a closing SELL on a LONG
-    // position is still a long trade, and reading `side` first imported it as
-    // Short. Venues spell the position side as `positionSide` (lowercased to
-    // `positionside`), `position side`, or Bybit's `posside`.
+    // The position's side comes before the fill's side: a SELL that closes a long is still a long trade.
     const directionRaw = pick('position side', 'positionside', 'posside', 'direction', 'side', 'dir');
     const entryRaw = pick('entry price', 'avg entry price', 'avgpx', 'fill price', 'price', 'px', 'entry');
-    // Explicit exit columns only. `fill price` describes whichever leg the row
-    // is about, so reading it as an exit turned every single-price opening fill
-    // into a closed trade at exactly its own entry.
+    // Only columns that name an exit. "Fill price" can belong to either side, so an opening fill would look closed.
     const exitRaw = pick('exit price', 'close price', 'avg close price', 'exit');
     const qtyRaw = pick('qty', 'quantity', 'size', 'sz', 'filled', 'fill size', 'contracts');
     const pnlRaw = pick('realized profit', 'realized pnl', 'closed p&l', 'closed pnl', 'closedpnl', 'pnl', 'profit', 'net pnl');
@@ -218,9 +207,7 @@ const buildRow = (
     const hasExit = !!exit && exit > 0;
     const qty = numberFrom(qtyRaw);
 
-    // Opening detection reads the realized PnL BEFORE the fee: an opening fill
-    // has zero realized PnL and still pays its trading fee, and subtracting
-    // that fee first invented a LOSS row for every entry the trader took.
+    // Checked before the fee is taken off. An opening fill has zero profit but pays a fee, and would look like a loss.
     if (gross === 0 && !hasExit) return { skipOpening: true };
     const net = Math.round((gross - fee) * 1e8) / 1e8;
     const outcome = net > 0 ? TradeOutcome.WIN : net < 0 ? TradeOutcome.LOSS : TradeOutcome.BREAKEVEN;
@@ -265,15 +252,13 @@ const buildRow = (
     };
 };
 
-/** Rows the existing log already owns (by deterministic fingerprint). */
+/** Drop rows that are already in the journal. */
 export const dedupeImportedTrades = (
     parsedTrades: readonly LoggedTrade[],
     existingTradeLog: readonly LoggedTrade[],
 ): { newRows: LoggedTrade[]; duplicateCount: number } => {
     const ids = new Set(existingTradeLog.map(t => t.id));
-    // The set grows with every accepted row, so two identical rows inside the
-    // SAME file collapse to one — a re-export that repeats a fill is not two
-    // trades, and duplicate React keys are not a rendering detail.
+    // Accepted rows are added to the set, so a fill repeated inside the same file counts once.
     const newRows = parsedTrades.filter(t => {
         if (ids.has(t.id)) return false;
         ids.add(t.id);
@@ -282,7 +267,7 @@ export const dedupeImportedTrades = (
     return { newRows, duplicateCount: parsedTrades.length - newRows.length };
 };
 
-/** Parse a CSV export and return a dry-run result; nothing is persisted here. */
+/** Read a CSV export and return what would be imported. Nothing is saved here. */
 export const parseExchangeFillsCsv = (
     text: string,
     existingTradeLog: readonly LoggedTrade[] = [],
