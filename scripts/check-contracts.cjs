@@ -8632,7 +8632,7 @@ const checkPass2Fixes = () => {
     ok('pass2: BOTH seats thread their session id into the executor — the pill cannot key on default',
         /sessionId: turn\.sid|sessionId: sid/.test(runner)
         && /sessionId: req\.sessionId \?\? undefined/.test(surface)
-        && /sessionId: options\?\.sessionId \?\? null/.test(deskSrc)
+        && /sessionId: options\.sessionId \?\? null/.test(deskSrc)
         && /setTurnPlan\(context\.sessionId \?\? ''/.test(deskSrc));
     const clearCalls = (deskSrc.match(/clearTurnPlan\(sessionId \?\? ''\)/g) || []).length;
     ok('pass4: the plan is cleared on BOTH loop exits with the turn session key',
