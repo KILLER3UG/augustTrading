@@ -6,7 +6,7 @@ import type { EffectivePromptProfile } from '../../../types/provider';
 import { RISK_MANAGEMENT_RULES } from '../../../constants/prompts/analysisPrompts';
 import { getPrompt } from '../../infrastructure/PromptOverrideService';
 import { buildSkillsIndexForPrompt, usableSkillRows } from '../tradeChatContext';
-import { promptSkillRows } from '../../learning/skillManage';
+import { promptSkillRows } from '../../learning/skills/skillStatus';
 import { getMemoryFiles } from '../../learning/notebook/notebookState';
 import { buildNotebookTopicsIndex } from '../../learning/memoryTopics';
 import { buildLearningRulesIndex } from '../../../utils/learningRulesIndex';

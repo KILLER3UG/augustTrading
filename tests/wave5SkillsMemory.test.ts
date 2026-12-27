@@ -41,10 +41,7 @@ import type { ProviderConfig } from '../src/types/provider';
 import { initMemoryFiles } from '../src/services/learning/notebook/loadNotebook';
 import { getSkill } from '../src/services/learning/skills/skillFiles';
 import { writeSkillFile, deleteSkillFile } from '../src/services/learning/skills/writeSkill';
-import {
-    __seedSkillMetaForTests,
-    getSkillMeta,
-} from '../src/services/learning/skillManage';
+import { undoSkillMetaSnapshot, getSkillMeta } from '../src/services/learning/skills/skillStatus';
 import {
     runMemoryDream,
     undoMemoryDream,
@@ -475,7 +472,7 @@ describe('Wave 5.1 Part A & B — Skills Intelligence & Memory Compounding', () 
         assert.equal(createdSkill.ok, true, JSON.stringify(createdSkill));
         assert.ok(getSkill('leaky-breakout-chase'));
 
-        await __seedSkillMetaForTests({
+        await undoSkillMetaSnapshot({
             'leaky-breakout-chase': {
                 createdBy: 'agent',
                 status: 'verified',
@@ -556,7 +553,7 @@ describe('Wave 5.1 Part A & B — Skills Intelligence & Memory Compounding', () 
         }, user);
         assert.equal(createdSkill.ok, true, JSON.stringify(createdSkill));
 
-        await __seedSkillMetaForTests({
+        await undoSkillMetaSnapshot({
             'leaky-ui-undo-playbook': {
                 createdBy: 'agent',
                 status: 'verified',

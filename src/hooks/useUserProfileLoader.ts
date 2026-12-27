@@ -352,7 +352,8 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             // Warm the skill-lifecycle mirror and run the zero-LLM inactivity
             // Curator once per profile load (agent skills go stale at 14d,
             // archived at 30d — reversible, never touching user/bundled/pinned).
-            const { primeSkillMetaCache, runSkillCurator } = await import('../services/learning/skillManage');
+            const { primeSkillMetaCache } = await import('../services/learning/skills/skillStatus');
+            const { runSkillCurator } = await import('../services/learning/skills/skillTrust');
             await primeSkillMetaCache(username);
             if (isStale()) return;
             // EXPLICIT username: `last_active_user` is only written at the

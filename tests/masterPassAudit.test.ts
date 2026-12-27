@@ -22,7 +22,8 @@ const providerCfg = await import('../src/services/infrastructure/ProviderConfigS
 const harness = await import('../src/utils/harnessSettings');
 const surfaceTurn = await import('../src/services/trade/chatSurface/surfacePrompt');
 const deskTools = await import('../src/services/analysis/DeskToolsService');
-const skillManage = await import('../src/services/learning/skillManage');
+const { undoSkillMetaSnapshot } = await import('../src/services/learning/skills/skillStatus');
+const { promoteSkillToVerified } = await import('../src/services/learning/skills/skillTrust');
 const signalLedger = await import('../src/services/signals/signalLedger');
 const { createPaperAccount } = await import('../src/services/paper/paperCore');
 const { placePaperOrder } = await import('../src/services/paper/paperOrders');
@@ -185,7 +186,7 @@ describe('4. Desk tool execution & Skill promotion safety', () => {
     it('excludes non-signal ledger rows from O-150 skill promotion evidence', async () => {
         const baseAt = Date.parse('2026-11-20T00:00:00.000Z');
         const iso = new Date(baseAt).toISOString();
-        await skillManage.__seedSkillMetaForTests({
+        await undoSkillMetaSnapshot({
             'audit-probation-skill': {
                 status: 'probation',
                 createdBy: 'agent',
@@ -218,7 +219,7 @@ describe('4. Desk tool execution & Skill promotion safety', () => {
             }, 'master-audit-user');
         }
 
-        const verdict = await skillManage.promoteSkillToVerified('audit-probation-skill', undefined, 'master-audit-user');
+        const verdict = await promoteSkillToVerified('audit-probation-skill', undefined, 'master-audit-user');
         assert.equal(verdict.promoted, false);
         assert.equal(verdict.nEffective, 0);
         assert.match(verdict.reason, /O-150/);

@@ -19,7 +19,7 @@ import { buildNotebookTopicsIndex } from '../../../services/learning/memoryTopic
 import { buildProfileMemoryIndex, listProfileMemories } from '../../../services/learning/profileMemory';
 import { skillIndexRows, usableSkillRows } from '../../../services/learning/skills/skillIndex';
 import { contentVersion } from '../../../services/learning/skills/skillMarkdown';
-import { promptSkillRows } from '../../../services/learning/skillManage';
+import { promptSkillRows } from '../../../services/learning/skills/skillStatus';
 import { activeStrategiesBlock } from '../../../services/learning/strategyStore';
 import { buildSkillsIndexForPrompt } from '../../../services/trade/tradeChatContext';
 import { DEFAULT_CONTEXT_WINDOW_TOKENS, resolveContextWindow } from '../../../utils/contextWindow';

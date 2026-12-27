@@ -812,7 +812,7 @@ existed.
 `SKILL.md` carries no ledger, approval stamp, status or compatibility gate. The
 empirical lifecycle (`probation` / `verified` / `stale` / `archived`) lives in the
 sidecar `skill_meta_v1_<user>` written by
-`src/services/learning/skillManage.ts › skillManage`, never in the document.
+`src/services/learning/skills/manageSkill.ts › skillManage`, never in the document.
 Nothing rewrites a trader's prose after creation — an import is stored verbatim,
 and the only rewrite is the one-time migration in `migrateSkillLibrary`, which
 strips the retired `# august:skill-ledger` face and its keys

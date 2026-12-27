@@ -59,6 +59,7 @@ import { buildNotebookMapMarkdown } from '../../learning/notebook/notebookMap';
 import { getMemoryFiles } from '../../learning/notebook/notebookState';
 import { getSkill, skillPathOf, skillLibraryVersion, listSkillFiles } from '../../learning/skills/skillFiles';
 import { skillIndexRows } from '../../learning/skills/skillIndex';
+import type { SkillManageAction } from '../../learning/skills/manageSkill';
 import { writeSkillFile, skillWriteRejection } from '../../learning/skills/writeSkill';
 import { recordUsage } from '../../learning/featureUsage';
 import { readDeskRules, retireDeskRule, deskRuleLine } from '../../learning/deskRules';
@@ -429,9 +430,8 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 }
                 const skill = getSkill(wanted);
                 if (!skill) return rejectedResult(call, `skill_view rejected: no skill named "${wanted}" in the index`);
-                // The inactivity Curator's usage stamp: every skill_view is a
-                // USE. Fire-and-forget — a failed stamp must never fail a read.
-                void import('../../learning/skillManage')
+                // Reading a skill counts as using it. A failure here must not fail the read.
+                void import('../../learning/skills/skillStatus')
                     .then(m => m.touchSkillUsage(skill.slug))
                     .catch(() => { /* best-effort */ });
                 const relative = (file: typeof skill.bundled[number]): string => {
@@ -776,22 +776,14 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 break;
             }
             case 'skill_manage': {
-                // The agent's skill lifecycle. File bytes still go through
-                // the ONE pen (writeSkillFile) inside skillManage; this adds
-                // the probation gate, the registered-tool check and the
-                // reversible lifecycle metadata.
-                const { skillManage } = await import('../../learning/skillManage');
-                const actionRaw = asString(call.arguments.action).toLowerCase() as import('../../learning/skillManage').SkillManageAction;
+                const { skillManage } = await import('../../learning/skills/manageSkill');
+                const actionRaw = asString(call.arguments.action).toLowerCase() as SkillManageAction;
                 const knownTools = new Set<string>([
                     ...DESK_TOOL_DEFINITIONS.map(d => d.function.name),
                     ...CHART_ACTION_TOOL_DEFS.map(d => d.function.name),
                     'load_tools',
                 ]);
-                // A SKILL WRITE IS A SKILL WRITE, whatever verb wraps it. The
-                // one pen enforces read-before-write; this gate refuses a
-                // lifecycle call that has not reviewed the library in an
-                // EARLIER round, then passes that review to the pen so a patch
-                // still needs the exact version skill_view showed.
+                // As with `skill_write`, the model must have read all skills in an earlier round.
                 if (!context.skillReview?.indexVersion) {
                     return rejectedResult(call, 'skill_manage rejected: call skill_index and review the whole library in an earlier round before creating or patching a skill.');
                 }

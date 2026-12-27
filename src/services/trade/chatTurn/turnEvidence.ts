@@ -3,7 +3,7 @@
 import { collectLiveMarketContextForSymbol } from '../scopedRulesRuntime';
 import { evaluateScopedRules, formatLiveTapeHeader, type LiveTapeDrawingDistance } from '../scopedRules';
 import { listSkillFiles } from '../../learning/skills/skillFiles';
-import { cachedSkillStatusRows } from '../../learning/skillManage';
+import { cachedSkillStatusRows } from '../../learning/skills/skillStatus';
 import { routeSkillsForContext } from '../../learning/skillRoutingCore';
 import { selectFailureEpisodes, selectPreTurnMemories } from '../../learning/memoryRecallCore';
 import { listDeclines } from '../declineLog';
