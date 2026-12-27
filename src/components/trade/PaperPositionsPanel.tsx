@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { usePaperBook } from '../../hooks/usePaperBook';
 import type { PaperPosition } from '../../services/paper/paperCore';
 import {
-    EXIT_LABEL, openPaperReadout, paperTradeResults, progressToTarget, resultSoFarLabel,
+    EXIT_LABEL, levelRoePct, openPaperReadout, paperTradeResults, progressToTarget, resultSoFarLabel,
     signedPct, signedR, signedUsd, type PaperTradeResult,
 } from '../../services/paper/paperReadout';
 import { evaluateOpenPositionHealth } from '../../services/paper/paperEarlyExit';
@@ -26,8 +26,19 @@ const when = (ms: number): string => new Date(ms).toLocaleString('en-US', {
     month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
 });
 
-const Field: React.FC<{ label: string; children: React.ReactNode; className?: string; wide?: boolean }> = ({ label, children, className = 'text-zinc-300', wide = false }) => (
-    <div className={`min-w-0 ${wide ? 'col-span-2' : ''}`.trim()}>
+interface LevelTrade { side: 'long' | 'short'; entry: number; leverage: number }
+/** A stop or target with its result at the trade's leverage, such as `0.04907 (-4.30%)`. */
+const level = (t: LevelTrade, at: number): string => {
+    const roe = levelRoePct(t.side, t.entry, at, t.leverage);
+    return roe === null ? price(at) : `${price(at)} (${signedPct(roe)})`;
+};
+/** The hover text: what the percentages mean, with the price move behind each one. */
+const levelsTitle = (t: LevelTrade, levels: readonly number[]): string =>
+    `Profit or loss on your margin at ${t.leverage}x, before fees. Price move: ${levels
+        .map(at => `${price(at)} ${signedPct(levelRoePct(t.side, t.entry, at, 1))}`).join(' · ')}`;
+
+const Field: React.FC<{ label: string; children: React.ReactNode; className?: string; wide?: boolean; title?: string }> = ({ label, children, className = 'text-zinc-300', wide = false, title }) => (
+    <div className={`min-w-0 ${wide ? 'col-span-2' : ''}`.trim()} title={title}>
         <dt className="text-ui-2xs text-zinc-500">{label}</dt>
         <dd className={`truncate font-figure text-ui-xs ${className}`}>{children}</dd>
     </div>
@@ -53,6 +64,7 @@ const OpenRow: React.FC<OpenRowProps> = ({ position: p, mark, closing, busy, onC
     const readout = openPaperReadout(p, mark);
     const progress = progressToTarget(p, mark);
     const health = evaluateOpenPositionHealth(p, mark);
+    const trade: LevelTrade = { side: p.side, entry: p.entryPrice, leverage: p.leverage };
     return (
         <li data-testid={`paper-position-${p.id}`} className="border-b border-hairline px-3 py-2.5 last:border-b-0">
             <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-1.5">
@@ -131,11 +143,19 @@ const OpenRow: React.FC<OpenRowProps> = ({ position: p, mark, closing, busy, onC
                     ))}
                 </div>
             )}
-            <dl className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(92px,1fr))] gap-x-4 gap-y-2">
+            <dl className="mt-2 grid grid-cols-[repeat(auto-fit,minmax(120px,1fr))] gap-x-4 gap-y-2">
                 <Field label="Entry">{price(p.entryPrice)}</Field>
                 <Field label="Price now">{mark === undefined ? '—' : price(mark)}</Field>
-                <Field label="Stop" className={toneClass('negative')}>{price(p.stopLoss)}</Field>
-                <Field label="Targets" wide className={toneClass('positive')}>{p.takeProfits.map(price).join(' / ') || '—'}</Field>
+                <Field
+                    label="Stop"
+                    className={toneClass((levelRoePct(p.side, p.entryPrice, p.stopLoss, p.leverage) ?? -1) >= 0 ? 'positive' : 'negative')}
+                    title={levelsTitle(trade, [p.stopLoss])}
+                >
+                    {level(trade, p.stopLoss)}
+                </Field>
+                <Field label="Targets" wide className={toneClass('positive')} title={p.takeProfits.length > 0 ? levelsTitle(trade, p.takeProfits) : undefined}>
+                    {p.takeProfits.map(tp => level(trade, tp)).join(' / ') || '—'}
+                </Field>
                 <Field label="Size">{usd(p.qty * p.entryPrice)}</Field>
                 <Field label="Margin">{usd(p.marginUsd)}</Field>
                 <Field label="Liquidation">{price(p.liquidationPrice)}</Field>
@@ -275,15 +295,18 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
                                 ))}
                                 {tab === 'orders' && (pendingOrders.length === 0 ? empty('No limits waiting to fill.') : (
                                     <ul>
-                                        {pendingOrders.map(o => (
-                                            <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-3 py-2 last:border-b-0">
-                                                <span className="text-ui-xs text-zinc-200">{display(o.symbol)}</span>
-                                                <Side side={o.side} leverage={o.leverage} />
-                                                <span className="font-figure text-ui-xs text-zinc-400">
-                                                    Limit {price(o.limitPrice)} · stop {price(o.stopLoss)} · targets {o.takeProfits.map(price).join(' / ') || '—'}
-                                                </span>
-                                            </li>
-                                        ))}
+                                        {pendingOrders.map(o => {
+                                            const trade: LevelTrade = { side: o.side, entry: o.limitPrice, leverage: o.leverage };
+                                            return (
+                                                <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-3 py-2 last:border-b-0">
+                                                    <span className="text-ui-xs text-zinc-200">{display(o.symbol)}</span>
+                                                    <Side side={o.side} leverage={o.leverage} />
+                                                    <span className="font-figure text-ui-xs text-zinc-400" title={levelsTitle(trade, [o.stopLoss, ...o.takeProfits])}>
+                                                        Limit {price(o.limitPrice)} · stop {level(trade, o.stopLoss)} · targets {o.takeProfits.map(tp => level(trade, tp)).join(' / ') || '—'}
+                                                    </span>
+                                                </li>
+                                            );
+                                        })}
                                     </ul>
                                 ))}
                                 {tab === 'history' && (history.length === 0 ? empty('No finished paper trades yet.') : (
