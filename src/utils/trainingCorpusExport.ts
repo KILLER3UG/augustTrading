@@ -1,17 +1,9 @@
 /**
- * trainingCorpusExport — pure multi-format ML & fine-tuning exporters over the
- * unified training corpus (`UnifiedTrainingRecord[]`).
- *
- * FORMATS:
- *  1. `training-corpus.jsonl`  — newline-delimited structured JSON records
- *                                (`decision`, `outcome`, `lesson`, `provenance`).
- *  2. `training-tabular.csv`   — flat `X_*` (decision-time inputs only) and
- *                                `y_*` (post-decision labels only) matrix for
- *                                LightGBM / XGBoost / PyTorch. Absent values
- *                                stay empty cells — NEVER zero-filled.
- *  3. `training-sft.jsonl`     — chat fine-tuning pairs (`messages: [system,
- *                                user, assistant]`) where `user` carries ONLY
- *                                `decision.*` (zero lookahead leakage!).
+ * Writes the training data in three forms:
+ * 1. `training-corpus.jsonl`: everything, one record per line.
+ * 2. `training-tabular.csv`: a table with `X_*` (known at the decision) and `y_*` (the result). Missing values stay
+ * empty, never 0.
+ * 3. `training-sft.jsonl`: conversations for fine-tuning. The question holds only what was known at the decision.
  */
 
 import type { TradeIndicatorSnapshot } from '../types/paper';
@@ -129,14 +121,9 @@ const isWinningOutcome = (r: UnifiedTrainingRecord): boolean => {
 };
 
 /**
- * Export resolved unified records as chat SFT / reward-modeling JSONL (`training-sft.jsonl`).
- * STRICT ZERO LEAKAGE:
- *  - `user` message carries ONLY decision-time market/setup inputs (stripping
- *    `recordType` and `declineReason` so a pass label never leaks into the prompt).
- *  - `assistant` message carries ONLY decision-time action/plan reasoning (never
- *    hallucinating future realized R or post-exit aftermath inside the completion).
- *  - Post-decision labels (`realizedR`, `outcome`, `aftermathClass`, `whyWonOrLost`)
- *    live strictly inside `metadata` for reward modeling, DPO, or winner-only filtering.
+ * The third form. The result must not show in it: the question has only what was known at the decision (without
+ * `recordType` and `declineReason`, which would give it away), the answer only the plan and its reasons. The result is
+ * in `metadata`.
  */
 export const formatTrainingSftJsonl = (
     records: readonly UnifiedTrainingRecord[],

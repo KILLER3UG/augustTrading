@@ -1,18 +1,7 @@
 /**
- * TrackedPostMortem — the measured record beside the model's prose.
- *
- * The journal row says what the trader decided. This section says what the
- * harness OBSERVED after that decision — the closed-bar path, the excursions,
- * the exit and its fill quality — and what the post-mortem concluded from it.
- * Neither half is allowed to stand in for the other: a diagnosis without the
- * tape would be a story, and a path without a diagnosis would be a chart.
- *
- * The section mounts only when a tracked position exists for THIS journal row
- * (`source === 'journal' && sourceId === trade.id`), so the legacy settlement
- * note and this record never impersonate each other. When the position exists
- * but the diagnosis does not, the view says which of the real reasons applies —
- * still open, journal not settled, queued, running, or failed — rather than
- * rendering an empty lesson.
+ * What August measured after a trade was logged: the path of the price, the best and worst point, the exit, and what
+ * follows from it. Shown only for a trade that was tracked. Without a result it says why: still open, waiting, running
+ * or failed.
  */
 
 import React, { useEffect, useState } from 'react';
@@ -255,8 +244,7 @@ interface TrackedPostMortemProps {
     trade: LoggedTrade;
     username?: string;
     modelIdToName: Record<string, string>;
-    /** The legacy settlement note owns "Post-mortem" when it exists; this
-     *  record then names itself separately so two records never share a title. */
+    /** When the trade also has an older note called "Post-mortem", this one gets another title. */
     title?: string;
 }
 

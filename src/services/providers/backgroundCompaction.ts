@@ -1,12 +1,6 @@
 /**
- * backgroundCompaction — off-critical-path precomputed compaction controller
- * ported from OpenCode's `packages/core/src/session/compaction.ts`.
- *
- * Starts summarizing in the background once the conversation approaches
- * `PRECOMPUTE_LEAD_TOKENS` (60k) below the ceiling — ONLY while the provider's
- * prompt cache is still warm (within TTL minus `CACHE_MARGIN_MS`) — and holds
- * the summary beside a `keepId` anchor so automatic compaction can swap it in
- * instantaneously without a 30-60s mid-session freeze.
+ * Writes the summary of a conversation early, from 60k tokens before the limit, so that nobody waits when it is needed.
+ * Only while the provider still has the conversation in its cache, because it costs more afterwards.
  */
 
 export const PRECOMPUTE_LEAD_TOKENS = 60_000;
@@ -24,11 +18,7 @@ export interface PrecomputeDecisionInput {
     readonly failures?: number;
 }
 
-/**
- * Decide whether a background summary should start right now.
- * Returns false if already too far from ceiling, failed too many times, or
- * the provider prompt cache has already gone cold (no point burning uncached input).
- */
+/** Start now? No when the limit is far, after too many failures, or when the cache has run out. */
 export function shouldStartPrecompute(input: PrecomputeDecisionInput): boolean {
     if ((input.failures ?? 0) >= PRECOMPUTE_MAX_FAILURES) return false;
     if (input.ceilingTokens <= 0 || input.currentTokens <= 0) return false;
@@ -54,9 +44,7 @@ export interface CoverableMessage {
     readonly content: unknown;
 }
 
-/** FNV-1a over role + text of every row: a cheap fingerprint of the exact
- *  rows a summary was made from, so a rewind or an edit is detectable without
- *  row ids. */
+/** A short code for these messages. It changes when one is edited or removed. */
 export function fingerprintRows(rows: readonly CoverableMessage[]): string {
     let h = 0x811c9dc5;
     const feed = (text: string): void => {
@@ -76,14 +64,11 @@ export function fingerprintRows(rows: readonly CoverableMessage[]): string {
 
 interface PendingEntry {
     readonly keepId: string;
-    /** How many rows the summary was made from, and their fingerprint. The
-     *  summary is only valid while the conversation still starts with exactly
-     *  these rows: a rewind, an edit or a delete changes them. */
+    /** The messages the summary is about. It is valid only while the conversation still starts with exactly these. */
     readonly coveredCount: number;
     readonly coveredPrint: string;
     readonly tailLimitTokens: number;
-    /** Conversation size when the summary started: the tail a ready summary
-     *  does NOT cover is whatever the conversation has grown by since. */
+    /** How large the conversation was then. What came later isn't in the summary. */
     readonly startedAtTokens: number;
     /** True until `summarize` settles, so a second run never overlaps it. */
     running: boolean;
@@ -100,9 +85,8 @@ export class BackgroundCompactionStore {
     }
 
     /**
-     * Kick off a background summary. Never awaits. Refuses (returns false) when
-     * the session has used up its failures, a run is still in flight, or the
-     * held summary still covers the conversation closely enough to be used.
+     * Starts a summary without waiting for it. False after too many failures, while one is running, or when the last
+     * one is still good.
      */
     schedule(params: {
         sessionId: string;
@@ -165,10 +149,8 @@ export class BackgroundCompactionStore {
     }
 
     /**
-     * Take a ready precomputed summary if the conversation still starts with
-     * the rows it was made from and has not outgrown it by more than
-     * `tailLimitTokens`. CONSUMES the held entry, hit or stale, so call it only
-     * when the summary will be used (`shouldCompact` is true).
+     * Returns the summary if it is still valid and not too old. It is gone afterwards either way, so call this only
+     * when it will be used.
      */
     takeReady(sessionId: string, currentTokens: number, messages: readonly CoverableMessage[]): PrecomputedSummary | null {
         const entry = this.entries.get(sessionId);

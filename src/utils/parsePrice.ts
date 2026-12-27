@@ -1,18 +1,8 @@
 /**
- * THE one price parser: the price a level string names, or NaN when it names
- * none. A zone ("3210 - 3220", "84,200 to 84,300 USDT") resolves to its
- * midpoint so entry-relative math uses one value everywhere.
- *
- * It finds every whole number first, then decides what each one is. One pattern
- * over the whole string could cut a number short to make itself fit: "84200 -
- * 84300 USDT" came out as 46315, the midpoint of 84200 and 8430.
- *
- * The word beside a number is not enough to rule it out. "2 closes" is a count,
- * but "83,000 candle close" is a price, so the size of the number counts too. A
- * number that could be either is used only when the text has nothing better.
- *
- * A leaf with no imports, so the trade-analysis schema can use it without
- * importing analysisUtils (which imports the schema and re-exports this).
+ * Reads the price from a text, or NaN. A zone ("3210 - 3220") gives its middle. It first finds all whole numbers and
+ * then decides what each one is, so that no number is cut short. "2 closes" is a count, but "83,000 candle close" is a
+ * price, so the size of the number matters too. An unclear number is used only when there is nothing better. No
+ * imports, because the trade schema uses it.
  */
 const NUMBER = /(?<![a-z\d.])\.\d+(?:e[+-]?\d+(?![a-z\d]))?|(?<!\d)(?<!\d[.,])\d+(?:,\d{2,3}(?!\d))*(?:\.\d+)?(?:e[+-]?\d+(?![a-z\d]))?/gi;
 /** Currency words, dates ("2026-12-20") and clock times ("09:30"). */
@@ -49,13 +39,13 @@ const RATIO_END = /(?:^|[^a-z\d.,])\d{1,2}:$/i;
 const LIST_NUMBER = /^(?:\s?[:)]\s*|\.\s+)\d/;
 /** "EMA 200", "RSI 30". In "200 EMA (138)" the period is given, so 138 is the price. */
 const INDICATOR_BEFORE = /(?<!\d\s?[a-z]{0,2})(?:ma|rsi|adx|atr)[\s(]*$/i;
-/** The rest of a clause about the thing just named. "RSI divergence and a close
- *  below 83,000" and "RSI weak: close below 93" have moved on to the price. */
+/** After such a word the text can be about something else: in "RSI weak: close below 93", 93 is a price. */
 const NEW_CLAUSE = '(?<![a-z])(?:and|with|then|or|but|while|plus|after|as|when|price|divergence|on (?:an? |the )?(?:[a-z0-9]+ )?close)(?![a-z])|\\.\\s|:(?!\\s*\\d)|[,;+&]';
 const SAME_CLAUSE = `(?:(?!${NEW_CLAUSE})[^])*$`;
-/** "RSI closes above 70", "Funding flips > 0.01": what is measured, and the range
- *  it runs in. Out of range is a price: "RSI bounce fails at 83,000". Volume and
- *  open interest are left out, because "a volume close below 83,000" is a price. */
+/**
+ * What is measured, and its range: "RSI closes above 70". A number outside the range is a price: "RSI bounce fails at
+ * 83,000". Volume and open interest are left out, because "a volume close below 83,000" is a price.
+ */
 const MEASURES = ([
     ['rsi|mfi|adx|stoch(?:astic)?|vix|dominance|btc\\.?d', 5, 100],
     ['dxy', 70, 130],
@@ -102,8 +92,7 @@ const numberTokens = (text: string): PriceToken[] =>
 const priceTokens = (text: string): PriceToken[] => {
     const tokens = numberTokens(text);
     const prices = tokens.filter((token) => token.reading === 'price');
-    // "138 candle close, 137.5 wick" is one coin's prices, so 138 is a price
-    // too. "52 week low 84,200" is not: 52 is nowhere near it.
+    // In "138 candle close, 137.5 wick" both are prices. In "52 week low 84,200" the 52 isn't, it is too far off.
     const maybe = tokens.find((token) => token.reading === 'maybe');
     if (maybe && (!prices[0] || (maybe.start < prices[0].start && isZone(maybe.value, prices[0].value)))) return [maybe, ...prices];
     return prices;
@@ -121,8 +110,7 @@ const clean = (value: number): number => Number(value.toPrecision(15));
 /** Blanked, not removed, so a position is the same in both texts. */
 const blankNonPrices = (raw: string): string => raw.replace(NOT_PRICE_TEXT, (word) => ' '.repeat(word.length));
 
-/** The price a text names (with both ends, when it is a zone) and the part of
- *  the text that reads back as that price, or null. */
+/** The price in a text, both ends if it is a zone, and the part of the text it came from. Or null. */
 export const readPrice = (level: string): { value: number; low: number; high: number; text: string } | null => {
     if (!level) return null;
     // An old saved row can hold a number where the type says text.
@@ -152,9 +140,8 @@ export const readPrice = (level: string): { value: number; low: number; high: nu
 const NEAR_SHARE = 0.1;
 
 /**
- * The price a text names, read with a price of the same coin at hand. In "Below
- * 93 daily closes" the words say 93 is a count; next to an entry of 95 it is
- * the level. NaN when the text names no price either way.
+ * The same with a known price of the coin to compare. In "Below 93 daily closes", 93 looks like a count, but next to an
+ * entry of 95 it is a price.
  */
 export const parsePriceNear = (level: string, anchor: number): number => {
     const distance = (value: number): number => Math.abs(value - anchor) / anchor;

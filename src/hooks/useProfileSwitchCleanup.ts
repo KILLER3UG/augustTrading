@@ -2,25 +2,15 @@ import { useEffect, useRef } from 'react';
 import { stripRemovedAppSettings } from '../services/infrastructure/legacySettings';
 
 /**
- * What a profile switch, an app unmount and an upgrade leave behind, cleaned
- * in one place. Lifted out of `App` (O-105) unchanged.
- *
- * `initialUsername` seeds the previous-user ref, so a same-user boot is a
- * no-op.
+ * Cleans up when the profile changes, when the app closes, and after an update. Starting with `initialUsername` is no
+ * change.
  */
 export function useProfileSwitchCleanup(activeUsername: string | null | undefined, initialUsername: string | null): void {
-    // Track the previous active user in a ref mutated by this
-    // effect itself. (A render-phase read of activeUsernameRef made
-    // `previous` equal the NEW username right after a switch — the
-    // cache-clear and backup-stop below never fired, so one user's cached
-    // AI responses and 30-min backup scheduler leaked into the next user's
-    // session. The ref initializes from the session user so a same-user boot
-    // is a no-op.)
+    // Set only in this effect. Set while drawing, it would already have the new name, and the old profile's backups
+    // would go on running.
     const previousUsernameRef = useRef<string | null>(initialUsername);
     useEffect(() => {
-        // Legacy migration: delete the AI response-cache IndexedDB left by
-        // older builds. Analysis never reads or writes an AI response cache —
-        // only tool/data caches (market data, kline, desk tools) remain.
+        // Older versions stored answers of models in this database. It isn't used any more.
         try { indexedDB.deleteDatabase('august-cache'); } catch { /* no-op */ }
     }, []);
     useEffect(() => {
@@ -30,9 +20,7 @@ export function useProfileSwitchCleanup(activeUsername: string | null | undefine
             // Stop the old user's backup scheduler; loadUserData starts
             // a fresh one for the new user.
             if (previous !== null) void import('../services/infrastructure/BackupService').then(m => m.stopAutoBackup());
-            // No AI response cache exists to clear (removed). Only tool/data
-            // caches remain, which are in-memory and never persist across
-            // users or reloads.
+            // Nothing else to clear; the other caches are in memory only.
         }
         previousUsernameRef.current = current;
     }, [activeUsername]);
@@ -44,7 +32,6 @@ export function useProfileSwitchCleanup(activeUsername: string | null | undefine
         };
     }, []);
 
-    // The lens/ensemble settings are gone; delete the keys an older build left
-    // behind so no setting the app cannot explain survives the upgrade.
+    // Removes settings that no longer exist.
     useEffect(() => { void stripRemovedAppSettings(); }, []);
 }

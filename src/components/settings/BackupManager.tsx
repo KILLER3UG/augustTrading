@@ -15,11 +15,7 @@ interface BackupManagerProps {
   onProfileRestored: (username: string) => void;
 }
 
-/**
- * Backup management: list the auto-backups that BackupService silently
- * creates every 30 minutes, with create-now / export / restore / delete.
- * (The service was fully built but had no UI — backups were invisible.)
- */
+/** The backups that BackupService makes every 30 minutes: make one now, export, restore, delete. */
 export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfileRestored }) => {
   const { confirm, ConfirmDialogComponent } = useConfirmDialog();
   const [backups, setBackups] = useState<BackupMetadata[]>([]);
@@ -54,8 +50,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
       const meta = await (await import('../../services/infrastructure/BackupService')).createBackup(username);
       if (meta) {
         if (meta.notices?.length) {
-          // A partial backup is not a clean one. Amber, not emerald, and it names
-          // the store that was left out so the trader can act on it.
+          // A backup that misses something is shown as a warning, with the name of what is missing.
           setStatus({
             kind: 'warn',
             text: `Backup created, but LEFT OUT: ${meta.notices.join(' · ')}`,
@@ -89,10 +84,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
     }
   };
 
-  /** Choose an exported .json and add it to the list. Import is deliberately
-   *  NOT restore: nothing live is touched here, so picking the wrong file costs
-   *  one row in the list rather than a journal. The overwrite stays behind
-   *  handleRestore's destructive confirm. */
+  /** Adds a file to the list. It restores nothing; that is a separate button that asks first. */
   const handleImportFile = async (file: File) => {
     setIsImporting(true);
     setStatus(null);
@@ -134,8 +126,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
     try {
       const result = await (await import('../../services/infrastructure/BackupService')).restoreBackup(id);
       if (result.success) {
-        // Restore reports skipped allow-list misses — surface them (audit
-        // R1 #12: a partial restore that reads as fully clean is its own bug).
+        // Restoring can leave something out. Say so.
         setStatus({
           kind: result.skippedPreferenceKeys && result.skippedPreferenceKeys.length > 0 ? 'error' : 'success',
           text: result.skippedPreferenceKeys && result.skippedPreferenceKeys.length > 0
@@ -172,16 +163,12 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
     }
   };
 
-  /** Which transcript export is running, so both buttons disable together —
-   *  two downloads racing each other produce two files and no idea which won. */
+  /** Which export is running. Both buttons are off meanwhile. */
   const [exportingAs, setExportingAs] = useState<'md' | 'csv' | null>(null);
 
   /**
-   * Export the conversation record. This reads the profile from STORAGE rather
-   * than the conversations in memory: a trader asking "give me all my messages"
-   * means every chat they ever had, including the ones this session never
-   * opened. An empty profile says so out loud instead of downloading a file with
-   * only a header in it, which is the shape a silent no-op takes in a browser.
+   * Exports all conversations from the stored profile, also those not opened now. When there are none, it says so
+   * instead of writing an empty file.
    */
   const handleExportMessages = useCallback(async (format: 'md' | 'csv') => {
     setExportingAs(format);
@@ -189,11 +176,8 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
     try {
       const profile = await getUserProfile(username);
       const conversations = profile?.conversations ?? [];
-      // One conversation, two homes. A dock session that HAS a `conversationId`
-      // is the same thread the profile already holds, so writing both would put
-      // every shared message in the file twice. Only the chart-side sessions that
-      // never got a counterpart are extra history — and without them the button
-      // would lie about "every stored message".
+      // A session with a `conversationId` is already in the profile. Only the others are added, or messages would be
+      // there twice.
       const dockOnly = loadSessions()
         .filter(s => !s.conversationId && (s.entries?.length ?? 0) > 0)
         .map(s => ({
@@ -265,9 +249,7 @@ export const BackupManager: React.FC<BackupManagerProps> = ({ username, onProfil
         </div>
       </div>
 
-      {/* The conversation is the other record this app keeps, and until now the
-          only way it left the machine was a whole-profile JSON backup — a format
-          nothing else reads. Markdown to re-read a thread, CSV to sort one. */}
+      {/* As text to read, or as a table. */}
       <div className="flex items-center justify-between gap-3">
         <div>
           <h4 className="text-ui-base font-bold text-white">Export conversations</h4>

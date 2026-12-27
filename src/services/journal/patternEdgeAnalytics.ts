@@ -1,14 +1,6 @@
 /**
- * patternEdgeAnalytics — statistically disciplined Pattern Edge Matrix (N >= 30
- * with chronological 70/30 holdout check) and Dataset Quality Auditor (70/15/15
- * chronological train/val/test splits + per-feature completeness).
- *
- * STATISTICAL HONESTY:
- *  - Below `PATTERN_EDGE_MIN_SAMPLES` (30), buckets show raw counts ONLY and
- *    NEVER claim 'edge' or 'bleed'.
- *  - At `N >= 30`, 'edge' / 'bleed' unlocks ONLY when the chronological first
- *    70% (in-sample) and last 30% (out-of-sample holdout) agree in sign with
- *    zero timestamp overlap across the split boundary.
+ * Which patterns win or lose, and how complete the data is. Under 30 trades (`PATTERN_EDGE_MIN_SAMPLES`) only the
+ * counts are given. From 30 on it says `edge` or `bleed`, but only if the first 70% in time and the last 30% agree.
  */
 
 import type { TradeIndicatorSnapshot } from '../../types/paper';
@@ -99,11 +91,7 @@ const outcomeKindOf = (r: UnifiedTrainingRecord): 'win' | 'loss' | 'even' | 'ope
 const meanOf = (vals: readonly number[]): number | null =>
     vals.length === 0 ? null : round3(vals.reduce((a, b) => a + b, 0) / vals.length);
 
-/**
- * Pick the nearest split index inside `(minIdx, maxIdx)` with zero timestamp
- * overlap (`sorted[idx - 1].atMs < sorted[idx].atMs`), checking both backward
- * and forward around `targetIdx` so tied clusters don't collapse one side to 0.
- */
+/** The place to split that is nearest to `targetIdx`, with no equal times on both sides. */
 const nonOverlappingSplitIndex = (
     sorted: readonly { atMs: number }[],
     targetIdx: number,
@@ -146,11 +134,7 @@ const extractDimensionBuckets = (r: UnifiedTrainingRecord, dim: EdgeDimension): 
     }
 };
 
-/**
- * Compute Pattern Edge Matrix rows for one dimension across resolved taken
- * records (signals, paper trades, real trades), strictly enforcing N >= 30 and
- * chronological 70/30 holdout verification.
- */
+/** One row per value of a pattern, from finished signals, paper and real trades. */
 export const computePatternEdgeMatrix = (
     records: readonly UnifiedTrainingRecord[],
     dimension: EdgeDimension,
@@ -324,8 +308,7 @@ export const auditTrainingDataset = (
         }),
     ];
 
-    // Strict chronological non-overlapping 70 / 15 / 15 splits over dated resolved records
-    // (excluding unfilled `never_triggered` / `entry_not_hit` / `skipped` rows).
+    // Split in time into 70, 15 and 15%. Trades that never filled are left out.
     const resolvedSorted = filtered
         .filter(r => {
             if (r.outcome.resolved !== true || !finite(r.atMs) || r.atMs <= 0) return false;

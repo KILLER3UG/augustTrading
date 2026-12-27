@@ -1,11 +1,6 @@
 /**
- * levelsCore — the day/week/month and session levels a discretionary trader
- * actually quotes, pure math over CLOSED candles.
- *
- * Every level carries: its price, the ATR-unit distance from the reference
- * close, and a touch count measured with a declared tolerance. The
- * previous-day/week/month periods and the session windows come from
- * `sessionConvention.ts` — the one definition.
+ * Highs and lows of days, weeks, months and sessions, from closed candles, each with its distance in ATR and how often
+ * it was touched. When days and sessions begin is in `sessionConvention.ts`.
  */
 
 import type { Kline } from '../../types/message';
@@ -40,8 +35,7 @@ const highLow = (candles: Kline[]): { high: number; low: number } | null => {
     };
 };
 
-/** Candles in [start, end) whose high/low came within tolerance·ATR of the
- *  level — the touch count. Tolerance is declared in the output. */
+/** How many candles came within tolerance × ATR of the level. */
 const touchCount = (candles: Kline[], level: number, tolerance: number): number =>
     candles.filter(c => c.low - tolerance <= level && c.high + tolerance >= level).length;
 
@@ -66,9 +60,8 @@ const pushLevel = (
 };
 
 /**
- * The previous-period H/L levels. `periodCandles` maps a period range to the
- * CLOSED candles inside it (the adapter's job — as-of correctness lives
- * there). Levels that have no candle coverage are skipped, never zeroed.
+ * The highs and lows of the previous day, week and month. `periodCandles` gives the closed candles of a period. Without
+ * candles a level is left out.
  */
 export const priorPeriodLevels = (
     periodCandles: Array<{ range: PeriodRange; candles: Kline[] }>,
@@ -92,17 +85,8 @@ const SESSION_DISPLAY: Record<string, string> = { asian: 'Asia', london: 'London
 const SESSION_ORDER = ['asian', 'london', 'new_york'] as const;
 
 /**
- * Session highs/lows for the named windows of the two most recent days
- * (today's completed windows + yesterday's). Only windows with candles are
- * reported.
- *
- * COINCIDENT PRICES MERGE INTO ONE ROW NAMING EVERY SESSION. Two sessions
- * frequently print the same high or low — on a quiet day all three can. The
- * generic price-only `dedupeLevels` kept the FIRST row and dropped the rest, so
- * London and New York silently vanished behind Asia's label and the chart
- * showed one session where three had traded. Here the cluster keeps one line
- * (no eight overlapping dashes) but its label names every session that printed
- * it, so the price and the provenance both survive.
+ * The highs and lows of today's and yesterday's sessions. When several have the same price, it is one line that names
+ * them all.
  */
 export const sessionLevelRows = (
     allCandles: Kline[],
@@ -150,11 +134,7 @@ export const sessionLevelRows = (
     return out;
 };
 
-/**
- * Psychological round numbers near the reference. The step adapts to the
- * instrument's magnitude so both a six-figure coin and a sub-cent one get
- * meaningful lines. Returns the nearest `perSide` above and below.
- */
+/** Round numbers near the price, `perSide` above and below. The step fits the size of the price. */
 export const roundNumberRows = (
     reference: number,
     atr: number | null,
@@ -185,8 +165,7 @@ const fmtStep = (v: number): string => {
     return s;
 };
 
-/** Dedupe rows whose prices sit within `tolerance` of each other, keeping
- *  the first (rows are pushed most-important first). */
+/** Of rows closer together than `tolerance`, only the first stays, so put the most important first. */
 export const dedupeLevels = (rows: LevelRow[], tolerance: number): LevelRow[] => {
     const kept: LevelRow[] = [];
     for (const row of rows) {

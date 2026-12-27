@@ -1,19 +1,10 @@
 /**
- * wyckoffCore — range detection and the spring/upthrust family, pure math.
- *
- * Method: Wyckoff accumulation/distribution schematics. Detection is
- * deliberately conservative and every read carries an explicit confidence —
- * a spring that lacks the volume condition is NOT a spring, it is a sweep
- * with a lower name. The volume condition uses the candle's volume vs the
- * window average (taker split is NOT required — a spring is a price/volume
- * fact before it is an order-flow fact).
- *
- *  - range: the last `rangeBars` closed bars stay within a band whose width
- *    is ≤ `maxWidthAtr` × ATR (a same-height rejection floor and ceiling).
- *  - spring: a low UNDER the range low whose candle CLOSED back inside
- *    (rejection), with volume ≥ `minVolumeRatio` × window mean. UTAD: mirror.
- *  - sign of strength/weakness: the post-spring bar that leaves the range
- *    with displacement ≥ `sosDisplacementAtr` × ATR.
+ * Finds ranges and Wyckoff's spring and upthrust. Each result has a confidence; without enough volume it is only a
+ * sweep.
+ * - range: the last `rangeBars` closed candles are within `maxWidthAtr` × ATR.
+ * - spring: a low below the range, closed back inside, with at least `minVolumeRatio` times the average volume. An
+ * upthrust is the reverse.
+ * - sign of strength or weakness: a later candle leaves the range by at least `sosDisplacementAtr` × ATR.
  */
 
 import type { Kline } from '../../types/message';
@@ -67,10 +58,7 @@ export const readWyckoff = (
     const sosDisplacementAtr = options.sosDisplacementAtr ?? 1;
 
     const completed = candles.slice(0, -1); // closed candles only
-    // The range is read over the window EXCLUDING the newest completed bar —
-    // the most recent bar is the candidate EVENT (a spring defines itself as
-    // under the range that existed before it; a range that includes its own
-    // sweep can never see one).
+    // Without the newest candle, which may be the spring itself. A range that includes it could never be broken by it.
     const window = completed.slice(0, -1).slice(-rangeBars);
     if (window.length < 20) return null;
     const top = Math.max(...window.map(c => c.high));
@@ -126,8 +114,7 @@ export const readWyckoff = (
                     });
                 }
             }
-            // Sign of strength/weakness: displacement out of the range AFTER
-            // an event (index guard: only candles after the first event).
+            // Only candles after the first event count.
             const firstEvent = events[0];
             if (firstEvent && c.time > firstEvent.time) {
                 if (c.close > range.top && (c.close - c.open) / atr >= sosDisplacementAtr) {

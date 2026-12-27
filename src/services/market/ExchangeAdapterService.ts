@@ -1,17 +1,7 @@
 /**
- * ExchangeAdapterService — one public, unauthenticated feed surface for the
- * venues the desk can read.
- *
- * WHY THIS EXISTS. Binance USD-M is the only venue with the deep orderflow
- * metrics (taker-buy volume, L/S ratios, liquidations) the analysis tools are
- * built on, but a trader whose book lives elsewhere still deserves to see
- * their own tape. This adapter reads the SAME public endpoints a browser would
- * — no keys, no account, no order placement — and returns an explicit
- * unavailable envelope when a venue cannot answer. Binance stays the default,
- * so nothing changes for anyone who never picks a venue.
- *
- * The arithmetic lives in `exchangeAdapterCore.ts`; this file owns the HTTP
- * calls, the cache-free timeout, and the user-scoped venue preference.
+ * Reads public market data from the exchanges August knows, without keys or orders. When one can't answer, it says so.
+ * Binance is the default, since only it has all the order flow data. The arithmetic is in `exchangeAdapterCore.ts`;
+ * here are the calls and the trader's chosen exchange.
  */
 
 import type { Kline } from '../../types/message';
@@ -95,8 +85,7 @@ const postJson = async (url: string, body: unknown): Promise<unknown> => {
 
 const FETCH_FAILED = 'venue fetch failed';
 
-/** Closed candles from the selected venue, oldest first. Throws inside each
- *  venue are an unavailable read, never an empty series pretending to be one. */
+/** Closed candles from the chosen exchange, the oldest first. A failure is an error, never an empty list. */
 export const fetchVenueKlines = async (
     symbol: string,
     interval: string,
@@ -151,8 +140,7 @@ export const fetchVenueKlines = async (
     }
 };
 
-/** Millisecond span of a canonical interval, used to window Hyperliquid's
- *  candle request (its API takes a time range, not a limit). */
+/** The length of a timeframe in ms. Hyperliquid wants a time range, not a number of candles. */
 const intervalSpanMs = (interval: string): number => {
     const match = /^(\d+)([mhd])$/.exec(interval);
     if (!match) return 15 * 60_000;
@@ -161,9 +149,7 @@ const intervalSpanMs = (interval: string): number => {
     return n * unit;
 };
 
-/** Mark / index / funding / OI for one symbol on one venue. Every field is an
- *  explicit value or `null`: no last price standing in for a mark, no 0 OI, no
- *  invented funding rate. */
+/** Mark price, index, funding and open interest. What isn't known is `null`, never 0 or another price. */
 export const fetchVenueFuturesSnapshot = async (
     symbol: string,
     venue: MarketVenue = getSelectedMarketVenue(),
@@ -190,9 +176,7 @@ export const fetchVenueFuturesSnapshot = async (
         }
         if (venue === 'okx') {
             const instId = encodeURIComponent(toVenueSymbol(symbol, 'okx'));
-            // The index ticker is keyed by the SPOT instrument (`BTC-USDT`), not
-            // the swap; the base coin comes from the same translator, so the two
-            // ids can never disagree about which coin this is.
+            // The index goes by the spot name (`BTC-USDT`).
             const indexId = encodeURIComponent(`${toVenueSymbol(symbol, 'hyperliquid')}-USDT`);
             const [funding, oi, mark, index] = await Promise.all([
                 getJson(`${OKX_API_BASE}/api/v5/public/funding-rate?instId=${instId}`).catch(() => null),

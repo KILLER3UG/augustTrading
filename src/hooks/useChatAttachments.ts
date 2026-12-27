@@ -1,13 +1,6 @@
 /**
- * useChatAttachments — the image/file picker both chat surfaces use.
- *
- * Extracted from TradeChatPanel (WS-6 asked the Agents surface to REUSE the
- * dock's image pipeline rather than fork a second one). The dock reads images
- * into data URLs and hands `{ name, dataURL }[]` to the analysis pipeline; that
- * shape is the contract, so it lives here with the reading, not in a panel.
- *
- * The caller owns rendering: `attachFiles` takes a FileList, `remove` drops one
- * chip, and `openPicker` fires the hidden input the caller renders.
+ * Images and files added to a message, for all chats. `attachFiles` adds, `remove` takes one away, `openPicker` opens
+ * the file dialog. The caller draws them and the hidden input.
  */
 
 import { useCallback, useRef, useState } from 'react';
@@ -16,13 +9,9 @@ export interface Attachment {
     id: string;
     kind: 'image' | 'file';
     name: string;
-    /** data URL for images, text for everything else — same as the dock.
-     *  Empty while `loading` (the read has not landed yet). */
+    /** A data URL for images, the text for other files. Empty while `loading`. */
     payload: string;
-    /** The file is still being read. The chip mounts IMMEDIATELY with this
-     *  set — a picker click that shows nothing until the decode finishes
-     *  reads as a dead control — and clears when the payload lands or the
-     *  chip is removed on failure. A loading chip never rides a send. */
+    /** Still being read. It already shows, so that the click has an effect, but it isn't sent. */
     loading?: boolean;
 }
 
@@ -30,11 +19,9 @@ export interface Attachment {
 export interface SendOptions {
     /** The trader pressed Full analysis: the turn must look things up. */
     fullAnalysis?: boolean;
-    /** The tray as it was when Send was pressed, for a send that had to wait.
-     *  The composer was emptied then, so what is in it now belongs to the next. */
+    /** What was there when Send was pressed, for a message that had to wait. What is there now belongs to the next one. */
     held?: Attachment[];
-    /** Called when the send came to nothing: refused, or stopped before the
-     *  question was asked. Its words are in no chat, so the caller keeps them. */
+    /** Called when the message wasn't sent after all, so that the caller can keep its text. */
     onUnsent?: () => void;
 }
 
@@ -68,9 +55,7 @@ export const useChatAttachments = (): {
         Array.from(files).slice(0, MAX_ATTACHMENTS - attachments.length).forEach(file => {
             const kind: Attachment['kind'] = file.type.startsWith('image/') ? 'image' : 'file';
             const id = newId('at');
-            // The chip mounts NOW, in its loading state; the payload fills in
-            // when the read lands. A click that shows nothing until the decode
-            // finishes is a dead affordance, and a dead one is a lie.
+            // Shows at once as loading; the content follows.
             setAttachments(prev => (prev.length >= MAX_ATTACHMENTS
                 ? prev
                 : [...prev, { id, kind, name: file.name, payload: '', loading: true }]));
@@ -108,8 +93,7 @@ export const useChatAttachments = (): {
         setAttachments(prev => prev.filter(a => a.id !== id));
     }, []);
 
-    /** Empty the tray. A send reads `attachments` first and carries it with
-     *  the message, so nothing needs to come back out of here. */
+    /** Empties the list. Sending takes `attachments` before this. */
     const clear = useCallback((): void => {
         setAttachments([]);
     }, []);

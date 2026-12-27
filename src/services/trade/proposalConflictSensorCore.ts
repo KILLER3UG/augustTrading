@@ -1,23 +1,13 @@
 /**
- * proposalConflictSensorCore — deterministic 5-check pre-proposal conflict sensor.
- *
- * Pure TypeScript: ZERO React, DOM, `window`, storage, or network imports
- * (`check:boundaries` enforces this).
- *
- * Evaluates a candidate trade proposal across 5 objective dimensions:
- *  1. `htf_regime_conflict`      — higher-TF (4h / 1h) cached regime opposes direction or chop breakout
- *  2. `spot_perp_conflict`       — spot_vs_perp flow contradicts direction (`perp_chasing` / aligned opposite)
- *  3. `replay_base_rate_conflict`— setup_replay / gate base rate negative expectancy or <40% WR (N >= 5)
- *  4. `correlated_heat_conflict` — projected BTC-beta portfolio heat >= 80% of cap (without reducing net heat)
- *  5. `extreme_funding_conflict` — live/cached funding per settlement >= +0.05% on Long or <= -0.05% on Short
- *  6. `verified_trap_conflict`   — the plan FADES a 1H extreme that measured as a repeatable loser
- *                                   (Agentic-Trading EDGE_FIRST_INVENTORY, 2020-23 train AND 2024
- *                                   check, after fees): Long with 1H RSI(14) < 30 or price in the
- *                                   bottom 10% of the 7-day range; Short with RSI > 70 or top 10%.
- *  7. `stale_evidence_conflict`  — the candle feed the harness math read is two or more closes behind
- *                                   the clock, so ATR/sizing/regime describe an older market.
- *
- * Triggers the bounded 1-pass LLM adversary critique strictly when `flags.length >= 2`.
+ * Checks a plan against seven warnings before the trader sees it. Two or more start one critique by a second model.
+ * 1. The 4h or 1h market runs against the plan.
+ * 2. Spot and futures flow run against it.
+ * 3. This setup lost in the past, or won under 40% (from 5 trades up).
+ * 4. Open positions together use 80% or more of the allowed risk, unless the plan lowers it.
+ * 5. Funding of 0.05% per payment or more against the plan.
+ * 6. The plan trades against a 1h extreme, which lost repeatedly in tests: a long with RSI under 30 or in the lowest
+ * 10% of the 7-day range, a short the other way round.
+ * 7. The candles are two or more closes old.
  */
 
 import {
@@ -68,8 +58,7 @@ export interface ProposalConflictSensorInput {
     /** Open paper positions for BTC-beta correlated heat projection. */
     openPositions?: readonly HeatPositionInput[] | null;
     equityUsd?: number | null;
-    /** Which equity base `equityUsd` and `openPositions` belong to. Named in
-     *  the heat flag so a live-sized ticket can never be read against paper heat. */
+    /** Which account the two fields above belong to. The warning names it, so that paper and real aren't mixed up. */
     equityBasisLabel?: string | null;
     candidateRiskPct?: number | null;
     maxCorrelatedHeatPct?: number | null;
@@ -80,11 +69,9 @@ export interface ProposalConflictSensorInput {
     rsi1h?: number | null;
     /** Where the last 1H close sits in the trailing 7-day (168 x 1H) high-low range, 0..1. */
     pos7dRange?: number | null;
-    /** How far the newest CLOSED 15m candle the math read lags the clock, in
-     *  candle intervals (0 = the bar that just closed). Null = unknown. */
+    /** How many candles the last closed 15m candle is behind, 0 if it just closed, null if unknown. */
     candleFeedLagBars?: number | null;
-    /** How far the newest CLOSED 1H trap candle lags the clock, in 1H
-     *  intervals (0 = the bar that just closed). Null = unknown. */
+    /** The same for the last closed 1h candle. */
     trapFeedLagBars?: number | null;
 }
 
@@ -97,8 +84,7 @@ export interface ProposalConflictSensorResult {
 
 const FADE_OR_RECLAIM_RE = /\b(?:fade|reclaim|sweep|mean[\s-]?revert|range[\s-]?(?:high|low|edge|boundar))\b/i;
 const MIN_BASE_RATE_SAMPLE = 5;
-/** Trap thresholds — copied from the pre-registered pattern library rules
- *  (`rsi_oversold_revert`, `range_extreme_fade`), not tuned here. */
+/** The same values as the pattern rules `rsi_oversold_revert` and `range_extreme_fade`. */
 export const TRAP_RSI_OVERSOLD = 30;
 export const TRAP_RSI_OVERBOUGHT = 70;
 export const TRAP_RANGE_EDGE = 0.1;
@@ -106,8 +92,7 @@ export const TRAP_RANGE_EDGE = 0.1;
 export const STALE_FEED_LAG_BARS = 2;
 export const STALE_FEED_HIGH_LAG_BARS = 6;
 
-/** 1H trap inputs from closed 1H candles (oldest first). Pure. RSI uses the
- *  canonical Wilder series passed in, so this file adds no second RSI. */
+/** RSI and range position from closed 1h candles, the oldest first. The caller passes the RSI. */
 export const technicalTrapInputs = (
     candles1h: ReadonlyArray<{ high: number; low: number; close: number }>,
     rsiOf: (closes: number[]) => number | null,
@@ -280,10 +265,7 @@ export const evaluateProposalConflicts = (
         }
     }
 
-    // 6. Verified technical traps — fading a 1H extreme. These four rules are
-    // the in-app subset of the verified trap list that needs only candles; the
-    // cross-market traps (Coinbase premium, US10Y, QQQ lag, DXY, pre-catalyst)
-    // come from the macro/trap MCP tool when it is connected.
+    // 6. Against a 1h extreme. Only the rules that need nothing but candles.
     const trapHits: string[] = [];
     const rsi1h = typeof input.rsi1h === 'number' && Number.isFinite(input.rsi1h) ? input.rsi1h : null;
     const pos7 = typeof input.pos7dRange === 'number' && Number.isFinite(input.pos7dRange) ? input.pos7dRange : null;
@@ -304,10 +286,7 @@ export const evaluateProposalConflicts = (
         });
     }
 
-    // 7. Stale evidence — the 15m math candle feed and/or the 1H trap candle
-    // feed is behind the clock. Fold both into ONE `stale_evidence_conflict`
-    // flag (highest severity wins) so a single upstream outage cannot double-
-    // count toward the adversary trigger.
+    // 7. Old candles. Both feeds make one warning, so that one failure doesn't count twice.
     const lag15m = typeof input.candleFeedLagBars === 'number' && Number.isFinite(input.candleFeedLagBars) ? input.candleFeedLagBars : null;
     const lag1h = typeof input.trapFeedLagBars === 'number' && Number.isFinite(input.trapFeedLagBars) ? input.trapFeedLagBars : null;
     const stale15m = lag15m !== null && lag15m >= STALE_FEED_LAG_BARS;

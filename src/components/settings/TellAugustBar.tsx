@@ -1,20 +1,7 @@
 /**
- * TellAugustBar — the Settings modal's inline prompt (the minimalist spec's
- * "Tell August what to change").
- *
- * The trader types a change request where they are; the text is handed to the
- * workspace's seat as a normal message, and the SEAT does the work through
- * the gated tools — a settings change arrives as a risk-change card, a memory
- * write as a memory pill, a strategy change as an activation card. The bar
- * itself holds no authority: it is a doorbell.
- *
- * Transport: the dock owns the only composer and surfaces render exclusively,
- * so a broadcast alone can land on nothing (the same problem "Try in chat"
- * solved). The ask is therefore PARKED here as well as delivered —
- * `august:goto-workspace` closes Settings and mounts the workspace, the
- * delayed AUGUST_ASK_EVENT reaches the live dock, and `consumePendingAsk`
- * covers the mount race (a dock that mounts after the broadcast still
- * delivers the text exactly once).
+ * A field in Settings to tell August what to change. The text goes to the chat as a normal message, and the model works
+ * on it with its usual tools and cards. The chat may not be open yet, so the text is sent and also kept until the chat
+ * picks it up.
  */
 
 import React, { useState } from 'react';
@@ -31,9 +18,7 @@ export const consumePendingAsk = (): string | null => {
     return v;
 };
 
-/** The park re-issue and the scheduled broadcast can BOTH reach a dock that
- *  mounted in between; the desk must read one ask once. A short-TTL receipt
- *  collapses the overlap (the two deliveries are ~400ms apart). */
+/** Both ways can reach the chat, about 400 ms apart. It must read the text only once. */
 let lastDeliveredAsk: { text: string; at: number } | null = null;
 const ASK_DEDUPE_MS = 5_000;
 
@@ -46,9 +31,7 @@ export const markAskDelivered = (text: string): void => {
 
 const deliverAsk = (text: string): void => {
     pendingAsk = text;
-    // Switch the shell to the workspace first (App's goto-workspace handler
-    // closes Settings with it), then hand the desk the text once the panel is
-    // up. Same shape as utils/askDesk.
+    // First open the chat page, which closes Settings, then send the text.
     window.dispatchEvent(new CustomEvent('august:goto-workspace'));
     window.setTimeout(() => {
         window.dispatchEvent(new CustomEvent(AUGUST_ASK_EVENT, { detail: { text } }));

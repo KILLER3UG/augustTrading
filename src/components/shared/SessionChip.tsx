@@ -1,22 +1,7 @@
 /**
- * SessionChip — the region chip and its disclosure, extracted from the old
- * content bar (owner 1.3.1 removed that bar; the session read is the one
- * thing it uniquely carried, and it lives beside the dock's bias read now —
- * the trader's "is it Asia or London right now" reads where the market
- * context already is).
- *
- * Self-contained on purpose: everything here comes from SessionService (5s
- * poll, paused when hidden), so no App state is drilled through three
- * components to reach it. The old popover's LIVE MARKET block and its two
- * popover links (Live market view / Vision data) were content-bar furniture
- * and died with it — the market read lives in the agent's `get_market_packet`
- * (the P-1 replacement the parity probe asserts).
- *
- * The disclosure is deliberately a DISCLOSURE, not a trapped modal (O-66
- * names it, and it stays out of the trap list on purpose): focus never leaves
- * the trigger, Escape and a click outside both dismiss it, and its body is a
- * status sheet that can legitimately contain NO control at all — adding a
- * close button would be chrome for the harness's benefit, not the trader's.
+ * Shows which market session is running, Asia, London or New York, with details on click. It gets everything from
+ * SessionService itself. The details close on Escape or a click outside; the focus stays on the button, because there
+ * may be nothing to click inside.
  */
 import React, { useEffect, useId, useRef, useState } from 'react';
 import { ActivityIcon } from './Icons';
@@ -25,12 +10,7 @@ import {
     SessionContext, SessionStatus,
 } from '../../services/infrastructure/SessionService';
 
-/** The chip NAMES the region — the trader's question is "is it Asia or
- *  London right now?" — while the popover keeps the tables and the verbose
- *  sessionName ('London/NY Overlap (High Volume)'). 'overlap' is its own
- *  window and names BOTH sides; off_hours says so and carries the next open
- *  in its suffix, so the honest empty state is information, not a dead label.
- *  Keys are SessionService's TradingSession — the data has one source. */
+/** The short names on the button. In an overlap both are named; outside all sessions it shows when the next one opens. */
 const SESSION_CHIP_LABEL: Record<SessionContext['currentSession'], string> = {
     asian: 'Asia', london: 'London', new_york: 'New York',
     overlap: 'London · NY', off_hours: 'Off hours',
@@ -47,9 +27,7 @@ const SessionChip: React.FC<SessionChipProps> = ({ align = 'right' }) => {
     const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
     const sessionModalRef = useRef<HTMLDivElement>(null);
 
-    // Update session context periodically.
-    // Pause when the tab is hidden to save CPU/battery on mobile,
-    // and use a 5s interval instead of 1s to reduce re-renders.
+    // Every 5 seconds, and not while the tab is hidden.
     useEffect(() => {
         const updateSessions = () => {
             setSessionContext(getSessionContext());

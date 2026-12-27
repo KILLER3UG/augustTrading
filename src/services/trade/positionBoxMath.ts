@@ -1,15 +1,6 @@
 /**
- * positionBoxMath — canonical geometry & risk/reward calculations for
- * interactive Long Position (`long_position`) and Short Position (`short_position`)
- * chart boxes.
- *
- * Anchor layout (3 DrawPoints):
- *   points[0] = Entry  { t: leftTime,  p: entryPrice }
- *   points[1] = Stop   { t: rightTime, p: stopLossPrice }
- *   points[2] = Target { t: rightTime, p: takeProfitPrice }
- *
- * All R:R math delegates exclusively to `plannedRiskRewardSigned` and
- * `fmtRiskReward` from `src/utils/riskReward.ts` (zero ad-hoc formulas).
+ * The boxes for a long or short position on the chart, made of three points: [0] entry with the left time, [1] stop and
+ * [2] target with the right time. `src/utils/riskReward.ts` works out profit against risk.
  */
 
 import {
@@ -80,11 +71,9 @@ export const computePositionBoxMetrics = (
     };
 };
 
-/** Ensure the right edge timestamps of SL (`points[1]`) and TP (`points[2]`)
- *  stay synchronized so the profit and risk boxes remain aligned horizontally. */
+/** Stop and target always have the same right time. */
 
-/** Seed a sensible initial 1:2 R:R position box from an entry anchor, a right-edge
- *  timestamp, and a risk distance (e.g. `1.0 * ATR(14)` or 1% of price). */
+/** A first box with twice the profit of the risk, from an entry and a distance to the stop, such as one ATR. */
 export const seedPositionBoxPoints = (
     kind: PositionBoxKind,
     entryAnchor: DrawPoint,
@@ -108,12 +97,10 @@ export const seedPositionBoxPoints = (
 };
 
 /**
- * Update one handle of a position box during interactive drag:
- *  - handle 0 (Entry): moves entry price + left edge time.
- *  - handle 1 (SL): moves SL price AND synchronizes right edge time for both SL and TP.
- *  - handle 2 (TP): moves TP price AND synchronizes right edge time for both SL and TP.
- *  - handle 3 (right edge): pure duration — SL and TP slide together in time,
- *    both prices preserved, so the box stretches without retuning R:R.
+ * Moves one handle:
+ * 0 entry: price and left time
+ * 1 stop, 2 target: its price, and the right time of both
+ * 3 right edge: only the time of both, the prices stay
  */
 export const updatePositionBoxHandle = (
     points: ReadonlyArray<DrawPoint>,

@@ -1,24 +1,7 @@
 /**
- * MemoryProvenanceStrip — the one place the app answers "what did the AI
- * actually remember for this answer?" (WS-5.2).
- *
- * This used to be three surfaces that all drifted out of use: a stats blurb
- * (InjectionContextBar), skill chips (SkillCitationChips) and a model byline
- * (ModelByline). None of them could be mounted on a dock entry, because the
- * join they all needed — which injections landed inside THIS answer's run —
- * had no lower bound: chat entries carried no timestamp. They do now
- * (`StoredChatEntry.at`), and the upper bound is the NEXT entry's stamp, so a
- * later run's injections cannot leak onto an older answer.
- *
- * What it reads is the injection log, not a setup match. That distinction is
- * the whole point: budgets, audience filters and lens scope all
- * mean a skill can match a setup and never be shown. "Skills used" has to mean
- * shown, or the row teaches the trader to distrust it.
- *
- * The row is one hairline; the paths open beneath it. Tapping a skill opens its
- * card; flagging it records negative evidence against the lesson store — the
- * only place a "that rule was wrong HERE" judgement can be captured while the
- * context is still on screen.
+ * One line below an answer: which skills and memories the model was given for it. It reads the log of what was really
+ * shown, because a fitting skill can still be left out. A click opens the details and the skill's card. "Flag" notes
+ * that a rule was wrong here.
  */
 
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
@@ -32,8 +15,10 @@ import { openSkillCard } from './skillDeepLink';
 interface MemoryProvenanceStripProps {
     /** Epoch-ms the answer's entry was created — the window's lower bound. */
     startedAt?: number;
-    /** Epoch-ms the NEXT entry was created, when there is one. Without it the
-     *  window stays open-ended and only renders for a settled answer. */
+    /**
+     * When the next message was written, in ms. It ends the time this answer covers; without it, only a finished answer
+     * shows the line.
+     */
     nextAt?: number;
     /** The answer's own entry id — used as the evidence id when flagging. */
     messageId: string;

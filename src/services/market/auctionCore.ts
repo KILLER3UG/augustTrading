@@ -1,12 +1,6 @@
 /**
- * auctionCore — the day-structure read (market/auction method), pure math.
- *
- * Session convention comes from `sessionConvention.ts` (UTC day, IB = first
- * 60 minutes). Every classification is a declared-threshold heuristic from
- * documented auction method, NOT a measured edge: the outputs carry their
- * thresholds and a confidence so the ablation can judge them. A human reads
- * these off a chart in seconds; the point here is that the model reads the
- * same numbers instead of inventing them.
+ * Reads how the day develops, after the market auction method. The day is the UTC day, its first 60 minutes the initial
+ * balance (IB). The limits come from the method and aren't proven; the results show them.
  */
 
 import type { Kline } from '../../types/message';
@@ -19,8 +13,7 @@ export interface InitialBalanceRead {
     width: number;
     /** Width in ATR units. */
     widthAtr: number;
-    /** Percentile of today's ATR-normalized IB width vs the prior N days
-     *  (0–100; null when there is not enough prior-day history). */
+    /** How wide today's IB is against earlier days, 0–100. Null with too few days. */
     widthPercentile: number | null;
     priorDaysUsed: number;
 }
@@ -40,10 +33,8 @@ export const initialBalance = (
     const low = Math.min(...ib.map(c => c.low));
     const width = high - low;
 
-    // The percentile normalizes EVERY day's IB width the same way — by that
-    // day's own mean candle range — so today's still-developing day and a
-    // completed prior day are compared on one scale. `atr` is only the
-    // display unit (`widthAtr`), never the percentile's yardstick.
+    // Each day is measured by its own average candle, so that a day that isn't over can be compared. `atr` is only for
+    // `widthAtr`.
     const priorDays = options.priorDays ?? 10;
     const meanRange = (candles: Kline[]): number => {
         if (candles.length === 0) return 0;
@@ -91,14 +82,11 @@ interface OpenTypeRead {
 }
 
 /**
- * Open type from the first 30 minutes plus behavior through `asof`:
- *  - drive: first 30m travels ≥ 1.0 ATR in one direction and price has not
- *    traded back through the open since;
- *  - rejection_reverse: the day opened beyond the prior day's range and the
- *    first hour traded back through the open against that side;
- *  - test_drive: a quiet open (< 0.5 ATR in 30m) followed by a break of one
- *    IB edge before mid-session;
- *  - balanced: none of the above.
+ * How the day opened:
+ * - drive: at least 1 ATR in one direction in 30 minutes, and not back through the open since
+ * - rejection_reverse: opened outside yesterday's range and came back through the open within an hour
+ * - test_drive: a quiet start (under 0.5 ATR), then a break of one side of the IB
+ * - balanced: none of these
  */
 export const openType = (
     dayCandles: Kline[],
@@ -170,10 +158,8 @@ interface DayTypeRead {
 }
 
 /**
- * Developing day type from the range built so far vs the IB, where the close
- * (last closed candle) sits in the day range, and whether both IB edges have
- * been broken in both directions (neutral). Thresholds are declared in the
- * output detail so a reader can disagree with the numbers visible.
+ * The type of day so far, from its range against the IB, where the price is in it, and whether both sides were broken.
+ * The limits are in the result.
  */
 export const dayType = (
     dayCandles: Kline[],
@@ -264,10 +250,8 @@ interface PoorEdgesRead {
 }
 
 /**
- * Poor highs/lows from the day's profile: ≥3 consecutive bins at ≤5% of the
- * peak volume hugging the top/bottom of the distribution — an edge with no
- * built excess behind it. (True single-print-vs-excess discrimination needs
- * finer data; this is the candle-resolution version and says so.)
+ * Poor highs and lows: at least 3 steps in a row at the edge with 5% or less of the highest volume. Rough, because it
+ * is worked out from candles.
  */
 export const poorEdges = (profile: VolumeProfileRead): PoorEdgesRead | null => {
     if (profile.bins.length < 8) return null;
@@ -295,8 +279,7 @@ export interface VaRotationRead {
     detail: string;
 }
 
-/** The classic rotation setup: open outside prior value, re-enter it, the
- *  far side of prior value becomes the objective. */
+/** Opened outside yesterday's value area and came back in: the target is its other side. */
 export const vaRotationSetup = (
     dayCandles: Kline[],
     priorValue: { valueAreaHigh: number; valueAreaLow: number } | null,

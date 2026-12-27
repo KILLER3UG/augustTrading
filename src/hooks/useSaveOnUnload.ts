@@ -1,23 +1,7 @@
 /**
- * useSaveOnUnload — flush pending state to storage on tab close / hide.
- *
- * The main autosave in App.tsx is debounced (1500ms). If the user logs a trade
- * and closes the tab within that window, the debounced save never fires and
- * the data is lost. This hook installs synchronous flush handlers for the
- * lifecycle events that signal the page is being torn down or backgrounded:
- *
- *   - `pagehide`         — fires reliably on mobile/desktop tab close + iOS Safari
- *   - `beforeunload`     — desktop fallback (Chrome/Firefox)
- *   - `visibilitychange` — fires when tab is hidden (Chrome flushes JS on hide;
- *                          this also catches "user switches app then swipes away")
- *
- * Strategy: the caller passes a `getSnapshot` function returning the latest
- * serializable profile + a `save` function. We keep a ref to the freshest
- * snapshot so the flush handler always saves the most recent state, and we
- * skip the work if no mutation has happened since the last successful save.
- *
- * On native (Capacitor) `pagehide`/`beforeunload` do not fire on backgrounding,
- * so the `visibilitychange` path is what protects mobile users.
+ * Saves when the window closes or is hidden, because the normal save waits 1.5 seconds. It listens to `pagehide`,
+ * `beforeunload` and `visibilitychange`; on phones only the last one comes. `getSnapshot` gives the newest data, and
+ * nothing happens when there was no change.
  */
 import { useEffect, useRef, useCallback } from 'react';
 
@@ -35,14 +19,12 @@ interface SaveOnUnloadOptions<T> {
 }
 
 export function useSaveOnUnload<T>({ getSnapshot, save, isDirty, onFlushed, enabled = true }: SaveOnUnloadOptions<T>): void {
-    // Always-current snapshot + dirty flag so the synchronous unload handler
-    // can read the freshest data without re-running React effects.
+    // In refs, because the page may close before an effect runs.
     const snapshotRef = useRef<T | null>(null);
     const dirtyRef = useRef<boolean>(false);
     const flushingRef = useRef<boolean>(false);
 
-    // Keep the snapshot ref fresh on every render. This is cheap because
-    // getSnapshot() must not perform IO — it just builds the payload object.
+    // On every render, so `getSnapshot()` must be quick and load nothing.
     if (enabled) {
         const next = getSnapshot();
         if (next !== null) snapshotRef.current = next;

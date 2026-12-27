@@ -1,18 +1,9 @@
 /**
- * priceProjection — a deterministic "what could come next" cone the models
- * can pull through the project_future_price desk tool.
- *
- * Pure (like setupScan): no React, no network, unit testable; its EMA is
- * the chart's (`chartIndicators`, SMA-seeded). The math is deliberately
- * humble — an ATR cone around a clamped drift line, NOT a prediction:
- * - ATR(14, Wilder) sets the width; the cone grows with sqrt(horizon), the
- *   way random-walk dispersion actually scales.
- * - Drift is the EMA20 slope over the last 5 bars, clamped to half an ATR
- *   per bar so a vertical week cannot draw a vertical future.
- * - Trend is EMA20 vs EMA50 in ATR units (up / down / range).
- *
- * The receipt labels itself a projection with an uncertainty note so the
- * model can show possible paths without stating them as forecasts.
+ * Where the price could go next, for the tool `project_future_price`. No prediction, but a range around a line:
+ * - Its width is ATR(14) and grows with the square root of time, like random movement.
+ * - The line follows EMA20 over the last 5 candles, at most half an ATR per candle.
+ * - The trend is EMA20 against EMA50.
+ * The answer says that it is only a projection.
  */
 import { atrOrMeanTrueRangeOf, emaSeries, lastOf } from './chartIndicators';
 import { fmtPriceShort } from '../../utils/formatters';
@@ -46,12 +37,9 @@ export const PROJECTION_MAX_HORIZON = 96;
 
 const round2 = (v: number): number => Math.round(v * 100) / 100;
 
-/** Wilder ATR(14); falls back to the mean true range on short tapes. The
- *  arithmetic is the chart's (`chartIndicators` › `atrOrMeanTrueRangeOf`,
- *  O-164); 0 when there is none, which the cone reads as "no volatility unit". */
+/** ATR(14) as the chart computes it, or a plain average with few candles. 0 when there is none. */
 export const averageTrueRange = (candles: ProjectionCandle[], period = 14): number =>
     atrOrMeanTrueRangeOf(candles.map(c => c.high), candles.map(c => c.low), candles.map(c => c.close), period) ?? 0;
-
 
 export const projectPrices = (candles: ProjectionCandle[], horizonBars = 24): ProjectionPath => {
     if (candles.length < PROJECTION_MIN_CANDLES) {
@@ -61,8 +49,7 @@ export const projectPrices = (candles: ProjectionCandle[], horizonBars = 24): Pr
     const closes = candles.map(c => c.close);
     const lastClose = closes[closes.length - 1];
     const atr = averageTrueRange(candles);
-    // The chart's EMA (SMA-seeded, D2), so the cone's trend agrees with the
-    // EMA the trader sees. A short tape uses its own length as the period.
+    // The chart's EMA. With few candles, over as many as there are.
     const ema20 = emaSeries(closes, Math.min(20, closes.length)).filter((x): x is number => x !== null);
     const ema50 = lastOf(emaSeries(closes, Math.min(50, closes.length))) ?? lastClose;
     const gap = atr > 0 ? (ema20[ema20.length - 1] - ema50) / atr : 0;

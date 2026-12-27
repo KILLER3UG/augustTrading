@@ -1,27 +1,8 @@
 /**
- * notify — ONE desktop-notification path for the whole app.
- *
- * Before this, notifications were duplicated inline (PriceAlertService had
- * its own web+native code, CompletionNotifications a native-only copy) and
- * the harness triggers never reached the OS at all — a watch firing only
- * queued a chat bubble, so if you'd tabbed away you'd never know. This is the
- * single helper every "tell the user's computer" call goes through.
- *
- * It covers all three runtimes the app ships in:
- *   • Web browser  → the Notifications API (permission-gated).
- *   • Desktop      → the shell's `notify_show`: a real Windows notification.
- *   • Capacitor    → @capacitor/local-notifications (native, fires backgrounded).
- *
- * Every failure is swallowed: a notification must never break the flow that
- * fired it. Permission is requested lazily on first use and cached; callers
- * that represent an EXPLICIT user intent to be alerted (arming a watch) should
- * call ensureNotifyPermission() up front so the grant exists before a trigger
- * fires minutes later.
- *
- * A notification is for when the trader is NOT looking: the app already paints
- * the settle (or the watch bubble) on screen. Posting an OS banner over a
- * visible window is noise, so both the web/Electron path and the native path
- * return false while the app is in the foreground.
+ * Shows a notification of the computer or phone, for the whole app: in the browser, on the desktop (`notify_show`) and
+ * on phones (Capacitor). Nothing is shown while the trader has the app in front of them. A failure never stops the
+ * caller. When the trader sets an alert, call ensureNotifyPermission() then, so that the permission is there when it
+ * fires.
  */
 
 let permission: 'unknown' | 'granted' | 'denied' = 'unknown';
@@ -45,25 +26,20 @@ export const isForeground = async (): Promise<boolean> => {
             const state = await App.getState();
             return state.isActive;
         }
-        // The page cannot tell on desktop: the shell runs with occlusion
-        // tracking off, so a window hidden to the tray still reads as visible.
+        // Only the desktop app itself knows: a window hidden in the tray still counts as visible for the page.
         const inFront = typeof window !== 'undefined' ? window.electronAPI?.isWindowInFront : undefined;
         if (inFront) return await inFront();
     } catch {
         // Unknown state must not suppress a backgrounded alert.
         return false;
     }
-    // `document.hidden` is VISIBILITY, not focus: an Electron window behind
-    // another app is visible and has no focus, and the trader is not looking
-    // at it. A notification is for exactly that state, so the check has to ask
-    // whether the document has focus too.
+    // `document.hidden` isn't enough: a window behind another one is visible but not in use. So check the focus too.
     return typeof document !== 'undefined'
         && !document.hidden
         && (typeof document.hasFocus !== 'function' || document.hasFocus());
 };
 
-/** Ask for notification permission once; safe to call repeatedly. Returns
- *  whether notifications are (or may become) available. */
+/** Asks for permission once. Returns whether notifications are possible. */
 export const ensureNotifyPermission = async (): Promise<boolean> => {
     if (typeof window !== 'undefined' && window.electronAPI?.showNotification) return true;
     if (permission === 'granted') return true;
@@ -90,11 +66,7 @@ export const ensureNotifyPermission = async (): Promise<boolean> => {
     return false;
 };
 
-/**
- * Fire a desktop notification. `silent` keeps it in the notification center
- * without a sound (for non-urgent events). Returns true if a notification was
- * actually posted.
- */
+/** Shows a notification, with `silent` without a sound. True if it was shown. */
 export const notify = async (
     title: string,
     body: string,

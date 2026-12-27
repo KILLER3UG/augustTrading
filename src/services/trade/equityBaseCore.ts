@@ -1,13 +1,6 @@
 /**
- * equityBaseCore — the ONE answer to "which equity base is this number on?".
- *
- * The app has two disjoint equity sources: the trader's manually configured
- * live equity (Settings → Analysis) and the local paper broker's account. They
- * must never be silently substituted for one another: a $10k paper account is
- * not a $10k live account, and a live-sized ticket divided by paper equity is
- * a fabricated risk percentage.
- *
- * Pure: no React, DOM, storage or network.
+ * Which account a number belongs to: the real one, whose size the trader enters in Settings, or the paper account.
+ * Never use one for the other, or the risk in percent would be wrong.
  */
 
 export type EquityBasisKind = 'live_manual' | 'paper_account' | 'unconfigured';
@@ -66,8 +59,7 @@ const positive = (value: unknown): number | null =>
 const finite = (value: unknown): number | null =>
     typeof value === 'number' && Number.isFinite(value) ? value : null;
 
-/** Planned open risk for one live PENDING row: the app's suggested risk when
- *  present, else the notional × the entry→stop distance. 0 when unmeasurable. */
+/** The risk of a planned trade: the suggested amount, or its size times the distance to the stop. 0 when unknown. */
 export const plannedRiskUsdOf = (trade: PendingLiveTrade): number => {
     const stated = positive(trade.suggestedRiskUsd);
     if (stated !== null) return stated;
@@ -96,9 +88,7 @@ const paperOpenRisk = (positions: readonly PaperOpenPosition[] | undefined): { r
     return { risk: Math.round(risk * 100) / 100, count: rows.length };
 };
 
-/** Resolve the basis for the requested context. A live call with no configured
- *  equity returns `unconfigured` even when a paper account exists — that is the
- *  distinction, not a reason to borrow the paper number. */
+/** Without an entered size, a real trade gets `unconfigured`, even if there is a paper account. */
 export const resolveEquityBasis = (input: ResolveEquityBasisInput): EquityBasis => {
     if (input.mode === 'paper') {
         const equity = positive(input.paperEquityUsd);
@@ -148,16 +138,10 @@ export interface ProposalSizingInputs {
 }
 
 /**
- * ONE sizing-input resolver shared by `present_trade` (`computePresentTradeMath`)
- * and `TradeProposalCard` (`proposedTicketSize`), closing O-170:
- *
- * 1. Configured manual live equity (`live_manual`) wins when set.
- * 2. Otherwise a simulated/paper ticket (`paperTicket`) uses the paper account
- *    equity when available (`paper_account`).
- * 3. Fixed dollar risk (`settingsRiskAmountUsd > 0`) applies consistently to
- *    BOTH receipt and card (no silent zeroing on paper tickets); otherwise
- *    `settingsRiskPercent` (falling back to `paperRiskPercent` on a paper
- *    account, then 1%) governs risk.
+ * The numbers for the size of a trade, the same for the check in `present_trade` and the card:
+ * 1. the entered real account, if set
+ * 2. else, for a paper trade, the paper account
+ * 3. a fixed amount to risk goes before the percentage (its default is the paper account's, then 1%)
  */
 export const resolveProposalSizingInputs = (input: {
     paperTicket: boolean;

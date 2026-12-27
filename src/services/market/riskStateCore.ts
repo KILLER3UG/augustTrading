@@ -1,22 +1,9 @@
 /**
- * riskStateCore — the trader's risk state from the journal, pure math over
- * `LoggedTrade[]`.
- *
- * Three reads, all advisory, all refusing when the sample is thin:
- *  - OPEN RISK: rows still `PENDING` are the portfolio's open risk. Heat is
- *    counted in R-units (each open plan risks ~1R by convention — the plan's
- *    own numbers are echoed), grouped by base coin so correlated exposure is
- *    visible.
- *  - DRAWDOWN LIGHT: realized R summed by UTC day and by UTC week; the
- *    traffic-light thresholds are declared constants, not vibes.
- *  - KELLY CEILING: half-Kelly from the CLOSED rows' net R pool (W − (1−W)/R
- *    with R = avgWin/avgLoss), REFUSED under `MIN_TRADES_FOR_KELLY` — a
- *    Kelly number off ten trades is a lie with a formula attached. This is
- *    the one Kelly implementation in the app.
- *
- * P&L is accounting, not the product line: this module exists for the
- * position-sizing and refusal decisions (docs/product/focus.md), and says so
- * in its outputs.
+ * The trader's risk, from the journal. Only advice, and nothing when there are too few trades.
+ * - Open risk: trades still open, about 1R each, grouped by coin.
+ * - Losses of the UTC day and week in R, as a traffic light with fixed limits.
+ * - The Kelly size, halved, from closed trades: W − (1−W)/R with R = average win / average loss. Only from
+ * `MIN_TRADES_FOR_KELLY` trades on.
  */
 
 import type { LoggedTrade } from '../../types/trade';
@@ -83,7 +70,7 @@ export const readRiskState = (
 ): RiskStateRead => {
     const rows = trades ?? [];
 
-    // ── open risk: outcome still PENDING ────────────────────────────────
+    // Open risk
     const openRows: OpenRiskRow[] = [];
     for (const t of rows) {
         if (t.outcome !== 'PENDING') continue;
@@ -129,7 +116,7 @@ export const readRiskState = (
     const light: RiskStateRead['drawdown']['light'] = worst <= thresholds.redR ? 'red'
         : worst <= thresholds.yellowR ? 'yellow' : 'green';
 
-    // ── half-Kelly from the closed net-R pool ───────────────────────────
+    // Half of the Kelly size
     const closedR = rows
         .filter(t => t.outcome === 'WIN' || t.outcome === 'LOSS')
         .map(t => (typeof t.netR === 'number' ? t.netR : typeof t.realizedR === 'number' ? t.realizedR : null))

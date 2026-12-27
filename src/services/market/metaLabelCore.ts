@@ -1,19 +1,7 @@
 /**
- * metaLabelCore — the meta-label read the tools-upgrade task deferred to P3
- * and the owner then asked for: a secondary "take this trade or not / how
- * big" verdict ON TOP of the primary signal.
- *
- * It is ADVISORY BY CONSTRUCTION: the read returns a verdict, a size
- * fraction, and its reasons — it is never wired into the presentation path
- * and can never refuse a card (the gate that refuses lives in
- * `services/trade/proposalGate.ts` and stays the only one). "The agent
- * proposes; deterministic code checks; the trader decides" is untouched.
- *
- * Every rule is a declared threshold over numbers the other tools already
- * measured — the trader's own base rate with its Wilson interval, the
- * portfolio's heat and drawdown light, the Kelly ceiling that refuses under
- * a thin sample. When nothing is measurable, the verdict is `no_data` —
- * never a confident "take" built from nothing.
+ * A second opinion on a plan: take it or not, how large, and why. Only advice; it can't refuse a plan
+ * (services/trade/proposalGate.ts does that). It uses fixed limits on known numbers: the trader's record, open risk,
+ * losses, and the Kelly size. Without numbers the answer is `no_data`.
  */
 
 interface MetaLabelInput {
@@ -25,12 +13,9 @@ interface MetaLabelInput {
     /** The trader's measured base rate for this setup type (null when the
      *  sample was too thin to quote one). */
     baseRate: { sample: number; winRate: number; ciLow: number; ciHigh: number } | null;
-    /** What the rate is conditioned on, stated in the reasons — e.g.
-     *  `regime range:compressed`, or `blended — the … bucket holds 2 …`.
-     *  Absent means the caller did not say, and no scope sentence prints. */
+    /** Which trades the record is about, such as `regime range:compressed`. Shown with the reasons. */
     baseRateScope?: string | null;
-    /** Does the plan's regime match the setup's claimed regime? `null` when
-     *  the caller cannot say (the honest default today). */
+    /** Does the market fit the setup? `null` when not known. */
     regimeApplies: boolean | null;
     /** The half-Kelly ceiling as % of equity, or null when refused (thin
      *  sample). */
@@ -75,11 +60,8 @@ export const metaLabel = (input: MetaLabelInput): MetaLabelRead => {
         };
     }
 
-    // SKIP: the drawdown light is red (the portfolio is in its declared
-    // danger band), or the base rate's OPTIMISTIC bound cannot pay for the
-    // plan after costs. The Wilson bounds arrive as FRACTIONS (0–1) and the
-    // break-even as a PERCENT — the fixtures caught the raw comparison
-    // skipping every plan that had a base rate at all; convert first.
+    // No: losses are in the red range, or even the best likely win rate doesn't cover the costs. The rates are 0–1 and
+    // the break-even is in percent, so convert first.
     if (input.drawdownLight === 'red') {
         reasons.push('drawdown light RED — the declared stop-trading band; the plan waits');
     }
@@ -101,8 +83,7 @@ export const metaLabel = (input: MetaLabelInput): MetaLabelRead => {
         return { verdict: 'reduce', sizeFractionPct: 50, reasons, thresholds: THRESHOLDS, evidence_level: 'documented' };
     }
 
-    // TAKE — with the Kelly ceiling stated when it exists (it never raises
-    // the size; it only reports what the journal supports).
+    // Yes. The Kelly size is only shown and never raises the size.
     if (input.baseRate) {
         reasons.push(`base rate ${(input.baseRate.winRate * 100).toFixed(0)}% over ${input.baseRate.sample}${input.baseRateScope ? ` (${input.baseRateScope})` : ''} (Wilson 95% ${(input.baseRate.ciLow * 100).toFixed(0)}–${(input.baseRate.ciHigh * 100).toFixed(0)}%) vs break-even ${input.breakEvenWinRatePct !== null ? input.breakEvenWinRatePct.toFixed(1) + '%' : 'n/a'}`);
     }

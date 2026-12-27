@@ -1,21 +1,9 @@
 /**
- * derivativesCore — the positioning reads, pure math over the derivatives
- * series the app already fetches.
- *
- * Every threshold here is a DECLARED STARTING PARAMETER to validate, not an
- * edge: the quadrant deadband, the divergence persistence, the funding
- * extreme floor, the liquidation-intensity bands (<2% normal, 2–5%
- * stressed, >5% cascade). They are printed in the outputs so the ablation —
- * and the trader — can disagree with them from the numbers themselves.
- *
- * Honesty rules this module keeps:
- *  - Divergences require PERSISTENCE (consecutive aligned bars), never a
- *    single spike.
- *  - A series that is too short or missing makes its read unavailable —
- *    never zero, never a stand-in sentiment.
- *  - Depth is stated: funding history is ~21 settlements (7 days at every 8 h, less for a coin that settles more often), OI history
- *    24×1h (1 day). A percentile off 21 points is coarse, and the note says
- *    so. Any future training use must respect that depth (tools-upgrade §5).
+ * Reads open interest, funding, long/short ratios and liquidations. The limits are first guesses, not proven, and are
+ * shown with every result.
+ * - A divergence needs several candles in a row.
+ * - Too little data gives no result, never 0.
+ * - Funding goes back about 21 payments (7 days at one every 8 hours) and open interest 24 hours. The results say so.
  */
 
 export interface PriceRow { t: number; close: number }
@@ -44,11 +32,8 @@ export interface OiPriceState {
 const pct = (a: number, b: number): number => b !== 0 ? ((a - b) / b) * 100 : 0;
 
 /**
- * The price/OI quadrant read. Both series ascend; the window is the tail
- * where they overlap (matched by index from the end). The quadrant names
- * who is acting: price↑/OI↑ new longs, price↓/OI↑ new shorts, price↑/OI↓
- * short covering, price↓/OI↓ long liquidation — flat when either one is
- * inside the deadband: nobody measurably came in or left.
+ * Price and open interest together, over the time both have. Both up: new longs. Price down, open interest up: new
+ * shorts. Price up, open interest down: shorts closing. Both down: longs being closed. Small changes count as none.
  */
 export const oiPriceState = (
     prices: PriceRow[],
@@ -59,8 +44,7 @@ export const oiPriceState = (
     const persistenceBars = options.persistenceBars ?? 3;
     if (prices.length < 3 || oi.length < 3) return null;
 
-    // Align from the tail: the last min(len) rows of each (both are 1h
-    // series in practice; a coarse index match is what the data supports).
+    // Matched from the end. Both are hourly.
     const n = Math.min(prices.length, oi.length);
     const p = prices.slice(-n);
     const o = oi.slice(-n);
@@ -87,8 +71,7 @@ export const oiPriceState = (
         '24h': oiAt(24) !== null ? Math.round(pct(last, oiAt(24) as number) * 100) / 100 : null,
     };
 
-    // Persistence divergence: per aligned bar, sign(priceΔ) vs sign(oiΔ);
-    // count consecutive disagreements ending at the newest bar.
+    // How many candles in a row, up to the newest, moved in opposite directions?
     const barDir = (a: number, b: number): number => (b - a > 0 ? 1 : b - a < 0 ? -1 : 0);
     let consecutive = 0;
     for (let i = n - 1; i >= 1; i--) {
@@ -128,12 +111,7 @@ export interface FundingState {
     thresholds: { extremeAbsRate: number; driftPoints: number };
 }
 
-/**
- * The funding read. `extreme` is |rate| ≥ `extremeAbsRate` (default 0.05% =
- * 0.0005 per settlement — a declared starting parameter). The divergence
- * needs the drift to be persistent (3-settlement means on each side), not a
- * single print.
- */
+/** Funding: `extreme` from 0.05% per payment. A change needs the average of 3 payments on each side. */
 export const fundingState = (
     history: FundingRow[],
     current: number | null,
@@ -143,10 +121,7 @@ export const fundingState = (
     options: { extremeAbsRate?: number } = {},
 ): FundingState => {
     const extremeAbsRate = options.extremeAbsRate ?? 0.0005;
-    // The drift below reads the TAIL as "recent" and the HEAD as "older", so the
-    // rows must be oldest-first. Callers are supposed to sort, but a venue that
-    // answers newest-first would silently invert drift and divergence; when the
-    // rows carry usable timestamps, order them here too.
+    // The oldest must come first, or the change would be the wrong way round. So sort again if there are times.
     const ordered = history.length > 1 && history.every(h => Number.isFinite(h.t))
         ? [...history].sort((a, b) => a.t - b.t)
         : history;
@@ -195,12 +170,7 @@ export interface PositioningState {
     note: string;
 }
 
-/**
- * The positioning snapshot, each row labeled with or against the price
- * trend (trend = last close vs the first of the window). Single 5m samples
- * with NO history depth — the note must ride every output so nobody reads a
- * snapshot as a build-up.
- */
+/** Long and short ratios against the price trend. Each is a single 5m value, and the note must say so. */
 export const positioningState = (
     parts: {
         takerRatio: number | null;
@@ -241,10 +211,8 @@ export interface LiquidationRisk {
 }
 
 /**
- * Liquidation/OI intensity in the declared bands (<2% normal, 2–5%
- * stressed, >5% cascade — starting parameters to validate).
- * `windowMinutes` says how much of that hour August has listened: under 60 the
- * intensity is a minimum.
+ * Liquidations against open interest: under 2% normal, 2–5% stressed, above that a cascade. `windowMinutes` is how much
+ * of the hour August has listened; under 60, the value is a minimum.
  */
 export const liquidationRisk = (
     parts: {

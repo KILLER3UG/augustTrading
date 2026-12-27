@@ -1,25 +1,7 @@
 /**
- * ChartFrame — the shared chart wrapper. Consumed by the trade chart
- * (variant="plain"), the equity-curve dashboard, the dock charts and the
- * remaining Recharts dashboards (variant="card"/"plain"); every chart surface
- * now goes through this one frame.
- *
- * The app has two chart renderers (`components/trade/TradingChart.tsx` uses
- * lightweight-charts on a canvas; the dashboards use Recharts). They used to
- * each own a card, a loading placeholder, an empty copy and an error line.
- * This wrapper is the shared half: ONE frame, ONE state machine, ONE
- * responsive plot box. The renderer still owns its own plot — no chart code
- * is duplicated and no third chart component is created.
- *
- * `variant="plain"` is for a surface that already owns its chrome (the trade
- * chart's toolbar): it renders only the plot box and the state overlay.
- * `variant="card"` adds the framed panel, title and actions for dashboards
- * and docks. In BOTH variants `children` stay mounted while a state is
- * showing — a canvas host or a Recharts container must keep its size so it
- * measures correctly the moment data arrives.
- *
- * Every transition here is transform/opacity through the `motion-*` tokens;
- * nothing animates a dimension, so a resizing panel never fights a frame.
+ * The frame around every chart: size, loading, empty and error states. It draws no chart itself. `plain` has only the
+ * area and its states, for a chart with a toolbar of its own; `card` adds a border, a title and buttons. The chart
+ * stays mounted while a state is showing, so that it can measure its size.
  */
 import React from 'react';
 import { AlertCircle, BarChart3, RefreshCw } from './Icons';
@@ -82,9 +64,7 @@ const StateOverlay: React.FC<Pick<ChartFrameProps, 'state' | 'message' | 'onRetr
         return (
             <div className="motion-fade absolute inset-0 flex items-center justify-center bg-surface-page/85 p-4">
                 <div className="flex flex-col items-center gap-2 text-center">
-                    {/* Monochrome: red is reserved for candles, price/PnL and
-                        Long/Short/Approve/Reject semantics — a data outage is
-                        an error state, not a trade signal, so it reads in ink. */}
+                    {/* Not red: red is for prices, losses and rejecting. */}
                     <AlertCircle className="h-5 w-5 text-zinc-400" aria-hidden="true" />
                     <p className="max-w-xs text-ui-dense leading-relaxed text-zinc-400">
                         {message ?? 'Chart data is unavailable.'}

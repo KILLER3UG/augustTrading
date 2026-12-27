@@ -1,9 +1,6 @@
 /**
- * Pre-trade checklist — FTMO-derived defaults, OFF by
- * default. The checklist rides the log-trade capture path: when enabled,
- * the capture modal shows the items as checkboxes and the completion count
- * is stored on the trade (`checklistCompleted`), feeding adherence stats.
- * Pure helpers here; the UI is DataCaptureModal, the toggle is in Settings.
+ * The checklist before a trade, off by default (Settings). When on, it shows while a trade is logged, and what was
+ * ticked is stored with the trade.
  */
 
 export interface ChecklistItem {
@@ -22,17 +19,10 @@ export const DEFAULT_CHECKLIST: ChecklistItem[] = [
 
 const PREF_KEY = 'trading_checklist_v1';
 
-/** The checklist's COUNT cap. Items are the defaults plus whatever the trader
- *  adds, and the list rides every trade capture; the store had no bound. 30 is
- *  far past a usable pre-trade list and keeps the blob small.
- *
- *  The cap KEEPS the defaults and the trader's NEWEST custom items, and it
- *  applies on BOTH paths: a write caps what it stores, and a read caps a legacy
- *  over-cap blob before it rides every capture. The stored list is
- *  append-ordered and carries no per-item timestamp, so position is the only
- *  recency record: the oldest custom items (the front of the custom run) go
- *  first. A path that drops items SAYS so instead of shrinking the list
- *  silently. */
+/**
+ * At most this many items. The defaults and the newest own items stay. Applied when reading and writing; the list has
+ * no times, so the order says which are oldest. Dropping some is reported.
+ */
 export const MAX_CHECKLIST_ITEMS = 30;
 
 export interface ChecklistConfig {
@@ -51,10 +41,7 @@ const valid = (raw: unknown): ChecklistConfig | null => {
 
 const DEFAULT_IDS = new Set(DEFAULT_CHECKLIST.map(i => i.id));
 
-/** Keep the defaults plus the NEWEST custom items, preserving stored order.
- *  A default is pinned by id; the remaining slots go to the tail, because the
- *  list is append-ordered and an item's position is its only recency record.
- *  The output is the input order minus the dropped oldest custom items. */
+/** Keeps the defaults and the newest own items, in their order. */
 const fitChecklistItems = (items: ChecklistItem[]): { items: ChecklistItem[]; dropped: number } => {
     if (items.length <= MAX_CHECKLIST_ITEMS) return { items, dropped: 0 };
     const keep = new Array<boolean>(items.length).fill(false);
@@ -80,8 +67,7 @@ const reportDropped = (dropped: number): void => {
     }
 };
 
-/** Read the stored checklist config (defaults: OFF, standard items). A legacy
- *  over-cap blob is fitted here too, so it cannot ride every capture. */
+/** The stored checklist. A list that is too long is shortened here too. */
 export const loadChecklistConfig = (): ChecklistConfig => {
     try {
         const raw = localStorage.getItem(PREF_KEY);
@@ -105,17 +91,12 @@ export const saveChecklistConfig = (cfg: ChecklistConfig): ChecklistConfig => {
     return capped;
 };
 
-/**
- * Completion summary stored on the trade: how many items were checked and
- * of how many. `checked` is the set of item ids the user ticked.
- */
+/** How many were ticked, out of how many. `checked` has their ids. */
 /** One recorded pre-trade checklist, per item. */
 export interface ChecklistResult {
     done: number;
     total: number;
-    /** Every item in checklist order, ticked or not. The COUNT could never say
-     *  which guard was skipped — and "the loss came after skipping 'news
-     *  checked'" is the only version of this that teaches anything. */
+    /** Every item, ticked or not, so that one can see which was skipped. */
     items: Array<{ id: string; label: string; checked: boolean }>;
 }
 

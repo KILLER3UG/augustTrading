@@ -1,25 +1,5 @@
-// The skill library: the Studio, the trade plans it writes, and the forged-tool
-// queue.
-//
-// It has had three homes. A full-screen surface in the rail (two ways to reach
-// one library with two chrome treatments), then Settings → Skills under a
-// "Customize" shortcut, then a tab of the Learning surface — and it is a
-// SURFACE again since 2026-11-08 (v4 plan, D2), which reverses the removal
-// `docs/plan/open-items.md` §5 Q2 argued for. The file moved out of
-// `settings/tabs/` with it, because a component that belongs to no dialog
-// should not live in one.
-//
-// The Studio is `flex h-full` with its own scroll, so it gets a measured box
-// rather than the surrounding column's auto height — otherwise it collapses to
-// its own header.
-//
-// THE SHAPE, from the reference's Skills page: a page title, then
-// the primary list, then the SECONDARY groups as category rows — the group's
-// name in muted text with a raised pill beside it, saying what the group
-// actually holds. The reference's own second row ("Agentic-Trading" with a
-// "System" pill) is that shape, and the two groups below the Studio are
-// August's version of it: a name, and a pill that names the fact a reader
-// would otherwise have to dig the subtitle out for.
+// The skills page: the skills, the trade plans made from them, and the tools waiting for approval. The skill list
+// scrolls by itself, so it needs a fixed height, or it would shrink to its heading.
 import React from 'react';
 import ToolForgeManager from '../settings/ToolForgeManager';
 import StrategyPlans from '../settings/StrategyPlans';
@@ -34,10 +14,7 @@ const SkillsLibrary: React.FC<{ studio?: React.ReactNode }> = ({ studio }) => {
             <div className="border-t border-hairline pt-4">
                 <div className="flex items-center gap-2">
                     <h3 className="text-ui-sm text-zinc-500">Trade plans</h3>
-                    {/* The pill names what the list HOLDS (the per-row chips carry
-                        each plan's state) — it read "Active only" while drafts and
-                        retired plans are listed here too, and only an ACTIVE one
-                        reaches the desk. */}
+                    {/* The label says what is listed, drafts and ended plans too. Only active ones reach the model. */}
                     <StatusPill tone="neutral">Draft · Active · Retired</StatusPill>
                 </div>
                 <p className="mt-1 text-ui-dense text-zinc-500">

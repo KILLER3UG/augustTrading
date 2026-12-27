@@ -1,15 +1,7 @@
 /**
- * useBackgroundCompaction — runs the 80% summarizer when the tab is idle.
- *
- * The whole point is that the trader never waits for it. So:
- *  · it is scheduled in `requestIdleCallback`, not in an effect that blocks a
- *    paint, and it skips entirely while a request is streaming (`busy`);
- *  · the model call happens once per conversation per usage level, deduped in
- *    `summarizeOnce`;
- *  · a failure is silent — the send path still compacts structurally, exactly
- *    as it did before this hook existed;
- *  · the digest is only ever stored, never shown, so a bad summary cannot
- *    interrupt the conversation. It is injected on the NEXT request instead.
+ * Writes the summary of a long conversation while nothing else is going on, so that the trader never waits for it. Once
+ * per conversation and size. If it fails, the next message is shortened without a summary. The summary isn't shown,
+ * only sent with the next request.
  */
 
 import { useEffect, useRef } from 'react';
@@ -26,8 +18,7 @@ import {
     shouldStartPrecompute,
 } from '../services/providers/backgroundCompaction';
 
-/** The one small-model call the job needs. Returns '' when nothing is ready —
- *  a session with no configured provider simply never gets a digest. */
+/** One request to a small model. '' when none is set up. */
 export type CompactionComplete = (prompt: string) => Promise<string>;
 
 interface BackgroundCompactionOptions {
@@ -35,11 +26,9 @@ interface BackgroundCompactionOptions {
     conversationId: string | null;
     messages: readonly ChatMessage[];
     windowTokens: number;
-    /** True while a turn is streaming. Summarizing mid-turn would spend a
-     *  second model call against the same provider for no benefit. */
+    /** True during an answer; a second request then would only cost. */
     busy: boolean;
-    /** Already-stored digest. A conversation that has one does not re-summarize
-     *  until it has grown substantially past the trigger. */
+    /** With a summary, a new one is made only after the conversation has grown a lot. */
     existingSummary?: string;
     complete: CompactionComplete | null;
     onSummary: (summary: string, conversationId: string) => void;
@@ -52,8 +41,7 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
     const lastResponseAtRef = useRef<number | null>(null);
 
     useEffect(() => {
-        // Switching threads or clearing a summary (e.g. on rewind) resets the
-        // 10% growth floor so the new or rewound branch can compact normally.
+        // A new conversation or one that was rewound starts counting again.
         lastRunTokens.current = 0;
     }, [conversationId]);
 
@@ -71,8 +59,7 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
         if (!conversationId || busy || !complete) return;
         const usage = compactionUsage(messages, windowTokens);
         const nowMs = Date.now();
-        // `takeReady` consumes what it returns, so the trigger is checked first:
-        // a summary that finished early stays held until it is needed.
+        // `takeReady` uses up what it returns, so check first whether it is needed.
         const readyPrecompute = shouldCompact(usage)
             ? backgroundCompactionStore.takeReady(conversationId, usage.tokens, summarizableSlice(messages).older)
             : null;
@@ -81,8 +68,7 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
             onSummary(readyPrecompute.summaryText, conversationId);
             return;
         }
-        // A thread too short to summarize is not a failed precompute: skip it,
-        // or a few long messages would use up the failure budget for good.
+        // A short conversation is no failure; counting it would use up the tries.
         const precomputeDue = canSummarize(messages) && shouldStartPrecompute({
             currentTokens: usage.tokens,
             ceilingTokens: Math.floor(windowTokens * 0.9),
@@ -91,8 +77,7 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
             failures: backgroundCompactionStore.getFailures(conversationId),
         });
         if (!shouldCompact(usage) && !precomputeDue) return;
-        // Re-summarizing the same size buys nothing. Require the conversation to
-        // have grown by another 10% of the window since the last digest.
+        // Only when it grew by another 10% of the window.
         if (existing && usage.tokens - lastRunTokens.current < windowTokens * 0.1) return;
 
         let cancelled = false;
@@ -109,9 +94,8 @@ export const useBackgroundCompaction = (options: BackgroundCompactionOptions): v
                     // recent turn leaves it valid.
                     covered: summarizableSlice(messages).older,
                     summarize: async () => {
-                        // Its own dedupe key: sharing the conversation's would hand
-                        // this run, made from rows a rewind may since have removed,
-                        // to the trigger path below.
+                        // A key of its own. Otherwise the part below could get this result, which may contain messages
+                        // since removed.
                         const res = await summarizeOnce(`${conversationId}::precompute`, { messages, windowTokens, complete, aheadOfTrigger: true });
                         return res?.summary ?? '';
                     },

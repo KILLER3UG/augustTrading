@@ -1,17 +1,7 @@
 /**
- * paperDeskCore — pure, DOM-free parser for the Paper desk status JSON.
- *
- * `quant/paper_desk.py` › `write_status_file` writes `get_desk_status()` plus
- * `generated_utc` atomically to `quant/state/paper_desk_status.json`; the Tauri
- * command `paper_desk_status` (`src-tauri/src/commands/paper_desk.rs`) reads it
- * and the "Paper desk" settings card renders it. The app never runs Python.
- *
- * Defensive by rule: a missing or non-numeric number stays `null` (never 0),
- * a missing curve is all-null, and anything that is not a status-shaped object
- * returns `null` so the card renders nothing.
- *
- * Zero React, DOM, `window`, `localStorage`, or network imports
- * (`check:boundaries`).
+ * Reads the status of the paper trading desk for its card in Settings. `quant/paper_desk.py` writes the file, the Rust
+ * side (`src-tauri/src/commands/paper_desk.rs`) loads it, and the app never runs Python. A missing number stays `null`,
+ * never 0. If it isn't a status at all, the card shows nothing.
  */
 
 import { isRecord } from '../../utils/isRecord';
@@ -112,8 +102,7 @@ const boolOrNull = (value: unknown): boolean | null =>
 const stateOf = (value: boolean | null): PaperDeskCheckState =>
     value === null ? 'unknown' : value ? 'pass' : 'fail';
 
-/** The writer emits 0 / 1.0 / true when nothing was measured yet: with a sample
- *  count of 0, or no count at all, the figure is a placeholder and reads as missing. */
+/** With a count of 0 or none, the value is only a placeholder. */
 const measured = (count: number | null, value: number | null): number | null =>
     count === null || count === 0 ? null : value;
 
@@ -218,14 +207,7 @@ const parseBasket = (raw: unknown): PaperDeskBasket => {
     return { curve, longs, shorts };
 };
 
-/**
- * Parse the paper desk status file content into the card model.
- *
- * Accepts the already-parsed JSON value or the raw JSON text. Returns `null`
- * when the input is not a status-shaped object (including `{}`, arrays,
- * numbers, blank or malformed JSON text): a status carries a boolean
- * `initialized` or a `curves` object. Every missing number stays `null`.
- */
+/** Takes JSON or its text. Null when it isn't a status, which has `initialized` or `curves`. */
 export const parsePaperDeskStatus = (raw: unknown): PaperDeskModel | null => {
     let value: unknown = raw;
     if (typeof raw === 'string') {

@@ -1,32 +1,18 @@
 /**
- * jsonStore — the one JSON layer over `storeBackend`.
- *
- * Every store that persists JSON through `storeBackend` used to repeat the
- * same three steps: read, `JSON.parse` in a try/catch, validate; then
- * `JSON.stringify` and write. The copies drifted (one store served `[]` on a
- * parse error while another failed closed), so this module owns that path once.
- *
- * A key carries its value type (`JsonStoreKey<T>`), so a reader and a writer
- * for the same store cannot disagree about `T`. Bounds are optional and apply
- * on WRITE: a count bound keeps the newest items of an array, a byte bound
- * refuses a payload over the limit. A store that already trims with its own
- * policy (a pin set, a status-aware prune) keeps that policy and passes no
- * bound here.
+ * Reads and writes JSON in `storeBackend`, with a check of what was read. `JsonStoreKey<T>` ties a key to its type.
+ * When writing, a limit on the number of items (the newest stay) or on the size can be set. Stores with rules of their
+ * own pass none.
  */
 
 import { readStore, removeStore, writeStore } from './storeBackend';
 
-/**
- * A store key tagged with the shape stored under it. A plain string is still
- * assignable (the tag is optional), so a dynamic key needs no ceremony.
- */
+/** A key with the type of its value. A plain string works too. */
 export type JsonStoreKey<T> = string & { readonly __jsonStoreValue?: T };
 
 export const jsonStoreKey = <T>(key: string): JsonStoreKey<T> => key as JsonStoreKey<T>;
 
 export interface JsonBounds {
-    /** Keep at most this many array items. The newest are LAST, as everywhere
-     *  else in the store layer, so the oldest are the ones dropped. */
+    /** The newest are at the end, so the oldest are dropped. */
     maxItems?: number;
     /** Refuse a serialized payload longer than this many characters. */
     maxChars?: number;
@@ -84,8 +70,7 @@ export const readJsonRaw = async <T = unknown>(
     key: JsonStoreKey<T>,
 ): Promise<{ ok: true; value: string | null } | { ok: false; error: string }> => readStore(key);
 
-/** Write bytes the caller already serialized (a retry payload, a migrated
- *  copy). The one write-error path still applies. */
+/** Writes text that is already JSON. */
 export const writeJsonRaw = async (key: JsonStoreKey<unknown>, raw: string): Promise<JsonWrite> => {
     const res = await writeStore(key, raw);
     return res.ok ? { ok: true } : { ok: false, error: res.error ?? 'store write failed' };
