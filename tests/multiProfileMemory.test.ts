@@ -12,19 +12,11 @@ import { handleAgentRequest } from '../src/services/infrastructure/agentBridgeSe
 import { executeDeskTool } from '../src/services/analysis/deskTools/executor';
 import { mergeProfileTrades } from '../src/hooks/useMultiProfileTrades';
 import { buildStrategyEdgeReport } from '../src/services/journal/multiProfileTradeLog';
-import {
-    GLOBAL_MEMORY_KEY,
-    addScopedMemory,
-    buildGlobalMemoryIndexSync,
-    deleteScopedMemory,
-    formatScopedMemoryRead,
-    primeGlobalMemoryCache,
-    profileExtKey,
-    readGlobalMemories,
-    readProfileMemoriesAny,
-    resolveMemoryTarget,
-    updateScopedMemory,
-} from '../src/services/learning/scopedMemory';
+import { addScopedMemory, deleteScopedMemory, updateScopedMemory } from '../src/services/learning/sharedMemory/changeMemories';
+import { formatScopedMemoryRead } from '../src/services/learning/sharedMemory/formatMemories';
+import { GLOBAL_MEMORY_KEY, profileExtKey } from '../src/services/learning/sharedMemory/memoryLists';
+import { resolveMemoryTarget } from '../src/services/learning/sharedMemory/memoryTarget';
+import { buildGlobalMemoryIndexSync, readGlobalMemories, readProfileMemoriesAny } from '../src/services/learning/sharedMemory/readMemories';
 import {
     drainWsTicksForAllProfiles,
     sweepAllProfilePaperAccounts,
@@ -86,7 +78,7 @@ describe('multi-profile directory & scoped/global memory', () => {
         await setPreference(GLOBAL_MEMORY_KEY, '[]');
         await setPreference(profileExtKey('codex'), '[]');
         await setPreference(profileExtKey('claude'), '[]');
-        await primeGlobalMemoryCache();
+        await readGlobalMemories();
     });
 
     it('validates profile names and rejects reserved names', () => {

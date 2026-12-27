@@ -18,7 +18,8 @@ import { getHarnessSettings } from '../../utils/harnessSettings';
 import { filterMemoryWrite } from '../../utils/memoryWriteFilters';
 import { getPaperAccount, paperAccountSnapshot, updatePaperConfigForUser } from '../paper/PaperBrokerService';
 import { readSignals } from '../signals/signalLedger';
-import { addScopedMemory, readGlobalMemories, readProfileMemoriesAny, syncExtMemoriesToActiveNotebook } from '../learning/scopedMemory';
+import { addScopedMemory } from '../learning/sharedMemory/changeMemories';
+import { readGlobalMemories, readProfileMemoriesAny, syncExtMemoriesToActiveNotebook } from '../learning/sharedMemory/readMemories';
 import { isMemoryWriteAllowed } from '../learning/memorySwitch';
 
 export const MAX_AGENT_PROFILES = 20;

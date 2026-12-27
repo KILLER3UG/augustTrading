@@ -1,7 +1,7 @@
 import { getActiveUsername } from '../../../../utils/activeUser';
 import { normalizeProfileName, resolveExistingProfileName } from '../../../infrastructure/profileDirectory';
 import { isMemoryWriteAllowed } from '../../../learning/memorySwitch';
-import { resolveMemoryTarget, type MemoryScope } from '../../../learning/scopedMemory';
+import { resolveMemoryTarget, type MemoryScope } from '../../../learning/sharedMemory/memoryTarget';
 import type { DeskToolCall, DeskToolContext } from '../types';
 
 /**
