@@ -461,7 +461,7 @@ export const EXPORT_RAW_KEY_CAP_BYTES = 512 * 1024;
  *
  *  - chat sessions 32 MiB — the store's own file ceiling
  *    (`crates/august-runtime/src/store.rs` MAX_VALUE_BYTES), and above the desktop byte budget
- *    (`chatSessions.storedCharsBudget`, 24 M chars). Entries are no longer
+ *    (`chatSessionLimits.storedCharsBudget`, 24 M chars). Entries are no longer
  *    count-capped (owner ruling, 2026-10-27); images are stripped first.
  *  - session drawings 1 MB — `chartDrawings.ts:54-55` bounds a coin at 40 drawings ×
  *    200 points (≈180 KB), and one key holds EVERY coin traded in that session;

@@ -24,7 +24,8 @@ import { parseComposerRefs, focusLineForRefs, parseSlashSkillInvocation } from '
 import { recordBotTurnOutcome } from '../agents/botLearning';
 import { sanitizeErrorText } from '../../utils/runStatus';
 import { getActiveUsername } from '../../utils/activeUser';
-import { titleFromMessage, entriesForSession } from './chatSessions';
+import { titleFromMessage } from './chatSessions';
+import { entriesForSession } from './chatThread';
 import { savedIdsOf } from '../../utils/agentThreads';
 import { savedMessages } from './savedChats';
 import * as chatStore from './chatStore';

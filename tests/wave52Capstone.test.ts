@@ -19,7 +19,8 @@ installWindowShim({ localStorage: storageShim, animationFrame: true });
 installDocumentShim({ canvas: true });
 
 import { MessageRole, type Kline, type Message } from '../src/types';
-import { entriesForSession, type ProjectedChatEntry } from '../src/services/trade/chatSessions';
+import type { ProjectedChatEntry } from '../src/services/trade/chatSessionTypes';
+import { entriesForSession } from '../src/services/trade/chatThread';
 import { compactConversationEntries, type CompactEntryInput } from '../src/services/trade/compactCore';
 import {
     saveCompactUndo,

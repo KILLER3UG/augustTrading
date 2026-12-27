@@ -7,9 +7,10 @@ The Chart AI dock keeps its conversations in two keys, and they are different ki
 | `trade_chat_sessions_v1_<user>` | JSON array of `ChatSession` | the transcripts, titles, chart setup and composer choices |
 | `trade_chat_active_v1_<user>` | one plain string | the id of the dock session last shown — a restore **cache** |
 
-Three modules split the work. `src/services/trade/chatStore.ts` is the in-memory singleton that
-owns both keys at runtime and survives a surface switch; `src/services/trade/chatSessions.ts` owns
-the persisted session shape, its validation and its bounds; and
+Five modules split the work. `src/services/trade/chatStore.ts` is the in-memory singleton that
+owns both keys at runtime and survives a surface switch; `src/services/trade/chatSessions.ts`
+loads and saves the sessions; `src/services/trade/chatSessionTypes.ts` declares their shape;
+`src/services/trade/chatSessionLimits.ts` owns the bounds; and
 `src/services/trade/activeConversationPointer.ts` is the only module that names the active key.
 
 The sessions key goes through `src/services/infrastructure/storeBackend.ts`: on desktop the bytes
@@ -49,7 +50,7 @@ therefore kept in its own `conversation_pins_v1:<user>` key, not on the session 
   as `interrupted` rows instead of losing a whole run.
 - **Readers:** `loadSessions` (used by `chatStore.rehydrate` and `storedSessionBindings`),
   `primeChatSessions` (awaited before the first paint in `src/index.tsx` and again by the profile
-  loader), and `entriesForSession` / `liveEntryFromMessage`, which project App `Message` rows into
+  loader), and `entriesForSession` / `liveEntryFromMessage` in `src/services/trade/chatThread.ts`, which project App `Message` rows into
   the dock's shape so both homes read one thread.
 - **Backup/restore:** `ExportService` writes and reads the key through its raw-localStorage sweep.
 
@@ -60,11 +61,11 @@ write fit.
 
 | Bound | Owner |
 |---|---|
-| `MAX_SESSIONS` = 12 | `src/services/trade/chatSessions.ts` |
-| `MAX_PINNED_SESSIONS` = 10 | `src/services/trade/chatSessions.ts` |
-| `MAX_STORED_CHARS` = 3,500,000 (browser) | `src/services/trade/chatSessions.ts` |
-| `storedCharsBudget()` = 24,000,000 on `desktop-files` | `src/services/trade/chatSessions.ts` |
-| `MAX_IMAGE_CHARS` = 1,200,000 per entry image | `src/services/trade/chatSessions.ts` |
+| `MAX_SESSIONS` = 12 | `src/services/trade/chatSessionLimits.ts` |
+| `MAX_PINNED_SESSIONS` = 10 | `src/services/trade/chatSessionLimits.ts` |
+| `MAX_STORED_CHARS` = 3,500,000 (browser) | `src/services/trade/chatSessionLimits.ts` |
+| `storedCharsBudget()` = 24,000,000 on `desktop-files` | `src/services/trade/chatSessionLimits.ts` |
+| `MAX_IMAGE_CHARS` = 1,200,000 per entry image | `src/services/trade/chatSessionLimits.ts` |
 | `PANEL_MAX_MODELS` = 5, `TITLE_MAX` = 36, actions ≤ 50 per entry | `src/services/trade/chatSessions.ts` |
 
 There is deliberately **no** per-chat entry cap and no reasoning-text cut (owner ruling

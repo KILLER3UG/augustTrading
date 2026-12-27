@@ -11,6 +11,7 @@ installStorageShim();
 installWindowShim();
 
 const cs = await import('../src/services/trade/chatSessions');
+const { storedCharsBudget } = await import('../src/services/trade/chatSessionLimits');
 
 test('a store of screenshots over the budget saves under it, words intact, newest image kept', async () => {
     const image = `data:image/png;base64,${'A'.repeat(1_000_000)}`;
@@ -20,13 +21,13 @@ test('a store of screenshots over the budget saves under it, words intact, newes
             id: `bb-${s}-${i}`, role: i === 0 ? 'user' : 'ai', text: `words ${s}.${i}`, tools: [], image, at: s * 10 + i,
         })),
     })) as unknown as import('../src/services/trade/chatSessions').ChatSession[];
-    assert.ok(JSON.stringify(sessions).length > cs.storedCharsBudget(), 'the fixture is over the budget');
+    assert.ok(JSON.stringify(sessions).length > storedCharsBudget(), 'the fixture is over the budget');
 
     cs.saveSessions(sessions, []);
     await new Promise(r => setTimeout(r, 20));
     const raw = localStorage.getItem(cs.storageKey());
     assert.ok(raw, 'the transcript was written');
-    assert.ok(raw!.length <= cs.storedCharsBudget(), `${raw!.length} chars is over the ${cs.storedCharsBudget()} budget`);
+    assert.ok(raw!.length <= storedCharsBudget(), `${raw!.length} chars is over the ${storedCharsBudget()} budget`);
     const saved = JSON.parse(raw!) as Array<{ id: string; entries: Array<{ text: string; image?: string }> }>;
     const words = saved.flatMap(s => s.entries.map(e => e.text));
     for (let s = 0; s < 4; s += 1) for (let i = 0; i < 2; i += 1) {

@@ -76,7 +76,7 @@ flowchart TD
     TR --> LW["live writer — applyCasualStreamUpdate src/hooks/analysisPipeline/streamThrottlers.ts, peel per frame; flush BEFORE the settle write useAnalysisPipeline.ts"]
     CST --> LW
     ENS --> MERGE
-    LW --> MERGE["entriesForSession — src/services/trade/chatSessions.ts, parameter literally named canonical "]
+    LW --> MERGE["entriesForSession — src/services/trade/chatThread.ts, parameter literally named canonical "]
     SCDT --> PT["present_trade → runPresentTrade src/services/trade/presentTradeTool.ts → the row's card, in EITHER home"]
 ```
 
@@ -130,7 +130,7 @@ keyed by the row id `entriesForSession` already shares.
 visibly running on the other, and switching mid-answer does not restart,
 duplicate or hide it.
 
-- Chat → dock: `liveEntryFromMessage` (`src/services/trade/chatSessions.ts › liveEntryFromMessage`)
+- Chat → dock: `liveEntryFromMessage` (`src/services/trade/chatThread.ts › liveEntryFromMessage`)
   carries `Message.isStreaming` onto the projected row, so an Agents-surface run
   keeps its activity line, its open work card and its live text after the trader
   hops to the chart. Without that one field the dock showed a FINISHED answer
@@ -502,7 +502,7 @@ editor prints the source that won (user, measured, model-reported or assumed).
 
 ```mermaid
 flowchart TD
-    MSG["App messages — canonical, useConversations, no cap (owner ruling 2026-10-27)"] --> MER["entriesForSession src/services/trade/chatSessions.ts — App rows, dock entries overwrite by id"]
+    MSG["App messages — canonical, useConversations, no cap (owner ruling 2026-10-27)"] --> MER["entriesForSession src/services/trade/chatThread.ts — App rows, dock entries overwrite by id"]
     CS["chatStore singleton — survives unmount, owns AbortControllers"] --> MER
     MER --> PANE["agentThreads.ts deskThread — the dock's desk pane drops room rows and drops only a POSITIVE botId claim"]
     CS --> LS["localStorage trade_chat_sessions_v1_&lt;user&gt; — debounced, streaming stripped"]
@@ -1297,7 +1297,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 30 | model or trader → skill document | `skill_index` / `skill_write` in `executeDeskTool src/services/analysis/DeskToolsService.ts › executeDeskTool` → `writeSkillFile src/services/learning/SkillFileService.ts › writeSkillFile`; a create scans the library first and a near-duplicate is refused — see G.3 |
 | 31 | skill document → next prompt | `rankedMatchedSkills src/services/learning/MemoryRetrievalService.ts › rankedMatchedSkills` / `resolveInvokedSkills src/services/learning/SkillFileService.ts › resolveInvokedSkills` — closes into 24's stage 3 |
 | 32 | logged trade → memory + autopilot | `useTradeLogging src/hooks/useTradeLogging.ts › useTradeLogging` writes the journal row and the memory note → MemoryService; proposedTrade leaves outcome PENDING so the autopilot watches it |
-| 33 | App messages + dock entries → one thread | `entriesForSession src/services/trade/chatSessions.ts › entriesForSession` |
+| 33 | App messages + dock entries → one thread | `entriesForSession src/services/trade/chatThread.ts › entriesForSession` |
 | 34 | chatStore → localStorage | `saveSessions src/services/trade/chatSessions.ts › saveSessions` → debounced key |
 | 35 | App → profile persistence → engine | `useProfilePersistence src/hooks/useProfilePersistence.ts › useProfilePersistence` → `dbService` or `SqliteService` |
 | 36 | providers → Preferences, keys encrypted | `saveProviderConfigs src/services/infrastructure/ProviderConfigService.ts › saveProviderConfigs` writes the whole roster and encrypts each key at rest on desktop |

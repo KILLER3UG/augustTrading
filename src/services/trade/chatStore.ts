@@ -1,31 +1,17 @@
 /**
- * chatStore — the Chart AI dock's session state, hoisted OUT of React so an
- * in-flight answer survives a surface switch. The trade surface is mounted
- * only while its tab is active, so a plain useState panel would unmount (and
- * its unmount-cleanup abort) the moment the user glanced at the Journal — the
- * stream died mid-sentence. Living in a module singleton instead: the run
- * keeps streaming into the store while the panel is gone, and remounting
- * re-subscribes to the SAME live entries (streaming text resumes on screen).
+ * The live chats behind the Chart AI dock and the Chat page.
  *
- * Also owns the per-session AbortControllers (so switching tabs never aborts
- * another session's run — only an explicit Stop or deleting a session does),
- * the debounced persistence into chatSessions (streaming flags stripped, so a
- * half-finished answer is never written to storage), and the HARNESS SIGNAL
- * QUEUE: level-watch price events land here, not in a component ref, so a hit
- * that arrives while a run is busy — or while the dock is unmounted — is
- * never dropped; the panel flushes the queue when the session goes idle.
+ * They live outside React, so an answer keeps streaming when the trader leaves the page and is still
+ * there when they come back. Only Stop, deleting the chat or switching profile aborts a run.
  *
- * Persistence is user-scoped and honest about it: the store remembers WHICH
- * user it loaded for and refuses to write the previous user's chats into the
- * newly active user's key — a detected switch rehydrates from the new key
- * instead. A `storage` listener keeps two windows of the same user from
- * silently clobbering each other (refresh when idle; a live stream wins).
+ * Saving is per user. The store remembers whose chats it loaded and never writes them under another
+ * user's key. Two windows of the same user stay in step through the `storage` event.
  */
 
-import {
-    ChatSession, StoredChatEntry, ProjectedChatEntry, createSession, loadSessions, saveSessions, storageKey,
-    MAX_SESSIONS, pinnedSessionIdsFor,
-} from './chatSessions';
+import { createSession, loadSessions, saveSessions, storageKey } from './chatSessions';
+import { MAX_SESSIONS, pinnedSessionIdsFor } from './chatSessionLimits';
+import type { ChatSession, OpenTradeRow, StoredChatEntry } from './chatSessionTypes';
+import type { ChatSnapshot, HarnessSignal, LiveEntry, LiveSession, SidebarMetaSnapshot, SidebarSessionMeta } from './chatStoreTypes';
 import { getActiveUsername, LAST_ACTIVE_USER_KEY } from '../../utils/activeUser';
 import { readConversationPins } from './conversationPins';
 import { resetStableSystemPrompt } from './systemPrefixCore';
@@ -33,155 +19,30 @@ import { readActiveSessionCache, writeActiveSessionCache } from './activeConvers
 import type { TradeProposal } from './proposedTrade';
 import type { ReasoningEffort } from '../providers/reasoningControls';
 
-/** A trade currently open in this session (logged but not yet resolved by
- *  the outcome autopilot). The model context loader in useAnalysisPipeline
- *  can consult this so the chat session sees which of its recommendations are
- *  still in flight. Runtime-only — never persisted (reset on rehydrate). */
-export interface OpenTradeRow {
-    tradeId: string;
-    symbol: string;
-    direction: string;
-    entry: string;
-    stopLoss: string;
-    takeProfits: string[];
-    openedAt: string;
-}
-
-/** Stored entry + the non-persisted streaming flag for the in-flight answer. */
-/** One settled turn's measured facts — the Execution Trace Inspector's row.
- *  Every number here is MEASURED (the provider's usage frame, the frozen
- *  prompt's own hash, the executor's refusals) — never inferred. */
-export interface TurnTrace {
-    prefixHash: string;
-    /** true = the previous turn in THIS process used the identical prefix
-     *  (provider KV cache warm); false = PREFIX CHANGED; null = first turn. */
-    cacheWarm: boolean | null;
-    tier0Revision: string | null;
-    totalMs: number;
-    tokensIn: number;
-    tokensOut: number;
-    gateRefusals: number;
-    /** Stage-1 microcompaction savings for this turn (chars stubbed). */
-    microCompactChars?: number;
-    /** Condition-scoped rules active on this turn. */
-    activeScopedRuleIds?: string[];
-    /** True when this turn ran under read-only Plan Mode. */
-    planMode?: boolean;
-}
-
-/** The twelve decision-card fields a dock entry shares with a projected
- *  conversation row. They are declared once, on `ProjectedChatEntry`, and
- *  picked here so the two shapes cannot drift apart. */
-type ProjectedCardField =
-    | 'proposal'
-    | 'settlementCorrection'
-    | 'tradeAction'
-    | 'riskChange'
-    | 'aiSettingChange'
-    | 'strategyActivation'
-    | 'sessionPlan'
-    | 'ruleProposal'
-    | 'statsCard'
-    | 'contextDiagnostic'
-    | 'doctorDiagnostic'
-    | 'compactReceipt';
-
-export type LiveEntry = StoredChatEntry & Pick<ProjectedChatEntry, ProjectedCardField> & {
-    streaming?: boolean;
-    /** The Execution Trace row (chatTurnRunner records it at settle). */
-    trace?: TurnTrace;
-    /** The live-only "still working" line for a slow call; not persisted. */
-    liveProgress?: string;
-};
-export type LiveSession = Omit<ChatSession, 'entries'> & {
-    entries: LiveEntry[];
-    /** Trades logged from this session whose outcome has not yet resolved.
-     *  Cleared when the autopilot (or manual flow) closes the trade. */
-    openTrades?: Record<string, OpenTradeRow>;
-    /** Chronological list of trade ids ever logged from this session — the
-     *  model context loader's channel for "do you remember your last
-     *  recommendation?" even after the trade has resolved. */
-    loggedTradeIds?: string[];
-};
-
-/** The immutable snapshot React reads via useSyncExternalStore. `running` is
- *  the set of session ids with a live stream, so the composer knows what's
- *  busy without a second subscription. `conversationRunning` is the same idea
- *  for the CHAT SURFACE's runs, keyed by conversation id. `signals` is the
- *  pending harness signal queue (see takeHarnessSignals). */
-export interface ChatSnapshot {
-    sessions: LiveSession[];
-    activeId: string;
-    running: Record<string, true>;
-    /** Live Chat-surface runs, keyed by CONVERSATION id. */
-    conversationRunning: Record<string, true>;
-    signals: HarnessSignal[];
-    /** Session-scoped read-only Plan Mode flags, keyed by session id (shared across Desk & Chat). */
-    planMode: Record<string, true>;
-}
-
-/** One queued `[HARNESS SIGNAL …]` and the session that should receive it. */
-export interface HarnessSignal {
-    text: string;
-    /** The session that owns the plan or armed the watch; absent when none does. */
-    sid?: string;
-    fullAnalysis?: boolean;
-}
+export type { OpenTradeRow } from './chatSessionTypes';
+export type * from './chatStoreTypes';
 
 let sessions: LiveSession[] = [];
 let activeId = '';
 let loaded = false;
 
-/**
- * Session-boundary re-prime of the frozen curated-memory snapshot. The prefix
- * stays frozen WITHIN a session (KV-cache stability), but every New Chat,
- * New Session, session switch or conversation bind is a NEW prefix: memory
- * writes from the session being left must be read back from disk here, without
- * waiting for an Electron restart. Lazy import keeps the store's boot chunk
- * from pulling the curated-memory service in; a failure never blocks a switch.
- */
+/** Load the memory snapshot again for a new chat or a switch, so it sees what the last chat wrote.
+ *
+ *  Within a chat the snapshot stays fixed, which keeps the provider's prompt cache warm. Imported lazily
+ *  to stay out of the startup bundle. */
 const reprimeSnapshotForNewSession = (): void => {
     void import('../learning/curatedMemory')
         .then(m => m.reprimeCuratedMemorySnapshotForSession(getActiveUsername() || 'default'))
         .catch(() => { /* a snapshot refresh never blocks a session switch */ });
 };
-/** The user the in-memory sessions were loaded for — the persist guard's
- *  anchor. Writing while this differs from getActiveUsername() would leak
- *  one user's chats into another's storage key. */
+/** Whose chats are in memory. Saving while this differs from the active user would leak them. */
 let loadedFor = '';
 let pendingSignals: HarnessSignal[] = [];
 const controllers = new Map<string, AbortController>();
-/**
- * The CHAT SURFACE's live runs, keyed by CONVERSATION id.
- *
- * The map above is keyed by SESSION id (a dock chat session). A Chat-surface
- * run belongs to a CONVERSATION — the trader's thread — and the two id spaces
- * are different, so they get their own map rather than sharing one: a shared
- * map would let a session id and a conversation id collide, and one run's Stop
- * would abort the other.
- *
- * WHY THE STORE AT ALL: the hook that owns these runs is App-level and never
- * unmounts, but the BADGE that says "this conversation is still running" is
- * rendered by a component the App does not thread props into — a module
- * singleton is the only channel that reaches it. That is the same reason the
- * dock's run state lives here (see the file header).
- */
+/** Chat page runs, by conversation id. Kept apart from `controllers`, which uses session ids. */
 const conversationControllers = new Map<string, AbortController>();
-/** Session-scoped read-only Plan Mode state (shared across Desk & Chat). */
+/** Chats in read-only Plan Mode, by session id. */
 const planModeBySid = new Map<string, boolean>();
-export interface SidebarSessionMeta {
-    id: string;
-    conversationId?: string;
-    symbol?: string;
-    interval?: string;
-    hasActivePlan: boolean;
-}
-
-export interface SidebarMetaSnapshot {
-    sessions: SidebarSessionMeta[];
-    signature: string;
-}
-
 const listeners = new Set<() => void>();
 const sidebarMetaListeners = new Set<() => void>();
 let saveTimer = 0;
@@ -210,9 +71,7 @@ const rebuildSidebarMeta = (): boolean => {
     return true;
 };
 
-/** Subscribe ONLY to sidebar-relevant session metadata (ids, linked conversation,
- *  symbol/interval badges, active-plan presence). Never fires on streaming text
- *  or reasoning deltas, keeping the left sidebar completely idle during turns. */
+/** Subscribe to what the sidebar shows. Does not fire while an answer streams. */
 export const subscribeSidebarMeta = (listener: () => void): (() => void) => {
     sidebarMetaListeners.add(listener);
     return () => { sidebarMetaListeners.delete(listener); };
@@ -224,9 +83,6 @@ export const getSidebarMetaSnapshot = (): SidebarMetaSnapshot => {
     return sidebarMetaSnapshot;
 };
 
-/** Last-open session id, per user, read and written ONLY through
- *  `activeConversationPointer`: it is a restore cache of the durable
- *  `profile.lastActiveConversationId`, not a second active pointer. */
 const pinnedSessionIds = (stored: readonly ChatSession[]): string[] =>
     pinnedSessionIdsFor(stored, readConversationPins(loadedFor));
 
@@ -242,22 +98,10 @@ const rebuild = (): void => {
     snapshot = { sessions, activeId, running, conversationRunning, signals: pendingSignals, planMode };
 };
 
-// ── Session cap (mirrors trimForStorage) ───────────────────────────────────
-// chatSessions persists the last MAX_SESSIONS chats (trimForStorage), so the
-// LIVE store applies the SAME bound — memory and disk must not diverge, or the
-// transcript shows rows a reload cannot restore. There is deliberately NO entry
-// cap here any more: per-chat entry count and the reasoning-text cut were
-// removed under the owner's 2026-10-27 "store everything" ruling, so the only
-// bound left on this path is the blob's byte budget in chatSessions.
-
-/** Keep at most MAX_SESSIONS sessions. A session with a LIVE RUN is never
- *  chosen while idle candidates exist: dropping it would orphan a stream still
- *  writing into the store (its mutate would land on a session no longer in the
- *  list). Inside each liveness group an UNPINNED row goes first: the disk trim
- *  (`chatSessions.trimForStorage`) keeps pinned conversations, so evicting one
- *  here would drop from the live rail a chat that survives on disk. Only when
- *  every remaining candidate is pinned does the cap win, exactly like the disk
- *  trim. */
+/** Keep at most MAX_SESSIONS chats, the same limit as on disk.
+ *
+ *  Drops the oldest idle, unpinned chat first. A running chat goes last, because its answer would have
+ *  nowhere to land. */
 const capSessions = (list: LiveSession[]): LiveSession[] => {
     if (list.length <= MAX_SESSIONS) return list;
     const overflow = list.length - MAX_SESSIONS;
@@ -287,12 +131,8 @@ const emit = (): void => {
     schedulePersist();
 };
 
-// ── Per-token streaming coalescing ─────────────────────────────────────────
-// A live SSE delta is an EPHEMERAL publish: it paints the growing answer but
-// is never persisted (streaming rows are filtered out of the save anyway).
-// Coalescing to one flush per animation frame stops 50-100 store emits a
-// second from re-rendering every dock subscriber, and keeping the debounce off
-// this path means a long stream can no longer starve persistence.
+// Streaming text is painted at most once per frame and never saved. Publishing every token would redraw
+// every subscriber and keep pushing the save back.
 const streamFrames = new Map<string, { kind: 'raf' | 'timer'; handle: number }>();
 const streamQueues = new Map<string, Array<(s: LiveSession) => LiveSession>>();
 
@@ -324,10 +164,10 @@ const flushEphemeralFor = (id: string | undefined, notifyListeners = true): void
     if (flushedAny && notifyListeners) publish();
 };
 
-/** Flush an in-flight token burst immediately (tool boundary, settle, Stop). */
+/** Apply waiting stream updates now. */
 export const flushEphemeral = (id: string): void => { flushEphemeralFor(id); };
 
-/** Queue an ephemeral row update and publish at most once per frame. */
+/** Queue a streaming update, painted at most once per frame. */
 export const mutateEphemeral = (id: string, fn: (s: LiveSession) => LiveSession): void => {
     ensureLoaded();
     const queue = streamQueues.get(id) ?? [];
@@ -338,8 +178,7 @@ export const mutateEphemeral = (id: string, fn: (s: LiveSession) => LiveSession)
         flushEphemeralFor(id);
         return;
     }
-    // Hidden tabs pause requestAnimationFrame; fall back to a 24ms timer so
-    // background Desk turns continue streaming and mirroring cleanly.
+    // A hidden tab gets no animation frames, so use a timer there.
     if (typeof document !== 'undefined' && document.hidden) {
         streamFrames.set(id, { kind: 'timer', handle: window.setTimeout(() => flushEphemeralFor(id), 24) });
         return;
@@ -347,9 +186,7 @@ export const mutateEphemeral = (id: string, fn: (s: LiveSession) => LiveSession)
     streamFrames.set(id, { kind: 'raf', handle: window.requestAnimationFrame(() => flushEphemeralFor(id)) });
 };
 
-/** Notify subscribers WITHOUT scheduling a persist. The run registries hold
- *  nothing persistable — a live run is not a fact about the transcript — so
- *  they must not drag the debounced save along on every state change. */
+/** Notify subscribers without saving. For run state, which is not part of a saved chat. */
 const publish = (): void => {
     rebuild();
     const sidebarChanged = rebuildSidebarMeta();
@@ -359,47 +196,41 @@ const publish = (): void => {
     }
 };
 
-/** Persist the settled transcript. An entry that is still streaming is
- *  EXCLUDED from the write (a half-finished answer must never land) but does
- *  NOT block the rest — previously one stuck `streaming:true` bubble (a seat
- *  that threw after partial text, or an aborted full-analysis) silently
- *  re-armed this timer forever and froze EVERY session's persistence until
- *  reload. */
+/** An entry as it is saved: no cards, no live state. Cut off mid-answer, it is marked interrupted. */
+const storedEntry = ({
+    streaming, proposal: _proposal, settlementCorrection: _correction, tradeAction: _action, riskChange: _riskChange,
+    aiSettingChange: _aiSetting, strategyActivation: _strategy, sessionPlan: _sessionPlan, ruleProposal: _ruleProposal,
+    statsCard: _stats, contextDiagnostic: _ctxDiag, doctorDiagnostic: _docDiag, compactReceipt: _compactReceipt,
+    liveProgress: _liveProgress, ...rest
+}: LiveEntry): StoredChatEntry => (streaming ? { ...rest, interrupted: true } : rest);
+
+/** Every chat as it is saved. Open trades are live state and are left out. */
+const storedSessions = (keep: (e: LiveEntry) => boolean = () => true): ChatSession[] => sessions.map(s => ({
+    ...s,
+    entries: s.entries.filter(keep).map(storedEntry),
+    openTrades: undefined,
+    loggedTradeIds: undefined,
+}));
+
+/** Save shortly after the last change. Rows still streaming are left out but do not hold up the rest. */
 const schedulePersist = (): void => {
     if (saveTimer) window.clearTimeout(saveTimer);
     saveTimer = window.setTimeout(() => {
         if (getActiveUsername() !== loadedFor) { rehydrate(); return; }
-        const stored: ChatSession[] = sessions.map(s => ({
-            ...s,
-            entries: s.entries
-                .filter(e => !e.streaming)
-                .map(({ streaming: _streaming, proposal: _proposal, settlementCorrection: _correction, tradeAction: _action, riskChange: _riskChange, aiSettingChange: _aiSetting, strategyActivation: _strategy, sessionPlan: _sessionPlan, ruleProposal: _ruleProposal, statsCard: _stats, contextDiagnostic: _ctxDiag, doctorDiagnostic: _docDiag, compactReceipt: _compactReceipt, liveProgress: _liveProgress, ...rest }) => rest),
-            // openTrades / loggedTradeIds are runtime-only — persisted sessions
-            // never carry them (a reload means "we have no live trade state"),
-            // so strip them defensively here even though chatSessions.ts also
-            // doesn't write them out.
-            openTrades: undefined,
-            loggedTradeIds: undefined,
-        }));
+        const stored = storedSessions(e => !e.streaming);
         saveSessions(stored, pinnedSessionIds(stored));
-        // The last-open session rides the same debounce — reopening the app
-        // (or the Analyze surface) lands back in this session, with its chart
-        // setup, model and effort restored from the session row itself.
+        // Reopening the app returns to this chat.
         writeActiveSessionCache(activeId, loadedFor);
     }, 400);
 };
 
-/** Load the CURRENT user's sessions into memory and notify subscribers. */
+/** Load the current user's chats and notify subscribers. */
 const rehydrate = (): void => {
     loadedFor = getActiveUsername();
     const stored = loadSessions();
     sessions = stored.length > 0 ? stored : [createSession()];
     const wanted = readActiveSessionCache(loadedFor);
-    // No pointer (a fresh install, another device's backup, or this key's
-    // deliberate absence from backups — it is a plain string the export sweep
-    // cannot carry): open the session the trader touched LAST. Not `sessions[0]`,
-    // which is the OLDEST row, because new sessions are appended and a restore can
-    // add rows out of order — so the choice is made from the row's own timestamps.
+    // With no saved pointer, open the chat used last. The first row is not it: new chats are appended.
     const byRecency = (s: LiveSession): number => s.updatedAt || s.createdAt || 0;
     const newest = sessions.reduce<LiveSession | undefined>(
         (best, s) => (!best || byRecency(s) > byRecency(best) ? s : best),
@@ -410,26 +241,13 @@ const rehydrate = (): void => {
     for (const l of listeners) l();
 };
 
-/**
- * Persist what a LIVE turn has produced so far, as interrupted rows.
- *
- * The debounce deliberately drops `streaming` entries — a half-finished answer
- * must never land as if it were complete. But a tab closed, a renderer killed or
- * a machine slept mid-turn then lost the ENTIRE run: the trader watched two
- * minutes of analysis and reloaded into nothing (the 2026-10-27 audit L-6). On a
- * hide/unload the partial text IS the last thing the trader saw, so it is written
- * WITHOUT the streaming flag — which is exactly what an interruption is.
- */
+/** Save what a running answer has so far, marked interrupted. Called when the page hides or closes, so
+ *  a killed tab keeps the text the trader last saw. */
 export const persistInterrupted = (): void => {
     try {
         if (!loaded || getActiveUsername() !== loadedFor) return;
         flushEphemeralFor(undefined, false);
-        const stored: ChatSession[] = sessions.map(s => ({
-            ...s,
-            entries: s.entries.map(({ streaming, proposal: _proposal, settlementCorrection: _correction, tradeAction: _action, riskChange: _riskChange, aiSettingChange: _aiSetting, strategyActivation: _strategy, sessionPlan: _sessionPlan, ruleProposal: _ruleProposal, statsCard: _stats, contextDiagnostic: _ctxDiag, doctorDiagnostic: _docDiag, compactReceipt: _compactReceipt, liveProgress: _liveProgress, ...rest }) => (streaming ? { ...rest, interrupted: true } : rest)),
-            openTrades: undefined,
-            loggedTradeIds: undefined,
-        }));
+        const stored = storedSessions();
         saveSessions(stored, pinnedSessionIds(stored));
         writeActiveSessionCache(activeId, loadedFor);
     } catch { /* an unload path must never throw */ }
@@ -454,13 +272,12 @@ const ensureLoaded = (): void => {
         storageWatched = true;
         window.addEventListener('storage', ev => {
             if (!loaded) return;
-            // Another window switched users → adopt the new key's chats.
+            // Another window switched user.
             if (ev.key === LAST_ACTIVE_USER_KEY) {
                 if (getActiveUsername() !== loadedFor) rehydrate();
                 return;
             }
-            // Another window wrote THIS user's chats → refresh, but only
-            // while nothing is streaming here (the live transcript wins).
+            // Another window saved this user's chats. Reload, unless an answer is streaming here.
             if (ev.key === storageKey() && getActiveUsername() === loadedFor
                 && !sessions.some(s => controllers.has(s.id))) {
                 rehydrate();
@@ -482,30 +299,15 @@ export const getSnapshot = (): ChatSnapshot => {
 
 export const getActiveId = (): string => { ensureLoaded(); return activeId; };
 
-/** THE session the surfaces share — read, written and adopted through one rule.
- *
- *  Three places need "the chat this trader is on": the Chart AI dock, the Chat
- *  surface's composer (its instrument picker writes here) and `TradeView`, which
- *  follows the session's coin. Each used to resolve it its own way — one by raw
- *  id, one with a `sessions[0]` fallback, one by raw id only — and when the two
- *  answers differed the picker became a label: it repainted from the row it
- *  rendered while the write and the chart's read landed on a row that no longer
- *  existed. One accessor, so the reader and the writer cannot disagree. */
+/** The chat the trader is on. Every surface must use this, or the coin picker and the chart can end up
+ *  on different rows. */
 export const getActiveSession = (): LiveSession | undefined => {
     const s = getSnapshot();
     return s.sessions.find(x => x.id === s.activeId) ?? s.sessions[0];
 };
 
-/**
- * THE one writer for the chart's instrument.
- *
- * `TradeView`'s symbol picker and the desk's `switch_chart_symbol` tool both
- * land here. The chart, the dock, the Agents composer and the shell's
- * instrument label all read this session row, so a write that bypassed this
- * function would leave one of them naming a different coin. Returns the
- * symbol that was on the row before the write (or null when there is no
- * active session), so a caller can report an honest "X -> Y" receipt.
- */
+/** Set the coin of the active chat, and return the one it had. The chart, the dock and the composer all
+ *  read this row, so nothing else may set it. */
 export const setActiveSymbol = (symbol: string): string | null => {
     ensureLoaded();
     const session = getActiveSession();
@@ -516,51 +318,35 @@ export const setActiveSymbol = (symbol: string): string | null => {
     return previous;
 };
 
-/**
- * The ACTIVE session's composer thinking tier, read fresh (no subscription).
- *
- * One row, two homes: the Chart AI dock and the Agents surface both drive this
- * dial, so the value a turn sends must come from here rather than from
- * whichever component last wrote it. A session with no stored tier is
- * `'auto'` — "whatever this task defaults to" — which is the behavior every
- * chat had before the dial existed.
- */
+/** The active chat's thinking level. The dock and the Chat page share it. 'auto' if never set. */
 export const getActiveEffort = (): ReasoningEffort => {
     ensureLoaded();
     return sessions.find(s => s.id === activeId)?.effort ?? 'auto';
 };
 
-/** Set it on the ACTIVE session, so the other home sees the same tier the
- *  moment it re-renders. Writing a row rather than component state is the
- *  point: the dock unmounts when you hop to the Agents surface, and state that
- *  died with it is the sync gap this closes. */
+/** Set the active chat's thinking level for both surfaces. */
 export const setActiveEffort = (next: ReasoningEffort): void => {
     ensureLoaded();
     if (getActiveEffort() === next) return;
     mutate(activeId, s => ({ ...s, effort: next }));
 };
 
-/** Is memory off for this chat? `sid` defaults to the active session. One
- *  reader for both homes, like the effort dial: the dock and the Agents surface
- *  must never disagree about whether a turn may read or write memory. */
+/** Is memory off for this chat? Defaults to the active one. */
 export const isSessionMemoryOff = (sid?: string): boolean => {
     ensureLoaded();
     const target = sid ?? activeId;
     return sessions.find(s => s.id === target)?.memoryOff === true;
 };
 
-/** The same question keyed by the App conversation the Agents surface sends
- *  into. A conversation with no bound session has no per-chat choice. */
+/** The same, by conversation id. A conversation with no chat here has memory on. */
 export const isConversationMemoryOff = (conversationId: string | null | undefined): boolean => {
     ensureLoaded();
     if (!conversationId) return isSessionMemoryOff();
     return sessions.some(s => s.conversationId === conversationId && s.memoryOff === true);
 };
 
-/** The per-chat choice is made before the first send and is fixed after it —
- *  a chat whose early turns were remembered and later turns were not is a chat
- *  nobody can reason about. `hasTranscript` lets the caller add the rows this
- *  store cannot see (an Agents-surface conversation's own messages). */
+/** Memory can be switched only before the first message, so a chat is never half remembered.
+ *  Pass `hasTranscript` for messages this store cannot see. */
 export const isMemoryChoiceLocked = (sid?: string, hasTranscript = false): boolean => {
     ensureLoaded();
     const target = sid ?? activeId;
@@ -568,8 +354,7 @@ export const isMemoryChoiceLocked = (sid?: string, hasTranscript = false): boole
     return hasTranscript || !!s && (s.entries.length > 0 || controllers.has(s.id));
 };
 
-/** Set memory on/off for the ACTIVE chat. Refused (returns false) once the
- *  chat has a transcript; the caller shows why instead of pretending. */
+/** Turn memory on or off for the active chat. Returns false once it has messages. */
 export const setActiveMemoryOff = (off: boolean, hasTranscript = false): boolean => {
     ensureLoaded();
     if (isMemoryChoiceLocked(activeId, hasTranscript)) return false;
@@ -581,11 +366,7 @@ export const setActiveMemoryOff = (off: boolean, hasTranscript = false): boolean
     return true;
 };
 
-/** The same write-through for the composer's model pick: the app-wide default
- *  is App's state, the PER-SESSION binding is this row. A Agents surface that set
- *  only the default left the dock answering with whatever this chat last used —
- *  the other half of "the two surfaces don't sync". A panel session keeps its
- *  seats and is left alone. */
+/** Set the active chat's model. A panel keeps its own seats. */
 export const setActiveSoloModel = (value: string): void => {
     ensureLoaded();
     const sid = activeId;
@@ -602,20 +383,11 @@ export const setActiveId = (id: string): void => {
     emit();
 };
 
-/** Append a fresh session and (optionally) make it active. Returns its id. */
+/** Add a chat, open it unless `activate` is false, and return its id. */
 export const addSession = (partial: Partial<LiveSession> = {}, activate = true): string => {
     ensureLoaded();
-    // A new chat starts with the composer AS IT STANDS. The two composer
-    // preferences — thinking tier and solo model — are inherited from the
-    // session being left, because a chat created mid-run is not a new choice:
-    // `bindConversation` mints one the moment the Agents surface's send lands in a
-    // fresh App conversation, and a row that inherits nothing reset the dock's
-    // chip to Auto right under the trader who had just picked High.
-    //
-    // Only these two ride over. The chart setup is deliberately NOT inherited
-    // here: the dock passes it explicitly when the trader presses New chat, and a
-    // bot session opened with `{ botId }` must not adopt the coin of whichever
-    // chat happened to be on screen.
+    // Keep the thinking level and model the trader is using. The coin is not carried over: the dock passes
+    // it, and a bot chat must not adopt whatever was on screen.
     const from = sessions.find(s => s.id === activeId);
     const fresh: LiveSession = {
         ...createSession(),
@@ -632,17 +404,14 @@ export const addSession = (partial: Partial<LiveSession> = {}, activate = true):
     return fresh.id;
 };
 
-/** Delete a session; aborts its in-flight run (a real teardown, unlike a
- *  tab switch). Keeps at least one session alive. Returns the new active id. */
+/** Delete a chat and abort its run. At least one chat always remains. Returns the active id. */
 export const removeSession = (id: string): string => {
     ensureLoaded();
     controllers.get(id)?.abort();
     controllers.delete(id);
     planModeBySid.delete(id);
     resetStableSystemPrompt(id);
-    // Queued harness signals bound to a deleted session can never drain (the
-    // dock's drain only takes signals for a LIVE session) — they sat until
-    // cap eviction, carrying records the seat was promised. Drop them.
+    // Its queued signals could never be delivered.
     pendingSignals = pendingSignals.filter(sig => sig.sid !== id);
     const next = sessions.filter(s => s.id !== id);
     if (next.length === 0) {
@@ -662,15 +431,10 @@ export const removeSession = (id: string): string => {
     return activeId;
 };
 
-/** Immutably update one session (entries, title, panel seats…). Entry appends
- *  used to ride a MAX_ENTRIES cap through here so every append path stayed
- *  bounded; the cap is gone (see the note above), which also means a
- *  title-or-seat-only update now keeps the SAME entries array reference for
- *  the reason the cap used to claim: nothing is rewritten at all. */
+/** Update one chat and save. */
 export const mutate = (id: string, fn: (s: LiveSession) => LiveSession): void => {
     ensureLoaded();
-    // A structural write (tool line, payload, settle) must see every token
-    // queued before it, in order — flush first, then apply this write.
+    // Apply queued stream text first, so writes stay in order.
     flushEphemeralFor(id);
     let matched = false;
     sessions = sessions.map(s => {
@@ -678,16 +442,12 @@ export const mutate = (id: string, fn: (s: LiveSession) => LiveSession): void =>
         matched = true;
         return fn(s);
     });
-    // A miss used to be silent, and silence is the worst shape this can take: a
-    // send that writes into an id the store no longer holds appends no row,
-    // throws nothing, and leaves a bubble streaming forever. The one symptom a
-    // trader sees is "it never answered", which points at the provider.
+    // Say so, or the only symptom is an answer that never arrives.
     if (!matched) console.warn(`chatStore: mutate on unknown session "${id}" — nothing was written`);
     emit();
 };
 
-/** True when a bound App conversation has no dock-side entries, active stream,
- *  or non-solo persona session that would make reusing it hijack a thread. */
+/** True when the conversation has nothing here that reusing it would disturb. */
 export const isConversationEmptyInStore = (conversationId: string): boolean => {
     ensureLoaded();
     if (!conversationId) return true;
@@ -709,18 +469,10 @@ export interface BindConversationOpts {
     soloModel?: string;
 }
 
-/** Select — or create — the solo session that stands in for an App
- *  conversation, and make it the active one.
+/** Open the solo chat for a conversation, creating it if needed.
  *
- *  The Agents surface and the Chart AI dock are ONE conversation across two
- *  surfaces, and `ChatSession.conversationId` is the link. Hopping from a chat
- *  to the dock therefore has to land on that conversation's session, not on
- *  whichever session was last used.
- *
- *  A session is adopted only when it is genuinely blank AND an unbound solo
- *  chat: one that already holds a transcript, has an active stream, or belongs
- *  to a panel/bot/group must keep its own binding, or "New chat" would answer
- *  with the previous conversation's rows or hijack a panel. */
+ *  An existing chat is reused only when it is blank, idle, unbound and solo. Otherwise "New chat" could
+ *  show another conversation's rows. */
 export const bindConversation = (conversationId: string, opts?: BindConversationOpts): string => {
     ensureLoaded();
     const bound = sessions.find(s => s.conversationId === conversationId && (!s.kind || s.kind === 'solo') && !s.botId && !s.groupId);
@@ -753,12 +505,7 @@ export const bindConversation = (conversationId: string, opts?: BindConversation
         emit();
         return blank.id;
     }
-    // Minting has to carry the instrument over. This runs when the trader moves
-    // between the two homes of ONE conversation, and `TradeView` reads the coin
-    // off the session it lands on: a session born with no symbol made the chart
-    // open on its default while the conversation it joined was about ETH. The
-    // dock's own "New chat" stamps the setup on screen via `opts` — this keeps
-    // both paths aligned.
+    // Carry the coin over, or the chart opens on its default while the conversation is about another.
     const from = getActiveSession();
     const symbol = opts?.symbol ?? from?.symbol;
     const interval = opts?.interval ?? from?.interval;
@@ -772,16 +519,7 @@ export const bindConversation = (conversationId: string, opts?: BindConversation
     });
 };
 
-// ── Logged-trade harness visibility (openTrades, loggedTradeIds) ─────────────
-// The Chart AI dock's chat session is blind to its OWN trade-logging events
-// unless we hand it state. These helpers are the only allowed mutators for
-// the openTrades / loggedTradeIds invariants so the rest of the codebase
-// doesn't widen the surface.
-
-/** Push a notice-style entry ("trade logged", "trade closed…") into a
- *  session — renders as a compact system line, not a model answer. The
- *  session id defaults to the active session so the caller rarely has to
- *  look it up. */
+/** Add a short system line, such as "trade logged". Defaults to the active chat. */
 export const addChatSystemEntry = (text: string, sid?: string): string | null => {
     ensureLoaded();
     const target = sid ?? activeId;
@@ -795,10 +533,7 @@ export const addChatSystemEntry = (text: string, sid?: string): string | null =>
     return id;
 };
 
-/** Record that `tradeId` was logged from `sid` (or the active session).
- *  Adds it to the session's `openTrades` ledger AND to `loggedTradeIds`
- *  (the model context loader's channel for "your last recommendation…").
- *  No-op if the session doesn't exist. */
+/** Record a trade logged from this chat, so the model knows its own open and past calls. */
 export const addOpenTrade = (row: OpenTradeRow, sid?: string): void => {
     ensureLoaded();
     const target = sid ?? activeId;
@@ -815,9 +550,7 @@ export const addOpenTrade = (row: OpenTradeRow, sid?: string): void => {
     });
 };
 
-/** Clear a trade from the openTrades ledger once the outcome resolves.
- *  `loggedTradeIds` is preserved (it's the channel for resolved trades too).
- *  No-op if the session or trade id is unknown. */
+/** The trade has closed. It stays in `loggedTradeIds`. */
 export const removeOpenTrade = (tradeId: string, sid?: string): void => {
     ensureLoaded();
     const target = sid ?? activeId;
@@ -831,36 +564,19 @@ export const removeOpenTrade = (tradeId: string, sid?: string): void => {
     });
 };
 
-/** Find the session id whose entries include a chat entry with id === `entryId`.
- *  Used to route a "trade logged" event back to the harness that presented
- *  the trade (the conversation Message.id and the chat entry id are the
- *  same in the present_trade path). Returns undefined if no match. */
+/** The chat holding this row. Used to report a trade back to the chat that suggested it. */
 export const findSessionByEntryId = (entryId: string): string | undefined => {
     ensureLoaded();
     return sessions.find(s => s.entries.some(e => e.id === entryId))?.id;
 };
 
-// ── Harness signal queue (level-watch price events) ─────────────────────────
-
-/** Queue a `[HARNESS SIGNAL …]` text for the panel to run as a model turn.
- *  Capped so a runaway watch can't flood the transcript. */
-// ── Mid-turn steering + queued follow-ups (two-speed input, pi-style) ────────
-// IN-MEMORY on purpose: a steering message only makes sense while its turn is
-// live, and a follow-up rides the very same session this session — neither
-// survives a reload, and persisting them would make a dead turn wake up
-// talking. `queueSteering(text)` targets the ACTIVE session, which is exactly
-// what the composer holds while the trader types.
 const traceHashBySid = new Map<string, string>();
 
-/** The last settled turn's frozen-prompt hash for one session — the CACHE
- *  WARM vs PREFIX CHANGED delta the trace inspector shows. In-memory on
- *  purpose: the provider's KV cache is consulted per runtime. */
+/** The last turn's prompt hash, for telling whether the next one can use the provider's cache. */
 export const getTraceHash = (sid: string): string | null => traceHashBySid.get(sid) ?? null;
 export const setTraceHash = (sid: string, hash: string): void => { traceHashBySid.set(sid, hash); };
 
-/** Update the most recent live `TradeProposal` for `symbol` in session `sid`
- *  (used when dragging an AI plan horizontal line on the chart so
- *  `TradeProposalCard` reflects the adjusted level and recalculated math live). */
+/** Change the newest plan card for this coin, when the trader drags one of its lines on the chart. */
 export const updateLatestSymbolProposal = (
     sid: string,
     symbol: string,
@@ -890,8 +606,7 @@ export const updateLatestSymbolProposal = (
     return true;
 };
 
-/** The card's override: find the entry carrying this plan and mark the
- *  adversary verdict overridden — the 1-click "Arm anyway" writes here. */
+/** The trader chose "Arm anyway" on a plan the review vetoed. */
 export const overrideAdversary = (planId: string): boolean => {
     ensureLoaded();
     let hit = false;
@@ -914,10 +629,7 @@ export const queueHarnessSignal = (text: string, sid?: string, fullAnalysis = fa
     emit();
 };
 
-/** Drain the queued signals (the panel calls this when the session is idle).
- *  `only` drains the signals for one session, leaving the rest queued — the
- *  panel uses it to hand each wake to the thread that owns it instead of to
- *  whichever session happens to be on screen (the 2026-10-27 audit L-7). */
+/** Take the queued signals: all, one chat's, or those with no chat ('unbound'). */
 export const takeHarnessSignals = (only?: string | 'unbound'): HarnessSignal[] => {
     if (pendingSignals.length === 0) return [];
     const matches = (s: HarnessSignal): boolean => (
@@ -930,8 +642,6 @@ export const takeHarnessSignals = (only?: string | 'unbound'): HarnessSignal[] =
     return out;
 };
 
-// ── Run controllers (per session, so switching tabs never cancels) ──────────
-
 export const beginRun = (sid: string, controller: AbortController): void => {
     controllers.set(sid, controller);
     emit();
@@ -939,13 +649,8 @@ export const beginRun = (sid: string, controller: AbortController): void => {
 
 export const getController = (sid: string): AbortController | undefined => controllers.get(sid);
 
-/** End a run ONLY if the store still holds THIS run's controller.
- *  chatStore keys controllers by session; a second beginRun (a queued harness
- *  flush racing this run, or a double-submit that slipped through) REPLACES the
- *  entry — and a blind endRun(sid) would then delete the NEWER run's slot,
- *  leaving it un-stoppable while the finished one's `busy` ghost lingers.
- *  Identity check: whoever owns the slot clears the slot. Lives here, beside
- *  the controller map it reads, so every caller shares one rule. */
+/** End this run, unless a newer one has taken its place. Clearing the newer one would leave it with no
+ *  Stop. */
 export const endRunOwned = (sid: string, controller: AbortController): void => {
     if (controllers.get(sid) === controller) endRun(sid);
 };
@@ -955,23 +660,14 @@ export const endRun = (sid: string): void => {
     emit();
 };
 
-// ── Conversation-keyed runs (the Agents surface's runs) ───────────────────────
-//
-// The Agents surface's run is OWNED BY THE CONVERSATION IT WAS TYPED IN, so a
-// conversation switch moves the view and leaves the run alone. These are the
-// store-side half of that: the owner-checked release, a per-conversation Stop,
-// and the "is anything running" read the badge needs.
-
-/** Register a live run against the CONVERSATION it belongs to. */
+/** Register a Chat page run under the conversation it was sent from. */
 export const beginConversationRun = (conversationId: string, controller: AbortController): void => {
     if (!conversationId) return;
     conversationControllers.set(conversationId, controller);
     publish();
 };
 
-/** End a conversation run ONLY if the store still holds THIS run's controller.
- *  Same rule as `endRunOwned` above, and for the same reason: a blind delete
- *  would clear a NEWER run's slot and leave it un-stoppable. */
+/** As `endRunOwned`, for a conversation. */
 export const endConversationRunOwned = (conversationId: string, controller: AbortController): void => {
     if (conversationControllers.get(conversationId) === controller) endConversationRun(conversationId);
 };
@@ -982,13 +678,12 @@ export const endConversationRun = (conversationId: string): void => {
     publish();
 };
 
-/** Explicit Stop: abort ONE conversation's run, and only that one. */
+/** Stop one conversation's run. */
 export const abortConversationRun = (conversationId: string): void => {
     conversationControllers.get(conversationId)?.abort();
 };
 
-/** Abort EVERY conversation run — the profile switch's job: a different
- *  trader's data must not receive the previous trader's answer. */
+/** Stop them all, for a profile switch. */
 export const abortAllConversationRuns = (): void => {
     if (conversationControllers.size === 0) return;
     for (const c of conversationControllers.values()) c.abort();
@@ -996,22 +691,19 @@ export const abortAllConversationRuns = (): void => {
     publish();
 };
 
-/** Is this one conversation running? */
 export const isConversationRunning = (conversationId: string): boolean =>
     conversationControllers.has(conversationId);
 
-/** Is ANY conversation running? — the surface-level badge's question. */
 export const anyConversationRunning = (): boolean => conversationControllers.size > 0;
 
-/** Explicit Stop: abort the active session's run (the button's job). */
+/** Stop the active chat's run. */
 export const abortActive = (): void => {
     const ctrl = controllers.get(activeId);
     if (ctrl) ctrl.abort();
 };
 
-/** A profile switch: abort the outgoing identity's runs, drop its in-memory
- *  transcript and pending signals, then load the incoming user's sessions.
- *  Called after the active-user marker has changed. */
+/** Abort every run, drop the old user's chats and load the new user's. Call it after the active user has
+ *  changed. */
 export const resetForUserSwitch = (): void => {
     for (const c of controllers.values()) { try { c.abort(); } catch { /* older runtimes */ } }
     controllers.clear();
@@ -1032,27 +724,25 @@ export const resetForUserSwitch = (): void => {
 
 let pendingSlashCommand: string | null = null;
 
-/** Queue a local slash command (e.g. `/doctor`) so a surface switch mounts before executing it. */
+/** Hold a slash command until the chat panel is on screen. */
 export const queuePendingSlashCommand = (command: string): void => {
     const clean = command.trim();
     pendingSlashCommand = clean || null;
 };
 
-/** Consume the queued slash command, if any, once the chat panel is mounted. */
+/** Take the held slash command, if any. */
 export const consumePendingSlashCommand = (): string | null => {
     const next = pendingSlashCommand;
     pendingSlashCommand = null;
     return next;
 };
 
-/** Read session-scoped Plan Mode state (defaults to false). */
 export const getPlanMode = (sid?: string): boolean => {
     ensureLoaded();
     const target = sid ?? activeId;
     return target ? planModeBySid.get(target) === true : false;
 };
 
-/** Set session-scoped Plan Mode state and notify subscribers across Desk & Chat. */
 export const setPlanMode = (enabled: boolean, sid?: string): boolean => {
     ensureLoaded();
     const target = sid ?? activeId;
@@ -1066,11 +756,10 @@ export const setPlanMode = (enabled: boolean, sid?: string): boolean => {
     return enabled;
 };
 
-/** Toggle session-scoped Plan Mode state and return the new boolean value. */
 export const togglePlanMode = (sid?: string): boolean =>
     setPlanMode(!getPlanMode(sid), sid);
 
-/** Test hook: reset the singleton between suites. */
+/** For tests: clear everything. */
 export const __resetForTests = (): void => {
     for (const c of controllers.values()) c.abort();
     controllers.clear();

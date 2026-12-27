@@ -77,7 +77,8 @@ import type { TradeActionProposal } from '../../services/trade/tradeActionPropos
 import type { RiskChangeProposal } from '../../services/trade/riskChangeProposal';
 import type { AiSettingProposal } from '../../services/trade/aiSettingProposal';
 import type { WatchPlan } from '../../services/trade/tradePlanLevels';
-import { entriesForSession, PANEL_MAX_MODELS } from '../../services/trade/chatSessions';
+import { entriesForSession } from '../../services/trade/chatThread';
+import { PANEL_MAX_MODELS } from '../../services/trade/chatSessions';
 import { liveMarkForSymbol } from '../../services/trade/symbolMark';
 import * as chatStore from '../../services/trade/chatStore';
 import type { LiveEntry } from '../../services/trade/chatStore';
@@ -525,7 +526,7 @@ const TradeChatPanel: React.FC<TradeChatPanelProps> = ({
     // conversation plus the row that has no counterpart yet: the answer
     // currently streaming, which joins `messages` only once it settles.
     //
-    // ONE merge — `entriesForSession` in `services/trade/chatSessions.ts` — is
+    // ONE merge — `entriesForSession` in `services/trade/chatThread.ts` — is
     // imported by BOTH readers: this render and the model's own history in
     // `chatTurnRunner`. That is the point: if the trader and the bot could read
     // two different conversations, the store cut would have moved the split

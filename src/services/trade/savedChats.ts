@@ -6,7 +6,8 @@
 import type { Conversation, Message } from '../../types';
 import { threadForProvider } from '../../utils/agentThreads';
 import { getBots } from '../agents/agentRoster';
-import { entriesForSession, type ProjectedChatEntry } from './chatSessions';
+import type { ProjectedChatEntry } from './chatSessionTypes';
+import { entriesForSession } from './chatThread';
 
 type ChatRef = { entries: ProjectedChatEntry[]; conversationId?: string; botId?: string };
 
