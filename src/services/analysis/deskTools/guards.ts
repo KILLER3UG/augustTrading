@@ -24,7 +24,7 @@ import { recallBlock, recallHoldHead, recallHoldPasses } from '../../learning/ca
 import { similarCases } from '../../learning/caseBook/similarCases';
 import { coinOf, normaliseRegime } from '../../learning/caseBook/tradeCase';
 import { classifyUtcSession } from '../../learning/executionAutopsyCore';
-import { adoptedRulesFor, deskRuleLine } from '../../learning/deskRules';
+import { adoptedRulesFor, deskRuleLine } from '../../learning/deskReview/deskRules';
 
 export const MAX_TOOL_CONTENT_CHARS = 12_000;
 

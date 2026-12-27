@@ -66,7 +66,7 @@ const cb = {
     ...await import('../src/services/learning/caseBook/similarCases'),
     ...await import('../src/services/learning/caseBook/situationTable'),
 };
-const dr = await import('../src/services/learning/deskRules');
+const dr = await import('../src/services/learning/deskReview/gradeDeskRules');
 const oe = await import('../src/services/backtesting/outcomeEngine');
 const mem = await import('../src/services/learning/memoryRecallCore');
 const cw = await import('../src/utils/contextWindow');

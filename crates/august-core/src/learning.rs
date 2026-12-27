@@ -1,5 +1,5 @@
 //! Port of the pure learning core: `src/services/learning/caseBook/` and
-//! `src/services/learning/deskRules.ts`.
+//! `src/services/learning/deskReview/` (the rules and their grading).
 //!
 //! `caseBook` folds every graded call (signal, decline, scanner pick) into one
 //! `TradeCase` record and reads it back for recall and review. `deskRules`

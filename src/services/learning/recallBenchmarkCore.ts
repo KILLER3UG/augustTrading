@@ -20,7 +20,7 @@
  */
 import { classifyUtcSession } from './executionAutopsyCore';
 import { trendBias } from '../trade/regime';
-import type { MarketLesson } from './deskReview';
+import type { MarketLesson } from './deskReview/reviewRecord';
 import { recallHoldPasses, recallBlock, recallHoldHead } from './caseBook/recallHold';
 import { similarCases, type CaseQuery, type RecallSummary } from './caseBook/similarCases';
 import { caseInSituation, coinOf, normaliseRegime, type CaseSituation, type TradeCase } from './caseBook/tradeCase';

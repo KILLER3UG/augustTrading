@@ -697,9 +697,8 @@ fn random_token() -> String {
 mod tests {
     use super::*;
     use axum::http::header;
-    use std::collections::HashSet;
     use std::net::TcpListener as StdTcpListener;
-    use std::sync::OnceLock;
+    use std::sync::atomic::AtomicU16;
     use tempfile::TempDir;
 
     const TOKEN: &str = "0123456789abcdef0123456789abcdef";
@@ -716,27 +715,16 @@ mod tests {
         .is_ok_and(|res| res.is_ok())
     }
 
+    /// The first of `PORT_TRIES` free ports. They lie below the range the system hands out for port 0, or a server of
+    /// another test could land on one and look like a listener of this bridge.
     fn free_port() -> u16 {
-        static USED: OnceLock<std::sync::Mutex<HashSet<u16>>> = OnceLock::new();
-        let used = USED.get_or_init(|| std::sync::Mutex::new(HashSet::new()));
-        let mut held = Vec::new();
+        static NEXT: AtomicU16 = AtomicU16::new(20_000);
         loop {
-            let listener = StdTcpListener::bind(("127.0.0.1", 0)).expect("ephemeral port");
-            let port = listener.local_addr().expect("local addr").port();
-            let mut set = used.lock().expect("port set");
-            let range_free = port <= u16::MAX - PORT_TRIES
-                && (0..PORT_TRIES).all(|o| !set.contains(&(port + o)));
-            if range_free {
-                for o in 0..PORT_TRIES {
-                    set.insert(port + o);
-                }
-                drop(set);
-                drop(listener);
-                drop(held);
-                return port;
+            let first = NEXT.fetch_add(PORT_TRIES, Ordering::Relaxed);
+            assert!(first < 32_000, "no free port range left for this test");
+            if (0..PORT_TRIES).all(|offset| StdTcpListener::bind(("127.0.0.1", first + offset)).is_ok()) {
+                return first;
             }
-            drop(set);
-            held.push(listener);
         }
     }
 

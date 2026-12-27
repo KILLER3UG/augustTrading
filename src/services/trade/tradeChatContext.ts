@@ -13,7 +13,7 @@ import { charsForTokens, windowBudgetTokens } from '../../utils/tokenEstimate';
 import { getActiveUsername } from '../../utils/activeUser';
 import { formatSessionPlanContextSummary } from './sessionPlan';
 import { formatActiveRulesContextSummary } from '../learning/tradeRules/activeRules';
-import { deskKnowledgeBlock } from '../learning/deskReview';
+import { deskKnowledgeBlock } from '../learning/deskReview/deskKnowledge';
 import { formatTier0ChartManifest, type Tier0ManifestInput } from './chartGeometry';
 import { buildTradeChatSystemPrompt } from '../../constants/prompts/tradingKernel';
 

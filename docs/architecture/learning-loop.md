@@ -243,13 +243,13 @@ has to log anything for the loop to run.
   3+ similar graded cases or an adopted desk rule exist
   (`src/services/analysis/DeskToolsService.ts` › `recallHoldFor`); the seat reads its record and
   re-issues the call, revises it, or declines.
-- **Review.** `src/services/learning/deskReview.ts` › `runDeskLearningPass` runs a model review
+- **Review.** `src/services/learning/deskReview/runDeskLearning.ts` › `runDeskLearningPass` runs a model review
   daily (20h + 3 new graded cases) and weekly (6.5 days + 8 cases), on the autonomy budget. The
   model reads the situation table and new cases and returns a note, up to 3 lessons and 1–2 rules.
   Code drops any lesson or rule whose situation is not a table row and takes counts from the
   table, never from the reply. `deskKnowledgeBlock` rides every desk turn's context.
 - **Shadow test.** A proposed rule starts in shadow and is graded **forward**
-  (`src/services/learning/deskRules.ts` › `gradeDeskRule`). When the cases carry an R, a skip
+  (`src/services/learning/deskReview/gradeDeskRules.ts` › `gradeDeskRule`). When the cases carry an R, a skip
   rule is adopted when the 95% t-bound on mean R is below 0 over 8+ cases and a take rule when it
   is above 0 (`meanRBounds`) — expectancy, so a 40% hitter at +2R is not switched off. Cases
   without an R fall back to the Wilson hit-rate bound (skip under 0.45, take over 0.55). A rule
@@ -261,7 +261,7 @@ has to log anything for the loop to run.
 past data with the model's own graded record, as-of each decision
 (`src/services/learning/recallBenchmarkCore.ts` › `recordAsOf`, `planHold`); the hold threshold,
 message head and review prompt are the ones the desk ships (`src/services/learning/caseBook/recallHold.ts` ›
-`RECALL_HOLD_MIN_CASES`, `recallHoldHead`; `src/services/learning/deskReview.ts` ›
+`RECALL_HOLD_MIN_CASES`, `recallHoldHead`; `src/services/learning/deskReview/reviewPacket.ts` ›
 `REVIEW_SYSTEM`). `npm run bench:harness` measures the record's information and the shadow test
 without a key. Every line is in [benchmarks.md](../engineering/benchmarks.md).
 

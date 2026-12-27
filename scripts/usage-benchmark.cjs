@@ -41,8 +41,8 @@ const main = async () => {
 
     const m = ab.loadModules([
         `export * as fu from './src/services/learning/featureUsage';`,
-        `export * as dr from './src/services/learning/deskReview';`,
-        `export * as rules from './src/services/learning/deskRules';`,
+        `export * as dr from './src/services/learning/deskReview/reviewRecord';`,
+        `export * as rules from './src/services/learning/deskReview/deskRules';`,
         `export * as gc from './src/services/learning/caseBook/gradedCases';`,
         `export * as sig from './src/services/signals/signalLedger';`,
         `export * as acc from './src/services/signals/signalAccuracy';`,

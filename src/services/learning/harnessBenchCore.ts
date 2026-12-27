@@ -26,7 +26,8 @@ import { RECALL_HOLD_MIN_CASES } from './caseBook/recallHold';
 import { caseSimilarity, MIN_SIMILARITY, recordDiffersFromBase, shrunkRecordRate } from './caseBook/similarCases';
 import { situationTable } from './caseBook/situationTable';
 import { caseInSituation, coinOf, type TradeCase } from './caseBook/tradeCase';
-import { gradeDeskRule, type DeskRule } from './deskRules';
+import type { DeskRule } from './deskReview/deskRules';
+import { gradeDeskRule } from './deskReview/gradeDeskRules';
 import { stepTrigger, TRIGGER_COOLDOWN_MS, type StandingTrigger, type TriggerCondition, type TriggerObservation } from '../trade/triggerCore';
 import { atrSeries } from '../trade/chartIndicators';
 

@@ -418,8 +418,7 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     // The scheduled candidate scan's 365-day log (services/signals/candidateLog.ts),
     // `candidate_log_v1:<user>` — the scanner's own graded track record.
     'candidate_log_v1',
-    // What the desk taught itself from its graded record (services/learning/
-    // deskReview.ts + deskRules.ts): review notes, lessons, shadow/adopted rules.
+    // What August taught itself from its graded calls (learning/deskReview): notes, lessons and rules.
     'desk_review_v1',
     'desk_rules_v1',
     // The trader's standing triggers and hand-off tasks (services/trade/

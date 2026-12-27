@@ -33,7 +33,7 @@ import { runMonthlyReportIfDue } from '../services/learning/monthlyReport';
 import { migrateSkillLibrary } from '../services/learning/skills/migrateSkills';
 import { runHarnessOptimizationPass } from '../services/selfMod/harnessOptimization';
 import { runMemoryOffloadIfDue } from '../services/learning/memoryOffload';
-import { runDeskLearningPass } from '../services/learning/deskReview';
+import { runDeskLearningPass } from '../services/learning/deskReview/runDeskLearning';
 import { devLog } from '../utils/devLog';
 // The trigger clock, hand-off tasks and candidate scan are STARTED here but
 // not needed to paint the first frame. Their static imports pulled ~27 kB of

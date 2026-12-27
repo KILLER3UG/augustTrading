@@ -52,8 +52,8 @@ owner call, not a line.
 
 **`bench:learning`** (`scripts/learning-benchmark.cjs`). A history window (30–60 days back)
 builds the model's own graded record. One weekly review runs over it with the shipped packet,
-prompt, parser and validator (`src/services/learning/deskReview.ts` › `REVIEW_SYSTEM`,
-`applyReview`). An eval window (the last 30 days) runs four arms over the same samples:
+prompt, parser and validator (`src/services/learning/deskReview/reviewPacket.ts` › `REVIEW_SYSTEM`;
+`deskReview/applyReview.ts` › `applyReview`). An eval window (the last 30 days) runs four arms over the same samples:
 
 - `base`: no learning.
 - `recall`: base, held on a record of `RECALL_HOLD_MIN_CASES`+ similar cases and answered again.
@@ -185,7 +185,7 @@ runs have a baseline.
   even at 33%. Adoption on a fixed hit rate can switch off a profitable situation. The net effect
   CI straddles zero, so the verdict is **cannot tell yet**, with a design flag: see O-157.
   - *Fixed 2026-12-04:* adoption is judged on mean R (a 95% t-bound) when cases carry an R,
-    with the hit rate as the fallback (`src/services/learning/deskRules.ts` › `meanRBounds`).
+    with the hit rate as the fallback (`src/services/learning/deskReview/gradeDeskRules.ts` › `meanRBounds`).
   - *After, same stream:* 20 proposals, 11 adopted, 8 retired. The cases adopted skips covered
     made **−0.153R** (hit 33%). With rules − without = **+0.042R per case, CI [0.013, 0.071]**.
     Verdict: **KEEP** on the stand-in; the owner's case book is still the real test (O-157).

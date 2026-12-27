@@ -1,23 +1,8 @@
 /**
- * declineGrading — what did each skip cost or save?
+ * Works out what each skipped trade would have done, 12 hours later.
  *
- * `decline_trade` (and the trader's own "no" on a proposal) records a skip
- * with its reason and, usually, the levels that were rejected. Until now no
- * pass ever looked at what price did next, so "are we skipping winners?" was
- * unanswerable. This grades every skip once its window has played out:
- *
- *  - WITH a bracket (direction + entry + stop + first target): the levels run
- *    through the SAME resolver that grades emitted signals
- *    (`signals/signalResolver.resolveSignal`), over a 12h window. `r` is what
- *    taking the trade would have made after costs. `skip_cost` when r > 0.
- *  - WITHOUT a bracket (direction only): the signed % move in the declined
- *    direction 12h later. `skip_cost` when it moved at least
- *    `DECLINE_MISS_PCT` the declined way.
- *  - Neutral, or no tape reaching back far enough after `GIVE_UP_MS`:
- *    `ungradable`, written once so the pass stops retrying.
- *
- * Deterministic, capped per run, no model call. The grade is code's: the
- * model reads it through the case book and never writes it.
+ * A skip with an entry, stop and target is graded like a real signal. One with only a direction is graded by how far
+ * price moved. Code does the grading, the model only reads it.
  */
 
 import { getActiveUsername } from '../../utils/activeUser';
@@ -25,42 +10,38 @@ import type { DeclineGrade, DeclineRecord } from '../trade/declineLog';
 import type { SignalCandle } from '../signals/signalResolver';
 
 export const DECLINE_WINDOW_MS = 12 * 60 * 60 * 1000;
-/** A level-less skip "missed" a move this big in its direction. */
+/** Without levels, a move this big in percent means the skip cost something. */
 export const DECLINE_MISS_PCT = 1;
-/** Stop retrying a skip the tape can no longer reach. */
+/** After this, a skip without candles is marked as not gradable. */
 export const GIVE_UP_MS = 4 * 24 * 60 * 60 * 1000;
 export const MAX_DECLINE_GRADES_PER_RUN = 8;
 
 const BAR_MS = 5 * 60 * 1000;
 
-/** Is this skip ready to grade (window over, not graded yet)? Pure. */
 export const declineDue = (d: DeclineRecord, nowMs: number): boolean => {
     if (d.grade) return false;
     const at = Date.parse(d.createdAt);
     return Number.isFinite(at) && nowMs >= at + DECLINE_WINDOW_MS;
 };
 
-/** The bracket a skip carried, or null when it carried none. Pure. */
+/** Null when the skip has no full set of levels, or its stop is on the wrong side. */
 export const declineBracket = (d: DeclineRecord): { direction: 'long' | 'short'; entry: number; stop: number; target: number } | null => {
     if (d.direction !== 'Long' && d.direction !== 'Short') return null;
     const target = d.takeProfits?.[0];
     if (!(d.entry && d.stopLoss && target)) return null;
     const direction = d.direction === 'Long' ? 'long' : 'short';
-    // A malformed bracket (stop on the wrong side) cannot be graded as a trade.
     if (direction === 'long' && !(d.stopLoss < d.entry && target > d.entry)) return null;
     if (direction === 'short' && !(d.stopLoss > d.entry && target < d.entry)) return null;
     return { direction, entry: d.entry, stop: d.stopLoss, target };
 };
 
-/** Signed % move in the declined direction from the first bar's open at or
- *  after the decline to the close of the bar that ends the window. Pure. */
+/** The move in the skipped direction, in percent, from the skip to 12 hours later. */
 export const declineMovePct = (d: DeclineRecord, candles: readonly SignalCandle[]): number | null => {
     if (d.direction !== 'Long' && d.direction !== 'Short') return null;
     const at = Date.parse(d.createdAt);
     const start = candles.find(c => c.time >= at - BAR_MS);
     const endAt = at + DECLINE_WINDOW_MS;
-    // The last CLOSED bar inside the window, and it must reach the window's end
-    // (within half an hour) — a feed that stops early grades nothing.
+    // The last closed candle must reach within half an hour of the end, or the data stops too early to judge.
     const end = [...candles].reverse().find(c => c.time + BAR_MS <= endAt);
     if (!start || !end || end.time < at || end.time + BAR_MS < endAt - 30 * 60 * 1000 || !(start.open > 0)) return null;
     const raw = ((end.close - start.open) / start.open) * 100;
@@ -69,7 +50,7 @@ export const declineMovePct = (d: DeclineRecord, candles: readonly SignalCandle[
 
 type Resolve = (typeof import('../signals/signalResolver'))['resolveSignal'];
 
-/** Grade one skip from candles that cover its window. Pure given `resolve`. */
+/** Null when the candles don't settle it yet. */
 export const gradeDecline = (d: DeclineRecord, candles: readonly SignalCandle[], resolve: Resolve, nowMs: number): DeclineGrade | null => {
     if (d.direction !== 'Long' && d.direction !== 'Short') {
         return { at: nowMs, kind: 'move', verdict: 'ungradable', reason: 'a Neutral skip has no direction to grade' };
@@ -102,8 +83,7 @@ export interface DeclineGradeRun {
     gaveUp: number;
 }
 
-/** Grade due skips, oldest first. Reads 5m candles from OKX, falling back to
- *  Binance (which reaches further back) when OKX does not cover the skip. */
+/** Oldest first, a few per run. Candles come from OKX, or from Binance, which goes further back. */
 export const gradeDueDeclines = async (user: string = getActiveUsername(), nowMs: number = Date.now()): Promise<DeclineGradeRun> => {
     const [{ listDeclines, writeDeclineGrades }, md, { resolveSignal }] = await Promise.all([
         import('../trade/declineLog'),
