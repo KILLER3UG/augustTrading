@@ -1,12 +1,5 @@
 #!/usr/bin/env node
-/**
- * repo-scan — the one recursive file walk and the one relative-specifier
- * resolver the check gates share. check-boundaries and check-contracts each
- * carried a copy; copies drift, and two gates that resolve the same import
- * differently are how an edge hides from one of them.
- *
- * Nothing here reads the app: the callers own what a resolved file MEANS.
- */
+/** repo-scan: the file walk and the import lookup that check-boundaries and check-contracts share. */
 'use strict';
 
 const fs = require('fs');
@@ -18,10 +11,7 @@ const isFile = (abs) => {
     try { return fs.statSync(abs).isFile(); } catch { return false; }
 };
 
-/**
- * Every file under `dir` (absolute) whose basename `accept` allows, in
- * directory order. `skipDirs` prunes directory NAMES (node_modules, dist, …).
- */
+/** Every file under `dir` whose name `accept` allows. Folders named in `skipDirs` are left out. */
 const walk = (dir, { skipDirs = [], accept = () => true } = {}) => {
     const skip = new Set(skipDirs);
     const out = [];
@@ -39,20 +29,12 @@ const walk = (dir, { skipDirs = [], accept = () => true } = {}) => {
     return out;
 };
 
-/**
- * Path aliases, mirrored from tsconfig.json `paths` and vite.config.ts
- * `resolve.alias`: a specifier with this prefix resolves from the root folder.
- */
+/** The short import paths of tsconfig.json and vite.config.ts: this prefix means the root folder. */
 const PATH_ALIASES = [['@/', 'src/']];
 
 /**
- * Resolve a relative or `@/` specifier to a repo-relative POSIX path, or null.
- * `fromFile` may be absolute or repo-relative. The caller owns the extension
- * lists, because each gate resolves exactly what its own runtime would.
- *
- * `containWithinRoot` refuses a `..` that leaves the repo (check-contracts);
- * without it a path is returned relative to the root, `..` and all
- * (check-boundaries, which only compares against in-repo prefixes).
+ * The repo path of an import, or null. The caller gives the file endings, because each check looks for others.
+ * `containWithinRoot` refuses a path that leaves the repo.
  */
 const resolveSpecifier = (root, fromFile, rawSpec, {
     extensions = ['.ts', '.tsx', '.js', '.jsx', '.cjs', '.mjs', '.json'],

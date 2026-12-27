@@ -1,18 +1,6 @@
 /**
- * surface-probe — the scaffold surface-census and surface-shots share: the
- * vite + mock pair and its wait, the seeded "Probe User" profile, the shell
- * boot, and the title-bar switch press.
- *
- * WHY THIS EXISTS. Both instruments carried their own copy of the same
- * spawn/wait/seed/boot/switch scaffold. Two copies drift: a seed that gains a
- * store in one probe and not the other makes them disagree about the same app
- * for reasons that are not the app.
- *
- * What genuinely differs stays a caller decision: the census measures and the
- * shots photograph, the shots seed a skill file and an optional empty state,
- * and the shots' settings-section navigation is not the census's switch. The
- * generic pieces (sleep, the server wait, the journal row) come from
- * probe-helpers, not a second copy.
+ * surface-probe: what surface-census and surface-shots share: starting vite and the mock provider, the "Probe User"
+ * profile, opening the app and switching pages.
  */
 'use strict';
 
@@ -50,8 +38,7 @@ function probeTradeLog() {
     ];
 }
 
-/** One seeded conversation: a user question and the mock's answered verdict.
- *  `extra` merges into the AI row (the shots' thought process and run stats). */
+/** One saved chat: a question and the mock's answer. `extra` adds fields to the answer. */
 function probeConversation({ id, title, extra = {} }) {
     const now = Date.now();
     return {
@@ -70,8 +57,7 @@ function probeConversation({ id, title, extra = {} }) {
     };
 }
 
-/** Spawn vite (unless attaching to a live server) and the mock provider, then
- *  wait for both. `up` is false when either never answered. */
+/** Start vite (unless a live server is given) and the mock provider. `up` is false when one never answered. */
 async function startProbeServers({ port, mockPort, liveBase = null }) {
     const viteBin = path.join(ROOT, 'node_modules', 'vite', 'bin', 'vite.js');
     const server = liveBase ? null : spawn(
@@ -104,8 +90,7 @@ async function bootProbePage(page, base) {
     await page.waitForSelector('[data-testid^="surface-switch-"]', { timeout: 25000 });
 }
 
-/** Press the title-bar switch for a surface id. Returns false when it is not
- *  mounted, so a caller never measures whatever happened to be open. */
+/** Click the button of a page. Returns false when it is not there. */
 async function clickSurfaceSwitch(page, id) {
     return page.evaluate((surfaceId) => {
         const PILL = { trade: 'layout-pill-desk', agents: 'layout-pill-chat' };
@@ -117,11 +102,8 @@ async function clickSurfaceSwitch(page, id) {
 }
 
 /**
- * Seed the "Probe User" profile the surface instruments render: storage + the
- * mock provider, then the journal rows and one conversation.
- *
- * `memoryFiles` seeds the notebook store (the shots' skill catalog);
- * `empty` leaves the profile with no conversation (the shots' empty state).
+ * Seed the "Probe User" profile: the mock provider, journal rows and one chat. `memoryFiles` adds notebook files, and
+ * `empty` leaves out the chat.
  */
 async function seedSurface(page, { base, mockPort, conversation, memoryFiles = null, empty = false }) {
     await page.goto(`${base}/favicon.ico`, { waitUntil: 'domcontentloaded' });

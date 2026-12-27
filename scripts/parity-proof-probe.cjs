@@ -160,10 +160,10 @@ async function sendInDock(page, text) {
     if (sent !== 'clicked') throw new Error(`send failed: ${sent}`);
 }
 
-/** Poll the mock's captured receipts until a NEW receipt for `tool` lands
- *  (more than `before` copies exist) — draw_on_chart repeats 8×, so a plain
- *  find-by-name would hand every kind the FIRST kind's receipt. Returns the
- *  newest copy. */
+/**
+ * Wait for a new receipt of `tool`, more than `before`. draw_on_chart runs 8 times, so the first match would always be
+ * the first shape.
+ */
 async function waitForReceipt(tool, before, timeoutMs = 45000) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
@@ -193,11 +193,8 @@ const check = (name, ok, detail) => {
 };
 
 const j = (content) => {
-    // Tool results ride the app's untrusted-data fence with a preamble: the
-    // payload starts AFTER the `### TOOL RESULT: <tool>` marker and ends
-    // before the END fence. Some payloads are JSON; some (the packet, the
-    // screener table) are markdown by design — those parse to null and the
-    // assertions go content-based.
+    // A tool result starts after `### TOOL RESULT: <tool>` and ends at the END mark. Some results are markdown and give
+    // null here; those are checked as text.
     const marker = content.indexOf('### TOOL RESULT:');
     const endFence = content.indexOf('<<<AUGUST-UNTRUSTED END');
     const inner = marker >= 0
@@ -261,10 +258,7 @@ async function main() {
             await sendInDock(page, `PROBE_TOOL_ROUND parity ${step.id}`);
             let content = await waitForReceipt(step.tool, seen[step.tool]);
             if (!content) {
-                // A live-feed failure can error the turn before the tool
-                // result reaches the mock. Retry the round ONCE before
-                // failing — the walk asserts payload shapes, and one dead
-                // feed should not end it (the repeat-run flake).
+                // A market feed can fail and end the turn, so try each round once more.
                 await sendInDock(page, `PROBE_TOOL_ROUND parity ${step.id} retry`);
                 content = await waitForReceipt(step.tool, seen[step.tool]);
             }
@@ -324,9 +318,7 @@ async function main() {
                     check('P-5 get_setup_history_stats carries the Wilson CI + sample size',
                         !!parsed && parsed.wilson95 && typeof parsed.sample === 'number',
                         content.slice(0, 160));
-                    // The RENDERING half: the card mounts in the dock with the
-                    // sample size visible — the model never restates the
-                    // numbers in prose alone.
+                    // The card must also show in the chat, with its sample size.
                     await sleep(900);
                     check('P-5 the stats card renders in the dock (n visible, verbatim from the receipt)',
                         (await page.locator('[data-testid="stats-card"]').count()) > 0
@@ -334,10 +326,7 @@ async function main() {
                         (await page.locator('[data-testid="stats-card"]').count())
                             ? (await page.locator('[data-testid="stats-card"]').first().innerText()).replace(/\s+/g, ' ').slice(0, 120)
                             : 'no stats card mounted');
-                    // Evidence capture (UI audit bugs 2 + 12): the stats card
-                    // into docs/evidence, through the same two guards the other
-                    // probes use — no modal over the shot, the card scrolled
-                    // into view and asserted inside the viewport.
+                    // A picture of the card for docs/evidence, with nothing over it and all of it on the screen.
                     {
                         const cardEl = page.locator('[data-testid="stats-card"]').first();
                         const blocked = await page.evaluate(() => {
@@ -393,9 +382,7 @@ async function main() {
             await sleep(700);
         }
 
-        // Visual artifacts: one shot with drawings up (before the clear already
-        // ran), one after — the probe's walk order cleared them, so re-draw
-        // one line for the after-shot? No: the shots bookend the walk instead.
+        // A picture of the end state.
         await page.screenshot({ path: '.probe-artifacts/parity-final-state.png', fullPage: false });
 
         check('zero pageerrors across the parity walk', pageErrors.length === 0, pageErrors.slice(0, 3).join(' | '));

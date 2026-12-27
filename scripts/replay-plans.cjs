@@ -1,10 +1,7 @@
 #!/usr/bin/env node
 /**
- * replay-plans.cjs — run the TS replay harness against a journal export.
- *
- * The harness itself lives in `utils/planReplay.ts` and imports the app's real
- * plan builder. This wrapper bundles it with esbuild (already a dependency)
- * and runs it on Node, so the report is the app's arithmetic, not a copy.
+ * replay-plans: runs `utils/planReplay.ts` on a journal export. esbuild bundles it, so the report uses the app's own
+ * calculations.
  */
 const esbuild = require('esbuild');
 const fs = require('fs');

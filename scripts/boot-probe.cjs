@@ -1,18 +1,9 @@
 /**
- * boot-probe — verify the PRODUCTION bundle boots, not just the dev server.
- *
- * Why this exists (v1.0.20 lesson): the e2e smoke runs `npm run dev`, and a
- * prod-only TDZ/cyclic-import crash (splash hang) shipped past it once. This
- * probe serves `dist/` through vite preview and drives the real app with
- * Playwright: seeds a profile so the user modal is skipped, lands on the
- * Analyze surface (which lazy-imports chatStore / levelWatchService /
- * tradePlanLevels / the Chart AI dock), and fails on ANY pageerror — plus a
- * double-sample so a post-mount crash can't slip through between "rendered"
- * and "reported".
- *
- * Usage:  npm run build && node scripts/boot-probe.cjs
- * (self-hosts vite preview on PROBE_PORT, default 4183; exits non-zero on
- * failure — safe to wire into release CI)
+ * boot-probe: checks that the production build starts. Some faults, such as a circular import, only show there and not
+ * on the dev server.
+ * It serves `dist/`, seeds a profile, opens the Analyze page and fails on any page error. It looks twice, so a crash
+ * after the first render counts too.
+ * Usage: npm run build && node scripts/boot-probe.cjs (PROBE_PORT, default 4183)
  */
 
 const { spawn } = require('child_process');
@@ -21,13 +12,8 @@ const { chromium } = require('@playwright/test');
 const PORT = process.env.PROBE_PORT ? Number(process.env.PROBE_PORT) : 4183;
 const BASE = `http://127.0.0.1:${PORT}`;
 
-// Third-party market hosts (Binance/OKX/Deribit/Bybit) resolve to NOTFOUND at
-// the Chromium DNS layer: the UI probes never touch the live internet, and a
-// market-data call fails in milliseconds instead of stalling on a timeout.
-// Loopback (the probe's own vite/mock servers) is untouched. NOTE: Playwright's
-// page.route() is NOT usable for this — registering ANY route handler aborts
-// the probe's own loopback navigations with net::ERR_ABORTED (measured with
-// .verify-style probes, 2026-11-22) — so the block lives in launch args.
+// Block the exchanges in Chromium's DNS, so that a call fails at once and no test reaches the internet. Playwright's
+// page.route() can't do this: any route handler also breaks the probe's own local pages (net::ERR_ABORTED).
 const PROBE_CHROMIUM_ARGS = [`--host-resolver-rules=${[
     'MAP binance.com ~NOTFOUND', 'MAP *.binance.com ~NOTFOUND',
     'MAP okx.com ~NOTFOUND', 'MAP *.okx.com ~NOTFOUND',
@@ -49,8 +35,7 @@ async function waitForServer(url, timeoutMs = 30000) {
     return false;
 }
 
-/** Seed the same FuturesAI-DB profile store the e2e smoke uses, then flip
- *  the profile marker + surface BEFORE the app bundle evaluates. */
+/** Seed a profile, and choose it and the page before the app loads. */
 async function seedProfile(page) {
     await page.goto(`${BASE}/favicon.ico`, { waitUntil: 'domcontentloaded' });
     await page.evaluate(() => {
@@ -89,10 +74,8 @@ async function seedProfile(page) {
 }
 
 async function main() {
-    // PROBE_REUSE=1 → expect a vite preview already serving BASE (dev loop).
-    // Spawn vite's bin through node directly (no shell) so the finally-kill
-    // reaps vite itself, not just an npx wrapper whose child would orphan
-    // and hang this script on Windows.
+    // With PROBE_REUSE=1 a preview is already running. Start vite with node, not npx, so that stopping it really stops
+    // the server.
     const VITE_BIN = require('path').join(__dirname, '..', 'node_modules', 'vite', 'bin', 'vite.js');
     const server = process.env.PROBE_REUSE
         ? null
@@ -107,10 +90,7 @@ async function main() {
         server.stderr.on('data', (d) => { serverOut += String(d); });
     }
 
-    // SINGLE EXIT PATH: process.exit() inside the try would run BEFORE the
-    // finally and leave the spawned vite preview holding the port (and the
-    // CI runner with an orphaned child). All failure branches only SET the
-    // flag; the kill happens in finally and the process exits once, after.
+    // Only set this on a failure. Calling process.exit() here would skip the `finally` and leave the server running.
     let failed = false;
     try {
         if (!(await waitForServer(BASE))) {
@@ -119,8 +99,7 @@ async function main() {
         } else {
             console.log('[probe] server reachable');
 
-            // AUGUST_PROBE_WS_ENDPOINT (set by probe:fast) reuses ONE Chromium
-            // across both probes; a bare run still launches its own.
+            // `probe:fast` passes its browser in AUGUST_PROBE_WS_ENDPOINT, so both probes share one.
             const browser = process.env.AUGUST_PROBE_WS_ENDPOINT
                 ? await chromium.connect(process.env.AUGUST_PROBE_WS_ENDPOINT)
                 : await chromium.launch({ headless: true, args: PROBE_CHROMIUM_ARGS });
@@ -135,12 +114,10 @@ async function main() {
 
             // Splash must clear (the v1.0.20 crash symptom WAS a splash hang)…
             await page.waitForFunction(() => !document.querySelector('#splash'), null, { timeout: 20000 });
-            // …and the lazy Analyze surface must actually mount — this loads the
-            // new chatStore/levelWatch modules from the PRODUCTION chunks.
+            // The Analyze page loads later, from its own files.
             await page.waitForSelector('[data-testid="trade-view"]', { timeout: 20000 });
 
-            // Double-sample liveness: the surface is still there seconds later
-            // (a post-mount TDZ/abort crash would take the tree down or hang).
+            // Look again after some seconds, for a crash after the first render.
             await sleep(3000);
             const aliveAfter = await page.locator('[data-testid="trade-view"]').count();
             const dockCount = await page.locator('[data-testid="trade-chat-panel"]').count();
@@ -165,8 +142,7 @@ async function main() {
             }
         }
     } catch (err) {
-        // Selector/launch timeouts are failures too — report and exit 1 via
-        // the same single path (the finally still reaps the server).
+        // A timeout is a failure too.
         console.error('BOOT PROBE FAIL (driver):', err);
         failed = true;
     } finally {
@@ -176,8 +152,7 @@ async function main() {
 }
 
 main().catch((err) => {
-    // Belt-and-suspenders: main() now handles its own failures; reaching
-    // here means something threw OUTSIDE its try (e.g. module load).
+    // Something failed outside main()'s own handling, such as loading a module.
     console.error('BOOT PROBE FAIL (driver):', err);
     process.exit(1);
 });

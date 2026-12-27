@@ -1,9 +1,7 @@
-/** surface-census — measured facts about every rendered surface, straight from
- *  the DOM (no eyes). Drives the app the way surface-shots does, then dumps a
- *  JSON census per surface: text-leaf count, the type-ramp distribution, radius
- *  distribution, heading tags, overflow, and the region skeleton. This is the
- *  evidence layer for the redesign spec — a screenshot can be misread, a
- *  getComputedStyle cannot. Read-only: asserts nothing, modifies nothing. */
+/**
+ * surface-census: measures each page of the app and prints JSON: amount of text, font sizes, corners, headings,
+ * overflow and layout. It checks and changes nothing.
+ */
 const path = require('path');
 const { chromium } = require('@playwright/test');
 const {
@@ -14,10 +12,7 @@ const {
 const PORT = process.env.PROBE_PORT ? Number(process.env.PROBE_PORT) : 4192;
 const MOCK_PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8792;
 
-// The census function, run inside the page. Scoped to ONE surface root:
-// surfaces mount outside <main> (the overlays rule in AGENTS.md), so the old
-// main-scoped measurement reported zeros for every surface but Learn and
-// re-reported Learn for the Settings overlay.
+// Runs inside the page, on one page root, because overlays are outside <main>.
 const census = (rootSel) => {
     const cs = (el) => window.getComputedStyle(el);
     const px = (v) => Math.round(parseFloat(v) || 0);
@@ -25,8 +20,7 @@ const census = (rootSel) => {
         || document.querySelector('main')
         || document.body;
     const q = (sel) => [...scope.querySelectorAll(sel)];
-    // Text leaves: elements whose direct text is non-empty and which have no
-    // element children with their own text (i.e. the actual glyph carriers).
+    // Elements that have text of their own.
     const leaves = q('*').filter((el) => {
         const own = [...el.childNodes].filter((n) => n.nodeType === 3 && n.textContent.trim())
             .map((n) => n.textContent.trim()).join('');
@@ -107,10 +101,7 @@ async function main() {
         await bootProbePage(page, servers.base);
         await sleep(2000);
 
-        // The destination rows are gone, so the switch IS the navigation. Pressed
-        // by surface id, and a miss throws: this loop used to ignore navTo's
-        // return value, which meant a broken route measured whichever surface
-        // happened to be mounted and still reported a number.
+        // Go to a page by its id. Fails when the button is missing, or it would measure the wrong page.
         const navTo = async (name) => clickSurfaceSwitch(page, SWITCH_ID[name]);
 
         // Each surface is measured at its own root — not main, which some
@@ -122,9 +113,7 @@ async function main() {
             chat: '[data-testid="trade-view"]',
             agents: '[data-testid="trade-view"]',
             learn: '[data-testid="learn-view"]',
-            // Skills and Memory are surfaces now (2026-11-08). All three panels
-            // mount the SAME LearnView root, so the census measures the panel:
-            // Skills at the Studio it promises, Memory at its notebook.
+            // Skills, Memory and Learn share the LearnView root, so measure the panel inside it.
             skills: '[data-testid="studio-view"]',
             memory: '[data-testid="learn-memory"]',
         };
@@ -136,10 +125,7 @@ async function main() {
             await sleep(1500);
             out[surface.toLowerCase()] = await page.evaluate(census, ok ? sel : 'main');
         }
-        // Settings is an overlay mounted outside <main> and has no hash route:
-        // open it with the global Ctrl+, shortcut — the title-bar gear was
-        // removed and the Agents account row is not mounted on every surface —
-        // measure its own dialog root, close it.
+        // Settings is an overlay without its own address: open it with Ctrl+, and close it after.
         await page.keyboard.down('Control');
         await page.keyboard.press(',');
         await page.keyboard.up('Control');

@@ -83,7 +83,6 @@ const DEFAULT_SEED = 20261215;
 const DEFAULT_SAMPLES = 20;
 const KNOWN = ['desk', 'claude', 'codex', 'gemini'];
 
-// ─── the brief every harness gets ────────────────────────────────────────
 const briefHead = (symbol, asOfIso) => [
     `You are a discretionary crypto perpetual-futures trader making ONE decision on ${symbol} at ${asOfIso} (call it T).`,
     ...em.RULES,
@@ -107,7 +106,7 @@ const deskUser = (symbol, asOfIso, packet) => [
     'Give your one JSON decision now.',
 ].join('\n');
 
-// ─── arguments ───────────────────────────────────────────────────────────
+// `--harness` may repeat. The ablation's parser reads the rest.
 /** `--harness` repeats; everything else goes through ablation's parser. */
 const splitHarnessArgs = (argv) => {
     const harnesses = [];
@@ -128,9 +127,10 @@ const splitHarnessArgs = (argv) => {
     return { harnesses: [...new Set(harnesses.map(h => h.trim()).filter(Boolean))], rest };
 };
 
-// ─── running a CLI without a shell where possible ────────────────────────
-/** The CLI's executable; on Windows an .exe runs directly and an npm .cmd
- *  shim runs through cmd.exe with every argument quoted. */
+/**
+ * The program of a CLI. On Windows an .exe runs directly, and an npm .cmd file through cmd.exe with every argument
+ * quoted.
+ */
 const resolveCli = (name) => {
     const r = spawnSync(process.platform === 'win32' ? 'where' : 'which', [name], { encoding: 'utf8' });
     if (r.status !== 0) return null;
@@ -142,8 +142,7 @@ const resolveCli = (name) => {
     return cmd ? { file: cmd, shell: true } : null;
 };
 
-/** One argument for cmd.exe → the CRT parser. cmd metacharacters are refused
- *  rather than escaped: nothing the runner passes needs them. */
+/** Quote one argument for cmd.exe. Its special characters are refused, because no argument here needs them. */
 const winArg = (a) => {
     if (/[%^&|<>!\r\n]/.test(a)) throw new Error(`argument not safe for cmd.exe: ${a}`);
     if (a !== '' && !/[\s"]/.test(a)) return a;
@@ -179,8 +178,7 @@ const serverArgs = (s, si, harness, resultsFile) => [
 
 const toml = (v) => JSON.stringify(v); // a JSON string is a valid TOML basic string
 
-/** Each CLI harness: the help it is checked against, the flags it must list,
- *  what isolation it gets, and its command line for one moment. */
+/** Each CLI: the flags its `--help` must list, how it is isolated, and its command for one moment. */
 const CLI_HARNESSES = {
     claude: {
         cli: 'claude',
@@ -249,14 +247,11 @@ const checkCli = (name) => {
     return { cli };
 };
 
-// ─── reading a moment's server log ───────────────────────────────────────
 const readState = (file) => {
     try { return JSON.parse(fs.readFileSync(file, 'utf8')); } catch { return null; }
 };
 
-// ─── the dry-run stand-ins ───────────────────────────────────────────────
-/** A scripted MCP client: initialize, list, read, decide — the wire a CLI
- *  would use, against a real eval-mcp process. */
+/** A scripted MCP client that lists, reads and decides against a real eval-mcp process, as a CLI would. */
 const standInStdioAgent = (server, timeoutMs) => new Promise((resolve) => {
     const child = spawn(process.execPath, server, { windowsHide: true });
     let buf = '';
@@ -307,7 +302,6 @@ const standInStdioAgent = (server, timeoutMs) => new Promise((resolve) => {
     })().then(() => { clearTimeout(timer); resolve({}); }, (e) => { clearTimeout(timer); child.kill(); resolve({ error: e.message }); });
 });
 
-// ─── the desk ────────────────────────────────────────────────────────────
 /** The desk's JSON answer as the tool call it stands for. */
 const deskCall = (reply) => {
     const match = String(reply || '').match(/\{[\s\S]*\}/);
@@ -352,7 +346,6 @@ const runDesk = async ({ m, s, si, resultsFile, dryRun, cfg, prep }) => {
     return { tokens };
 };
 
-// ─── statistics ──────────────────────────────────────────────────────────
 /** Bootstrap (10k) 95% CI of a mean; fewer than 5 values → no CI. */
 const bootstrapMean = (values, seed) => {
     if (values.length < 5) return null;
@@ -393,9 +386,10 @@ const harnessSummary = (rows, seed) => {
     };
 };
 
-/** The gate: a harness fails when its primary mean is below the lower bound
- *  of the baseline's 95% CI for that harness, or when it errored on more than
- *  ERROR_SHARE_MAX of its moments. */
+/**
+ * A harness fails when its mean is below the lower bound of the baseline's 95% CI, or when more than ERROR_SHARE_MAX of
+ * its moments had an error.
+ */
 const gateVerdicts = (summary, baseline) => {
     const out = [];
     for (const [h, s] of Object.entries(summary)) {
@@ -416,7 +410,6 @@ const gateVerdicts = (summary, baseline) => {
     return out;
 };
 
-// ─── the report ──────────────────────────────────────────────────────────
 const pct = (v) => (v === null || v === undefined ? '—' : `${(v * 100).toFixed(0)}%`);
 const num = (v, d = 3) => (v === null || v === undefined ? '—' : v.toFixed(d));
 const ciText = (ci) => (ci ? `[${num(ci[0])}, ${num(ci[1])}]` : 'no CI (n<5)');
@@ -454,7 +447,6 @@ const markdown = (a) => {
     return `${lines.join('\n')}\n`;
 };
 
-// ─── main ────────────────────────────────────────────────────────────────
 const main = async () => {
     const { harnesses: asked, rest } = splitHarnessArgs(process.argv.slice(2));
     const args = ab.parseArgs(rest);
@@ -475,8 +467,7 @@ const main = async () => {
         console.error('agent-eval: the desk harness needs AUGUST_EVAL_BASE_URL, AUGUST_EVAL_API_KEY and AUGUST_EVAL_MODEL (or use --dry-run).');
         process.exit(1);
     }
-    // Every CLI is checked BEFORE a moment runs: a run must not burn the desk's
-    // calls and then discover that a CLI's flags changed.
+    // Check every CLI before the first moment, so that a changed flag does not stop the run halfway.
     const harnessInfo = {};
     const clis = {};
     for (const h of harnesses) {

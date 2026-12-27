@@ -1,15 +1,7 @@
 #!/usr/bin/env node
 /**
- * tool-smoke — run the market-structure tools END TO END against the live
- * Binance futures API. The contract suite proves the math on synthetic
- * fixtures and the boot/render probes prove the bundle mounts; NOTHING in
- * the gate ladder executes a real fetch through the adapters — this does.
- *
- * A dev instrument, not a gate (gates.md). Graceful without network: every
- * failure prints the tool's own honest envelope and the run exits 0 unless a
- * tool THREW past its boundary (which would be the defect this exists to
- * catch — design rule: a tool never throws past its adapter).
- *
+ * tool-smoke: runs the market tools against the live Binance API. A help for developers, not a check: without network
+ * it prints each tool's error and still exits 0. Only a tool that throws fails, because a tool must return its errors.
  * Usage: node scripts/tool-smoke.cjs [symbol=BTCUSDT]
  */
 'use strict';

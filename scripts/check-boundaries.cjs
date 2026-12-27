@@ -1,39 +1,12 @@
 #!/usr/bin/env node
 /**
- * check-boundaries — the import edges this app promises never to grow back.
- *
- * WHY THIS EXISTS. `AGENTS.md` names the canonical modules and says a second
- * implementation is how the numbers drift, but nothing could see an import
- * that crossed a layer: a service reaching into a component at runtime drags
- * the whole UI (and its libraries) into a path that never renders, and a util
- * reaching up turns a leaf into part of the screen. The compiler accepts all
- * of it. This gate reads every `import` / `export … from` / dynamic `import()`
- * / `require()` with the TypeScript parser and compares the resolved path with
- * a small table of allowed edges.
- *
- * TWO KINDS OF RULE.
- *  - `any`   — not even a type may cross. Used where the layers are different
- *              runtimes (the Vite config), or where the lower module is the
- *              vocabulary every implementation imports (types, schemas).
- *  - `value` — a type-only import is erased at build time and is the correct
- *              way to share a shape across a boundary; a value import is not.
- *
- * NO IMPORT CYCLES. Two modules that import each other eagerly depend on
- * evaluation order: whichever loads second sees the other half-initialised,
- * and which one that is changes with the entry point. Every eager value edge
- * (static import / export-from / require) joins one graph, and any strongly
- * connected component in it fails the gate. Type-only imports are erased, and
- * a dynamic import() runs after both modules have loaded, so neither counts.
- * The check is syntactic: an interface imported WITHOUT `import type` counts,
- * because only the keyword tells a reader (and the bundler) it is erased.
- *
- * REACH CONTROL. A scanner that silently stops seeing imports reports `0
- * violations` forever. Before scanning the tree, the same collector runs over
- * an inline fixture with one of each shape and must classify all six — and the
- * file count must clear a floor — or the gate fails as broken rather than
- * green.
- *
- * Usage: node scripts/check-boundaries.cjs
+ * check-boundaries: the import rules, checked with the TypeScript parser.
+ * - `any`: not even a type may cross. For code that runs elsewhere (the Vite config), and for types and schemas, which
+ *   everything imports.
+ * - `value`: a type may cross, because it is gone after the build. A value may not.
+ * - No circular imports between files that load at once.
+ * - File sizes: see scripts/file-size-ceilings.json. A listed file may only shrink, any other may have 450 lines.
+ * The checks test themselves first, so that a broken one can't report zero problems.
  */
 'use strict';
 
@@ -96,9 +69,7 @@ const RULES = [
     },
 ];
 
-/** Files this gate reads. `src` is TypeScript; the two cjs roots are the
- *  cross-runtime modules where a `require('../src/…')` would be fatal at
- *  launch and invisible to tsc. */
+/** The folders to read. A `require('../src/…')` in a .cjs file would fail at start, and tsc does not see it. */
 const SCAN_ROOTS = ['src', 'shared', 'agentClient'];
 const SKIP_DIRS = new Set(['node_modules', 'dist', 'target', '.probe-artifacts', '.git', 'test-results']);
 const TS_EXT = /\.(ts|tsx)$/;
@@ -106,8 +77,7 @@ const CJS_EXT = /\.cjs$/;
 
 const rel = (abs) => path.relative(ROOT, abs).replace(/\\/g, '/');
 
-/** One import/export/require edge, classified. Type-only declarations are
- *  erased at build time; everything else is a runtime edge. */
+/** The imports of one file, and whether each is only a type. */
 const collectImports = (filePath, text, scriptKind) => {
     const source = ts.createSourceFile(filePath, text, ts.ScriptTarget.Latest, true, scriptKind);
     const found = [];
@@ -153,8 +123,7 @@ const collectImports = (filePath, text, scriptKind) => {
     return found;
 };
 
-/** Reach control: the collector must see all six shapes before the tree is
- *  trusted. A scanner that stops seeing `import` reports zero forever. */
+/** The reader must find all six kinds of import in this sample. */
 const reachControl = () => {
     const fixture = [
         "import { a } from './value';",
@@ -173,10 +142,8 @@ const reachControl = () => {
 };
 
 /**
- * Import cycles: Tarjan's strongly connected components over `graph`
- * (file → files it imports eagerly). Returns every component that loops —
- * two or more files, or one file importing itself. Iterative, so a deep
- * import chain cannot overflow the stack.
+ * The circular imports in `graph` (file to the files it loads at once), by Tarjan's method. No recursion, so a long
+ * chain is fine.
  */
 const findCycles = (graph) => {
     const index = new Map();
@@ -220,8 +187,7 @@ const findCycles = (graph) => {
     return cycles;
 };
 
-/** Reach control for the cycle check: a finder that stops finding reports
- *  zero cycles forever. It must find exactly the loop in this fixture. */
+/** The finder must find exactly the circle in this sample. */
 const cycleReachControl = () => {
     const fixture = new Map([
         ['a', ['b']], ['b', ['c']], ['c', ['a']], ['d', ['a', 'd']], ['e', ['a']],
@@ -242,12 +208,7 @@ const countLines = (text) => {
     return text.endsWith('\n') ? breaks : breaks + 1;
 };
 
-/**
- * The file-size ratchet's verdict on one file. `ceiling` is its entry in
- * file-size-ceilings.json, or undefined when it has none (a new or small
- * file). Returns null when the file is fine, or one sentence saying what is
- * wrong and what to do, printed after the file's name.
- */
+/** What is wrong with the size of one file, or null. `ceiling` is its entry in file-size-ceilings.json, if it has one. */
 const judgeFileSize = ({ lines, ceiling, cap }) => {
     if (ceiling === undefined) {
         return lines > cap ? `over the ${cap}-line cap — split it.` : null;
@@ -259,8 +220,7 @@ const judgeFileSize = ({ lines, ceiling, cap }) => {
     return null;
 };
 
-/** Reach control for the ratchet: a judge that always says null passes every
- *  tree. Each fixture row must get the verdict kind it names. */
+/** Each sample must get the verdict it names. */
 const fileSizeControl = () => {
     const cases = [
         [{ lines: 451, ceiling: undefined, cap: 450 }, 'split'],

@@ -1,29 +1,8 @@
 #!/usr/bin/env node
 /**
- * Every multi-line `run:` step in a WINDOWS job — and in a composite action,
- * which runs on both ubuntu and windows — must say which shell it runs under.
- *
- * WHY THIS EXISTS. A GitHub `run:` step with no `shell:` uses the runner's
- * default: bash on ubuntu, **pwsh on windows**. A step written with POSIX
- * conditionals therefore parses fine in `.github/workflows/guards.yml`
- * (ubuntu) and dies on the same characters in `release.yml` (windows).
- *
- * That is not hypothetical. The step that warns about a missing code-signing
- * certificate was written `if [ "x" != "y" ]; then ... fi`. Every gate in the
- * 1.0.31 release had already passed — tests, lint, boot probe, render probe,
- * installer smoke on the packaged exe — and the release still failed on that
- * two-line conditional, with `Missing '(' after 'if' in if statement`, after
- * roughly twenty minutes of CI. It is the worst possible place to find out:
- * the expensive gates all go green first, so the failure looks unrelated to
- * them.
- *
- * A single-line command (`npm run test`, `node scripts/x.cjs`) is
- * shell-agnostic and is left alone. What this flags is a MULTI-LINE `run:`
- * with no `shell:`, in a windows job — that is exactly the shape where an
- * author can reasonably assume bash because every other workflow in the repo
- * does run on bash.
- *
- * Usage: node scripts/check-workflow-shells.cjs
+ * Checks that every `run:` step of several lines in a Windows job, or in a shared action, names its `shell:`. Without
+ * it, Ubuntu uses bash and Windows pwsh, so a bash `if` works in one and fails in the other, at the end of a long
+ * release. A single command works in both and is not checked.
  */
 
 'use strict';
@@ -35,19 +14,19 @@ const yaml = require('js-yaml');
 const WORKFLOWS = path.join(__dirname, '..', '.github', 'workflows');
 const ACTIONS = path.join(__dirname, '..', '.github', 'actions');
 
-/** Windows runner labels. `windows-latest` and the pinned `-2022` style. A runner
- *  given by an expression may be windows (verify.yml takes it as an input). */
+/** Windows runners. One given by an expression may be Windows too (verify.yml). */
 const isWindowsRunner = (runsOn) => {
     const labels = Array.isArray(runsOn) ? runsOn : [runsOn];
     return labels.some(l => typeof l === 'string' && /^windows|\$\{\{/i.test(l));
 };
 
 /**
+ * One message per problem.
  * @param {string} [dir] Workflow directory. Parameterised so the test can
  *  point this at a fixture containing a deliberate offender — without
-  that, the guard is only ever exercised against files that already
-  pass, which is exactly the shape of a gate that silently rots into
-  a no-op.
+ *   that, the guard is only ever exercised against files that already
+ *   pass, which is exactly the shape of a gate that silently rots into
+ *   a no-op.
  * @returns {string[]} One message per violation; empty means clean.
  */
 const check = (dir = WORKFLOWS) => {
@@ -87,11 +66,7 @@ const check = (dir = WORKFLOWS) => {
     return problems;
 };
 
-/**
- * Composite actions run on whatever runner calls them — the same action is
- * used by ubuntu CI and the windows release — so every multi-line `run:` in one
- * must declare its shell unconditionally.
- */
+/** Shared actions run on Ubuntu and Windows, so their steps must always name the shell. */
 const checkActions = (dir = ACTIONS) => {
     const problems = [];
     if (!fs.existsSync(dir)) return problems;

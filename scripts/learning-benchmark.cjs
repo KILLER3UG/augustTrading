@@ -100,8 +100,10 @@ const prepare = async (m, s) => {
     };
 };
 
-/** One first call. `knowledge` is the review's block, appended to the prompt
- *  the way a desk turn's context carries it; '' for the base arms. */
+/**
+ * One first call. `knowledge` is the text of the review, added to the prompt as a desk turn gets it. Empty for the base
+ * arms.
+ */
 const firstCall = async (cfg, dryRun, s, prep, knowledge, m) => {
     if (dryRun) {
         const d = dryFirst(prep.tape, prep.atr);
@@ -158,8 +160,7 @@ const main = async () => {
     const concurrency = Math.max(1, Math.min(12, Number(args.concurrency) || 6));
     const noCache = args['no-cache'] === true;
     ab.setTapeCache(!noCache);
-    // Reasoning-only gateways fix the temperature (SubQ rejects anything but
-    // 1.0); allow an explicit override, default 0.2 so existing runs do not move.
+    // Some gateways accept only one temperature, so it can be set. The default is 0.2.
     const temperatureRaw = args.temperature ?? process.env.AUGUST_EVAL_TEMPERATURE;
     let temperature = 0.2;
     if (temperatureRaw !== undefined) {
@@ -209,7 +210,7 @@ const main = async () => {
     let integrityFailures = 0;
     let droppedPostDecision = 0;
 
-    // ── HISTORY: the model's own graded record ──────────────────────────
+    // ── History: the model's own graded calls ──
     const history = [];
     let histAbstain = 0;
     let histFail = 0;
@@ -254,7 +255,7 @@ const main = async () => {
     console.log(`review: ${table.length} table row(s); ${review ? `${review.lessons} lesson(s), ${review.rules.length} rule(s) staged for a shadow test${review.dropped.length ? `, ${review.dropped.length} dropped by the validator` : ''}` : 'NO REVIEW (unparseable or failed) — the lessons arms equal base'}`);
     for (const l of lessons) console.log(`  lesson "${l.situation}" (${l.worked}/${l.n}): ${l.lesson}`);
 
-    // ── EVAL: two first calls, four arms ─────────────────────────────────
+    // ── Eval: two first calls, four arms ──
     const rows = Object.fromEntries(ARMS.map(a => [a, []]));
     const holds = { recall: [], full: [] };
     await runPool(evalSamples, concurrency, async (s, i) => {
@@ -280,7 +281,6 @@ const main = async () => {
         }
     });
 
-    // ── report ──────────────────────────────────────────────────────────
     const fmt = (x, d = 3) => (x === null || x === undefined ? '—' : x.toFixed(d));
     const pct = (x) => (x === null ? '—' : `${(x * 100).toFixed(0)}%`);
     console.log('\n── per-arm results ──');

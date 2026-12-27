@@ -1,15 +1,11 @@
 /**
- * smoke-console — which console errors installer-smoke may ignore.
- *
- * The packaged app boots against live market data, so a refused or slow outside
- * host prints an error that says nothing about August. Only those are listed;
- * everything else fails the release. tests/smokeConsole.test.ts pins both sides.
+ * smoke-console: the console errors that installer-smoke may ignore. Only errors of outside hosts are listed, and any
+ * other fails the release. tests/smokeConsole.test.ts checks both sides.
  */
 'use strict';
 
-// The public CORS relays behind the last spot-kline fallback
-// (exchangeEndpoints.ts › CORS_PROXY_*) refusing, timing out or being down.
-// 400 and 404 stay fatal: they can mean August built the request wrong.
+// The public relays used as the last source of spot candles (exchangeEndpoints.ts › CORS_PROXY_*), refusing or down.
+// 400 and 404 still fail, because August may have built a wrong request.
 const RELAY = String.raw`https:\/\/(?:api\.allorigins\.win|corsproxy\.io|api\.codetabs\.com)\/`;
 const RELAY_OUTAGE_PATTERNS = [
     new RegExp(String.raw`^Failed to load resource: the server responded with a status of (?:403|408|429|451|5\d\d) \([^)]*\) \[${RELAY}[^\]]*\]$`),
@@ -26,8 +22,7 @@ const BENIGN_CONSOLE_PATTERNS = [
     /^All fetch attempts failed for /i,
     /^WebSocket connection to '(?:wss?|https?):\/\/[^']+'.* failed:/i,
     /^Failed to fetch futures ticker for /i,
-    // Exchanges geo-block GitHub's US runners (Binance answers 403/451); a
-    // refused market-data host is the runner's network, not an app defect.
+    // Exchanges block GitHub's computers in the US (Binance answers 403 or 451).
     /^Failed to load resource: the server responded with a status of 4(?:03|51) \(\) \[https:\/\/[^\]]*(?:binance|bybit|okx|coingecko|deribit|coinbase|kraken)[^\]]*\]$/i,
     ...RELAY_OUTAGE_PATTERNS,
 ];

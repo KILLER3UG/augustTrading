@@ -1,52 +1,14 @@
 /**
- * providerRequestPolicy — the SINGLE source of truth for provider wire-request
- * policy, shared by the JavaScript transports:
- *
- *   · renderer   services/providers/GenericProviderService.ts (bundled by Vite;
- *                served ESM via the interop plugin in vite.config.ts)
- *   · dev proxy  vite.config.ts middleware (Node — direct import)
- *
- * The desktop transport is Rust: crates/august-core/src/policy.rs ports these
- * rules and must move in step with this file.
- *
- * Why a dependency-free .cjs: the Vite config runs under Node, and the
- * renderer is bundled. Before this module the
- * wire policy was hand-built three times and HAD DRIFTED (Claude thinking-gate
- * regex, budget formula, messages temperature, LAN-HTTP host rules — see
- * .review/deep-dive-2026-09-15.md §"Providers / transport"). The semantics
- * below are the RENDERER's verified-correct behavior; every transport must
- * call these functions instead of re-deriving rules inline.
- *
- * Rules encoded here:
- *  - (Claude's own settings are in claudeRequestPolicy.cjs, and its message and
- *    tool shapes in anthropicMessages.cjs.)
- *  - Gemini thinking params (includeThoughts + 8192 budget, unchanged).
- *  - Provider URL host policy: HTTPS only for remote hosts; plain HTTP is
- *    allowed for loopback and RFC1918 private LAN addresses so keyless local
- *    servers (Ollama / LM Studio / llama.cpp) work identically on web, dev
- *    proxy, and the packaged desktop app. The link-local range
- *    (169.254.0.0/16, fe80::/10) is REFUSED OUTRIGHT — it is the cloud
- *    metadata range, not a LAN.
- *  - isLocalBaseUrl — the "keyless = ready" exemption predicate.
- *  - normalizeProviderUrl — validate + strip the endpoint path suffix off a
- *    configured baseUrl (six suffixes; the dev proxy used to strip four, so a
- *    pasted "/v1/messages" base URL normalized differently per transport).
- *  - fetchFollowingSafeRedirects — the ONE redirect-hop policy: follow
- *    redirects manually and re-validate every hop against the URL policy, so
- *    neither the dev proxy nor the main process can be 302'd at an internal
- *    target. Takes the fetch implementation as a parameter (net.fetch on
- *    desktop, global fetch in the vite config) because the POLICY is shared
- *    while the transport is not.
+ * The rules for requests to AI providers: which addresses are allowed, how a base URL is cleaned up, redirects,
+ * Gemini's thinking settings, and where a model's reasoning is found in an answer. Claude's rules are in
+ * claudeRequestPolicy.cjs and anthropicMessages.cjs.
+ * Used by the app and the Vite dev proxy, so it has no imports. Rust twin: `crates/august-core/src/policy.rs`. Change
+ * both, and never write such a rule at the place of the request.
  */
 
 'use strict';
 /* global URL, module */
-// The project's eslint flat config grants Node globals only to
-// electron/**/*.cjs; this file runs under Node (main.cjs require), the config
-// loader (vite.config.ts), and the browser (via the vite-plugin interop), so
-// the two ambient globals it touches are declared inline.
-
-// ─── Gemini thinking ────────────────────────────────────────────────────────
+// This file runs in Node and in the browser, so the globals it uses are named here.
 
 const GEMINI_THINKING_BUDGETS = {
     low: 2048,
@@ -56,19 +18,8 @@ const GEMINI_THINKING_BUDGETS = {
 };
 
 /**
- * generationConfig.thinkingConfig for Google generateContent: chain of
- * thought is requested for gemini-ish models unless JSON mode is on.
- * Scales thinkingBudget based on the requested effort tier:
- *   - 'off'            → undefined (disabled)
- *   - 'low'            → 2048
- *   - 'medium'         → 4096
- *   - 'high' / default → 8192
- *   - 'max'            → 16384
- *
- * The budget is clamped to the call's own output limit — see
- * geminiThinkingBudget — so a max-effort request on a short answer cannot ask
- * for more thinking tokens than the response is allowed to spend in total.
- *
+ * Gemini's `thinkingConfig` for an effort: low 2048, medium 4096, high or default 8192, max 16384 tokens. None for
+ * 'off', JSON mode and models that are not Gemini. See geminiThinkingBudget for the limit.
  * @param {boolean} [jsonMode]
  * @param {string} [model]
  * @param {string} [effort]
@@ -88,13 +39,8 @@ function geminiThinkingParams(jsonMode, model, effort, maxOutputTokens) {
 const MIN_GEMINI_THINKING_ROOM = 1024;
 
 /**
- * thinkingBudget for an effort tier, clamped to the output budget the call
- * actually has. Gemini bills thinking tokens INSIDE maxOutputTokens, so a
- * budget at or above the cap is a 400 — and the flat 8192 this replaced
- * already outran the 4096 a plain chat call asks for. Mirrors the Anthropic
- * path: under MIN_GEMINI_THINKING_ROOM there is nothing worth thinking
- * with, so no thinkingConfig is requested at all.
- *
+ * The thinking budget for an effort, below the output limit of the call. Gemini counts thinking toward maxOutputTokens
+ * and refuses a budget at or above it. With less than MIN_GEMINI_THINKING_ROOM, no thinking is asked for.
  * @param {string} [effort]
  * @param {number} [maxOutputTokens]
  * @returns {number | undefined} undefined ⇒ send no thinkingConfig
@@ -106,33 +52,14 @@ function geminiThinkingBudget(effort, maxOutputTokens) {
     return Math.min(requested, maxOutputTokens - 1);
 }
 
-// ─── Address canonicalization ───────────────────────────────────────────────
-//
-// ONE rule, asked by every host filter in the app: what ADDRESS is this
-// hostname? The filters used to answer it by matching the hostname STRING
-// with IPv4 dotted-decimal regexes, and the WHATWG URL parser defeats that —
-// it rewrites an IPv4-embedded IPv6 literal into pure hex BEFORE the filter
-// ever sees it:
-//
-//     new URL('https://[::ffff:127.0.0.1]/').hostname  ===  '[::ffff:7f00:1]'
-//
-// `::ffff:127.0.0.1` and `::ffff:7f00:1` are the SAME address (127.0.0.1),
-// but only the first one matches a dotted-quad regex — so every filter built
-// on those regexes classified loopback, RFC1918 and cloud-metadata hosts as
-// ordinary public ones. The decimal form (`https://2130706433/`) is parsed
-// back to dotted form and was caught; the IPv6 form was not, which is how a
-// single spelling of a blocked address walked straight through the gate.
-//
-// So the address is parsed NUMERICALLY, once, here, and the filters ask this
-// module for the answer instead of re-deriving it from text.
+// Every host check reads the address as a number, never as text. One address has many spellings, and the URL parser
+// changes them: `[::ffff:127.0.0.1]` becomes `[::ffff:7f00:1]`, which no IPv4 pattern matches.
 
 /** A dotted-quad IPv4 literal. */
 const IPV4_LITERAL_RE = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/;
 
 /**
- * Expand an IPv6 literal to its eight hextets, or null when it is not one.
- * Handles the `::` gap, an embedded IPv4 tail and a zone index.
- *
+ * The eight groups of an IPv6 address, or null. Handles `::`, an IPv4 ending and a zone index.
  * @param {string} host
  * @returns {number[]|null} eight hextets, most significant first
  */
@@ -144,9 +71,7 @@ function expandIpv6(host) {
     const zone = h.indexOf('%');
     if (zone >= 0) h = h.slice(0, zone);
 
-    // An embedded IPv4 tail (`::ffff:127.0.0.1`) contributes the last two
-    // hextets. The tail is cut BEFORE the gap is read, so the `::` that
-    // precedes it is still visible.
+    // An IPv4 ending becomes the last two groups. Cut it off before looking for `::`, which may stand right before it.
     const tail = [];
     const v4 = h.match(/(\d{1,3}(?:\.\d{1,3}){3})$/);
     if (v4) {
@@ -186,12 +111,7 @@ function expandIpv6(host) {
 }
 
 /**
- * The IPv4 address an IPv6 literal carries, or null when it carries none.
- *
- * `::ffff:a.b.c.d` (IPv4-mapped, RFC 4291) and `::a.b.c.d` (IPv4-compatible)
- * are the same IPv4 address wearing an IPv6 hat — and the hat is what the URL
- * parser leaves behind.
- *
+ * The IPv4 address inside an IPv6 one (`::ffff:a.b.c.d` or `::a.b.c.d`), or null.
  * @param {number[]} words eight hextets
  * @returns {string|null} dotted-quad
  */
@@ -204,14 +124,8 @@ function ipv4FromIpv6(words) {
 }
 
 /**
- * The canonical numeric forms of a URL hostname.
- *
- * `ipv4` is set for a dotted-quad host AND for an IPv6 literal that carries
- * one (so `::ffff:127.0.0.1` answers `127.0.0.1`). `ipv6` is set for an IPv6
- * literal. A NAME answers neither — a hostname is resolved by the transport,
- * not by this module, and a name that resolves inward is a separate question
- * (see `docs/plan/open-items.md`).
- *
+ * The numeric address in a hostname. An IPv6 address that contains an IPv4 one sets both. A name sets neither;
+ * assertSafeResolvedUrl checks where names point.
  * @param {string} hostname
  * @returns {{ipv4: string|null, ipv6: number[]|null}}
  */
@@ -230,8 +144,6 @@ function hostAddresses(hostname) {
     return { ipv4: ipv4FromIpv6(words), ipv6: words };
 }
 
-// ─── Provider URL host policy ───────────────────────────────────────────────
-
 /** Named loopback hosts accepted for plain-HTTP local model servers. */
 const LOCAL_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]', '::1', '0.0.0.0']);
 
@@ -241,30 +153,16 @@ const isPrivateIp = (hostname) =>
     /^192\.168\.\d{1,3}\.\d{1,3}$/.test(hostname) ||
     /^172\.(1[6-9]|2\d|3[01])\.\d{1,3}\.\d{1,3}$/.test(hostname);
 const isLinkLocalIp = (hostname) => /^169\.254\.\d{1,3}\.\d{1,3}$/.test(hostname);
-/** IPv6 link-local — fe80::/10. The WHATWG URL parser hands the hostname over
- *  in brackets, so both forms are matched. */
+/** Private addresses of a single network link, fe80::/10. */
 const isIpv6LinkLocalWords = (words) => Boolean(words) && (words[0] & 0xffc0) === 0xfe80;
 /** IPv6 loopback - ::1. */
 const isIpv6LoopbackWords = (words) =>
     Boolean(words) && words.slice(0, 7).every((w) => w === 0) && words[7] === 1;
 
 /**
- * The CLOUD-METADATA range, refused outright.
- *
- * 169.254.169.254 is where the AWS / GCP / Azure instance metadata service
- * answers, and it hands CREDENTIALS to anything that can reach it. The range
- * is also the address an OS auto-assigns when DHCP fails — so it is NOT the
- * "private LAN" a model server would be configured on (loopback and the
- * RFC1918 ranges are). A user whose local model server sits on such a host
- * has `localhost` and the LAN address available instead, so nothing real is
- * lost by refusing it.
- *
- * It has to be refused over HTTPS TOO, not just over plain HTTP: HTTPS is
- * allowed for every host, so a "no plain HTTP off-LAN" rule alone leaves
- * 169.254.169.254 reachable. `services/tools/toolForge.ts` has always refused
- * this range for forged tools, and PRIVACY.md:84-87 says cloud-metadata hosts
- * are refused — that claim is now true of the provider policy as well.
- *
+ * Whether the host is in 169.254.0.0/16 or fe80::/10, which are always refused, also over https. Cloud computers give
+ * out their credentials at 169.254.169.254. Nobody runs a model server there: those use localhost or a home network
+ * address.
  * @param {string} hostname
  * @returns {boolean}
  */
@@ -276,14 +174,8 @@ function isLinkLocalHost(hostname) {
 }
 
 /**
- * Loopback / RFC1918 host test. Local model servers (Ollama, LM Studio,
- * llama.cpp…) are commonly served over plain HTTP on the loopback OR another
- * machine on the LAN — blocking the private ranges made those setups
- * unreachable, and the packaged app used to carry a stricter localhost-only
- * variant of this rule than the web app (the drift this module removes).
- *
- * Link-local is deliberately NOT in this set — see isLinkLocalHost.
- *
+ * Whether the host is this computer or a private network, where local model servers run over plain http (Ollama, LM
+ * Studio, llama.cpp). isLinkLocalHost covers the refused range.
  * @param {string} hostname
  * @returns {boolean}
  */
@@ -292,18 +184,15 @@ function isPrivateOrLoopbackHost(hostname) {
     if (!host) return false;
     if (LOCAL_HOSTS.has(host)) return true;
     const { ipv4, ipv6 } = hostAddresses(host);
-    // The IPv4 answer comes first because an IPv4-mapped literal IS that IPv4
-    // address; the IPv6 test still runs for the loopback spelling, whose
-    // embedded IPv4 (0.0.0.1) is not a loopback address in IPv4 terms.
+    // IPv4 first, because an IPv6 address that contains one is that address. The IPv6 test is still needed for `::1`,
+    // whose IPv4 part (0.0.0.1) is not local.
     if (ipv4 && (isLoopbackIp(ipv4) || isPrivateIp(ipv4))) return true;
     if (ipv6 && isIpv6LoopbackWords(ipv6)) return true;
     return false;
 }
 
 /**
- * Plain HTTP is allowed ONLY for hosts passing isPrivateOrLoopbackHost;
- * everything remote must be HTTPS.
- *
+ * Whether plain http is allowed. Any host outside this computer and network needs https.
  * @param {string} hostname
  * @returns {boolean}
  */
@@ -312,13 +201,9 @@ function httpAllowedForHost(hostname) {
 }
 
 /**
- * Is a RESOLVED address private, loopback, link-local or otherwise reserved?
- *
- * The URL policy above classifies LITERALS; this classifies what a NAME
- * resolves to, which is the half a DNS-rebinding attack uses. Accepts IPv4
- * dotted-quads and IPv6 text (brackets, zone ids and IPv4-mapped forms
- * included). Unparseable text is not private: the caller refused it already.
- *
+ * Whether a looked-up address is private, local or otherwise reserved. The checks above see only what is written in the
+ * URL; this one sees where a name points. Takes IPv4 and IPv6 text. Unreadable text gives false, because the caller has
+ * refused it already.
  * @param {string} ip
  * @returns {boolean}
  */
@@ -351,16 +236,8 @@ function isPrivateOrReservedIp(ip) {
 }
 
 /**
- * The security core of the provider-URL policy: absolute http(s) URL, HTTPS
- * by default, HTTP only for private/loopback hosts, no embedded credentials,
- * and never the cloud-metadata range. Used for initial request URLs AND —
- * critically — re-validated on every manual redirect hop in the Electron main
- * process (net.fetch defaults to following redirects, which let a configured
- * endpoint 302 the MAIN process to internal/HTTP targets: SSRF). Query
- * strings are NOT checked here: legitimate redirect targets may carry them
- * (initial URLs get the stricter no-query treatment in the transports' own
- * normalization).
- *
+ * Whether August may send requests to this URL: https, or http for a local address. No user name or password in it, and
+ * never the cloud-metadata range. Also checked on every redirect. A query is allowed, because redirects use them.
  * @param {string} rawUrl
  * @returns {boolean}
  */
@@ -381,11 +258,7 @@ function isSafeProviderTargetUrl(rawUrl) {
 }
 
 /**
- * Whether a provider baseUrl points at a local/LAN model server that needs
- * no API key (Ollama / LM Studio / llama.cpp). Empty keys are accepted for
- * these hosts by the readiness predicates and by desktop discovery.
- * Returns false for unparseable URLs.
- *
+ * Whether the URL is a model server on this computer or network, which needs no API key. An unreadable URL is not.
  * @param {string} baseUrl
  * @returns {boolean}
  */
@@ -398,20 +271,9 @@ function isLocalBaseUrl(baseUrl) {
     }
 }
 
-// ─── Base-URL normalization ─────────────────────────────────────────────────
-
 /**
- * Endpoint path suffixes stripped from a configured baseUrl. A user routinely
- * pastes the full endpoint they were given ("…/v1/chat/completions"), and the
- * transports append their own path to the base — so an unstripped suffix
- * produced "…/chat/completions/chat/completions".
- *
- * SIX suffixes, not four: the dev proxy used to strip only the four it
- * happened to know about, so a baseUrl pasted from an Anthropic-style endpoint
- * ("/v1/messages"), a bare "/v1/chat" gateway or "/v1/completions" legacy
- * OpenAI route was normalized DIFFERENTLY per transport — the same saved
- * provider worked on web and failed on desktop (and vice versa). The list now
- * lives here, so the two cannot drift again.
+ * Endpoint paths removed from a base URL. People paste the full address they were given, and the path would then appear
+ * twice.
  */
 const PROVIDER_URL_PATH_SUFFIXES = [
     '/chat/completions',
@@ -423,21 +285,14 @@ const PROVIDER_URL_PATH_SUFFIXES = [
 ];
 
 /**
- * Validate + normalize a configured provider baseUrl: the host policy above,
- * no embedded credentials / query / fragment, and the endpoint-path suffix
- * stripped. Throws with the same user-facing message on every transport
- * (this text is shown verbatim in Settings → Providers).
- *
- * The renderer reaches the same rules through
- * `utils/providerUrlValidation.ts`, which is the UX layer over this function.
- *
+ * Check and clean a base URL: the rules above, no query or fragment, and no endpoint path. The errors are shown in
+ * Settings.
  * @param {string} rawUrl
  * @returns {string} the normalized base URL (no trailing slash)
  */
 function normalizeProviderUrl(rawUrl) {
     const parsed = new URL(String(rawUrl || '').trim());
-    // The cloud-metadata range first, and on its own message: "must use HTTPS"
-    // would be a confusing answer for a host that may not be reached at all.
+    // First, with its own message: "must use HTTPS" would be wrong for a host that is never allowed.
     if (isLinkLocalHost(parsed.hostname)) {
         throw new Error('Provider URLs cannot point at a link-local address (169.254.x.x). That range includes the cloud metadata service.');
     }
@@ -457,20 +312,15 @@ function normalizeProviderUrl(rawUrl) {
     return parsed.toString().replace(/\/$/, '');
 }
 
-// ─── Redirect-hop policy ────────────────────────────────────────────────────
-
 /** Cap on manual redirect hops, matching the pre-existing desktop limit. */
 const MAX_REDIRECT_HOPS = 3;
 
 /**
- * The default resolver, reached WITHOUT a static `dns` import: this module
- * also loads in the browser, where requiring a Node builtin would break the
- * bundle. Node 22+ exposes `process.getBuiltinModule`; a caller may inject
- * `lookup` instead (the tests do, so they never touch the network).
+ * The DNS lookup of Node, without an import, because this file also loads in the browser. Tests pass their own
+ * `lookup`.
  */
 const defaultDnsLookup = async (hostname, options) => {
-    // `globalThis.process` rather than a bare `process`: this module is also
-    // loaded by the browser bundle, where the identifier does not exist.
+    // In the browser there is no `process`, and a bare name would throw.
     const proc = typeof globalThis !== 'undefined' ? globalThis.process : undefined;
     const getBuiltin = proc && typeof proc.getBuiltinModule === 'function' ? proc.getBuiltinModule : null;
     if (!getBuiltin) throw new Error('DNS resolution is not available in this runtime.');
@@ -478,21 +328,9 @@ const defaultDnsLookup = async (hostname, options) => {
 };
 
 /**
- * The DNS half of the SSRF guard: after the literal URL policy, resolve the
- * hostname and refuse if ANY answer is private/reserved.
- *
- * WHY. `isSafeProviderTargetUrl` classifies literals only, so a public NAME
- * that resolves to 127.0.0.1, 169.254.169.254 or an RFC1918 host passed the
- * string check and reached loopback/LAN/metadata services (DNS rebinding).
- * Resolution is `{ all: true }` and EVERY answer is checked: a mixed answer
- * is a refusal, not a majority vote.
- *
- * `allowLoopback` preserves the trader's own local model server (LM Studio /
- * Ollama on literal localhost / 127.0.0.1 / [::1]). It relaxes LITERAL private
- * hosts only: a public name resolving inward is still refused, because the
- * allowance is for the address the trader typed, not for whatever a name
- * points at.
- *
+ * Look up the host and refuse it when any answer is a private address, so that a public name cannot point inward.
+ * `allowLoopback` is for the trader's own model server and counts only for an address that was typed as one, such as
+ * localhost or 127.0.0.1. A public name that points inward is refused anyway.
  * @param {string} rawUrl
  * @param {{lookup?: (hostname: string, options: object) => Promise<any>, allowLoopback?: boolean}} [opts]
  * @returns {Promise<{addresses: string[]}>}
@@ -525,24 +363,9 @@ async function assertSafeResolvedUrl(rawUrl, opts = {}) {
 }
 
 /**
- * Fetch with redirects followed MANUALLY, re-validating every hop.
- *
- * WHY THIS EXISTS. `fetch` follows redirects by default, so the host gate on
- * the configured endpoint only ever checked the INITIAL url: a configured (or
- * compromised, or hostile) provider could 302 the caller — on desktop the
- * MAIN process, which has no CORS confinement — at an internal or plain-HTTP
- * target and the body still came back. Every hop is therefore re-checked
- * with isSafeProviderTargetUrl, and the chain is capped.
- *
- * WHY IT LIVES HERE and is not duplicated. It was desktop-only: the vite dev
- * proxy forwarded redirects invisibly, so the dev server and the packaged app
- * enforced different hop policies for the same request. The hop rule is part
- * of the provider wire policy, and this module is already imported by both
- * JavaScript transports (renderer via the ESM interop, the dev proxy as a
- * plain Node import; the desktop's Rust port mirrors it). The fetch
- * IMPLEMENTATION is a parameter because it differs per host, while the policy
- * cannot.
- *
+ * Fetch, and check every redirect with isSafeProviderTargetUrl. A plain fetch follows redirects by itself, so a
+ * provider could send the request on to an address inside the network. The number of redirects is limited. `fetcher`
+ * does the real request.
  * @param {(url: string, init: object) => Promise<any>} fetcher
  * @param {string} url
  * @param {object} [init] standard fetch init (method/headers/body/signal)
@@ -574,11 +397,8 @@ async function fetchFollowingSafeRedirects(fetcher, url, init, opts) {
                 throw new Error('Provider request blocked: redirect target is not a valid URL.');
             }
             if ((status === 301 || status === 302 || status === 303) && method !== 'GET' && method !== 'HEAD') {
-                // fetch spec: 301/302/303 ALL rewrite a POST into a bodyless
-                // GET (303 unconditionally; 301/302 in every real client and
-                // in both the web fetch and Node's proxy transports). Re-POSTing
-                // the body after a 301/302 is a double-submit class bug.
-                // 307/308 by contrast MUST repeat the method + body.
+                // After 301, 302 and 303 a POST becomes a GET without a body, or it would be sent twice. 307 and 308
+                // repeat it as it was.
                 method = 'GET';
                 fetchInit = { ...fetchInit, method: 'GET' };
                 delete fetchInit.body;
@@ -589,9 +409,10 @@ async function fetchFollowingSafeRedirects(fetcher, url, init, opts) {
     }
 }
 
-/** Classify gateway hosts by the configured URL, not the provider's id or
- *  display name. A custom row pointing at OpenRouter/Kilo must speak that
- *  gateway's wire shape exactly like a built-in row would. */
+/**
+ * Which gateway a provider is, by its URL. The name can be anything, and a custom row for OpenRouter or Kilo needs that
+ * gateway's format too.
+ */
 function classifyReasoningGateway(baseUrl) {
     let host;
     try { host = new URL(String(baseUrl || '')).hostname.toLowerCase(); }
@@ -601,8 +422,7 @@ function classifyReasoningGateway(baseUrl) {
     return null;
 }
 
-/** Merge reasoning fragments without dropping a populated alias or repeating
- *  a fragment another field already contains. */
+/** Join pieces of reasoning. A piece that another field already has is left out. */
 function mergeReasoningParts(parts, separator = '') {
     const unique = [];
     for (const part of parts) {
@@ -616,16 +436,15 @@ function mergeReasoningParts(parts, separator = '') {
     return unique.join(separator);
 }
 
-/** Normalize every structured reasoning spelling used by OpenAI-compatible
- *  gateways. Sequential array items (e.g. reasoning_details deltas) are joined
- *  verbatim so short numeric/whitespace tokens are never dropped by sibling-alias
- *  substring deduplication. */
+/**
+ * The reasoning text in any of the forms gateways use. The items of a list are joined as they are, so that short pieces
+ * are never taken for repeats.
+ */
 function extractReasoningPayload(value) {
     if (typeof value === 'string') return value;
     if (Array.isArray(value)) return value.map(extractReasoningPayload).join('');
     if (value && typeof value === 'object') {
-        // `reasoning.encrypted` / redacted details carry ciphertext only the
-        // model can read; printing them as thinking is noise, not a trace.
+        // Encrypted reasoning can be read only by the model.
         if (/encrypted|redacted/i.test(String(value.type || ''))) return '';
         return mergeReasoningParts([
             value.text, value.summary, value.thinking, value.thought,
@@ -635,8 +454,10 @@ function extractReasoningPayload(value) {
     return '';
 }
 
-/** Read all top-level reasoning aliases together. Gateways may send a plain
- *  alias plus reasoning_details; first-non-empty selection loses the detail. */
+/**
+ * All reasoning fields together. A gateway can send a plain field and `reasoning_details` in one chunk, and taking only
+ * the first would lose text.
+ */
 function extractReasoningFields(record) {
     if (!record || typeof record !== 'object') return '';
     return mergeReasoningParts([
@@ -645,8 +466,7 @@ function extractReasoningFields(record) {
     ].map(extractReasoningPayload));
 }
 
-/** Split chat content parts without painting thinking/reasoning blocks as the
- *  answer. Inline think tags are peeled later by the renderer's shared gate. */
+/** Split the parts of an answer into text and reasoning. `<think>` tags inside the text are handled later, by the app. */
 function splitChatContentPayload(content) {
     if (typeof content === 'string') return { text: content, reasoning: '' };
     if (!Array.isArray(content)) return { text: '', reasoning: '' };
@@ -666,28 +486,16 @@ function splitChatContentPayload(content) {
     return { text: texts.join('\n'), reasoning: thoughts.join('') };
 }
 
-/** A provider that ignored stream:true answers with JSON. Both streaming
- *  transports must take their buffered fallback instead of parsing that body
- *  as an SSE frame with no delta. Missing/non-JSON content types still get the
- *  historical SSE attempt. */
+/**
+ * Whether the answer is a stream. A provider that ignored `stream:true` sends JSON, which must be read whole. Without a
+ * content type it is treated as a stream.
+ */
 function isEventStreamResponse(response) {
     const type = String((response && response.headers && response.headers.get('content-type')) || '').toLowerCase();
     return type.includes('text/event-stream') || !type.includes('application/json');
 }
 
-/**
- * Ask a host that can return a separate reasoning channel to do so.
- *
- * This lived in the renderer only, so the PACKAGED DESKTOP app never sent it:
- * the Chat AI dock asks main.cjs to build the provider request, and main.cjs
- * had no idea the flag existed. The same seat therefore returned its thinking
- * on the web and not on the desktop — a model behaving differently per runtime,
- * with the Thinking row silently empty where it should not be.
- *
- * It belongs HERE because this is the one module the renderer and the vite
- * dev proxy both import (and the desktop's Rust port mirrors); that is the
- * whole point of it.
- */
+/** Ask for the reasoning as a separate field, from hosts that can send it. */
 function requestReasoningSideChannel(config, params, reasoningEffort) {
     if (reasoningEffort === 'off') return;
     const host = `${(config && config.baseUrl) || ''} ${(config && config.selectedModel) || ''}`;
@@ -706,12 +514,8 @@ const PROVIDER_REQUEST_TIMEOUT_MS = 120_000;
 const PROVIDER_STREAM_TIMEOUT_MS = 300_000;
 const PROVIDER_DISCOVERY_TIMEOUT_MS = 15_000;
 
-// CommonJS export guarded so the SAME file also loads in the browser once
-// vite.config.ts's interop plugin appends the ESM re-export (the guard keeps
-// `module.exports = …` from throwing in an ES-module context where `module`
-// is undeclared). Exporting an inline object literal lets Node's
-// cjs-module-lexer detect named exports for ESM/tsx test runners as well as
-// Electron main.cjs require.
+// The browser has no `module`; vite.config.ts adds the ES export there. Keep the names inline here, so that Node finds
+// them as named exports.
 if (typeof module !== 'undefined' && module.exports) {
     module.exports = {
         geminiThinkingParams,

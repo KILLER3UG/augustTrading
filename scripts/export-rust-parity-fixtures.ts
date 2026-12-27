@@ -1,13 +1,7 @@
 /**
- * Golden parity fixtures for the Rust port (Phase 2).
- *
- * Runs the REAL TypeScript modules on deterministic inputs and writes compact
- * JSON to crates/august-core/tests/fixtures/. The Rust builders port each
- * module and assert against these files, so a port that drifts fails
- * `cargo test --workspace` instead of silently disagreeing with the desk.
- *
- * Offline and deterministic: no network, no Date.now, no Math.random. Every
- * `now`/timestamp is a literal. Re-run with:
+ * Writes the expected results for the Rust tests to crates/august-core/tests/fixtures/, by running the TypeScript code.
+ * A Rust twin that differs then fails `cargo test --workspace`.
+ * Every time and input is fixed, so the files change only when the code does.
  *   npx tsx scripts/export-rust-parity-fixtures.ts
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -127,10 +121,8 @@ const tape600 = Array.from({ length: 600 }, (_, i) => {
     return candle(T0 + i * BAR, close, close * 1.001, close * 0.999, close);
 });
 const entries = lane.momentumEntryIndices(tape600);
-// Self-contained resolution cases (the input carries the WHOLE call), so the
-// Rust side replays them through one generic arm and every distinct terminal
-// status is pinned — not only "lost". `drill` rows are 1-minute candles inside
-// the coarse bar that spans entry AND target, so the resolver must order them.
+// Each case has all inputs, so one Rust loop can run them, and every result is covered. `drill` has the 1m candles of
+// the bar that touches both entry and target.
 const MIN = 60_000;
 const minute = (bar: number, m: number, o: number, h: number, l: number, c: number) => candle(T0 + bar * BAR + m * MIN, o, h, l, c);
 const resolved = (name: string, signal: any, rows: number[][], now: number, drill: any[] = []) =>
@@ -171,9 +163,7 @@ const flat = Array.from({ length: 40 }, (_, i) => kline(i * 900_000, 100, 100, 1
 const tradeInput = { entry: 100, stopLoss: 98, takeProfits: [104, 108], takeProfitWeights: [0.5, 0.5], equityUsd: 10_000, riskPercent: 1, leverage: 5, direction: 'Long' } as any;
 const replayBars = Array.from({ length: 60 }, (_, i) => (i === 39 ? kline(i * BAR, 98, 99, 93, 94) : i === 40 ? kline(i * BAR, 94, 97, 93.5, 96) : i === 41 ? kline(i * BAR, 96, 120, 80, 115) : kline(i * BAR, 100, 101, 95, 100)));
 const replayInput = { symbol: 'BTCUSDT', interval: '5m', setup: 'trend_pullback', direction: 'Long', stopAtrMult: 1.5, targetR: 2 } as any;
-// A seeded 500-bar tape (LCG — no Math.random) on which both replayed setups
-// find REAL samples with wins and losses: the degenerate 60-bar tape above
-// only ever proved two empty reads equal.
+// 500 bars from a fixed random series, on which both setups win and lose.
 const lcg = (seed: number) => () => { seed = (seed * 1664525 + 1013904223) % 4294967296; return seed / 4294967296; };
 const seededTape = (seed: number, n: number): any[] => {
     const r = lcg(seed); let p = 100; const out: any[] = [];
@@ -188,8 +178,7 @@ const seededTape = (seed: number, n: number): any[] => {
     return out;
 };
 const sampleTape = seededTape(20, 500);
-// Heavy volume that goes nowhere every 19th bar, on a tape that ranges between
-// two levels: what the absorption branch needs, and the tape above never has.
+// Every 19th bar has much volume and little movement, in a range: what the absorption setup needs.
 const absorptionTape = seededTape(1, 500).map((b, i) => {
     if (i % 19 !== 0) return b;
     const volume = b.volume * 5;
@@ -224,8 +213,7 @@ write('market_replay.json', [
 ]);
 
 // ─── smc structure (crates/august-core/src/smc.rs) ─────────────────────────
-// Seeded tapes, 1h bars: the seeds are picked so that together they set off
-// every detector on both sides.
+// Tapes of 1h bars. Together these seeds set off every detector on both sides.
 const mirrored = (k: any): any => ({ ...k, open: +(200 - k.open).toFixed(4), high: +(200 - k.low).toFixed(4), low: +(200 - k.high).toFixed(4), close: +(200 - k.close).toFixed(4), takerBuyVolume: +(k.volume - k.takerBuyVolume).toFixed(2) });
 write('smc_structure.json', [1, 2, 5, -5, 13, 33, 47, 252].map(seed => {
     const candles = seededTape(Math.abs(seed), 130).map(k => ({ ...k, time: k.time * 12 })).map(k => (seed < 0 ? mirrored(k) : k));
@@ -257,10 +245,8 @@ write('paper_csv.json', [
     { name: 'csv-bom-crlf-same-as-plain', input: '\uFEFF' + binance.replace(/\n/g, '\r\n'), expected: csv.parseExchangeFillsCsv('\uFEFF' + binance.replace(/\n/g, '\r\n')) },
 ]);
 
-// ─── paper execution (first port pilot) ──────────────────────────────────
-// paperExecution.ts is pure, so every number is replayed exactly in Rust.
-// Non-finite numbers have no JSON spelling: they are written as sentinel
-// strings ('NaN', 'Infinity', '-Infinity') and read back on the Rust side.
+// ─── paper execution ───────────────────────────────────────────────────────
+// JSON has no NaN or infinity, so they are written as text ('NaN', 'Infinity', '-Infinity').
 const jsonSafe = (v: unknown): unknown => {
     if (typeof v === 'number') {
         if (Number.isFinite(v)) return v;
@@ -378,8 +364,7 @@ const peNetRCases: [string, any][] = [
     ['zero-risk', peNetR({ stopPrice: 100 })],
     ['entry-nan', peNetR({ entryPrice: NaN })],
     ['exit-infinity', peNetR({ exitPrice: Infinity })],
-    // move/risk = -0.03125/6.25 -> -0.005 -> x100 = exactly -0.5:
-    // Math.round gives -0 (toward +Infinity), Rust f64::round would give -1.
+    // Exactly -0.5 before rounding: Math.round gives -0, Rust's f64::round would give -1.
     ['round-half-toward-positive-infinity', peNetR({ entryPrice: 100, exitPrice: 99.96875, stopPrice: 93.75 })],
     ['custom-assumptions', peNetR({ assumptions: { feeBps: 2, spreadBps: 10, slippageBps: 5 } })],
 ];
@@ -396,10 +381,8 @@ write('paper_execution.json', [
     ...peNetRCases.map(([suffix, input]) => peCase(`netr-${suffix}`, input, pe.computePaperNetR(input))),
 ]);
 
-// ─── outcome engine ──────────────────────────────────────────────────────
-// The scan walks literal candles and the resolution is derived from the scan
-// by the same TS code, so one case pins both halves. Non-finite numbers go
-// through jsonSafe (sentinel strings); `undefined` fields are simply absent.
+// ─── outcome engine ────────────────────────────────────────────────────────
+// The result is made from the scan, so one case checks both.
 const oeTape = (rows: number[][], start = 0): any[] =>
     rows.map(([open, high, low, close], i) => kline(T0 + (start + i) * BAR, open, high, low, close));
 const oeCase = (name: string, input: unknown, expected: unknown): Case =>
@@ -481,8 +464,7 @@ write('outcome_engine.json', [
     oeCase('leveraged-negative-leverage', [1.23, -2], oe.toLeveragedExcursionPct(1.23, -2)),
     oeCase('leveraged-nan-raw', [NaN, 2], oe.toLeveragedExcursionPct(NaN, 2)),
     oeCase('leveraged-half-toward-positive-infinity', [-0.05, 1], oe.toLeveragedExcursionPct(-0.05, 1)),
-    // 0.25 is exact in binary, so JSON round-trips it: -2.5 is a negative half
-    // where Math.round goes toward +Infinity (-2) and Rust's f64::round (-3) does not.
+    // -2.5 is exact in binary: Math.round gives -2, Rust's f64::round -3.
     oeCase('leveraged-negative-half', [-0.25, 1], oe.toLeveragedExcursionPct(-0.25, 1)),
     oeCase('leveraged-half-up', [0.05, 1], oe.toLeveragedExcursionPct(0.05, 1)),
     oeCase('leveraged-zero-times-infinity', [0, Infinity], oe.toLeveragedExcursionPct(0, Infinity)),
@@ -743,11 +725,7 @@ write('memory_recall.json', [
     }),
 ]);
 
-// ─── context window ──────────────────────────────────────────────────────
-// Every exported function of utils/contextWindow: the constants, window
-// resolution (against a primed measured-limit store), the two budget
-// computations, and the provider error-text reader. Literal inputs only;
-// non-finite numbers go through jsonSafe (sentinel strings).
+// ─── context window ────────────────────────────────────────────────────────
 const cwResolve = (name: string, config: any, measured: [string, string, number][] = []): Case => {
     cw.resetMeasuredContextWindows();
     for (const [providerId, modelId, tokens] of measured) cw.recordMeasuredContextWindow(providerId, modelId, tokens);
@@ -961,8 +939,8 @@ write('context_window.json', [
     cwLimit('limit-from-error-beyond-pattern', 'token count warning: beyond context limit 90000'),
     cwLimit('limit-from-error-max-model-len-context', 'context length exceeded: max model len 8192'),
     cwLimit('limit-from-error-input-token-limit-context', 'context length exceeded: input token limit = 1000000'),
-    // Dialect pins: a char-counting port (instead of UTF-16 units) or Rust's
-    // default \s / \b would capture the first number; JS yields the second.
+    // Code that counts characters instead of UTF-16 units, or uses Rust's \s and \b, would find the first number.
+    // JavaScript finds the second.
     cwLimit('limit-from-error-emoji-gap-utf16', 'token count exceeds 9999 context' + '😀'.repeat(11) + '64000'),
     cwLimit('limit-from-error-bom-gap-distinguishes', 'maximum context length is\uFEFF 64000 tokens 9999'),
     cwLimit('limit-from-error-nel-gap-distinguishes', 'maximum context length is\u0085 64000 tokens 9999'),
@@ -1035,14 +1013,8 @@ write('context_window.json', [
     ]),
 ]);
 
-
-// ─── tool arg coercion ────────────────────────────────────────────────────
-// toolArgCoercionCore is the JS-semantics boundary itself, so the fixture
-// records the JS-only values JSON cannot spell: non-finite numbers, -0 and
-// undefined are tagged ({ $number: 'NaN' }, { $number: '-0' },
-// { $undefined: true }) and decoded before the call on both sides. Every
-// expected value is produced by the real TS function, never written by hand;
-// inputs are literals (or literal repeats for the deep-nesting cases).
+// ─── tool arg coercion ─────────────────────────────────────────────────────
+// Values that JSON does not have are marked: { $number: 'NaN' }, { $number: '-0' }, { $undefined: true }.
 const tacNumber = (n: number): unknown => {
     if (!Number.isFinite(n)) return { $number: Number.isNaN(n) ? 'NaN' : n > 0 ? 'Infinity' : '-Infinity' };
     if (Object.is(n, -0)) return { $number: '-0' };

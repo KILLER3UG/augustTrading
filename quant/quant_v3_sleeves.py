@@ -79,9 +79,7 @@ SPOT_PERP_UNIVERSE = (
 )
 
 
-# =============================================================================
-# SLEEVE 0A: CAUSAL REBALANCE DEADBAND ON K2-CSMF-v2
-# =============================================================================
+# ── Sleeve 0A: K2-CSMF-v2 without small rebalances ──
 
 
 def apply_causal_rebalance_deadband(
@@ -139,9 +137,7 @@ def compute_csmf_deadband_weights(
     return apply_causal_rebalance_deadband(w, deadband=deadband)
 
 
-# =============================================================================
-# SLEEVE 0B: CONCAVE / WINSORIZED CARRY + DEADBAND ON K2-CSMF-v2
-# =============================================================================
+# ── Sleeve 0B: K2-CSMF-v2 with limited carry, without small rebalances ──
 
 
 def compute_csmf_concave_carry_weights(
@@ -160,9 +156,7 @@ def compute_csmf_concave_carry_weights(
     return apply_causal_rebalance_deadband(w, deadband=deadband)
 
 
-# =============================================================================
-# SLEEVE 2: VOL-MANAGED MULTI-HORIZON CARRY-THROTTLED TSMOM (TOP-30)
-# =============================================================================
+# ── Sleeve 2: trend following at a fixed volatility, less with high carry (top 30) ──
 
 
 def compute_vol_tsmom_weights(
@@ -228,9 +222,7 @@ def compute_vol_tsmom_weights(
     return w_vt
 
 
-# =============================================================================
-# SLEEVE 3: POINT-IN-TIME MACRO / LIQUIDITY RISK THROTTLE ON K2-CSMF-v2
-# =============================================================================
+# ── Sleeve 3: K2-CSMF-v2 with less risk when liquidity is low ──
 
 
 def _align_point_in_time_series(
@@ -279,9 +271,7 @@ def compute_macro_throttled_csmf_weights(
     return w.mul(scale, axis=0)
 
 
-# =============================================================================
-# SLEEVE 1: REAL BINANCE SPOT-PERP DELTA-NEUTRAL CASH-AND-CARRY
-# =============================================================================
+# ── Sleeve 1: spot against perpetual on Binance ──
 
 
 def _fetch_spot_symbol_history(sym: str, start_ms: int, end_ms: int) -> Optional[pd.DataFrame]:
@@ -397,8 +387,8 @@ def compute_spot_perp_weights(
             if s_raw > 0:
                 w = raw / s_raw
                 w = np.minimum(w, max_coin_weight)
-                # Conservative 1x capital (0.50 notional Spot + 0.50 notional Short Perp = 0.50 effective funding notional)
-                # Wait: we store `notional_per_equity` = 0.50 * w_capital (so 100% deployed -> 0.50 notional short perp + 0.50 spot, zero liquidation risk!)
+                # Half of the capital in spot and half in the short perpetual, so there is no
+                # leverage. `notional_per_equity` is therefore 0.50 * w.
                 w_arr[t] = w * 0.50
 
     return pd.DataFrame(w_arr, index=idx, columns=common_syms)
@@ -586,9 +576,7 @@ def verify_spot_perp_sleeve(
     }
 
 
-# =============================================================================
-# CLOCK A RUNNER
-# =============================================================================
+# ── Run on 2020-2024 ──
 
 
 def run_all_perp_candidates(

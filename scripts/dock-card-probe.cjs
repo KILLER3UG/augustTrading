@@ -55,10 +55,10 @@ const CORRECTION_3 = {
     reason: 'The level break never closed through; this row should not stand.',
 };
 
-/** Seed the profile the way render-probe does, plus the journal rows the
- *  corrections act on. The app must be UNMOUNTED while this writes (the
- *  mount-armed save flush would overwrite an external write — see
- *  render-probe's seedVerdicts note), so this runs from favicon.ico. */
+/**
+ * Seed the profile and the journal rows to correct. The app must be closed while this writes, or its own save would
+ * overwrite it. So this runs from favicon.ico.
+ */
 async function seed(page) {
     await seedProfile(page, {
         url: `${BASE}/favicon.ico`,
@@ -77,8 +77,7 @@ async function seed(page) {
     });
 }
 
-/** Read one journal row back out of the profile store — the RECORD the
- *  journal's own writers persist, not a component's state. */
+/** Read a journal row from the saved profile, not from the screen. */
 async function readTradeRow(page, tradeId) {
     return page.evaluate(async (id) => {
         const db = await new Promise((resolve, reject) => {
@@ -116,10 +115,7 @@ async function main() {
             ...process.env,
             MOCK_TOOL_CALL: '1',
             MOCK_TOOL_NAME: 'correct_trade_outcome',
-            // A SEQUENCE: the first scripted call proposes the pt-2 correction
-            // (the trader confirms it), the second proposes the pt-3 correction
-            // (the trader dismisses it), the third proposes the pt-4 correction
-            // (the trader VOIDS the row).
+            // Three corrections in order: the trader confirms pt-2, dismisses pt-3 and voids pt-4.
             MOCK_SKILL_ARGS: JSON.stringify([CORRECTION_1, CORRECTION_2, CORRECTION_3]),
         },
     });
@@ -175,10 +171,8 @@ async function main() {
             !!beforeConfirm && beforeConfirm.outcome === 'LOSS',
             beforeConfirm ? `outcome=${beforeConfirm.outcome}` : 'row missing');
 
-        // One tap confirms. The write goes through the journal's own hook, so
-        // poll for the SETTLED record: the debounced DATA save (~1.5s) carries
-        // the outcome AND the audit trail the hook stamps (correctedFrom = the
-        // previous outcome, correctedAt, resolutionSource 'correction').
+        // One click confirms. The journal saves after about 1.5 seconds, so wait for the row with its audit fields
+        // (correctedFrom, correctedAt, resolutionSource 'correction').
         await page.locator('[data-testid="trade-chat-panel"] [data-testid="settlement-correction-confirm"]')
             .first().click();
         const audit = await page.waitForFunction(async (id) => {
@@ -199,9 +193,7 @@ async function main() {
                 && !!t.correctedAt && t.correctedFrom === 'LOSS';
         }, 'pt-2', { timeout: 15000 }).then(() => true).catch(() => false);
         check('one tap on Confirm writes the corrected outcome through the gated path', audit);
-        // The detail reads the row AGAIN, after the save has settled — a read
-        // raced against the debounced write printed a pre-commit snapshot and
-        // misreported a passing check (review finding).
+        // Read again after the save, because an early read shows the old row.
         await sleep(2000);
         const afterConfirm = await readTradeRow(page, 'pt-2');
         check('the confirmed correction carries the journal edit audit trail', audit,
@@ -230,11 +222,8 @@ async function main() {
         const card2Gone = (await page.locator('[data-testid="trade-chat-panel"] [data-testid="settlement-correction-card"]').count()) === 0;
         check('the dismissed card resolves too', card2Gone);
 
-        // ── Turn 3: propose the pt-4 correction, then VOID the row ────────
-        // The VOID arm of P-6: the journal's manual DELETES are retired with
-        // the editors, so the card carries the delete as its own explicit
-        // action, and the row goes through the journal's own delete path
-        // (cascade and baseline included) — the card only dismisses.
+        // Turn 3: propose a correction of pt-4, then void it. The card is where the trader deletes a trade, and the
+        // journal's own code does the work.
         await sendInDock(page, 'PROBE_TOOL_ROUND and void pt-4 entirely');
         await page.waitForSelector('[data-testid="trade-chat-panel"] [data-testid="settlement-correction-card"]',
             { timeout: 45000 });
@@ -243,11 +232,8 @@ async function main() {
             beforeVoid ? `outcome=${beforeVoid.outcome}` : 'row missing');
         await page.locator('[data-testid="trade-chat-panel"] [data-testid="settlement-correction-void"]')
             .first().click();
-        // Poll for the SETTLED delete — the debounced DATA save (~1.5s) races a
-        // fixed read, which is exactly how the confirm check misreported once.
-        // Sample the whole window: a delete that lands and is then REWRITTEN by
-        // a stale save is a different defect from a delete that never lands,
-        // and the timeline tells them apart.
+        // Watch the whole time, because the save is late. A row that is deleted and then comes back is another fault
+        // than one that never goes.
         const timeline = [];
         let sawGone = false;
         for (let i = 0; i < 20; i++) {

@@ -117,8 +117,8 @@ def test_maker_fill_through_is_strictly_hostile() -> None:
     assert res_filled["fee_bps"] == pd_mod.MAKER_FEE_BPS
     assert res_filled["slippage_bps"] < 0.0
 
-    # Late catch-up run (L1 mid drifted to 105.0 while 00:00 tape opened at 100.0 and rallied straight up):
-    # Must anchor passive limit to tape_open=100.0 (NOT 105.0!), so buy does NOT falsely fill!
+    # A late run: the price moved from 100.0 at 00:00 to 105.0. The limit must use 100.0, or the buy
+    # would seem to fill.
     drifted_book = {"best_bid": 104.98, "best_ask": 105.02, "mid_px": 105.00}
     rallied_tape = [{"open": 100.0, "high": 101.0, "low": 100.0, "close": 100.8}]
     res_late = pd_mod.simulate_execution_fill(+0.10, drifted_book, curve="maker_sim", tape_1m=rallied_tape)

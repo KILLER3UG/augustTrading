@@ -1,42 +1,9 @@
 #!/usr/bin/env node
 /**
- * check-palette — the monochrome doctrine, locked against drift.
- *
- * WHY THIS EXISTS. The 2026-11-19 sweep removed every decorative hue from the
- * chrome (amber/cyan/pink/violet/teal/yellow/sky/orange utilities → their zinc
- * step), but the sweep was a one-time manual edit: nothing stopped a hue from
- * creeping back in the next component. The doctrine is strict — green/red are
- * reserved for candles, price/PnL and Long/Short/Approve/Reject/WIN-LOSS
- * semantics; everything else reads in ink. This gate scans the component tree
- * for forbidden Tailwind hue utilities and fails on any hit, so the sweep stays
- * swept. It is a ratchet locked at ZERO: the baseline is 0 and only goes down.
- *
- * WHAT IT SCANS. `src/components/**\/*.{ts,tsx}` and `src/App.tsx` — the
- * rendered chrome, including .ts helpers that return class strings. A hue utility is a forbidden hue name followed by a scale step
- * (`amber-300`, `cyan-500/10`, `accent-pink-400`). Semantic `emerald-*`/`rose-*`
- * and the neutral `zinc-*` ramp are NOT forbidden. The legacy `--color-cyan-*`
- * CSS tokens in `src/index.css` are out of scope: this gate reads component
- * utilities, not the theme's variable definitions.
- *
- * REACH CONTROL. A scanner that silently stops matching reports `0 violations`
- * forever. Before scanning the tree, the same matcher runs over an inline
- * fixture carrying one of each forbidden hue plus a semantic and a neutral
- * control, and must flag exactly the forbidden set — and the file count must
- * clear a floor — or the gate fails as broken rather than green.
- *
- * RAW SURFACES. Since the 2026-12-15 token sweep (open-items O-84) the ground
- * and the panel are `bg-surface-page` / `bg-surface-panel`; a raw
- * `bg-zinc-950` / `bg-zinc-900` (any opacity) fails like a hue does.
- *
- * RAW RADII. The radius ramp (`--radius-*` in `src/index.css`, plus `lg`/`xl`)
- * is the only scale (open-items O-86): `rounded-sm`/`-md`/`-2xl` or an
- * arbitrary `rounded-[Npx]` fails.
- *
- * RAW TONES. Emerald/rose reach the chrome only through `src/utils/runStatus.ts`
- * › `TONE` (open-items O-89): a raw `text-rose-400` / `hover:bg-emerald-500/20`
- * in a component fails.
- *
- * Usage: node scripts/check-palette.cjs
+ * check-palette: checks the colors, corners and surfaces of the components against DESIGN.md. Green and red are only
+ * for candles, price, profit and loss, and trade decisions. Everything else is gray.
+ * It reads `src/components/**\/*.{ts,tsx}` and `src/App.tsx`, and any hit fails. The color variables in `src/index.css`
+ * are not checked.
  */
 'use strict';
 
@@ -45,17 +12,13 @@ const path = require('path');
 
 const ROOT = path.resolve(__dirname, '..');
 
-/** The decorative hues the doctrine bans from the chrome. Semantic green/red
- *  (emerald/rose) and the neutral zinc ramp are deliberately absent. */
+/** Colors that components may not use. Emerald, rose and zinc are allowed. */
 const FORBIDDEN_HUES = ['amber', 'cyan', 'pink', 'fuchsia', 'violet', 'purple', 'sky', 'teal', 'yellow', 'orange'];
 
-/** A hue utility: a forbidden hue name + a scale step, as a whole token. The
- *  leading boundary keeps `amber-300` out of a longer word; the step keeps a
- *  bare prose mention of "amber" from tripping the gate. */
+/** A color with a step, such as `amber-300`. The word "amber" alone does not match. */
 const HUE_TOKEN = new RegExp(`\\b(?:${FORBIDDEN_HUES.join('|')})-\\d{2,3}\\b`, 'g');
 
-/** Glassmorphism (DESIGN.md › Anti-patterns 1): any `backdrop-blur` utility,
- *  bare or stepped, and a `backdrop-filter` / `backdropFilter` style declaration. */
+/** Blurred glass (DESIGN.md › Anti-patterns 1), as a class or a style. */
 const BLUR_TOKEN = /\bbackdrop-blur(?:-\[[^\]\s]*\]|-[a-z0-9]+)?|backdrop-?[fF]ilter\s*:/g;
 
 const SCAN_ROOTS = ['src/components'];
@@ -74,24 +37,22 @@ const walk = (dir) => {
     return out;
 };
 
-/** Raw surface steps (DESIGN.md › Surface ladder). The ground and the panel
- *  are spoken as `bg-surface-page` / `bg-surface-panel` — the token names the
- *  dormant light mapping in `src/index.css` re-points — never as the zinc step
- *  they happen to equal today. Opacity variants (`bg-zinc-900/50`) count. */
+/**
+ * Backgrounds must be `bg-surface-page` or `bg-surface-panel` (DESIGN.md › Surface ladder), not the gray they stand
+ * for, also with opacity.
+ */
 const RAW_SURFACE_TOKEN = /\bbg-zinc-9[05]0\b/g;
 
-/** Raw radii (DESIGN.md › Hairlines and radii). The ramp is the `--radius-*`
- *  tokens in `src/index.css` (`badge`, `control`, `card`, `bubble`,
- *  `composer`) plus Tailwind's `lg`/`xl`, `full` and `none`. Any other step
- *  (`rounded-sm`, `-md`, `-2xl`, `-3xl`) or an arbitrary `rounded-[6px]`, on
- *  any side or corner, is a radius outside the concentric scale. A bare
- *  `rounded` is not matched: it collides with the English word in comments. */
+/**
+ * Corners must be `badge`, `control`, `card`, `bubble`, `composer`, `lg`, `xl`, `full` or `none` (DESIGN.md › Hairlines
+ * and radii). A bare `rounded` is not checked, because it is also a normal word.
+ */
 const RAW_RADIUS_TOKEN = /\brounded(?:-(?:tl|tr|bl|br|ss|se|es|ee|t|r|b|l|s|e))?-(?:xs|sm|md|2xl|3xl|4xl|\[[^\]\s]*\])(?![\w-])/g;
 
-/** Raw semantic hues (conventions › `utils/runStatus.ts`). Emerald and rose
- *  are allowed in the chrome only as `TONE` roles: a component names an intent
- *  (`TONE.negative.hoverText`) and never spells the step. The chart canvas's
- *  `--color-*` variable names are not utilities and do not match. */
+/**
+ * Green and red only through `TONE` (conventions › `utils/runStatus.ts`), which names the meaning. The chart's
+ * `--color-*` variables do not match.
+ */
 const RAW_TONE_TOKEN = /(?<![\w-])(?:[a-z-]+:)*(?:text|bg|border|ring|shadow|fill|stroke|from|via|to|outline|decoration|divide|placeholder|caret|accent)-(?:rose|emerald|red|green)-\d{2,3}\b/g;
 
 /** The rules, in report order. `kind` is the word a violation prints. */
@@ -117,10 +78,7 @@ const findHues = (text) => {
     return hits;
 };
 
-/** Debt another track owns, as a ceiling per file and kind. It ratchets: a
- *  file over its ceiling fails, a file under it prints the lower number to
- *  write here. Empty since 2026-12-22, when the shell root and <main> moved to
- *  the surface tokens; keep it that way. */
+/** Known problems per file and kind, as a limit that may only go down. Keep it empty. */
 const KNOWN_DEBT = {};
 
 /** Prove the matcher still sees a forbidden hue and still ignores the controls. */

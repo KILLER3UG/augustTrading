@@ -77,9 +77,7 @@ class HypothesisSpec:
     allow_delay_exempt: bool = False  # Only for synchronous delta-neutral spot-perp arb where both legs execute together
 
 
-# =============================================================================
-# EXACT NORMAL CDF / INVERSE CDF & BAILEY-LOPEZ DE PRADO DEFLATED SHARPE RATIO
-# =============================================================================
+# ── Normal distribution and the deflated Sharpe ratio (Bailey, López de Prado) ──
 
 
 def _norm_cdf(x: float) -> float:
@@ -192,9 +190,7 @@ def compute_deflated_sharpe_ratio(
     }
 
 
-# =============================================================================
-# RESEARCH LEDGER (NEGATIVE MEMORY & CUMULATIVE TRIAL ACCOUNTING)
-# =============================================================================
+# ── Research ledger: every trial counts, also the failed ones ──
 
 
 def load_ledger(ledger_path: Path = DEFAULT_LEDGER_PATH) -> List[Dict[str, Any]]:
@@ -230,9 +226,7 @@ def cumulative_trials(ledger: List[Dict[str, Any]]) -> Dict[str, int]:
     return {"total_all_time": total, "v3_sleeve_trials": v3_only}
 
 
-# =============================================================================
-# STRICT CAUSALITY PROOF & FIXED INVERSE-VOL PORTFOLIO COMBINER
-# =============================================================================
+# ── Check for future data, and the combined portfolio ──
 
 
 def slice_panel(panel: Dict[str, pd.DataFrame], cutoff_date: str) -> Dict[str, pd.DataFrame]:
@@ -313,9 +307,7 @@ def combine_fixed_inverse_vol(
     return wb * aligned["base"] + wc * aligned["cand"]
 
 
-# =============================================================================
-# FULL CLOCK A ADVERSARIAL VERIFICATION PIPELINE (2020-2024 ONLY!)
-# =============================================================================
+# ── All checks, on 2020-2024 only ──
 
 
 def load_discovery_panel(parquet_path: Path = DISCOVERY_PARQUET_PATH) -> Dict[str, pd.DataFrame]:
@@ -418,8 +410,7 @@ def verify_candidate_weights(
     sum_delay = summarize_backtest(bt_delay)
     sum_winsor = summarize_backtest(bt_winsor)
 
-    # Gate 2: Expanding stability + Cumulative-Trial Deflated Sharpe Ratio
-    # Use v3_sleeve_trials + 1 (and also report all-time trials transparently)
+    # Gate 2: stable over time, and a Sharpe ratio corrected for the number of trials.
     n_trials_v3 = max(1, trials_info["v3_sleeve_trials"] + 1)
     n_trials_all = max(1, trials_info["total_all_time"] + 1)
     dsr_v3 = compute_deflated_sharpe_ratio(bt_14["net"], n_trials=n_trials_v3)
@@ -527,9 +518,7 @@ def verify_candidate_weights(
     return report
 
 
-# =============================================================================
-# CLI ENTRYPOINT
-# =============================================================================
+# ── Command line ──
 
 
 def main(argv: Optional[List[str]] = None) -> int:

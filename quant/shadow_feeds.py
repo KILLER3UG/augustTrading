@@ -215,12 +215,9 @@ def _fetch_next_fomc_hours() -> Optional[float]:
     if r is None:
         return None
     now = pd.Timestamp.now(tz="UTC")
-    # Parse both press release links and upcoming scheduled calendar dates
-    # Grab all YYYYMM panels and match statement dates where available
-    # Simpler reliable check: parse monetaryYYYYMMDDa.htm + scheduled panel dates if future
+    # Find statements (monetaryYYYYMMDDa.htm) and the dates of coming meetings.
     now_yr = now.year
-    # Look for upcoming FOMC meeting blocks in the current & next year panel
-    # Fallback: check exact regex for dates like "December 15-16" inside the panel matching current year
+    # Find coming meeting dates such as "December 15-16" in this year's panel.
     html = r.text
     months = {
         "January": 1, "February": 2, "March": 3, "April": 4, "May": 5, "June": 6,

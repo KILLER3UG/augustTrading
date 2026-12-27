@@ -44,11 +44,8 @@ const MOCK_PORT = process.env.MOCK_PORT ? Number(process.env.MOCK_PORT) : 8791;
 const BASE = `http://127.0.0.1:${PORT}`;
 const ROOT = path.join(__dirname, '..');
 
-// The scripted present_trade calls, in the order the probe's turns fire.
-// Entries sit FAR from any live mark with a huge stop distance, so the
-// staleness rule (drift past half the stop distance) keeps them FRESH
-// whatever the synthetic tape prints; PLAN_C is the deliberate STALE case
-// (entry 100 with a 1-point stop: any real mark is miles past half the stop).
+// The scripted present_trade calls, in order. Entries are far from the market with a distant stop, so these plans never
+// count as out of date. PLAN_C is out of date on purpose (entry 100, stop 1 point away).
 const PLAN_A = {
     symbol: 'BTCUSDT', direction: 'Long', entry: 84000, stopLoss: 1000,
     takeProfits: [200000], confidence: 'Low',
@@ -89,10 +86,8 @@ const RISK_LOOSEN = {
     __tool: 'propose_risk_change', target: 'riskPercent', value: 2,
     reason: 'The range resolved; risk per trade goes back up.',
 };
-// The session-guard walk: the agent PROPOSES the cap down to 1 (one tap, a
-// tighten), the plan-E approve must then be REFUSED by the deterministic
-// guard, and the only way back is the gated one — the agent proposes the cap
-// up to 8 (two taps, a loosen) and the same approve now lands.
+// The session guard: the agent proposes a limit of 1 trade a day (one tap), plan E is then refused, and a limit of 8
+// (two taps) lets it through.
 const GUARD_TIGHTEN = {
     __tool: 'propose_risk_change', target: 'guardMaxTradesPerDay', value: 1,
     reason: 'The tape is choppy; one attempt today, then a review.',
@@ -101,8 +96,7 @@ const GUARD_LOOSEN = {
     __tool: 'propose_risk_change', target: 'guardMaxTradesPerDay', value: 8,
     reason: 'The trader wants the session open; the cap goes back up explicitly.',
 };
-// The strategy walk: the model PROPOSES a draft plan (propose_strategy writes
-// the notebook), then PROPOSES its activation — the card is the only writer.
+// The strategy plan: the model writes a draft, then proposes to activate it. Only the card can activate.
 const STRAT_PROPOSE = {
     __tool: 'propose_strategy', name: 'Probe Range Reclaim',
     entry: 'Reclaim of the daily range mid with a 15m close above it.',
@@ -113,10 +107,7 @@ const STRAT_ACTIVATE = {
     __tool: 'propose_strategy_activation', slug: 'probe-range-reclaim', action: 'activate',
     reason: 'Its base rate cleared the bar; the seats should trade with it in context.',
 };
-// The evidence walk (UI audit bug 12): the card shape the probe had no
-// capture for. The settlement correction targets a SEEDED row id (`pt-2`,
-// above) — the executor refuses a hallucinated id, so the fixture must be
-// real. (The stats card's evidence lives in parity-proof-probe, P-5.)
+// A correction of the seeded row `pt-2`. The tool refuses an id that does not exist.
 const SETTLEMENT_FIX = {
     __tool: 'correct_trade_outcome', tradeId: 'pt-2', outcome: 'WIN', pnlPercent: 2.4,
     reason: 'The tape shows the shelf held — this row recorded backwards.',
@@ -139,11 +130,8 @@ async function seed(page) {
             models: ['mock-mini'], selectedModel: 'mock-mini',
         }],
     });
-    // Guard headroom for the early walks: the deterministic session guard
-    // (daily loss, trade cap, streak pause, cooldown) would otherwise refuse
-    // every approve — the seeded pt-2/pt-3 rows are trades today and the
-    // DEFAULT preset caps the day at 2. The guard's own walk later in this
-    // probe tightens the cap through the app's card path.
+    // Room for the first approvals. The seeded trades count for today, and the default limit is 2 a day. The guard has
+    // its own part later.
     await page.evaluate(() => {
         localStorage.setItem('harness_settings_v1', JSON.stringify({
             equityUsd: 10000, riskPercent: 1,
@@ -176,8 +164,7 @@ async function readTrades(page) {
 
 const pendingRows = (rows) => rows.filter((r) => r.outcome === 'PENDING');
 
-/** Read the live riskPercent out of the settings store — the WRITE the risk
- *  card's confirm must make through the app's own settings path. */
+/** The saved riskPercent, which the risk card must change. */
 async function readRiskPercent(page) {
     return page.evaluate(() => {
         try {
@@ -187,15 +174,12 @@ async function readRiskPercent(page) {
     });
 }
 
-/** The strategy plan's serialized status, read out of the notebook store the
- *  app itself wrote — the activation confirm and its revert must both move it
- *  through the same writer Settings uses. */
+/** The status of the strategy plan in the saved notebook. */
 async function readStrategyStatus(page) {
     return page.evaluate(() => {
         try {
             const raw = localStorage.getItem('memory_files_v1_Probe User') || '';
-            // The slug appears in the graph-index note too — take the FIRST
-            // occurrence that is followed by a strategy frontmatter status.
+            // The name is also in an index note, so take the first place where a status follows.
             const re = /status:\s*(draft|active|retired)/g;
             let m;
             while ((m = re.exec(raw)) !== null) {
@@ -207,8 +191,7 @@ async function readStrategyStatus(page) {
     });
 }
 
-/** Read the live max-trades-per-day cap — the guard walk's tightened and
- *  loosened values must both land in the settings store. */
+/** The saved limit of trades a day. */
 async function readGuardCap(page) {
     return page.evaluate(() => {
         try {
@@ -218,8 +201,7 @@ async function readGuardCap(page) {
     });
 }
 
-/** Poll the journal until at least `min` PENDING rows exist — the debounced
- *  DATA save (~1.5s) flushes behind the write, so a single read races it. */
+/** Wait until the journal has at least `min` PENDING rows. The app saves after about 1.5 seconds. */
 async function waitForPendingRows(page, min, timeoutMs = 15000) {
     const deadline = Date.now() + timeoutMs;
     let rows = [];
@@ -250,9 +232,7 @@ const sendInDock = (page, text) => sendInDockShared(page, text, {
     beforeSend: () => scrollTranscriptToBottom(page),
 });
 
-
-/** Re-locate and read a card's text, tolerating a virtualized unmount mid-read
- *  (the autopilot's scanning notices re-flow the transcript). */
+/** Read a card's text, and find the card again when it went out of the drawn rows meanwhile. */
 async function cardText(page, cardSelector, text, tries = 4) {
     let last = '';
     for (let i = 0; i < tries; i++) {
@@ -270,14 +250,13 @@ async function cardText(page, cardSelector, text, tries = 4) {
 
 const { failures, check } = createCheckHarness();
 
-/** Scroll the dock transcript UP — the transcript is VIRTUALIZED, so a card
- *  a couple of rows above the newest one can be unmounted, and the approval
- *  receipt turns that follow an approve push it exactly there. A trader
- *  scrolls back to the card; the probe does the same. */
+/**
+ * Scroll the chat up. The chat draws only the rows near the screen, so a card above newer rows must be scrolled to, as
+ * a trader would.
+ */
 async function scrollTranscriptUp(page, amount = 1600) {
     await page.evaluate((amt) => {
-        // The transcript scroller is the panel's .custom-scrollbar log box —
-        // not the tallest scrollable descendant (menus/drawers compete).
+        // The panel's .custom-scrollbar box. Menus and drawers scroll too, so the tallest box could be the wrong one.
         const boxes = [...document.querySelectorAll('[data-testid="trade-chat-panel"] .custom-scrollbar')]
             .filter((el) => el.scrollHeight > el.clientHeight + 100)
             .sort((a, b) => b.clientHeight - a.clientHeight);
@@ -286,9 +265,7 @@ async function scrollTranscriptUp(page, amount = 1600) {
     }, amount);
 }
 
-/** Scroll the dock transcript back to the newest row — Virtuoso follows the
- *  newest row only when the list is AT the bottom, so a probe that scrolled
- *  up must re-anchor before the next turn or the new row never mounts. */
+/** Scroll to the newest row. The chat follows new rows only from there. */
 async function scrollTranscriptToBottom(page) {
     await page.evaluate(() => {
         const boxes = [...document.querySelectorAll('[data-testid="trade-chat-panel"] .custom-scrollbar')]
@@ -299,15 +276,9 @@ async function scrollTranscriptToBottom(page) {
     });
 }
 
-/** Click Approve and ride out the fail-closed confirms (an unmeasured gate
- *  and an unverified plan each ask for an explicit confirm before the row
- *  lands), then wait for the undo window. */
+/** Click Approve, answer the extra questions (an unmeasured check, an unverified plan), and wait for the undo time. */
 async function approveToUndoWindow(page, consoleLog) {
-    // The card may sit ABOVE the virtualized window: a receipt turn or a risk
-    // note that fired after its own turn ended pushes the newest rows down,
-    // and Virtuoso unmounts what scrolled away. Sweep up until the button
-    // mounts before the first click — the in-loop retries below only cover
-    // misses after a click landed.
+    // Newer rows can push the card out of the drawn ones, so scroll up until its button is there.
     for (let i = 0; i < 10; i++) {
         if (await page.locator('[data-testid="proposal-approve"]').count()) break;
         await scrollTranscriptUp(page, 900);
@@ -322,8 +293,7 @@ async function approveToUndoWindow(page, consoleLog) {
             await dlg.first().click();
             await sleep(400);
         } else {
-            // The receipt turns that follow the approve push the card out of
-            // the virtualized window — scroll back to it each miss.
+            // Messages after the approval push the card away, so scroll back each time.
             await scrollTranscriptUp(page, 1200);
             await sleep(400);
         }
@@ -360,9 +330,7 @@ async function approveToUndoWindow(page, consoleLog) {
     await page.waitForSelector('[data-testid="proposal-undo-window"]', { timeout: 20000 });
 }
 
-
-/** Dump the transcript's mounted state — the virtualized window is the whole
- *  difference between "the app rendered it" and "body.innerText saw it". */
+/** Print which rows are drawn, to explain a failure. */
 async function dumpTranscriptState(page, label) {
     const d = await page.evaluate(() => {
         const panel = document.querySelector('[data-testid="trade-chat-panel"]');
@@ -391,10 +359,10 @@ async function dumpTranscriptState(page, label) {
     console.error(`  [state:${label}]`, JSON.stringify(d));
 }
 
-
-/** Scroll-scan until a card matching `text` is MOUNTED in the virtualized
- *  transcript, and return its locator (scoped: every interaction targets THIS
- *  card, never "the newest one"). Null when the deadline passes. */
+/**
+ * Scroll until a card with `text` is drawn, and return it. Everything after works on that card, never on "the newest
+ * one". Null when time runs out.
+ */
 async function waitForCard(page, cardSelector, text, timeoutMs = 45000) {
     const deadline = Date.now() + timeoutMs;
     const locate = () => page.locator(`[data-testid="trade-chat-panel"] [data-testid="${cardSelector}"]`, { hasText: text });
@@ -412,15 +380,7 @@ async function waitForCard(page, cardSelector, text, timeoutMs = 45000) {
     return null;
 }
 
-/**
- * Evidence-shot guard (UI audit bug 12): a card outside the viewport makes a
- * screenshot that does not show the thing it names (the stale
- * decision-card-*.png set). Scroll the target into the MIDDLE of the
- * viewport, assert it actually intersects the viewport box, then capture.
- * Bug 2's half: NEVER capture with a modal covering the screen — a Settings
- * window or any aria-modal dialog over the shot is a blocked screenshot,
- * exactly what the render-probe refuses for its layout evidence.
- */
+/** Take a picture of one card: scroll it to the middle, check that it is on the screen, and that no window covers it. */
 async function shootCard(page, filePath, locator, label) {
     if (!locator) throw new Error(`${label}: no card locator to capture`);
     const blocked = await page.evaluate(() => {
@@ -432,9 +392,7 @@ async function shootCard(page, filePath, locator, label) {
     });
     if (blocked) throw new Error(`${label}: refusing to capture — ${blocked}`);
     const el = locator.first();
-    // The transcript is VIRTUALIZED: a scrollIntoView can be followed by a
-    // follow-output re-scroll that unmounts the row mid-assert. Retry the
-    // scroll-assert pair; the assertion itself stays strict.
+    // The chat can scroll again by itself, so try more than once. The check itself stays strict.
     let onScreen = false;
     for (let attempt = 0; attempt < 4 && !onScreen; attempt++) {
         await el.evaluate((node) => node.scrollIntoView({ block: 'center' })).catch(() => {});
@@ -449,29 +407,16 @@ async function shootCard(page, filePath, locator, label) {
 }
 
 /**
- * Click a button inside a VIRTUALIZED transcript card. Two races make a bare
- * `.click()` flake: (1) while the reply streams, follow-output keeps scrolling
- * to the growing bottom and the virtualizer recycles the card row a couple of
- * rows up; (2) a scrollIntoView can itself be followed by a re-scroll that
- * unmounts the row mid-click. So: first let the turn SETTLE (best-effort — the
- * composer re-enables when streaming ends; a receipt turn that keeps it busy
- * must not hard-fail the click), then work from the BOTTOM of the transcript
- * where the card lives, and dispatch the click in-page (`el.click()`) so it
- * needs only a MOUNTED node, not Playwright's visible/stable/viewport gauntlet.
- * A card already in its applied state (a *-revert control, confirm gone) proves
- * an earlier tap landed — return rather than double-click. The downstream STATE
- * assertions are untouched; only the click delivery is hardened.
+ * Click a button in a chat card. The chat scrolls while an answer arrives, and a drawn card can disappear between
+ * finding and clicking it. So wait for the answer to end, find the card again, and click inside the page, where the
+ * button only has to exist.
+ * A card that already shows its revert button was clicked by an earlier try, so it is not clicked twice.
  */
 async function clickCardButton(page, cardSelector, text, testid, attempts = 6) {
-    // Let the streaming reply FINISH so the virtualizer stops recycling the
-    // card row. Bounded and non-throwing: a receipt turn that keeps the composer
-    // busy must not hard-fail the click.
+    // Wait for the answer to end. A longer one must not fail the click.
     await waitForComposerReady(page, 20000).catch(() => {});
     for (let attempt = 0; attempt < attempts; attempt++) {
-        // Re-pin the card with the SAME scroll-to-find walk waitForCard uses
-        // (bottom, then up): the card can sit a few rows ABOVE the newest after
-        // reply rows stream in below it, so scrolling only to the bottom walks
-        // away from it. Then dispatch the click in-page on the mounted node.
+        // Find the card again from the bottom up, because newer rows push it above the screen.
         const card = await waitForCard(page, cardSelector, text, 12000);
         if (!card) continue;
         const clicked = await card.evaluate((node, tid) => {
@@ -505,10 +450,7 @@ async function waitForTestidScrolled(page, testid, timeoutMs = 25000) {
     return false;
 }
 
-
-/** Wait for `needle` to appear anywhere in the mounted transcript text,
- *  SCANNING while it polls: the list is virtualized and the follow-scroll
- *  moves, so the row carrying the text is not always mounted. */
+/** Wait for a text anywhere in the chat, scrolling meanwhile, because only the rows near the screen are drawn. */
 async function waitForTextScrolling(page, needle, timeoutMs = 45000) {
     const deadline = Date.now() + timeoutMs;
     while (Date.now() < deadline) {
@@ -522,9 +464,7 @@ async function waitForTextScrolling(page, needle, timeoutMs = 45000) {
         }
         await sleep(400);
     }
-    // A failed scan must be explainable: dump what the transcript actually
-    // shows at its tail, so a needle that can never match is visible in the
-    // failure output instead of guessed at.
+    // On a failure, print the end of the chat.
     const tail = await page.evaluate(() => (document.body.innerText || '').slice(-700)).catch(() => '');
     console.log(`  [scan-miss] needle="${needle}" transcript tail: ${tail.replace(/\s+/g, ' ').slice(0, 400)}`);
     return false;
@@ -574,14 +514,8 @@ async function main() {
         const page = await browser.newPage();
         const pageErrors = [];
         page.on('pageerror', (err) => pageErrors.push(String(err && err.stack || err)));
-        // HERMETIC MARKET DATA: the staleness walk needs a live mark, which
-        // used to depend on the real Binance hosts answering from a
-        // CORS-restricted browser — when every host was blocked the mark
-        // vanished and the staleness check failed with no code change. A
-        // synthetic tape (a flat walk around 64k, the same rows for every
-        // interval) makes the walk deterministic: plan A (entry 84000, stop
-        // 1000) stays FRESH (drift < half the stop) and plan C (entry 100,
-        // stop 0.1) is always STALE. Also kills the CORS console noise.
+        // Fixed market data: a flat price around 64k. So plan A (entry 84000, stop 1000 away) is never out of date,
+        // plan C (entry 100, stop 0.1 away) always is, and no exchange is called.
         const synthKlines = (n) => Array.from({ length: n }, (_, i) => {
             const t = Date.now() - (n - i) * 900000;
             const o = 64000 + Math.round(Math.sin(i / 6) * 400);
@@ -594,9 +528,7 @@ async function main() {
             }
             return route.fulfill({ status: 200, contentType: 'application/json', body: '[]' });
         });
-        // The mark stream too: a synthetic markPrice@1s push, so the live mark
-        // is deterministic (the REST tape alone leaves the chart's mark null,
-        // and the staleness walk degrades to 'not stale on that axis').
+        // A fixed mark price stream too. Without it the chart has no mark, and the out-of-date check can't run.
         await page.routeWebSocket(/fstream\.binance\.com/, (ws) => {
             const push = () => {
                 try {
@@ -634,9 +566,7 @@ async function main() {
         const cardA = await waitForCard(page, 'trade-proposal-card', 'Probe plan A');
         if (!cardA) { await dumpTranscriptState(page, 'plan A card never mounted'); throw new Error('plan A card never rendered'); }
         check('a presented plan renders the decision card', true);
-        // The card belongs to the ANSWER, like a file Claude desktop presents:
-        // it sits after the row's final prose and before the row's footer, and
-        // the settled row carries no pending line.
+        // The card comes after the last text of the answer and before its footer, and no pending line remains.
         const placement = await cardA.evaluate((card) => {
             const row = card.closest('[data-entry-id]');
             if (!row) return 'no row';
@@ -658,10 +588,7 @@ async function main() {
         await shootCard(page, '.probe-artifacts/decision-card-presented.png', cardA, 'presented card');
         await shootCard(page, path.join(ROOT, 'docs', 'evidence', 'stop2-decision-cards.png'), cardA, 'stop2 decision card');
 
-        // Ruling 1's zero-loss: the [Desk | Chat] layout switch with a
-        // PENDING card on screen. Both modes render the same workspace and
-        // the same chatStore, so the card must survive the switch in BOTH
-        // directions — and the approve that follows proceeds normally.
+        // Switch the layout to Chat and back while the card waits. It must stay, and approving must still work.
         await page.evaluate(() => document.querySelector('[data-testid="layout-pill-chat"]')?.dispatchEvent(new MouseEvent('click', { bubbles: true })));
         await sleep(600);
         const cardInChat = await waitForCard(page, 'trade-proposal-card', 'Probe plan A', 20000);
@@ -699,9 +626,7 @@ async function main() {
         check('an approved card offers no second Approve tap', secondApprove === 0,
             `${secondApprove} approve button(s) still visible on the card`);
 
-        // The undo window is 12s and the receipt turns push the card around
-        // the virtualized window — tap Undo FIRST (with the scroll-retry),
-        // then assert the notes, which stay in the thread either way.
+        // Undo lasts only 12 seconds, so click it first. The notes stay in the chat and can be read after.
         for (let i = 0; i < 8 && (await cardA.locator('[data-testid="proposal-undo"]').count()) === 0; i++) {
             await scrollTranscriptUp(page, 1200);
             await sleep(250);
@@ -751,9 +676,7 @@ async function main() {
             if (!staleShown) await sleep(500);
         }
         check('a plan priced far from the live mark shows the staleness block', staleShown);
-        // The reads re-locate the card each try: the autopilot's scanning
-        // notices re-flow the virtualized transcript and can detach the card
-        // mid-read (a race, not an app failure).
+        // Find the card again on each try, because it can leave the drawn rows while it is read.
         let beforeTap = '';
         for (let attempt = 0; attempt < 4; attempt++) {
             try {
@@ -782,10 +705,7 @@ async function main() {
         await sendInDock(page, 'PROBE_TOOL_ROUND present plan D');
         const cardD = await waitForCard(page, 'trade-proposal-card', 'Probe plan D');
         if (!cardD) { await dumpTranscriptState(page, 'plan D card never mounted'); throw new Error('plan D card never rendered'); }
-        // Skip is two steps since the compact card: Skip opens the optional
-        // reason row, Confirm skip records the decline. Clicking Skip alone
-        // records nothing — the probe used to stop there and pass on a check
-        // that could not fail (it looked for the card INSIDE the card).
+        // Skipping takes two clicks: Skip shows the reason field, Confirm skip saves it.
         await cardD.locator('[data-testid="proposal-reject"]').click();
         await cardD.locator('[data-testid="proposal-decline-reason"]').fill('R:R too thin for the regime');
         await cardD.locator('[data-testid="proposal-confirm-reject"]').click();
@@ -803,7 +723,7 @@ async function main() {
         check('a rejected plan logs nothing', rejectLogged,
             `${pendingRows(await readTrades(page)).length} pending row(s)`);
 
-        // ── Turn 5 (RISK TIGHTEN): one tap applies ──────────────────────────
+        // ── Turn 5 (lower risk): one tap applies ──
         await sendInDock(page, 'PROBE_TOOL_ROUND propose a risk change');
         const cardR1 = await waitForCard(page, 'risk-change-card', 'The range is tight');
         if (!cardR1) { await dumpTranscriptState(page, 'risk tighten card never mounted'); throw new Error('risk tighten card never rendered'); }
@@ -847,14 +767,9 @@ async function main() {
         check('the LOOSENING change applies only on the second tap', riskLoosened,
             `riskPercent=${await readRiskPercent(page)}`);
 
-        // ── Revert inside the window: the replaced value comes back ─────────
-        // The applied card drops the reason text, so the rationale-scoped
-        // locator cannot see it — the newest applied card's revert is the one
-        // this turn produced.
-        // The applied card sits above the virtualized window after the note
-        // turn pushed rows down — the same sweep the strategy walk does before
-        // counting ITS revert button. Without it the count reads 0 and the
-        // walk fails on a card that is mounted, just out of the window.
+        // ── Revert: the old value comes back ──
+        // A card that was applied has no reason text any more, so take the newest one. Newer rows may have pushed it
+        // up, so scroll to it.
         let revertVisible = 0;
         for (let i = 0; i < 10; i++) {
             revertVisible = await page.locator('[data-testid="risk-change-revert"]').count();
@@ -873,13 +788,9 @@ async function main() {
         const revertedNote = await waitForTextScrolling(page, 'The trader reverted your confirmed change', 15000);
         check('the revert note reaches the thread', revertedNote);
 
-        // ── Turn 7 (GUARD WALK): the deterministic session guard ────────────
-        // The agent proposes the trade cap DOWN to 1 — a tighten, one tap —
-        // and the guard now refuses every new log: plan E's Approve button is
-        // DOWN and the card prints the standing reason. The only way back is
-        // the gated one: the agent proposes the cap UP to 8, the loosen needs
-        // the explicit second tap, and the same approve now lands. No row is
-        // written while the guard stands down.
+        // ── Turn 7: the session guard ──
+        // The agent proposes 1 trade a day, and plan E's Approve button goes off with the reason. Then it proposes 8,
+        // which needs a second tap, and the same approval works. Nothing is saved while the guard refuses.
         await sendInDock(page, 'PROBE_TOOL_ROUND present plan E');
         let cardE = await waitForCard(page, 'trade-proposal-card', 'Probe plan E');
         if (!cardE) { await dumpTranscriptState(page, 'plan E card never mounted'); throw new Error('plan E card never rendered'); }
@@ -896,15 +807,11 @@ async function main() {
         check('a TIGHTENING guard change applies with one tap (cap down to 1)', capTightened,
             `guardMaxTradesPerDay=${await readGuardCap(page)}`);
 
-        // The guard verdict recomputes on the settings write: the card's own
-        // Approve goes down with the reason printed. Wait for the repaint —
-        // the listener push lands within a tick.
+        // The guard decides again when the setting changes. Wait for the button to go off.
         let blockSeen = null;
         for (let i = 0; i < 10 && !blockSeen; i++) {
             await sleep(400);
-            // The guard-tighten turn pushed plan E's card out of the virtualized
-            // window; re-locate it (the guard-block repaint is settings-driven,
-            // independent of scroll) and tolerate a detach mid-read.
+            // The guard's own turn pushed plan E away, so find it again.
             const cardENow = await waitForCard(page, 'trade-proposal-card', 'Probe plan E', 8000);
             if (!cardENow) continue;
             cardE = cardENow;
@@ -919,9 +826,7 @@ async function main() {
         await shootCard(page, '.probe-artifacts/decision-card-guard-block.png', cardE, 'guard block card');
 
         const rowsBeforeGuard = pendingRows(await readTrades(page)).length;
-        // A disabled button cannot be clicked through Playwright's actionability
-        // rules — assert the no-write property by trying the click and polling
-        // for the row that must never appear.
+        // Playwright can't click a button that is off. Force the click, and check that no row appears.
         await cardE.locator('[data-testid="proposal-approve"]').click({ force: true, timeout: 3000 }).catch(() => {});
         await sleep(2500);
         const rowsAfterGuardTap = pendingRows(await readTrades(page)).length;
@@ -929,19 +834,14 @@ async function main() {
             `rows ${rowsBeforeGuard} -> ${rowsAfterGuardTap}`);
 
         await sendInDock(page, 'PROBE_TOOL_ROUND loosen the trade cap');
-        // Let the loosen turn settle so its card stops being recycled, then
-        // re-pin it for the arm assertion (a stale locator reads an unmounted
-        // row as "no arm button").
+        // Wait for the turn to end, then find the card again.
         await waitForComposerReady(page, 20000).catch(() => {});
         const cardG2 = await waitForCard(page, 'risk-change-card', 'cap goes back up');
         if (!cardG2) { await dumpTranscriptState(page, 'guard loosen card never mounted'); throw new Error('guard loosen card never rendered'); }
         const armG = await cardG2.evaluate((n) => !!n.querySelector('[data-testid="risk-change-arm"]')).catch(() => false);
         check('a LOOSENING guard change asks for the explicit confirm', armG);
-        // Two-tap loosen on a virtualized card. The arm tap sets the card's
-        // LOCAL loosenArmed state, which a remount resets — so arm and confirm
-        // must land on the SAME mounted node. Pin once, tap arm, then poll that
-        // node (no scroll) for the confirm it reveals; only re-pin if the node
-        // detaches. The cap MUST reach 8, and only via the explicit confirm.
+        // The first tap is remembered only while the card stays drawn. So both taps must reach the same one: find it
+        // once, tap, and wait for the confirm button without scrolling.
         let capLoosened = false;
         for (let round = 0; round < 6 && !capLoosened; round++) {
             const card = await waitForCard(page, 'risk-change-card', 'cap goes back up', 10000);
@@ -967,18 +867,14 @@ async function main() {
         // The same plan, the same approve — now it lands: one new PENDING row
         // and the undo window on the card.
         await approveToUndoWindow(page, consoleLog);
-        // The journal save is debounced — poll for the row instead of reading
-        // once (a single early read read the PRE-approve count and failed the
-        // check on a timing artifact).
+        // The app saves after a moment, so wait for the row.
         const rowsAfterLoosen = (await waitForPendingRows(page, rowsBeforeGuard + 1, 15000)).length;
         check('the guarded recourse: the loosened cap lets the approve log', rowsAfterLoosen === rowsBeforeGuard + 1,
             `rows ${rowsBeforeGuard} -> ${rowsAfterLoosen}`);
 
-        // ── Turn 8 (STRATEGY WALK): propose → activation card → confirm → revert
-        // The agent PROPOSES a draft plan, then PROPOSES its activation. The
-        // card is the only writer: the confirm moves the plan through the
-        // SAME writer the Settings screen uses, and the revert puts the draft
-        // status back inside the window.
+        // ── Turn 8: a strategy plan: propose, activate, revert ──
+        // The agent writes a draft and proposes to activate it. The card activates it as Settings would, and the revert
+        // makes it a draft again.
         await sendInDock(page, 'PROBE_TOOL_ROUND propose a strategy plan');
         let stratDraft = 'missing';
         for (let i = 0; i < 20 && stratDraft !== 'draft'; i++) {
@@ -998,10 +894,7 @@ async function main() {
         await shootCard(page, '.probe-artifacts/decision-card-strategy-activation.png', cardS, 'strategy activation card');
 
         await clickCardButton(page, 'strategy-activation-card', 'activate', 'strategy-activation-confirm');
-        // The tap SHRINKS the card (its buttons go), and the click above needs
-        // only a mounted node, so the row can sit just inside the virtualizer's
-        // 600px overscan and unmount on that shrink. A bare count then reads 0
-        // for a card that applied — scan for it, and read it while it is mounted.
+        // The card gets smaller after the tap and may leave the drawn rows. Scroll to it and read it while it is there.
         const stratApplied = await waitForTestidScrolled(page, 'strategy-activation-applied', 15000);
         const appliedTextS = stratApplied
             ? await page.locator('[data-testid="strategy-activation-applied"]').last().innerText({ timeout: 2000 }).catch(() => 'UNREAD')
@@ -1016,9 +909,7 @@ async function main() {
         const appliedNoteS = await waitForTextScrolling(page, 'The trader CONFIRMED your proposal', 15000);
         check('the strategy note reaches the thread', appliedNoteS);
 
-        // The applied card may sit above the virtualized window: the strategy
-        // note turn pushed the newest rows down. Sweep up until the button
-        // mounts before counting or clicking it.
+        // A newer note can push the card up, so scroll until its button is there.
         let revertBtnS = 0;
         for (let i = 0; i < 10; i++) {
             revertBtnS = await page.locator('[data-testid="strategy-activation-revert"]').count();
@@ -1035,16 +926,8 @@ async function main() {
         check('the revert puts the draft status back', revertBtnS > 0 && stratDraftAgain,
             `revertButton=${revertBtnS} status=${await readStrategyStatus(page)}`);
 
-        // ── Evidence captures (UI audit bugs 2 + 12) ────────────────────────
-        // The FULL card set lands in docs/evidence next to the layout
-        // evidence, every one through shootCard's guards: no modal over the
-        // shot (bug 2), the target scrolled into view and asserted inside the
-        // viewport (bug 12 — the stale decision-card-*.png set died of the
-        // opposite). The shape the probe never drove is here too: a settlement
-        // correction on a SEEDED row (the executor refuses a hallucinated id).
-        // The stats card's evidence lives in parity-proof-probe (P-5), which
-        // drives get_setup_history_stats on its own harness page and captures
-        // docs/evidence/stop2-stats-card.png through the same guards.
+        // ── Pictures for docs/evidence ──
+        // All through shootCard. The settlement correction uses a seeded row. The stats card is in parity-proof-probe.
         const evidenceDir = path.join(ROOT, 'docs', 'evidence');
         mkdirSync(evidenceDir, { recursive: true });
 
@@ -1057,9 +940,7 @@ async function main() {
             scText.replace(/\s+/g, ' ').slice(0, 140));
         await shootCard(page, path.join(evidenceDir, 'stop2-settlement-correction.png'), cardSC, 'settlement correction card');
 
-        // The rest of the set: the cards this run already stood up, captured
-        // into docs/evidence the same way (the .probe-artifacts copies stay
-        // for the failure triage).
+        // The cards that are already on the screen.
         const riskCards = page.locator('[data-testid="trade-chat-panel"] [data-testid="risk-change-card"]');
         if (await riskCards.count() > 0) {
             await shootCard(page, path.join(evidenceDir, 'stop2-risk-change.png'), riskCards.last(), 'risk change card');

@@ -1,25 +1,7 @@
 /**
- * A dedicated flat config for the probe/tooling scripts.
- *
- * The root `eslint.config.js` ignores the CJS files in this directory — they
- * are one-off tooling that never ships, so the React/TS rule set would drown
- * them. The
- * consequence was that ~1,900 lines of PROBE logic — the gates this repo
- * relies on most — got no lint and no parse check at all, and a selector
- * that silently matched nothing would reduce coverage without failing
- * anything.
- *
- * This config is intentionally narrow: error-level correctness rules only,
- * with no stylistic opinions. A gate script that cannot lint cleanly is a
- * gate that will eventually be skipped.
- *
- * Run it with:
+ * Lint rules for the scripts here. The root `eslint.config.js` leaves out these files. Only rules that find real
+ * mistakes, none about style.
  *   npx eslint --config scripts/eslint.config.mjs "scripts/*.cjs"
- *
- * (The quotes matter here, and so does this comment: a glob pattern written
- * inside a block comment is harmless to the shell, but a `*` followed by `/`
- * closes the comment early — which is exactly what happened twice while
- * writing this file.)
  */
 export default [
     {
@@ -46,15 +28,8 @@ export default [
                 fetch: 'readonly',
                 AbortController: 'readonly',
                 structuredClone: 'readonly',
-                // Browser globals. These appear ONLY inside `page.evaluate(...)`
-                // callbacks, whose bodies are serialized and run in the page,
-                // not in Node — so they are genuinely defined at runtime and
-                // genuinely undefined here. ESLint cannot scope a rule to a
-                // callback argument, so they are declared for the file with
-                // this note rather than suppressed per line. A NEW use of
-                // `document` outside an evaluate callback would slip through;
-                // that is the accepted cost of linting browser-injected code
-                // without a browser-aware parser.
+                // Used only inside `page.evaluate(...)`, which runs in the page. ESLint can't tell those callbacks
+                // apart, so a wrong use of `document` elsewhere is not found.
                 window: 'readonly',
                 document: 'readonly',
                 localStorage: 'readonly',
