@@ -77,15 +77,16 @@ export const mergeCaseArchive = (
         : merged;
 };
 
-/** Accepts anything a store or a backup may hold. A damaged row costs that one call, not the archive. */
-export const parseCaseArchive = (raw: unknown): CaseArchiveEnvelope => {
-    const list: unknown = Array.isArray(raw)
-        ? raw
-        : isObject(raw) && Array.isArray(raw.cases)
-            ? raw.cases
-            : [];
+/** Null when this is not an archive at all. A damaged row costs that one call, not the archive. */
+export const readCaseEnvelope = (raw: unknown): CaseArchiveEnvelope | null => {
+    const list: unknown = isObject(raw) ? raw.cases : raw;
+    if (!Array.isArray(list)) return null;
     return { v: CASE_ARCHIVE_VERSION, cases: mergeCaseArchive([], list as TradeCase[]) };
 };
+
+/** Like `readCaseEnvelope`, but anything that is not an archive counts as an empty one. */
+export const parseCaseArchive = (raw: unknown): CaseArchiveEnvelope =>
+    readCaseEnvelope(raw) ?? { v: CASE_ARCHIVE_VERSION, cases: [] };
 
 const caseIdentity = (c: TradeCase): string => JSON.stringify([
     c.id, c.kind, c.coin, c.dir, c.at, c.situation, c.r, c.movePct, c.worked, c.note,
