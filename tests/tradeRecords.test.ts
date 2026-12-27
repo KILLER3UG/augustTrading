@@ -59,12 +59,15 @@ test('a trade that sold at two targets is one record with one result', () => {
     assert.match(record.story, /^Closed in 2 parts: target hit at 50,500\.00, then target hit at 51,000\.00\./);
 });
 
-test('a held trade is listed as open, and resetting while half-sold NEVER turns it into a finished win', () => {
+test('a half-sold trade counts as a win so far, and resetting never marks it as finished', () => {
     const account = halfSold();
     const [openRec] = buildTradeRecords(account, []);
-    assert.equal(openRec.result, 'open');
+    assert.equal(openRec.result, 'win', 'the banked half counts');
+    assert.equal(openRec.stillOpen, true);
     assert.equal(openRec.closedAt, null);
-    assert.deepEqual(strategyScores([openRec]), [], 'half-open trade is excluded from strategy scores');
+    assert.ok(openRec.netR! > 0.45 && openRec.netR! < 0.5, 'half sold at 1R is half an R of the whole trade');
+    assert.equal(strategyScores([openRec])[0].wins, 1);
+    assert.match(tradeRecordsMarkdown([openRec]), /0 finished trades and 1 partly closed: 1 won, 0 lost\. Net \+\$/);
 
     // Review finding #2: resetting while half-sold must NOT archive it as a finished win
     const archived = archiveFinishedTrades(account);
@@ -74,8 +77,8 @@ test('a held trade is listed as open, and resetting while half-sold NEVER turns 
     assert.equal(journalRow.paperStillOpen, true);
     const afterResetAccount = createPaperAccount(account.config, T0 + 120 * MIN);
     const [afterResetRec] = buildTradeRecords(afterResetAccount, [journalRow]);
-    assert.equal(afterResetRec.result, 'open', 'half-sold journal row stays open/incomplete after reset, never a fake win');
-    assert.deepEqual(strategyScores([afterResetRec]), []);
+    assert.equal(afterResetRec.stillOpen, true, 'a half-sold journal row is not finished by a reset');
+    assert.equal(afterResetRec.closedAt, null);
 });
 
 test('annotate stamps postHocFields when filling blanks after close and reports no_changes on no-op', () => {

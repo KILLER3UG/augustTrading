@@ -6,7 +6,7 @@ import React, { useState } from 'react';
 import { usePaperBook } from '../../hooks/usePaperBook';
 import type { PaperPosition } from '../../services/paper/paperCore';
 import {
-    EXIT_LABEL, levelRoePct, openPaperReadout, OUTCOME_LABEL, paperTradeResults, progressToTarget,
+    EXIT_LABEL, levelRoePct, openPaperReadout, paperTradeResults, progressToTarget, resultSoFarLabel,
     signedPct, signedR, signedUsd, type PaperTradeResult,
 } from '../../services/paper/paperReadout';
 import { evaluateOpenPositionHealth } from '../../services/paper/paperEarlyExit';
@@ -170,8 +170,8 @@ const HistoryRow: React.FC<{ trade: PaperTradeResult; onShow: () => void }> = ({
     const parts = trade.exits.length;
     return (
         <li className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-3 py-2 last:border-b-0" data-testid="paper-history-row">
-            <span className={`rounded-badge px-1.5 py-0.5 text-ui-2xs font-semibold ${trade.stillOpen ? 'bg-zinc-800 text-zinc-300' : outcomeChip(trade.outcome)}`}>
-                {trade.stillOpen ? 'Part closed' : OUTCOME_LABEL[trade.outcome]}
+            <span className={`rounded-badge px-1.5 py-0.5 text-ui-2xs font-semibold ${outcomeChip(trade.outcome)}`}>
+                {resultSoFarLabel(trade.outcome, trade.stillOpen)}
             </span>
             <button
                 type="button"
@@ -217,9 +217,8 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
         })
         : null;
     const history = paperTradeResults(account);
-    const finished = history.filter(t => !t.stillOpen);
-    const wins = finished.filter(t => t.outcome === 'win').length;
-    const losses = finished.filter(t => t.outcome === 'loss').length;
+    const wins = history.filter(t => t.outcome === 'win').length;
+    const losses = history.filter(t => t.outcome === 'loss').length;
     const tabs: Array<{ id: Tab; label: string }> = [
         { id: 'open', label: `Open (${positions.length})` },
         { id: 'orders', label: `Waiting limits (${pendingOrders.length})` },
@@ -270,7 +269,7 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
                                         {t.label}
                                     </button>
                                 ))}
-                                {finished.length > 0 && (
+                                {history.length > 0 && (
                                     <span className="ml-auto px-1 font-figure text-ui-2xs text-zinc-500" data-testid="paper-win-loss">
                                         {wins} {wins === 1 ? 'win' : 'wins'} · {losses} {losses === 1 ? 'loss' : 'losses'}
                                     </span>

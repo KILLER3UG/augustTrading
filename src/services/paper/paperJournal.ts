@@ -2,7 +2,7 @@
  * Turns closed paper trades into Trade Log rows.
  *
  * One position is one row, however many targets it closed at. While part of it is open the row stays pending,
- * so a partial close does not count as a win.
+ * and `countedOutcome` gives the result so far.
  *
  * Paper or real is read from `simulated`. `TradeSource` is about where a row came from, and is not used for it.
  */

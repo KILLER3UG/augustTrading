@@ -9,6 +9,7 @@ import { computeLearningProfile } from '../../services/learning/SelfLearningServ
 import { computeTopLessons } from '../../services/learning/notebook/tradeLessons';
 import { readSignals } from '../../services/signals/signalLedger';
 import { getPaperAccount, subscribePaperAccount } from '../../services/paper/PaperBrokerService';
+import { finishedPaperTrades } from '../../services/paper/paperReadout';
 import type { PaperSettledTrade } from '../../services/paper/paperCore';
 import { AUTOPSY_MIN_SAMPLE, type ExecutionAutopsyReport } from '../../services/learning/executionAutopsy/autopsyReport';
 import { buildExecutionAutopsy } from '../../services/learning/executionAutopsy/buildAutopsy';
@@ -67,10 +68,10 @@ export const LearningDashboard: React.FC<LearningDashboardProps> = ({
         }
         let alive = true;
         const unsubscribe = subscribePaperAccount(acc => {
-            if (alive) setPaperTrades(acc.closedTrades);
+            if (alive) setPaperTrades(finishedPaperTrades(acc));
         });
         void getPaperAccount(user)
-            .then(acc => { if (alive) setPaperTrades(acc.closedTrades); })
+            .then(acc => { if (alive) setPaperTrades(finishedPaperTrades(acc)); })
             .catch(() => { /* no stored paper account yet */ });
         return () => { alive = false; unsubscribe(); };
     }, [initialPaperTrades, user]);

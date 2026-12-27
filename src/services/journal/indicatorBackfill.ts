@@ -298,7 +298,9 @@ export const backfillTrainingCorpus = async (opts: {
     opts.onProgress?.(candidates.length, candidates.length);
 
     if (updated.length > 0) {
-        await upsertTrainingRecords(updated, user);
+        const saved = await upsertTrainingRecords(updated, user);
+        // Thrown so the trader is not told that rows were filled in when none were saved.
+        if (!saved.ok) throw new Error(saved.error ?? 'The training archive could not be saved.');
     }
     return result;
 };

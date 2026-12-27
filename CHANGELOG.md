@@ -36,6 +36,15 @@ Range: `v1.13.0..main`. Trade Log entry/exit indicator snapshots with win/loss p
 - **Entry & exit indicator snapshots + win/loss pattern attribution:** captures zero-lookahead closed-candle technical, volume/orderflow, multi-timeframe, and derivatives indicators at entry (`decision.indicatorsAtEntry`) and exit (`outcome.indicatorsAtExit`), computes entry→exit shifts (`indicatorDeltas`), derives deterministic win/loss pattern tags (`patternTags` + `whyWonOrLost`), displays a monochrome Entry → Exit comparison table in **Trade Log** and **Journal → Records**, and exports them in JSONL, CSV, and Markdown.
 - **Safer Binance Futures orders & leftover stop cleanup:** arms the Binance stop-loss *before* sending the entry order, verifies stop status (`confirmed` / `unconfirmed` / `missing`) on the receipt, refuses a Binance entry without a stop-loss, and automatically sweeps August-tagged leftover stop/target orders on close and on **Test & sync**.
 
+### Fixes
+
+- **A partial take-profit counts as a win:** when a paper trade hits a target and the rest stays open, it now counts at
+  once in the win rate, the strategy scores, the win and loss counts and the exports, with the profit it banked after
+  costs. It reads "Win so far" or carries a **Partial** tag. When the rest closes, the net of all parts decides, so a
+  banked profit that the rest gives back ends as a loss. A part closed at a loss counts the same way.
+- **Learning reads one paper trade as one trade:** the trade autopsy counted every exit as its own trade, so a winner
+  whose last part was stopped out was read as a win and a loss. Lessons still wait until the whole trade is closed.
+
 ### Performance & Reliability
 
 - **9× faster unit tests & 6× faster Rust runtime tests:** replaced real wall-clock sleeps in Binance Rust tests with a virtual clock, parallelized Windows loopback port checks in `agent_bridge`, built native test binaries once per run, shimmed `requestIdleCallback` in compaction tests, and added Cargo caching for `verify / rust` in CI.

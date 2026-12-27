@@ -22,6 +22,7 @@ import { exportVerifiedTrajectoriesJsonl } from '../../../services/learning/trai
 import { readSignals } from '../../../services/signals/signalLedger';
 import { listDeclines } from '../../../services/trade/declineLog';
 import { getPaperAccount } from '../../../services/paper/PaperBrokerService';
+import { finishedPaperTrades } from '../../../services/paper/paperReadout';
 import { collectRedactedDiagnosticBundle } from '../../../services/trade/diagnosticsRuntime';
 import type { SettingsTabProps } from './types';
 import { toneClass } from '../../../utils/runStatus';
@@ -73,7 +74,7 @@ const ActionsTab: React.FC<{ tab: ActionsTabProps }> = ({ tab: props }) => {
         return {
             journalTrades: props.loggedTrades ?? [],
             signalRows: readSignals(),
-            paperTrades: paper?.closedTrades ?? [],
+            paperTrades: paper ? finishedPaperTrades(paper) : [],
             declines: listDeclines(),
         };
     }, [props.loggedTrades]);

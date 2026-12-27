@@ -216,7 +216,7 @@ export const summarizePaperOutcome = (
 
     let headline: string;
     if (stillOpen) {
-        headline = `${parts.join(', then ')}. Remaining position is still open — final outcome pending.`;
+        headline = `${parts.join(', then ')}. The rest is still open, so the result can still change.`;
     } else if (exits.length === 1) {
         headline = `${parts[0]}.`;
     } else {

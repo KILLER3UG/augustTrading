@@ -2,7 +2,7 @@
  * tradeRecordExport — the trade records as files: a CSV with one row per trade
  * for a spreadsheet, and a Markdown document with one section per trade to read.
  */
-import { OUTCOME_LABEL, signedPct, signedR, signedUsd } from '../services/paper/paperReadout';
+import { resultSoFarLabel, signedPct, signedR, signedUsd } from '../services/paper/paperReadout';
 import { MIN_TRADES_TO_JUDGE, NOT_RECORDED, strategyScores, type TradeRecord } from '../services/journal/tradeRecords';
 import type { PostHocField } from '../services/paper/paperNotes';
 import { fmtChartPrice } from './axisPriceFormat';
@@ -10,7 +10,8 @@ import { csvCell, downloadBlob } from './reportExport';
 import { display } from './symbol';
 import { phtDayKey, phtDayYear, phtFullStamp } from './timezone';
 
-export const resultLabel = (r: Pick<TradeRecord, 'result'>): string => (r.result === 'open' ? 'Still open' : OUTCOME_LABEL[r.result]);
+export const resultLabel = (r: Pick<TradeRecord, 'result' | 'stillOpen'>): string =>
+    (r.result === 'open' ? 'Still open' : resultSoFarLabel(r.result, r.stillOpen));
 export const sideLabel = (r: Pick<TradeRecord, 'side'>): string => (r.side === 'long' ? 'Long' : 'Short');
 export const priceOr = (n: number | null): string => (n === null ? NOT_RECORDED : fmtChartPrice(n));
 export const usdOr = (n: number | null): string => (n === null ? NOT_RECORDED : signedUsd(n));
@@ -112,7 +113,7 @@ const section = (r: TradeRecord): string[] => [
         ['Targets', r.targets.map(fmtChartPrice).join(' / ') || NOT_RECORDED],
         ['Size', `${r.qty === null ? NOT_RECORDED : num(r.qty, 6)}${r.leverage === null ? '' : `, ${r.leverage}x`}`],
         ['Money at risk', r.riskUsd === null ? NOT_RECORDED : `$${r.riskUsd.toFixed(2)}`],
-        [r.result === 'open' ? 'Banked so far' : 'Net result', r.netUsd === null ? '—' : `${signedUsd(r.netUsd)} · ${signedR(r.netR)} · ${signedPct(r.returnOnMarginPct)} on margin`],
+        [r.stillOpen ? 'Banked so far' : 'Net result', r.netUsd === null ? '—' : `${signedUsd(r.netUsd)} · ${signedR(r.netR)} · ${signedPct(r.returnOnMarginPct)} on margin`],
         ['Before costs', usdOr(r.grossUsd)],
         ['Fees and funding', r.feesUsd === null ? NOT_RECORDED : `$${r.feesUsd.toFixed(2)} fees, ${signedUsd(-(r.fundingUsd ?? 0))} funding`],
         ['Best and worst point', r.bestR === null || r.worstR === null ? NOT_RECORDED : `${signedR(r.bestR)} / ${signedR(-r.worstR)}${r.movePartial ? ' (complete bars only)' : ''}`],
@@ -130,15 +131,17 @@ const section = (r: TradeRecord): string[] => [
 ];
 
 export const tradeRecordsMarkdown = (records: readonly TradeRecord[], now = Date.now()): string => {
-    const finished = records.filter(r => r.result !== 'open');
-    const open = records.filter(r => r.result === 'open');
-    const net = finished.reduce((total, r) => total + (r.netUsd ?? 0), 0);
-    const count = (result: TradeRecord['result']): number => finished.filter(r => r.result === result).length;
+    const counted = records.filter(r => r.result !== 'open');
+    const finished = records.filter(r => !r.stillOpen);
+    const open = records.filter(r => r.stillOpen);
+    const partly = counted.length - finished.length;
+    const net = counted.reduce((total, r) => total + (r.netUsd ?? 0), 0);
+    const count = (result: TradeRecord['result']): number => counted.filter(r => r.result === result).length;
     return [
         '# August trade records', '',
         `_Exported ${stamp(now)}_`, '',
-        `${finished.length} finished ${finished.length === 1 ? 'trade' : 'trades'}: ${count('win')} won, ${count('loss')} lost${count('even') ? `, ${count('even')} break-even` : ''}. Net ${signedUsd(net)}. ${open.length} still open.`, '',
-        ...(finished.length > 0 ? ['## By strategy', '', ...table(['Strategy', 'Trades', 'Won', 'Lost', 'Even', 'Net', 'Average R', 'Note'],
+        `${finished.length} finished ${finished.length === 1 ? 'trade' : 'trades'}${partly > 0 ? ` and ${partly} partly closed` : ''}: ${count('win')} won, ${count('loss')} lost${count('even') ? `, ${count('even')} break-even` : ''}. Net ${signedUsd(net)}. ${open.length} still open.`, '',
+        ...(counted.length > 0 ? ['## By strategy', '', ...table(['Strategy', 'Trades', 'Won', 'Lost', 'Even', 'Net', 'Average R', 'Note'],
             strategyScores(records).map(s => [
                 s.strategy, String(s.trades), String(s.wins), String(s.losses), String(s.evens),
                 signedUsd(s.netUsd), signedR(s.averageR),
