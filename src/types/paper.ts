@@ -60,11 +60,20 @@ export interface TradeIndicatorSnapshot {
   htfAlignedWithSide?: boolean;
   // Derivatives Positioning & Crowding
   fundingRate?: number;
+  minutesToNextFunding?: number;
   oiUsd?: number;
   oiChange24hPct?: number;
+  oiPriceQuadrant?: 'new_longs' | 'new_shorts' | 'short_covering' | 'long_liquidation' | 'flat';
   longShortRatio?: number;
   topTraderRatio?: number;
   takerBuySellRatio?: number;
+  // BTC Market-Tide Context (altcoin entries only; omitted on BTCUSDT)
+  btcTrend1h?: 'bullish' | 'bearish' | 'neutral';
+  btcTrend4h?: 'bullish' | 'bearish' | 'neutral';
+  btcRsi14?: number;
+  btcChange1hPct?: number;
+  btcFundingRate?: number;
+  symbolBetaToBtc?: number;
 }
 
 /** Post-entry indicator shifts from entry to exit (strictly outcome-side, never input X). */
@@ -112,6 +121,7 @@ export interface PaperEntryContext {
   accountEquityAtEntryUsd?: number;
   riskPctOfEquity?: number;
   openPositionsAtEntry?: number;
+  correlatedBetaHeatPct?: number;
   initialStopLoss?: number;
   initialTakeProfits?: number[];
   initialPlannedRr?: number;

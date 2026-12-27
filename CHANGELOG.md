@@ -8,6 +8,11 @@ verifies the installer from that tag (see `CONTRIBUTING.md` → Releases).
 ### Added
 
 - **Connected agents can manage August's settings:** with **Full** Agent access, Claude Code and other connected agents can read and change paper limits, analysis, journal, memory, prompt and model settings. Limits on real trades (risk, leverage, the session guard and exchange caps) appear on a card and change only when you confirm. Exchange keys, order approval and Agent access itself stay with you.
+- **Replay practice and stop-loss optimizer:** practise on past charts one bar at a time with the coin hidden, and compare stop distances on data the test did not see.
+- **Pre-entry danger check:** a strip on the desk warns about BTC direction, open interest and crowding across exchanges before you enter.
+- **Training archive:** finished trades are kept with what happened after the exit, and can be exported for training. Journal adds a Pattern Edge view and a dataset quality check.
+- **Real positions bar:** see and close real exchange positions in two steps. Bitget and OKX entries now need a stop-loss, and August checks that the exchange holds it. Closed trades from **Test & sync** go to the Trade Log.
+- **Local CLI models:** use an installed Claude, Codex or Gemini command-line app as a text-only model (desktop).
 
 ### Fixes
 

@@ -62,6 +62,9 @@ export const OKX_API_BASE = primary('VITE_OKX_API', 'https://www.okx.com');
 /** Bybit v5 public linear-perp REST. */
 export const BYBIT_API_BASE = primary('VITE_BYBIT_API_BASE', 'https://api.bybit.com');
 
+/** Bitget v2 public USDT-M futures REST. */
+export const BITGET_API_BASE = primary('VITE_BITGET_API_BASE', 'https://api.bitget.com');
+
 /** Hyperliquid public info endpoint (POST JSON). */
 export const HYPERLIQUID_API_BASE = primary('VITE_HYPERLIQUID_API_BASE', 'https://api.hyperliquid.xyz');
 

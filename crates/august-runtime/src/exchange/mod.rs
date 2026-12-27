@@ -122,6 +122,23 @@ pub struct ExchangeOpenOrder {
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+pub struct ExchangeClosedFill {
+    pub fill_id: String,
+    pub symbol: String,
+    pub side: String,
+    pub quantity: f64,
+    pub entry_price: Option<f64>,
+    pub exit_price: Option<f64>,
+    pub realized_pnl_usd: f64,
+    pub fees_usd: f64,
+    pub funding_usd: f64,
+    pub leverage: Option<u32>,
+    pub opened_at: Option<u64>,
+    pub closed_at: u64,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
 pub struct ExchangeAccountSnapshot {
     pub connection_id: String,
     pub venue: ExchangeVenue,
@@ -133,6 +150,9 @@ pub struct ExchangeAccountSnapshot {
     pub equity_usd: f64,
     pub positions: Vec<ExchangePosition>,
     pub open_orders: Vec<ExchangeOpenOrder>,
+    /// Recent closed positions/fills discovered during Test & sync (for Trade Log auto-sync).
+    #[serde(default)]
+    pub recent_closed_fills: Vec<ExchangeClosedFill>,
     /// What a sync removed or could not settle, in the trader's words.
     #[serde(default)]
     pub notes: Vec<String>,
@@ -204,7 +224,7 @@ pub struct RealOrderReceipt {
     pub status: String,
     pub quantity: f64,
     pub price: Option<f64>,
-    /// Set for venues whose stop is a separate order (Binance); others attach it to the entry.
+    /// Stop-loss verification state after placing an entry order across all venues.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub stop_loss_status: Option<StopLossStatus>,
     pub warnings: Vec<String>,
@@ -377,40 +397,42 @@ mod tests {
     }
 
     #[test]
-    fn a_binance_entry_without_a_stop_is_refused_at_preview() {
-        let dir = tempdir().unwrap();
-        let vault = ExchangeVault::new_for_test(dir.path());
-        let meta = vault
-            .save_connection(SaveExchangeConnectionInput {
-                id: None,
-                venue: ExchangeVenue::Binance,
-                mode: ExchangeMode::Demo,
-                label: None,
-                api_key: Some("bn_key_12345678".into()),
-                api_secret: Some("bn_secret".into()),
-                passphrase: None,
-                enabled: Some(true),
-                max_risk_pct: Some(1.0),
-                max_leverage: Some(10),
-                max_notional_usd: Some(1_000.0),
-            })
-            .unwrap();
-        let draft = |stop_loss, reduce_only| RealOrderDraft {
-            connection_id: meta.id.clone(),
-            symbol: "BTCUSDT".into(),
-            side: RealOrderSide::Buy,
-            order_type: RealOrderType::Limit,
-            quantity: 0.01,
-            price: Some(50_000.0),
-            reference_price: None,
-            leverage: Some(5),
-            stop_loss,
-            take_profit: None,
-            reduce_only,
-        };
-        let err = vault.preview_order(draft(None, false), 1).unwrap_err();
-        assert!(err.contains("needs a stop-loss"), "{err}");
-        assert!(vault.preview_order(draft(Some(49_000.0), false), 1).is_ok());
-        assert!(vault.preview_order(draft(None, true), 1).is_ok());
+    fn every_venue_refuses_an_entry_without_a_stop_at_preview() {
+        for venue in [ExchangeVenue::Binance, ExchangeVenue::Bitget, ExchangeVenue::Okx] {
+            let dir = tempdir().unwrap();
+            let vault = ExchangeVault::new_for_test(dir.path());
+            let meta = vault
+                .save_connection(SaveExchangeConnectionInput {
+                    id: None,
+                    venue,
+                    mode: ExchangeMode::Demo,
+                    label: None,
+                    api_key: Some("ex_key_12345678".into()),
+                    api_secret: Some("ex_secret".into()),
+                    passphrase: if venue == ExchangeVenue::Binance { None } else { Some("pass".into()) },
+                    enabled: Some(true),
+                    max_risk_pct: Some(1.0),
+                    max_leverage: Some(10),
+                    max_notional_usd: Some(1_000.0),
+                })
+                .unwrap();
+            let draft = |stop_loss, reduce_only| RealOrderDraft {
+                connection_id: meta.id.clone(),
+                symbol: "BTCUSDT".into(),
+                side: RealOrderSide::Buy,
+                order_type: RealOrderType::Limit,
+                quantity: 0.01,
+                price: Some(50_000.0),
+                reference_price: None,
+                leverage: Some(5),
+                stop_loss,
+                take_profit: None,
+                reduce_only,
+            };
+            let err = vault.preview_order(draft(None, false), 1).unwrap_err();
+            assert!(err.contains("needs a stop-loss"), "{venue:?}: {err}");
+            assert!(vault.preview_order(draft(Some(49_000.0), false), 1).is_ok());
+            assert!(vault.preview_order(draft(None, true), 1).is_ok());
+        }
     }
 }

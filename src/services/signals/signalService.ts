@@ -248,6 +248,26 @@ export const emitSignal = (input: EmitSignalInput, context: EmitSignalContext = 
     // The market gate is a network scan; it must not delay the answer.
     void shadowGate(signal, user);
 
+    // Archive immediately so display-ledger pruning never loses this signal,
+    // then upgrade with entry-time live indicators when a live mark is present.
+    void import('../learning/trainingArchive').then(async archMod => {
+        await archMod.upsertTrainingRecords([archMod.trainingRecordFromSignal({ signal, status: 'open' })], user);
+        if (signal.markAtEmit === undefined) return;
+        const snapMod = await import('../paper/paperIndicatorSnapshot');
+        const snap = await snapMod.captureLiveIndicatorSnapshot({
+            symbol: signal.coin,
+            side: signal.direction,
+            refPrice: signal.markAtEmit,
+            stopLoss: signal.stop,
+            asOfMs: signal.emittedAt,
+        });
+        if (snap) {
+            await archMod.upsertTrainingRecords([
+                archMod.trainingRecordFromSignal({ signal, status: 'open' }, { indicatorsAtEntry: snap }),
+            ], user);
+        }
+    }).catch(() => { /* best-effort training archive enrichment */ });
+
     // The tracker adopts this open call from the ledger on its next pass. The
     // direct registration is immediate and carries the emission context; the
     // ledger adoption covers a signal emitted while the tracker was off.
@@ -469,6 +489,7 @@ export const settleDueSignals = async (
     // archive is a best-effort sidecar and never fails a settle pass.
     if (out.resolved > 0) {
         try { await syncCaseArchive(user); } catch { /* the archive is a copy; the ledger already holds the resolution */ }
+        void import('../learning/trainingArchive').then(m => m.syncTrainingArchive({ user })).catch(() => {});
     }
     return out;
 };

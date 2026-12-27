@@ -60,6 +60,21 @@ export interface ExchangeOpenOrder {
     status: string;
 }
 
+export interface ExchangeClosedFill {
+    fillId: string;
+    symbol: string;
+    side: string;
+    quantity: number;
+    entryPrice?: number | null;
+    exitPrice?: number | null;
+    realizedPnlUsd: number;
+    feesUsd: number;
+    fundingUsd: number;
+    leverage?: number | null;
+    openedAt?: number | null;
+    closedAt: number;
+}
+
 export interface ExchangeAccountSnapshot {
     connectionId: string;
     venue: ExchangeVenue;
@@ -71,6 +86,8 @@ export interface ExchangeAccountSnapshot {
     equityUsd: number;
     positions: ExchangePosition[];
     openOrders: ExchangeOpenOrder[];
+    /** Recent closed positions/fills discovered during Test & sync. */
+    recentClosedFills?: ExchangeClosedFill[];
     /** What a sync removed or could not settle (Binance leftover stops). */
     notes?: string[];
     fetchedAt: number;
@@ -125,7 +142,7 @@ export interface RealOrderReceipt {
     status: string;
     quantity: number;
     price?: number;
-    /** Set for venues whose stop is a separate order (Binance). */
+    /** Post-entry stop-loss verification status across Binance, Bitget, and OKX. */
     stopLossStatus?: StopLossStatus;
     warnings: string[];
     executedAt: number;

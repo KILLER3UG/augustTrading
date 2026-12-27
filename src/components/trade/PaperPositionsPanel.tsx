@@ -14,6 +14,7 @@ import {
     signedPct, signedR, signedUsd, type PaperTradeResult,
 } from '../../services/paper/paperReadout';
 import { evaluateOpenPositionHealth } from '../../services/paper/paperEarlyExit';
+import { computeCorrelatedPortfolioHeat } from '../../services/paper/preTradeHooksCore';
 import { fmtPrice, priceDecimals } from '../../utils/formatters';
 import { outcomeChip, outcomeText } from '../../utils/outcomeTone';
 import { toneClass } from '../../utils/runStatus';
@@ -192,6 +193,14 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
     const priced = readouts.every(r => r !== null);
     const total = readouts.reduce((sum, r) => sum + (r?.usd ?? 0), 0);
     const margin = positions.reduce((sum, p) => sum + p.marginUsd, 0);
+    const equityNow = account.cashBalanceUsd + total;
+    const equityBase = equityNow > 0 ? equityNow : account.cashBalanceUsd;
+    const betaHeat = positions.length > 0 && equityBase > 0
+        ? computeCorrelatedPortfolioHeat({
+            positions: positions.map(p => ({ symbol: p.symbol, side: p.side, riskUsd: p.riskUsd })),
+            equityUsd: equityBase,
+        })
+        : null;
     const history = paperTradeResults(account);
     const finished = history.filter(t => !t.stillOpen);
     const wins = finished.filter(t => t.outcome === 'win').length;
@@ -218,7 +227,16 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
                         {priced ? `${signedUsd(total)} (${signedPct(margin > 0 ? (total / margin) * 100 : null)})` : 'waiting for a live price'}
                     </span>
                 )}
-                <span className="text-zinc-500" aria-hidden="true">{open ? '▾' : '▴'}</span>
+                {betaHeat && (
+                    <span
+                        data-testid="paper-beta-heat"
+                        title={betaHeat.byPosition.map(b => `${b.symbol} ${b.side} ${b.signedHeatPct > 0 ? '+' : ''}${b.signedHeatPct.toFixed(2)}% (β${b.beta.toFixed(2)})`).join(' · ')}
+                        className="ml-auto hidden sm:inline shrink-0 font-figure text-ui-2xs text-zinc-500"
+                    >
+                        BTC-β heat {betaHeat.currentNetBetaHeatPct > 0 ? '+' : ''}{betaHeat.currentNetBetaHeatPct.toFixed(2)}%
+                    </span>
+                )}
+                <span className={`${betaHeat ? '' : 'ml-auto '}text-zinc-500`} aria-hidden="true">{open ? '▾' : '▴'}</span>
             </button>
             <div className="motion-accordion" data-open={open ? 'true' : 'false'}>
                 <div>

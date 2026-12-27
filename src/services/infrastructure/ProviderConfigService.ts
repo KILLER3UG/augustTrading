@@ -591,6 +591,9 @@ async function fetchDiscoverPayload(config: {
     }
 
     const base = normalizeBaseUrlForModels(config.baseUrl);
+    if (config.apiFormat === 'local_cli') {
+        throw new Error('Local CLI providers use runtime model IDs — enter "default" or any CLI model ID directly.');
+    }
     const key = (config.apiKey || '').trim();
     const isGemini = usesGoogleGeminiDiscovery(base, config.apiFormat);
     const isAnthropic = config.apiFormat === 'messages' && !isGemini;
@@ -684,6 +687,9 @@ export async function discoverProviderModelCatalog(config: {
     apiKey: string;
     apiFormat: ApiFormat;
 }): Promise<DiscoveredModelCatalog> {
+    if (config.apiFormat === 'local_cli') {
+        throw new Error('Local CLI providers use runtime model IDs — enter "default" or any CLI model ID directly.');
+    }
     const key = (config.apiKey || '').trim();
     if (!(config.baseUrl || '').trim()) throw new Error('Base URL is required to discover models.');
     // Keyless LOCAL providers (Ollama / LM Studio) answer /models with no

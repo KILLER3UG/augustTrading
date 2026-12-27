@@ -6,6 +6,7 @@
 
 import { ProviderConfig } from '../types/provider';
 import { isLocalBaseUrl } from '../../shared/providerRequestPolicy.cjs';
+import { ALLOWED_LOCAL_CLI_URLS } from './providerUrlValidation';
 
 /**
  * A provider is "ready" when it is enabled AND has a usable model AND has an
@@ -18,6 +19,9 @@ import { isLocalBaseUrl } from '../../shared/providerRequestPolicy.cjs';
 export function isProviderReady(config: ProviderConfig): boolean {
     if (!config.isEnabled) return false;
     if (!(config.models.length > 0 || !!config.selectedModel)) return false;
+    if (config.apiFormat === 'local_cli') {
+        return ALLOWED_LOCAL_CLI_URLS.has((config.baseUrl || '').trim().replace(/\/+$/, '').toLowerCase());
+    }
     return config.apiKey.trim().length > 0 || isLocalBaseUrl(config.baseUrl);
 }
 

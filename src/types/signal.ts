@@ -83,6 +83,8 @@ export interface SignalRecord extends SignalLevels {
      *  self-reported — attribution, never trust). Absent on older rows,
      *  which were all the desk's. */
     harness?: string;
+    /** Optional entry-time technical/derivatives snapshot captured at emission. */
+    indicatorsAtEntry?: import('./paper').TradeIndicatorSnapshot;
 }
 
 /** The programmatic gate, run in SHADOW: it never refuses an emission, it
