@@ -16,7 +16,7 @@ import { storageService } from '../../services/infrastructure/StorageService';
 import { getAttributedInsightsSummary } from '../../services/learning/severityInsights';
 import { recordInsightFeedback } from '../../services/learning/PatternMemorySynthesisService';
 import { ConfidenceCalibration } from '../../types';
-import { getMemoryFilesStats } from '../../services/learning/MemoryFilesService';
+import { getMemoryFilesStats } from '../../services/learning/notebook/notebookFiles';
 
 // -- ICONS (lucide-react) --
 

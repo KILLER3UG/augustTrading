@@ -23,8 +23,7 @@
  *     re-reading the journal.
  *
  * ISOLATION. Every real-market write here filters `simulated !== true`.
- * Paper practice keeps its own marked diary entries (MemoryFilesService ›
- * buildDiaryEntry) and never writes a real trap, a real cluster or a real
+ * Paper practice keeps its own marked diary entries (`tradeDiary`) and never writes a real trap, a real cluster or a real
  * session tally.
  *
  * BOUNDS. No model call. At most OFFLOAD_MAX_COINS schemas refresh per pass
@@ -37,10 +36,8 @@ import { LoggedTrade, TradeOutcome } from '../../types';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 import { readSignals } from '../signals/signalLedger';
 import { baseOf } from '../../utils/symbol';
-import {
-    appendDiaryNote,
-    syncRecurringMistakes,
-} from './MemoryFilesService';
+import { appendDiaryNote } from './notebook/tradeDiary';
+import { syncRecurringMistakes } from './notebook/tradeLessons';
 import {
     collectMarketSchemaFacts,
     learnedSchemaTraps,

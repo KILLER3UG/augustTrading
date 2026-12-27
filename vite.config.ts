@@ -684,6 +684,8 @@ export default defineConfig(() => {
             // belongs with that engine, not in the shell bootstrap. Keeping it
             // in the existing engine chunk also avoids a circular service chunk.
             if (normalized.endsWith('/src/services/selfMod/harnessOptimization.ts')) return 'desk-engine';
+            // The notebook, which the engine reads. Otherwise it moves into the entry chunk.
+            if (normalized.includes('/src/services/learning/notebook/')) return 'desk-engine';
             // With chatSessions, which the engine already pulls in. Otherwise it moves into the entry chunk.
             if (normalized.endsWith('/src/services/trade/chatThread.ts')) return 'desk-engine';
             if (id.includes('node_modules/technicalindicators')) return 'vendor-crypto';

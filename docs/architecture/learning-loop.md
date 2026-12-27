@@ -22,7 +22,7 @@ through the library. Other notebook writers remain. See [the conventions](../eng
 `src/services/tracking/settlementLearning.ts` › `syncClosedTradeToNotebook` handles notebook work for a closed
 trade, without writing a skill:
 
-- `appendDiaryEntry` and `syncRecurringMistakes` (`src/services/learning/MemoryFilesService.ts`) —
+- `appendDiaryEntry` (`src/services/learning/notebook/tradeDiary.ts`) and `syncRecurringMistakes` (`src/services/learning/notebook/tradeLessons.ts`) —
   the trader's diary, and the note that names a mistake once it repeats;
 - `expireSelfChanges` (`src/services/selfMod/SelfModificationService.ts`) —
   the harness's own change ledger, whose config-tier changes revert themselves when their
@@ -175,7 +175,7 @@ layers, one notebook:
   `readMarketSchema`. The folder is harness-owned: `writeModelNote` refuses it.
   Unmeasurable facts print as "unverified"/"convention", never as numbers.
 - **REGISTRY** — `rules/recurring-mistakes.md`, symptom → pointer rows
-  (`src/services/learning/MemoryFilesService.ts` › `buildRecurringMistakesContent`);
+  (`src/services/learning/notebook/tradeLessons.ts` › `buildRecurringMistakesContent`);
   the post-mortems stay in the journal rows behind `get_trade_log`.
 - **Detail pointers** — the per-coin diary recency window (O-149) and the
   journal rows themselves.
@@ -195,7 +195,7 @@ The LOAD seam injects the schema bounded and ahead of the diary:
   heartbeat folds ledger resolutions newer than its stamp into the same
   refresh, and when the UTC session date rolls over it writes ONE bounded
   session-digest diary entry per coin that resolved real trades
-  (`src/services/learning/MemoryFilesService.ts` › `appendDiaryNote`, deduped
+  (`src/services/learning/notebook/tradeDiary.ts` › `appendDiaryNote`, deduped
   by a stable id) and refreshes the registry. A fresh thread reads last
   session's structure through the diary window.
 

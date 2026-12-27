@@ -24,7 +24,7 @@
 import { getQuickResponse } from '../providers/GenericAnalysisService';
 import type { ProviderConfig } from '../../types/provider';
 import type { MemoryFile } from '../../types';
-import { getMemoryFiles } from './MemoryFilesService';
+import { getMemoryFiles } from './notebook/notebookState';
 import { proposeAmendment, type MemoryAmendment } from './memoryAmendments';
 
 const EDIT_SYSTEM = `You edit the trader's notebook entry. You are given the CURRENT FILE and an instruction from the trader in plain words.

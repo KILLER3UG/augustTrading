@@ -25,7 +25,9 @@
 
 import { getPreference, setPreference } from '../infrastructure/PreferencesService';
 import { getActiveUsername } from '../../utils/activeUser';
-import { getMemoryFiles, upsertHarnessFileUnlocked, withNotebookWriteLock, findFolderByName } from './MemoryFilesService';
+import { upsertHarnessFileUnlocked } from './notebook/notebookFiles';
+import { getMemoryFiles, findFolderByName } from './notebook/notebookState';
+import { withNotebookWriteLock } from './notebook/saveNotebook';
 
 export const USER_MD_MAX_CHARS = 1_500;
 export const MEMORY_MD_MAX_CHARS = 2_500;
@@ -518,13 +520,8 @@ export const setCuratedMemoryTexts = async (
 // ─── Frozen session snapshot (KV-cache safe) ────────────────────────────────
 
 /**
- * The SYNC snapshot cache. The system-prompt builder is synchronous (the
- * dock assembles the frozen prefix on the render path), so the snapshot is
- * primed ONCE per boot/user-switch here — the same pattern
- * MemoryFilesService uses for the notebook — and `systemPromptFor` reads it
- * without awaiting. Writes after priming persist to disk and invalidate
- * nothing: the frozen prompt keeps its session-start bytes (that is the
- * KV-cache contract), and the delta surfaces through receipts.
+ * The memories as they were at the start of the session. The system prompt is built without waiting, so they are loaded
+ * once per user. Later changes are saved but not added here: the prompt must stay the same for the provider's cache.
  */
 let snapshotCache: CuratedMemorySnapshot | null = null;
 let snapshotCacheOwner: string | null = null;
@@ -657,7 +654,7 @@ export interface CuratedMemoryMigrationResult {
 /**
  * One-time, idempotent preservation of the LEGACY notebook's curated prose.
  *
- * The notebook (MemoryFilesService) keeps every legacy file — this migration
+ * The notebook keeps every legacy file — this migration
  * never deletes or rewrites those bytes, it only:
  *   1. copies the harness-written profile/memory.md + rules/risk-rules.md
  *      prose into an archival notebook file `profile/curated-memory-archive.md`

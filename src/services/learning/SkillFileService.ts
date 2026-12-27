@@ -21,15 +21,9 @@
  * a near-duplicate exists, and the refusal names the skill to update or merge.
  */
 
-import {
-    createMemoryFileUnlocked,
-    deleteMemoryFileUnlocked,
-    findFolderByName,
-    getMemoryFiles,
-    slugifyName,
-    updateMemoryFileUnlocked,
-    withNotebookWriteLock,
-} from './MemoryFilesService';
+import { createMemoryFileUnlocked, deleteMemoryFileUnlocked, updateMemoryFileUnlocked } from './notebook/notebookFiles';
+import { findFolderByName, getMemoryFiles, slugifyName } from './notebook/notebookState';
+import { withNotebookWriteLock } from './notebook/saveNotebook';
 import { getActiveUsername } from '../../utils/activeUser';
 // The token-overlap vocabulary the skill redundancy scan and the memory
 // similarity check share — one stopword list, one containment rule.

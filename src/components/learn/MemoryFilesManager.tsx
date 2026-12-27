@@ -11,21 +11,19 @@ import { runNotebookReview } from '../../services/learning/MemoryReviewService';
 import { isSkillFile } from '../../services/learning/SkillFileService';
 import { topicSummaryOf } from '../../services/learning/memoryTopics';
 import { memoryUpdatedLabel } from './MemoryTopicsCard';
+import { listNotebookCorruptSidecars, type NotebookCorruptSidecar } from '../../services/learning/notebook/corruptCopies';
+import { initMemoryFiles, restoreNotebookFromCorruptSidecar } from '../../services/learning/notebook/loadNotebook';
 import {
-    initMemoryFiles,
-    getMemoryFiles,
     getMemoryFilesStats,
     createMemoryFolder,
     createMemoryFile,
     updateMemoryFile,
     deleteMemoryFile,
     moveMemoryFolder,
-    SUGGESTIONS_FILE_NAME,
-    subscribeMemoryFilesChanged,
-    listNotebookCorruptSidecars,
-    restoreNotebookFromCorruptSidecar,
-    type NotebookCorruptSidecar,
-} from '../../services/learning/MemoryFilesService';
+} from '../../services/learning/notebook/notebookFiles';
+import { SUGGESTIONS_FILE_NAME } from '../../services/learning/notebook/notebookMap';
+import { getMemoryFiles } from '../../services/learning/notebook/notebookState';
+import { subscribeMemoryFilesChanged } from '../../services/learning/notebook/saveNotebook';
 import { toneClass, TONE } from '../../utils/runStatus';
 
 interface MemoryFilesManagerProps {

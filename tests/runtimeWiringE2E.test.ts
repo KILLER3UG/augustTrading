@@ -182,7 +182,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
         // Seed the notebook store FIRST, then hydrate the memory cache from it
         // (initMemoryFiles is the same boot read the app runs).
         await seedSkillLibrary();
-        const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
+        const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
         await initMemoryFiles(USER);
     });
     after(() => { server?.close(); });

@@ -1,7 +1,7 @@
 /**
  * profileMemory — August's counterpart to this coding agent's memory system.
  *
- * The trader NOTEBOOK (MemoryFilesService) remembers what the MARKET taught
+ * The trader NOTEBOOK (`notebook/`) remembers what the MARKET taught
  * the models. This remembers what the USER taught the assistant — the small,
  * durable facts about the collaboration itself, in the same shape this
  * environment's memory has:
@@ -20,7 +20,7 @@
  *     duplicate), forget (wrong memories get deleted, not left to rot).
  *
  * Storage: one file per fact in the trader notebook's `facts/` folder
- * (MemoryFilesService) — `<slug>.md`, a frontmatter header, the body verbatim.
+ * — `<slug>.md`, a frontmatter header, the body verbatim.
  * The old per-user localStorage blob (`profile_memory_v1_<user>`) is gone
  * except as this boot's MIGRATION source and the restore target for old
  * backups, which migrate on the next boot (`migrateProfileMemoryToFacts`).
@@ -43,12 +43,10 @@ import {
     createMemoryFileUnlocked,
     createMemoryFolderUnlocked,
     deleteMemoryFileUnlocked,
-    getMemoryFiles,
-    getMemoryFilesOwner,
-    subscribeMemoryFilesChanged,
     updateMemoryFileUnlocked,
-    withNotebookWriteLock,
-} from './MemoryFilesService';
+} from './notebook/notebookFiles';
+import { getMemoryFiles, getMemoryFilesOwner } from './notebook/notebookState';
+import { subscribeMemoryFilesChanged, withNotebookWriteLock } from './notebook/saveNotebook';
 import { devLog } from '../../utils/devLog';
 
 export type ProfileMemoryKind = 'user' | 'feedback' | 'project' | 'reference';
@@ -170,7 +168,7 @@ export const slugify = (name: string): string =>
 
 // ─── Storage: the notebook's facts/ folder ──────────────────────────────────
 //
-// One file per fact in the trader notebook (`MemoryFilesService`), in a
+// One file per fact in the trader notebook, in a
 // `facts/` folder: `<slug>.md` with a small frontmatter header and the body
 // verbatim below it. Files are NOT auto-managed — the trader co-owns these
 // rows and edits them through the same page as before, so no harness label
@@ -318,7 +316,7 @@ const ensureSubscription = (): void => {
         // Any notebook write — ours, the harness's, the trader's — may have
         // changed the facts folder. Drop the mirror; the next read re-hydrates
         // (the pending overlay keeps in-flight writes visible). Subscribed
-        // lazily (not at module eval): MemoryFilesService is heavy and its
+        // lazily (not at module eval): the notebook's
         // import graph can cycle back here while imports are initializing.
         subscribeMemoryFilesChanged(() => { factsCache = null; });
     } catch (e) {

@@ -20,13 +20,10 @@
  *    model cannot see. What the app needs is a COMPLETE plan in fields it can
  *    show, not prices it cannot verify.
  */
-import {
-    createMemoryFileUnlocked,
-    ensureHarnessFoldersUnlocked,
-    getMemoryFiles,
-    updateMemoryFileUnlocked,
-    withNotebookWriteLock,
-} from './MemoryFilesService';
+import { ensureHarnessFoldersUnlocked } from './notebook/loadNotebook';
+import { createMemoryFileUnlocked, updateMemoryFileUnlocked } from './notebook/notebookFiles';
+import { getMemoryFiles } from './notebook/notebookState';
+import { withNotebookWriteLock } from './notebook/saveNotebook';
 import { getActiveUsername } from '../../utils/activeUser';
 // One direction only: StrategyService reads Preferences, never this module, so
 // composing the seat's strategy section from both stores cannot cycle.

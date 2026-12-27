@@ -522,14 +522,14 @@ writers).
 ### G.1 The notebook is the memory
 
 The notebook is one per-user blob at `memory_files_v1_<user>`
-(`src/services/learning/MemoryFilesService.ts › MEMORY_KEY_PREFIX`). Its folders are fixed by
-`DEFAULT_FOLDERS` (`src/services/learning/MemoryFilesService.ts › DEFAULT_FOLDERS`): `profile`, `trader-diary`,
+(`src/services/learning/notebook/notebookState.ts › notebookKey`). Its folders are fixed by
+`DEFAULT_FOLDERS` (`src/services/learning/notebook/notebookDefaults.ts › DEFAULT_FOLDERS`): `profile`, `trader-diary`,
 `market-conditions`, `rules`, `skills`, `bots`, `distilled`
 and `strategies`. The folder is the write scope, not the model's choice:
 
 | folder | owner / writer | what the next prompt may see |
 |---|---|---|
-| `profile` | `syncProfileMemoryUnlocked` (`src/services/learning/MemoryFilesService.ts › buildDiaryEntry`) from the saved profile | the profile memory index (`buildProfileMemoryIndex`, `src/services/learning/profileMemory.ts › INDEX_LINE_MAX`) |
+| `profile` | `syncProfileMemory` (`src/services/learning/notebook/profileNote.ts › syncProfileMemory`) from the saved profile | the profile memory index (`buildProfileMemoryIndex`, `src/services/learning/profileMemory.ts › INDEX_LINE_MAX`) |
 | `trader-diary` | the trader and diary appends | free prose; not a generated index |
 | `rules` | the seed `risk-rules.md` plus trader edits | `riskRulesBlock`; the model treats each line as binding |
 | `skills` | `writeSkillFile` — the desk's `skill_write` or the trader's library | the skills index / recall tool (G.3) |
@@ -537,7 +537,7 @@ and `strategies`. The folder is the write scope, not the model's choice:
 | `distilled` | distillation passes | `loadDistilledFacts` (`src/services/learning/distilledMemory.ts › loadDistilledFacts`) |
 | `strategies` | `StrategyStore` and the `propose_strategy` tool | the active strategy block — and the uploaded BOOKS ride the same section (`activeStrategiesBlock`) |
 
-A model note is appended through `writeModelNote` (`src/services/learning/MemoryFilesService.ts › writeModelNote`),
+A model note is appended through `writeModelNote` (`src/services/learning/notebook/modelNotes.ts › writeModelNote`),
 which rejects any file the harness regenerates wholesale — a model append there
 would be silently clobbered by the next rebuild. User edits and model amendments
 go through the notebook UI / amendment inbox instead (`MemoryTopicsCard`,
@@ -554,10 +554,10 @@ on-demand path when the slice was not enough.
 
 **The notebook can refuse growth.** `src/utils/memoryBudget.ts › NOTEBOOK_HARD_LIMIT_BYTES` is the 2 MiB hard
 limit, the 1.5 MiB cleanup trigger and the 1 MiB soft limit. `notebookPressureAllows`
-(`src/services/learning/MemoryFilesService.ts › notebookPressureAllows`) refuses new files at the trigger and all growth at
+(`src/services/learning/notebook/notebookSize.ts › notebookPressureAllows`) refuses new files at the trigger and all growth at
 the hard cap; it never evicts, because nothing in that store is regenerable. A
 failed write is not swallowed: `getNotebookWriteFailure`
-(`src/services/learning/MemoryFilesService.ts › getNotebookWriteFailure`) records quota vs error, bytes and streak, and the
+(`src/services/learning/notebook/writeFailures.ts › getNotebookWriteFailure`) records quota vs error, bytes and streak, and the
 Health tab reads it through `NotebookWriteFailurePanel`
 (`src/components/learn/NotebookWriteFailurePanel.tsx › NotebookWriteFailurePanel`), which renders nothing while writes are
 reaching disk. Backup/export carries the notebook with the profile
@@ -1015,7 +1015,7 @@ sanitized and zod-validated at the boundary (`schemas/tradeAnalysis.ts`), never
 rendered as raw provider JSON.
 
 **A write that cannot land is reported.** The notebook records quota vs error,
-bytes and streak in `getNotebookWriteFailure` (`src/services/learning/MemoryFilesService.ts › getNotebookWriteFailure`) and
+bytes and streak in `getNotebookWriteFailure` (`src/services/learning/notebook/writeFailures.ts › getNotebookWriteFailure`) and
 refuses growth at the hard cap; a corrupt notebook gets a sidecar copy before the
 in-memory view is replaced. The tool payload store records its own refusal
 (`src/services/trade/toolPayloadStore.ts › PayloadWriteFailure`), and the transcript says the full result was not kept
@@ -1034,8 +1034,8 @@ old answer.
 
 Both are **work state the agent shapes while it works**, and both live in the
 notebook rather than in a new store: a goal is `goals/<slug>.json`
-(`src/services/learning/MemoryFilesService.ts › DEFAULT_FOLDERS`) and a self-change is `self-changes/<id>.json`
-(`src/services/learning/MemoryFilesService.ts › DEFAULT_FOLDERS`), so backup, export, the write lock and the byte
+(`src/services/learning/notebook/notebookDefaults.ts › DEFAULT_FOLDERS`) and a self-change is `self-changes/<id>.json`
+(`src/services/learning/notebook/notebookDefaults.ts › DEFAULT_FOLDERS`), so backup, export, the write lock and the byte
 budget already cover them.
 
 **A goal is an environment, not a title.** `createGoal
@@ -1305,7 +1305,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 38 | dev calls → the proxy | the dev proxy mounts `__provider_proxy vite.config.ts › devProviderProxy` |
 | 39 | desktop calls → IPC → sseParser → chunks | `src/bridge/tauriBridge.ts › installTauriBridge` → Tauri command `provider_chat` (`src-tauri/src/commands/provider.rs`) → `crates/august-runtime/src/provider.rs` → `create_sse_parser` (`crates/august-core/src/sse.rs`) |
 | 40 | reasoning deltas → their own field | the trace rides ON THE ROW: `thoughtProcesses src/types/message.ts › Message` is what the Thinking row draws. It is display state — never persisted. The old reasoning-corpus store (`ThinkingStoreService`) was deleted as dead weight: nothing ever read a stored trace |
-| 41 | notebook writes → byte tiers | a write asks `notebookPressureAllows src/services/learning/MemoryFilesService.ts › notebookPressureAllows` before the notebook may grow; the tiers come from utils/memoryBudget.ts and Settings Health reads memoryHealth.ts |
+| 41 | notebook writes → byte tiers | a write asks `notebookPressureAllows src/services/learning/notebook/notebookSize.ts › notebookPressureAllows` before the notebook may grow; the tiers come from utils/memoryBudget.ts and Settings Health reads memoryHealth.ts |
 | 42 | heartbeat → notebook hygiene | `useLearningHeartbeat src/hooks/useLearningHeartbeat.ts › useLearningHeartbeat` → `runMemoryHygieneIfDue src/services/learning/memoryHygiene.ts › runMemoryHygieneIfDue` |
 | 43 | ~~approval tray → badge~~ | DELETED (2026-11-03, owner request): the Approvals tab, its rail count and `collectApprovalItems` are gone; the queues apply themselves |
 | 44 | the pane filters what it shows | `deskThread src/utils/agentThreads.ts › deskThread` — read by the dock's desk pane since the workspace merge |

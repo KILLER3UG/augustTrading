@@ -7,7 +7,7 @@
 import { Message, MessageRole } from '../../types';
 import { ProviderConfig } from '../../types/provider';
 import { getActiveUsername } from '../../utils/activeUser';
-import { writeModelNote } from '../../services/learning/MemoryFilesService';
+import { writeModelNote } from '../../services/learning/notebook/modelNotes';
 import { writeNotebookNoteFromRequest } from '../../services/learning/NotebookWriterService';
 import { toolActionStamp } from '../../utils/toolActions';
 

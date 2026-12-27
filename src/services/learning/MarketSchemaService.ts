@@ -33,12 +33,9 @@
 
 import { LoggedTrade, TradeOutcome } from '../../types';
 import { baseOf } from '../../utils/symbol';
-import {
-    findFolderByName,
-    getMemoryFiles,
-    upsertHarnessFileUnlocked,
-    withNotebookWriteLock,
-} from './MemoryFilesService';
+import { upsertHarnessFileUnlocked } from './notebook/notebookFiles';
+import { findFolderByName, getMemoryFiles } from './notebook/notebookState';
+import { withNotebookWriteLock } from './notebook/saveNotebook';
 import { fetchFundingRateHistory, fetchMarkIndex, fetchSymbolUnits } from '../analysis/MarketDataService';
 
 export const MARKET_SCHEMA_FOLDER = 'market-schema';

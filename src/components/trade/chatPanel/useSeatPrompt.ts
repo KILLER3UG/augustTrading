@@ -14,7 +14,7 @@ import { PAPER_TRADING_PROMPT } from '../../../services/analysis/deskToolShared'
 import { buildGoalsIndex } from '../../../services/goals/GoalService';
 import { storageService } from '../../../services/infrastructure/StorageService';
 import { buildCuratedMemoryPromptBlock, getCachedCuratedMemorySnapshot } from '../../../services/learning/curatedMemory';
-import { getMemoryFiles } from '../../../services/learning/MemoryFilesService';
+import { getMemoryFiles } from '../../../services/learning/notebook/notebookState';
 import { buildNotebookTopicsIndex } from '../../../services/learning/memoryTopics';
 import { buildProfileMemoryIndex, listProfileMemories } from '../../../services/learning/profileMemory';
 import { contentVersion, skillIndexRows, usableSkillRows } from '../../../services/learning/SkillFileService';

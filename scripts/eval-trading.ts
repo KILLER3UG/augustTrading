@@ -156,7 +156,7 @@ async function main(): Promise<void> {
         import('../src/services/market/divergenceCore'),
         import('../src/services/analysis/marketTools'),
         import('../src/services/trade/drawToolLevels'),
-        import('../src/services/learning/MemoryFilesService'),
+        import('../src/services/learning/notebook/loadNotebook'),
         import('../src/services/learning/SkillFileService'),
         import('../src/services/learning/skillManage'),
         import('../src/services/signals/signalLedger'),

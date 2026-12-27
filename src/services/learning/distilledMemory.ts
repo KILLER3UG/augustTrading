@@ -8,7 +8,7 @@
  * is the one store, one cap, one UI (MemoryFilesManager) for everything the
  * harness learns.
  *
- * Read/write shape mirrors MemoryFilesService itself: a synchronous write-
+ * Read/write shape mirrors the notebook itself: a synchronous write-
  * through facts cache (so a write is visible to the next sync read — the
  * idempotent severity/provider upserts depend on that) hydrated from the
  * notebook, with every mutation serialized through the notebook write lock.
@@ -24,12 +24,10 @@ import {
     createMemoryFolderUnlocked,
     createMemoryFileUnlocked,
     deleteMemoryFileUnlocked,
-    getMemoryFiles,
-    slugifyName,
-    subscribeMemoryFilesChanged,
     updateMemoryFileUnlocked,
-    withNotebookWriteLock,
-} from './MemoryFilesService';
+} from './notebook/notebookFiles';
+import { getMemoryFiles, slugifyName } from './notebook/notebookState';
+import { subscribeMemoryFilesChanged, withNotebookWriteLock } from './notebook/saveNotebook';
 import { getPreferenceObject, removePreference, PREF_KEYS } from '../infrastructure/PreferencesService';
 import { getUserProfile, saveUserProfile } from '../infrastructure/dbService';
 import { devLog } from '../../utils/devLog';
@@ -183,9 +181,8 @@ export const resetDistilledCache = (): void => { factsCache = null; };
 
 // Notebook writes (ours or harness ones) may change the distilled folder —
 // re-derive on the next read. The pending overlay keeps in-flight writes
-// visible. Subscribed lazily (not at module eval): MemoryFilesService
-// re-exports from MemoryRetrievalService, so module-graph cycles can reach
-// this file while its imports are still initializing.
+// visible. Subscribed on first use, because import cycles can reach this file
+// while its imports are still initializing.
 let subscribed = false;
 const ensureSubscription = (): void => {
     if (subscribed) return;

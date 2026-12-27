@@ -225,7 +225,7 @@ const SECTIONS: Record<string, Section> = {
                 import('./riskChangeProposal'), import('./aiSettingProposal'), import('./strategyActivation'), import('./settlementCorrection'),
                 import('./tradeActionProposal'), import('./sessionPlan'), import('../selfMod/harnessOptimization'),
                 import('../learning/candidateRuleLoop'), import('../learning/memoryAmendments'), import('../tools/toolForge'),
-                import('../learning/MemoryFilesService'), import('../learning/profileMemory'),
+                import('../learning/notebook/notebookState'), import('../learning/profileMemory'),
             ]);
             const { files, folders } = notebook.getMemoryFiles();
             const noteName = (fileId: string): string => {

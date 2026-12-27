@@ -37,7 +37,6 @@
   "src/services/infrastructure/SqliteService.ts": 783,
   "src/services/infrastructure/dbService.ts": 627,
   "src/services/infrastructure/messageImageStore.ts": 481,
-  "src/services/learning/MemoryFilesService.ts": 1832,
   "src/services/learning/MemoryRetrievalService.ts": 634,
   "src/services/learning/PatternMemorySynthesisService.ts": 1022,
   "src/services/learning/SkillFileService.ts": 1117,

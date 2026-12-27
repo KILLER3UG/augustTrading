@@ -11,7 +11,7 @@
  * makes the read and its write atomic with respect to other callers in the
  * same tab.
  *
- * Same shape as MemoryFilesService's notebook write lock (the chain never
+ * Same shape as `withNotebookWriteLock` (the chain never
  * breaks on a task rejection; later tasks still run), plus idle cleanup so
  * per-user keys don't accumulate dead entries in the map.
  */

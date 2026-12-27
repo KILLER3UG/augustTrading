@@ -162,7 +162,7 @@ const bundleTextCache = new Map();
 
 const entrySource = (from, rel, expose) => `export * from '${from}/${rel}';\n` + Object.entries(expose)
     .map(([name, file]) => `export * as ${name} from '${from}/${file}';`).join('\n');
-const bundleKey = (rel, expose) => `${rel}::${Object.entries(expose).map(([k, v]) => `${k}=${v}`).join(',')}`;
+const bundleKey = (rel, expose) => `${rel}::${Object.entries(expose).sort().map(([k, v]) => `${k}=${v}`).join(',')}`;
 
 /** Bundle every module this file names in ONE esbuild run, on the first load.
  *  The entries share most of the source tree: one run parses each file once,
@@ -173,7 +173,8 @@ const prebundle = (esbuild) => {
     const own = fs.readFileSync(__filename, 'utf8');
     const wanted = new Map();
     for (const [, rel, body = ''] of own.matchAll(/\bloadModule\(\s*'([^']+)'\s*(?:,\s*\{([^}]*)\}\s*)?\)/g)) {
-        const expose = Object.fromEntries([...body.matchAll(/(\w+):\s*'([^']+)'/g)].map(([, k, v]) => [k, v]));
+        const listed = Object.fromEntries([...body.matchAll(/(\w+):\s*'([^']+)'/g)].map(([, k, v]) => [k, v]));
+        const expose = { ...(body.includes('...NOTEBOOK') ? NOTEBOOK : {}), ...listed };
         wanted.set(bundleKey(rel, expose), { rel, expose });
     }
     const dir = fs.mkdtempSync(path.join(CACHE_DIR, 'entries-'));
@@ -203,6 +204,11 @@ const BUNDLE_OPTIONS = {
     write: false,
 };
 
+/** The trader's notebook is several modules. Expose them all in one bundle, so they share the notebook in memory. */
+const NOTEBOOK_MODULES = ['loadNotebook', 'notebookState', 'modelNotes', 'tradeDiary', 'tradeLessons'];
+const NOTEBOOK = Object.fromEntries(NOTEBOOK_MODULES.map(name => [name, `src/services/learning/notebook/${name}.ts`]));
+const notebookOf = bundle => Object.assign({}, ...NOTEBOOK_MODULES.map(name => bundle[name]));
+
 const loadModule = (rel, expose = {}) => {
     fs.mkdirSync(CACHE_DIR, { recursive: true });
     // A run that CRASHED left its tmp bundles behind (the cleanup below is a
@@ -225,8 +231,8 @@ const loadModule = (rel, expose = {}) => {
     // whose node_modules is a junction back to the main checkout, require()
     // caches the bundle under its resolved path, so `delete require.cache[tmp]`
     // with the junction spelling missed it and the next load of the same entry
-    // with different exposes got the stale module back (`desk.notebook`
-    // undefined — the failure every agent worktree reported on clean main).
+    // with different exposes got the stale module back (undefined
+    // exports — the failure every agent worktree reported on clean main).
     const exposeTag = Object.keys(expose).sort().join('-');
     const tmp = path.join(fs.realpathSync(CACHE_DIR), `contracts-${rel.replace(/[^a-z0-9]+/gi, '-')}${exposeTag ? `--${exposeTag}` : ''}-${process.pid}.cjs`);
     // The compiled BYTES are deterministic per (entry, exposes) pair, so they
@@ -3734,13 +3740,13 @@ const checkSkillWrites = async () => {
     localStorage.setItem('last_active_user', 'skill-contract');
     const desk = loadModule('src/services/analysis/DeskToolsService.ts', {
         skills: 'src/services/learning/SkillFileService.ts',
-        notebook: 'src/services/learning/MemoryFilesService.ts',
+        ...NOTEBOOK,
         amendments: 'src/services/learning/memoryAmendments.ts',
         // Same bundle, so `recall` reads the SAME notebook the pen writes to.
         recall: 'src/services/learning/MemoryRetrievalService.ts',
     });
     const sf = desk.skills;
-    await desk.notebook.initMemoryFiles('skill-contract');
+    await notebookOf(desk).initMemoryFiles('skill-contract');
     // The seat is GRANTED the toolset here, because that is what this contract
     // is about: the skill version gate, not the allow-list. A seat with no
     // grant is refused every tool - which is the rule the next contract pins.
@@ -3864,17 +3870,17 @@ const checkSkillWrites = async () => {
     const queuedApply = await desk.amendments.applyAmendmentContent(queued, 'skill-contract');
     ok('pen runtime: a queued amendment cannot land on a skill either', !queuedApply.ok && sf.getSkill(survivor.slug).body === beforeFailure.body, queuedApply.error);
     localStorage.removeItem('memory_amendments_v1:skill-contract');
-    const note = await desk.notebook.writeModelNote(
+    const note = await notebookOf(desk).writeModelNote(
         { folder: 'lessons', fileName: 'contract-note', content: 'A note written by the memory pen.', decision: 'create' },
         'skill-contract',
     );
     const ordinary = await desk.amendments.applyAmendmentNow({
         fileId: note.id, kind: 'edit', proposedContent: 'Corrected note bytes.',
         reason: 'contract: the note pen still works', proposedBy: 'model:desk',
-    }, id => desk.notebook.getMemoryFiles().files.find(f => f.id === id) ?? null, 'skill-contract');
+    }, id => notebookOf(desk).getMemoryFiles().files.find(f => f.id === id) ?? null, 'skill-contract');
     ok('pen runtime: an ordinary note still amends', ordinary.ok
-        && desk.notebook.getMemoryFiles().files.find(f => f.id === note.id)?.content === 'Corrected note bytes.', ordinary.error);
-    await desk.notebook.initMemoryFiles('skill-contract');
+        && notebookOf(desk).getMemoryFiles().files.find(f => f.id === note.id)?.content === 'Corrected note bytes.', ordinary.error);
+    await notebookOf(desk).initMemoryFiles('skill-contract');
     ok('pen runtime: the saved folder survives a notebook reload', sf.getSkill(survivor.slug)?.bundled.length === 2);
     // ── C: containment scoring, the update scan, the support-file write,
     //     and a review that survives the turn it was earned in ──────────────
@@ -6659,10 +6665,10 @@ const checkProfileFactFiles = async () => {
     // ONE bundle: profileMemory and the notebook must share a cache, or the
     // pin measures two stores instead of the one the app has.
     const both = loadModule('src/services/learning/profileMemory.ts', {
-        mf: 'src/services/learning/MemoryFilesService.ts',
+        ...NOTEBOOK,
     });
     const pm = both;
-    const mf = both.mf;
+    const mf = notebookOf(both);
 
     const legacy = [
         { slug: 'risk-style', description: 'Sizes risk at 0.5% per trade', kind: 'feedback',
@@ -6804,10 +6810,10 @@ const checkInsightWriteDurability = async () => {
 
     // ONE bundle: the distilled store and the notebook must share a cache.
     const both = loadModule('src/services/learning/distilledMemory.ts', {
-        mf: 'src/services/learning/MemoryFilesService.ts',
+        ...NOTEBOOK,
     });
     const dm = both;
-    const mf = both.mf;
+    const mf = notebookOf(both);
     await mf.initMemoryFiles('dur-user');
     const fact = (id, insight) => ({
         id, insight, sourceProvider: 'test', category: 'global', qualityScore: 50,
@@ -6861,10 +6867,10 @@ const checkUntrustedGateCoversAllWriters = async () => {
     localStorage.setItem('last_active_user', 'gate-user');
 
     const desk = loadModule('src/services/analysis/DeskToolsService.ts', {
-        notebook: 'src/services/learning/MemoryFilesService.ts',
+        ...NOTEBOOK,
         amendments: 'src/services/learning/memoryAmendments.ts',
     });
-    await desk.notebook.initMemoryFiles('gate-user');
+    await notebookOf(desk).initMemoryFiles('gate-user');
     const PAGE_FACT = 'copper inventory doubled week over week';
     // `untrustedSeen` is what a turn that read a page or a forged-tool result
     // carries; there is no trader message to check the text against.
@@ -7746,9 +7752,9 @@ const checkDiaryRetrieval = async () => {
     // ONE bundle: retrieval and the notebook must share a cache, or the pin
     // measures two stores instead of the one the app has.
     const bundle = loadModule('src/services/learning/MemoryRetrievalService.ts', {
-        mf: 'src/services/learning/MemoryFilesService.ts',
+        ...NOTEBOOK,
     });
-    const mf = bundle.mf;
+    const mf = notebookOf(bundle);
     const USER = 'diary-contract-user';
     await mf.initMemoryFiles(USER);
 
@@ -7846,7 +7852,7 @@ const checkDiaryRetrieval = async () => {
         })());
 
     // The registry: symptom → pointer, detail behind it.
-    const mfReg = loadModule('src/services/learning/MemoryFilesService.ts');
+    const mfReg = loadModule('src/services/learning/notebook/tradeLessons.ts');
     const mkLoss = (id, coin, dir, pct, ts) => ({
         id, outcome: 'LOSS', timestamp: ts, pnlPercent: pct,
         analysis: { coinName: coin, direction: dir },
@@ -8171,12 +8177,13 @@ const checkMetaRamMemory = async () => {
 
     try {
         const bundle = loadModule('src/services/learning/MemoryRetrievalService.ts', {
-            mf: 'src/services/learning/MemoryFilesService.ts',
+            ...NOTEBOOK,
             ms: 'src/services/learning/MarketSchemaService.ts',
             off: 'src/services/learning/memoryOffload.ts',
             pref: 'src/services/infrastructure/PreferencesService.ts',
         });
-        const { mf, ms, off, pref } = bundle;
+        const { ms, off, pref } = bundle;
+        const mf = notebookOf(bundle);
         const USER = 'metaram-contract-user';
         const now = Date.now();
         await mf.initMemoryFiles(USER);

@@ -137,7 +137,7 @@ docs/                             the reading path and the plan (see docs/README
 4. **Never raise a numeric ceiling to go green.** Lint cap, bundle ceiling, evidence floors: they
    ratchet down.
 5. **Never swallow a notebook write.** Surface it through
-   `MemoryFilesService.getNotebookWriteFailure()`.
+   `getNotebookWriteFailure()`.
 6. **A conversation keeps every turn.** Do not re-add a content cap to "fix" save latency.
 7. **An AI row is claimed by identity (`Message.botId`), never by provider+model.**
 8. **Cite docs by symbol:** `` `src/App.tsx` › `App` ``, never a line number.

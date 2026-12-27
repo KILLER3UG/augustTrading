@@ -671,7 +671,7 @@ export function generateSynthesizedPromptInjection(synthesis: PatternMemorySynth
 // below is unchanged for consumers; only the persistence backend moved.
 
 /** Switch the active user (called from App.loadUserData). The notebook store
- *  is keyed per user inside MemoryFilesService; this only keeps the
+ *  is keyed per user; this only keeps the
  *  last-active-user marker (also read by distilledMemory + job handlers) in
  *  sync so reads/writes land on the right user's notebook. */
 export const setAttributedInsightsUser = (username: string | null): void => {

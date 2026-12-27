@@ -98,10 +98,11 @@ test('a failed v1→v2 notebook migration does not replace the loaded notebook w
         original(k, v);
     };
     try {
-        const mem = await import('../src/services/learning/MemoryFilesService');
-        const loaded = await mem.initMemoryFiles(user);
+        const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
+        const { getMemoryFiles } = await import('../src/services/learning/notebook/notebookState');
+        const loaded = await initMemoryFiles(user);
         assert.equal(loaded, true, 'the stored notebook was loaded, so the load reports success');
-        const cache = mem.getMemoryFiles();
+        const cache = getMemoryFiles();
         assert.ok(
             cache.files.some(f => f.content === 'KEEP THE TRADER BYTES'),
             'the loaded notebook survives the failed migration instead of becoming an empty seed',
@@ -205,8 +206,8 @@ test('memory_update enforces the privacy filter and the sensitive-memory switch'
         if (previousSettings === null) storage.removeItem('harness_settings_v1');
         else storage.setItem('harness_settings_v1', previousSettings);
     });
-    const notebook = await import('../src/services/learning/MemoryFilesService');
-    await notebook.initMemoryFiles(user);
+    const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
+    await initMemoryFiles(user);
     const mem = await import('../src/services/learning/profileMemory');
     const settings = await import('../src/utils/harnessSettings');
     settings.saveHarnessSettings({ sensitiveMemoryEnabled: false });

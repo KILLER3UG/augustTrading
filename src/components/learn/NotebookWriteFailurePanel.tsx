@@ -1,19 +1,6 @@
 /**
- * NotebookWriteFailurePanel — the Health tab's reader for the sticky memory
- * write failure.
- *
- * WHY THIS EXISTS. `MemoryFilesService` records a refused write (quota or
- * error) and rethrows, so no caller swallows it — but a record nobody reads is
- * the same invisible state the store was built to end: the app keeps serving
- * the in-memory notebook while nothing new reaches disk. The Health tab is
- * where a trader looks when something feels wrong, so the record is surfaced
- * here, beside the runtime telemetry, naming the scope, the kind, the bytes
- * and the streak.
- *
- * Read-only on purpose: this panel never writes to the failure store and never
- * clears it. A write that reaches disk clears its own scope in the service;
- * this panel only re-reads. It renders nothing while writes are reaching disk,
- * because a clean bill of health the trader did not ask for is just noise.
+ * Warns on the Health tab that new memories are not being saved. Everything still looks normal then, because the notes are
+ * in memory until August restarts. It shows nothing while saving works, and only a save that works clears the warning.
  */
 import React, { useEffect, useState } from 'react';
 import { AlertTriangle } from '../shared/Icons';
@@ -21,7 +8,7 @@ import {
     getNotebookWriteFailure,
     SCOPE_LABEL,
     type NotebookWriteFailure,
-} from '../../services/learning/MemoryFilesService';
+} from '../../services/learning/notebook/writeFailures';
 import { TONE } from '../../utils/runStatus';
 import { fmtBytes } from '../../utils/formatters';
 

@@ -82,7 +82,7 @@ const CLAUSE_MIN_LENGTH = 12;
 /**
  * Four fields, because four is what the two notebook readers actually parse,
  * and no more:
- *  - `extractLessonFromPostMortem` (services/learning/MemoryFilesService.ts:1017)
+ *  - `extractLessonFromPostMortem` (services/learning/notebook/postMortemLesson.ts)
  *    needs a `Lesson:` line whose capture is at least 10 characters;
  *  - `parseLessonClauses` (utils/lessonClause.ts) needs both sides of the
  *    clause and slices each at 240 — so the caps here ARE the reader's caps.

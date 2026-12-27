@@ -13,7 +13,10 @@ const { storage } = installStorageShim();
 installWindowShim({ localStorage: storage });
 
 import { handleAgentRequest, startAgentBridge } from '../src/services/infrastructure/agentBridgeService';
-import { buildNotebookMapMarkdown, getMemoryFiles, getMemoryFilesIndex, initMemoryFiles, writeModelNote } from '../src/services/learning/MemoryFilesService';
+import { initMemoryFiles } from '../src/services/learning/notebook/loadNotebook';
+import { writeModelNote } from '../src/services/learning/notebook/modelNotes';
+import { buildNotebookMapMarkdown, getMemoryFilesIndex } from '../src/services/learning/notebook/notebookMap';
+import { getMemoryFiles } from '../src/services/learning/notebook/notebookState';
 import { buildNotebookTopicsIndex } from '../src/services/learning/memoryTopics';
 import { forgetProfileMemory, rememberProfileMemory } from '../src/services/learning/profileMemory';
 

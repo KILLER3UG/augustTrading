@@ -25,7 +25,9 @@
  */
 
 import type { DreamCoreResult } from './memoryDream';
-import { getMemoryFiles, createMemoryFileUnlocked, updateMemoryFileUnlocked, withSilentMemoryPersist } from './MemoryFilesService';
+import { createMemoryFileUnlocked, updateMemoryFileUnlocked } from './notebook/notebookFiles';
+import { getMemoryFiles } from './notebook/notebookState';
+import { withSilentMemoryPersist } from './notebook/saveNotebook';
 
 export const MEMORY_HISTORY_FILE_NAME = 'memory-history.md';
 /** About 40 runs of a busy Dream. A notebook blob has a byte ceiling; history

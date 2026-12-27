@@ -13,7 +13,7 @@
 import { importSkillToLibrary } from './SkillFileService';
 import { scanSkillText, skillSupportRefs, resolveSiblingUrl, SKILL_SUPPORT_REF_MAX } from '../../utils/skillFrontmatter';
 import { getActiveUsername } from '../../utils/activeUser';
-import { slugifyName } from './MemoryFilesService';
+import { slugifyName } from './notebook/notebookState';
 import { fetchFollowingSafeRedirects } from '../../../shared/providerRequestPolicy.cjs';
 
 export interface SkillImportResult {

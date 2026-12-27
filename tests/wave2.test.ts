@@ -32,7 +32,7 @@ describe('Wave 2 invariants', () => {
         await initAutonomy(USER);
         // The notebook store hydrates HERE — before any memory write — the
         // same boot read the app runs (see the Wave-1 gotcha).
-        const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
+        const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
         await initMemoryFiles(USER);
     });
 

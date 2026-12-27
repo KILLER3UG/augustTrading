@@ -1,6 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useEscapeClose } from '../../../hooks/useEscapeClose';
-import { subscribeMemoryFilesChanged } from '../../../services/learning/MemoryFilesService';
+import { subscribeMemoryFilesChanged } from '../../../services/learning/notebook/saveNotebook';
 import { listSkillFiles } from '../../../services/learning/SkillFileService';
 import { cachedSkillStatusRows, filterArchivedSkillRows } from '../../../services/learning/skillManage';
 import { SLASH_COMMAND_SUGGESTIONS } from '../../../utils/composerRefs';

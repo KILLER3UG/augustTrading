@@ -17,7 +17,7 @@ import { pickActiveModelConfig } from '../infrastructure/ActiveModelConfig';
 import { getFirstReadyProvider } from '../../utils/providerUtils';
 import type { ProviderConfig } from '../../types/provider';
 import { runNotebookReview } from './MemoryReviewService';
-import { notebookWantsCleanup } from './MemoryFilesService';
+import { notebookWantsCleanup } from './notebook/notebookSize';
 import { cleanupIsDue } from '../../utils/memoryBudget';
 import type { LoggedTrade } from '../../types';
 
