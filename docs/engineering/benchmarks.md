@@ -43,7 +43,7 @@ bootstrap are shared from `scripts/ablation.cjs`. A confidence interval that str
 | Skills: does the description get the skill chosen? (declared 2026-12-16, before any model run) | `bench:skills -- --model` | over `tests/fixtures/skillEvals.json`: hit rate on `should`; wrong-skill rate on `shouldNot` and false triggers on `none` | hit ≥ 80% and both ≤ 10% | between the lines: sharpen the descriptions that miss | hit < 50%: rewrite the descriptions |
 | Synonym search (O-164, declared 2026-12-10 before any data) | `bench:usage` | `session_search` calls that returned a turn found ONLY through a synonym (`search.synonym_hit` / `search.query`) | ≥ 10% over ≥ 20 searches | 2–10%: the groups miss the words actually used | < 2%: the lexicon adds noise, not recall |
 
-The usage lines live in code, `src/services/learning/featureUsage.ts` › `usageReport`, so the doc,
+The usage lines live in code, `src/services/learning/usageReport.ts` › `usageReport`, so the doc,
 the script and the tests (`tests/harnessBench.test.ts`) read one source. `NOT ENOUGH USE` and
 `UNUSED` are verdicts too. A feature nobody set up in 60 days is a cut candidate, but that is an
 owner call, not a line.

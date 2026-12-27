@@ -1,17 +1,4 @@
-/**
- * learningRules — the writer for the journal's when/action rule store.
- *
- * The reader (`utils/learningRulesIndex.ts`) was wired in both homes, but
- * nothing on the live settlement path constructed a `LearningRule`: the store
- * only carried legacy rows, so a new trader's prompt block was always empty.
- * The clause is already parsed from the post-mortem that becomes a skill
- * draft; this records the SAME lesson as a rule (`when` + `action`), so the
- * two views of one journal lesson cannot disagree about what was learned.
- *
- * The store is per-user (`learning_rules_v2_<user>`) and is read back by the
- * prompt index. It is bounded: a rule repeated by a later trade bumps its
- * recurrence count, and the newest 200 rules survive.
- */
+/** Saves the "when this, do that" lessons of a finished trade as rules. `utils/learningRulesIndex.ts` reads them. */
 
 import type { LoggedTrade } from '../../types/trade';
 import { TradeOutcome } from '../../types/enums';
@@ -39,8 +26,7 @@ export const recordLearningRulesFromPostMortem = (
                 r.when.trim().toLowerCase() === when.toLowerCase()
                 && r.action.trim().toLowerCase() === action.toLowerCase());
             if (same) {
-                // Re-ingesting the same trade is idempotent; a different trade
-                // reaching the same rule is the recurrence the count records.
+                // The same trade counts once. Another trade with the same lesson raises the count.
                 if (same.sourceTradeId === trade.id) continue;
                 same.useCount = (same.useCount || 1) + 1;
                 written += 1;
@@ -72,7 +58,7 @@ export const recordLearningRulesFromPostMortem = (
         }
         return written;
     } catch (e) {
-        // A rule write must never take down the settlement that produced it.
+        // A rule that cannot be saved must not stop the trade from being settled.
         console.warn('[LearningRules] could not record the journal rule:', e);
         return 0;
     }

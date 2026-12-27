@@ -470,7 +470,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                 // loaded trade log rides along for the lift review, the way
                 // weekly/monthly take it above.
                 void import('../services/learning/memoryHygiene')
-                    .then(m => m.runMemoryHygieneIfDue(username, undefined, loadedTrades))
+                    .then(m => m.runMemoryHygieneIfDue(username))
                     .catch(e => {
                         console.warn('[MemoryHygiene] boot pass failed:', e instanceof Error ? e.message : e);
                     });

@@ -1,15 +1,8 @@
 /**
- * rejectedFingerprints — the DURABLE "do not propose this again" list.
+ * What the trader has refused: a memory or skill they undid, or a proposal they rejected. Whatever writes such things
+ * on its own looks here first, so the same suggestion does not come back in a later session.
  *
- * A trader who undoes a memory/skill write, or rejects an O-150 proposal, has
- * made a decision. Re-deriving the same rule on the next background review or
- * Dream is not persistence — it is the harness ignoring a refusal. This store
- * keeps a compact, normalized fingerprint of what was refused, per user, so
- * every future writer can skip the exact same suggestion across sessions.
- *
- * The fingerprint is a hash of the SEMANTIC payload (kind + target + text),
- * not of timestamps or receipt ids: a reworded wrapper around the same rule
- * must still be recognized, while a genuinely different rule is not.
+ * A refusal is matched on what it says, not on when it was made or by which model.
  */
 
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
@@ -18,8 +11,6 @@ import { getActiveUsername } from '../../utils/activeUser';
 const KEY_PREFIX = 'rejected_fingerprints_v1_';
 export { KEY_PREFIX as REJECTED_FINGERPRINT_KEY_PREFIX };
 const MAX_FINGERPRINTS = 200;
-/** Provenance text is a receipt line, not a transcript. A single rejection
- *  must never be able to write an unbounded blob into a durable preference. */
 const PROVENANCE_TEXT_MAX = 500;
 const MAX_OBSERVED_OUTCOMES = 8;
 
@@ -29,44 +20,32 @@ const capText = (value: string | undefined): string =>
 export type RejectedSource = 'user_undo' | 'proposal_reject' | 'background_skip';
 
 /**
- * Compact OPTIONAL provenance for a refusal or mutation: WHY it happened and
- * WHICH model proposed it. Deliberately a wrapper AROUND the semantic payload:
+ * Why something was refused or changed, and which model proposed it.
  *
- *   - it is NEVER part of `rejectionFingerprint`'s hash inputs (kind + target +
- *     normalized content only). If a rationale or model id entered the hash, a
- *     reworded wrapper would mint a fresh fingerprint and evade the durable
- *     refusal this store exists to enforce;
- *   - every field is optional on write EXCEPT `recordedAt`, which the writer
- *     defaults to now. Old rows have no provenance at all — no migration.
- *
- * `modelId` is always an INJECTED value. No module invents one.
+ * This is never part of the fingerprint. If it were, the same rule with another reason would look new and get past
+ * the refusal.
  */
 export interface Provenance {
     rationale?: string;
     observedOutcome?: string;
-    /** Every outcome observed across re-records, oldest first. A re-record
-     *  APPENDS here; it never rewrites where the refusal came from. */
+    /** Everything seen each time it was refused, oldest first. */
     observedOutcomes?: string[];
     modelId?: string;
     recordedAt: string;
 }
 
-/** Caller-supplied provenance: all fields optional, `recordedAt` defaulted. */
 export type ProvenanceInput = Partial<Omit<Provenance, 'recordedAt'>> & { recordedAt?: string };
 
 export interface RejectedFingerprintRow {
     fingerprint: string;
     source: RejectedSource;
-    /** Human-readable label for Settings/Undo receipts — never used for matching. */
+    /** Shown to the trader. Not used for matching. */
     label: string;
     at: string;
-    /** Optional WHY / WHICH MODEL. Never hashed — see `Provenance`. */
     provenance?: Provenance;
 }
 
-/** Resolve caller provenance into a storable row, stamping a clock when the
- *  caller did not supply one, and bounding every free-text field. Pure apart
- *  from the default clock. */
+/** Cuts long texts and fills in the time. */
 export const resolveProvenance = (prov?: ProvenanceInput): Provenance | undefined => {
     if (!prov || typeof prov !== 'object') return undefined;
     return {
@@ -78,15 +57,8 @@ export const resolveProvenance = (prov?: ProvenanceInput): Provenance | undefine
 };
 
 /**
- * Merge re-recorded provenance into the row's ORIGIN.
- *
- * The origin — `modelId`, `recordedAt` — survives a re-record unless the new
- * write explicitly names a replacement model; the durable refusal's age and
- * authorship are facts about the FIRST decision, not about the latest scan.
- * `observedOutcome` accumulates: each distinct observation is appended (once),
- * bounded per entry and in count. `rationale` may be refreshed. The 500-char
- * cap is applied HERE as well as on first write so legacy long text cannot
- * survive a merge.
+ * When the same thing is refused again, the first time and model stay, unless a new model is named. What was seen is
+ * added to the list. Texts are cut here too, because old saved ones can be longer.
  */
 const mergeProvenance = (previous: Provenance | undefined, next: Provenance | undefined): Provenance | undefined => {
     if (!previous && !next) return undefined;
@@ -111,10 +83,7 @@ interface RejectedBlob {
     rows: RejectedFingerprintRow[];
 }
 
-/** FNV-1a over a normalized string: deterministic, dependency-free, stable
- *  across builds. Collisions are possible in theory; the stored `label` makes
- *  them visible to the trader, and a false positive only SUPPRESSES a
- *  suggestion — it never writes anything. */
+/** FNV-1a. Two texts could share a hash, but then a suggestion is held back and nothing is written. */
 export const hashRejectionText = (text: string): string => {
     let h = 0x811c9dc5;
     for (let i = 0; i < text.length; i += 1) {
@@ -124,12 +93,11 @@ export const hashRejectionText = (text: string): string => {
     return (h >>> 0).toString(36);
 };
 
-/** Collapse whitespace and case so a reformat is not a new rule. */
+/** Other spacing or capitals do not make a new rule. */
 export const normalizeRejectionText = (text: string): string =>
     String(text ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
 
-/** One canonical fingerprinter for every writer — memory ops, skill bodies
- *  and O-150 proposals all go through this shape. */
+/** The one way to make a fingerprint, so all writers match each other. */
 export const rejectionFingerprint = (parts: {
     kind: string;
     target?: string;
@@ -141,12 +109,7 @@ export const rejectionFingerprint = (parts: {
     return `${kind}:${target}:${hashRejectionText(content)}`;
 };
 
-/**
- * Read the durable blob. A missing key is an empty store; a PRESENT but
- * unusable blob, or a backend failure, is a DEGRADED store and MUST throw.
- * Returning an empty list here is how a corruption silently disabled every
- * future refusal — the seat re-proposed exactly what the trader rejected.
- */
+/** Throws when the saved list is damaged or cannot be read. An empty list would let every refused rule come back. */
 const readBlob = async (username: string): Promise<RejectedBlob> => {
     const raw = await getPreferenceObject<Partial<RejectedBlob>>(`${KEY_PREFIX}${username}`);
     if (!raw) return { version: 1, rows: [] };
@@ -163,9 +126,7 @@ const writeBlob = async (username: string, blob: RejectedBlob): Promise<void> =>
     await setPreferenceObject(`${KEY_PREFIX}${username}`, blob);
 };
 
-/** Record a refusal. Re-recording the same rule refreshes its timestamp and
- *  source but never duplicates it; the list is capped by evicting the oldest
- *  entry so a long-running profile cannot grow without bound. */
+/** Refusing the same thing again updates its entry. The oldest entry goes when the list is full. */
 export const recordRejectedFingerprint = async (
     parts: { kind: string; target?: string; content: string },
     source: RejectedSource,
@@ -193,15 +154,11 @@ export const recordRejectedFingerprint = async (
 
 export interface RejectionReadState {
     rejected: boolean;
-    /** True when the durable store could not be read. Callers that enforce a
-     *  refusal must NOT treat this as "not rejected". */
+    /** The list could not be read, so `rejected` says nothing. Do not take this as "not refused". */
     degraded: boolean;
     error?: string;
 }
 
-/** Read with an explicit degraded flag instead of a bare boolean. A backend
- *  failure or a corrupt blob returns `degraded: true`; it never masquerades as
- *  an honest "not rejected". */
 export const readRejectionState = async (
     parts: { kind: string; target?: string; content: string },
     username = getActiveUsername() || 'default',
@@ -215,9 +172,7 @@ export const readRejectionState = async (
     }
 };
 
-/** True when this exact suggestion was refused before. A degraded store is a
- *  LOUD error, not a false: a false would disable refusal enforcement for the
- *  rest of the session and let the seat re-propose the trader's rejection. */
+/** Throws when the list cannot be read, so a caller cannot mistake that for "not refused". */
 export const isRejectedFingerprint = async (
     parts: { kind: string; target?: string; content: string },
     username = getActiveUsername() || 'default',

@@ -1,12 +1,6 @@
 /**
- * memoryCrossCheckCore — the read-only overlap report between the fact store
- * (`facts/`, one fact per notebook `facts/` file) and the two bounded
- * curated files (`USER.md` / `MEMORY.md`).
- *
- * There is deliberately NO eviction and NO write: the two stores have different
- * jobs (an open collaboration ledger vs a frozen per-session summary), so the
- * only honest automatic action is to NAME the overlap and let the trader merge
- * or delete. A pure module: no storage, React, DOM or network.
+ * Finds facts about the trader that also stand in USER.md or MEMORY.md. It only reports them: which copy to keep is the
+ * trader's choice.
  */
 
 import { contentWords, overlap } from '../../utils/textOverlap';
@@ -20,16 +14,14 @@ export interface CrossStoreFact {
 
 export interface CrossStoreDuplicate {
     factSlug: string;
-    /** The curated bullet that overlaps the fact. */
+    /** The line in USER.md or MEMORY.md. */
     curatedLine: string;
-    /** shared / min(|fact|, |bullet|), 0..1. */
+    /** Share of the shorter one's words that are also in the other, 0 to 1. */
     containment: number;
-    /** The shared content words, sorted, for the human report. */
     sharedWords: string[];
 }
 
-/** Three shared distinctive words and 60% containment is the floor: two facts
- *  that merely share a coin or the word "risk" are not the same preference. */
+/** Below this, two texts may only share a coin or the word "risk". */
 export const CROSS_STORE_MIN_SHARED = 3;
 export const CROSS_STORE_MIN_CONTAINMENT = 0.6;
 
@@ -39,7 +31,6 @@ const bulletLines = (curatedText: string): string[] =>
         .map(line => /^\s*[-*]\s+(.+)$/.exec(line)?.[1]?.trim() ?? '')
         .filter(line => line.length >= 10);
 
-/** Find facts whose own words are largely contained in a curated bullet. */
 export const findCrossStoreMemoryDuplicates = (
     facts: readonly CrossStoreFact[],
     curatedText: string,
@@ -74,7 +65,7 @@ export const findCrossStoreMemoryDuplicates = (
     return out.sort((a, b) => b.containment - a.containment || a.factSlug.localeCompare(b.factSlug));
 };
 
-/** One line per overlap for the weekly hygiene report. Never a delete order. */
+/** For the weekly report. */
 export const formatCrossStoreDuplicatesForReport = (
     duplicates: readonly CrossStoreDuplicate[],
     limit = 5,

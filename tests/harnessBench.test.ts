@@ -11,6 +11,7 @@ import { createStorageShim, swapGlobals } from './helpers/testEnvironment';
 
 const hb = await import('../src/services/learning/harnessBenchCore');
 const fu = await import('../src/services/learning/featureUsage');
+const ur = await import('../src/services/learning/usageReport');
 const cc = await import('../src/services/providers/contextCompact');
 
 const H = 3_600_000;
@@ -110,7 +111,7 @@ test('feature usage: counts, follow-ups within 10 minutes, and the 120-day windo
 
 test('the keep / cut lines are fixed: thresholds and the not-enough-use floor', () => {
     const zero = fu.usageTotals({ v: 1, days: {}, lastWake: {} });
-    const rows = (over: Partial<Record<string, number>>) => fu.usageReport({ ...zero, ...over } as typeof zero);
+    const rows = (over: Partial<Record<string, number>>) => ur.usageReport({ ...zero, ...over } as typeof zero);
     const strip = (over: Partial<Record<string, number>>) => rows(over).find(r => r.feature === 'next-step strip')!;
     assert.equal(strip({}).verdict, 'UNUSED');
     assert.equal(strip({ 'next_step.shown': 10, 'next_step.reply': 9 }).verdict, 'NOT ENOUGH USE');

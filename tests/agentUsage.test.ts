@@ -10,9 +10,10 @@ import { installStorageShim } from './helpers/testEnvironment';
 installStorageShim();
 
 const fu = await import('../src/services/learning/featureUsage');
+const ur = await import('../src/services/learning/usageReport');
 const DAY = 86_400_000;
 const USER = 'agent-usage-test';
-const row = (t: Record<string, number>) => fu.usageReport(t as Record<import('../src/services/learning/featureUsage').UsageEvent, number>).find(r => r.feature === 'agent access')!;
+const row = (t: Record<string, number>) => ur.usageReport(t as Record<import('../src/services/learning/featureUsage').UsageEvent, number>).find(r => r.feature === 'agent access')!;
 
 test('requests are counted, and the first of a day is an active day', () => {
     const t0 = Date.UTC(2026, 11, 1, 9);
