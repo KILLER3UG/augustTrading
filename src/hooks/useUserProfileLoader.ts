@@ -326,7 +326,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             // failure costs nothing and the next boot retries.
             // Lazy: this runs once per boot, and a static import would pull the
             // whole fact store into the startup chunk for it.
-            const { migrateProfileMemoryToFacts } = await import('../services/learning/profileMemory');
+            const { migrateProfileMemoryToFacts } = await import('../services/learning/facts/migrateFacts');
             await migrateProfileMemoryToFacts(username);
             if (isStale()) return;
 

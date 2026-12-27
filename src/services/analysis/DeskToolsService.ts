@@ -1375,7 +1375,7 @@ export async function* streamChatWithDeskTools(
     let outbound = messages;
     if (options?.memoryEnabled !== false) {
         try {
-            const { listProfileMemories } = await import('../learning/profileMemory');
+            const { listProfileMemories } = await import('../learning/facts/readFacts');
             const last = messages[messages.length - 1];
             const lastText = typeof last?.content === 'string'
                 ? last.content

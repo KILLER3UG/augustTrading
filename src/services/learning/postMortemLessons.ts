@@ -30,8 +30,8 @@ const record = (summary: string, undo: AutonomyUndo = { kind: 'none' }): void =>
 
 const saveAsMemory = async (pattern: string, latest: PostMortemLesson, trades: number, sessions: number): Promise<void> => {
     const [{ rememberWithConsolidation }, { getProfileMemory }] = await Promise.all([
-        import('./profileMemoryConsolidation'),
-        import('./profileMemory'),
+        import('./facts/consolidateFacts'),
+        import('./facts/readFacts'),
     ]);
     const slug = `pm-${pattern.replace(/[^a-z0-9]+/g, '-').slice(0, 48)}-${sessions}`;
     const previous = getProfileMemory(slug);

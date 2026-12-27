@@ -16,7 +16,7 @@ import { indexBudgetFor } from '../../../utils/promptIndexBudget';
 import { getHarnessSettings, RISK_CONSTITUTION_MAX_CHARS } from '../../../utils/harnessSettings';
 import { DEFAULT_CONTEXT_WINDOW_TOKENS } from '../../../utils/contextWindow';
 import { activeStrategiesBlock } from '../../learning/strategyStore';
-import { buildProfileMemoryIndex } from '../../learning/profileMemory';
+import { buildProfileMemoryIndex } from '../../learning/facts/factIndex';
 import { buildCuratedMemoryPromptBlock, getCachedCuratedMemorySnapshot } from '../../learning/curatedMemory';
 import { buildGoalsIndex, goalMatchesMessage, listGoals } from '../../goals/GoalService';
 import { PAPER_TRADING_PROMPT } from '../../analysis/deskToolShared';

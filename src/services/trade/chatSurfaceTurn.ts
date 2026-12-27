@@ -18,7 +18,7 @@ import { resolveEffectivePromptProfile } from '../../constants/prompts/tradingKe
 import { TASK_BUDGETS } from '../providers/taskBudgets';
 import { resolveComposerEffort, type ReasoningEffort } from '../providers/reasoningControls';
 import { resolveContextWindow } from '../../utils/contextWindow';
-import { listProfileMemories } from '../learning/profileMemory';
+import { listProfileMemories } from '../learning/facts/readFacts';
 import { getCachedCuratedMemorySnapshot } from '../learning/curatedMemory';
 import { selectFailureEpisodes, selectPreTurnMemories } from '../learning/memoryRecallCore';
 import { listDeclines } from './declineLog';

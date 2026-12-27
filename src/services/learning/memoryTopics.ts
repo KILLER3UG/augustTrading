@@ -229,8 +229,8 @@ export const memoryUpdatedLabel = (at: number | string | undefined | null, now =
  * Listing-first recall for the NOTEBOOK (the topics are its subjects): a
  * compact always-injected index — slug (the file stem), one ≤150-char
  * summary, the folder — with bodies read on demand via the notebook tools.
- * Profile memory already has its own always-loaded index
- * (profileMemory.buildProfileMemoryIndex); this is the other store's, built
+ * The facts about the trader have their own always-loaded index
+ * (`facts/factIndex`); this is the other store's, built
  * from the same topics the Memory panel shows, so prompt and UI cannot
  * disagree about what the notebook holds. Takes the store as parameters like
  * every function here — the module reads nothing on its own. The panel shows

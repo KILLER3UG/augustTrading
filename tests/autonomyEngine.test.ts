@@ -353,7 +353,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         const settings = await import('../src/services/trade/autonomySettings');
         const { notePostMortemLesson, __resetPostMortemLessonsForTests } = await import('../src/services/learning/postMortemLessons');
         const { __resetAutonomyLedgerForTests, listAutonomyRecords } = await import('../src/services/trade/autonomyLedger');
-        const { listProfileMemories } = await import('../src/services/learning/profileMemory');
+        const { listProfileMemories } = await import('../src/services/learning/facts/readFacts');
         await __resetAutonomyLedgerForTests(USER);
         settings.__resetAutonomySettingsForTests();
         __resetPostMortemLessonsForTests();
@@ -412,7 +412,8 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
     it('the idle maintenance pass prunes memory (undoable) and never rewrites a skill without a losing record', async () => {
         const { runMaintenancePass } = await import('../src/services/trade/autonomyEngine');
         const { __resetAutonomyLedgerForTests, listAutonomyRecords, undoAutonomyRecord } = await import('../src/services/trade/autonomyLedger');
-        const { rememberProfileMemory, getProfileMemory, listProfileMemories } = await import('../src/services/learning/profileMemory');
+        const { getProfileMemory, listProfileMemories } = await import('../src/services/learning/facts/readFacts');
+        const { rememberProfileMemory } = await import('../src/services/learning/facts/writeFacts');
         const { getSkill } = await import('../src/services/learning/skills/skillFiles');
         await __resetAutonomyLedgerForTests(USER);
 

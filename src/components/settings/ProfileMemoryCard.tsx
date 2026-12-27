@@ -7,7 +7,7 @@
  * three columns — the label, the one-line summary and the updated stamp — and a
  * row opens the entry's own page (Summary + Details + Delete).
  *
- * What the rows ARE: `profileMemory` entries (the typed user/feedback/project/
+ * What the rows ARE: the saved facts (`learning/facts`, the typed user/feedback/project/
  * reference store the model writes with `remember`). Their `subject` decides the
  * group — 'preference'/'profile' under You, 'topic'/'person' under Topics,
  * 'area' under Areas — and legacy rows derive it from `kind`, so the page has
@@ -25,11 +25,11 @@ import StatusPill from '../ui/StatusPill';
 import { memoryEntryTitle, memoryUpdatedLabel } from '../../services/learning/memoryTopics';
 import { phtDayYear } from '../../utils/timezone';
 import { memoryExportFilename, memoryExportMarkdown } from '../../services/learning/memoryExport';
-import {
-    listProfileMemories, listDeletedProfileMemories, forgetProfileMemory, rememberProfileMemory,
-    restoreProfileMemory, flushProfileMemoryWrites, type ProfileMemoryEntry,
-} from '../../services/learning/profileMemory';
-import { memorySectionOf, memorySectionSlug, orderMemorySections } from '../../services/learning/memorySections';
+import type { ProfileMemoryEntry } from '../../services/learning/facts/fact';
+import { flushProfileMemoryWrites } from '../../services/learning/facts/factStore';
+import { listProfileMemories, listDeletedProfileMemories } from '../../services/learning/facts/readFacts';
+import { forgetProfileMemory, rememberProfileMemory, restoreProfileMemory } from '../../services/learning/facts/writeFacts';
+import { memorySectionOf, memorySectionSlug, orderMemorySections } from '../../services/learning/facts/factSections';
 import { activeModelPair } from '../../services/infrastructure/ActiveModelConfig';
 import { formatModelDisplayName } from '../../utils/providerUtils';
 import { toneClass, TONE } from '../../utils/runStatus';

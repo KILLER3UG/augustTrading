@@ -9,7 +9,7 @@
  */
 
 import { getActiveUsername } from './activeUser';
-import { listProfileMemories } from '../services/learning/profileMemory';
+import { listProfileMemories } from '../services/learning/facts/readFacts';
 
 const TRADING_TIPS: readonly string[] = [
     'Plan the trade before the trade: entry, stop, target — or it is not a plan.',
