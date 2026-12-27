@@ -24,7 +24,7 @@ import { listProfileMemories } from '../../../services/learning/facts/readFacts'
 import { skillIndexRows, usableSkillRows } from '../../../services/learning/skills/skillIndex';
 import { contentVersion } from '../../../services/learning/skills/skillMarkdown';
 import { promptSkillRows } from '../../../services/learning/skills/skillStatus';
-import { activeStrategiesBlock } from '../../../services/learning/strategyStore';
+import { activeStrategiesBlock } from '../../../services/learning/strategies/strategiesBlock';
 import { buildSkillsIndexForPrompt } from '../../../services/trade/tradeChatContext';
 import { DEFAULT_CONTEXT_WINDOW_TOKENS, resolveContextWindow } from '../../../utils/contextWindow';
 import { getHarnessSettings, RISK_CONSTITUTION_MAX_CHARS, subscribeHarnessSettings } from '../../../utils/harnessSettings';

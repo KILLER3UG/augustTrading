@@ -11,7 +11,7 @@ import GlobalLearningService from '../learning/GlobalLearningService';
 import { appendDiaryEntry } from '../learning/notebook/tradeDiary';
 import { syncRecurringMistakes } from '../learning/notebook/tradeLessons';
 import { offloadOnTradeResolution } from '../learning/memoryOffload';
-import { reflectOnClosedTrade } from '../learning/settlementReflection';
+import { reflectOnClosedTrade } from '../learning/tradeReflection/reflectOnTrade';
 import * as chatStore from '../trade/chatStore';
 import type { ConfidenceLevel } from '../validation/calibrationStore';
 import { coinOf } from './journalRow';

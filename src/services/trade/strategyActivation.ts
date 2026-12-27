@@ -24,7 +24,8 @@
  * supersedes an open one.
  */
 
-import { getStrategy, type StrategyStatus } from '../learning/strategyStore';
+import { getStrategy } from '../learning/strategies/strategyNotebook';
+import type { StrategyStatus } from '../learning/strategies/strategyPlan';
 import { harnessTurn } from '../../utils/harnessMarks';
 import { createPendingDecisionStore, createRevertWindowStore } from './proposalStoreFactory';
 

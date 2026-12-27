@@ -34,7 +34,7 @@ import { readAllRules } from '../learning/tradeRules/activeRules';
 import { seedRuleProposalForHydration, readRuleDecision } from '../learning/tradeRules/ruleProposals';
 import { getActiveUsername } from '../../utils/activeUser';
 import { rememberProposalState } from './proposalDisposition';
-import { getStrategy } from '../learning/strategyStore';
+import { getStrategy } from '../learning/strategies/strategyNotebook';
 import { getArmedPlans } from './levelWatchService';
 
 const numbersEqual = (a: unknown, b: unknown): boolean =>

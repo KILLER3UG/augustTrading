@@ -165,8 +165,9 @@ type InstructionInput = { title?: unknown; content?: unknown; isActive?: unknown
 const words = (s: string): number => s.trim().split(/\s+/).filter(Boolean).length;
 
 const instructions = async (): Promise<AgentSetting[]> => {
-    const [{ PROMPT_REGISTRY }, prompts, strategies] = await Promise.all([
-        import('../../constants/promptRegistry'), import('./PromptOverrideService'), import('../learning/strategyStore'),
+    const [{ PROMPT_REGISTRY }, prompts, strategies, { strategySlug }] = await Promise.all([
+        import('../../constants/promptRegistry'), import('./PromptOverrideService'), import('../learning/strategies/strategyNotebook'),
+        import('../learning/strategies/strategyPlan'),
     ]);
     const saved = prompts.getPromptOverrides();
     return [
@@ -193,9 +194,9 @@ const instructions = async (): Promise<AgentSetting[]> => {
         ...PROMPT_REGISTRY.map(p => text(`prompt.${p.id}`, p.name, saved[p.id] ?? '', 60_000, 'empty means the built-in prompt',
             next => prompts.savePromptOverride(p.id, next, getActiveUsername()))),
         appSwitch('strategies', 'strategyBooks', 'use uploaded strategy books'),
-        ...strategies.listStrategies().map(m => oneOf(`strategy.${strategies.strategySlug(m.name)}`, `strategy plan "${m.name}"`, m.status, ['draft', 'active', 'retired'],
+        ...strategies.listStrategies().map(m => oneOf(`strategy.${strategySlug(m.name)}`, `strategy plan "${m.name}"`, m.status, ['draft', 'active', 'retired'],
             async (next) => {
-                if (!await strategies.setStrategyStatus(strategies.strategySlug(m.name), next)) throw new Error('the notebook refused the write');
+                if (!await strategies.setStrategyStatus(strategySlug(m.name), next)) throw new Error('the notebook refused the write');
             })),
     ];
 };

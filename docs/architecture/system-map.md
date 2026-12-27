@@ -351,7 +351,7 @@ section D states exactly.
 
 ```mermaid
 flowchart TD
-    T["a closed trade"] --> SR["settlement reflection — settlementReflection.ts"]
+    T["a closed trade"] --> SR["settlement reflection — reflectOnTrade.ts"]
     SR --> NB["notebook — diary + recurring mistakes, memory_files_v1_&lt;user&gt;, tiers memoryBudget.ts: refuse growth, never evict"]
     NB --> INJ["retrieved into the next prompt — rankedMatchedSkills / getMemoryFilesContext"]
     INJ -->|closes the loop| C3["stage 3, prompt assembly"]
@@ -678,7 +678,7 @@ where the spec and the code disagreed):
   pressing again restores it. The seat cannot move the switch itself —
   `openKnobNames()` never names it, so a self-change cannot reach it.
 - **The strategies switch gates one section built in one place** —
-  `activeStrategiesBlock src/services/learning/strategyStore.ts › activeStrategiesBlock` composes BOTH
+  `activeStrategiesBlock src/services/learning/strategies/strategiesBlock.ts › activeStrategiesBlock` composes BOTH
   strategy sources: the ACTIVE plans from the notebook folder and the enabled
   uploads from `getEnabledStrategiesText`
   (`src/services/infrastructure/StrategyService.ts › getEnabledStrategiesText`), and it returns '' for the

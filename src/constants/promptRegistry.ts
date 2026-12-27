@@ -28,10 +28,10 @@ import {
     RISK_MANAGEMENT_RULES,
 } from './prompts/analysisPrompts';
 import { AI_PROVIDER_MEMORY_ENFORCEMENT_PROMPT } from './prompts/memoryPrompts';
-import { DEFAULT_SUMMARIZE_PROMPT } from '../services/learning/strategySummarizer';
+import { DEFAULT_SUMMARIZE_PROMPT } from '../services/learning/strategies/bookSummaryPrompt';
 import { CHAT_NOTE_FALLBACK } from '../services/learning/NotebookWriterService';
 import { DEFAULT_OCR_PAGE_PROMPT } from '../services/learning/pdfOcrService';
-import { SETTLEMENT_REFLECTION_FALLBACK } from '../services/learning/settlementReflection';
+import { SETTLEMENT_REFLECTION_FALLBACK } from '../services/learning/tradeReflection/reflectionPrompt';
 import { POST_MORTEM_DIAGNOSIS_FALLBACK } from '../services/tracking/diagnosisPrompt';
 
 export interface PromptRegistryEntry {

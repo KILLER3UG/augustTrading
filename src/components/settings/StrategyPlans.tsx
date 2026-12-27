@@ -12,7 +12,8 @@
  * how — and a trader comparing the two should see them side by side.
  */
 import React, { useCallback, useEffect, useState } from 'react';
-import { listStrategies, type StrategyMeta } from '../../services/learning/strategyStore';
+import { listStrategies } from '../../services/learning/strategies/strategyNotebook';
+import type { StrategyMeta } from '../../services/learning/strategies/strategyPlan';
 import { askDesk } from '../../utils/askDesk';
 
 const STATUS_LABEL: Record<StrategyMeta['status'], string> = {
