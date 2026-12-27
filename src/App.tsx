@@ -92,10 +92,7 @@ const App: React.FC = () => {
         isAnalysisInProgress, setIsAnalysisInProgress,
         isSummaryInProgress, setIsSummaryInProgress,
         setIsInsightGenerating,
-        isAutoCapturing, setIsAutoCapturing,
-        isEntryNotHitCapturing, setIsEntryNotHitCapturing,
         isAutoCaptureBusy, setIsAutoCaptureBusy,
-        isEntryNotHitCaptureBusy, setIsEntryNotHitCaptureBusy,
         isRateLimited, setIsRateLimited,
     } = useUIState();
     const [isWatchListVisible, setIsWatchListVisible] = useState(false);
@@ -240,15 +237,12 @@ const App: React.FC = () => {
         tradeSummaries, setTradeSummaries,
         finalTradeSummary, setFinalTradeSummary,
         dataCaptureCandidate, setDataCaptureCandidate,
-        entryNotHitCandidate, setEntryNotHitCandidate,
         confirmAutopilotOutcome,
         confirmAutopilotEntryNotHit,
         handleDataCaptureAuto,
         handleDataCaptureSkip,
         handleInitiateLogTrade,
         trackProposedTrade,
-        handleEntryNotHitAutoCapture,
-        handleEntryNotHitSkip,
     } = useTradeLogging({
         messagesRef,
         updateMessages,
@@ -260,7 +254,6 @@ const App: React.FC = () => {
         useAlgorithmicInsights,
         setIsAutoCaptureBusy,
         setIsHybridLoading,
-        setIsEntryNotHitCaptureBusy,
         setIsInsightGenerating,
         setCurrentHybridData,
         toast,
@@ -403,7 +396,7 @@ const App: React.FC = () => {
     // loaded.
     const profileReadyRef = useRef(false);
     useAgentBridge(liveLoggedTradesRef, profileReadyRef, conversationHistory, {
-        hybridIntelligence: [isHybridIntelligenceEnabled, setIsHybridIntelligenceEnabled], autoCapture: [isAutoCapturing, setIsAutoCapturing], entryNotHitCapture: [isEntryNotHitCapturing, setIsEntryNotHitCapturing], globalMemory: [isGlobalMemoryEnabled, setIsGlobalMemoryEnabled], strategyBooks: [isStrategiesEnabled, setIsStrategiesEnabled],
+        hybridIntelligence: [isHybridIntelligenceEnabled, setIsHybridIntelligenceEnabled], globalMemory: [isGlobalMemoryEnabled, setIsGlobalMemoryEnabled], strategyBooks: [isStrategiesEnabled, setIsStrategiesEnabled],
         algorithmicSummary: [useAlgorithmicSummary, setUseAlgorithmicSummary], algorithmicInsights: [useAlgorithmicInsights, setUseAlgorithmicInsights], summaryCharLimit: [summaryCharLimit, setSummaryCharLimit], customInstructions: [customInstructions, setCustomInstructions], chatModel: [selectedChatModel, setSelectedChatModel], providers: providerConfigs, updateProvider: handleUpdateProvider,
     });
 
@@ -418,8 +411,7 @@ const App: React.FC = () => {
         activeFrameworks, summaryCharLimit, summarizationProvider, summarizationModel,
         visionModel, isGlobalMemoryEnabled, isStrategiesEnabled,
         customInstructions,
-        isHybridIntelligenceEnabled, isAutoCapturing,
-        isEntryNotHitCapturing, useAlgorithmicSummary, useAlgorithmicInsights,
+        isHybridIntelligenceEnabled, useAlgorithmicSummary, useAlgorithmicInsights,
     });
 
     useAppEventRoutes({ toast, handleJournalAutoRefresh, setIsSettingsMenuVisible, setSurface });
@@ -589,8 +581,6 @@ const App: React.FC = () => {
         setIsStrategiesEnabled,
         setCustomInstructions,
         setIsHybridIntelligenceEnabled,
-        setIsAutoCapturing,
-        setIsEntryNotHitCapturing,
         setAutopilotResolutions,
         setInput,
         setImages,
@@ -656,14 +646,6 @@ const App: React.FC = () => {
                     onSkip: handleDataCaptureSkip,
                     isCapturing: isAutoCaptureBusy,
                 }}
-                entryNotHitCapture={entryNotHitCandidate && {
-                    message: entryNotHitCandidate.message,
-                    correctedEntry: entryNotHitCandidate.correctedEntry,
-                    onClose: () => setEntryNotHitCandidate(null),
-                    onAutoCapture: handleEntryNotHitAutoCapture,
-                    onSkip: handleEntryNotHitSkip,
-                    isCapturing: isEntryNotHitCaptureBusy,
-                }}
                 watchList={{
                     isVisible: isWatchListVisible,
                     onClose: () => setIsWatchListVisible(false),
@@ -697,10 +679,6 @@ const App: React.FC = () => {
                     onProfileRestored={(restoredUsername) => { loadUserData(restoredUsername); }}
                     isHybridIntelligenceEnabled={isHybridIntelligenceEnabled}
                     setIsHybridIntelligenceEnabled={setIsHybridIntelligenceEnabled}
-                    isAutoCapturing={isAutoCapturing}
-                    onToggleAutoCapturing={() => setIsAutoCapturing(!isAutoCapturing)}
-                    isEntryNotHitCapturing={isEntryNotHitCapturing}
-                    onToggleEntryNotHitCapturing={() => setIsEntryNotHitCapturing(!isEntryNotHitCapturing)}
                     isStrategiesEnabled={isStrategiesEnabled}
                     setIsStrategiesEnabled={setIsStrategiesEnabled}
                     isGlobalMemoryEnabled={isGlobalMemoryEnabled}

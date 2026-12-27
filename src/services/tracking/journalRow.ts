@@ -202,12 +202,7 @@ export const buildSettledRow = (
 };
 
 /** The row of a plan whose entry price was never reached. */
-export const buildEntryNotHitRow = (
-    message: Message,
-    correctedEntry: string | undefined,
-    resolutionSource: 'autopilot' | 'manual',
-    leverage: number,
-): LoggedTrade => ({
+export const buildEntryNotHitRow = (message: Message, leverage: number): LoggedTrade => ({
     id: message.id,
     source: 'manual',
     analysis: withDetectedTradeType(message.analysis!),
@@ -216,9 +211,8 @@ export const buildEntryNotHitRow = (
     decidedAt: message.analysis!.createdAt || message.createdAt || new Date().toISOString(),
     outcomeResolvedAt: new Date().toISOString(),
     ...(message.planId ? { planId: message.planId } : {}),
-    resolutionSource,
+    resolutionSource: 'autopilot',
     leverage,
-    correctedEntry,
     modelsUsed: message.modelsUsed,
     patternMemoryGate: message.patternMemoryGate,
 });

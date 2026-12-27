@@ -76,8 +76,6 @@ interface UseUserProfileLoaderArgs {
     setIsStrategiesEnabled: React.Dispatch<React.SetStateAction<boolean>>;
     setCustomInstructions: React.Dispatch<React.SetStateAction<CustomInstructionsMap>>;
     setIsHybridIntelligenceEnabled: React.Dispatch<React.SetStateAction<boolean>>;
-    setIsAutoCapturing: React.Dispatch<React.SetStateAction<boolean>>;
-    setIsEntryNotHitCapturing: React.Dispatch<React.SetStateAction<boolean>>;
     setAutopilotResolutions: React.Dispatch<React.SetStateAction<Record<string, AutopilotResolution>>>;
 
     setInput: React.Dispatch<React.SetStateAction<string>>;
@@ -121,8 +119,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         setIsStrategiesEnabled,
         setCustomInstructions,
         setIsHybridIntelligenceEnabled,
-        setIsAutoCapturing,
-        setIsEntryNotHitCapturing, setAutopilotResolutions,
+        setAutopilotResolutions,
         setInput, setImages,
         setIsLoading, setActiveUsername, setExistingUsernames, setIsUserModalOpen,
         toast, profileReadyRef,
@@ -201,8 +198,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
 
         setIsHybridIntelligenceEnabled(profile.settings?.isHybridIntelligenceEnabled ?? false);
 
-        setIsAutoCapturing(profile.settings?.isAutoCapturing ?? false);
-        setIsEntryNotHitCapturing(profile.settings?.isEntryNotHitCapturing ?? false);
 
         const loadedMemoryConfig = providerConfigs.find(p => p.id === profile.settings?.memoryProvider) || null;
         setMemoryConfig(loadedMemoryConfig);
@@ -215,7 +210,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         setUseAlgorithmicInsights, setIsGlobalMemoryEnabled, setIsStrategiesEnabled,
         setCustomInstructions,
         setIsHybridIntelligenceEnabled,
-        setIsAutoCapturing, setIsEntryNotHitCapturing,
  setMemoryConfig, setMemoryModel,
     ]);
 
@@ -235,8 +229,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         setMemoryModel('');
         setCustomInstructions({ general: [] });
         setIsHybridIntelligenceEnabled(false);
-        setIsAutoCapturing(false);
-        setIsEntryNotHitCapturing(false);
         setActiveFrameworks(DEFAULT_FRAMEWORKS);
         setSummaryCharLimit(4000);
         const firstReady = getFirstReadyProvider(providerConfigs);
@@ -261,8 +253,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
                     isGlobalMemoryEnabled: false,
                     customInstructions: { general: [] },
                     isHybridIntelligenceEnabled: false,
-                    isAutoCapturing: false,
-                    isEntryNotHitCapturing: false,
                     useAlgorithmicSummary: false,
                     useAlgorithmicInsights: false,
                     memoryProvider: '',
@@ -276,7 +266,6 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
         setActiveFrameworks, setConversationHistory,
         setCustomInstructions, setFinalTradeSummary,
         setGlobalMemory, setImages, setInput,
-        setIsAutoCapturing, setIsEntryNotHitCapturing,
         setIsGlobalMemoryEnabled, setIsHybridIntelligenceEnabled,
         setLoggedTrades, setMemoryConfig,
         setMemoryModel, setSummarizationModel,
