@@ -8,7 +8,7 @@
  * The app counts those locally (services/learning/featureUsage.ts — never sent
  * anywhere; it travels only inside the trader's own backup). This script reads
  * the counters and the learning stores out of a backup and applies the keep /
- * cut lines that `featureUsage › usageReport` fixes (documented in
+ * cut lines that `usageReport.ts › usageReport` fixes (documented in
  * docs/engineering/benchmarks.md).
  *
  *   --backup <file>   an exported August backup (Settings → Backup)
@@ -41,6 +41,7 @@ const main = async () => {
 
     const m = ab.loadModules([
         `export * as fu from './src/services/learning/featureUsage';`,
+        `export * as ur from './src/services/learning/usageReport';`,
         `export * as dr from './src/services/learning/deskReview/reviewRecord';`,
         `export * as rules from './src/services/learning/deskReview/deskRules';`,
         `export * as gc from './src/services/learning/caseBook/gradedCases';`,
@@ -55,8 +56,8 @@ const main = async () => {
     console.log(`usage-benchmark: ${path.basename(String(args.backup))}, user "${user}", ${days} day(s) from ${since}; ${dayKeys.length} day(s) of counters in the backup`);
     if (dayKeys.length === 0) console.log('  (no feature_usage_v1 counters — this backup predates them, or nothing was used yet)');
 
-    console.log('\n── harness features (lines fixed in featureUsage › usageReport) ──');
-    for (const r of m.fu.usageReport(t)) {
+    console.log('\n── harness features (lines fixed in usageReport.ts › usageReport) ──');
+    for (const r of m.ur.usageReport(t)) {
         console.log(`${r.feature.padEnd(22)} ${r.verdict.padEnd(15)} ${r.metric}: ${r.value === null ? '—' : `${Math.round(r.value * 100)}%`} (n=${r.n}) — ${r.why}`);
     }
 

@@ -1,23 +1,13 @@
 /**
- * learningPassWiring — the ONE adapter between the turn pipeline and the two
- * background learning passes (post-turn review + periodic Dream).
+ * Runs the two background learning jobs, the review after a turn and the Dream, on August's real stores.
  *
- * WHY THIS EXISTS. `backgroundReview.ts` and `memoryDream/` are pure,
- * offline-testable cores: they take injected emitters/gatherers and never
- * import the app. This module is the app-side half — it binds the review's
- * `emit` to the REAL receipted executors (`applyCuratedMemoryOps`,
- * `skillManage`), binds the Dream's defaults to the real stores, and exposes
- * the two fire-and-forget hooks the turn runner and the profile loader call.
- *
- * THE BOUNDARY IS ENFORCED TWICE: `backgroundReview` refuses any tool outside
- * its allow-list before the emitter runs, and this adapter routes ONLY the
- * two whitelisted tools to their executors. A signal-ledger, trade or code
- * write has no path through here.
+ * `backgroundReview.ts` and `memoryDream/` do not import the app, so they can be tested alone. This file connects them,
+ * and lets the review save only memories and skills.
  */
 
 import { getHarnessSettings } from '../../utils/harnessSettings';
 import { readSignals } from '../signals/signalLedger';
-import { buildExecutionAutopsy, formatAutopsyForPrompt } from './executionAutopsyCore';
+import { buildExecutionAutopsy, formatAutopsyForPrompt, type ExecutionAutopsyReport } from './executionAutopsyCore';
 import { getPaperAccount } from '../paper/PaperBrokerService';
 import { getActiveUsername } from '../../utils/activeUser';
 import {
@@ -28,7 +18,7 @@ import {
 } from './backgroundReview';
 import { runMemoryDream, type DreamRunResult } from './memoryDream/runMemoryDream';
 
-/** The known desk-tool names, for `skill_manage`'s registered-tool check. */
+/** `skillManage` needs these to check the tools a skill names. */
 const knownDeskToolNames = async (): Promise<Set<string>> => {
     try {
         const { DESK_TOOL_DEFINITIONS, CHART_ACTION_TOOL_DEFS } = await import('../analysis/DeskToolsService');
@@ -42,18 +32,15 @@ const knownDeskToolNames = async (): Promise<Set<string>> => {
     }
 };
 
-/** Route one whitelisted emission to its executor and return its receipt. */
-const emit = async (emission: BackgroundReviewEmission): Promise<{ ok: boolean; undoSnapshot?: unknown; error?: string }> => {
-    // Belt-and-suspenders: the review already refuses non-whitelisted tools;
-    // this adapter would not know how to execute one anyway.
-    if (!BACKGROUND_REVIEW_ALLOWED_TOOLS.has(emission.tool)) {
-        return { ok: false, error: `"${emission.tool}" is not a background-review tool (memory | skill_manage only).` };
-    }
-    // DURABLE REFUSAL: a rule the trader already undid or rejected must not be
-    // re-derived by the next review or Dream in another session. The check is
-    // on a normalized semantic fingerprint, not on the receipt id.
-    const { isRejectedFingerprint } = await import('./rejectedFingerprints');
-    const fingerprintArgs = emission.tool === 'memory'
+interface EmitResult {
+    ok: boolean;
+    undoSnapshot?: unknown;
+    error?: string;
+}
+
+/** Must be built the same way as when an undo is recorded (`writeReceipts.ts`), or a refused idea is not recognised. */
+const fingerprintArgsOf = (emission: BackgroundReviewEmission): { kind: string; target: string; content: string } => {
+    return emission.tool === 'memory'
         ? {
             kind: 'memory',
             target: String((emission.args as { target?: unknown }).target ?? ''),
@@ -67,23 +54,10 @@ const emit = async (emission: BackgroundReviewEmission): Promise<{ ok: boolean; 
             target: String((emission.args as { slug?: unknown }).slug ?? ''),
             content: [String((emission.args as { body?: unknown }).body ?? ''), String((emission.args as { description?: unknown }).description ?? '')].join(' | '),
         };
-    // A degraded/corrupt rejection store THROWS by design: fail CLOSED. A
-    // background pass must never re-derive a rule the trader may already have
-    // rejected just because the store could not be read.
-    let alreadyRejected: boolean;
-    try {
-        alreadyRejected = await isRejectedFingerprint(fingerprintArgs);
-    } catch (e) {
-        console.warn('[LearningPass] durable rejection store unreadable — write withheld:',
-            e instanceof Error ? e.message : String(e));
-        return { ok: false, error: 'skipped: the durable rejection list could not be read; write withheld' };
-    }
-    if (alreadyRejected) {
-        return { ok: false, error: 'skipped: this rule was previously rejected or undone by the trader (durable rejected list)' };
-    }
-    // A NO-TRADER pass gets the SAME privacy gate as a model call. The review
-    // quotes the trader's raw words into these entries, so filtering here is
-    // the only place the sensitive-memory opt-out can be honoured.
+};
+
+/** The trader is not there to stop a private detail from being saved, so the check a chat write gets runs here too. */
+const privacyRefusal = async (emission: BackgroundReviewEmission): Promise<string | null> => {
     const { filterMemoryWrite } = await import('../../utils/memoryWriteFilters');
     const rawOps = emission.tool === 'memory' ? emission.args.operations : undefined;
     const fields = emission.tool === 'memory'
@@ -96,11 +70,15 @@ const emit = async (emission: BackgroundReviewEmission): Promise<{ ok: boolean; 
     for (const field of fields) {
         if (!field.trim()) continue;
         const verdict = filterMemoryWrite(field);
-        if (verdict.refused) return { ok: false, error: `background write refused: ${verdict.refused}` };
+        if (verdict.refused) return `background write refused: ${verdict.refused}`;
         if (verdict.sensitive && !sensitiveAllowed) {
-            return { ok: false, error: 'background write refused: sensitive-category text with sensitive memory off' };
+            return 'background write refused: sensitive-category text with sensitive memory off';
         }
     }
+    return null;
+};
+
+const write = async (emission: BackgroundReviewEmission): Promise<EmitResult> => {
     if (emission.tool === 'memory') {
         const { applyCuratedMemoryOps } = await import('./curatedMemory/editCuratedMemory');
         const args = emission.args as { target?: unknown; operations?: unknown };
@@ -119,30 +97,32 @@ const emit = async (emission: BackgroundReviewEmission): Promise<{ ok: boolean; 
     return { ok: receipt.ok, undoSnapshot: receipt.undoSnapshot, error: receipt.error };
 };
 
-interface AgentLearningPassInput {
-    /** The session the turn ran in (receipt provenance). */
-    sid: string;
-    /** The trader's raw message this turn. */
-    userMessage: string;
-    /** The assistant's final answer this turn. */
-    assistantMessage: string;
-    /** How many desk-tool calls the turn made. */
-    toolCallCount: number;
-    /** Skill slugs the turn loaded via skill_view. */
-    skillsUsed: string[];
-}
+/** Checks one suggestion of the review and saves it. */
+const emit = async (emission: BackgroundReviewEmission): Promise<EmitResult> => {
+    // The review checks this too. Nothing else may be written from here.
+    if (!BACKGROUND_REVIEW_ALLOWED_TOOLS.has(emission.tool)) {
+        return { ok: false, error: `"${emission.tool}" is not a background-review tool (memory | skill_manage only).` };
+    }
+    const { isRejectedFingerprint } = await import('./rejectedFingerprints');
+    const fingerprintArgs = fingerprintArgsOf(emission);
+    // When the list of refusals cannot be read, nothing is saved: the trader may have refused this.
+    let alreadyRejected: boolean;
+    try {
+        alreadyRejected = await isRejectedFingerprint(fingerprintArgs);
+    } catch (e) {
+        console.warn('[LearningPass] durable rejection store unreadable — write withheld:',
+            e instanceof Error ? e.message : String(e));
+        return { ok: false, error: 'skipped: the durable rejection list could not be read; write withheld' };
+    }
+    if (alreadyRejected) {
+        return { ok: false, error: 'skipped: this rule was previously rejected or undone by the trader (durable rejected list)' };
+    }
+    const refusal = await privacyRefusal(emission);
+    return refusal ? { ok: false, error: refusal } : write(emission);
+};
 
-/**
- * The post-turn background review, against the REAL executors. Fire-and-forget
- * from the caller (never awaited on the streaming path); the returned receipt
- * is for logs/tests. Returns null when the feature is disabled.
- */
-export const maybeRunAgentLearningPass = async (
-    input: AgentLearningPassInput,
-): Promise<BackgroundReviewReceipt | null> => {
-    const settings = getHarnessSettings();
-    if (!settings.backgroundReviewEnabled) return null;
-    let autopsy: Awaited<ReturnType<typeof buildExecutionAutopsy>> | undefined;
+/** What the closed trades say about the trader's execution. Undefined when it is already remembered or was refused. */
+const newAutopsyFindings = async (): Promise<ExecutionAutopsyReport | undefined> => {
     try {
         const username = getActiveUsername() || 'default';
         const [{ getCachedCuratedMemorySnapshot }, { getCuratedMemoryText }, { isRejectedFingerprint }] = await Promise.all([
@@ -153,32 +133,35 @@ export const maybeRunAgentLearningPass = async (
         const signals = readSignals(username).filter(r => r.resolution && r.resolution.status !== 'never_triggered');
         const paper = await getPaperAccount(username);
         const paperTrades = Array.isArray(paper?.closedTrades) ? paper.closedTrades : [];
-        if (signals.length + paperTrades.length > 0) {
-            const report = buildExecutionAutopsy({ signals, paperTrades });
-            if (report.sufficientSample && report.findings.length > 0) {
-                const candidate = formatAutopsyForPrompt(report);
-                const cachedMemory = getCachedCuratedMemorySnapshot(username).memoryMd;
-                const liveMemory = await getCuratedMemoryText('memory', username);
-                const alreadyInMemory = Boolean(
-                    candidate
-                    && (cachedMemory.includes(candidate) || liveMemory.includes(candidate)),
-                );
-                if (!alreadyInMemory && candidate) {
-                    let rejected = false;
-                    try {
-                        rejected = await isRejectedFingerprint(
-                            { kind: 'memory', target: 'memory', content: candidate },
-                            username,
-                        );
-                    } catch {
-                        // Fail-closed: if the rejection store throws, withhold autopsy emission.
-                        rejected = true;
-                    }
-                    if (!rejected) autopsy = report;
-                }
-            }
-        }
-    } catch { /* autopsy stays optional when local stores are unavailable */ }
+        if (signals.length + paperTrades.length === 0) return undefined;
+        const report = buildExecutionAutopsy({ signals, paperTrades });
+        if (!report.sufficientSample || report.findings.length === 0) return undefined;
+        const candidate = formatAutopsyForPrompt(report);
+        const cachedMemory = getCachedCuratedMemorySnapshot(username).memoryMd;
+        const liveMemory = await getCuratedMemoryText('memory', username);
+        if (!candidate || cachedMemory.includes(candidate) || liveMemory.includes(candidate)) return undefined;
+        const rejected = await isRejectedFingerprint({ kind: 'memory', target: 'memory', content: candidate }, username);
+        return rejected ? undefined : report;
+    } catch {
+        // The review can do without it. This also covers a list of refusals that cannot be read.
+        return undefined;
+    }
+};
+
+interface AgentLearningPassInput {
+    sid: string;
+    userMessage: string;
+    assistantMessage: string;
+    toolCallCount: number;
+    /** The skills opened with `skill_view`. */
+    skillsUsed: string[];
+}
+
+/** Null when the review is switched off. Do not wait for it while an answer is streaming. */
+export const maybeRunAgentLearningPass = async (
+    input: AgentLearningPassInput,
+): Promise<BackgroundReviewReceipt | null> => {
+    if (!getHarnessSettings().backgroundReviewEnabled) return null;
     return runBackgroundReview({
         toolCallCount: input.toolCallCount,
         userMessage: input.userMessage,
@@ -186,16 +169,11 @@ export const maybeRunAgentLearningPass = async (
         skillsUsed: input.skillsUsed,
         enabled: true,
         sourceSessionId: input.sid,
-        autopsy,
+        autopsy: await newAutopsyFindings(),
     }, { emit });
 };
 
-/**
- * The periodic Dream, gated on its own settings switch + eligibility
- * (>= 24h + >= 5 new sessions). Fire-and-forget; safe to call after every
- * turn — the gate makes the common case a no-op, and the module lock makes
- * overlapping calls share one run.
- */
+/** Safe to call after every turn: the Dream checks for itself whether it is due, and runs once at a time. */
 export const maybeRunMemoryDreamIfDue = async (): Promise<DreamRunResult | null> => {
     if (!getHarnessSettings().memoryDreamEnabled) return null;
     return runMemoryDream();

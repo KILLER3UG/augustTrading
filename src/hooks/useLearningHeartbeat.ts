@@ -189,7 +189,7 @@ export const useLearningHeartbeat = (activeUsername: string | null, trades: Logg
             void runMonthlyReportIfDue(username, log)
                 .then(res => { if (res) devLog('[MonthlyReport] card generated for period ending', res.generatedAt.slice(0, 10)); })
                 .catch(e => console.warn('[MonthlyReport] pass failed:', e instanceof Error ? e.message : e));
-            void memoryHygiene.then(m => m.runMemoryHygieneIfDue(username, undefined, log))
+            void memoryHygiene.then(m => m.runMemoryHygieneIfDue(username))
                 .catch(e => console.warn('[MemoryHygiene] pass failed:', e instanceof Error ? e.message : e));
         };
 

@@ -20,7 +20,7 @@ const { turnCitationHref, parseTurnCitationHref } = await import('../src/utils/t
 const { expandSearchTerms, scoreWeightedTerms, SYNONYM_WEIGHT } = await import('../src/utils/searchSynonyms');
 const { mergeMemoryHistory, formatDreamHistorySection } = await import('../src/services/learning/memoryDream/memoryHistory');
 const { consolidateMemoryCore } = await import('../src/services/learning/memoryDream/consolidateMemory');
-const fu = await import('../src/services/learning/featureUsage');
+const ur = await import('../src/services/learning/usageReport');
 
 describe('gap 1 — per-chat memory off', () => {
     beforeEach(() => { chatStore.__resetForTests(); });
@@ -149,7 +149,7 @@ describe('gap 4 — synonym search', () => {
     });
 
     it('the usage line judges the lexicon by declared thresholds', () => {
-        const row = (q: number, hit: number) => fu.usageReport({ 'search.query': q, 'search.synonym_hit': hit } as Record<import('../src/services/learning/featureUsage').UsageEvent, number>)
+        const row = (q: number, hit: number) => ur.usageReport({ 'search.query': q, 'search.synonym_hit': hit } as Record<import('../src/services/learning/featureUsage').UsageEvent, number>)
             .find(r => r.feature === 'synonym search')!;
         assert.equal(row(0, 0).verdict, 'UNUSED');
         assert.equal(row(10, 5).verdict, 'NOT ENOUGH USE');

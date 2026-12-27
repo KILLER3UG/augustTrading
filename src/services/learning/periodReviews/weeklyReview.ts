@@ -165,7 +165,7 @@ const runWeeklyReview = async (
 const runWeeklyUpkeep = (username: string, trades: LoggedTrade[]): void => {
     // It checks for itself whether it is due, because this runs again each time a review fails.
     void import('../memoryHygiene')
-        .then(m => m.runMemoryHygieneIfDue(username, undefined, trades))
+        .then(m => m.runMemoryHygieneIfDue(username))
         .catch(() => { /* tried again next time */ });
     // Looks up what price did after recent skipped trades.
     void import('../passMining')

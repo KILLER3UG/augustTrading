@@ -1,14 +1,4 @@
-/**
- * memoryExport — the Markdown export behind Settings → Memory's "Export memory".
- *
- * Claude downloads memory as a zip of Markdown files. August has no zip writer,
- * so this emits ONE Markdown document with the same information: each entry's
- * label, when it was last written, its summary, its details and its provenance.
- * The grouping is the surface's own (You / Topics / Areas), so the file reads
- * like the page it came from.
- *
- * Pure: it takes the entries and returns bytes. The caller owns the download.
- */
+/** The file behind "Export memory" in Settings: one Markdown document, in the same groups as the Memory page. */
 
 import type { ProfileMemoryEntry } from './facts/fact';
 import { memoryEntryTitle } from './memoryTopics';
