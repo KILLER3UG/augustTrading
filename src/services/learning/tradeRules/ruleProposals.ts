@@ -160,10 +160,12 @@ export const ruleProposalRevertOf = (id: string, nowMs = Date.now()): { msLeft: 
     return msLeft > 0 ? { msLeft } : undefined;
 };
 
-export const revertRuleProposal = (id: string, username = getActiveUsername()): void => {
-    if (!ruleProposalRevertOf(id)) return;
+/** False when it was too late. */
+export const revertRuleProposal = (id: string, username = getActiveUsername()): boolean => {
+    if (!ruleProposalRevertOf(id)) return false;
     saveRules(username, readAllRules(username).filter(rule => rule.id !== id));
     revertDeadlines.delete(id);
+    return true;
 };
 
 /** Brings back the card of a saved chat after a restart. */

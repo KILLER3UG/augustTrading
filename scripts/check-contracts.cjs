@@ -219,8 +219,7 @@ const TRADE_RULE_MODULES = ['hindsight', 'promotionChecks', 'candidateLessons', 
 const loadTradeRules = () => {
     const bundle = loadModule('src/services/learning/tradeRules/quadrant.ts',
         Object.fromEntries(TRADE_RULE_MODULES.map(name => [name, `src/services/learning/tradeRules/${name}.ts`])));
-    const rules = Object.assign({}, ...TRADE_RULE_MODULES.map(name => bundle[name]));
-    return { ...rules, clearTradeRulesForTests: () => { rules.clearRuleProposalsForTests(); rules.clearCandidateLessonsForTests(); } };
+    return Object.assign({}, ...TRADE_RULE_MODULES.map(name => bundle[name]));
 };
 
 const NOTEBOOK_MODULES = ['loadNotebook', 'notebookState', 'modelNotes', 'tradeDiary', 'tradeLessons'];
@@ -7455,7 +7454,7 @@ const checkAgentHandExecutor = async () => {
     installStorage();
     try {
         sp.__clearSessionPlansForTests();
-        rl.clearTradeRulesForTests();
+        rl.clearRuleProposalsForTests();
 
         const badPlan = sp.checkSessionPlanProposal({ focusPairs: [], sessionBias: 'Long', invalidations: ['x'], maxTrades: 2, maxLossR: 1, reason: 'r' });
         ok('phase5: session plan refuses an empty focus list', badPlan.ok === false);
@@ -7577,7 +7576,7 @@ const checkAgentHandExecutor = async () => {
             && rl.readRuleDecision(dr.proposal.id, 'scoped-user') === 'dismissed'
             && rl.readRuleDecision(dr.proposal.id, 'other-user') === undefined
             && (() => {
-                rl.clearTradeRulesForTests();
+                rl.clearRuleProposalsForTests();
                 return rl.readRuleDecision(dr.proposal.id, 'scoped-user') === 'dismissed';
             })());
 
@@ -7588,7 +7587,7 @@ const checkAgentHandExecutor = async () => {
         if (prior === undefined) delete global.localStorage;
         else global.localStorage = prior;
         sp.__clearSessionPlansForTests();
-        rl.clearTradeRulesForTests();
+        rl.clearRuleProposalsForTests();
     }
 })();
 

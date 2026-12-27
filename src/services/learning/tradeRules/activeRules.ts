@@ -84,3 +84,9 @@ export const formatRuleAppliedForModel = (rule: ActiveTradingRule): string => ha
     + ` It is active for ${rule.ttlDays} days / ${rule.ttlTrades} new trades from confirmation.`
     + ` A revert is the trader's call; do not re-propose the same rule without new evidence.`,
 );
+
+export const formatRuleRevertedForModel = ({ title, when, action }: Pick<ActiveTradingRule, 'title' | 'when' | 'action'>): string => harnessTurn(
+    `[RULE REVERTED — the app, not the trader] The trader reverted the confirmed rule "${title}":`
+    + ` when ${when}; then ${action}.`
+    + ` It no longer applies; do not re-propose the same rule without something new.`,
+);

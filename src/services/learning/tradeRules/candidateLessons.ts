@@ -23,17 +23,12 @@ export interface CandidateLesson {
 
 const lessonsKey = (username: string): string => `candidate_lessons_v1_${username}`;
 
-/** By pattern. Filled when lessons are read or recorded, not when the app starts. */
-const lessons = new Map<string, CandidateLesson>();
-
 export const patternKeyOf = (name: string): string => name.trim().toLowerCase().replace(/\s+/g, '-');
 
 export const readCandidateLessons = (username = getActiveUsername()): CandidateLesson[] => {
     try {
         const saved: unknown = JSON.parse(localStorage.getItem(lessonsKey(username)) ?? '[]');
-        if (!Array.isArray(saved)) return [];
-        for (const lesson of saved as CandidateLesson[]) lessons.set(patternKeyOf(lesson.patternKey), lesson);
-        return saved as CandidateLesson[];
+        return Array.isArray(saved) ? saved as CandidateLesson[] : [];
     } catch {
         return [];
     }
@@ -45,7 +40,8 @@ export const recordCandidateLesson = ({ trade, username = getActiveUsername(), .
 ): CandidateLesson => {
     const patternKey = patternKeyOf(lesson.patternKey);
     const now = new Date().toISOString();
-    const known = lessons.get(patternKey);
+    const saved = readCandidateLessons(username);
+    const known = saved.find(l => l.patternKey === patternKey);
     const candidate: CandidateLesson = known
         ? { ...known, tradeIds: [...new Set([...known.tradeIds, trade.id])], updatedAt: now }
         : {
@@ -56,10 +52,10 @@ export const recordCandidateLesson = ({ trade, username = getActiveUsername(), .
             createdAt: now,
             updatedAt: now,
         };
-    lessons.set(patternKey, candidate);
+    const lessons = known ? saved.map(l => l === known ? candidate : l) : [...saved, candidate];
     try {
-        localStorage.setItem(lessonsKey(username), JSON.stringify([...lessons.values()]));
-    } catch { /* storage is full or blocked: the lesson is kept until a restart */ }
+        localStorage.setItem(lessonsKey(username), JSON.stringify(lessons));
+    } catch { /* storage is full or blocked: the saved lessons stay as they were */ }
     return candidate;
 };
 
@@ -71,5 +67,3 @@ export const learningFedByTrade = (
     const promoted = new Set(fed.map(l => l.promotedRuleId));
     return { lessons: fed, rules: readAllRules(username).filter(r => promoted.has(r.id) || r.tradeIds.includes(tradeId)) };
 };
-
-export const clearCandidateLessonsForTests = (): void => lessons.clear();
