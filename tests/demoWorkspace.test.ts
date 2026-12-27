@@ -1,0 +1,51 @@
+/**
+ * The public demo's sample workspace must never pass for a record: every place
+ * a visitor reads it says "Sample", every row stays out of the real stats, and
+ * nothing in it can arm a watcher against the live tape.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+
+const { buildDemoProfile, DEMO_WORKSPACE_NAME } = await import('../src/services/demo/demoWorkspace');
+const { filterTradesBySimulationMode } = await import('../src/services/tracking/paperExecution');
+const { plannedRiskRewardSigned } = await import('../src/utils/riskReward');
+
+const NOW = Date.UTC(2026, 11, 27);
+const profile = buildDemoProfile(NOW);
+
+test('the workspace, the chat, its answer and every journal row say Sample', () => {
+    assert.match(DEMO_WORKSPACE_NAME, /^Sample/);
+    const [chat] = profile.conversations;
+    assert.match(chat.title ?? '', /^Sample/);
+    const answer = chat.messages.find(m => m.role === 'ai');
+    assert.match(answer?.text ?? '', /^\*\*Sample answer\.\*\* .*No AI model produced it/);
+    assert.equal(answer?.modelsUsed, undefined, 'no model may be credited');
+    for (const t of profile.tradeLog) {
+        assert.match(t.analysis.strategy, /^Sample/);
+        assert.match(t.postMortem ?? '', /^Sample note/);
+    }
+});
+
+test('the rows are simulated, settled and geometrically valid', () => {
+    assert.ok(profile.tradeLog.length > 0);
+    assert.equal(filterTradesBySimulationMode(profile.tradeLog, 'real').length, 0);
+    for (const t of profile.tradeLog) {
+        assert.notEqual(t.outcome, 'PENDING');
+        assert.ok(Date.parse(t.timestamp) < Date.parse(t.outcomeResolvedAt ?? ''));
+        assert.ok(Date.parse(t.outcomeResolvedAt ?? '') < NOW);
+        const a = t.analysis;
+        const rr = plannedRiskRewardSigned({
+            entry: Number(a.entryPoints[0].price), stopLoss: Number(a.stopLoss),
+            takeProfits: a.takeProfit.map(x => Number(x.price)), direction: a.direction as 'Long' | 'Short',
+        });
+        assert.ok(rr.ratio > 0, `${a.coinName} levels are on the wrong side`);
+    }
+    assert.ok(profile.conversations[0].messages.every(m => !m.outcome && !m.proposal));
+});
+
+test('only the demo build reaches the seed', () => {
+    const entry = readFileSync('src/index.tsx', 'utf8');
+    assert.match(entry, /VITE_DEMO_WORKSPACE !== '1'\) return;/);
+    assert.match(readFileSync('vercel.json', 'utf8'), /VITE_DEMO_WORKSPACE=1 npm run build/);
+});
