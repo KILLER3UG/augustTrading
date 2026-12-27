@@ -21,8 +21,6 @@ import type {
     SaveExchangeConnectionInput,
 } from '../../types/exchange';
 import type { LoggedTrade } from '../../types/trade';
-import { closedFillToLoggedTrade } from './exchangeCore';
-import { getActiveUsername } from '../../utils/activeUser';
 
 type ExchangeListener = (connections: ExchangeConnectionMeta[]) => void;
 type RealOrderJournalSink = (trade: LoggedTrade) => void;
@@ -93,25 +91,6 @@ export const deleteExchangeConnection = async (connectionId: string): Promise<bo
     return res.removed === true;
 };
 
-export const syncClosedFillsFromSnapshot = (snapshot: ExchangeAccountSnapshot): LoggedTrade[] => {
-    const fills = snapshot.recentClosedFills ?? [];
-    if (fills.length === 0) return [];
-    const targetUser = getActiveUsername();
-    const trades = fills.map(f => closedFillToLoggedTrade(f, snapshot));
-    for (const trade of trades) {
-        publishRealOrderTrade(trade);
-    }
-    // Archive closed fills into the unified training archive + best-effort zero-lookahead backfill
-    void Promise.all([
-        import('../learning/trainingArchive'),
-        import('../journal/indicatorBackfill'),
-    ]).then(async ([archMod, backMod]) => {
-        await archMod.upsertTrainingRecords(trades.map(t => archMod.trainingRecordFromLoggedTrade(t)), targetUser);
-        await backMod.backfillTrainingCorpus({ user: targetUser, trades, maxRecords: Math.min(10, trades.length) });
-    }).catch(() => { /* best-effort training archive enrichment */ });
-    return trades;
-};
-
 export const testExchangeConnection = async (
     connectionId: string,
 ): Promise<ExchangeAccountSnapshot> => {
@@ -119,7 +98,8 @@ export const testExchangeConnection = async (
     if (!bridge) throw new Error('Desktop app required to test exchange connections.');
     const res = await bridge.testConnection(connectionId);
     if (!res.ok || !res.snapshot) throw new Error(res.error || 'Connection test failed');
-    syncClosedFillsFromSnapshot(res.snapshot);
+    // Lazy: the risk card loads this service at startup, and only a sync needs it.
+    await (await import('./closedFillSync')).syncClosedFills(res.snapshot);
     return res.snapshot;
 };
 

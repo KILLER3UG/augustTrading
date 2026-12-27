@@ -207,7 +207,8 @@ pub fn parse_npm_cmd_shim_script(shim_dir: &Path, shim_text: &str) -> Option<Pat
                     && !rel_raw.starts_with('/')
                     && !rel_raw.contains(':')
                 {
-                    let rel_path = Path::new(rel_raw);
+                    // Shims use backslashes, which only Windows reads as separators.
+                    let rel_path: PathBuf = rel_raw.split(['\\', '/']).collect();
                     let all_normal = rel_path
                         .components()
                         .all(|c| matches!(c, std::path::Component::Normal(_)));
