@@ -4,7 +4,7 @@
  * regime, and recent lessons. Each block has its own size budget.
  */
 
-import { extractLessonFromPostMortem } from '../../services/learning/MemoryFilesService';
+import { extractLessonFromPostMortem } from '../../services/learning/notebook/postMortemLesson';
 import { mineCoinFromPrompt, mineDirectionFromPrompt, minePatternFromPrompt } from '../../utils/patternMining';
 import { getMemoryFilesContext } from '../../services/learning/MemoryRetrievalService';
 import { listRetrievedMemorySources, type MemoryRetrievalQuery, type RetrievedMemorySource } from '../../services/learning/MemoryRetrievalService';

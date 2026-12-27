@@ -1,4 +1,4 @@
-import { getMemoryFiles, slugifyName } from '../learning/MemoryFilesService';
+import { getMemoryFiles, slugifyName } from '../learning/notebook/notebookState';
 import { clipNote } from '../../utils/harnessMarks';
 import { baseOf } from '../../utils/symbol';
 import { escapeRegExp } from '../../utils/escapeRegExp';

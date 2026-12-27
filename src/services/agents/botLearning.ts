@@ -25,15 +25,11 @@ import type { LoggedTrade } from '../../types';
 import { getMemoryFilesContext, type MemoryRetrievalQuery } from '../learning/MemoryRetrievalService';
 import { recordMemoryInjection } from '../learning/MemoryInjectionService';
 import { readBotMemoryMarkdown, botMemoryFolderName } from '../bots/BotMemoryService';
-import {
-    createMemoryFile,
-    createMemoryFolder,
-    findFolderByName,
-    getMemoryFiles,
-    updateMemoryFile,
-    extractLessonFromPostMortem,
-} from '../learning/MemoryFilesService';
-import { appendDiaryEntry, syncRecurringMistakes } from '../learning/MemoryFilesService';
+import { createMemoryFile, createMemoryFolder, updateMemoryFile } from '../learning/notebook/notebookFiles';
+import { findFolderByName, getMemoryFiles } from '../learning/notebook/notebookState';
+import { extractLessonFromPostMortem } from '../learning/notebook/postMortemLesson';
+import { appendDiaryEntry } from '../learning/notebook/tradeDiary';
+import { syncRecurringMistakes } from '../learning/notebook/tradeLessons';
 import { phtDayKey } from '../../utils/timezone';
 import { mineCoinFromPrompt, mineDirectionFromPrompt, minePatternFromPrompt } from '../../utils/patternMining';
 import { hasLessonLabel, parseLessonToken, stripLessonLabel } from '../../utils/lessonToken';

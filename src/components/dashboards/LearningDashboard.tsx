@@ -6,7 +6,7 @@ import { humanizeSkillTitle } from '../../utils/uiFormatting';
 import { fmtPercent } from '../../utils/formatters';
 import { fmtSignedR } from '../../utils/riskReward';
 import { computeLearningProfile } from '../../services/learning/SelfLearningService';
-import { computeTopLessons } from '../../services/learning/MemoryFilesService';
+import { computeTopLessons } from '../../services/learning/notebook/tradeLessons';
 import { readSignals } from '../../services/signals/signalLedger';
 import { getPaperAccount, subscribePaperAccount } from '../../services/paper/PaperBrokerService';
 import type { PaperSettledTrade } from '../../services/paper/paperCore';

@@ -17,7 +17,8 @@ import { ProviderConfig } from '../../types/provider';
 import { getPrompt } from '../infrastructure/PromptOverrideService';
 import { getQuickResponse } from '../providers/GenericAnalysisService';
 import { extractAndParseJson } from '../../utils/jsonUtils';
-import { getMemoryFilesIndex, ModelNote } from './MemoryFilesService';
+import { ModelNote } from './notebook/modelNotes';
+import { getMemoryFilesIndex } from './notebook/notebookMap';
 
 // Exported so `constants/promptRegistry.ts` can IMPORT the built-in default instead of
 // restating it: the registry's copy used to be shorter than the real prompt and was

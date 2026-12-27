@@ -16,8 +16,12 @@
  */
 
 import {
-    createMemoryFile, deleteMemoryFile, getMemoryFiles, updateMemoryFile, createMemoryFolder,
-} from '../learning/MemoryFilesService';
+    createMemoryFile,
+    deleteMemoryFile,
+    updateMemoryFile,
+    createMemoryFolder,
+} from '../learning/notebook/notebookFiles';
+import { getMemoryFiles } from '../learning/notebook/notebookState';
 import { getActiveUsername } from '../../utils/activeUser';
 import { SelfChangeSchema, type SelfChange, type SelfChangeStatus } from '../../schemas/selfChange';
 

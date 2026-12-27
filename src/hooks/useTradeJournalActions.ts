@@ -1,6 +1,6 @@
 import { useCallback, type Dispatch, type MutableRefObject, type SetStateAction } from 'react';
 import type { ConfirmOptions } from '../components/shared/ConfirmDialog';
-import { syncPatternMemory } from '../services/learning/MemoryFilesService';
+import { syncPatternMemory } from '../services/learning/notebook/patternMemoryNote';
 import * as MemoryService from '../services/learning/MemoryService';
 import { generateFinalSummary } from '../services/providers/GenericAnalysisService';
 import { OutcomeAutopilotService } from '../services/ui/OutcomeAutopilotService';

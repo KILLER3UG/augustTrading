@@ -2,7 +2,7 @@
 import React, { useMemo, useState } from 'react';
 import { AlertTriangle, CheckCircle, ChevronDownIcon } from '../../shared/Icons';
 import { LoggedTrade, TradeOutcome } from '../../../types';
-import type { TopLesson } from '../../../services/learning/MemoryFilesService';
+import type { TopLesson } from '../../../services/learning/notebook/tradeLessons';
 import { decidedAtOf } from '../../../utils/journalAnalytics';
 import { REGIMES } from './shared';
 import { DONE, readingToneClass, toneClass, TONE } from '../../../utils/runStatus';

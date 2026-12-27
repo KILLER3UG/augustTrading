@@ -132,7 +132,7 @@ test('memoryOffload advances its signal stamp only when the schema write lands',
     storage.setItem('last_active_user', user);
     const { appendSignalEvent, __clearSignalLedgerForTests } = await import('../src/services/signals/signalLedger');
     const { runMemoryOffloadIfDue } = await import('../src/services/learning/memoryOffload');
-    const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
+    const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
     const { getPreferenceObject, setPreferenceObject } = await import('../src/services/infrastructure/PreferencesService');
     const { currentSessionDateKey } = await import('../src/services/trade/sessionPlan');
     await initMemoryFiles(user);
@@ -174,7 +174,7 @@ test('memoryOffload drains a backlog wider than its per-pass cap, oldest first',
     storage.setItem('last_active_user', user);
     const { appendSignalEvent, __clearSignalLedgerForTests } = await import('../src/services/signals/signalLedger');
     const { runMemoryOffloadIfDue, OFFLOAD_MAX_COINS } = await import('../src/services/learning/memoryOffload');
-    const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
+    const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
     const { getPreferenceObject, setPreferenceObject } = await import('../src/services/infrastructure/PreferencesService');
     const { currentSessionDateKey } = await import('../src/services/trade/sessionPlan');
     await initMemoryFiles(user);
@@ -226,17 +226,19 @@ test('bounded note writer prunes only after a successful create', async (t) => {
     const user = 'waveA-notes-user';
     restoreActiveUser(t);
     storage.setItem('last_active_user', user);
-    const mem = await import('../src/services/learning/MemoryFilesService');
-    await mem.initMemoryFiles(user);
+    const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
+    const { writeModelNote } = await import('../src/services/learning/notebook/modelNotes');
+    const { getMemoryFiles } = await import('../src/services/learning/notebook/notebookState');
+    await initMemoryFiles(user);
     const folder = 'waveA-notes';
     // Write past the cap: with prune-after-create the count settles at the cap
     // instead of growing, and the newest note is always kept.
     for (let i = 0; i < 50; i += 1) {
-        await mem.writeModelNote({ folder, fileName: `note-${i}`, content: `note ${i}` }, user);
+        await writeModelNote({ folder, fileName: `note-${i}`, content: `note ${i}` }, user);
     }
-    const folderId = mem.getMemoryFiles().folders.find(f => f.name.toLowerCase() === folder.toLowerCase())?.id;
+    const folderId = getMemoryFiles().folders.find(f => f.name.toLowerCase() === folder.toLowerCase())?.id;
     assert.ok(folderId);
-    const notes = (): string[] => mem.getMemoryFiles().files
+    const notes = (): string[] => getMemoryFiles().files
         .filter(f => f.folderId === folderId)
         .map(f => f.name)
         .sort();
@@ -249,13 +251,13 @@ test('bounded note writer prunes only after a successful create', async (t) => {
     // A FAILED create loses nothing: the old order had already pruned.
     await withNotebookWriteFailure(user, async () => {
         await assert.rejects(
-            () => mem.writeModelNote({ folder, fileName: 'note-failed', content: 'never lands' }, user),
+            () => writeModelNote({ folder, fileName: 'note-failed', content: 'never lands' }, user),
         );
     });
     assert.deepEqual(notes(), atCap, 'a failed create prunes zero notes');
 
     // A SUCCEEDING create prunes the overflow after it lands.
-    await mem.writeModelNote({ folder, fileName: 'note-after', content: 'lands' }, user);
+    await writeModelNote({ folder, fileName: 'note-after', content: 'lands' }, user);
     const after = notes();
     assert.equal(after.length, cap, 'still bounded');
     assert.ok(after.includes('note-after.md'), 'the new note is durable');

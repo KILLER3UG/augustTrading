@@ -185,14 +185,15 @@ describe('desk_state', () => {
     });
 
     it('a correction waiting on a private note does not name it, and on another note does', async () => {
-        const files = await import('../src/services/learning/MemoryFilesService');
+        const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
+        const { getMemoryFiles } = await import('../src/services/learning/notebook/notebookState');
         const facts = await import('../src/services/learning/profileMemory');
         localStorage.setItem('harness_settings_v1', JSON.stringify({ sensitiveMemoryEnabled: true }));
-        await files.initMemoryFiles(getActiveUsername());
+        await initMemoryFiles(getActiveUsername());
         for (const [slug, sensitive] of [['divorce-costs', true], ['likes-retests', false]] as const) {
             facts.rememberProfileMemory({ slug, kind: 'user', description: slug, body: 'text', sensitive });
         }
-        const saved = () => files.getMemoryFiles().files.filter(f => /^(divorce-costs|likes-retests)\.md$/.test(f.name));
+        const saved = () => getMemoryFiles().files.filter(f => /^(divorce-costs|likes-retests)\.md$/.test(f.name));
         for (let i = 0; i < 80 && saved().length < 2; i += 1) await new Promise(res => setTimeout(res, 25)); // the write is queued
         const all = saved();
         const amend = (name: string) => {

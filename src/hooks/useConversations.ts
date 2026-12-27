@@ -27,7 +27,7 @@ import {
 // messages array is re-serialised on the debounced save either way; that cost is
 // now the owner's to accept rather than one this hook pays on their behalf.
 // The one limit that remains on this path is the storage quota itself, and a
-// refused write is reported (MemoryFilesService.getNotebookWriteFailure), not
+// refused write is reported (getNotebookWriteFailure), not
 // swallowed.
 
 /** A manual title is a NAME, not a message: whitespace is collapsed and the

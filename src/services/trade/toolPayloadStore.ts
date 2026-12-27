@@ -48,7 +48,7 @@ export interface StoredToolPayload {
 }
 
 /** What went wrong when a payload could not be kept. Modelled on
- *  `MemoryFilesService.getNotebookWriteFailure`: a sticky record, because the
+ *  `getNotebookWriteFailure`: a sticky record, because the
  *  alternative is a `console.warn` inside a streaming loop that nobody reads and
  *  that turns lost bytes into an invisible state. */
 export interface PayloadWriteFailure {

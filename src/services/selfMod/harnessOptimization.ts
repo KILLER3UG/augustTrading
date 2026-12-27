@@ -71,7 +71,7 @@ import { PROMPT_REGISTRY } from '../../constants/promptRegistry';
 import { readSignals, signalEndedAt } from '../signals/signalLedger';
 import { computeNEffective } from '../analysis/journalTools';
 import { getActiveUsername } from '../../utils/activeUser';
-import { getMemoryFiles } from '../learning/MemoryFilesService';
+import { getMemoryFiles } from '../learning/notebook/notebookState';
 import { collectMarketSchemaFacts, learnedSchemaTraps, syncMarketSchema, MARKET_SCHEMA_FOLDER } from '../learning/MarketSchemaService';
 import { getPrompt, savePromptOverride } from '../infrastructure/PromptOverrideService';
 import { writeSelfChange, liveSelfChanges } from './SelfChangeLedger';

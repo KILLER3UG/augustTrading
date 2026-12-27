@@ -9,11 +9,9 @@ import {
 } from '../services/backtesting/ModelPerformanceService';
 import { initPromptOverrides } from '../services/infrastructure/PromptOverrideService';
 import { initStrategyDocs } from '../services/infrastructure/StrategyService';
-import {
-    initMemoryFiles,
-    syncProfileMemory,
-    syncPatternMemory,
-} from '../services/learning/MemoryFilesService';
+import { initMemoryFiles } from '../services/learning/notebook/loadNotebook';
+import { syncPatternMemory } from '../services/learning/notebook/patternMemoryNote';
+import { syncProfileMemory } from '../services/learning/notebook/profileNote';
 import { hydrateRegimeLedger } from '../services/learning/regimeLedger';
 import { runWeeklyReviewIfDue } from '../services/learning/weeklyReview';
 import { runMonthlyReportIfDue } from '../services/learning/monthlyReport';

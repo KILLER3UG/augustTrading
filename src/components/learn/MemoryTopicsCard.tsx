@@ -2,13 +2,9 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { NotebookPen, Pencil, Trash2 } from '../shared/Icons';
 import { useToastActions } from '../shared/Toast';
 import { useConfirmDialog } from '../shared/ConfirmDialog';
-import {
-    deleteMemoryFile,
-    getMemoryFiles,
-    getMemoryFilesOwner,
-    subscribeMemoryFilesChanged,
-    updateMemoryFile,
-} from '../../services/learning/MemoryFilesService';
+import { deleteMemoryFile, updateMemoryFile } from '../../services/learning/notebook/notebookFiles';
+import { getMemoryFiles, getMemoryFilesOwner } from '../../services/learning/notebook/notebookState';
+import { subscribeMemoryFilesChanged } from '../../services/learning/notebook/saveNotebook';
 import {
     memorySectionLabel,
     memoryUpdatedLabel,

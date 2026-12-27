@@ -11,7 +11,7 @@ import { installStorageShim, installWindowShim } from './helpers/testEnvironment
 const shim = installStorageShim();
 installWindowShim({ localStorage: shim.storage });
 
-const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
+const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
 const { listSkillFiles } = await import('../src/services/learning/SkillFileService');
 const { importRemoteSkillPack, PACK_MAX_FILES_PER_SKILL, PACK_MAX_SKILLS } = await import('../src/services/learning/remoteSkillPack');
 

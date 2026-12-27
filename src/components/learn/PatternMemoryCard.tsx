@@ -14,12 +14,9 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { FileText as FileTextIcon, RefreshCw as RefreshIcon } from '../shared/Icons';
 import MarkdownContent from '../shared/MarkdownContent';
-import {
-    getMemoryFiles,
-    subscribeMemoryFilesChanged,
-    toPatternMemoryMarkdown,
-    patternMemoryStatsFromTrades,
-} from '../../services/learning/MemoryFilesService';
+import { getMemoryFiles } from '../../services/learning/notebook/notebookState';
+import { toPatternMemoryMarkdown, patternMemoryStatsFromTrades } from '../../services/learning/notebook/patternMemoryNote';
+import { subscribeMemoryFilesChanged } from '../../services/learning/notebook/saveNotebook';
 import type { LoggedTrade } from '../../types';
 
 interface PatternMemoryCardProps {

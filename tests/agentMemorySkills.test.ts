@@ -192,10 +192,10 @@ describe('2A — bounded curated memory (USER.md 1,500 / MEMORY.md 2,500)', () =
     it('legacy Notebook prose migrates once, preserving the originals and the 2,500 cap', async () => {
         const MU = 'migration-probe';
         await withUser(MU, async () => {
-            const {
-                initMemoryFiles, getMemoryFiles, withNotebookWriteLock, findFolderByName,
-                upsertHarnessFileUnlocked,
-            } = await import('../src/services/learning/MemoryFilesService');
+            const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
+            const { upsertHarnessFileUnlocked } = await import('../src/services/learning/notebook/notebookFiles');
+            const { getMemoryFiles, findFolderByName } = await import('../src/services/learning/notebook/notebookState');
+            const { withNotebookWriteLock } = await import('../src/services/learning/notebook/saveNotebook');
             const { migrateLegacyNotebookToCuratedMemory, getCuratedMemoryText, MEMORY_MD_MAX_CHARS } =
                 await import('../src/services/learning/curatedMemory');
             await initMemoryFiles(MU);
@@ -297,7 +297,7 @@ describe('2C — skill_manage, registered tools, probation gate and Curator', ()
 
     it('create lands at probation; patch/archive/unarchive and undo are reversible', async () => {
         await withUser(U, async () => {
-            const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
+            const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
             const {
                 skillManage, undoSkillMetaSnapshot, skillStatusRows, filterArchivedSkillRows,
                 getSkillMeta,
@@ -576,7 +576,7 @@ describe('2E — SIM provenance and EfficientSkill post-verification pruning', (
             it('skill_manage persists provenance (5th positional arg) and Undo restores the prior provenance', async () => {
             const U = 'sim-provenance-probe';
             await withUser(U, async () => {
-                const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
+                const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
                 const { skillManage, getSkillMeta, undoSkillManageMutation } =
                     await import('../src/services/learning/skillManage');
                 await initMemoryFiles(U);
@@ -709,7 +709,7 @@ describe('2E — SIM provenance and EfficientSkill post-verification pruning', (
             it('promotion prunes a verified playbook through the one pen and undo is reversible', async () => {
             const U = 'sim-efficient-probe';
             await withUser(U, async () => {
-                const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
+                const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
                 const { getSkill, parseSkillMarkdown } = await import('../src/services/learning/SkillFileService');
                 const { skillManage, promoteSkillToVerified, undoSkillManageMutation, getSkillMeta, missingPlaybookSections } =
                     await import('../src/services/learning/skillManage');

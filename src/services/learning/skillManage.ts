@@ -38,7 +38,7 @@ import {
     type SkillWriteInput,
     type SkillWriteReview,
 } from './SkillFileService';
-import { updateMemoryFile } from './MemoryFilesService';
+import { updateMemoryFile } from './notebook/notebookFiles';
 import { getPreference, setPreference } from '../infrastructure/PreferencesService';
 import { getActiveUsername } from '../../utils/activeUser';
 import { MIN_HOLDOUT_SAMPLE } from '../selfMod/harnessOptimization';

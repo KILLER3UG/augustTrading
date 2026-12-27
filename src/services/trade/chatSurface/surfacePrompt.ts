@@ -7,7 +7,7 @@ import { RISK_MANAGEMENT_RULES } from '../../../constants/prompts/analysisPrompt
 import { getPrompt } from '../../infrastructure/PromptOverrideService';
 import { buildSkillsIndexForPrompt, usableSkillRows } from '../tradeChatContext';
 import { promptSkillRows } from '../../learning/skillManage';
-import { getMemoryFiles } from '../../learning/MemoryFilesService';
+import { getMemoryFiles } from '../../learning/notebook/notebookState';
 import { buildNotebookTopicsIndex } from '../../learning/memoryTopics';
 import { buildLearningRulesIndex } from '../../../utils/learningRulesIndex';
 import { dedupeInjectionBlocks } from '../../../utils/memoryInjectionDedup';

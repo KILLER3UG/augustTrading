@@ -117,7 +117,7 @@ They are the repo's copy of the `prove-it` skill, applied to the tools this repo
      and an agent driving the desk does not take one without the trader's yes:
      deleting a skill (`src/services/learning/SkillFileService.ts` › `deleteSkillFile`, a confirm
      that says it cannot be undone), deleting a notebook file
-     (`src/services/learning/MemoryFilesService.ts` › `deleteMemoryFile`, a destructive confirm),
+     (`src/services/learning/notebook/notebookFiles.ts` › `deleteMemoryFile`, a destructive confirm),
      resetting every prompt (`src/services/infrastructure/PromptOverrideService.ts` ›
      `resetAllPromptOverrides`, hold to confirm), and a journal bulk delete once its 60-second undo
      has closed (`bulk-delete-gate-card`: review, reason, arm, confirm).

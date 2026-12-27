@@ -15,7 +15,11 @@
 import { MemoryFile } from '../../types/learning';
 import { bytesOf } from '../../utils/memoryBudget';
 import { SKILL_FOLDER } from './SkillFileService';
-import { clearMemoryWriteFailure, findFolderByName, isHarnessRegeneratedTarget, recordMemoryWriteFailure, uid, getMemoryFiles, updateMemoryFileUnlocked, withNotebookWriteLock } from './MemoryFilesService';
+import { isHarnessRegeneratedTarget } from './notebook/modelNotes';
+import { updateMemoryFileUnlocked } from './notebook/notebookFiles';
+import { findFolderByName, uid, getMemoryFiles } from './notebook/notebookState';
+import { withNotebookWriteLock } from './notebook/saveNotebook';
+import { clearMemoryWriteFailure, recordMemoryWriteFailure } from './notebook/writeFailures';
 
 export interface MemoryAmendment {
     id: string;

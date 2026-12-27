@@ -127,7 +127,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
                 path: 'trend-discipline/SKILL.md', content: SKILL_MD, enabled: true, updatedAt: Date.now(),
             }],
         });
-        const { initMemoryFiles } = await import('../src/services/learning/MemoryFilesService');
+        const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
         await initMemoryFiles(USER);
         const { initAutonomy, setAutonomyMode } = await import('../src/services/trade/autonomySettings');
         await initAutonomy(USER);

@@ -194,7 +194,7 @@ export const reflectionPacket = (trade: LoggedTrade, injectedSkills?: string[]):
 
 /** The text that becomes `trade.postMortem`. Its shape is load-bearing, not
  *  cosmetic: the `Lesson:` line is what `extractLessonFromPostMortem`
- *  (services/learning/MemoryFilesService.ts:1017) captures — it must be a plain
+ *  (`notebook/postMortemLesson`) captures — it must be a plain
  *  line, not a heading or a whole-line bold, because that reader SKIPS wrapped
  *  lines as titles — and the `When …, do …` sentence is what `parseLessonClauses`
  *  (utils/lessonClause.ts) splits into a journal rule. The legacy `IF … THEN …`

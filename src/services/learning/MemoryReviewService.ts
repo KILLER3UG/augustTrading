@@ -21,14 +21,10 @@ import { getQuickResponse } from '../providers/GenericAnalysisService';
 import { sanitizeAIResponse } from '../../utils/sanitizers';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 import { NOTEBOOK_REVIEW_COOLDOWN_MS, notebookReviewDue, type NotebookReviewState } from '../../utils/notebookReviewGate';
-import {
-    createMemoryFileUnlocked,
-    getMemoryFiles,
-    getMemoryFilesIndex,
-    SUGGESTIONS_FILE_NAME,
-    updateMemoryFileUnlocked,
-    withSilentMemoryPersist,
-} from './MemoryFilesService';
+import { createMemoryFileUnlocked, updateMemoryFileUnlocked } from './notebook/notebookFiles';
+import { getMemoryFilesIndex, SUGGESTIONS_FILE_NAME } from './notebook/notebookMap';
+import { getMemoryFiles } from './notebook/notebookState';
+import { withSilentMemoryPersist } from './notebook/saveNotebook';
 
 const REVIEW_SYSTEM = `You are the trader's notebook reviewer. Read the CURRENT NOTEBOOK index (folders, files, excerpts). Suggest what the trader should do next. Do not rewrite files yourself.
 

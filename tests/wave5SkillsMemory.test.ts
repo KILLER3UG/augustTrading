@@ -38,7 +38,7 @@ import {
     type DeskToolCall,
 } from '../src/services/analysis/DeskToolsService';
 import type { ProviderConfig } from '../src/types/provider';
-import { initMemoryFiles } from '../src/services/learning/MemoryFilesService';
+import { initMemoryFiles } from '../src/services/learning/notebook/loadNotebook';
 import {
     writeSkillFile,
     getSkill,

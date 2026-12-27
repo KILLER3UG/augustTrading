@@ -12,8 +12,12 @@
  */
 
 import {
-    createMemoryFile, createMemoryFolder, deleteMemoryFile, getMemoryFiles, updateMemoryFile,
-} from '../learning/MemoryFilesService';
+    createMemoryFile,
+    createMemoryFolder,
+    deleteMemoryFile,
+    updateMemoryFile,
+} from '../learning/notebook/notebookFiles';
+import { getMemoryFiles } from '../learning/notebook/notebookState';
 import { getActiveUsername } from '../../utils/activeUser';
 import {
     GoalSchema, GoalSnapshotSchema, GoalCreateSchema, GoalPatchSchema,

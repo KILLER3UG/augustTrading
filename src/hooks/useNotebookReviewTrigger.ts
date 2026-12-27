@@ -1,7 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { ProviderConfig } from '../types/provider';
 import type { useToastActions } from '../components/shared/Toast';
-import { subscribeMemoryFilesChanged } from '../services/learning/MemoryFilesService';
+import { subscribeMemoryFilesChanged } from '../services/learning/notebook/saveNotebook';
 import { runNotebookReview } from '../services/learning/MemoryReviewService';
 
 /**

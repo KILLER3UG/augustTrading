@@ -38,10 +38,7 @@ import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } 
 // contract suite: one definition, two addresses.
 import { fetchMarkIndex, normalizeSymbol, verifySymbolAgainstUniverse } from '.././MarketDataService';
 import { sameSymbol } from '../../trade/symbolMark';
-// The market-structure tools ride in LAZY: the cores
-// and their adapter stay out of the entry graph until a seat actually calls
-// one (O-146 — the entry chunk is over its ratchet; a static import here
-// grows it for every boot). Types are erased, so they may import statically.
+// Only the types. The tools themselves load on first use, to keep the startup code small.
 import type { ProfileAnchor } from '.././marketTools';
 import { CHART_INTERVALS } from '../../../utils/chartIntervals';
 
@@ -59,7 +56,9 @@ import { clusterRows, regimeIdMatches, regimeIdOf } from '../../learning/setupCl
 import { searchAllSessionsForTool, formatUnifiedSessionSearchDigest } from '../../trade/sessionSearchTool';
 import { getActiveSession, mutate, setActiveSymbol } from '../../trade/chatStore';
 import { searchChatHistory, formatChatHitsDigest } from '../../infrastructure/sessionSearch';
-import { getMemoryFiles, writeModelNote, buildNotebookMapMarkdown } from '../../learning/MemoryFilesService';
+import { writeModelNote } from '../../learning/notebook/modelNotes';
+import { buildNotebookMapMarkdown } from '../../learning/notebook/notebookMap';
+import { getMemoryFiles } from '../../learning/notebook/notebookState';
 import { getSkill, skillPathOf, skillIndexRows, skillLibraryVersion, writeSkillFile, skillWriteRejection, listSkillFiles } from '../../learning/SkillFileService';
 import { recordUsage } from '../../learning/featureUsage';
 import { readDeskRules, retireDeskRule, deskRuleLine } from '../../learning/deskRules';
