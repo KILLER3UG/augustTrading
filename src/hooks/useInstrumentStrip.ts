@@ -8,7 +8,7 @@ import { fetchMarkIndex, fetchFuturesTicker24h, fetchDerivativesData } from '../
 import { PRICE_POLL_INTERVAL_MS } from '../services/trade/levelWatchService';
 import { useSymbolState } from './useSymbolState';
 
-interface StripData {
+export interface StripData {
     markPrice: number;
     indexPrice: number;
     lastFundingRate: number;

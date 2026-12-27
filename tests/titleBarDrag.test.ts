@@ -22,6 +22,6 @@ it('the bar and its slot still drag the window', () => {
     const bar = readFileSync(join(SRC, 'components/shell/TitleBar.tsx'), 'utf8');
     assert.equal(bar.match(/^\s+data-tauri-drag-region$/gm)?.length, 2);
     // A bare attribute drags only from the element itself; the price block is all text.
-    const ticker = readFileSync(join(SRC, 'components/trade/TradeView.tsx'), 'utf8');
+    const ticker = readFileSync(join(SRC, 'components/trade/workspace/TickerBar.tsx'), 'utf8');
     assert.match(ticker, /data-tauri-drag-region=\{tickerInTitleBar \? 'deep' : undefined\}>\s+<div\s+key=\{tickFlash\.seq\}\s+data-testid="hero-price"/);
 });

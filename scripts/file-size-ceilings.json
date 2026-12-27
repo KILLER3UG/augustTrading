@@ -12,7 +12,6 @@
   "src/components/skills/SkillLibrary.tsx": 852,
   "src/components/trade/ChartToolRail.tsx": 651,
   "src/components/trade/TradeChatPanel.tsx": 572,
-  "src/components/trade/TradeView.tsx": 1563,
   "src/components/trade/TradingChart.tsx": 2209,
   "src/components/trade/chartCursorArbitration.tsx": 763,
   "src/components/trade/drawingsPrimitive.ts": 946,

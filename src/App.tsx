@@ -44,7 +44,7 @@ import { useWatchSideEffects } from './hooks/useWatchSideEffects';
 import { useBackupSafety } from './hooks/useBackupSafety';
 import { useSurfaceRouter } from './hooks/useSurfaceRouter';
 import type { AppSurface } from './hooks/useSurface';
-import type { TradeMode } from './components/trade/TradeView';
+import type { TradeMode } from './components/trade/workspace/tradeMode';
 import ShellRail from './components/shell/ShellRail';
 import TitleBar from './components/shell/TitleBar';
 import { useNavRail } from './components/shell/useNavRail';
