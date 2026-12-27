@@ -11,7 +11,7 @@ use crate::rpc::Desk;
 use crate::{par_map, DESK_WORKERS};
 
 /// Minimum sample size for a valid base rate (matches `MIN_RATE_SAMPLE` in
-/// `src/services/learning/setupClusterStats.ts` and `mcpPrompts.golden.json`).
+/// `src/services/learning/pastTrades/setupRecord.ts` and `mcpPrompts.golden.json`).
 pub const MIN_BASE_RATE_SAMPLES: u64 = 5;
 
 /// One tool's exit code: 2 for HELD, 1 for a refusal or failure, 0 for ok.

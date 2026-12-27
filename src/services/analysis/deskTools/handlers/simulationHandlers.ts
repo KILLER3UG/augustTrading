@@ -5,7 +5,7 @@ import { baseOf } from '../../../../utils/symbol';
 import { filterTradesBySimulationMode, countSimulatedTrades, type SimulationStatsMode } from '../../../tracking/paperExecution';
 /** The one lazy door to the market-structure tool adapters (O-146: not in the entry graph). */
 const importMarketTools = (): Promise<typeof import('../../marketTools')> => import('../../marketTools');
-import { computeSetupClusterStats } from '../../../learning/setupClusterStats';
+import { setupRecord } from '../../../learning/pastTrades/setupRecord';
 import { wilsonInterval95 } from '../../../signals/signalAccuracy';
 import { MIN_RATE_SAMPLE } from '../../journalTools';
 import type { RuinRiskResult } from '../../MonteCarloService';
@@ -178,7 +178,7 @@ export async function runSimulationTool(call: DeskToolCall, context: DeskToolCon
                 const allTrades = context.trades || [];
                 const simulatedExcluded = simMode === 'real' ? countSimulatedTrades(allTrades) : 0;
                 const buildStatsView = (mode: SimulationStatsMode) => {
-                    const st = computeSetupClusterStats(coin, direction, undefined, allTrades, { simulationMode: mode });
+                    const st = setupRecord({ coin, direction }, allTrades, { simulationMode: mode });
                     const ciVal = st && st.winRate !== null && st.sample > 0 ? wilsonInterval95(st.wins, st.sample) : null;
                     return st
                         ? {
@@ -195,7 +195,7 @@ export async function runSimulationTool(call: DeskToolCall, context: DeskToolCon
                             avgR: st.avgR !== null ? Math.round(st.avgR * 100) / 100 : null,
                             lastOutcome: st.lastOutcome,
                             lastDate: st.lastDate ? st.lastDate.slice(0, 10) : null,
-                            worstLesson: st.worstLesson,
+                            worstLesson: st.lastLesson,
                         }
                         : { coin, direction: direction ?? 'any', sample: 0, note: `No closed trades logged for ${coin}${direction ? ` ${direction}` : ''}.` };
                 };

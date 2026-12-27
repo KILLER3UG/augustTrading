@@ -6,7 +6,7 @@ import { GlobalMemory, LoggedTrade, TradeOutcome } from '../../types';
 // The frozen `GlobalMemory.insightKnowledgeBase` field is deleted: its last
 // reader (the memory-index INSIGHTS block) is gone with it and its entries
 // migrated into the notebook's distilled/ folder
-// (distilledMemory.migrateFrozenTradeInsights). This function no longer
+// (insights/migrateInsights). This function no longer
 // creates it on profiles that have none — and no profile keeps one after the
 // boot migration clears it.
 

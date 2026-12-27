@@ -50,7 +50,7 @@ import { getActiveUsername } from '../../../utils/activeUser';
 import { plannedRiskReward } from '../../../utils/riskReward';
 import { readDiagnoses, readTrackedPositions } from '../../tracking/positionStore';
 import { readSignals, signalEndedAt } from '../../signals/signalLedger';
-import { clusterRows, regimeIdMatches, regimeIdOf } from '../../learning/setupClusterStats';
+import { tradesOnSetup, regimeMatches, regimeOf } from '../../learning/pastTrades/setupRecord';
 import { searchAllSessionsForTool, formatUnifiedSessionSearchDigest } from '../../trade/sessionSearchTool';
 import { getActiveSession, mutate, setActiveSymbol } from '../../trade/chatStore';
 import { searchChatHistory, formatChatHitsDigest } from '../../infrastructure/sessionSearch';
@@ -1340,10 +1340,10 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     try {
                         const journalMatchedCount = wantFamily || wantPlaybook
                             ? -1
-                            : clusterRows(context.trades ?? [], { coin: wantCoin, direction: wantDir }).filter(t => {
+                            : tradesOnSetup(context.trades ?? [], { coin: wantCoin, direction: wantDir }).filter(t => {
                                 if (!wantRegime) return true;
-                                const rec = regimeIdOf(t);
-                                return rec !== null && regimeIdMatches(rec, jt.normaliseRegimeQuery(wantRegime));
+                                const rec = regimeOf(t);
+                                return rec !== null && regimeMatches(rec, jt.normaliseRegimeQuery(wantRegime));
                             }).length;
                         const normRegime = wantRegime ? jt.normaliseRegimeQuery(wantRegime) : undefined;
                         const settled = readSignals().filter(r => {
@@ -1352,7 +1352,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                             if (wantDir && r.signal.direction !== wantDir.toLowerCase()) return false;
                             if (normRegime) {
                                 const sigRegime = r.signal.marketRegime?.trim().toLowerCase();
-                                if (!sigRegime || !regimeIdMatches(sigRegime, normRegime)) return false;
+                                if (!sigRegime || !regimeMatches(sigRegime, normRegime)) return false;
                             }
                             return true;
                         });

@@ -18,7 +18,7 @@ import { spotMirrorSourceNote } from '../analysis/KlineService';
 import { eachLimit, fetchScanKlines, type ScanKind } from './scanFeed';
 import { rsiSeries, scanSetups } from './setupScan';
 import { emaSeries, lastOf } from './chartIndicators';
-import { computeSetupClusterStats } from '../learning/setupClusterStats';
+import { setupRecord } from '../learning/pastTrades/setupRecord';
 import { baseOf } from '../../utils/symbol';
 import type { Kline } from '../analysis/MarketDataService';
 import type { LoggedTrade } from '../../types/trade';
@@ -77,10 +77,10 @@ const regimeOf = (candles: Kline[]): 'up' | 'down' | 'range' => {
 
 const edgeFor = (symbol: string, trades: LoggedTrade[]): string => {
     // Canonical base asset (utils/symbol) — the same form
-    // computeSetupClusterStats normalizes both sides to.
+    // setupRecord normalizes both sides to.
     const coin = baseOf(symbol);
     try {
-        const stats = computeSetupClusterStats(coin, undefined, undefined, trades);
+        const stats = setupRecord({ coin }, trades);
         if (stats && stats.sample > 0) return `${stats.wins}W/${stats.losses}L`;
     } catch { /* edge is decorative — never break the scan */ }
     return '';

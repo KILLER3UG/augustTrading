@@ -21,9 +21,9 @@
 
 import type { LoggedTrade } from '../../types/trade';
 import {
-    computeSetupClusterStats, summariseClusterRows, clusterRows,
-    regimeIdOf, regimeIdMatches, playbookIdOf, type SetupClusterStats,
-} from '../learning/setupClusterStats';
+    setupRecord, summarizeTrades, tradesOnSetup,
+    regimeOf, regimeMatches, playbookOf, type SetupRecord,
+} from '../learning/pastTrades/setupRecord';
 import { PLAYBOOK_IDS, asPlaybookId } from '../../types/playbook';
 import { wilsonInterval95 } from '../signals/signalAccuracy';
 import { plannedRiskReward, plannedRiskRewardSigned, type PlannedRiskDirection } from '../../utils/riskReward';
@@ -42,7 +42,7 @@ import { atr14 } from '../../utils/smcStructure';
 import type { Kline } from '../../types/message';
 import type { MarketToolEnvelope } from './marketTools';
 import { filterTradesBySimulationMode, countSimulatedTrades, type SimulationStatsMode } from '../tracking/paperExecution';
-import { calculatePnlR } from '../learning/PatternMemorySynthesisService';
+import { resultInR } from '../learning/pastTrades/resultInR';
 
 /** The floor every quoted rate shares: under this, the tool says why it is
  *  not quoting one. */
@@ -91,7 +91,7 @@ const tradeReturnR = (t: LoggedTrade): number => {
     if (typeof t.netR === 'number' && Number.isFinite(t.netR)) return t.netR;
     if (typeof t.realizedR === 'number' && Number.isFinite(t.realizedR)) return t.realizedR;
     if (typeof t.rMultiple === 'number' && Number.isFinite(t.rMultiple)) return t.rMultiple;
-    const calc = calculatePnlR(t);
+    const calc = resultInR(t);
     if (typeof calc === 'number' && Number.isFinite(calc)) return calc;
     return t.outcome === 'WIN' ? 1 : -1;
 };
@@ -378,26 +378,26 @@ export const runSetupBaseRateTool = (
         ? normaliseRegimeQuery(params.regime)
         : undefined;
 
-    const considered = clusterRows(rows, { coin: params.coin, direction: params.direction, family: params.family, simulationMode: simMode });
-    const withRegime = considered.filter(t => regimeIdOf(t) !== null).length;
-    const withPlaybook = considered.filter(t => playbookIdOf(t) !== null).length;
+    const considered = tradesOnSetup(rows, { coin: params.coin, direction: params.direction, family: params.family, simulationMode: simMode });
+    const withRegime = considered.filter(t => regimeOf(t) !== null).length;
+    const withPlaybook = considered.filter(t => playbookOf(t) !== null).length;
     const matchingRegime = regime
-        ? considered.filter(t => { const id = regimeIdOf(t); return id !== null && regimeIdMatches(id, regime); }).length
+        ? considered.filter(t => { const id = regimeOf(t); return id !== null && regimeMatches(id, regime); }).length
         : null;
-    const matchingPlaybook = playbook ? considered.filter(t => playbookIdOf(t) === playbook).length : null;
+    const matchingPlaybook = playbook ? considered.filter(t => playbookOf(t) === playbook).length : null;
 
     const matched = considered.filter(t => {
         if (regime) {
-            const recorded = regimeIdOf(t);
-            if (!recorded || !regimeIdMatches(recorded, regime)) return false;
+            const recorded = regimeOf(t);
+            if (!recorded || !regimeMatches(recorded, regime)) return false;
         }
         if (playbook) {
-            const recorded = playbookIdOf(t);
+            const recorded = playbookOf(t);
             if (!recorded || recorded !== playbook.toLowerCase()) return false;
         }
         return true;
     });
-    const stats = summariseClusterRows(matched);
+    const stats = summarizeTrades(matched);
     if (!stats || stats.sample < MIN_RATE_SAMPLE || stats.winRate === null) {
         const bucket = [
             regime ? ` in regime ${regime}` : '',
@@ -461,7 +461,7 @@ export const runSetupBaseRateTool = (
         min_sample: MIN_RATE_SAMPLE,
         last_outcome: stats.lastOutcome,
         last_date: stats.lastDate,
-        worst_lesson: stats.worstLesson,
+        worst_lesson: stats.lastLesson,
         regime_conditioned: regime !== undefined,
         playbook_conditioned: playbook !== undefined,
         simulated_excluded: simulatedExcluded,
@@ -596,10 +596,10 @@ export const runRiskStateTool = (
  * The scope string is the honest label printed BESIDE the number.
  */
 export const pickBaseRate = (
-    blended: SetupClusterStats | null,
-    conditioned: SetupClusterStats | null,
+    blended: SetupRecord | null,
+    conditioned: SetupRecord | null,
     liveRegime: string | null,
-): { stats: SetupClusterStats | null; scope: string } => {
+): { stats: SetupRecord | null; scope: string } => {
     const useConditioned = conditioned !== null && conditioned.sample >= MIN_RATE_SAMPLE && conditioned.winRate !== null;
     return useConditioned
         ? { stats: conditioned, scope: `regime ${liveRegime}` }
@@ -662,9 +662,9 @@ export const runMetaLabelTool = async (
     // `${direction}:${volatility}` — the composite the O-46 snapshot writes.
     // `regimeId` carries a third segment (bar count) that no journal row has.
     const liveRegime = reg ? `${reg.direction}:${reg.volatility}` : null;
-    const blended = computeSetupClusterStats(plan.coin, plan.direction, undefined, trades ?? []);
+    const blended = setupRecord({ coin: plan.coin, direction: plan.direction }, trades ?? []);
     const conditioned = liveRegime
-        ? computeSetupClusterStats(plan.coin, plan.direction, undefined, trades ?? [], { regime: liveRegime })
+        ? setupRecord({ coin: plan.coin, direction: plan.direction }, trades ?? [], { regime: liveRegime })
         : null;
     const { stats, scope: baseRateScope } = pickBaseRate(blended, conditioned, liveRegime);
 
@@ -738,15 +738,15 @@ export const runPlaybookAttributionTool = (
     ];
     const rows = filterTradesBySimulationMode(trades, simMode);
     const closed = rows.filter(t => t.outcome === 'WIN' || t.outcome === 'LOSS');
-    const tagged = closed.filter(t => playbookIdOf(t) !== null);
+    const tagged = closed.filter(t => playbookOf(t) !== null);
     const coverage = { closed: closed.length, tagged: tagged.length, untagged: closed.length - tagged.length, simulated_excluded: simulatedExcluded };
     const simClosed = simMode === 'real'
         ? filterTradesBySimulationMode(trades, 'simulated').filter(t => t.outcome === 'WIN' || t.outcome === 'LOSS')
         : [];
-    const simTagged = simClosed.filter(t => playbookIdOf(t) !== null);
+    const simTagged = simClosed.filter(t => playbookOf(t) !== null);
     const simDetectors = simMode === 'real'
         ? PLAYBOOK_IDS.map(id => {
-            const st = summariseClusterRows(simTagged.filter(t => playbookIdOf(t) === id));
+            const st = summarizeTrades(simTagged.filter(t => playbookOf(t) === id));
             return {
                 playbook: id,
                 sample: st?.sample ?? 0,
@@ -781,7 +781,7 @@ export const runPlaybookAttributionTool = (
     }
 
     const playbooks = PLAYBOOK_IDS.map(id => {
-        const stats = summariseClusterRows(tagged.filter(t => playbookIdOf(t) === id));
+        const stats = summarizeTrades(tagged.filter(t => playbookOf(t) === id));
         const ci = stats && stats.winRate !== null && stats.sample >= MIN_RATE_SAMPLE
             ? wilsonInterval95(stats.wins, stats.sample)
             : null;

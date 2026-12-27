@@ -371,7 +371,7 @@ the signal ledger and the settlement reflection, all readable.
 
 Corollary that is easy to miss: the frozen `insightKnowledgeBase` store is
 deleted — its entries migrated into the notebook's `distilled/` folder
-(`src/services/learning/distilledMemory.ts › migrateFrozenTradeInsights`) — and
+(`src/services/learning/insights/migrateInsights.ts › migrateProfileInsights`) — and
 `MistakePatternService` / `JobQueueService`, which warned about a recurring setup
 before the next entry, no longer exist.
 
@@ -514,7 +514,7 @@ flowchart TD
 Both lesson stores are gone: the frozen `insightKnowledgeBase` fields
 (top-level and inside `GlobalMemory`) migrated into the notebook's `distilled/`
 folder and the fields were deleted
-(`src/services/learning/distilledMemory.ts › migrateFrozenTradeInsights`),
+(`src/services/learning/insights/migrateInsights.ts › migrateProfileInsights`),
 and `GlobalMemory.aiPatternMemory` is a docs-only ghost — no code has ever
 carried it. Nothing grows a frozen memory any more (`03fc0d5` retired the
 writers).
@@ -534,7 +534,7 @@ and `strategies`. The folder is the write scope, not the model's choice:
 | `rules` | the seed `risk-rules.md` plus trader edits | `riskRulesBlock`; the model treats each line as binding |
 | `skills` | `writeSkillFile` — the desk's `skill_write` or the trader's library | the skills index / recall tool (G.3) |
 | `bots` | `botLearning` / the bot's own scope | bot memory, isolated or shared |
-| `distilled` | distillation passes | `loadDistilledFacts` (`src/services/learning/distilledMemory.ts › loadDistilledFacts`) |
+| `distilled` | distillation passes | `loadInsights` (`src/services/learning/insights/insightStore.ts › loadInsights`) |
 | `strategies` | `StrategyStore` and the `propose_strategy` tool | the active strategy block — and the uploaded BOOKS ride the same section (`activeStrategiesBlock`) |
 
 A model note is appended through `writeModelNote` (`src/services/learning/notebook/modelNotes.ts › writeModelNote`),
@@ -575,21 +575,13 @@ Three derived memories sit beside the notebook:
   `familyPerformance`, `userPreferences` and `globalCorrections`. The frozen
   insight fields are gone; the distilled facts they carried live in the
   notebook and reach the prompt through its own index.
-- **Pattern memory** — `findRelevantTrades` (`src/services/learning/PatternMemorySynthesisService.ts › findRelevantTrades`)
-  is live at two sites: `src/services/learning/MemoryRetrievalService.ts › similarTradesBlock` and the
-  synthesis pass itself. The verdict evidence pack that also read it was deleted on 2026-11-06 — no
-  path ever wrote the fields its card rendered.
-  `calculatePnlR` (`src/services/learning/PatternMemorySynthesisService.ts › calculatePnlR`) uses the
-  canonical nearest target with a corrected exit before estimating.
-  `generateSynthesizedPromptInjection` (`src/services/learning/PatternMemorySynthesisService.ts › generateSynthesizedPromptInjection`) has
-  **no caller at all**. `generateMandatoryPatternCheck`
-  (`src/services/learning/PatternMemorySynthesisService.ts › generateMandatoryPatternCheck`) is called only by
-  `generatePatternMemoryEnforcementContext` (`src/services/learning/PatternMemorySynthesisService.ts › generatePatternMemoryEnforcementContext`),
-  whose only consumers were its own tests (gone with the suite), and
-  `synthesizePatternMemory` (`src/services/learning/PatternMemorySynthesisService.ts › synthesizePatternMemory`) only by those
-  two. So nothing refuses a setup for want of evidence; the live pre-trade gate is
+- **Similar past trades** — `findSimilarTrades` (`src/services/learning/pastTrades/similarTrades.ts › findSimilarTrades`)
+  is read by `src/services/learning/MemoryRetrievalService.ts › similarTradesBlock`. `resultInR`
+  (`src/services/learning/pastTrades/resultInR.ts › resultInR`) uses a corrected exit first, then the target nearest the
+  entry. Nothing refuses a setup for want of evidence; the live pre-trade gate is
   `src/services/trade/proposalGate.ts › assessPlanShape` (`assessPlanShape`).
-  `addAttributedInsight` is the one writer of the attributed ledger.
+- **Insights** — `src/services/learning/insights/insightStore.ts › saveInsight` keeps them in the notebook. Only the
+  migrations and the trader's ratings write them; nothing creates new ones.
 
 `utils/netRiskReward.ts` is the cost model behind the ledger's `netR`; the skill
 metadata keeps `grossR`, `netR`, `netRKnown` and `rSampled` separately, because a
@@ -1326,7 +1318,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 59 | wire decision → audit row | `buildReasoningPatch src/services/providers/reasoningControls.ts › buildReasoningPatch` → `WireAuditEntry` → `WireAuditRow`; the route, tier, applied and reason are recorded per call |
 | 60 | trade close → journal + autopilot | `logTradeWithFeedback src/hooks/useTradeLogging.ts › useTradeLogging` writes the row/memory note and the measured R; `register src/services/ui/OutcomeAutopilotService.ts › OutcomeAutopilotServiceClass` watches it |
 | 61 | autopilot → settlement | `subscribe src/services/ui/OutcomeAutopilotService.ts › OutcomeAutopilotServiceClass` → `settlementActionFor src/utils/outcomeSettlement.ts › settlementActionFor` (automatic · shadow · confirm; 15s undo) |
-| 62 | outcome → pattern memory | `calculatePnlR src/services/learning/PatternMemorySynthesisService.ts › calculatePnlR` consumes the measured outcome, never a ±1 stand-in. The skill ledger write was deleted with the ledger |
+| 62 | outcome → pattern memory | `resultInR src/services/learning/pastTrades/resultInR.ts › resultInR` consumes the measured outcome, never a ±1 stand-in. The skill ledger write was deleted with the ledger |
 | 63 | review → digest | `runWeeklyReviewIfDue src/services/learning/weeklyReview.ts › runWeeklyReviewIfDue` · `runMonthlyReportIfDue src/services/learning/monthlyReport.ts › runMonthlyReportIfDue` — no skill draft is minted |
 | 64 | ~~draft → gates → auto-apply~~ | DELETED with the skill ledger: `skill_write` is the only writer and it runs the duplicate scan itself |
 | 65 | skill document → notebook → prompt | `writeSkillFile src/services/learning/skills/writeSkill.ts › writeSkillFile` writes the file; `skillIndexRows src/services/learning/skills/skillIndex.ts › skillIndexRows` returns the rows the next prompt may name |

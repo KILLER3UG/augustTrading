@@ -1422,7 +1422,7 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
 // ─── 19. the insight store: deleted — no reader, no carrier, no writer ─────
 // The frozen insightKnowledgeBase fields (top-level + GlobalMemory) were
 // removed; their entries migrate into the notebook's distilled/ folder
-// (distilledMemory.migrateFrozenTradeInsights). The old pin asked the code to
+// (learning/insights/migrateInsights). The old pin asked the code to
 // keep rendering and carrying the field — inverted here to absence pins.
 (() => {
     const read = readSource;
@@ -1435,8 +1435,8 @@ const fmt = (n, d = 2) => Math.round(n * 10 ** d) / 10 ** d;
     ok('insight store: the SQLite layer no longer carries the column',
         !/insightKnowledgeBase/.test(read('src/services/infrastructure/SqliteService.ts')));
     ok('insight store: the boot migration exists and clears the frozen fields',
-        /migrateFrozenTradeInsights/.test(read('src/services/learning/distilledMemory.ts'))
-        && /insightKnowledgeBase:\s*undefined/.test(read('src/services/learning/distilledMemory.ts')));
+        /migrateProfileInsights/.test(read('src/services/learning/insights/migrateInsights.ts'))
+        && /insightKnowledgeBase:\s*undefined/.test(read('src/services/learning/insights/migrateInsights.ts')));
 })();
 
 // ─── 20. the signal loop: resolver order, costs, ledger, venue data ────────
@@ -5355,7 +5355,7 @@ const checkSkillWrites = async () => {
 // reads as "no sample", so the tools must state coverage, and an unknown
 // detector id must refuse by name instead of masquerading as a thin bucket.
 (() => {
-    const scs = loadModule('src/services/learning/setupClusterStats');
+    const scs = loadModule('src/services/learning/pastTrades/setupRecord');
     const jt = loadModule('src/services/analysis/journalTools');
     const ids = loadModule('src/types/playbook').PLAYBOOK_IDS;
     const jRow = (o = {}) => ({
@@ -5383,21 +5383,21 @@ const checkSkillWrites = async () => {
         jRow({ id: 'x1', outcome: 'WIN', regime: '—' }),
     ];
     ok('regime: the recorded composite parses; a dash is NOT a regime',
-        scs.regimeIdOf(jRow({ regime: 'Range:Compressed' })) === 'range:compressed'
-        && scs.regimeIdOf(jRow({})) === null);
+        scs.regimeOf(jRow({ regime: 'Range:Compressed' })) === 'range:compressed'
+        && scs.regimeOf(jRow({})) === null);
     ok('regime: one axis segment matches its composite; another axis does not',
-        scs.regimeIdMatches('range:compressed', 'compressed')
-        && scs.regimeIdMatches('range:compressed', 'range:compressed')
-        && !scs.regimeIdMatches('trend:normal', 'compressed'));
+        scs.regimeMatches('range:compressed', 'compressed')
+        && scs.regimeMatches('range:compressed', 'range:compressed')
+        && !scs.regimeMatches('trend:normal', 'compressed'));
     ok('regime: a copied live regime_id drops its bar-count segment and still matches the row',
         jt.normaliseRegimeQuery('Trend:Normal:100') === 'trend:normal'
         && jt.normaliseRegimeQuery('range:compressed') === 'range:compressed');
-    const bucket = scs.computeSetupClusterStats('BTC', 'Long', undefined, rows, { regime: 'range:compressed' });
+    const bucket = scs.setupRecord({ coin: 'BTC', direction: 'Long' }, rows, { regime: 'range:compressed' });
     ok('regime: only rows recorded in the bucket enter a conditioned rate',
         bucket.sample === 6 && bucket.wins === 4 && bucket.losses === 2);
     ok('regime: coverage counts the rows that carry no regime, with the same predicate',
-        scs.clusterRows(rows, { coin: 'BTC' }).length === 8
-        && scs.clusterRows(rows, { coin: 'BTC' }).filter(t => scs.regimeIdOf(t)).length === 7);
+        scs.tradesOnSetup(rows, { coin: 'BTC' }).length === 8
+        && scs.tradesOnSetup(rows, { coin: 'BTC' }).filter(t => scs.regimeOf(t)).length === 7);
     const out = JSON.parse(jt.runSetupBaseRateTool(rows, { coin: 'BTC', regime: 'range:compressed' }, 1));
     ok('setup_base_rate: a conditioned read reports its scope and the coverage behind it',
         out.data_quality.available === true
@@ -5420,7 +5420,7 @@ const checkSkillWrites = async () => {
         jRow({ id: 'p6', outcome: 'WIN', playbook: 'vwap_reclaim' }),
         jRow({ id: 'p7', outcome: 'WIN' }),
     ];
-    const tagged = scs.computeSetupClusterStats('BTC', 'Long', undefined, pRows, { playbook: 'turtle_soup' });
+    const tagged = scs.setupRecord({ coin: 'BTC', direction: 'Long' }, pRows, { playbook: 'turtle_soup' });
     ok('playbook: only plans tagged with the detector enter its rate',
         tagged.sample === 5 && tagged.wins === 3 && tagged.losses === 2);
     const none = JSON.parse(jt.runPlaybookAttributionTool(rows, 1));
@@ -5453,11 +5453,11 @@ const checkSkillWrites = async () => {
         && ptt.playbookAttributionLine('turtle-soup', undefined).includes('NO playbook tag was recorded')
         && ptt.playbookAttributionLine(undefined, undefined) === '');
 
-    const thick = scs.computeSetupClusterStats('BTC', 'Long', undefined, pRows);
+    const thick = scs.setupRecord({ coin: 'BTC', direction: 'Long' }, pRows);
     const pickThick = jt.pickBaseRate(thick, tagged, 'range:compressed');
     const pickThin = jt.pickBaseRate(
         thick,
-        scs.computeSetupClusterStats('BTC', 'Long', undefined, pRows, { regime: 'range:compressed' }),
+        scs.setupRecord({ coin: 'BTC', direction: 'Long' }, pRows, { regime: 'range:compressed' }),
         'range:compressed',
     );
     ok('meta-label: the live regime bucket is used when it has the floor, and the scope names it',
@@ -6793,7 +6793,7 @@ const checkPromptIndexGrants = async () => {
 };
 
 // ─── 48. the insight migration's durability gate ───────────────────────────
-// migrateFrozenTradeInsights clears the stored profile's frozen fields — the
+// migrateProfileInsights clears the stored profile's frozen fields — the
 // fact's ONLY other copy — after queueing notebook writes that are NOT awaited.
 // A write that failed used to be invisible: the loop completed, the fields were
 // cleared, and the row was gone from both places. The flush now reports whether
@@ -6817,7 +6817,7 @@ const checkInsightWriteDurability = async () => {
     localStorage.setItem('last_active_user', 'dur-user');
 
     // ONE bundle: the distilled store and the notebook must share a cache.
-    const both = loadModule('src/services/learning/distilledMemory.ts', {
+    const both = loadModule('src/services/learning/insights/insightStore.ts', {
         ...NOTEBOOK,
     });
     const dm = both;
@@ -6829,21 +6829,21 @@ const checkInsightWriteDurability = async () => {
         createdAt: '2026-11-01T00:00:00.000Z', tradeId: '',
     });
 
-    dm.mergeDistilledFact(fact('d1', 'Fades at 16:00'));
-    const good = await dm.flushDistilledWrites();
+    dm.saveInsight(fact('d1', 'Fades at 16:00'));
+    const good = await dm.flushInsightWrites();
     ok('insight durability: a landed notebook write reports ok',
         good.ok === true, JSON.stringify(good));
 
     failWrites = true;
-    dm.mergeDistilledFact(fact('d2', 'Never add to a loser'));
-    const bad = await dm.flushDistilledWrites();
+    dm.saveInsight(fact('d2', 'Never add to a loser'));
+    const bad = await dm.flushInsightWrites();
     ok('insight durability: a FAILED notebook write is reported, not swallowed',
         bad.ok === false && typeof bad.error === 'string' && bad.error.length > 0, JSON.stringify(bad));
 
     // The migration must consult that verdict BEFORE clearing the frozen
     // fields, and bail out — leaving them in place — when it says not-landed.
-    const src = fs.readFileSync(path.join(ROOT, 'src/services/learning/distilledMemory.ts'), 'utf8');
-    const flushIdx = src.indexOf('await flushDistilledWrites()');
+    const src = fs.readFileSync(path.join(ROOT, 'src/services/learning/insights/migrateInsights.ts'), 'utf8');
+    const flushIdx = src.indexOf('await flushInsightWrites()');
     const clearIdx = src.indexOf('insightKnowledgeBase: undefined');
     ok('insight durability: the migration flushes BEFORE it clears the frozen fields',
         flushIdx > -1 && clearIdx > -1 && flushIdx < clearIdx,
@@ -7589,7 +7589,7 @@ const checkAgentHandExecutor = async () => {
     const ai = loadModule('src/services/trade/aiSettingProposal.ts');
     const pe = loadModule('src/services/tracking/paperExecution.ts');
     const pt = loadModule('src/services/tracking/positionTracker.ts');
-    const scs = loadModule('src/services/learning/setupClusterStats.ts');
+    const scs = loadModule('src/services/learning/pastTrades/setupRecord.ts');
     const wr = loadModule('src/services/learning/weeklyReview.ts');
     const mr = loadModule('src/services/learning/monthlyReport.ts');
     const jtools = loadModule('src/services/analysis/journalTools.ts');
@@ -7664,9 +7664,9 @@ const checkAgentHandExecutor = async () => {
         mkTrade('r4', 'WIN', false), mkTrade('r5', 'WIN', false),
         mkTrade('s1', 'LOSS', true), mkTrade('s2', 'LOSS', true), mkTrade('s3', 'LOSS', true),
     ];
-    const realStats = scs.computeSetupClusterStats('BTC', 'Long', undefined, mixed);
-    const simStats = scs.computeSetupClusterStats('BTC', 'Long', undefined, mixed, { simulationMode: 'simulated' });
-    ok('phase6: setupClusterStats isolates simulated trades out of real stats by default',
+    const realStats = scs.setupRecord({ coin: 'BTC', direction: 'Long' }, mixed);
+    const simStats = scs.setupRecord({ coin: 'BTC', direction: 'Long' }, mixed, { simulationMode: 'simulated' });
+    ok('phase6: setupRecord isolates simulated trades out of real stats by default',
         realStats?.sample === 5 && realStats?.wins === 4
         && simStats?.sample === 3 && simStats?.losses === 3);
 

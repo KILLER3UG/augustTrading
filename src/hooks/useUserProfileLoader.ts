@@ -19,11 +19,8 @@ import {
     initConfluenceService,
     syncConfluenceFromTradeLog,
 } from '../services/analysis/TimeframeConfluenceService';
-import {
-    initPatternMemoryService,
-    setAttributedInsightsUser,
-} from '../services/learning/PatternMemorySynthesisService';
-import { migrateFrozenTradeInsights } from '../services/learning/distilledMemory';
+import { setInsightsUser } from '../services/learning/insights/insightStore';
+import { migrateInsightPreference, migrateProfileInsights } from '../services/learning/insights/migrateInsights';
 import { resolveBootActiveConversation } from '../services/trade/activeConversationPointer';
 import GlobalLearningService from '../services/learning/GlobalLearningService';
 import { filterTradesBySimulationMode } from '../services/tracking/paperExecution';
@@ -385,11 +382,11 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             if (isStale()) return;
             await initConfluenceService();
             if (isStale()) return;
-            await initPatternMemoryService();
+            await migrateInsightPreference();
             if (isStale()) return;
             await GlobalLearningService.setActiveUser(username);
             if (isStale()) return;
-            setAttributedInsightsUser(username);
+            setInsightsUser(username);
             if (isStale()) return;
 
             // The frozen insight fields (top-level + GlobalMemory) migrate
@@ -398,7 +395,7 @@ export const useUserProfileLoader = (args: UseUserProfileLoaderArgs): UseUserPro
             // applyLoadedProfile never see them and persistence cannot write
             // them back. Failure is tolerated — the fields stay and the next
             // boot retries.
-            await migrateFrozenTradeInsights(username);
+            await migrateProfileInsights(username);
             if (isStale()) return;
 
             const profile = await dbService.getUserProfile(username);

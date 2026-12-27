@@ -8,10 +8,7 @@
 
 import { MarketData, fetchMarketData, fetchOHLCV } from '../analysis/MarketDataService';
 import { TechnicalIndicators, calculateIndicators } from '../analysis/TechnicalAnalysisService';
-import {
-    calculateSimilarity,
-    SetupContext,
-} from '../learning/PatternMemorySynthesisService';
+import { similarityOf, type Setup } from '../learning/pastTrades/similarTrades';
 import { LoggedTrade, TradeOutcome } from '../../types';
 import { HARNESS_TIMEFRAMES, HarnessTimeframe } from '../../constants/harnessDataContract';
 
@@ -144,7 +141,7 @@ export function runProgrammaticGate(input: GateInput): GateOutput {
 
     // ====== CHECK 2: PATTERN MEMORY with Time Decay & Regime Awareness ======
     if (tradeHistory && tradeHistory.length > 0) {
-        const setupContext: SetupContext = {
+        const setup: Setup = {
             coin: symbol,
             direction: inferDirection(indicators),
             regime: inferRegime(indicators),
@@ -156,7 +153,7 @@ export function runProgrammaticGate(input: GateInput): GateOutput {
         let timeDecayFactor = 1.0;
 
         for (const loss of losses) {
-            const similarity = calculateSimilarity(setupContext, loss);
+            const similarity = similarityOf(setup, loss);
 
             // Apply time decay: losses older than 30 days are weighted less
             const daysSinceLoss = (Date.now() - new Date(loss.timestamp).getTime()) / (1000 * 60 * 60 * 24);
