@@ -3,7 +3,7 @@ import { CHART_INTERVALS } from '../../../../utils/chartIntervals';
 import { CHART_INDICATOR_IDS, CHART_INDICATOR_LABELS, readChartIndicatorSettings, writeChartIndicatorSettings } from '../../../trade/chartIndicatorSettings';
 import { getActiveSession, mutate, setActiveSymbol } from '../../../trade/chatStore';
 import { normalizeSymbol, verifySymbolAgainstUniverse } from '../../MarketDataService';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString } from '../internal';
 import type { DeskToolHandlers } from '../types';
 

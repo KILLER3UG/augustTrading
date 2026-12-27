@@ -7,7 +7,7 @@
  */
 
 import type { DeskToolBody, DeskToolCall, DeskToolResult } from '../types';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { getActiveUsername } from '../../../../utils/activeUser';
 import { getHarnessSettings } from '../../../../utils/harnessSettings';
 import { filterMemoryWrite } from '../../../../utils/memoryWriteFilters';

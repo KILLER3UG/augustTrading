@@ -1,5 +1,5 @@
 import { proposeForgedTool } from '../../../tools/toolForge';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString } from '../internal';
 import type { DeskToolHandlers } from '../types';
 

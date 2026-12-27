@@ -1,6 +1,6 @@
 import { DeskToolCall, DeskToolContext } from './types';
 import { DESK_TOOL_DEFINITIONS } from './definitions';
-import { seatAllows } from './guards';
+import { seatAllows } from './seatGrant';
 import { DEFAULT_SYMBOL } from '../../../config/exchangeEndpoints';
 import { MARKET_TOOLS } from '../deskToolShared';
 import { normalizeSymbol } from '../MarketDataService';

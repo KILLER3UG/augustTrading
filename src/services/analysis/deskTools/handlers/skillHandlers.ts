@@ -5,7 +5,7 @@ import { skillIndexRows } from '../../../learning/skills/skillIndex';
 import { SKILL_FILES_SAMPLE_CAP, formatSkillUri, isSafeSkillRelativePath, parseSkillUri } from '../../../learning/skills/skillUri';
 import { skillWriteRejection, writeSkillFile } from '../../../learning/skills/writeSkill';
 import { CHART_ACTION_TOOL_DEFS } from '../../deskToolShared';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString } from '../internal';
 import { DESK_TOOL_DEFINITIONS } from '../definitions';
 import { DESK_BOOT_SESSION_ID } from '../toolCache';

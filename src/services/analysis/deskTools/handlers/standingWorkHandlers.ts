@@ -1,6 +1,6 @@
 import { deskRuleLine, readDeskRules, retireDeskRule } from '../../../learning/deskReview/deskRules';
 import { readDeskReview } from '../../../learning/deskReview/reviewRecord';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString } from '../internal';
 import type { DeskToolHandlers } from '../types';
 

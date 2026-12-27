@@ -6,7 +6,7 @@
  */
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { budgetToolContent } from '../src/services/analysis/deskTools/guards';
+import { budgetToolContent } from '../src/services/analysis/deskTools/budgetToolContent';
 import { paperAccountContent, paperOrderContent } from '../src/services/analysis/deskTools/paperToolContent';
 import { DEFAULT_PAPER_RISK_LIMITS, paperAccountView, type PaperAccount, type PaperAccountView, type PaperEvent } from '../src/services/paper/paperCore';
 

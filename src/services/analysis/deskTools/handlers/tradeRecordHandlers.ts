@@ -10,7 +10,7 @@ import { getPaperAccount } from '../../../paper/PaperBrokerService';
 import { paperEquity } from '../../../paper/paperCore';
 import { readSignals, signalEndedAt } from '../../../signals/signalLedger';
 import { type SimulationStatsMode, countSimulatedTrades, filterTradesBySimulationMode, isSimulatedTrade } from '../../../tracking/paperExecution';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString, asSymbol, importMarketTools } from '../internal';
 import type { DeskToolHandlers } from '../types';
 import { resolveExistingTargetProfile } from './profileHandlers';

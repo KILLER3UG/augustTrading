@@ -8711,8 +8711,9 @@ const checkPaperBroker = () => {
     ok('paper: both tools have a dispatch case and a result budget',
         /'paper_account', 'paper_order'/.test(readDeskModule('toolTable.ts'))
         && /paper_account:\s*2200/.test(desk) && /paper_order:\s*1600/.test(desk));
+    const cacheable = loadModule('src/utils/toolKinds.ts').CACHEABLE_TOOLS;
     ok('paper: the write tool is NOT cacheable (a replayed fill would be a lie)',
-        !/paper_order[^\n]*,\s*/.test(readDeskModule('guards.ts').slice(readDeskModule('guards.ts').indexOf('CACHEABLE_TOOLS'), readDeskModule('guards.ts').indexOf('MAX_TOOL_CONTENT_CHARS'))));
+        cacheable.has('get_order_book') && !cacheable.has('paper_order'));
     ok('paper: the frozen tool paragraph has ONE home and both builders import it',
         /PAPER_TRADING_PROMPT/.test(shared) && /PAPER_TRADING_PROMPT/.test(read('src/components/trade/chatPanel/useSeatPrompt.ts'))
         && /PAPER_TRADING_PROMPT/.test(surface));

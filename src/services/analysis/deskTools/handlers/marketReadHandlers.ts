@@ -1,7 +1,7 @@
 import { KLINE_INTERVALS_5M_TO_1D } from '../../../../utils/chartIntervals';
 import { fetchHybridData, generateHybridPromptInjection } from '../../HybridIntelligenceService';
 import type { ProfileAnchor } from '../../marketTools';
-import { rejectedResult } from '../guards';
+import { rejectedResult } from '../toolResults';
 import { asString, asSymbol, importMarketTools, liveMarkForSymbolOf } from '../internal';
 import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolHandlers, DeskToolResult } from '../types';
 import { PRICE_SNAPSHOT_INTERVALS, normalizePriceSnapshotInterval, runAllTimeframes, runBtcContext, runDerivatives, runIndicators, runKeyLevels, runLiquidations, runOrderBook, runPriceSnapshot, runSession, runWebSearch } from './marketHandlers';

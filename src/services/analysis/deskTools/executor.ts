@@ -1,10 +1,13 @@
 import type { DeskToolCall, DeskToolContext, DeskToolResult } from './types';
-import { budgetToolContent, rejectedResult, seatAllows, spillReceiptAllowed } from './guards';
+import { budgetToolContent } from './budgetToolContent';
+import { rejectedResult } from './toolResults';
+import { seatAllows, spillReceiptAllowed } from './seatGrant';
 import { TOOL_CACHE_TTL_MS, cacheAgeNote, cacheTool, cacheableResult, chartCacheScope, inFlightPrewarm, klineBackedCacheTtlMs, prewarmKey, toolCache, toolCacheKey } from './toolCache';
 import { packetStamps, resolvedSymbolField } from './internal';
 import { runMcpTool } from './handlers/mcpHandler';
 import { findToolHandler } from './toolTable';
-import { toolDeadlineMs, withinToolDeadline } from './turnBudget';
+import { toolDeadlineMs } from './turnBudget';
+import { withinToolDeadline } from './toolDeadline';
 import { DEFAULT_SYMBOL } from '../../../config/exchangeEndpoints';
 import { dataUnavailable, isDataUnavailable } from '../../../utils/harnessMarks';
 import { isBlockedInPlanMode, MEMORY_OFF_TOOLS, STAMPED_TOOLS, STATEFUL_DESK_TOOLS } from '../../../utils/toolKinds';
@@ -177,5 +180,3 @@ export async function executeDeskTools(
         context.signal?.removeEventListener('abort', onParentAbort);
     }
 }
-
-export { runStreamingTurn, withDeskToolsSystemPrompt } from './turnHandlers';

@@ -3,11 +3,13 @@ import type { ChatRequestOptions, ChatTurnResult } from '../../../providers/Gene
 import { carryOverSkillBodies } from '../../../providers/contextCompact';
 import { clearTurnPlan } from '../../../trade/turnPlan';
 import { isActionableToolResult, toolActionFromResult } from '../digest';
-import { runStreamingTurn } from '../executor';
+import { runStreamingTurn } from '../streamingTurn';
 import { parseTextToolCalls, stripTextToolCalls } from '../parsers';
 import { filterToolsForLastStep } from '../stepRecoveryCore';
 import { chartCacheScope } from '../toolCache';
-import { DESK_ROUND_MAX_TOKENS, DESK_TURN_BUDGET_MS, MAX_DESK_TOOL_ROUNDS, appendTurnNotice, compactOutbound } from '../turnBudget';
+import { DESK_ROUND_MAX_TOKENS, DESK_TURN_BUDGET_MS, MAX_DESK_TOOL_ROUNDS } from '../turnBudget';
+import { appendTurnNotice } from './roundMessages';
+import { compactOutbound } from '../compactOutbound';
 import type { DeskToolCall, DeskToolLoopResult } from '../types';
 import { createLoopGuards } from './loopGuards';
 import { createRepairs, isCutOff } from './repairs';

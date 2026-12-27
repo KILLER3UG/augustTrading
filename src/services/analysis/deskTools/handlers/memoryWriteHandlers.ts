@@ -1,5 +1,6 @@
 import type { DeskToolBody, DeskToolCall, DeskToolContext, DeskToolResult } from '../types';
-import { rejectedResult, seatAllows } from '../guards';
+import { rejectedResult } from '../toolResults';
+import { seatAllows } from '../seatGrant';
 import { asString } from '../internal';
 import { getActiveUsername } from '../../../../utils/activeUser';
 import { getHarnessSettings } from '../../../../utils/harnessSettings';

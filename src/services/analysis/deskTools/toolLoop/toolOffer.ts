@@ -4,7 +4,7 @@ import { resolveEffectivePromptProfile } from '../../../../constants/prompts/tra
 import { confirmedForgedToolDefinitions } from '../../../tools/toolForge';
 import { CHART_ACTION_TOOL_DEFS } from '../../deskToolShared';
 import { DESK_TOOL_DEFINITIONS, LOAD_TOOLS_DEFINITION, SILENT_LEGACY_TOOL_ALIASES, initialChartActionNamesFor, initialDeskToolNamesFor, loadableDeskToolNamesFor, turnOneMcpToolNamesFor } from '../definitions';
-import { seatAllows, seatAllowsMcp } from '../guards';
+import { seatAllows, seatAllowsMcp } from '../seatGrant';
 import type { DeskToolCall, DeskToolDefinition, DeskToolResult } from '../types';
 
 export interface ToolOffer {

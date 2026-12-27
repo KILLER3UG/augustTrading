@@ -1,5 +1,5 @@
 import { DeskToolDefinition } from './types';
-import { seatAllows, seatAllowsMcp } from './guards';
+import { seatAllows, seatAllowsMcp } from './seatGrant';
 /**
  * Desk tools — live lookups analysts can call before writing the trade brief.
  * Uses existing market services + a keyless web search (DuckDuckGo).

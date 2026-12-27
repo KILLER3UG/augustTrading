@@ -1,7 +1,10 @@
 import type { ChatMessage } from '../../../providers/GenericProviderService';
 import { isDataUnavailable } from '../../../../utils/harnessMarks';
 import { canonicalizeArgsForHash } from '../../toolArgCoercionCore';
-import { DESK_TURN_BUDGET_MS, DESK_TURN_WRAPUP_AT, type ToolCallOutcome, appendTurnNotice, detectConsecutiveToolFailures, detectStalledLoop } from '../turnBudget';
+import { DESK_TURN_BUDGET_MS, DESK_TURN_WRAPUP_AT } from '../turnBudget';
+import { type ToolCallOutcome } from '../types';
+import { appendTurnNotice } from './roundMessages';
+import { detectConsecutiveToolFailures, detectStalledLoop } from '../stallDetection';
 import type { DeskToolCall, DeskToolResult } from '../types';
 
 /** Tools that decide or change something. Rounds without any of them only gather data. */

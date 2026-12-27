@@ -7,7 +7,8 @@ import { formatUnifiedSessionSearchDigest, searchAllSessionsForTool } from '../.
 import { normalizePlanSteps, setTurnPlan } from '../../../trade/turnPlan';
 import { requestUserInput } from '../../askUserInput';
 import { readToolArtifact } from '../../toolArtifactStore';
-import { TOOL_BUDGETS, rejectedResult } from '../guards';
+import { TOOL_BUDGETS } from '../toolBudgets';
+import { rejectedResult } from '../toolResults';
 import { asString } from '../internal';
 import { READ_PAGE_CHARS } from '../toolCache';
 import type { DeskToolBody, DeskToolCall, DeskToolHandlers, DeskToolResult } from '../types';
