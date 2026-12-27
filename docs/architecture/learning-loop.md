@@ -50,7 +50,7 @@ instrument diagnosis into subsequent reads as reference only. `buildDecisionRefl
 
 ### 3. How a skill comes to exist
 
-`src/services/learning/SkillFileService.ts` owns logical folders:
+`src/services/learning/skills/` owns logical folders:
 `skills/<slug>/SKILL.md` plus optional `references/`, `templates/`, `scripts/` and `assets/`.
 Bundled scripts are stored, not executed.
 
@@ -138,8 +138,8 @@ evaluation consumers are removed; the retained telemetry does not certify a skil
 
 - **Boot/profile activation:** `settleDueSignals`, `settleRefusedSignals` and `migrateSkillLibrary`.
   The two settle passes also run in the 15-minute sweep; migration does not. It adds missing logical
-  paths and strips retired content only from heads carrying `LEGACY_LEDGER_MARKER`; it is not a
-  universal format validator (`src/services/learning/SkillFileService.ts` › `migrateSkillLibrary`).
+  paths and strips retired content only from heads carrying `# august:skill-ledger`; it is not a
+  universal format validator (`src/services/learning/skills/migrateSkills.ts` › `migrateSkillLibrary`).
 - **Every 15 minutes and on return to a visible tab:** `runWeeklyReviewIfDue`,
   `runMonthlyReportIfDue` and `runMemoryHygieneIfDue`, each with its own due-check. Their boot calls
   live separately in `src/hooks/useUserProfileLoader.ts` › `useUserProfileLoader`.
@@ -149,7 +149,7 @@ evaluation consumers are removed; the retained telemetry does not certify a skil
 own index-change/cooldown gate and writes human-facing, retrieval-disabled
 `profile/suggestions.md`. Hygiene also logs size pressure; it does not prune, merge or demote
 skills. Its retired lifecycle counters are deleted, not zeroed. Skill PROCEDURE bodies
-are still written by exactly one pen — `src/services/learning/SkillFileService.ts`
+are still written by exactly one pen — `src/services/learning/skills/writeSkill.ts`
 › `writeSkillFile` — and the Wave-2 autonomy loops add gated writers beside the
 heartbeat: the idle maintenance pass revises ONE **losing** skill per run through that same
 pen (duplicate scan + index/version gates still apply) — only when its calibration bucket has

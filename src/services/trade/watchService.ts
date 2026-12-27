@@ -58,7 +58,7 @@ import {
     type SentinelMinimalContext,
     type SentinelNotice,
 } from './sentinelLoop';
-import { skillIndexRows, usableSkillRows, type SkillIndexRow } from '../learning/SkillFileService';
+import { skillIndexRows, usableSkillRows, type SkillIndexRow } from '../learning/skills/skillIndex';
 
 const WATCHES_KEY_PREFIX = 'trade_watches_v1';
 const MAX_WATCHES = 10;

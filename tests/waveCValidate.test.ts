@@ -228,9 +228,7 @@ describe('Wave C — Deribit options context', () => {
 
 // ─── C3: the four distilled Skills ──────────────────────────────────────────
 
-import {
-    parseSkillMarkdown,
-} from '../src/services/learning/SkillFileService';
+import { parseSkillMarkdown } from '../src/services/learning/skills/skillMarkdown';
 import {
     skillFormatIssues,
     scanSkillText,

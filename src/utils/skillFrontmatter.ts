@@ -1,17 +1,6 @@
-/**
- * The two things an imported skill must survive that are not about format:
- * a security scan, and the paths of the files bundled beside it.
- *
- * The old module also owned a frontmatter key registry, compatibility gates,
- * body caps and a format repair pass. All of that went with the skill ledger:
- * a skill is a document, and the app does not rewrite one ON ITS OWN — the
- * one rewrite path is `services/learning/SkillFormatService.ts`, at the
- * trader's explicit request and still through the store's write path.
- */
+/** Checks on the text of a skill: is it safe, does it have the right parts, and which extra files does it name. */
 
-/** Exfiltration and destructive-command patterns a skill body or bundled file
- *  must not carry. DESTRUCTIVE and EXFIL findings refuse the import; POLICY
- *  findings refuse an instruction to write the trader into memory. */
+/** What a skill must not hold. Skills go into prompts as instructions, so a bad line would stay there. */
 export type ScanSeverity = 'destructive' | 'exfil' | 'policy';
 
 const SCAN_PATTERNS: Array<{ re: RegExp; severity: ScanSeverity; what: string }> = [
@@ -34,26 +23,21 @@ export const scanSkillText = (text: string): Array<{ severity: ScanSeverity; wha
     return hits;
 };
 
-/** The four role directories a skill folder may carry. */
+/** The folders that a skill may have for extra files. */
 export const SKILL_SUPPORT_ROLES = ['references', 'templates', 'scripts', 'assets'] as const;
 
-/** The headings a skill body reads best with, in order. `skillFormatIssues`
- *  reports a missing heading and the LOAD path drops a row that carries an
- *  issue; the STORE stays permissive so a sectionless create remains legal.
- *  The editor hint and the `skill_write` body description both name these,
- *  from this one list. */
+/**
+ * The headings a skill should have, in order. A skill without them can be saved, but is not given to a model as a
+ * procedure. The editor and the text of the `skill_write` tool also use this list.
+ */
 export const SKILL_BODY_SECTIONS = ['When to use', 'Steps', 'Pitfalls', 'Verification'] as const;
 
-/** Headings that satisfy a canonical section. `Procedure` is the spelling the
- *  desk tool advertises to the model; `Steps` is the repository's canonical
- *  heading. One alias table here keeps the model-facing gate and the store's
- *  own format check from disagreeing about the same body. */
+/** Other names that count as one of the headings. The `skill_write` tool tells models to use `Procedure` for the steps. */
 const SKILL_SECTION_ALIASES: Readonly<Record<string, readonly string[]>> = {
     steps: ['steps', 'procedure'],
 };
 
-/** The suggested headings a body does not have yet, read off its `## `
- *  headings case-insensitively (closing hashes tolerated). */
+/** The headings that a text does not have. Any heading level and any letter case counts. */
 export const missingSkillSections = (body: string): string[] => {
     const present = new Set<string>();
     for (const match of (body || '').matchAll(/^#{1,6}[ \t]+(.+?)[ \t]*#*[ \t]*$/gm)) {
@@ -65,10 +49,7 @@ export const missingSkillSections = (body: string): string[] => {
     });
 };
 
-/** What a SKILL.md must carry to BE a skill, as opposed to a stray markdown
- *  file. One list, so the editor's create check, the card's indicator, the
- *  detail banner and the model's rewrite all read the same definition instead
- *  of four copies that drift. */
+/** One thing that is missing from a `SKILL.md`. */
 export interface SkillFormatIssue {
     kind: 'frontmatter' | 'name' | 'description' | 'body' | 'section';
     what: string;
@@ -76,10 +57,7 @@ export interface SkillFormatIssue {
 
 const FRONTMATTER_RE = /^---\r?\n([\s\S]*?)\r?\n---\r?\n?([\s\S]*)$/;
 
-/** Every way this SKILL.md departs from the format, most fundamental first.
- *  Empty means it conforms. Deliberately a CHECK and not a repair: the app
- *  does not rewrite a trader's prose, so the answers are "show the trader"
- *  and "ask the model", never "fix it silently". */
+/** Everything that is missing, the most important first. It only reports: August never changes the trader's text by itself. */
 export const skillFormatIssues = (content: string): SkillFormatIssue[] => {
     const issues: SkillFormatIssue[] = [];
     const text = content || '';
@@ -93,8 +71,7 @@ export const skillFormatIssues = (content: string): SkillFormatIssue[] => {
             issues.push({ kind: 'description', what: 'no description: in the frontmatter' });
         }
     }
-    // A file with no fence is judged on its whole text: refusing it outright
-    // would report a missing body for a document that is nothing BUT body.
+    // Without the `---` part, the whole text counts as the body. Otherwise a plain text would be reported as empty.
     const body = (match ? match[2] : text).trim();
     if (!body) {
         issues.push({ kind: 'body', what: 'no body under the frontmatter' });
@@ -108,7 +85,7 @@ export const skillFormatIssues = (content: string): SkillFormatIssue[] => {
 
 export const skillIsFormatted = (content: string): boolean => skillFormatIssues(content).length === 0;
 
-/** How many siblings one URL import will fetch. */
+/** How many extra files one import from a web address may load. */
 export const SKILL_SUPPORT_REF_MAX = 12;
 
 const SUPPORT_REF_RE = /(?<![\w./-])(?:references|templates|scripts|assets)\/[^\s)\]'"<>,;:#]+/g;
@@ -130,10 +107,12 @@ export const skillSupportRefs = (text: string): string[] => {
 
 export type SiblingUrl = { ok: true; url: string } | { ok: false; reason: string };
 
-/** Resolve one support reference against the SKILL.md it was named in, or say
- *  why it is not fetched. The resolved checks are what holds: the URL parser
- *  treats a backslash as a slash for an https base, so textual rules alone
- *  would let `references..\..\env.md` through. */
+/**
+ * The address of an extra file named in a skill, or why it is not loaded. Only files beside the `SKILL.md` are.
+ *
+ * The finished address is checked too, because a browser reads a backslash as a slash: `references..\..\env.md` would pass
+ * the checks on the text alone.
+ */
 export const resolveSiblingUrl = (head: URL, ref: string): SiblingUrl => {
     if (/^[a-z][a-z0-9+.-]*:/i.test(ref)) return { ok: false, reason: 'it names its own scheme - a URL import fetches only siblings beside the SKILL.md' };
     if (ref.startsWith('//')) return { ok: false, reason: 'it is protocol-relative - a URL import fetches only siblings beside the SKILL.md' };

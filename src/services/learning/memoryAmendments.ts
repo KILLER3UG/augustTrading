@@ -14,7 +14,7 @@
 
 import { MemoryFile } from '../../types/learning';
 import { bytesOf } from '../../utils/memoryBudget';
-import { SKILL_FOLDER } from './SkillFileService';
+import { SKILL_FOLDER } from './skills/skillFiles';
 import { isHarnessRegeneratedTarget } from './notebook/modelNotes';
 import { updateMemoryFileUnlocked } from './notebook/notebookFiles';
 import { findFolderByName, uid, getMemoryFiles } from './notebook/notebookState';

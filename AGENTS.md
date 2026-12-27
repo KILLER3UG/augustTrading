@@ -145,7 +145,7 @@ docs/                             the reading path and the plan (see docs/README
    `shared/*.cjs`, and `cargo check` after editing `src-tauri/` or `crates/`.
 10. **A skill is a document, and there is one pen.** A skill is a folder
     (`skills/<slug>/SKILL.md` + `references/ templates/ scripts/ assets/`), written only through
-    `writeSkillFile` (`services/learning/SkillFileService.ts`) — by the model's reachable `skill_manage` tool
+    `writeSkillFile` (`services/learning/skills/writeSkill.ts`) — by the model's reachable `skill_manage` tool
     (action `patch`), which calls that pen, or by the trader's library. The older `skill_write` schema is a
     silently retired legacy alias and cannot be loaded; never direct the model to it. The redundancy scan
     runs on **creates and updates**: a write whose trigger

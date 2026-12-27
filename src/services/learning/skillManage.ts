@@ -1,7 +1,7 @@
 /**
  * skillManage — the agent-facing lifecycle around the ONE skill pen.
  *
- * `writeSkillFile` (SkillFileService) stays the only writer of SKILL.md bytes.
+ * `writeSkillFile` (skills/writeSkill.ts) stays the only writer of SKILL.md bytes.
  * This module adds what the pen deliberately does not own:
  *
  *   - `skill_manage`: create | patch | archive | unarchive, with structured
@@ -21,23 +21,15 @@
  *     `stale` at 14 days and `archived` at 30 — reversible, never a delete,
  *     and never touching user/bundled/pinned skills.
  *
- * Progressive disclosure already lives in SkillFileService: the prompt index
+ * Progressive disclosure already lives in `skills/skillIndex.ts`: the prompt index
  * carries slug + description only, and `skill_view` opens the body on demand.
  * This module adds the status column and the archived filter on top.
  */
 
-import {
-    deleteSkillFile,
-    getSkill,
-    isBundledName,
-    listSkillFiles,
-    parseSkillMarkdown,
-    skillIndexRows,
-    writeSkillFile,
-    type SkillIndexRow,
-    type SkillWriteInput,
-    type SkillWriteReview,
-} from './SkillFileService';
+import { getSkill, isBundledName, listSkillFiles } from './skills/skillFiles';
+import { skillIndexRows, type SkillIndexRow } from './skills/skillIndex';
+import { parseSkillMarkdown } from './skills/skillMarkdown';
+import { deleteSkillFile, writeSkillFile, type SkillWriteInput, type SkillWriteReview } from './skills/writeSkill';
 import { updateMemoryFile } from './notebook/notebookFiles';
 import { getPreference, setPreference } from '../infrastructure/PreferencesService';
 import { getActiveUsername } from '../../utils/activeUser';

@@ -28,7 +28,7 @@ plus optional `references/ templates/ scripts/ assets/`, written by the model's 
 trader's library. The lifecycle, the approval queue, the win/loss ledger, the tentative channel, the
 automatic writers, the evaluator and skill predicates/vetoes/confidence caps are not requirements.
 Current behaviour and its limits: [the learning loop](../architecture/learning-loop.md) and
-`src/services/learning/SkillFileService.ts` › `writeSkillFile`.
+`src/services/learning/skills/writeSkill.ts` › `writeSkillFile`.
 
 ## The register
 

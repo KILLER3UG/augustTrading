@@ -14,7 +14,7 @@ import { focusedGoal } from '../../goals/GoalService';
 import { extractTraderQuestion } from '../tradeChatContext';
 import { runToolTurn, type ToolTurnEvents, type ToolTurnRequest } from '../toolTurn';
 import { executePanelTool, type PanelToolDeps, type PanelTurnContext, type PlanCapture } from '../panelToolExecutor';
-import { contentVersion } from '../../learning/SkillFileService';
+import { contentVersion } from '../../learning/skills/skillMarkdown';
 import { truncationNotice, withTruncationWindow } from '../../../utils/finishReason';
 import { saveToolPayload } from '../toolPayloadStore';
 import * as chatStore from '../chatStore';

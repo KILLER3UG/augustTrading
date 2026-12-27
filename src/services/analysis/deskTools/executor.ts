@@ -12,10 +12,8 @@ import { runSimulationTool } from './handlers/simulationHandlers';
 import { paperAccountContent, paperOrderContent } from './paperToolContent';
 import { toolDeadlineMs, withinToolDeadline } from './turnBudget';
 /**
- * Desk tools — live lookups analysts can call before writing the trade brief.
- * Uses existing market services + a keyless web search (DuckDuckGo).
- * Confirmed ToolForge tools (model-authored HTTP recipes, services/tools/
- * toolForge) merge into the same loop via their own hardened executor.
+ * Runs the tools that a model calls: market data, web search, the notebook, skills, the journal and paper trades. Tools made
+ * with ToolForge run in the same loop, but through their own stricter runner.
  */
 
 import type { Kline } from '../../../types/message';
@@ -59,7 +57,9 @@ import { searchChatHistory, formatChatHitsDigest } from '../../infrastructure/se
 import { writeModelNote } from '../../learning/notebook/modelNotes';
 import { buildNotebookMapMarkdown } from '../../learning/notebook/notebookMap';
 import { getMemoryFiles } from '../../learning/notebook/notebookState';
-import { getSkill, skillPathOf, skillIndexRows, skillLibraryVersion, writeSkillFile, skillWriteRejection, listSkillFiles } from '../../learning/SkillFileService';
+import { getSkill, skillPathOf, skillLibraryVersion, listSkillFiles } from '../../learning/skills/skillFiles';
+import { skillIndexRows } from '../../learning/skills/skillIndex';
+import { writeSkillFile, skillWriteRejection } from '../../learning/skills/writeSkill';
 import { recordUsage } from '../../learning/featureUsage';
 import { readDeskRules, retireDeskRule, deskRuleLine } from '../../learning/deskRules';
 import { readDeskReview } from '../../learning/deskReview';

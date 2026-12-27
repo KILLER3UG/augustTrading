@@ -2,7 +2,7 @@
  * SkillFormatService — the model's pen for a skill that does not follow the
  * format.
  *
- * The skill store (`SkillFileService`) deliberately never rewrites a trader's
+ * The skill store (`skills/`) deliberately never rewrites a trader's
  * prose, and its create/update path stays permissive because the contract pins
  * a sectionless create as legal. This service is the OTHER answer to the same
  * problem: the trader picks a model, the model reshapes ONE document into the
@@ -20,12 +20,10 @@ import { sendChatRequest } from '../providers/GenericProviderService';
 import { TASK_BUDGETS } from '../providers/taskBudgets';
 import { effortForTask } from '../providers/reasoningControls';
 import { skillFormatIssues, type SkillFormatIssue } from '../../utils/skillFrontmatter';
-import {
-    getSkill,
-    parseSkillMarkdown,
-    writeSkillFile,
-    SKILL_BODY_SECTIONS,
-} from './SkillFileService';
+import { SKILL_BODY_SECTIONS } from '../../utils/skillFrontmatter';
+import { getSkill } from './skills/skillFiles';
+import { parseSkillMarkdown } from './skills/skillMarkdown';
+import { writeSkillFile } from './skills/writeSkill';
 
 const SYSTEM_PROMPT = [
     'You format ONE skill document. You do not invent procedure and you do not summarise it:',

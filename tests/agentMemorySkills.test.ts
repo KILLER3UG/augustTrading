@@ -302,7 +302,8 @@ describe('2C — skill_manage, registered tools, probation gate and Curator', ()
                 skillManage, undoSkillMetaSnapshot, skillStatusRows, filterArchivedSkillRows,
                 getSkillMeta,
             } = await import('../src/services/learning/skillManage');
-            const { skillIndexRows, getSkill } = await import('../src/services/learning/SkillFileService');
+            const { getSkill } = await import('../src/services/learning/skills/skillFiles');
+            const { skillIndexRows } = await import('../src/services/learning/skills/skillIndex');
             await initMemoryFiles(U);
 
             const created = await skillManage({
@@ -381,7 +382,7 @@ describe('2C — skill_manage, registered tools, probation gate and Curator', ()
         await withUser(U, async () => {
             const { skillManage, __seedSkillMetaForTests, promoteSkillToVerified } =
                 await import('../src/services/learning/skillManage');
-            const { getSkill } = await import('../src/services/learning/SkillFileService');
+            const { getSkill } = await import('../src/services/learning/skills/skillFiles');
             const { MIN_HOLDOUT_SAMPLE } = await import('../src/services/selfMod/harnessOptimization');
 
             // An agent PATCH is new procedure: it drops even an earned
@@ -604,7 +605,7 @@ describe('2E — SIM provenance and EfficientSkill post-verification pruning', (
                 // The wrapper shape is accepted too; a patch replaces provenance.
                 const patched = await skillManage({
                     action: 'patch', slug: 'sim-provenance-skill',
-                    if_version: (await import('../src/services/learning/SkillFileService')).getSkill('sim-provenance-skill')!.version,
+                    if_version: (await import('../src/services/learning/skills/skillFiles')).getSkill('sim-provenance-skill')!.version,
                     old_text: 'Do not chase the first touch.',
                     new_text: 'Never chase the first touch; wait for a close.',
                 }, known, U, undefined, { provenance: { rationale: 'reworded after a correction', modelId: 'probe-model-2' } });
@@ -673,7 +674,7 @@ describe('2E — SIM provenance and EfficientSkill post-verification pruning', (
             it('pruneVerifiedSkill dedupes bullets only, keeps both validators + tool checks, and refuses unsafely', async () => {
             const { pruneVerifiedSkill, missingPlaybookSections, SKILL_PRUNE_MAX_CHARS } =
                 await import('../src/services/learning/skillManage');
-            const { missingSkillSections } = await import('../src/services/learning/SkillFileService');
+            const { missingSkillSections } = await import('../src/utils/skillFrontmatter');
             const distinct = Array.from({ length: 18 }, (_, i) =>
                 `- Step ${i}: verify level ${i} against the 15m structure before deciding anything about the setup.`);
             const check = '- Confirm the base rate via `get_chart_view` before acting.';
@@ -710,7 +711,8 @@ describe('2E — SIM provenance and EfficientSkill post-verification pruning', (
             const U = 'sim-efficient-probe';
             await withUser(U, async () => {
                 const { initMemoryFiles } = await import('../src/services/learning/notebook/loadNotebook');
-                const { getSkill, parseSkillMarkdown } = await import('../src/services/learning/SkillFileService');
+                const { getSkill } = await import('../src/services/learning/skills/skillFiles');
+                const { parseSkillMarkdown } = await import('../src/services/learning/skills/skillMarkdown');
                 const { skillManage, promoteSkillToVerified, undoSkillManageMutation, getSkillMeta, missingPlaybookSections } =
                     await import('../src/services/learning/skillManage');
                 const { MIN_HOLDOUT_SAMPLE } = await import('../src/services/selfMod/harnessOptimization');

@@ -7,7 +7,9 @@
  */
 
 import { getPreference, setPreference } from '../infrastructure/PreferencesService';
-import { getSkill, parseSkillMarkdown, writeSkillFile } from './SkillFileService';
+import { getSkill } from './skills/skillFiles';
+import { parseSkillMarkdown } from './skills/skillMarkdown';
+import { writeSkillFile } from './skills/writeSkill';
 
 export interface BundledSkillEntry {
     slug: string;

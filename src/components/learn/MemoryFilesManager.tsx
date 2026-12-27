@@ -8,7 +8,7 @@ import MarkdownContent from '../shared/MarkdownContent';
 import {FileTextIcon, ChevronRightIcon, ChevronLeftIcon, ChevronUpIcon, ChevronDownIcon, FolderIcon, FileText, Loader2} from '../shared/Icons';
 
 import { runNotebookReview } from '../../services/learning/MemoryReviewService';
-import { isSkillFile } from '../../services/learning/SkillFileService';
+import { isSkillFile } from '../../services/learning/skills/skillFiles';
 import { topicSummaryOf } from '../../services/learning/memoryTopics';
 import { memoryUpdatedLabel } from './MemoryTopicsCard';
 import { listNotebookCorruptSidecars, type NotebookCorruptSidecar } from '../../services/learning/notebook/corruptCopies';

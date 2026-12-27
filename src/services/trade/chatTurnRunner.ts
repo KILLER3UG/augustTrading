@@ -18,7 +18,7 @@ import { FULL_ANALYSIS_MANDATE, shouldRequireTools } from './chatSurface/groundi
 import { composeUserTurnMessage } from './tradeChatContext';
 import { DEFAULT_MAX_HISTORY_IMAGES, pruneHistoryImages } from '../providers/contextCompact';
 import { executePanelTool } from './panelToolExecutor';
-import { getSkill, listSkillFiles } from '../learning/SkillFileService';
+import { getSkill, listSkillFiles } from '../learning/skills/skillFiles';
 import { cachedSkillStatusRows, touchSkillUsage } from '../learning/skillManage';
 import { parseComposerRefs, focusLineForRefs, parseSlashSkillInvocation } from '../../utils/composerRefs';
 import { recordBotTurnOutcome } from '../agents/botLearning';

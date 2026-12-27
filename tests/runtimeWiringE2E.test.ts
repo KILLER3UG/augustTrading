@@ -258,7 +258,7 @@ describe('Runtime wiring E2E — the production chain, live', () => {
     });
 
     it('the skill index loads from the real library and the frozen prompt stays byte-stable', async () => {
-        const { skillIndexRows, usableSkillRows } = await import('../src/services/learning/SkillFileService');
+        const { skillIndexRows, usableSkillRows } = await import('../src/services/learning/skills/skillIndex');
         const { buildSkillsIndexForPrompt, TRADE_CHAT_SYSTEM_PROMPT } = await import('../src/services/trade/tradeChatContext');
 
         const rows = usableSkillRows(skillIndexRows());

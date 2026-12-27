@@ -6,7 +6,7 @@ import { getActiveUsername } from '../../utils/activeUser';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
 import { isMemoryWriteAllowed } from '../learning/memorySwitch';
 import { tidyProfileMemory } from '../learning/memoryUpkeep';
-import { skillIndexRows, usableSkillRows } from '../learning/SkillFileService';
+import { skillIndexRows, usableSkillRows } from '../learning/skills/skillIndex';
 import { refineOneSkill } from '../learning/skillRefinement';
 import { calibrateByDimensions } from '../signals/signalCalibration';
 import { readSignals } from '../signals/signalLedger';

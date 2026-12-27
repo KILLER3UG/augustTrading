@@ -2,7 +2,7 @@
 
 import { collectLiveMarketContextForSymbol } from '../scopedRulesRuntime';
 import { evaluateScopedRules, formatLiveTapeHeader, type LiveTapeDrawingDistance } from '../scopedRules';
-import { listSkillFiles } from '../../learning/SkillFileService';
+import { listSkillFiles } from '../../learning/skills/skillFiles';
 import { cachedSkillStatusRows } from '../../learning/skillManage';
 import { routeSkillsForContext } from '../../learning/skillRoutingCore';
 import { selectFailureEpisodes, selectPreTurnMemories } from '../../learning/memoryRecallCore';

@@ -44,7 +44,7 @@ import {
     recordCachedRegime,
 } from '../src/services/trade/scopedRulesRuntime';
 import { clearChatSurfacePromptCache, surfacePromptWith } from '../src/services/trade/chatSurface/surfacePrompt';
-import { contentVersion } from '../src/services/learning/SkillFileService';
+import { contentVersion } from '../src/services/learning/skills/skillMarkdown';
 import { publishPaperMark, resetPaperFrameCache } from '../src/services/trade/futuresStreams';
 import { createPaperAccount } from '../src/services/paper/paperCore';
 import { getPaperAccount } from '../src/services/paper/PaperBrokerService';

@@ -20,17 +20,14 @@
  */
 
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { listSkillFiles, type SkillFile } from '../../services/learning/skills/skillFiles';
 import {
-    deleteSkillFile,
-    listSkillFiles,
-    missingSkillSections,
     parseSkillMarkdown,
-    writeSkillFile,
     composeSkillMarkdown,
-    SKILL_BODY_SECTIONS,
     type ParsedSkillMarkdown,
-    type SkillFile,
-} from '../../services/learning/SkillFileService';
+} from '../../services/learning/skills/skillMarkdown';
+import { deleteSkillFile, writeSkillFile } from '../../services/learning/skills/writeSkill';
+import { missingSkillSections, SKILL_BODY_SECTIONS } from '../../utils/skillFrontmatter';
 import { importSkillFiles, readSkillFiles, fetchSkillFromUrl, type SkillFileRead, type SkillImportResult } from '../../services/learning/SkillImportService';
 import { subscribeMemoryFilesChanged } from '../../services/learning/notebook/saveNotebook';
 import { rewriteSkillWithModel } from '../../services/learning/SkillFormatService';

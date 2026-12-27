@@ -17,7 +17,8 @@ import { buildCuratedMemoryPromptBlock, getCachedCuratedMemorySnapshot } from '.
 import { getMemoryFiles } from '../../../services/learning/notebook/notebookState';
 import { buildNotebookTopicsIndex } from '../../../services/learning/memoryTopics';
 import { buildProfileMemoryIndex, listProfileMemories } from '../../../services/learning/profileMemory';
-import { contentVersion, skillIndexRows, usableSkillRows } from '../../../services/learning/SkillFileService';
+import { skillIndexRows, usableSkillRows } from '../../../services/learning/skills/skillIndex';
+import { contentVersion } from '../../../services/learning/skills/skillMarkdown';
 import { promptSkillRows } from '../../../services/learning/skillManage';
 import { activeStrategiesBlock } from '../../../services/learning/strategyStore';
 import { buildSkillsIndexForPrompt } from '../../../services/trade/tradeChatContext';

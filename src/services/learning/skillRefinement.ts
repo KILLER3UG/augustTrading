@@ -11,9 +11,10 @@ import { appendAutonomyRecord } from '../trade/autonomyLedger';
 import { recordCall, type BackgroundSeat } from '../trade/autonomySettings';
 import { caseSituationKey, readAllCases } from './caseBook';
 import { isMemoryWriteAllowed } from './memorySwitch';
-import {
-    composeSkillMarkdown, contentVersion, getSkill, skillIndexRows, skillLibraryVersion, usableSkillRows, writeSkillFile,
-} from './SkillFileService';
+import { getSkill, skillLibraryVersion } from './skills/skillFiles';
+import { skillIndexRows, usableSkillRows } from './skills/skillIndex';
+import { composeSkillMarkdown, contentVersion } from './skills/skillMarkdown';
+import { writeSkillFile } from './skills/writeSkill';
 import {
     markSkillRevision, parseSkillRevisionState, shouldReviseSkillBucket, skillRevisionDue, skillRevisionStateKey,
     type SkillRevisionState,

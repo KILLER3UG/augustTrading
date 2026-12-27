@@ -39,11 +39,8 @@ import {
 } from '../src/services/analysis/DeskToolsService';
 import type { ProviderConfig } from '../src/types/provider';
 import { initMemoryFiles } from '../src/services/learning/notebook/loadNotebook';
-import {
-    writeSkillFile,
-    getSkill,
-    deleteSkillFile,
-} from '../src/services/learning/SkillFileService';
+import { getSkill } from '../src/services/learning/skills/skillFiles';
+import { writeSkillFile, deleteSkillFile } from '../src/services/learning/skills/writeSkill';
 import {
     __seedSkillMetaForTests,
     getSkillMeta,

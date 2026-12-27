@@ -4,7 +4,8 @@
  * Split out of SkillImportService so that file stays under its size ceiling;
  * the single library gate is still `importSkillFiles`.
  */
-import { deleteSkillFile, getSkill } from './SkillFileService';
+import { getSkill } from './skills/skillFiles';
+import { deleteSkillFile } from './skills/writeSkill';
 import { SKILL_SUPPORT_REF_MAX, SKILL_SUPPORT_ROLES } from '../../utils/skillFrontmatter';
 import { fetchFollowingSafeRedirects } from '../../../shared/providerRequestPolicy.cjs';
 import { validateRemoteSkillIndex, type RemoteSkillIndexEntry } from './skillUriCore';

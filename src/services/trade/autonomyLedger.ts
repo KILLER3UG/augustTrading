@@ -8,7 +8,9 @@
 import { getActiveUsername } from '../../utils/activeUser';
 import { createEmitter } from '../../utils/emitter';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
-import { writeSkillFile, skillLibraryVersion, listSkillFiles, contentVersion, getSkill } from '../learning/SkillFileService';
+import { skillLibraryVersion, listSkillFiles, getSkill } from '../learning/skills/skillFiles';
+import { contentVersion } from '../learning/skills/skillMarkdown';
+import { writeSkillFile } from '../learning/skills/writeSkill';
 
 /** `agent` is an outside agent that writes through Agent access. */
 export type AutonomySubsystem = 'memory' | 'skill' | 'chart' | 'watch' | 'sentinel' | 'learning' | 'agent';

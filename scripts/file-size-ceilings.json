@@ -39,7 +39,6 @@
   "src/services/infrastructure/messageImageStore.ts": 481,
   "src/services/learning/MemoryRetrievalService.ts": 634,
   "src/services/learning/PatternMemorySynthesisService.ts": 1022,
-  "src/services/learning/SkillFileService.ts": 1117,
   "src/services/learning/candidateRuleLoop.ts": 938,
   "src/services/learning/caseBook.ts": 460,
   "src/services/learning/curatedMemory.ts": 725,
