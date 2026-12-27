@@ -86,7 +86,7 @@ describe('private and deleted notes stay out of bulk lists', () => {
 
     it('the idle memory review and the mid-chat changes list skip them', async () => {
         const { readFile } = await import('node:fs/promises');
-        for (const file of ['src/services/trade/autonomyEngine.ts', 'src/components/trade/chatPanel/useSeatPrompt.ts']) {
+        for (const file of ['src/services/learning/memoryUpkeep.ts', 'src/components/trade/chatPanel/useSeatPrompt.ts']) {
             const lines = (await readFile(file, 'utf8')).split('\n').filter(l => l.includes('listProfileMemories('));
             assert.ok(lines.length > 0, file);
             for (const line of lines) assert.match(line, /!e\.sensitive/, `${file}: ${line.trim()}`);

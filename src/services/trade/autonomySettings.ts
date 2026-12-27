@@ -1,52 +1,35 @@
 /**
- * autonomySettings — the LIGHT half of the autonomy engine: mode/seat/role
- * settings, the background-call budget + provider backoff, the seat resolver
- * and the UI snapshot store. Deliberately separate from
- * `autonomyEngine.ts` (the loops) so the UI can subscribe to the snapshot
- * without pulling the loop machinery into the eager startup graph (the CI
- * entry-chunk ratchet).
+ * Whether August may call a model in the background, and which one. It holds the Auto or Paused choice, the hourly
+ * limit, the pause after a failed call and the numbers the activity drawer shows.
+ *
+ * The drawer loads with the app, so this file must not import the background jobs themselves.
  */
 
+import type { ProviderConfig, ReasoningEffort } from '../../types/provider';
 import { getActiveUsername } from '../../utils/activeUser';
 import { createEmitter } from '../../utils/emitter';
-import { activeModelPair } from '../../services/infrastructure/ActiveModelConfig';
+import { activeModelPair } from '../infrastructure/ActiveModelConfig';
 import { getPreferenceObject, setPreferenceObject } from '../infrastructure/PreferencesService';
-import { loadProviderConfigs, getReadyProviders } from '../infrastructure/ProviderConfigService';
-
-// ── Guardrail constants ──────────────────────────────────────────────────────
+import { getReadyProviders, loadProviderConfigs } from '../infrastructure/ProviderConfigService';
 
 export const MAX_BACKGROUND_CALLS_PER_HOUR = 24;
-export const SENTINEL_SYMBOL_COOLDOWN_MS = 90_000;
-export const BACKOFF_BASE_MS = 30_000;
-export const BACKOFF_MAX_MS = 15 * 60_000;
-/** Active `origin:'agent'` shapes allowed per symbol before the hygiene pass
- *  expires the oldest. Deliberately small: AI sketches are annotations, not a
- *  second tape. */
-export const MAX_ACTIVE_AGENT_DRAWINGS = 8;
-/** The maintenance pass runs at most this often, and only when this many new
- *  resolutions accumulated since the last one. */
-export const MAINTENANCE_MIN_INTERVAL_MS = 6 * 60 * 60 * 1000;
-export const MAINTENANCE_MIN_NEW_RESOLUTIONS = 3;
-/** The chart-hygiene pass is throttled per symbol (it runs on the ~1s tick). */
-export const AGENT_HYGIENE_INTERVAL_MS = 60_000;
-
-const SETTINGS_KEY_PREFIX = 'autonomy_settings_v1_';
-const CALLS_KEY_PREFIX = 'autonomy_calls_v1_';
-export const MAINTENANCE_KEY_PREFIX = 'autonomy_maintenance_v1_';
+const HOUR_MS = 60 * 60 * 1000;
+const MAX_STORED_CALLS = 200;
+/** The wait after a failed call doubles each time, up to the maximum. */
+const BACKOFF_BASE_MS = 30_000;
+const BACKOFF_MAX_MS = 15 * 60_000;
+const BACKOFF_MAX_STAGE = 6;
 
 export type AutonomyMode = 'autonomous' | 'paused';
 
+/** The kind of background work a model is asked for. */
 export type AutonomyRole = 'sentinel' | 'compaction' | 'maintenance' | 'adversary';
 
+/** A seat is a model choice, written `providerId::modelId`. */
 export interface AutonomySettings {
     mode: AutonomyMode;
-    /** Optional DEFAULT background seat: `providerId::modelId`. Empty = the
-     *  first ready provider (the same resolution every background job uses). */
     seat?: string;
-    /** Optional PER-ROLE overrides, tried before `seat`: route the fast
-     *  triage loops (sentinel/compaction/maintenance) to a lightweight/local
-     *  seat while reserving the frontier model for the adversary review.
-     *  Absent for a role = fall back to `seat`. */
+    /** A seat for one role, used before `seat`. */
     seats?: Partial<Record<AutonomyRole, string>>;
 }
 
@@ -54,132 +37,139 @@ export interface AutonomySnapshot {
     mode: AutonomyMode;
     seat?: string;
     roleSeats: Partial<Record<AutonomyRole, string>>;
-    /** Background model calls in the trailing hour. */
     callsLastHour: number;
-    /** Epoch ms until which every model call is refused (provider backoff). */
+    /** No model is called before this time (epoch ms). */
     backoffUntil: number | null;
     lastMaintenanceAt: number | null;
 }
 
-// ── Settings (mode + seat) ───────────────────────────────────────────────────
+const userKey = (username: string): string => (username || 'default').trim() || 'default';
 
-/** Mode/snapshot changed. Snapshot iteration; a listener's throw escapes to the writer. */
+// ── What the drawer shows ────────────────────────────────────────────────────
+
 const autonomyChanges = createEmitter({ isolateErrors: false });
-const settingsCache: Record<string, AutonomySettings> = {};
-
-const settingsKey = (username: string): string => `${SETTINGS_KEY_PREFIX}${(username || 'default').trim() || 'default'}`;
-
-const readSettings = async (username: string): Promise<AutonomySettings> => {
-    const user = (username || 'default').trim() || 'default';
-    if (settingsCache[user]) return settingsCache[user];
-    try {
-        const raw = await getPreferenceObject<AutonomySettings>(settingsKey(user));
-        const settings: AutonomySettings = {
-            mode: raw?.mode === 'paused' ? 'paused' : 'autonomous',
-            ...(typeof raw?.seat === 'string' && raw.seat ? { seat: raw.seat } : {}),
-        };
-        settingsCache[user] = settings;
-        return settings;
-    } catch {
-        const settings: AutonomySettings = { mode: 'autonomous' };
-        settingsCache[user] = settings;
-        return settings;
-    }
-};
-
-const writeSettings = async (username: string, settings: AutonomySettings): Promise<void> => {
-    const user = (username || 'default').trim() || 'default';
-    settingsCache[user] = settings;
-    try { await setPreferenceObject(settingsKey(user), settings); } catch { /* mode still applies this session */ }
-    emit();
-};
-
 export const subscribeAutonomy = autonomyChanges.subscribe;
 
-// useSyncExternalStore requires a REFERENTIALLY STABLE snapshot: a fresh
-// object per getSnapshot call re-renders forever ("maximum update depth
-// exceeded"). Cache it and invalidate on every emit.
+/** Kept until something changes, because React renders forever when it gets a new object on every read. */
 let snapshotCache: AutonomySnapshot | null = null;
 const emit = (): void => {
     snapshotCache = null;
     autonomyChanges.emit();
 };
 
-/** Boot-time hydrate (the UI and loops read the cache synchronously). */
-export const initAutonomy = async (username: string = getActiveUsername()): Promise<void> => {
-    await readSettings(username);
-    emit();
-};
-
-export const getAutonomyMode = (username: string = getActiveUsername()): AutonomyMode =>
-    settingsCache[(username || 'default').trim() || 'default']?.mode ?? 'autonomous';
-
 export const getAutonomySnapshot = (username: string = getActiveUsername()): AutonomySnapshot => {
     if (snapshotCache) return snapshotCache;
-    const user = (username || 'default').trim() || 'default';
-    const settings = settingsCache[user] ?? { mode: 'autonomous' as AutonomyMode };
+    const user = userKey(username);
+    const settings: AutonomySettings = settingsCache[user] ?? { mode: 'autonomous' };
     snapshotCache = {
         mode: settings.mode,
         ...(settings.seat ? { seat: settings.seat } : {}),
         roleSeats: settings.seats ?? {},
         callsLastHour: callsLastHour(user),
         backoffUntil: backoffUntil > Date.now() ? backoffUntil : null,
-        lastMaintenanceAt: maintenanceStamp(user),
+        lastMaintenanceAt: maintenanceStamps[user] ?? null,
     };
     return snapshotCache;
 };
 
-export const setAutonomyMode = async (mode: AutonomyMode, username: string = getActiveUsername()): Promise<void> => {
-    const settings = await readSettings(username);
-    await writeSettings(username, { ...settings, mode });
+let maintenanceStamps: Record<string, number> = {};
+export const setMaintenanceStamp = (user: string, at: number): void => {
+    maintenanceStamps = { ...maintenanceStamps, [user]: at };
 };
 
-export const setAutonomySeat = async (seat: string | undefined, username: string = getActiveUsername()): Promise<void> => {
-    const settings = await readSettings(username);
-    await writeSettings(username, { ...settings, ...(seat ? { seat } : {}) });
+// ── Settings ─────────────────────────────────────────────────────────────────
+
+const settingsKey = (user: string): string => `autonomy_settings_v1_${user}`;
+const settingsCache: Record<string, AutonomySettings> = {};
+
+const loadSettings = async (user: string): Promise<AutonomySettings> => {
+    try {
+        const raw = await getPreferenceObject<AutonomySettings>(settingsKey(user));
+        return {
+            mode: raw?.mode === 'paused' ? 'paused' : 'autonomous',
+            ...(typeof raw?.seat === 'string' && raw.seat ? { seat: raw.seat } : {}),
+        };
+    } catch {
+        return { mode: 'autonomous' };
+    }
 };
 
-export const setAutonomyRoleSeat = async (role: AutonomyRole, seat: string | undefined, username: string = getActiveUsername()): Promise<void> => {
+const readSettings = async (username: string): Promise<AutonomySettings> => {
+    const user = userKey(username);
+    return settingsCache[user] ??= await loadSettings(user);
+};
+
+const writeSettings = async (username: string, settings: AutonomySettings): Promise<void> => {
+    const user = userKey(username);
+    settingsCache[user] = settings;
+    try {
+        await setPreferenceObject(settingsKey(user), settings);
+    } catch { /* it still applies until the app restarts */ }
+    emit();
+};
+
+/** Loads a profile's settings when it opens, because `getAutonomyMode` and the drawer cannot wait for them. */
+export const initAutonomy = async (username: string = getActiveUsername()): Promise<void> => {
+    await readSettings(username);
+    emit();
+};
+
+export const getAutonomyMode = (username: string = getActiveUsername()): AutonomyMode =>
+    settingsCache[userKey(username)]?.mode ?? 'autonomous';
+
+export const setAutonomyMode = async (mode: AutonomyMode, username: string = getActiveUsername()): Promise<void> =>
+    writeSettings(username, { ...await readSettings(username), mode });
+
+export const setAutonomySeat = async (seat: string | undefined, username: string = getActiveUsername()): Promise<void> =>
+    writeSettings(username, { ...await readSettings(username), ...(seat ? { seat } : {}) });
+
+export const setAutonomyRoleSeat = async (
+    role: AutonomyRole,
+    seat: string | undefined,
+    username: string = getActiveUsername(),
+): Promise<void> => {
     const settings = await readSettings(username);
-    const seats = { ...(settings.seats ?? {}) };
+    const seats = { ...settings.seats };
     if (seat) seats[role] = seat;
     else delete seats[role];
     await writeSettings(username, { ...settings, seats });
 };
 
-// ── Budget + backoff ─────────────────────────────────────────────────────────
+// ── Hourly limit and the pause after a failure ───────────────────────────────
 
-let callTimestamps: Record<string, number[]> = {};
-
+/** When background calls were made, by user (epoch ms). */
+let callTimes: Record<string, number[]> = {};
 let backoffUntil = 0;
 let backoffStage = 0;
 
-const callsKey = (username: string): string => `${CALLS_KEY_PREFIX}${(username || 'default').trim() || 'default'}`;
+const callsKey = (user: string): string => `autonomy_calls_v1_${user}`;
 
-const loadCalls = async (username: string): Promise<void> => {
-    const user = (username || 'default').trim() || 'default';
-    if (callTimestamps[user]) return;
+const loadCalls = async (user: string): Promise<void> => {
+    if (callTimes[user]) return;
     try {
         const raw = await getPreferenceObject<{ calls?: number[] }>(callsKey(user));
-        callTimestamps[user] = Array.isArray(raw?.calls) ? raw!.calls! : [];
+        callTimes[user] = Array.isArray(raw?.calls) ? raw.calls : [];
     } catch {
-        callTimestamps[user] = [];
+        callTimes[user] = [];
     }
 };
 
 const callsLastHour = (user: string, now = Date.now()): number =>
-    (callTimestamps[user] ?? []).filter(t => now - t < 60 * 60 * 1000).length;
+    (callTimes[user] ?? []).filter(t => now - t < HOUR_MS).length;
 
+/** Counts one background call toward the hourly limit. */
 export const recordCall = async (username: string = getActiveUsername(), now = Date.now()): Promise<void> => {
-    const user = (username || 'default').trim() || 'default';
-    await loadCalls(username);
-    callTimestamps[user] = [...(callTimestamps[user] ?? []), now].slice(-200);
-    try { await setPreferenceObject(callsKey(user), { calls: callTimestamps[user] }); } catch { /* budget still applies in memory */ }
+    const user = userKey(username);
+    await loadCalls(user);
+    callTimes[user] = [...callTimes[user], now].slice(-MAX_STORED_CALLS);
+    try {
+        await setPreferenceObject(callsKey(user), { calls: callTimes[user] });
+    } catch { /* it still counts until the app restarts */ }
     emit();
 };
 
 export const noteProviderError = (): void => {
-    backoffStage = Math.min(backoffStage + 1, 6);
+    backoffStage = Math.min(backoffStage + 1, BACKOFF_MAX_STAGE);
     backoffUntil = Date.now() + Math.min(BACKOFF_BASE_MS * 2 ** backoffStage, BACKOFF_MAX_MS);
     emit();
 };
@@ -189,86 +179,52 @@ export const noteProviderSuccess = (): void => {
     backoffUntil = 0;
 };
 
-export const maintenanceStamp = (user: string): number | null => {
-    const raw = maintenanceCache[user];
-    return typeof raw === 'number' ? raw : null;
-};
-let maintenanceCache: Record<string, number | null> = {};
-
-export const setMaintenanceStamp = (user: string, at: number): void => { maintenanceCache = { ...maintenanceCache, [user]: at }; };
-
-/** Test hook: saturate the background-call budget for one user. */
-export const __forceBudgetForTests = (username: string = getActiveUsername()): void => {
-    const user = (username || 'default').trim() || 'default';
-    const now = Date.now();
-    callTimestamps[user] = Array.from({ length: MAX_BACKGROUND_CALLS_PER_HOUR }, (_, i) => now - i * 1000);
-};
-export const resetAutonomySettingsForTests = (): void => {
-    maintenanceCache = {};
-    callTimestamps = {};
-    backoffUntil = 0;
-    backoffStage = 0;
-};
-
-/**
- * The ONE gate every background model call passes. Returns a reason string
- * when the call must NOT run (the loop then degrades to deterministic or
- * skips), or null when the budget allows it.
- */
+/** Why no background call may be made now, or null when one may. Every background job must ask this first. */
 export const backgroundCallRefusal = async (
     username: string = getActiveUsername(),
     now = Date.now(),
 ): Promise<string | null> => {
-    const mode = await readSettings(username);
-    if (mode.mode === 'paused') return 'paused';
+    if ((await readSettings(username)).mode === 'paused') return 'paused';
     if (backoffUntil > now) return `backoff_${Math.ceil((backoffUntil - now) / 1000)}s`;
-    await loadCalls(username);
-    const user = (username || 'default').trim() || 'default';
-    if (callsLastHour(user, now) >= MAX_BACKGROUND_CALLS_PER_HOUR) return 'budget_exhausted';
-    return null;
+    const user = userKey(username);
+    await loadCalls(user);
+    return callsLastHour(user, now) >= MAX_BACKGROUND_CALLS_PER_HOUR ? 'budget_exhausted' : null;
 };
 
-// ── Seat resolution (the ONE provider seam) ──────────────────────────────────
+// ── Which model answers ──────────────────────────────────────────────────────
 
 export interface BackgroundSeat {
-    config: import('../../types/provider').ProviderConfig;
+    config: ProviderConfig;
     complete: (
         prompt: string,
         system?: string,
-        options?: { maxTokens?: number; temperature?: number; reasoningEffort?: import('../../types/provider').ReasoningEffort },
+        options?: { maxTokens?: number; temperature?: number; reasoningEffort?: ReasoningEffort },
     ) => Promise<string>;
 }
 
+/** The provider set to the model that `seat` names, or undefined when it is not ready. */
+const findSeat = (ready: ProviderConfig[], seat: string): ProviderConfig | undefined => {
+    const [providerId, ...modelParts] = seat.split('::');
+    const modelId = modelParts.join('::');
+    const found = ready.find(c => c.id === providerId && (!modelId || c.selectedModel === modelId || c.models.includes(modelId)));
+    return found && modelId && found.selectedModel !== modelId ? { ...found, selectedModel: modelId } : found;
+};
+
 /**
- * Resolve the seat a background loop runs on: the explicit override when one
- * is configured, else the first READY provider — the same resolution the
- * compaction job and the memory hygiene pass use. No provider, no autonomy
- * model calls; every loop's deterministic path still runs.
+ * The model for background work: the one picked in the message box, and otherwise the first provider that is ready.
+ * Older installs may have a saved seat, which counts only when nothing is picked. Null when no provider is ready.
  */
-export const resolveBackgroundSeat = async (username: string = getActiveUsername(), role?: AutonomyRole): Promise<BackgroundSeat | null> => {
+export const resolveBackgroundSeat = async (
+    username: string = getActiveUsername(),
+    role?: AutonomyRole,
+): Promise<BackgroundSeat | null> => {
     try {
         const { getQuickResponse } = await import('../providers/GenericProviderService');
-        const configs = await loadProviderConfigs();
-        const ready = getReadyProviders(configs);
+        const ready = getReadyProviders(await loadProviderConfigs());
         const settings = await readSettings(username);
-        let config = ready[0];
-        // SINGLE ACTIVE MODEL (2026-11-23): the composer's pick leads every
-        // background/utility call. A per-role seat written in stored JSON
-        // remains as a LEGACY fallback for installs that had one (and a role
-        // entry may be '' to pin the role to the first ready provider) — it
-        // applies only when the composer has no resolvable pick, and there is
-        // no second selector in the UI.
-        const composer = activeModelPair();
         const roleSeat = role ? settings.seats?.[role] : undefined;
-        const wanted = composer
-            ? composer
-            : roleSeat !== undefined ? roleSeat : settings.seat;
-        if (wanted) {
-            const [providerId, ...modelParts] = wanted.split('::');
-            const modelId = modelParts.join('::');
-            const found = ready.find(c => c.id === providerId && (!modelId || c.selectedModel === modelId || c.models.includes(modelId)));
-            if (found) config = modelId && found.selectedModel !== modelId ? { ...found, selectedModel: modelId } : found;
-        }
+        const wanted = activeModelPair() || (roleSeat ?? settings.seat);
+        const config = (wanted ? findSeat(ready, wanted) : undefined) ?? ready[0];
         if (!config) return null;
         return {
             config,
@@ -283,4 +239,17 @@ export const resolveBackgroundSeat = async (username: string = getActiveUsername
     }
 };
 
+// ── Tests ────────────────────────────────────────────────────────────────────
 
+/** Uses up one user's hourly limit. */
+export const __forceBudgetForTests = (username: string = getActiveUsername()): void => {
+    const now = Date.now();
+    callTimes[userKey(username)] = Array.from({ length: MAX_BACKGROUND_CALLS_PER_HOUR }, (_, i) => now - i * 1000);
+};
+
+export const __resetAutonomySettingsForTests = (): void => {
+    maintenanceStamps = {};
+    callTimes = {};
+    backoffUntil = 0;
+    backoffStage = 0;
+};

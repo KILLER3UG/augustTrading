@@ -117,7 +117,7 @@ test('skill revision: the same bucket at the same version and case count is skip
 test('skill revision: memory OFF is a strict no-op', async (t) => {
     const user = 'waveA-skill-off-user';
     t.after(() => storage.removeItem(`skill_revision_state_v1:${user}`));
-    const { refineOneSkill } = await import('../src/services/trade/autonomyEngine');
+    const { refineOneSkill } = await import('../src/services/learning/skillRefinement');
     let calls = 0;
     const seat = { complete: async () => { calls += 1; return 'revised'; } };
     const note = await refineOneSkill(seat as never, user, { memoryEnabled: false });

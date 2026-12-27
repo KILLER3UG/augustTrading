@@ -59,7 +59,6 @@
   "src/services/signals/signalResolver.ts": 621,
   "src/services/signals/signalService.ts": 577,
   "src/services/tools/toolForge.ts": 536,
-  "src/services/trade/autonomyEngine.ts": 769,
   "src/services/trade/chartDrawings.ts": 1208,
   "src/services/trade/chartGeometry.ts": 876,
   "src/services/trade/chatStore.ts": 779,

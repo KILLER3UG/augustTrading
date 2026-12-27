@@ -311,19 +311,20 @@ export const runDeskLearningPass = async (
 
         let complete = deps.complete;
         if (!complete) {
-            const engine = await import('../trade/autonomyEngine');
-            if (!(await engine.isMemoryWriteAllowed(user))) return { transitions, review: null, skipped: 'memory_off' };
-            const refusal = await engine.backgroundCallRefusal(user, now);
+            const { isMemoryWriteAllowed } = await import('./memorySwitch');
+            if (!(await isMemoryWriteAllowed(user))) return { transitions, review: null, skipped: 'memory_off' };
+            const settings = await import('../trade/autonomySettings');
+            const refusal = await settings.backgroundCallRefusal(user, now);
             if (refusal) return { transitions, review: null, skipped: refusal };
-            const seat = await engine.resolveBackgroundSeat(user, 'maintenance');
+            const seat = await settings.resolveBackgroundSeat(user, 'maintenance');
             if (!seat) return { transitions, review: null, skipped: 'no_seat' };
             complete = async (prompt, system) => {
                 try {
                     const out = await seat.complete(prompt, system, { maxTokens: 700, temperature: 0.2 });
-                    await engine.recordCall(user, now);
+                    await settings.recordCall(user, now);
                     return out;
                 } catch (e) {
-                    engine.noteProviderError();
+                    settings.noteProviderError();
                     throw e;
                 }
             };

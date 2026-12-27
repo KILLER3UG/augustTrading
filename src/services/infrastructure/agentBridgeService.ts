@@ -168,7 +168,7 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
         return { ok: res.ok, tool: name, content: res.content, ...(image ? { image: { mimeType: image[1], data: image[2] } } : {}) };
     }
 
-    const { isMemoryWriteAllowed } = await import('../trade/autonomyEngine');
+    const { isMemoryWriteAllowed } = await import('../learning/memorySwitch');
     const memoryEnabled = await isMemoryWriteAllowed(getActiveUsername());
     const [res] = await desk.executeDeskTools([call], {
         defaultSymbol: symbol ?? null,

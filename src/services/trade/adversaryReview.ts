@@ -159,7 +159,7 @@ const parseAdversaryJson = (raw: string, fallback: AdversaryReview): AdversaryRe
 export const runAdversaryReview = async (input: AdversaryInput): Promise<AdversaryReview> => {
     const fallback = fallbackAdversaryVerdict(input);
     try {
-        const { resolveBackgroundSeat } = await import('./autonomyEngine');
+        const { resolveBackgroundSeat } = await import('./autonomySettings');
         const { trendBias } = await import('./regime');
         const seat = await resolveBackgroundSeat(getActiveUsername(), 'adversary');
         if (!seat) return { verdict: 'UNAVAILABLE', objections: [], invalidationCheck: '', at: Date.now() };

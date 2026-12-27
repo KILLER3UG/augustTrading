@@ -1,21 +1,6 @@
 /**
- * sentinelLoop — isolated headless evaluator for deterministic chart/level
- * watchdog events.
- *
- * Design contract (Hermes/Claude isolated background loop pattern):
- *  1. NEVER feeds the full interactive chat transcript into the sentinel.
- *     Each evaluation builds a fresh, minimal context packet containing ONLY:
- *       - Frozen trader profile slice (risk rules & hard limits)
- *       - Single matched skill summary (if any)
- *       - Compact ChartStateSnapshot summary
- *       - The deterministic trigger event payload
- *  2. Enforces a strict structured decision output:
- *       - `SILENT_DISMISS` — noise / low-conviction touch; never interrupts chat.
- *       - `ALERT_TRADER` — concise actionable alert queued for the chat harness.
- *       - `UPDATE_PLAN_STATUS` — structured plan-lifecycle update queued for the harness.
- *  3. Idle-safe harness queue: non-dismissed notices NEVER interrupt a streaming
- *     turn; they accumulate in a bounded queue and drain into `chatStore` only
- *     when the target session is idle.
+ * The parts of a watch alert: what the model is told about the event, how its answer is read, what happens without a
+ * model, and the queue of alerts. The model never sees the chat.
  */
 
 import type { DrawingWatchTriggerEvent } from './watchdogCore';
@@ -49,20 +34,19 @@ export type SentinelTriggerEvent =
     };
 
 export interface SentinelMinimalContext {
-    /** Frozen trader profile summary (static per session, never chat history). */
+    /** The trader's rules and limits. */
     traderProfileSlice: string;
-    /** Optional matched procedural skill summary. */
+    /** The playbook that fits this event. */
     matchedSkillExcerpt?: string;
-    /** Compact chart state manifest (Tier 0 summary). */
+    /** One line about the chart. */
     chartManifestSummary: string;
-    /** Optional live ATR(14) on active timeframe. */
     atr14?: number | null;
 }
 
 export interface SentinelPromptPacket {
     systemInstruction: string;
     userPayload: string;
-    /** Always true — guarantees no chat transcript was leaked into the packet. */
+    /** A reminder that nothing from the chat may be put in here. */
     isolated: true;
     eventSource: SentinelTriggerEvent['source'];
     symbol: string;
@@ -93,10 +77,7 @@ const SENTINEL_SYSTEM_PROMPT = [
     '- Never invent prices; cite only numbers present in the event payload.',
 ].join('\n');
 
-/**
- * Build a fresh, minimal, transcript-free prompt packet for headless sentinel
- * evaluation.
- */
+/** What the model is told about one event. */
 export const buildSentinelPromptPacket = (
     trigger: SentinelTriggerEvent,
     context: SentinelMinimalContext,
@@ -151,10 +132,7 @@ export const buildSentinelPromptPacket = (
     };
 };
 
-/**
- * Parse and validate strict structured JSON from a headless sentinel model run.
- * Unparseable or invalid actions fail safe to `SILENT_DISMISS`.
- */
+/** Reads the model's answer. One that cannot be read counts as a dismissal, so it never reaches the trader. */
 export const parseSentinelDecision = (raw: string): SentinelDecision => {
     const trimmed = raw.trim();
     const jsonMatch = trimmed.match(/\{[\s\S]*\}/);
@@ -208,10 +186,7 @@ export const parseSentinelDecision = (raw: string): SentinelDecision => {
     }
 };
 
-/**
- * Deterministic fallback evaluator used when no headless LLM runner is wired
- * or when a quick local classification is requested.
- */
+/** The decision by fixed rules, for when no model answers. */
 export const deterministicSentinelEvaluate = (
     trigger: SentinelTriggerEvent,
 ): SentinelDecision => {
@@ -233,8 +208,7 @@ export const deterministicSentinelEvaluate = (
     }
 
     const e = trigger.event;
-    // If price is merely glancing outside tolerance on a live tick without a
-    // clean cross or candle close, dismiss silently.
+    // Price came close on a live tick but did not cross.
     if (e.kind === 'price_cross_drawing' && e.crossedDirection === 'touch' && e.distanceAtr !== null && e.distanceAtr > 0.25) {
         return {
             action: 'SILENT_DISMISS',
@@ -258,7 +232,7 @@ export const deterministicSentinelEvaluate = (
     };
 };
 
-/** Format a non-dismissed sentinel decision for the chat harness queue. */
+/** The alert as the chat's model reads it. */
 export const formatSentinelNoticeForHarness = (
     symbol: string,
     decision: SentinelDecision,
@@ -269,11 +243,7 @@ export const formatSentinelNoticeForHarness = (
     return `${tag} ${decision.summary}\nReview the fresh chart state before advising the trader; do not fabricate numbers.`;
 };
 
-/**
- * Run one isolated sentinel evaluation. If the decision is `SILENT_DISMISS`,
- * nothing is enqueued; otherwise a notice is returned and optionally queued
- * into the idle-safe sentinel queue.
- */
+/** Runs one event with a given model call, without the limits that `evaluateSentinelTrigger` applies. */
 export const evaluateSentinelEvent = async (
     trigger: SentinelTriggerEvent,
     context: SentinelMinimalContext,
@@ -296,8 +266,6 @@ export const evaluateSentinelEvent = async (
     }
 
     if (decision.action === 'SILENT_DISMISS' || decision.action === 'SILENT_MAINTAIN') {
-        // Both silent actions never reach chat — SILENT_MAINTAIN acts on the
-        // chart/watch state through the autonomy engine instead.
         return { decision, packet, notice: null };
     }
 
@@ -315,21 +283,17 @@ export const evaluateSentinelEvent = async (
     return { decision, packet, notice };
 };
 
-/** Add a non-dismissed notice to the bounded idle-safe sentinel queue. */
+/** Adds an alert. When the queue is full, the oldest one drops out. */
 export const enqueueSentinelNotice = (notice: SentinelNotice): void => {
     if (notice.decision.action === 'SILENT_DISMISS' || notice.decision.action === 'SILENT_MAINTAIN') return;
     pendingNotices = [...pendingNotices, notice].slice(-MAX_PENDING_NOTICES);
 };
 
-/** Inspect queued notices without draining them. */
+/** The waiting alerts, still in the queue. An alert without a chat belongs to every chat. */
 export const getPendingSentinelNotices = (sid?: string): SentinelNotice[] =>
     sid ? pendingNotices.filter(n => !n.sid || n.sid === sid) : [...pendingNotices];
 
-/**
- * Drain queued sentinel notices into a harness sink ONLY when the session is
- * idle (never mid-stream). Returns drained notices; leaves queue untouched
- * while `isIdle === false`.
- */
+/** Hands the waiting alerts to `sink` and removes them, but only while the chat is idle. */
 export const drainSentinelNoticesWhenIdle = (
     isIdle: boolean,
     sink: (signalText: string, sid?: string) => void,
@@ -349,7 +313,6 @@ export const drainSentinelNoticesWhenIdle = (
     return matched;
 };
 
-/** Test hook: reset queue & sequence counter. */
 export const __resetSentinelForTests = (): void => {
     pendingNotices = [];
     noticeSeq = 0;
