@@ -10,7 +10,8 @@ import { stripTraceMarkers } from '../src/utils/traceText';
 import { __futuresRateLimitTestHooks } from '../src/services/analysis/MarketDataService';
 import { executeDeskTool, streamChatWithDeskTools } from '../src/services/analysis/DeskToolsService';
 import { initMemoryFiles } from '../src/services/learning/notebook/loadNotebook';
-import { deleteSkillFile, skillIndexRows, usableSkillRows } from '../src/services/learning/SkillFileService';
+import { skillIndexRows, usableSkillRows } from '../src/services/learning/skills/skillIndex';
+import { deleteSkillFile } from '../src/services/learning/skills/writeSkill';
 import { seedBundledSkills } from '../src/services/learning/bundledSkills';
 import { createStorageShim, swapGlobals } from './helpers/testEnvironment';
 

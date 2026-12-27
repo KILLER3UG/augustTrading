@@ -1,21 +1,11 @@
 /**
- * textOverlap — the one token-overlap vocabulary.
+ * Compares two texts by the words they share. Skills and saved facts both use it, so the same text counts as a copy in both.
  *
- * Two refusal rules in this app are built on "is everything this says already
- * said there?": the skill redundancy scan (`SkillFileService.nearDuplicates`)
- * and the memory similarity check on create. They must ask the same question
- * with the same stopwords, or the same text is a duplicate in one store and a
- * brand-new fact in the other.
- *
- * `overlap` is deliberately NOT Jaccard. Plain Jaccard divides by the UNION, so
- * a short trigger that names exactly what a longer description already covers
- * scores low and passes — the reworded duplicate the rule promises to catch.
- * `shared / min(|a|, |b|)` asks the question the refusal is actually built on.
+ * `overlap` divides by the shorter text, and `jaccard` by all the words of both. A short text that says only what a longer one
+ * already says gets a high `overlap` but a low `jaccard`.
  */
 
-/** Words every sentence carries: left in, a library of "use this whenever…"
- *  boilerplate looks mutually similar and the real signal is diluted. The
- *  skill-scaffolding words ride along for the same reason. */
+/** Words that say nothing about the subject. With them, all skills would look alike. */
 const STOPWORDS = new Set([
     'a', 'about', 'after', 'all', 'also', 'am', 'an', 'and', 'any', 'are', 'as',
     'at', 'be', 'been', 'before', 'being', 'but', 'by', 'can', 'could', 'did',
@@ -44,7 +34,7 @@ export const jaccard = (a: Set<string>, b: Set<string>): number => {
     return union === 0 ? 0 : shared / union;
 };
 
-/** Containment in EITHER direction: shared / min(|a|, |b|). */
+/** The part of the shorter text that the other one also has, from 0 to 1. */
 export const overlap = (a: Set<string>, b: Set<string>): number => {
     if (a.size === 0 || b.size === 0) return 0;
     let shared = 0;

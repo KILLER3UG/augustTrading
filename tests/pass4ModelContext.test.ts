@@ -9,7 +9,7 @@ import { describe, it, beforeEach } from 'node:test';
 import assert from 'node:assert/strict';
 import type { ProviderConfig } from '../src/types/provider';
 import type { ChatMessage } from '../src/services/providers/GenericProviderService';
-import type { SkillFile } from '../src/services/learning/SkillFileService';
+import type { SkillFile } from '../src/services/learning/skills/skillFiles';
 import { createStorageShim } from './helpers/testEnvironment';
 
 // Use the suite's existing storage shim when one is installed; only create a
@@ -159,7 +159,8 @@ describe('2 — rejection provenance is durable and bounded, and read failures a
 
 describe('3 — skill library tokens are cached by version', () => {
     it('same version reuses the tokenizer; a version bump re-tokenizes', async () => {
-        const sf = await import('../src/services/learning/SkillFileService');
+        const { nearDuplicates } = await import('../src/services/learning/skills/skillDuplicates');
+        const { contentWords } = await import('../src/utils/textOverlap');
         const corpus = [
             skill('alpha', 'v1', 'swing setup reclaim', 'wait for a close above the range'),
             skill('bravo', 'v1', 'order flow absorption', 'read the tape for absorption'),
@@ -168,16 +169,16 @@ describe('3 — skill library tokens are cached by version', () => {
         let calls = 0;
         const spy = (text: string): Set<string> => {
             calls += 1;
-            return sf.contentWords(text);
+            return contentWords(text);
         };
-        sf.nearDuplicates(candidate, corpus, undefined, { tokenize: spy });
+        nearDuplicates(candidate, corpus, undefined, { tokenize: spy });
         const afterFirst = calls;
         assert.ok(afterFirst > 0, 'the library was tokenized on first use');
-        sf.nearDuplicates(candidate, corpus, undefined, { tokenize: spy });
+        nearDuplicates(candidate, corpus, undefined, { tokenize: spy });
         assert.equal(calls, afterFirst, 'same library version reused the cached tokens');
 
         const bumped = corpus.map(s => ({ ...s, version: `${s.version}-bump` }));
-        sf.nearDuplicates(candidate, bumped, undefined, { tokenize: spy });
+        nearDuplicates(candidate, bumped, undefined, { tokenize: spy });
         assert.ok(calls > afterFirst, 'a version bump re-tokenized the library');
     });
 });

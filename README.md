@@ -46,7 +46,7 @@ trader sends → surface prompt (mandate + skills index + strategies + profile m
   records what the retrieval layer selected for each prompt.
 - **Skills** are document folders (`skills/<slug>/SKILL.md` plus references, templates, scripts and
   assets). They are context, never a gate: a skill does not veto or size a trade. One pen writes
-  them (`services/learning/SkillFileService.ts` › `writeSkillFile`), and a write that copies another
+  them (`services/learning/skills/writeSkill.ts` › `writeSkillFile`), and a write that copies another
   skill is refused with the name of the skill to update instead.
 - **Desk tools** (`services/analysis/DeskToolsService.ts`) give the seat bounded live tools
   (derivatives, order book, liquidations, BTC context, session, price snapshot, indicators,

@@ -8,7 +8,7 @@ const DEFAULT_FOLDERS: readonly Readonly<MemoryFolder>[] = [
     { id: 'trader-diary', name: 'trader-diary', order: 1 },
     { id: 'market-conditions', name: 'market-conditions', order: 2 },
     { id: 'rules', name: 'rules', order: 3 },
-    // Written only by `SkillFileService`.
+    // Written only by `skills/writeSkill.ts`.
     { id: 'skills', name: 'skills', order: 4 },
     { id: 'bots', name: 'bots', order: 5 },
     // What August knows about working with this trader, one fact per file (`profileMemory`).

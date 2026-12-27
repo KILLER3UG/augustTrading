@@ -294,17 +294,5 @@ export const buildTier0UserTurnContext = (
 /** Lean Desk system prompt composed from the shared canonical `tradingKernel`. */
 export const TRADE_CHAT_SYSTEM_PROMPT = buildTradeChatSystemPrompt('standard');
 
-/** The rows a prompt may carry. ONE definition, in `SkillFileService`, next to
- *  `skillIndexRows` — the prompt block, the turn's `injectedSkills` record,
- *  and every model-facing pointer (recall, scan_setups, memory hints) filter
- *  through it, so a record cannot name a skill the model was not shown and a
- *  pointer cannot point at a note. Re-exported here for the prompt layer. */
-export { usableSkillRows } from '../learning/SkillFileService';
-
-/**
- * Compact skills-library index for a seat's system prompt. The ONE canonical
- * renderer lives in `SkillFileService` (next to the rows it renders); this
- * re-export keeps the name every existing consumer already imports.
- */
-export { buildSkillsIndexForPrompt } from '../learning/SkillFileService';
+export { buildSkillsIndexForPrompt, usableSkillRows } from '../learning/skills/skillIndex';
 

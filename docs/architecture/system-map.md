@@ -355,7 +355,7 @@ flowchart TD
     SR --> NB["notebook — diary + recurring mistakes, memory_files_v1_&lt;user&gt;, tiers memoryBudget.ts: refuse growth, never evict"]
     NB --> INJ["retrieved into the next prompt — rankedMatchedSkills / getMemoryFilesContext"]
     INJ -->|closes the loop| C3["stage 3, prompt assembly"]
-    M["model or trader"] --> SW["skill_write / SkillLibrary — SkillFileService.ts"]
+    M["model or trader"] --> SW["skill_write / SkillLibrary — skills/writeSkill.ts"]
     SW --> NB
     HB["heartbeat 15 min + visibilitychange — useLearningHeartbeat"] --> HYG["notebook review + size report — memoryHygiene.ts"]
 ```
@@ -363,7 +363,7 @@ flowchart TD
 A closed trade still writes its diary entry and the recurring-mistakes file
 (`src/services/tracking/settlementLearning.ts` → `appendDiaryEntry`, `syncRecurringMistakes`).
 It no longer writes a skill. Skills are authored through
-`src/services/learning/SkillFileService.ts › writeSkillFile` — by the model's
+`src/services/learning/skills/writeSkill.ts › writeSkillFile` — by the model's
 `skill_write` tool or the trader's library — and nothing auto-mints one. The old
 draft chain (`draftGates` → `skillDrafts` → approval → the evidence fold) is
 deleted with the ledger. What remains of the loop is measurement: the journal,
@@ -711,7 +711,7 @@ where the spec and the code disagreed):
   (`src/services/learning/profileMemoryConsolidation.ts › rememberWithConsolidation`)
   can merge on request; it is never the price of a normal write.
 - **One write path checks the document** — `writeSkillFile`
-  (`src/services/learning/SkillFileService.ts › writeSkillFile`) refuses a
+  (`src/services/learning/skills/writeSkill.ts › writeSkillFile`) refuses a
   missing description or body and scans the whole library with `nearDuplicates`
   before a create. A near-duplicate is refused with the skills to update or
   merge, so the library cannot grow a second copy under a new name. There is no
@@ -803,7 +803,7 @@ skills/<slug>/
 The notebook stores files flat, so `MemoryFile.path` carries the logical path
 while `name` stays the folder-unique storage key (`<slug>.md`,
 `<slug>__references__x.md`). `isSkillFile`
-(`src/services/learning/SkillFileService.ts › isSkillFile`) recognises the head;
+(`src/services/learning/skills/skillFiles.ts › isSkillFile`) recognises the head;
 `skillPathOf` derives the logical path for a file written before the field
 existed.
 
@@ -1294,8 +1294,8 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 26 | panel tools → chart echo | `executePanelTool src/services/trade/chatTurnRunner.ts › createChatTurnRunner` is what echoes the result back into the panel |
 | 27 | ~~automation tick → runAutomation~~ | DELETED (2026-10-24, owner request): the surface, the scheduler, the ration, the breaker and the bot-scoped routine executor are gone — see E |
 | 29 | rooms → groupRounds | `useAgentGroups src/hooks/useAgentGroups.ts › useAgentGroups` → `streamQuickResponse src/services/providers/GenericAnalysisService.ts › streamQuickResponse` |
-| 30 | model or trader → skill document | `skill_index` / `skill_write` in `executeDeskTool src/services/analysis/DeskToolsService.ts › executeDeskTool` → `writeSkillFile src/services/learning/SkillFileService.ts › writeSkillFile`; a create scans the library first and a near-duplicate is refused — see G.3 |
-| 31 | skill document → next prompt | `rankedMatchedSkills src/services/learning/MemoryRetrievalService.ts › rankedMatchedSkills` / `resolveInvokedSkills src/services/learning/SkillFileService.ts › resolveInvokedSkills` — closes into 24's stage 3 |
+| 30 | model or trader → skill document | `skill_index` / `skill_write` in `executeDeskTool src/services/analysis/DeskToolsService.ts › executeDeskTool` → `writeSkillFile src/services/learning/skills/writeSkill.ts › writeSkillFile`; a create scans the library first and a near-duplicate is refused — see G.3 |
+| 31 | skill document → next prompt | `rankedMatchedSkills src/services/learning/MemoryRetrievalService.ts › rankedMatchedSkills` / `getSkill src/services/learning/skills/skillFiles.ts › getSkill` for the skill named in a message — closes into 24's stage 3 |
 | 32 | logged trade → memory + autopilot | `useTradeLogging src/hooks/useTradeLogging.ts › useTradeLogging` writes the journal row and the memory note → MemoryService; proposedTrade leaves outcome PENDING so the autopilot watches it |
 | 33 | App messages + dock entries → one thread | `entriesForSession src/services/trade/chatThread.ts › entriesForSession` |
 | 34 | chatStore → localStorage | `saveSessions src/services/trade/chatSessions.ts › saveSessions` → debounced key |
@@ -1329,7 +1329,7 @@ repo_setup (or first boot, no harness-src yet) ──▶ plan_setup: refuse | Cl
 | 62 | outcome → pattern memory | `calculatePnlR src/services/learning/PatternMemorySynthesisService.ts › calculatePnlR` consumes the measured outcome, never a ±1 stand-in. The skill ledger write was deleted with the ledger |
 | 63 | review → digest | `runWeeklyReviewIfDue src/services/learning/weeklyReview.ts › runWeeklyReviewIfDue` · `runMonthlyReportIfDue src/services/learning/monthlyReport.ts › runMonthlyReportIfDue` — no skill draft is minted |
 | 64 | ~~draft → gates → auto-apply~~ | DELETED with the skill ledger: `skill_write` is the only writer and it runs the duplicate scan itself |
-| 65 | skill document → notebook → prompt | `writeSkillFile src/services/learning/SkillFileService.ts › writeSkillFile` writes the file; `resolveInvokedSkills src/services/learning/SkillFileService.ts › resolveInvokedSkills` returns the rows the next prompt may name |
+| 65 | skill document → notebook → prompt | `writeSkillFile src/services/learning/skills/writeSkill.ts › writeSkillFile` writes the file; `skillIndexRows src/services/learning/skills/skillIndex.ts › skillIndexRows` returns the rows the next prompt may name |
 | 66 | heartbeat → hygiene | `useLearningHeartbeat src/hooks/useLearningHeartbeat.ts › useLearningHeartbeat` → `runMemoryHygiene src/services/learning/memoryHygiene.ts › runMemoryHygiene` — writes review suggestions, purges tombstones and reports cross-store overlap; it does not rewrite skill bodies or run the sidecar lifecycle |
 | 67 | failure → failure row | `toFriendlyProviderError src/services/providers/GenericProviderService.ts › errorCauseChain` preserves the cause chain → `Message.error` → `ChatFailureRow`, in both homes |
 | 68 | model control → tier | `ModelChip`/`ModelMenu`; `nextEffortTier src/components/shared/effortScale.ts › nextEffortTier`; `effortDialUp src/components/shared/effortDial.ts › effortDialUp` guards the chord |

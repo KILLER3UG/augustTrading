@@ -290,7 +290,7 @@ control('symbol resolver accepts a real citation', citationVerdict('src/App.tsx'
 control('symbol resolver rejects a missing symbol', !citationVerdict('src/App.tsx', '__no_such_symbol__').ok);
 control('symbol resolver rejects a missing file', !citationVerdict('src/__no_such_file__.ts', 'App').ok);
 control('gate scanner rejects an unknown script', !pkg.scripts['no-such-gate-for-control']);
-control('path resolver accepts a real module', !!resolveSource('src/App.tsx') && !!resolveSource('services/learning/SkillFileService.ts'));
+control('path resolver accepts a real module', !!resolveSource('src/App.tsx') && !!resolveSource('services/learning/skills/writeSkill.ts'));
 control('path resolver rejects a deleted module', !resolveSource('services/learning/SkillMemoryService.ts'));
 control('link population is real', counts.links >= 25);
 control('symbol population is real', counts.symbols >= 150);

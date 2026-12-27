@@ -413,7 +413,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         const { runMaintenancePass } = await import('../src/services/trade/autonomyEngine');
         const { __resetAutonomyLedgerForTests, listAutonomyRecords, undoAutonomyRecord } = await import('../src/services/trade/autonomyLedger');
         const { rememberProfileMemory, getProfileMemory, listProfileMemories } = await import('../src/services/learning/profileMemory');
-        const { getSkill } = await import('../src/services/learning/SkillFileService');
+        const { getSkill } = await import('../src/services/learning/skills/skillFiles');
         await __resetAutonomyLedgerForTests(USER);
 
         // A clearly redundant pair: the curator should prune one.
@@ -432,7 +432,7 @@ describe('Autonomy engine — the desk runs itself under guardrails', () => {
         skillMarkdown = SKILL_MD_REFINED;
         // Capture the skill's stored bytes BEFORE the pass — the undo must
         // restore exactly what was there, whatever composition the pen uses.
-        const { getSkill: skillBeforeRefine } = await import('../src/services/learning/SkillFileService');
+        const { getSkill: skillBeforeRefine } = await import('../src/services/learning/skills/skillFiles');
         const skillContentBefore = skillBeforeRefine('trend-discipline')?.file.content ?? '';
         const notes = await runMaintenancePass(USER);
         assert.ok(notes.some(n => n.includes('Pruned')), `memory prune applied: ${notes.join(' | ')}`);

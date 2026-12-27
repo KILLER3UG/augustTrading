@@ -40,7 +40,7 @@ not make a habit of it.
 
 ## Staging
 
-- Stage by **explicit path**: `git add src/services/learning/SkillFileService.ts`. Never `git add -A` or
+- Stage by **explicit path**: `git add src/services/learning/skills/writeSkill.ts`. Never `git add -A` or
   `git add .` — they pick up scratch files, secrets and another session's work.
 - One gitignored path in an `add && commit` chain aborts the whole chain. Check the status after
   staging, and commit by pathspec when in doubt.

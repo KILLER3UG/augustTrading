@@ -23,7 +23,7 @@ import {
     MEMORY_MD_MAX_CHARS,
 } from '../learning/curatedMemory';
 import { listRejectedFingerprints } from '../learning/rejectedFingerprints';
-import { skillIndexRows, usableSkillRows } from '../learning/SkillFileService';
+import { skillIndexRows, usableSkillRows } from '../learning/skills/skillIndex';
 import { getPaperAccount, getPaperCorruptionWarning } from '../paper/PaperBrokerService';
 import { paperAccountView } from '../paper/paperCore';
 import { livePaperMarks } from '../paper/paperQuotes';

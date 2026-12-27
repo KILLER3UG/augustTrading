@@ -163,7 +163,7 @@ describe('scan_confluence — caps, bounded concurrency, ranking', async () => {
 describe('trace inspector — CACHE WARM vs PREFIX CHANGED', () => {
     it('identical prefixes report warm; a changed prefix reports the change', async () => {
         const chatStore = await import('../src/services/trade/chatStore');
-        const { contentVersion } = await import('../src/services/learning/SkillFileService');
+        const { contentVersion } = await import('../src/services/learning/skills/skillMarkdown');
         const h1 = contentVersion('FROZEN PROMPT v1');
         const h2 = contentVersion('FROZEN PROMPT v2');
         chatStore.setTraceHash('sess-trace', h1);

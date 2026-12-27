@@ -30,7 +30,7 @@ import { useEffect, useRef } from 'react';
 import type { LoggedTrade } from '../types';
 import { runWeeklyReviewIfDue } from '../services/learning/weeklyReview';
 import { runMonthlyReportIfDue } from '../services/learning/monthlyReport';
-import { migrateSkillLibrary } from '../services/learning/SkillFileService';
+import { migrateSkillLibrary } from '../services/learning/skills/migrateSkills';
 import { runHarnessOptimizationPass } from '../services/selfMod/harnessOptimization';
 import { runMemoryOffloadIfDue } from '../services/learning/memoryOffload';
 import { runDeskLearningPass } from '../services/learning/deskReview';

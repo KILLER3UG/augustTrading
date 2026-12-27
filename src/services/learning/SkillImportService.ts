@@ -10,7 +10,7 @@
  * Binary assets are not supported: the notebook stores text only.
  */
 
-import { importSkillToLibrary } from './SkillFileService';
+import { importSkillToLibrary } from './skills/importSkill';
 import { scanSkillText, skillSupportRefs, resolveSiblingUrl, SKILL_SUPPORT_REF_MAX } from '../../utils/skillFrontmatter';
 import { getActiveUsername } from '../../utils/activeUser';
 import { slugifyName } from './notebook/notebookState';

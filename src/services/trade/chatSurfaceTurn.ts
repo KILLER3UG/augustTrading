@@ -31,7 +31,7 @@ import { isMarketReadTool } from '../analysis/deskToolShared';
 import { PLAN_MODE_MANDATE } from '../../utils/toolKinds';
 import { collectLiveMarketContextForSymbol } from './scopedRulesRuntime';
 import { evaluateScopedRules, formatLiveTapeHeader } from './scopedRules';
-import { listSkillFiles, getSkill } from '../learning/SkillFileService';
+import { listSkillFiles, getSkill } from '../learning/skills/skillFiles';
 import { cachedSkillStatusRows, touchSkillUsage } from '../learning/skillManage';
 import { routeSkillsForContext } from '../learning/skillRoutingCore';
 import { skillFormatIssues } from '../../utils/skillFrontmatter';

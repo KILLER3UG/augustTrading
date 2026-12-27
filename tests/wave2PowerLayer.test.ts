@@ -77,7 +77,7 @@ import {
     isIncompleteSlashCommand,
     slashTemplateOf,
 } from '../src/utils/composerRefs';
-import { contentVersion } from '../src/services/learning/SkillFileService';
+import { contentVersion } from '../src/services/learning/skills/skillMarkdown';
 import { setPreference } from '../src/services/infrastructure/PreferencesService';
 import { createPaperAccount } from '../src/services/paper/paperCore';
 import { getPaperAccount } from '../src/services/paper/PaperBrokerService';

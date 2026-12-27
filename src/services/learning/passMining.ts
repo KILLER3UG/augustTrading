@@ -14,7 +14,7 @@
  *   neither   → still open / inconclusive — stays pending for a later sweep.
  *
  * Neither resolution writes a skill. The desk writes skills through
- * `skill_write` (SkillFileService) when it has something to say; a skipped
+ * `skill_write` (skills/writeSkill.ts) when it has something to say; a skipped
  * trade is a number in the journal, not a document.
  *
  * Resolutions persist per user (bounded), so each skip is fetched at most

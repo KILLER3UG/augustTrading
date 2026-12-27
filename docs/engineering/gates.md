@@ -115,7 +115,7 @@ They are the repo's copy of the `prove-it` skill, applied to the tools this repo
      sends or approves one, and sending without that approval needs a new owner ruling.
    - The desk's own permanent actions. Each already has a gate in code; a change may not weaken it,
      and an agent driving the desk does not take one without the trader's yes:
-     deleting a skill (`src/services/learning/SkillFileService.ts` › `deleteSkillFile`, a confirm
+     deleting a skill (`src/services/learning/skills/writeSkill.ts` › `deleteSkillFile`, a confirm
      that says it cannot be undone), deleting a notebook file
      (`src/services/learning/notebook/notebookFiles.ts` › `deleteMemoryFile`, a destructive confirm),
      resetting every prompt (`src/services/infrastructure/PromptOverrideService.ts` ›

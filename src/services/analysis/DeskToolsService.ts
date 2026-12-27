@@ -43,7 +43,7 @@ import type { ChartSnapshot } from '../../components/trade/chart/chartTypes';
 import { PANEL_MAIL_TOOLS } from './PanelMailbox';
 import { intersectGoalPolicy, type SeatToolGrant } from '../../utils/toolKinds';
 import { recordUsage, sameCommitArgs } from '../learning/featureUsage';
-import { usableSkillRows, skillIndexRows } from '../learning/SkillFileService';
+import { usableSkillRows, skillIndexRows } from '../learning/skills/skillIndex';
 
 // ── The public surface, re-exported from its new homes ─────────────────────
 export { DATA_UNAVAILABLE_PREFIX, isDataUnavailable } from '../../utils/harnessMarks';
