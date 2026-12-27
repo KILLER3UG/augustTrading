@@ -126,19 +126,31 @@ const TradeLogRowImpl: React.FC<{
     const hasPlan = Boolean(entry || stop || target);
     const displayRr = plannedRiskRewardFromAnalysis(analysis);
 
+    const isReadOnlyRow = trade.id.startsWith('profile:') || trade.id.startsWith('paper-open:') || trade.id.startsWith('paper-closed:');
+
     return (
         <div className={`flex items-center gap-3 px-5 py-3 transition-colors hover:bg-zinc-800/80 ${isSelected ? 'bg-zinc-800' : ''}`}>
             <input
                 type="checkbox"
-                checked={isSelected}
-                onChange={() => onSelect(trade.id)}
+                checked={isReadOnlyRow ? false : isSelected}
+                disabled={isReadOnlyRow}
+                onChange={() => { if (!isReadOnlyRow) onSelect(trade.id); }}
+                title={isReadOnlyRow ? 'Switch to this profile to select stored journal rows' : undefined}
                 aria-label={`Select ${coinName} ${direction}, ${phtDayYear(timestamp)}`}
-                className="form-checkbox hit-target cursor-pointer rounded-badge border border-zinc-600 bg-surface-page text-zinc-300 hover:border-zinc-400 focus-visible:ring-zinc-500"
+                className="form-checkbox hit-target cursor-pointer rounded-badge border border-zinc-600 bg-surface-page text-zinc-300 hover:border-zinc-400 focus-visible:ring-zinc-500 disabled:cursor-not-allowed disabled:opacity-30"
             />
             <button type="button" onClick={() => onOpenDetail(trade.id)} className="flex min-w-0 flex-1 items-center gap-4 text-left">
                 <span className="min-w-0 flex-1">
                     <span className="flex min-w-0 items-center gap-2">
                         <span className="truncate text-ui-base font-medium text-zinc-100" title={coinName}>{coinName}</span>
+                        {trade.profileUsername && (
+                            <span
+                                data-testid="trade-log-profile-badge"
+                                className="shrink-0 rounded-control border border-hairline bg-surface-page px-1.5 py-0.5 text-ui-2xs font-medium text-zinc-300"
+                            >
+                                {trade.profileUsername}
+                            </span>
+                        )}
                         <OutcomeBadge outcome={countedOutcome(trade)} />
                         {(trade.paperStillOpen || trade.exchangeStillOpen) && (
                             <span

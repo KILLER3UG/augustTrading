@@ -72,7 +72,7 @@ the read: do not eyeball a chart and pretend it was the snapshot.
 
 ## Verified edge (Clock A)
 
-**None. All five measured rules were REJECTED on 2020-2024** (8 perps, 30m, 30 bps round trip),
+**None. All eight measured rules were REJECTED on 2020-2024** (8 perps, 30m / 90m→15m, 30 bps round trip),
 including the full 2-step gate this skill describes: 719 trades, -0.029 R gross
 (t -0.76, noise), -0.175 R net at 14 bps, -0.344 R net at 30 bps.
 
@@ -83,10 +83,14 @@ including the full 2-step gate this skill describes: 719 trades, -0.029 R gross
 | Breakout + volume | -0.430 | `no_edge` |
 | Order block / FVG / CHoCH + volume | -0.412 | `no_edge` |
 | EMA9 cross + volume | -0.422 | `execution_context` |
+| Hidden delta-vs-candle divergence (30m, single-bar) | -0.412 | `trap` (-0.121 R gross) |
+| Direct order-flow override at VAH/VAL (≤ 0.5 ATR) | -0.281 | `no_edge` |
+| 6:1 MTF EMA9 pullback (90m → 15m proxy) | -0.669 | `no_edge` |
 
 So a `LONG_SETUP` or `SHORT_SETUP` means the rule's conditions are met, not that the trade has a
 positive expected return. Say so whenever you report one, and never quote a win rate or expectancy as
-an edge. The test confirmed on the next 30m bar; the 15m default trigger was not measured.
+an edge. Never bypass Step 2 on single-bar hidden delta-vs-candle divergence (`trap`). The test confirmed
+on the next 30m bar; the 15m default trigger was not measured.
 Full table and limits: `docs/AMT_MASTER_PLAYBOOK.md`, section "Clock A evidence".
 
 ## Pitfalls

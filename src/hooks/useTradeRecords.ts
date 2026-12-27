@@ -18,12 +18,21 @@ export interface TradeRecordsView {
     write: (record: TradeRecord, notes: { strategy?: string; lesson?: string }) => Promise<string | null>;
 }
 
-export const useTradeRecords = (username: string, trades: readonly LoggedTrade[]): TradeRecordsView => {
+export const useTradeRecords = (
+    username: string,
+    trades: readonly LoggedTrade[],
+    enabled = true,
+): TradeRecordsView => {
     const [account, setAccount] = useState<PaperAccount | null>(null);
-    const [loading, setLoading] = useState(true);
+    const [loading, setLoading] = useState(enabled);
     const genRef = useRef(0);
 
     useEffect(() => {
+        if (!enabled) {
+            setAccount(null);
+            setLoading(false);
+            return;
+        }
         const myGen = ++genRef.current;
         let alive = true;
         let initialLoaded = false;
@@ -61,9 +70,9 @@ export const useTradeRecords = (username: string, trades: readonly LoggedTrade[]
             .catch(() => { if (alive && genRef.current === myGen) setLoading(false); });
 
         return () => { alive = false; unsubscribe(); };
-    }, [username]);
+    }, [username, enabled]);
 
-    const records = useMemo(() => buildTradeRecords(account, trades), [account, trades]);
+    const records = useMemo(() => (enabled ? buildTradeRecords(account, trades) : []), [enabled, account, trades]);
     const write = useCallback(async (record: TradeRecord, notes: { strategy?: string; lesson?: string }): Promise<string | null> => {
         const receipt = await submitPaperOrder({ action: 'annotate', position_id: record.id, notes }, { username });
         return receipt.ok ? null : receipt.reason ?? 'It was not saved. Try again.';

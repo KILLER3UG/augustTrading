@@ -344,7 +344,7 @@ export const RAW_LOCAL_STORAGE_PREFIXES: readonly string[] = [
     // choice disappearing. (The order book's key left with the v3 shell, which
     // un-pinned that column; `scripts/check-contracts.cjs` fails the export list
     // if a key like that outlives its writer again.)
-    'nav_rail_expanded_px_v1',
+    'nav_rail_expanded_px_v1', 'august_paper_drawer_height_v1',
     // The trading surface, measured before registering (owners verified: each
     // writes `localStorage` directly and never goes through PreferencesService):
     //   watchService.ts:61 (10 watches), levelWatchService.ts:140/167 (10 arms /
@@ -1024,7 +1024,7 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     // services/paper/PaperBrokerService). The export sweep already carries it;
     // without this prefix a restore returned the fills but not the account
     // that owns them.
-    'paper_account_v1_',
+    'paper_account_v1_', 'global_memory_v1', 'profile_memory_ext_v1_',
     'desk_idle_motion_v1',
     // Exported by the sweep above, so they must be accepted back: a key the
     // backup carries and the restore refuses is a half-migration, and this block
@@ -1034,7 +1034,7 @@ const RESTORABLE_PREFERENCE_KEY_PREFIXES: readonly string[] = [
     'approval_rules_v1',
     'trade_tool_payloads_v1',
     'nav_rail_width_v1',
-    'nav_rail_expanded_px_v1',
+    'nav_rail_expanded_px_v1', 'august_paper_drawer_height_v1',
     'right_panel_width_v1',
     // Shell / misc app state
     'harness_settings_v1',

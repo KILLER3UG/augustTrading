@@ -12,9 +12,11 @@
  */
 
 import { getPreferenceObject, setPreferenceObject, removePreference } from './PreferencesService';
+import { getActiveUsername } from '../../utils/activeUser';
 import { isRegisteredPromptId } from '../../constants/promptIds';
 
 const OVERRIDES_KEY_PREFIX = 'prompt_overrides_v1_';
+const isActivePromptUser = (u: string): boolean => u.toLowerCase() === (getActiveUsername() || 'default').toLowerCase();
 
 /** Synchronous override cache — populated by initOverrides/save/reset. */
 let overridesCache: Record<string, string> = {};
@@ -157,4 +159,35 @@ export const resetAllPromptOverrides = async (username: string): Promise<void> =
     } catch (e) {
         console.warn('[PromptOverride] Failed to clear overrides:', e);
     }
+};
+
+/** Safe cross-profile reader: never clobbers the active user's sync cache. */
+export const readPromptOverridesForUser = async (username: string): Promise<Record<string, string>> => {
+    if (isActivePromptUser(username)) return { ...overridesCache };
+    const stored = await getPreferenceObject<Record<string, string>>(`${OVERRIDES_KEY_PREFIX}${username}`);
+    return stored && typeof stored === 'object' ? { ...stored } : {};
+};
+
+/** Safe cross-profile writer: updates sync cache ONLY when targeting the active user. */
+export const savePromptOverrideForUser = async (id: string, text: string, username: string): Promise<void> => {
+    if (isActivePromptUser(username)) { await savePromptOverride(id, text, username); return; }
+    const current = await readPromptOverridesForUser(username);
+    if (!text.trim()) delete current[id]; else current[id] = text;
+    const key = `${OVERRIDES_KEY_PREFIX}${username}`;
+    if (Object.keys(current).length === 0) await removePreference(key);
+    else await setPreferenceObject(key, current);
+};
+
+export const resetPromptOverrideForUser = async (id: string, username: string): Promise<void> => {
+    if (isActivePromptUser(username)) { await resetPromptOverride(id, username); return; }
+    const current = await readPromptOverridesForUser(username);
+    delete current[id];
+    const key = `${OVERRIDES_KEY_PREFIX}${username}`;
+    if (Object.keys(current).length === 0) await removePreference(key);
+    else await setPreferenceObject(key, current);
+};
+
+export const resetAllPromptOverridesForUser = async (username: string): Promise<void> => {
+    if (isActivePromptUser(username)) { await resetAllPromptOverrides(username); return; }
+    await removePreference(`${OVERRIDES_KEY_PREFIX}${username}`);
 };

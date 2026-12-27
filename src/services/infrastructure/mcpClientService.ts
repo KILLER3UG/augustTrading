@@ -149,9 +149,11 @@ export const saveMcpServers = async (
     }
     try {
         localStorage.setItem(storageKey(username), JSON.stringify(clean));
-        // A disabled or deleted stdio server must not keep its child alive.
+        // A disabled or deleted stdio server must not keep its child alive —
+        // only touch live host connections when saving the active UI profile's list.
+        const activeUser = getActiveUsername() || 'default';
         const api = bridge();
-        if (api) {
+        if (api && username.toLowerCase() === activeUser.toLowerCase()) {
             const enabled = new Set(clean.filter(s => s.enabled).map(s => s.id));
             const live = await api.status().catch(() => [] as McpServerStatus[]);
             const ids = new Set([...previous.map(s => s.id), ...live.map(s => s.id)]);
@@ -160,8 +162,8 @@ export const saveMcpServers = async (
                     await api.disconnect(id).catch(() => ({ ok: false }));
                 }
             }
+            cache = null;
         }
-        cache = null;
         return { ok: true };
     } catch {
         return { ok: false, error: 'The MCP server list could not be saved.' };

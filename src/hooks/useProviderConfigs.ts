@@ -42,7 +42,14 @@ export function useProviderConfigs() {
                 setIsLoaded(true);
             }
         });
-        return () => { mounted = false; };
+        const onSync = (): void => {
+            void loadProviderConfigs().then(loaded => { if (mounted) setConfigs(loaded); }).catch(() => {});
+        };
+        if (typeof window !== 'undefined') window.addEventListener('august:providers-sync', onSync);
+        return () => {
+            mounted = false;
+            if (typeof window !== 'undefined') window.removeEventListener('august:providers-sync', onSync);
+        };
     }, []);
 
     // Update a provider's config

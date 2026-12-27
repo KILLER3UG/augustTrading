@@ -21,8 +21,8 @@
  * activity feed shows which agent did what. Memory tools honour the trader's
  * global memory switch exactly as the desk does.
  */
+import { memoryProfile, profileStatus, requestedProfile } from './agentProfileBinding';
 import type { LoggedTrade } from '../../types';
-import { getActiveUsername } from '../../utils/activeUser';
 import {
     agentChartRefusal, agentChartToolNames, agentEvidenceHold, agentSettingsToolNames, bridgeToolKind, bridgeToolNames, formatAgentAsk,
     AGENT_VIEW_TOOLS, isLoggedAgentCall, needsTraderCard, parseBridgeRequest,
@@ -44,6 +44,8 @@ interface AgentSession {
      *  skill_index from an EARLIER call and the version skill_view showed. */
     skillIndexVersion?: string;
     skillOpened: Map<string, string>;
+    /** Set by `profile_use`, `profile_setup` or `profile_create`. */
+    boundProfile?: string;
     lastAt: number;
 }
 
@@ -60,6 +62,8 @@ export const JOURNAL_TOOLS: ReadonlySet<string> = new Set([
 const SESSION_IDLE_MS = 30 * 60_000;
 const ASK_TIMEOUT_MS = 170_000;
 const sessions = new Map<string, AgentSession>();
+
+const sessionKey = (req: BridgeRequest): string => `${req.agent}|${String(req.params.session ?? 'default')}`;
 
 const sessionFor = (key: string, now: number): AgentSession => {
     for (const [k, s] of sessions) if (now - s.lastAt > SESSION_IDLE_MS) sessions.delete(k);
@@ -134,7 +138,7 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
         ? req.params.arguments as Record<string, unknown> : {};
     if (agentSettingsToolNames(req.scope).includes(name)) return callSettingsTool(name, args, req.agent);
     const now = Date.now();
-    const session = sessionFor(`${req.agent}|${String(req.params.session ?? 'default')}`, now);
+    const session = sessionFor(sessionKey(req), now);
     const symbol = typeof req.params.symbol === 'string' && req.params.symbol.trim() ? req.params.symbol.trim().toUpperCase() : await activeSymbol();
     const call = { id: `agent-${now.toString(36)}`, name, arguments: args };
     const desk = await import('../analysis/DeskToolsService');
@@ -169,13 +173,15 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
     }
 
     const { isMemoryWriteAllowed } = await import('../learning/memorySwitch');
-    const memoryEnabled = await isMemoryWriteAllowed(getActiveUsername());
+    const profile = requestedProfile(req.params, session.boundProfile);
+    const memoryEnabled = await isMemoryWriteAllowed(memoryProfile(args, profile));
     const [res] = await desk.executeDeskTools([call], {
         defaultSymbol: symbol ?? null,
         allowedTools: allowed,
         memoryEnabled,
         trades: trades ? [...trades] : undefined,
         sessionId: `agent:${req.agent}`,
+        ...(profile ? { profileUsername: profile } : {}),
         skillReview: { indexVersion: session.skillIndexVersion, opened: session.skillOpened },
         // The canvas the trader is looking at: `get_chart_view` reads it and
         // an emit_signal stamps its live mark, exactly as in the desk's turn.
@@ -184,6 +190,7 @@ const callTool = async (req: BridgeRequest): Promise<unknown> => {
     if (res.ok) session.ran.add(name);
     if (res.skillIndexVersion) session.skillIndexVersion = res.skillIndexVersion;
     if (res.skillRead) session.skillOpened.set(res.skillRead.slug, res.skillRead.version);
+    if (res.boundProfile) session.boundProfile = res.boundProfile;
     void logAgentCall(req.agent, name, res.ok, typeof args.symbol === 'string' ? args.symbol : typeof args.coin === 'string' ? args.coin : '');
     return { ok: res.ok, tool: name, content: res.content };
 };
@@ -303,7 +310,8 @@ export const handleAgentRequest = async (raw: unknown): Promise<BridgeResponse> 
         switch (req.method) {
             case 'status': {
                 const tools = new Set([...await allowedFor(req.scope), ...agentChartToolNames(req.scope), ...agentSettingsToolNames(req.scope)]);
-                return { id: req.id, ok: true, result: { app: 'August Trading', user: getActiveUsername(), symbol: (await activeSymbol()) ?? null, scope: req.scope, tools: tools.size, placesOrders: false } };
+                const bound = sessions.get(sessionKey(req))?.boundProfile;
+                return { id: req.id, ok: true, result: { app: 'August Trading', ...await profileStatus(req.params, bound), symbol: (await activeSymbol()) ?? null, scope: req.scope, tools: tools.size, placesOrders: false } };
             }
             case 'tools.list': {
                 const { DESK_TOOL_DEFINITIONS } = await import('../analysis/DeskToolsService');

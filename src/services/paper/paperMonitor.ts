@@ -1,5 +1,5 @@
 /**
- * Watches live prices for every coin the paper account holds, so stops, targets, funding and rules happen on
+ * Watches live prices for every coin any user's paper account holds, so stops, targets, funding and rules happen on
  * their own. It closes positions and fills waiting limits; it never places an order of its own.
  *
  * Two paths lead to the same check: the live stream, within moments of a price change, and a sweep every
@@ -13,13 +13,11 @@ import { getPaperAccount, lastSeenPaperAccount } from './paperAccountStore';
 import { evaluatePaperTick, submitPaperOrder } from './PaperBrokerService';
 import { sweepCandleInvalidations } from './paperEarlyExitMonitor';
 import { readPaperFunding } from './paperFunding';
-import { heldSymbols, livePaperTick, priceUpdateFrom, type PaperPriceUpdate } from './paperQuotes';
+import { drainWsTicksForAllProfiles, sweepAllProfilePaperAccounts } from './paperMultiProfileMonitor';
+import { livePaperTick, priceUpdateFrom } from './paperQuotes';
 
 /** Price changes that arrive this close together are checked once. */
 const STREAM_BATCH_MS = 150;
-
-const checkPrice = (symbol: string, update: PaperPriceUpdate): Promise<unknown> =>
-    evaluatePaperTick(symbol, update, undefined, { captureLiveIndicators: typeof document !== 'undefined' });
 
 // ── the monitor's own price streams ─────────────────────────────────────────
 
@@ -60,47 +58,52 @@ const syncSockets = (symbols: ReadonlySet<string>): void => {
 
 const changedSymbols = new Set<string>();
 let batchTimer: ReturnType<typeof setTimeout> | null = null;
+/** One check at a time: a live price must not overtake a sweep that is still replaying missed candles. */
+let isChecking = false;
+
+const scheduleBatch = (): void => {
+    batchTimer ??= setTimeout(() => { void checkChangedSymbols(); }, STREAM_BATCH_MS);
+};
 
 const checkChangedSymbols = async (): Promise<void> => {
     batchTimer = null;
     if (changedSymbols.size === 0) return;
+    if (isChecking) {
+        scheduleBatch();
+        return;
+    }
+    isChecking = true;
     const symbols = [...changedSymbols];
     changedSymbols.clear();
     try {
-        // The copy in memory is enough to see which coins are held, and saves a read on every price change.
-        const account = lastSeenPaperAccount() ?? await getPaperAccount();
-        if (!account.config.enabled) return;
-        const held = new Set(heldSymbols(account).map(s => s.trim().toUpperCase()));
-        for (const symbol of symbols) {
-            if (!held.has(symbol)) continue;
-            const fundingFrames = await readPaperFunding(symbol);
-            const frame = consumePaperLiveFrame(symbol, PAPER_FRAME_FRESH_MS, Date.now());
-            if (frame) await checkPrice(symbol, priceUpdateFrom(frame, Date.now(), fundingFrames));
-        }
+        await drainWsTicksForAllProfiles(symbols, {
+            // The copy in memory is enough to see which coins are held, and saves a read on every price change.
+            getAccount: async username => lastSeenPaperAccount(username) ?? getPaperAccount(username),
+            readFunding: readPaperFunding,
+            consumeFrame: symbol => consumePaperLiveFrame(symbol, PAPER_FRAME_FRESH_MS, Date.now()),
+            toTick: priceUpdateFrom,
+            evaluateTick: evaluatePaperTick,
+        });
     } catch { /* the next price change or sweep tries again */ }
+    finally { isChecking = false; }
 };
 
 // ── every 30 seconds ────────────────────────────────────────────────────────
 
-let isSweeping = false;
-
 const sweep = async (): Promise<void> => {
-    if (isSweeping) return;
-    isSweeping = true;
+    if (isChecking) return;
+    isChecking = true;
     try {
-        const account = await getPaperAccount();
-        if (!account.config.enabled) return;
-        const symbols = new Set(heldSymbols(account));
-        syncSockets(symbols);
-        for (const symbol of symbols) {
-            const tick = await livePaperTick(symbol, Date.now(), true);
-            if (!tick) continue;
-            const { symbol: _ignored, ...update } = tick;
-            await checkPrice(symbol, update);
-        }
-        await sweepCandleInvalidations(await getPaperAccount(), { submitClose: order => submitPaperOrder(order) });
+        await sweepAllProfilePaperAccounts({
+            getAccount: getPaperAccount,
+            syncWs: syncSockets,
+            liveTick: livePaperTick,
+            evaluateTick: evaluatePaperTick,
+            sweepInvalidations: (account, submitClose) => sweepCandleInvalidations(account, { submitClose }),
+            submitOrder: (order, username) => submitPaperOrder(order, { username }),
+        });
     } catch { /* the next sweep tries again */ }
-    finally { isSweeping = false; }
+    finally { isChecking = false; }
 };
 
 let sweepTimer: ReturnType<typeof setInterval> | null = null;
@@ -110,7 +113,7 @@ export const startPaperTickMonitor = (intervalMs: number = 30_000): (() => void)
     if (sweepTimer !== null) return () => { /* the first caller stops it */ };
     const unsubscribe = subscribePaperLiveTicks(symbol => {
         changedSymbols.add(symbol);
-        batchTimer ??= setTimeout(() => { void checkChangedSymbols(); }, STREAM_BATCH_MS);
+        scheduleBatch();
     });
     sweepTimer = setInterval(() => { void sweep(); }, Math.max(5_000, intervalMs));
     void sweep();

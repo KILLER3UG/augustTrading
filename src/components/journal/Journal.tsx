@@ -14,6 +14,8 @@ import { LoggedTrade, TradeOutcome } from '../../types';
 import { computeJournalStats } from '../../utils/journalAnalytics';
 import { getActiveUsername } from '../../utils/activeUser';
 import { useEscapeClose } from '../../hooks/useEscapeClose';
+import { useMultiProfileTrades } from '../../hooks/useMultiProfileTrades';
+import { JournalProfileBar } from './JournalProfileBar';
 
 interface JournalProps {
     isVisible: boolean;
@@ -128,6 +130,7 @@ const JournalInner: React.FC<JournalProps> = ({
 }) => {
     const [activeTab, setActiveTab] = useState<TabId>(resolveTab(initialTab));
     const [documentOpen, setDocumentOpen] = useState(false);
+    const [profileFilter, setProfileFilter] = useState<string>('all');
 
     useEffect(() => {
         if (activeTab !== 'log') setDocumentOpen(false);
@@ -137,6 +140,61 @@ const JournalInner: React.FC<JournalProps> = ({
     // to the legacy localStorage key the analysis pipeline writes.
     const activeUsername = username
         || (typeof localStorage !== 'undefined' ? (localStorage.getItem('last_active_user') || 'default') : 'default');
+
+    const { profiles, allTrades, allRecords, rawTradesByProfile, loading: multiLoading, writeRecord } = useMultiProfileTrades(activeUsername, trades);
+    const effectiveProfileFilter = profileFilter === 'all' || profiles.includes(profileFilter) ? profileFilter : 'all';
+    const scopedTrades = useMemo(
+        () => effectiveProfileFilter === 'all' ? allTrades : allTrades.filter(t => t.profileUsername === effectiveProfileFilter),
+        [allTrades, effectiveProfileFilter],
+    );
+    const scopedRecords = useMemo(
+        () => (effectiveProfileFilter === 'all'
+            ? allRecords
+            : allRecords.filter(r => r.profileUsername === effectiveProfileFilter).map((r, idx, arr) => ({ ...r, number: arr.length - idx }))),
+        [allRecords, effectiveProfileFilter],
+    );
+    // Keep Training Archive / corpus writes strictly scoped to one profile's genuine stored trades.
+    const archiveTargetUsername = effectiveProfileFilter === 'all' ? activeUsername : effectiveProfileFilter;
+    const archiveTargetTrades = useMemo(
+        () => rawTradesByProfile.get(archiveTargetUsername) ?? (archiveTargetUsername === activeUsername ? trades : []),
+        [rawTradesByProfile, archiveTargetUsername, activeUsername, trades],
+    );
+    const activeOwnedIds = useMemo(() => new Set(trades.map(t => t.id)), [trades]);
+    const lastDeletedIdsRef = useRef<Set<string>>(new Set());
+    const handleScopedDelete = useMemo(
+        () => (ids: string[]) => {
+            const owned = ids.filter(id => activeOwnedIds.has(id));
+            lastDeletedIdsRef.current = new Set(owned);
+            if (owned.length > 0) onDeleteTrades(owned);
+        },
+        [activeOwnedIds, onDeleteTrades],
+    );
+    const handleScopedRestore = useMemo(
+        () => onRestoreTrades
+            ? (rows: LoggedTrade[]) => {
+                const owned = rows.filter(r => lastDeletedIdsRef.current.has(r.id) && r.profileUsername === activeUsername);
+                if (owned.length > 0) onRestoreTrades(owned);
+            }
+            : undefined,
+        [onRestoreTrades, activeUsername],
+    );
+    const handleScopedInsights = useMemo(
+        () => (ids: string[]) => {
+            const owned = ids.filter(id => activeOwnedIds.has(id));
+            if (owned.length > 0) onUpdateInsights(owned);
+        },
+        [activeOwnedIds, onUpdateInsights],
+    );
+    const countByProfile = useMemo(() => {
+        const counts = new Map<string, number>();
+        for (const p of profiles) counts.set(p, 0);
+        const source = activeTab === 'records' ? allRecords : allTrades;
+        for (const row of source) {
+            const key = row.profileUsername || activeUsername;
+            counts.set(key, (counts.get(key) ?? 0) + 1);
+        }
+        return counts;
+    }, [profiles, activeTab, allRecords, allTrades, activeUsername]);
 
     // Esc closes the overlay (the biggest navigation dead-end in the app).
     useEscapeClose(isVisible, onClose);
@@ -188,32 +246,35 @@ const JournalInner: React.FC<JournalProps> = ({
     const renderContent = () => (
         activeTab === 'log' ? (
             <TradeLogContent
-                trades={trades}
-                onDeleteTrades={onDeleteTrades}
+                key={activeUsername}
+                trades={scopedTrades}
+                onDeleteTrades={handleScopedDelete}
                 onClearAllTrades={onClearAllTrades}
-                onRestoreTrades={onRestoreTrades}
+                onRestoreTrades={handleScopedRestore}
                 modelIdToName={modelIdToName}
-                onUpdateInsights={onUpdateInsights}
+                onUpdateInsights={handleScopedInsights}
                 isSummarizing={isSummarizing}
                 currentInsightIds={currentInsightIds}
-                username={activeUsername}
+                username={archiveTargetUsername}
                 onDocumentOpenChange={setDocumentOpen}
             />
         ) : activeTab === 'records' ? (
-            <TradeRecords username={activeUsername} trades={trades} />
+            <TradeRecords
+                username={archiveTargetUsername}
+                trades={archiveTargetTrades}
+                externalRecords={scopedRecords}
+                externalLoading={multiLoading}
+                externalWrite={writeRecord}
+            />
         ) : activeTab === 'signals' ? (
-            <SignalFeed user={activeUsername} />
+            <SignalFeed user={archiveTargetUsername} />
         ) : activeTab === 'analytics' ? (
             <div className="h-full overflow-y-auto">
                 <div className="p-6 sm:p-8 space-y-8">
-                    {/* Enhancement 3 (2026-11-18): the trader's gate on the ONE
-                        harness revision the heartbeat pass proposes — pending,
-                        approved-under-holdout, or revert-recommended. Nothing
-                        applies without a tap here. */}
                     <HarnessOptimizationCard username={activeUsername} />
-                    <WeeklyReviewCard username={activeUsername} trades={trades} />
-                    <MonthlyReportCard username={activeUsername} />
-                    <JournalAnalyticsSummary trades={trades} />
+                    <WeeklyReviewCard username={archiveTargetUsername} trades={scopedTrades} />
+                    <MonthlyReportCard username={archiveTargetUsername} />
+                    <JournalAnalyticsSummary trades={scopedTrades} username={archiveTargetUsername} />
                     {/* Phase 4 (P-5, owner 2026-11-17): the three standalone
                         dashboards left — the desk's StatsCard renders
                         get_setup_history_stats / playbook_attribution /
@@ -250,49 +311,53 @@ const JournalInner: React.FC<JournalProps> = ({
                     {!documentOpen && (
                         <p className="text-ui-caption text-zinc-500 mt-2">
                             {activeTab === 'records'
-                                ? 'One record per trade: the plan, how it ended, and the lesson'
-                                : `${trades.length} ${trades.length === 1 ? 'trade' : 'trades'} · decisions, outcomes, and evidence`}
+                                ? `${scopedRecords.length} ${scopedRecords.length === 1 ? 'record' : 'records'} · ${effectiveProfileFilter === 'all' ? `across ${profiles.length} ${profiles.length === 1 ? 'profile' : 'profiles'}` : `profile: ${effectiveProfileFilter}`}`
+                                : `${scopedTrades.length} ${scopedTrades.length === 1 ? 'trade' : 'trades'} · ${effectiveProfileFilter === 'all' ? `all profiles (${profiles.length})` : `profile: ${effectiveProfileFilter}`} · decisions, outcomes, and evidence`}
                         </p>
                     )}
                 </div>
-                {/* CSV / printable-report export — these buttons used to
-                    live only in the removed overlay branch, so the
-                    embedded journal silently lost trade export. */}
                 {!documentOpen && activeTab !== 'records' && (
                     <div className="shrink-0 flex items-center gap-2 pt-1">
-                        <ExportTray trades={trades} />
+                        <ExportTray trades={scopedTrades} />
                     </div>
                 )}
             </div>
             {!documentOpen && (
-            <div ref={tabListRef} role="tablist" aria-label="Journal sections" onKeyDown={handleTabsKeyDown} className="shrink-0 px-5 sm:px-8 pt-4 pb-5 flex items-center gap-2 overflow-x-auto border-b border-hairline custom-scrollbar">
-                {TABS.map((tab) => {
-                    const isActive = activeTab === tab.id;
-                    return (
-                        <button
-                            key={tab.id}
-                            type="button"
-                            role="tab"
-                            id={`journal-tab-${tab.id}`}
-                            /* The probe's tabbed sweep enters a view by testid
-                               (the Learning tabs' convention); the id alone is not
-                               queryable there. */
-                            data-testid={`journal-tab-${tab.id}`}
-                            aria-selected={isActive}
-                            aria-controls={`journal-panel-${activeTab}`}
-                            tabIndex={isActive ? 0 : -1}
-                            onClick={() => setActiveTab(tab.id)}
-                            className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-ui-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
-                                isActive
-                                    ? 'bg-zinc-800 text-zinc-100 ring-1 ring-white/[0.06]'
-                                    : 'text-zinc-500 hover:text-zinc-200 hover:bg-surface-panel'
-                            }`}
-                        >
-                            <span className={isActive ? 'text-zinc-100' : 'text-zinc-500'}>{tab.icon}</span>
-                            <span>{tab.label}</span>
-                        </button>
-                    );
-                })}
+            <div className="shrink-0 px-5 sm:px-8 pt-3 pb-4 space-y-3 border-b border-hairline">
+                <div ref={tabListRef} role="tablist" aria-label="Journal sections" onKeyDown={handleTabsKeyDown} className="flex items-center gap-2 overflow-x-auto custom-scrollbar">
+                    {TABS.map((tab) => {
+                        const isActive = activeTab === tab.id;
+                        return (
+                            <button
+                                key={tab.id}
+                                type="button"
+                                role="tab"
+                                id={`journal-tab-${tab.id}`}
+                                data-testid={`journal-tab-${tab.id}`}
+                                aria-selected={isActive}
+                                aria-controls={`journal-panel-${activeTab}`}
+                                tabIndex={isActive ? 0 : -1}
+                                onClick={() => setActiveTab(tab.id)}
+                                className={`flex items-center gap-2 px-3.5 py-1.5 rounded-full text-ui-sm font-medium whitespace-nowrap transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent ${
+                                    isActive
+                                        ? 'bg-zinc-800 text-zinc-100 ring-1 ring-white/[0.06]'
+                                        : 'text-zinc-500 hover:text-zinc-200 hover:bg-surface-panel'
+                                }`}
+                            >
+                                <span className={isActive ? 'text-zinc-100' : 'text-zinc-500'}>{tab.icon}</span>
+                                <span>{tab.label}</span>
+                            </button>
+                        );
+                    })}
+                </div>
+                <JournalProfileBar
+                    profiles={profiles}
+                    activeUsername={activeUsername}
+                    selected={effectiveProfileFilter}
+                    totalCount={activeTab === 'records' ? allRecords.length : allTrades.length}
+                    countByProfile={countByProfile}
+                    onSelect={setProfileFilter}
+                />
             </div>
             )}
             <div
@@ -315,7 +380,7 @@ const Stat: React.FC<{ label: string; value: string; sub?: string }> = ({ label,
   </div>
 );
 
-const JournalAnalyticsSummary: React.FC<{ trades: LoggedTrade[] }> = ({ trades }) => {
+const JournalAnalyticsSummary: React.FC<{ trades: LoggedTrade[]; username: string }> = ({ trades, username }) => {
   const stats = useMemo(() => computeJournalStats(trades), [trades]);
   // Pass-mining counter-metric: the sweep resolves SKIPPED trades
   // post-hoc; the journal shows the two sides of discipline — passes the
@@ -326,11 +391,11 @@ const JournalAnalyticsSummary: React.FC<{ trades: LoggedTrade[] }> = ({ trades }
     let alive = true;
     void (async () => {
       const { loadPassRecords, correctPassCount, missedOpportunityCount } = await import('../../services/learning/passMining');
-      const recs = await loadPassRecords(getActiveUsername());
+      const recs = await loadPassRecords(username || getActiveUsername());
       if (alive) setPassCounts({ correct: correctPassCount(recs), missed: missedOpportunityCount(recs) });
     })().catch(() => { /* counter-metric is best-effort */ });
     return () => { alive = false; };
-  }, [trades.length]);
+  }, [trades.length, username]);
   if (stats.total === 0) return null;
   const top = stats.perStrategy[0];
   const decided = stats.wins + stats.losses;

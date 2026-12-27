@@ -30,6 +30,8 @@ export interface TradeExit {
 
 export interface TradeRecord {
     id: string;
+    /** Profile that owns this record when viewing all profiles together. */
+    profileUsername?: string;
     /** 1 is the first trade ever made. */
     number: number;
     kind: 'paper' | 'real';

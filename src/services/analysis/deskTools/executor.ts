@@ -8,8 +8,8 @@ import { runGetChartStudies, runGetChartView } from './handlers/chartHandlers';
 import { runGoalTool } from './handlers/goalHandlers';
 import { runJournalTool } from './handlers/journalHandlers';
 import { runMemoryWriteTool } from './handlers/memoryWriteHandlers';
+import { resolveExistingTargetProfile, runProfileOrPaperTool } from './handlers/profileHandlers';
 import { runSimulationTool } from './handlers/simulationHandlers';
-import { paperAccountContent, paperOrderContent } from './paperToolContent';
 import { toolDeadlineMs, withinToolDeadline } from './turnBudget';
 /**
  * Runs the tools that a model calls: market data, web search, the notebook, skills, the journal and paper trades. Tools made
@@ -27,10 +27,9 @@ import { countedOutcome, isPartlyClosed } from '../../../utils/countedResult';
 import { RECENT_TRADES_WINDOW, buildRecentTradesBrief, selectRecentTrades, tallyLine } from '../../../utils/recentTradesBrief';
 import { dataUnavailable, isDataUnavailable } from '../../../utils/harnessMarks';
 import { filterTradesBySimulationMode, countSimulatedTrades, isSimulatedTrade, type SimulationStatsMode } from '../../tracking/paperExecution';
-import { getPaperAccount, paperAccountSnapshot, submitPaperOrder } from '../../paper/PaperBrokerService';
-import { notesFromTool, undocumentedOrder } from '../../paper/paperNotes';
-import { recentTradesForAgent } from '../../journal/tradeRecords';
-import { paperEquity, type PaperOrderAction, type PaperSide } from '../../paper/paperCore';
+import { buildStrategyEdgeReport, loadProfileTrades } from '../../journal/multiProfileTradeLog';
+import { getPaperAccount } from '../../paper/PaperBrokerService';
+import { paperEquity } from '../../paper/paperCore';
 import { CHART_ACTION_TOOL_DEFS } from '.././deskToolShared';
 import { coerceToolArguments, formatTypedRepairRejection, recordCoercionAudit } from '.././toolArgCoercionCore';
 // The moved vocabulary is re-exported for the lazy consumers and the
@@ -534,12 +533,16 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         // Regime/HTF stay unset — an unread market is `unknown`,
                         // never a fabricated tag.
                     }
+                    const sigTarget = await resolveExistingTargetProfile(call.arguments.profile, context.profileUsername);
+                    if (!sigTarget.ok) return rejectedResult(call, `emit_signal rejected: ${sigTarget.error}`);
+                    const sigUser = sigTarget.username;
                     const outcome = emitSignal(call.arguments, {
                         defaultSymbol: context.defaultSymbol ?? fallback,
                         markAtEmit,
                         formingCandle: chartIsSignalCoin ? liveFormingCandleOf(context) : null,
                         model: context.modelName,
                         provider: context.providerId,
+                        user: sigUser,
                         // Which harness made the call: an agent-bridge session
                         // is `agent:<name>`; everything else is the desk's seat.
                         harness: typeof context.sessionId === 'string' && context.sessionId.startsWith('agent:') ? context.sessionId : 'desk',
@@ -576,9 +579,8 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     // failure here never fabricates a lesson.
                     let previousDiagnosis: DiagnosisBrief | null = null;
                     try {
-                        const user = getActiveUsername();
                         const { latestDiagnosisBrief } = await import('../../tracking/diagnosisBrief');
-                        const [diagRead, posRead] = await Promise.all([readDiagnoses(user), readTrackedPositions(user)]);
+                        const [diagRead, posRead] = await Promise.all([readDiagnoses(sigUser), readTrackedPositions(sigUser)]);
                         previousDiagnosis = diagRead.ok && posRead.ok
                             ? latestDiagnosisBrief(diagRead.value, posRead.value, s.coin)
                             : null;
@@ -591,6 +593,7 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                         ok: true,
                         content: JSON.stringify({
                             recorded: true,
+                            profile: sigUser,
                             id: s.id,
                             coin: s.coin,
                             direction: s.direction,
@@ -605,22 +608,23 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                             // The feedback leg: this coin's resolved calls vs
                             // the same-levels base rate. `thin` is not an edge.
                             scorecard: signalScorecard(s.coin),
+                            ...(sigUser !== getActiveUsername() ? { scorecard: signalScorecard(s.coin, sigUser) } : {}),
                             // An external agent sees ITS OWN graded record on
                             // every commit: "thin" is unproven, not an edge.
                             ...(s.harness && s.harness !== 'desk' ? await (async () => {
                                 const { signalTrackRecord } = await import('../../signals/signalTrackRecord');
-                                const own = signalTrackRecord({ harness: s.harness })[0];
+                                const own = signalTrackRecord({ harness: s.harness }, sigUser)[0];
                                 return { yourRecord: own ? { harness: own.harness, emitted: own.emitted, fills: own.scorecard.fills, verdict: own.scorecard.thin ? 'unproven (thin sample)' : 'graded', hitRate: own.scorecard.hitRate, expectancyR: own.scorecard.expectancyR } : { harness: s.harness, verdict: 'unproven (no graded calls yet)' } };
                             })() : {}),
                             // Whether the model's own 1-4 conviction has ever
                             // tracked outcomes — `insufficient` until it can
                             // honestly say otherwise.
-                            calibration: signalCalibrationFor(s.coin),
+                            calibration: signalCalibrationFor(s.coin, sigUser),
                             // The per-dimension rollup (skill × regime × htf ×
                             // drawings) over every filled call on the ledger —
                             // in which of its own contexts the calls have
                             // actually worked, and how thin each bucket is.
-                            dimensions: signalDimensionsFor(),
+                            dimensions: signalDimensionsFor(sigUser),
                             ...(previousDiagnosis ? { previousDiagnosis } : {}),
                             note: 'Recorded in Journal → Signals. It settles itself against the tape after expiry; do not call it a trade and do not promise an outcome. If scorecard.thin is true, the sample is too small to read — say that instead of claiming an edge. previousDiagnosis, when present, is this coin\'s last tracked post-mortem — reference only: adopt it, improve it, or reject it in your own read.',
                         }),
@@ -1287,10 +1291,15 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
             }
             case 'signal_list': {
                 const [{ openSignalsReport }, { readSignals }] = await Promise.all([import('../../signals/openSignals'), import('../../signals/signalLedger')]);
-                content = JSON.stringify(openSignalsReport(readSignals(), {
-                    harness: asString(call.arguments.harness).trim() || undefined,
-                    coin: asString(call.arguments.coin).trim() || undefined,
-                }));
+                const sigTarget = await resolveExistingTargetProfile(call.arguments.profile, context.profileUsername);
+                if (!sigTarget.ok) return rejectedResult(call, `signal_list rejected: ${sigTarget.error}`);
+                content = JSON.stringify({
+                    profile: sigTarget.username,
+                    ...openSignalsReport(readSignals(sigTarget.username), {
+                        harness: asString(call.arguments.harness).trim() || undefined,
+                        coin: asString(call.arguments.coin).trim() || undefined,
+                    }),
+                });
                 break;
             }
             case 'desk_state': {
@@ -1302,10 +1311,13 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 const { signalTrackRecord } = await import('../../signals/signalTrackRecord');
                 const harness = asString(call.arguments.harness).trim() || undefined;
                 const coin = asString(call.arguments.coin).trim().toUpperCase() || undefined;
-                const records = signalTrackRecord({ harness, coin });
+                const sigTarget = await resolveExistingTargetProfile(call.arguments.profile, context.profileUsername);
+                if (!sigTarget.ok) return rejectedResult(call, `signal_track_record rejected: ${sigTarget.error}`);
+                const records = signalTrackRecord({ harness, coin }, sigTarget.username);
                 content = JSON.stringify(records.length === 0
-                    ? { records: [], note: `No signals on the ledger${harness ? ` for ${harness}` : ''}${coin ? ` on ${coin}` : ''} yet — every harness is unproven until its calls resolve.` }
+                    ? { profile: sigTarget.username, records: [], note: `No signals on the ledger${harness ? ` for ${harness}` : ''}${coin ? ` on ${coin}` : ''} yet — every harness is unproven until its calls resolve.` }
                     : {
+                        profile: sigTarget.username,
                         records: records.map(r => ({
                             harness: r.harness,
                             emitted: r.emitted,
@@ -1854,9 +1866,30 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     strategy: asString(call.arguments.strategy) || undefined,
                     since: asString(call.arguments.since) || undefined,
                 };
+                const profileArg = asString(call.arguments.profile).trim();
+                let targetProfile = context.profileUsername?.trim() || '';
+                if (profileArg.toLowerCase() === 'all') {
+                    targetProfile = 'all';
+                } else if (profileArg) {
+                    const resolved = await resolveExistingTargetProfile(profileArg, context.profileUsername);
+                    if (!resolved.ok) return rejectedResult(call, `get_trade_log rejected: ${resolved.error}`);
+                    targetProfile = resolved.username;
+                }
+                const activeUsername = getActiveUsername() || 'default';
                 const simArg = asString(call.arguments.simulated).toLowerCase();
-                const simMode: SimulationStatsMode = simArg === 'only' || simArg === 'simulated' || simArg === 'true' ? 'simulated' : simArg === 'all' ? 'all' : 'real';
-                const allTrades = context.trades ?? [];
+                const simMode: SimulationStatsMode = simArg === 'only' || simArg === 'simulated' || simArg === 'true'
+                    ? 'simulated'
+                    : simArg === 'all'
+                        ? 'all'
+                        : simArg === 'real'
+                            ? 'real'
+                            : targetProfile ? 'all' : 'real';
+                const loaded = targetProfile
+                    ? await loadProfileTrades(targetProfile, activeUsername, context.trades ?? [])
+                    : { scope: activeUsername, profiles: [activeUsername], trades: context.trades ?? [] };
+                const allTrades = loaded.trades;
+                const wantsEdges = call.arguments.include_strategy_edges === true
+                    || (call.arguments.include_strategy_edges !== false && Boolean(targetProfile));
                 const simulatedExcluded = simMode === 'real' ? countSimulatedTrades(allTrades) : 0;
                 const scopedTrades = filterTradesBySimulationMode(allTrades, simMode);
                 // `by: 'logged'` because the description above, and `since`, say
@@ -1864,19 +1897,23 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                 // written on the 27th from a call made on the 25th printed the
                 // 25th and was invisible to `since: 2026-10-26` (the 2026-10-27 audit T-4).
                 const rows = selectRecentTrades(scopedTrades, { ...filter, by: 'logged', limit });
+                const strategyEdges = wantsEdges ? buildStrategyEdgeReport(scopedTrades) : undefined;
                 if (wantsRecords) {
                     // `records` is the review payload: everything a post-mortem or a
                     // training row needs, without the raw analysis blob. Notes are
                     // the ONE field that can be arbitrarily large, so they are cut
                     // and say so.
                     content = JSON.stringify({
+                        ...(targetProfile ? { profile: loaded.scope, profiles: loaded.profiles } : {}),
                         ...filter,
                         limit,
                         returned: rows.length,
                         simulationMode: simMode,
                         simulatedExcluded,
+                        ...(strategyEdges ? { strategyEdges } : {}),
                         records: rows.map(t => ({
                             id: t.id,
+                            ...(t.profileUsername ? { profileUsername: t.profileUsername } : {}),
                             planId: t.planId ?? null,
                             loggedAt: t.timestamp ?? null,
                             decidedAt: t.decidedAt ?? null,
@@ -1923,88 +1960,51 @@ ${hitContent}`, ...resolvedSymbolField(call, fallback) };
                     ? rows
                     : selectRecentTrades(filterTradesBySimulationMode(allTrades, 'simulated'), { ...filter, by: 'logged', limit });
                 const simBrief = simMode === 'simulated' ? brief : buildRecentTradesBrief(simRows);
+                const profileById = new Map(allTrades.map(t => [t.id, t.profileUsername]));
+                const tagLine = (r: { id: string; line: string }): string => {
+                    const who = profileById.get(r.id);
+                    return loaded.scope === 'all' && who ? `[${who}] ${r.line}` : r.line;
+                };
                 content = JSON.stringify({
+                    ...(targetProfile ? { profile: loaded.scope, profiles: loaded.profiles } : {}),
                     ...filter,
                     limit,
                     returned: rows.length,
                     simulationMode: simMode,
                     simulatedExcluded,
                     tally: tallyLine(brief, `Last ${rows.length} logged trades`),
-                    rows: brief.rows.map(r => r.line),
+                    rows: brief.rows.map(tagLine),
                     simulatedView: {
                         returned: simRows.length,
                         tally: tallyLine(simBrief, `Last ${simRows.length} simulated trades`),
-                        rows: simBrief.rows.map(r => r.line),
+                        rows: simBrief.rows.map(tagLine),
                     },
+                    ...(strategyEdges ? { strategyEdges } : {}),
                     ...(rows.length === 0
                         ? { note: 'No journal row matches that filter. That is not evidence of inactivity — only of no match.' }
                         : {}),
                 }, null, 2);
                 break;
             }
-            case 'paper_account': {
-                const markPrices: Record<string, number> = {};
-                if (typeof context.defaultSymbol === 'string' && typeof context.liveMarkPrice === 'number'
-                    && Number.isFinite(context.liveMarkPrice)) {
-                    markPrices[context.defaultSymbol] = context.liveMarkPrice;
-                }
-                const view = await paperAccountSnapshot(undefined, markPrices, Date.now());
-                content = paperAccountContent(view, recentTradesForAgent(await getPaperAccount()));
+            case 'profile_list':
+            case 'profile_create':
+            case 'profile_setup':
+            case 'profile_use':
+            case 'paper_account':
+            case 'paper_order': {
+                const body = await runProfileOrPaperTool(call, context);
+                if ('toolCallId' in body) return body;
+                content = body.content;
+                pagingTail = body.pagingTail;
                 break;
             }
-            case 'paper_order': {
-                const { args: a, coercions: poCoercions } = coerceToolArguments('paper_order', call.arguments ?? {});
-                recordCoercionAudit('paper_order', poCoercions);
-                const side: PaperSide | undefined = a.side === 'long' || a.side === 'short' ? a.side : undefined;
-                const explicitSkillSlug = typeof a.skill_slug === 'string'
-                    ? a.skill_slug.trim()
-                    : typeof a.skillSlug === 'string'
-                        ? a.skillSlug.trim()
-                        : '';
-                const latestViewed = context.skillSlugsRead && context.skillSlugsRead.length > 0
-                    ? context.skillSlugsRead[context.skillSlugsRead.length - 1]
-                    : '';
-                const resolvedSkillSlug = explicitSkillSlug || latestViewed;
-                const receipt = undocumentedOrder(a) ?? await submitPaperOrder({
-                    action: a.action as PaperOrderAction,
-                    ...notesFromTool(a, context.sessionId),
-                    ...(typeof a.symbol === 'string' ? { symbol: a.symbol } : {}),
-                    ...(side ? { side } : {}),
-                    ...(typeof a.risk_pct === 'number' ? { risk_pct: a.risk_pct } : {}),
-                    ...(typeof a.notional_usd === 'number' ? { notional_usd: a.notional_usd } : {}),
-                    ...(typeof a.leverage === 'number' ? { leverage: a.leverage } : {}),
-                    ...(typeof a.entry_price === 'number' ? { entry_price: a.entry_price } : {}),
-                    ...(typeof a.stop_loss === 'number' ? { stop_loss: a.stop_loss } : {}),
-                    ...(Array.isArray(a.take_profits)
-                        ? { take_profits: a.take_profits.filter((tp): tp is number => typeof tp === 'number') }
-                        : {}),
-                    ...(typeof a.position_id === 'string' ? { position_id: a.position_id } : {}),
-                    ...(typeof a.order_id === 'string' ? { order_id: a.order_id } : {}),
-                    ...(typeof a.close_pct === 'number' ? { close_pct: a.close_pct } : {}),
-                    ...(resolvedSkillSlug ? { skill_slug: resolvedSkillSlug } : {}),
-                    ...(typeof a.thesis === 'string' ? { thesis: a.thesis } : {}),
-                });
-                // The authoritative account stays in the service store; the
-                // seat receives only the receipt + a view, never the ledger.
-                const toolReceipt = { ...receipt };
-                delete toolReceipt.account;
-                if (!receipt.ok && receipt.error !== 'paper_mode_disabled' && receipt.error !== 'quote_unavailable') {
-                    const typed = JSON.parse(formatTypedRepairRejection({
-                        tool: 'paper_order',
-                        errorCode: receipt.error ?? 'order_rejected',
-                        field: receipt.error === 'unknown_action' ? 'action'
-                            : receipt.error === 'unknown_symbol' ? 'symbol'
-                            : /stop|target|invert|plan_refused/i.test(`${receipt.error ?? ''} ${receipt.reason ?? ''}`) ? 'stop_loss/take_profits'
-                            : /risk|leverage|heat|drawdown/i.test(`${receipt.error ?? ''} ${receipt.reason ?? ''}`) ? 'risk_pct/leverage'
-                            : undefined,
-                        expectedConstraint: receipt.reason ?? 'order must satisfy paper broker bracket and risk limits',
-                        repairHint: 'Adjust the offending parameter to respect bracket geometry and configured risk/leverage caps, or report the refusal plainly.',
-                        autoRepairRemaining: 1,
-                        message: `paper_order rejected: ${receipt.reason ?? receipt.error ?? 'order refused'}`,
-                    })) as Record<string, unknown>;
-                    return rejectedResult(call, JSON.stringify({ ...toolReceipt, ...typed }, null, 2));
-                }
-                content = paperOrderContent(toolReceipt);
+            case 'desk_settings_read':
+            case 'desk_settings_write': {
+                const { runDeskSettingsTool } = await import('./handlers/deskSettingsHandlers');
+                const body = await runDeskSettingsTool(call, context);
+                if ('toolCallId' in body) return body;
+                content = body.content;
+                pagingTail = body.pagingTail;
                 break;
             }
             default:

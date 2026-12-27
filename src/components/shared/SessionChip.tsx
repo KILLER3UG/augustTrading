@@ -18,7 +18,7 @@
  * status sheet that can legitimately contain NO control at all — adding a
  * close button would be chrome for the harness's benefit, not the trader's.
  */
-import React, { useEffect, useRef, useState } from 'react';
+import React, { useEffect, useId, useRef, useState } from 'react';
 import { ActivityIcon } from './Icons';
 import {
     getSessionContext, getAllSessionsStatus,
@@ -36,7 +36,12 @@ const SESSION_CHIP_LABEL: Record<SessionContext['currentSession'], string> = {
     overlap: 'London · NY', off_hours: 'Off hours',
 };
 
-const SessionChip: React.FC = () => {
+interface SessionChipProps {
+    align?: 'left' | 'right';
+}
+
+const SessionChip: React.FC<SessionChipProps> = ({ align = 'right' }) => {
+    const popoverId = useId();
     const [sessionContext, setSessionContext] = useState<SessionContext | null>(null);
     const [allSessions, setAllSessions] = useState<SessionStatus[]>([]);
     const [isSessionModalOpen, setIsSessionModalOpen] = useState(false);
@@ -121,7 +126,7 @@ const SessionChip: React.FC = () => {
                 onClick={() => setIsSessionModalOpen(!isSessionModalOpen)}
                 className="flex items-center gap-1.5 hit-target rounded-full border border-transparent px-2 py-1 text-ui-xs font-medium text-zinc-400 whitespace-nowrap transition-colors duration-[150ms] ease-[var(--ease-snappy)] hover:border-line hover:bg-white/[0.04] hover:text-zinc-200 focus-visible:ring-2 focus-visible:ring-zinc-500"
                 aria-expanded={isSessionModalOpen}
-                aria-controls="session-details-popover"
+                aria-controls={popoverId}
                 aria-haspopup="dialog"
                 title={sessionContext.sessionName}
             >
@@ -137,7 +142,7 @@ const SessionChip: React.FC = () => {
             </button>
 
             {isSessionModalOpen && (
-                <div id="session-details-popover" role="dialog" aria-label="Session details" className="motion-popover-down absolute top-full right-0 mr-2 mt-2 w-80 max-w-[calc(100vw-1rem)] max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(env(safe-area-inset-top,0px)+4.25rem)] max-sm:mt-0 max-sm:w-auto bg-surface-panel border border-hairline rounded-xl shadow-elevated overflow-hidden z-drawer">
+                <div id={popoverId} role="dialog" aria-label="Session details" className={`motion-popover-down absolute top-full ${align === 'left' ? 'left-0 mt-1.5' : 'right-0 mr-2 mt-2'} w-80 max-w-[calc(100vw-1rem)] max-sm:fixed max-sm:inset-x-2 max-sm:top-[calc(env(safe-area-inset-top,0px)+4.25rem)] max-sm:mt-0 max-sm:w-auto bg-surface-panel border border-hairline rounded-xl shadow-elevated overflow-hidden z-drawer`}>
                     <div className="p-3 bg-surface-panel">
                         <div className="text-ui-xs font-bold text-zinc-500 mb-2">Sessions</div>
                         <div className="space-y-2">

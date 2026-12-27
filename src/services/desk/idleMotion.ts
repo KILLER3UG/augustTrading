@@ -20,19 +20,20 @@ const DEFAULT_VALUE = true;
 /** Setting changed. Live iteration; a listener's throw escapes to the setter. */
 const motionChanges = createEmitter<boolean>({ isolateErrors: false, snapshot: false });
 
-const storageKey = (): string => `${STORAGE_KEY_PREFIX}_${getActiveUsername()}`;
+const storageKey = (username?: string): string =>
+    `${STORAGE_KEY_PREFIX}_${(username && username.trim()) ? username.trim() : getActiveUsername()}`;
 
-const read = (): boolean => {
+const read = (username?: string): boolean => {
     if (typeof window === 'undefined' || !window.localStorage) return DEFAULT_VALUE;
-    const raw = window.localStorage.getItem(storageKey());
+    const raw = window.localStorage.getItem(storageKey(username));
     if (raw === null) return DEFAULT_VALUE;
     return raw !== '0' && raw !== 'false';
 };
 
-const write = (value: boolean): void => {
+const write = (value: boolean, username?: string): void => {
     if (typeof window === 'undefined' || !window.localStorage) return;
     try {
-        window.localStorage.setItem(storageKey(), value ? '1' : '0');
+        window.localStorage.setItem(storageKey(username), value ? '1' : '0');
     } catch {
         // Quota / private mode — ignore.
     }
@@ -45,16 +46,17 @@ const applyToBody = (enabled: boolean): void => {
 
 applyToBody(DEFAULT_VALUE);
 
-/** Read the current setting for the active user. */
-export const getIdleMotionEnabled = (): boolean => read();
+/** Read the current setting for the active (or specified) user. */
+export const getIdleMotionEnabled = (username?: string): boolean => read(username);
 
-/** Set the setting for the active user. Applies the body class and
- *  notifies subscribers. The body toggle is idempotent so we always
- *  apply it — no last-applied shortcut. */
-export const setIdleMotionEnabled = (enabled: boolean): void => {
-    write(enabled);
-    applyToBody(enabled);
-    motionChanges.emit(enabled);
+/** Set the setting for the active (or specified) user. Applies the body class
+ *  and notifies subscribers when targeting the active user. */
+export const setIdleMotionEnabled = (enabled: boolean, username?: string): void => {
+    write(enabled, username);
+    if (!username || username.toLowerCase() === getActiveUsername().toLowerCase()) {
+        applyToBody(enabled);
+        motionChanges.emit(enabled);
+    }
 };
 
 /** Subscribe to setting changes. Returns an unsubscribe fn. */

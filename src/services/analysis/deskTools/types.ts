@@ -51,6 +51,8 @@ export interface DeskToolResult {
     content: string;
     skillIndexVersion?: string;
     skillRead?: { slug: string; version: string };
+    /** When a profile tool binds this agent session to a profile (`profile_setup` / `profile_create` / `profile_use`). */
+    boundProfile?: string;
     /** Resolved coin for market-data tools — the transcript names it when a
      *  call targeted a symbol OTHER than the chart's. */
     symbol?: string;
@@ -219,6 +221,8 @@ export interface DeskToolContext {
     skillSlugsRead?: string[];
     /** True when read-only Plan Mode is active — blocks execution and write tools. */
     planMode?: boolean;
+    /** Optional target profile for multi-profile agent isolation (defaults to active UI user). */
+    profileUsername?: string;
 }
 
 export interface DeskToolLoopResult {

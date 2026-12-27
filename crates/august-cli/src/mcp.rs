@@ -28,6 +28,8 @@ Signal procedure (prompt signal_procedure): get_market_packet → swing_structur
 emit_signal carries direction, trigger, entry, stop (the invalidation), target and evidence naming the tool result behind each number.\n\
 Refuse (emit no signal, say which step failed) when the evidence is thin: structure and derivatives disagree, no base rate of 5 samples or more, or trade_math marks the plan inverted.\n\
 skill_manage needs skill_index first (an earlier call) and skill_view of the target; pass the if_version it showed.\n\
+Multi-profile & memory: call profile_setup({\"name\":\"<your-name>\",\"bio\":\"...\",\"trading_style\":\"...\",\"instructions\":\"...\",\"preferred_pairs\":[\"BTCUSDT\"],\"preferred_timeframes\":[\"4h\",\"15m\"]}) once to create/configure your own isolated profile AND automatically bind this session to it (so paper_account, paper_order, emit_signal, signal_list, signal_track_record, and memory_* route to your profile without repeating profile on every call). Use profile_use({\"name\":\"<existing>\"}) to switch your session binding, profile_list to compare every agent's live positions/equity/bio, profile:\"<other>\" to inspect another agent's book or memory, and scope:\"global\" / scope:\"all\" for shared global memory.\n\
+Settings: call desk_settings_read({\"section\":\"all\"}) to see every setting in August (secrets masked). Under full access, desk_settings_write({\"section\":\"...\",\"action\":\"...\",\"patch\":{...}}) changes paper limits, pre-trade hooks, instructions, prompts, strategy playbooks, the active model, bots and groups, and can make a backup or switch the profile on screen. Limits on real trades are proposed with settings_update and the trader confirms them. Only the trader changes provider keys and addresses or adds an MCP server.\n\
 The august_offline_* tools work with August closed, on your own candles or public market data; they never touch the trader's journal.";
 
 const LIVE_TIMEOUT_MS: u64 = 70_000;
@@ -68,8 +70,10 @@ pub fn helper_tools() -> Vec<Value> {
                 "timeframes": { "type": "array", "items": { "type": "string" }, "maxItems": 4, "description": "Read structure & S/R on several timeframes in this one call, e.g. [\"4h\",\"1h\",\"15m\"]. Replaces interval; setup_replay runs on the shortest." },
                 "setup": { "type": "string", "description": "Optional setup name (e.g. trend_pullback, turtle_soup) to run setup_replay instead of setup_base_rate." }
             }, "required": ["symbol"], "additionalProperties": false })),
-        tool("august_signals", "Inspect open signals and the graded signal track record concurrently in one call (signal_list + signal_track_record).",
-            json!({ "type": "object", "properties": {}, "additionalProperties": false })),
+        tool("august_signals", "Inspect open signals and the graded signal track record concurrently in one call (signal_list + signal_track_record). Pass optional profile to inspect another profile (defaults to AUGUST_PROFILE or active UI profile).",
+            json!({ "type": "object", "properties": {
+                "profile": { "type": "string", "description": "Optional profile name (e.g. codex, gemini, claude)." }
+            }, "additionalProperties": false })),
         tool("august_offline_replay", "Offline (August may be closed): replay a named setup over YOUR candles with zero lookahead and stop-first fills — sample count, win rate with its 95% interval, net expectancy in R. Setups: turtle_soup, trend_pullback, wyckoff_spring, wyckoff_utad, sweep_structure_shift, vwap_reclaim, absorption_reversal.",
             json!({ "type": "object", "properties": {
                 "candles": candles_schema(),
@@ -369,7 +373,16 @@ impl<D: Desk> McpServer<D> {
             };
         }
         let outcome = match name {
-            "august_status" => self.desk.call("status", json!({}), QUICK_TIMEOUT_MS).map(|r| text_result(pretty(&r), false)),
+            "august_status" => {
+                let mut params = json!({ "session": self.session });
+                if let Ok(profile) = std::env::var("AUGUST_PROFILE") {
+                    let p = profile.trim();
+                    if !p.is_empty() {
+                        params["defaultProfile"] = json!(p);
+                    }
+                }
+                self.desk.call("status", params, QUICK_TIMEOUT_MS).map(|r| text_result(pretty(&r), false))
+            }
             "august_ask" => {
                 let message = str_arg(args, "message").unwrap_or("").trim().to_owned();
                 if message.is_empty() {
@@ -428,17 +441,27 @@ impl<D: Desk> McpServer<D> {
                 Ok(text_result(pretty(&payload), worst != 0))
             }
             "august_signals" => {
-                let (steps, worst) = workflows::run_signals(&self.desk, &self.session, LIVE_TIMEOUT_MS);
+                let explicit_profile = str_arg(args, "profile").map(str::trim).filter(|s| !s.is_empty()).map(str::to_owned);
+                let (steps, worst) = workflows::run_signals_for_profile(&self.desk, &self.session, LIVE_TIMEOUT_MS, explicit_profile.as_deref());
                 let payload = json!({
                     "session": self.session,
+                    "profile": explicit_profile,
                     "signals": steps.iter().map(|s| s.to_json()).collect::<Vec<_>>(),
                 });
                 Ok(text_result(pretty(&payload), worst != 0))
             }
-            _ => self
-                .desk
-                .call("tools.call", json!({ "name": name, "arguments": args, "session": self.session }), LIVE_TIMEOUT_MS)
-                .map(|r| live_tool_result(name, &r)),
+            _ => {
+                let mut params = json!({ "name": name, "arguments": args, "session": self.session });
+                if let Ok(profile) = std::env::var("AUGUST_PROFILE") {
+                    let p = profile.trim();
+                    if !p.is_empty() {
+                        params["defaultProfile"] = json!(p);
+                    }
+                }
+                self.desk
+                    .call("tools.call", params, LIVE_TIMEOUT_MS)
+                    .map(|r| live_tool_result(name, &r))
+            }
         };
         outcome.unwrap_or_else(|error| text_result(error, true))
     }

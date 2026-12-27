@@ -1,5 +1,5 @@
 /**
- * Where a paper account is kept: one saved copy per user, the last one read held in memory, and the screens
+ * Where a paper account is kept: one saved copy per user, the last one read of each held in memory, and the screens
  * that want to know when it changes.
  *
  * Internal to the broker. The rest of the app goes through `PaperBrokerService.ts`, which has no way to write
@@ -26,11 +26,11 @@ export const withPaperWriteLock = <T>(fn: () => Promise<T>): Promise<T> => {
     return run;
 };
 
-let lastSeen: { username: string; account: PaperAccount } | null = null;
+const lastSeen = new Map<string, PaperAccount>();
 
 /** The account as last read or saved, without touching storage. Null before the first read. */
 export const lastSeenPaperAccount = (username: string = activePaperUser()): PaperAccount | null =>
-    (lastSeen?.username === username ? lastSeen.account : null);
+    lastSeen.get(username) ?? null;
 
 export const getPaperAccount = async (
     username: string = activePaperUser(),
@@ -38,14 +38,16 @@ export const getPaperAccount = async (
 ): Promise<PaperAccount> => {
     const key = paperStoreKey(username);
     const account = await loadPaperAccount(await getPreference(key), username, key, nowMs);
-    lastSeen = { username, account };
+    lastSeen.set(username, account);
     return account;
 };
 
 /** Call inside `withPaperWriteLock`, with an account read inside the same lock. */
 export const persistPaperAccount = async (account: PaperAccount, username: string): Promise<void> => {
-    lastSeen = { username, account };
+    lastSeen.set(username, account);
     await setPreference(paperStoreKey(username), JSON.stringify(account));
+    // The screens show one user, but the monitor also saves the others' accounts.
+    if (username !== activePaperUser()) return;
     for (const listener of accountListeners) {
         try { listener(account, username); } catch { /* a screen must not break a write */ }
     }
@@ -74,16 +76,16 @@ type JournalSink = (settlements: PaperSettledTrade[]) => void;
 const journalSinks = new Set<JournalSink>();
 
 /**
- * Sends each closed trade to the Trade Log. A trade that closes while nothing listens is not lost: the account
- * keeps it, and `mergePaperSettlements` picks it up the next time the app opens.
+ * Sends each closed trade of the user on screen to the Trade Log. A trade that closes while nothing listens, or for
+ * another user, is not lost: the account keeps it, and `mergePaperSettlements` picks it up when that user is opened.
  */
 export const registerPaperJournalSink = (fn: JournalSink): (() => void) => {
     journalSinks.add(fn);
     return () => { journalSinks.delete(fn); };
 };
 
-export const publishSettlements = (settlements: PaperSettledTrade[]): void => {
-    if (settlements.length === 0) return;
+export const publishSettlements = (settlements: PaperSettledTrade[], username: string): void => {
+    if (settlements.length === 0 || username !== activePaperUser()) return;
     for (const sink of journalSinks) {
         try { sink(settlements); } catch { /* the trade is already saved */ }
     }

@@ -67,6 +67,8 @@ export interface TradeResolutionRecord {
 
 export interface LoggedTrade {
   id: string;
+  /** Profile that owns this row when aggregated across profiles in the Trade Log. */
+  profileUsername?: string;
   /** Provenance of the row. Optional for legacy rows; every reader defaults
    *  an absent value to 'manual' (see `normalizeTradeSource`). */
   source?: TradeSource;

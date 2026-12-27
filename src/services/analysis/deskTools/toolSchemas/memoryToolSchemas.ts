@@ -137,6 +137,8 @@ export const MEMORY_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                     description: { type: 'string', description: 'One line (≤140 chars) stating WHEN this memory matters — it decides future relevance.' },
                     body: { type: 'string', description: 'The fact itself. feedback/project bodies end with **Why:** and **How to apply:** lines.' },
                     quote: { type: 'string', description: 'Optional but preferred: a short VERBATIM snippet (8–400 chars) of the trader\'s own message that states this fact. It is checked against that message — a fabricated quote refuses the write. Text seen only in a tool result, a fetched page or a third-party skill cannot be quoted, so it cannot be passed off as the trader\'s.' },
+                    scope: { type: 'string', enum: ['profile', 'global'], description: 'Where to save: "profile" (default, this profile only) or "global" (shared across all profiles).' },
+                    profile: { type: 'string', description: 'Optional profile name when scope is "profile" (defaults to active/bound profile).' },
                 },
                 required: ['kind', 'description', 'body'],
                 additionalProperties: false,
@@ -149,11 +151,14 @@ export const MEMORY_TOOL_DEFINITIONS: DeskToolDefinition[] = [
             name: 'read_memory',
             description:
                 'Pull the FULL body of your user-memories by slug (the index only carries one-liners). Pass slug '
-                + '"all" to list every entry with its body, or one or more slugs to read specific ones.',
+                + '"all" to list every entry with its body, or one or more slugs to read specific ones. Supports '
+                + 'scope ("profile" | "global" | "all") and profile ("codex", "claude", …) for cross-profile and global reads.',
             parameters: {
                 type: 'object',
                 properties: {
                     slugs: { type: 'array', items: { type: 'string' }, description: 'Entry slugs to read, or ["all"].' },
+                    scope: { type: 'string', enum: ['profile', 'global', 'all'], description: 'Memory scope: "profile" (default), "global" (shared), or "all" (profile + global).' },
+                    profile: { type: 'string', description: 'Optional profile name to read another profile\'s memory.' },
                 },
                 required: ['slugs'],
                 additionalProperties: false,
@@ -165,11 +170,10 @@ export const MEMORY_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'memory_read',
             description:
-                'Read your memory about this user. With NO arguments it returns the full section-grouped index '
-                + '(slug, section, description, updated stamp, version). With a `query` it runs ranked search over '
-                + 'slug, title, description, aliases and body — use this when you do not know the slug. With '
-                + '`section` or `kind` it filters. With `slugs` it pulls full bodies by name ("all" for every body). '
-                + 'Every hit carries its slug, section, updatedAt and version, which is what memory_update needs.',
+                'Read profile memory and/or shared global memory. With NO arguments it returns the full section-grouped index '
+                + '(slug, section, description, updated stamp, version). Pass `scope` ("profile" default, "global" shared across '
+                + 'all profiles, or "all" for both) and optional `profile` (e.g. "codex", "gemini", "claude") to read another '
+                + 'profile\'s memory. With a `query` it runs ranked search over slug, title, description, aliases and body.',
             parameters: {
                 type: 'object',
                 properties: {
@@ -179,6 +183,8 @@ export const MEMORY_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                     slugs: { type: 'array', items: { type: 'string' }, description: 'Pull full bodies for these slugs, or ["all"].' },
                     limit: { type: 'number', description: 'Max rows (default 12, max 200).' },
                     include_body: { type: 'boolean', description: 'With query/section/kind: include the full body in each hit (default false — the index line only).' },
+                    scope: { type: 'string', enum: ['profile', 'global', 'all'], description: 'Memory scope: "profile" (default), "global" (shared), or "all" (profile + global).' },
+                    profile: { type: 'string', description: 'Optional profile name to inspect another profile\'s memory.' },
                 },
                 additionalProperties: false,
             },
@@ -207,6 +213,8 @@ export const MEMORY_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                     description: { type: 'string', description: 'Optional new one-line relevance description.' },
                     aliases: { type: 'array', items: { type: 'string' }, description: 'Optional replacement alias list (max 8).' },
                     section: { type: 'string', description: 'Optional new display section.' },
+                    scope: { type: 'string', enum: ['profile', 'global'], description: 'Memory scope: "profile" (default) or "global".' },
+                    profile: { type: 'string', description: 'Optional profile name when scope is "profile".' },
                 },
                 required: ['slug', 'mode'],
                 additionalProperties: false,
@@ -218,7 +226,7 @@ export const MEMORY_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'memory_add',
             description:
-                'Save a NEW durable memory about this user. Refused when an existing row already says the same thing — '
+                'Save a NEW durable memory to this profile or to shared global memory (`scope: "global"`). Refused when an existing row already says the same thing — '
                 + 'the refusal names the slug to update with memory_update instead. Use memory_read first when you are '
                 + 'not certain nothing covers it. Never store raw market data (a price, a funding rate, an indicator '
                 + 'value); store the reasoning, and if a number must be kept give it a date and an expiry in the body. '
@@ -234,6 +242,8 @@ export const MEMORY_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                     aliases: { type: 'array', items: { type: 'string' }, description: 'Extra match words for search (max 8).' },
                     subject: { type: 'string', enum: ['profile', 'preference', 'topic', 'area', 'person'], description: 'What the fact is ABOUT (optional; derived from kind).' },
                     quote: { type: 'string', description: 'Preferred: a verbatim snippet (8–400 chars) of the trader\'s own message stating this. A fabricated quote refuses the write.' },
+                    scope: { type: 'string', enum: ['profile', 'global'], description: 'Where to save: "profile" (default, this profile only) or "global" (shared across all profiles).' },
+                    profile: { type: 'string', description: 'Optional profile name when scope is "profile" (defaults to active/bound profile).' },
                 },
                 required: ['kind', 'description', 'body'],
                 additionalProperties: false,
@@ -252,6 +262,8 @@ export const MEMORY_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                 type: 'object',
                 properties: {
                     slug: { type: 'string', description: 'The entry to delete.' },
+                    scope: { type: 'string', enum: ['profile', 'global'], description: 'Memory scope: "profile" (default) or "global".' },
+                    profile: { type: 'string', description: 'Optional profile name when scope is "profile".' },
                 },
                 required: ['slug'],
                 additionalProperties: false,
@@ -272,6 +284,8 @@ export const MEMORY_TOOL_DEFINITIONS: DeskToolDefinition[] = [
                 type: 'object',
                 properties: {
                     slug: { type: 'string', description: 'The entry slug to delete.' },
+                    scope: { type: 'string', enum: ['profile', 'global'], description: 'Memory scope: "profile" (default) or "global".' },
+                    profile: { type: 'string', description: 'Optional profile name when scope is "profile".' },
                 },
                 required: ['slug'],
                 additionalProperties: false,

@@ -1,8 +1,8 @@
 /**
  * The paper trades under the chart: a strip with the live profit, and a drawer with open trades, waiting orders and finished
- * trades. The percentage is profit over margin (ROE), as exchanges show it.
+ * trades. The drawer can be dragged to any height. The percentage is profit over margin (ROE), as exchanges show it.
  */
-import React, { useState } from 'react';
+import React, { useCallback, useEffect, useRef, useState } from 'react';
 import { usePaperBook } from '../../hooks/usePaperBook';
 import type { PaperPosition } from '../../services/paper/paperCore';
 import {
@@ -17,7 +17,21 @@ import { toneClass } from '../../utils/runStatus';
 import { display } from '../../utils/symbol';
 
 const HISTORY_ROWS = 50;
+const DRAWER_HEIGHT_KEY = 'august_paper_drawer_height_v1';
+const MIN_DRAWER_H = 120;
+const DEFAULT_DRAWER_H = 260;
+const COLLAPSE_THRESHOLD_H = 84;
 type Tab = 'open' | 'orders' | 'history';
+
+const maxDrawerH = (): number => (typeof window !== 'undefined' ? Math.max(320, Math.floor(window.innerHeight * 0.72)) : 560);
+const expandedDrawerH = (): number => (typeof window !== 'undefined' ? Math.max(320, Math.floor(window.innerHeight * 0.52)) : 440);
+const clampDrawerH = (h: number): number => Math.max(MIN_DRAWER_H, Math.min(maxDrawerH(), Math.round(h)));
+const readSavedDrawerH = (): number => {
+    try {
+        const parsed = typeof localStorage !== 'undefined' ? Number(localStorage.getItem(DRAWER_HEIGHT_KEY)) : NaN;
+        return Number.isFinite(parsed) && parsed >= MIN_DRAWER_H ? clampDrawerH(parsed) : DEFAULT_DRAWER_H;
+    } catch { return DEFAULT_DRAWER_H; }
+};
 
 const usd = (n: number): string => `$${n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 /** A price below a cent needs more decimals, or two close prices look the same. */
@@ -200,6 +214,59 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
     const { account, marks, closingId, note, close, moveStopToBreakEven } = usePaperBook(username);
     const [open, setOpen] = useState(false);
     const [tab, setTab] = useState<Tab>('open');
+    const [drawerHeight, setDrawerHeight] = useState<number>(readSavedDrawerH);
+    const [dragging, setDragging] = useState(false);
+    const dragRef = useRef<{ startY: number; startHeight: number; wasOpen: boolean } | null>(null);
+
+    const saveH = useCallback((h: number) => {
+        try { if (typeof localStorage !== 'undefined') localStorage.setItem(DRAWER_HEIGHT_KEY, String(Math.round(h))); } catch { /* ignore */ }
+    }, []);
+
+    useEffect(() => {
+        const onResize = () => setDrawerHeight(h => clampDrawerH(h));
+        window.addEventListener('resize', onResize);
+        return () => window.removeEventListener('resize', onResize);
+    }, []);
+
+    const onDragStart = (e: React.PointerEvent<HTMLDivElement>): void => {
+        if (e.button !== 0) return;
+        e.preventDefault();
+        e.currentTarget.setPointerCapture(e.pointerId);
+        dragRef.current = { startY: e.clientY, startHeight: open ? drawerHeight : 0, wasOpen: open };
+        setDragging(true);
+    };
+    const onDragMove = (e: React.PointerEvent<HTMLDivElement>): void => {
+        const d = dragRef.current;
+        if (!d) return;
+        const delta = d.startY - e.clientY;
+        const raw = d.startHeight + delta;
+        if (!d.wasOpen && delta > 12) { setOpen(true); setDrawerHeight(clampDrawerH(Math.max(MIN_DRAWER_H, raw))); return; }
+        if (raw < COLLAPSE_THRESHOLD_H) { setOpen(false); return; }
+        setOpen(true); setDrawerHeight(clampDrawerH(raw));
+    };
+    const onDragEnd = (e: React.PointerEvent<HTMLDivElement>): void => {
+        if (!dragRef.current) return;
+        if (e.currentTarget.hasPointerCapture(e.pointerId)) e.currentTarget.releasePointerCapture(e.pointerId);
+        dragRef.current = null;
+        setDragging(false);
+        setDrawerHeight(h => { const c = clampDrawerH(h); saveH(c); return c; });
+    };
+    const toggleExpandHeight = (): void => {
+        const exp = expandedDrawerH();
+        const next = drawerHeight >= exp - 24 ? DEFAULT_DRAWER_H : exp;
+        setOpen(true); setDrawerHeight(next); saveH(next);
+    };
+    const onResizeKey = (e: React.KeyboardEvent<HTMLDivElement>): void => {
+        const map: Record<string, (h: number) => number> = {
+            ArrowUp: h => clampDrawerH(h + 36), ArrowDown: h => clampDrawerH(h - 36),
+            Home: () => MIN_DRAWER_H, End: () => maxDrawerH(),
+        };
+        const fn = map[e.key];
+        if (!fn) return;
+        e.preventDefault(); setOpen(true);
+        setDrawerHeight(h => { const n = fn(h); saveH(n); return n; });
+    };
+
     if (!account) return null;
     const { positions, pendingOrders, closedTrades } = account;
     if (!account.config.enabled && positions.length + pendingOrders.length + closedTrades.length === 0) return null;
@@ -225,9 +292,21 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
         { id: 'history', label: `History (${history.length})` },
     ];
     const empty = (text: string): React.ReactNode => <p className="px-3 py-4 text-ui-xs text-zinc-500">{text}</p>;
+    const isExpanded = drawerHeight >= expandedDrawerH() - 24;
 
     return (
         <section aria-label="Paper trades" data-testid="paper-positions" className="shrink-0 border-t border-hairline bg-surface-page">
+            <div
+                role="separator" aria-orientation="horizontal" aria-label="Drag to resize paper trades panel"
+                aria-valuemin={MIN_DRAWER_H} aria-valuemax={maxDrawerH()} aria-valuenow={open ? drawerHeight : 0}
+                tabIndex={0} title="Drag up or down to resize · double-click to expand"
+                data-testid="paper-positions-resizer"
+                onPointerDown={onDragStart} onPointerMove={onDragMove} onPointerUp={onDragEnd} onPointerCancel={onDragEnd}
+                onDoubleClick={toggleExpandHeight} onKeyDown={onResizeKey}
+                className={`group flex h-[6px] w-full cursor-ns-resize touch-none select-none items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-zinc-400 ${dragging ? 'bg-white/[0.08]' : 'hover:bg-white/[0.05]'}`}
+            >
+                <span className={`h-[2px] w-9 rounded-full transition-colors ${dragging ? 'bg-zinc-300' : 'bg-zinc-700 group-hover:bg-zinc-400'}`} aria-hidden="true" />
+            </div>
             <button
                 type="button"
                 onClick={() => setOpen(v => !v)}
@@ -235,7 +314,9 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
                 data-testid="paper-positions-strip"
                 className="flex h-[28px] w-full items-center gap-2 px-3 text-ui-dense text-zinc-400 transition-colors hover:text-zinc-200"
             >
-                <span className="shrink-0">Paper trades · <span className="text-zinc-500">{positions.length} open</span></span>
+                <span className="shrink-0">
+                    Paper trades · <span className="text-zinc-500">{positions.length} open{pendingOrders.length > 0 ? ` · ${pendingOrders.length} waiting` : ''}</span>
+                </span>
                 {positions.length > 0 && (
                     <span className={`truncate font-figure ${priced ? outcomeText(total > 0 ? 'win' : total < 0 ? 'loss' : 'even') : 'text-zinc-500'}`} data-testid="paper-positions-total">
                         {priced ? `${signedUsd(total)} (${signedPct(margin > 0 ? (total / margin) * 100 : null)})` : 'waiting for a live price'}
@@ -252,75 +333,84 @@ const PaperPositionsPanel: React.FC<PaperPositionsPanelProps> = ({ username, onC
                 )}
                 <span className={`${betaHeat ? '' : 'ml-auto '}text-zinc-500`} aria-hidden="true">{open ? '▾' : '▴'}</span>
             </button>
-            <div className="motion-accordion" data-open={open ? 'true' : 'false'}>
-                <div>
-                    {open && (
-                        <div className="flex max-h-[260px] flex-col border-t border-hairline" data-testid="paper-positions-drawer">
-                            <div className="flex shrink-0 flex-wrap items-center gap-1 px-2 py-1.5">
-                                {tabs.map(t => (
-                                    <button
-                                        key={t.id}
-                                        type="button"
-                                        aria-pressed={tab === t.id}
-                                        data-testid={`paper-tab-${t.id}`}
-                                        onClick={() => setTab(t.id)}
-                                        className={`h-6 rounded-control px-2 text-ui-xs transition-colors ${tab === t.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}
-                                    >
-                                        {t.label}
-                                    </button>
-                                ))}
-                                {history.length > 0 && (
-                                    <span className="ml-auto px-1 font-figure text-ui-2xs text-zinc-500" data-testid="paper-win-loss">
-                                        {wins} {wins === 1 ? 'win' : 'wins'} · {losses} {losses === 1 ? 'loss' : 'losses'}
-                                    </span>
-                                )}
-                            </div>
-                            {note && <p role="status" className="shrink-0 px-3 pb-1.5 text-ui-2xs text-zinc-400" data-testid="paper-positions-note">{note}</p>}
-                            <div className="min-h-0 overflow-y-auto custom-scrollbar">
-                                {tab === 'open' && (positions.length === 0 ? empty('No open paper trades.') : (
-                                    <ul>
-                                        {positions.map(p => (
-                                            <OpenRow
-                                                key={p.id}
-                                                position={p}
-                                                mark={marks[p.symbol]}
-                                                closing={closingId === p.id}
-                                                busy={closingId !== null}
-                                                onClose={(pct, reason) => { void close(p.id, p.symbol, pct, reason); }}
-                                                onMoveToBe={() => { void moveStopToBreakEven(p.id, p.symbol, p.entryPrice); }}
-                                                onShow={() => onChangeSymbol(p.symbol)}
-                                            />
-                                        ))}
-                                    </ul>
-                                ))}
-                                {tab === 'orders' && (pendingOrders.length === 0 ? empty('No limits waiting to fill.') : (
-                                    <ul>
-                                        {pendingOrders.map(o => {
-                                            const trade: LevelTrade = { side: o.side, entry: o.limitPrice, leverage: o.leverage };
-                                            return (
-                                                <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-3 py-2 last:border-b-0">
-                                                    <span className="text-ui-xs text-zinc-200">{display(o.symbol)}</span>
-                                                    <Side side={o.side} leverage={o.leverage} />
-                                                    <span className="font-figure text-ui-xs text-zinc-400" title={levelsTitle(trade, [o.stopLoss, ...o.takeProfits])}>
-                                                        Limit {price(o.limitPrice)} · stop {level(trade, o.stopLoss)} · targets {o.takeProfits.map(tp => level(trade, tp)).join(' / ') || '—'}
-                                                    </span>
-                                                </li>
-                                            );
-                                        })}
-                                    </ul>
-                                ))}
-                                {tab === 'history' && (history.length === 0 ? empty('No finished paper trades yet.') : (
-                                    <ul>
-                                        {history.slice(0, HISTORY_ROWS).map(t => (
-                                            <HistoryRow key={t.positionId} trade={t} onShow={() => onChangeSymbol(t.exits[0].symbol)} />
-                                        ))}
-                                    </ul>
-                                ))}
-                            </div>
+            {open && (
+                <div style={{ height: `${drawerHeight}px` }} className="flex flex-col border-t border-hairline" data-testid="paper-positions-drawer">
+                    <div className="flex shrink-0 flex-wrap items-center gap-1 px-2 py-1.5">
+                        {tabs.map(t => (
+                            <button
+                                key={t.id} type="button" aria-pressed={tab === t.id} data-testid={`paper-tab-${t.id}`}
+                                onClick={() => setTab(t.id)}
+                                className={`h-6 rounded-control px-2 text-ui-xs transition-colors ${tab === t.id ? 'bg-zinc-800 text-zinc-100' : 'text-zinc-500 hover:text-zinc-200'}`}
+                            >
+                                {t.label}
+                            </button>
+                        ))}
+                        <div className="ml-auto flex items-center gap-2">
+                            {history.length > 0 && (
+                                <span className="px-1 font-figure text-ui-2xs text-zinc-500" data-testid="paper-win-loss">
+                                    {wins} {wins === 1 ? 'win' : 'wins'} · {losses} {losses === 1 ? 'loss' : 'losses'}
+                                </span>
+                            )}
+                            <button
+                                type="button" data-testid="paper-positions-expand" onClick={toggleExpandHeight}
+                                title={isExpanded ? 'Restore compact height' : 'Expand paper trades drawer'}
+                                className="h-6 rounded-control border border-hairline bg-surface-panel px-2 text-ui-2xs text-zinc-400 transition-colors hover:bg-zinc-800 hover:text-zinc-100"
+                            >
+                                {isExpanded ? 'Compact' : 'Expand'}
+                            </button>
                         </div>
-                    )}
+                    </div>
+                    {note && <p role="status" className="shrink-0 px-3 pb-1.5 text-ui-2xs text-zinc-400" data-testid="paper-positions-note">{note}</p>}
+                    <div className="min-h-0 flex-1 overflow-y-auto custom-scrollbar">
+                        {tab === 'open' && (positions.length === 0 ? empty('No open paper trades.') : (
+                            <ul>
+                                {positions.map(p => (
+                                    <OpenRow
+                                        key={p.id} position={p} mark={marks[p.symbol]}
+                                        closing={closingId === p.id} busy={closingId !== null}
+                                        onClose={(pct, reason) => { void close(p.id, p.symbol, pct, reason); }}
+                                        onMoveToBe={() => { void moveStopToBreakEven(p.id, p.symbol, p.entryPrice); }}
+                                        onShow={() => onChangeSymbol(p.symbol)}
+                                    />
+                                ))}
+                            </ul>
+                        ))}
+                        {tab === 'orders' && (pendingOrders.length === 0 ? empty('No limits waiting to fill.') : (
+                            <ul>
+                                {pendingOrders.map(o => {
+                                    const trade: LevelTrade = { side: o.side, entry: o.limitPrice, leverage: o.leverage };
+                                    const notional = o.qty * o.limitPrice;
+                                    const orderMargin = o.leverage > 0 ? notional / o.leverage : notional;
+                                    return (
+                                        <li key={o.id} className="flex flex-wrap items-center gap-x-4 gap-y-1 border-b border-hairline px-3 py-2 last:border-b-0">
+                                            <button
+                                                type="button" title="Show this coin on the chart" onClick={() => onChangeSymbol(o.symbol)}
+                                                className="h-6 rounded-control px-1 text-ui-xs font-semibold text-zinc-200 transition-colors hover:bg-white/[0.06]"
+                                            >
+                                                {display(o.symbol)}
+                                            </button>
+                                            <Side side={o.side} leverage={o.leverage} />
+                                            <span className="font-figure text-ui-xs text-zinc-400" title={levelsTitle(trade, [o.stopLoss, ...o.takeProfits])}>
+                                                Limit {price(o.limitPrice)} · stop <span className={toneClass('negative')}>{level(trade, o.stopLoss)}</span> · targets <span className={toneClass('positive')}>{o.takeProfits.map(tp => level(trade, tp)).join(' / ') || '—'}</span>
+                                            </span>
+                                            <span className="ml-auto font-figure text-ui-2xs text-zinc-500">
+                                                Margin {usd(orderMargin)} · Size {usd(notional)}
+                                            </span>
+                                        </li>
+                                    );
+                                })}
+                            </ul>
+                        ))}
+                        {tab === 'history' && (history.length === 0 ? empty('No finished paper trades yet.') : (
+                            <ul>
+                                {history.slice(0, HISTORY_ROWS).map(t => (
+                                    <HistoryRow key={t.positionId} trade={t} onShow={() => onChangeSymbol(t.exits[0].symbol)} />
+                                ))}
+                            </ul>
+                        ))}
+                    </div>
                 </div>
-            </div>
+            )}
         </section>
     );
 };

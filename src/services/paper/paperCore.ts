@@ -190,7 +190,8 @@ export const dayRollover = (
     markPrices: Readonly<Record<string, number>> = {},
 ): void => {
     const key = utcDayKey(nowMs);
-    if (key !== account.dayKey) {
+    // Only forward: a replayed candle from yesterday must not restart the day.
+    if (key > account.dayKey) {
         account.dayKey = key;
         // From equity, not cash: a day can start with open profit that is already at risk.
         account.dayStartEquityUsd = paperEquity(account, markPrices);

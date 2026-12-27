@@ -83,16 +83,19 @@ export const JOURNAL_TOOL_DEFINITIONS: DeskToolDefinition[] = [
         function: {
             name: 'get_trade_log',
             description:
-                'The journal itself, oldest-first: one compact row per logged trade with the ISO time it was logged, outcome, PnL in the unit actually captured ($ or leveraged %), price-measured R, the strategy named at analysis time and any discipline tags. Use it to browse WHAT YOU ACTUALLY DID rather than an aggregate of it — "how have my last ten trades gone", "every loss on SOL this month", "was I overtrading last week". Aggregates for one setup type are get_setup_history_stats.',
+                'The journal itself, oldest-first: one compact row per logged trade (including live/settled paper trades when scoped by profile) with ISO time, outcome, PnL ($ and leveraged %), price-measured R, strategy, and discipline tags. Pass `profile: "all"` to read EVERY profile together (ace, Gemini, Claude, etc.) or a specific profile name, plus `include_strategy_edges: true` to see which strategies are WINNING (to replicate) and which are LOSING (to invert or avoid, with opposite-direction hints and saved post-mortem lessons). Aggregates for one setup type are get_setup_history_stats.',
             parameters: {
                 type: 'object',
                 properties: {
+                    profile: { type: 'string', description: 'Profile to read: "all" for every profile together, a specific profile name (e.g. "ace", "Gemini", "Claude"), or omit for your current profile.' },
+                    simulated: { type: 'string', enum: ['real', 'simulated', 'all'], description: 'Source filter: "all" (real + paper), "simulated" (paper only), or "real" (live journal only). Defaults to "all" when profile is specified, else "real".' },
+                    include_strategy_edges: { type: 'boolean', description: 'Include strategyEdges (winnersToRepeat, losersToInvertOrAvoid with opposite-direction guidance, and recentLessons). Defaults to true when profile is specified.' },
                     limit: { type: 'integer', description: 'Most recent rows to return, 1-50 (default 20).' },
                     coin: { type: 'string', description: 'Base coin, e.g. BTC or BTCUSDT. Omit for the whole journal.' },
                     outcome: { type: 'string', enum: ['WIN', 'LOSS', 'PENDING', 'ENTRY_NOT_HIT', 'SKIPPED'], description: 'Only rows with this outcome.' },
                     strategy: { type: 'string', description: 'Substring of the strategy named at analysis time, or an exact strategy family.' },
                     since: { type: 'string', description: 'ISO date or datetime — only trades LOGGED at or after it, e.g. 2026-10-01.' },
-                    records: { type: 'boolean', description: 'Return full journal records (default 5, max 20) instead of one-line rows: plan id, both timestamps, entry/stop/targets, R with its cost siblings, excursions, models used, notes.' },
+                    records: { type: 'boolean', description: 'Return full journal records (default 5, max 20) instead of one-line rows: plan id, profile, both timestamps, entry/stop/targets, R with its cost siblings, excursions, models used, notes.' },
                 },
                 additionalProperties: false,
             },

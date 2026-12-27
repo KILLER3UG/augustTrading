@@ -10,8 +10,10 @@
  */
 
 import { getPreferenceObject, setPreferenceObject, removePreference } from './PreferencesService';
+import { getActiveUsername } from '../../utils/activeUser';
 
 const STRATEGY_KEY_PREFIX = 'strategy_docs_v1_';
+const isActiveStrategyUser = (u: string): boolean => u.toLowerCase() === (getActiveUsername() || 'default').toLowerCase();
 
 export interface StrategyDoc {
     /** Stable id (used as the React key and for updates/deletes). */
@@ -106,4 +108,53 @@ export const getEnabledStrategiesText = (): string => {
     return enabled
         .map(d => `**${d.sourceName}:**\n${d.summary.trim()}`)
         .join('\n\n---\n\n');
+};
+
+/** Safe cross-profile strategy readers/writers: never clobber the active user's sync cache. */
+export const readStrategyDocsForUser = async (username: string): Promise<StrategyDoc[]> => {
+    if (isActiveStrategyUser(username)) return [...strategyCache.docs];
+    const stored = await getPreferenceObject<StrategyStore>(`${STRATEGY_KEY_PREFIX}${username}`);
+    return stored && Array.isArray(stored.docs) ? [...stored.docs] : [];
+};
+
+const persistDocsForUser = async (docs: StrategyDoc[], username: string): Promise<void> => {
+    if (docs.length === 0) await removePreference(`${STRATEGY_KEY_PREFIX}${username}`);
+    else await setPreferenceObject(`${STRATEGY_KEY_PREFIX}${username}`, { version: 1, docs });
+};
+
+export const saveStrategyDocForUser = async (doc: StrategyDoc, username: string): Promise<StrategyDoc[]> => {
+    if (isActiveStrategyUser(username)) { await saveStrategyDoc(doc, username); return [...strategyCache.docs]; }
+    const docs = await readStrategyDocsForUser(username);
+    const idx = docs.findIndex(d => d.id === doc.id);
+    if (idx >= 0) docs[idx] = { ...doc, updatedAt: Date.now() };
+    else docs.push({ ...doc, createdAt: Date.now(), updatedAt: Date.now() });
+    await persistDocsForUser(docs, username);
+    return docs;
+};
+
+export const updateStrategyDocForUser = async (id: string, patch: Partial<StrategyDoc>, username: string): Promise<boolean> => {
+    if (isActiveStrategyUser(username)) {
+        if (!strategyCache.docs.some(d => d.id === id)) return false;
+        await updateStrategyDoc(id, patch, username);
+        return true;
+    }
+    const docs = await readStrategyDocsForUser(username);
+    const idx = docs.findIndex(d => d.id === id);
+    if (idx < 0) return false;
+    docs[idx] = { ...docs[idx], ...patch, updatedAt: Date.now() };
+    await persistDocsForUser(docs, username);
+    return true;
+};
+
+export const deleteStrategyDocForUser = async (id: string, username: string): Promise<boolean> => {
+    if (isActiveStrategyUser(username)) {
+        if (!strategyCache.docs.some(d => d.id === id)) return false;
+        await deleteStrategyDoc(id, username);
+        return true;
+    }
+    const docs = await readStrategyDocsForUser(username);
+    const next = docs.filter(d => d.id !== id);
+    if (next.length === docs.length) return false;
+    await persistDocsForUser(next, username);
+    return true;
 };

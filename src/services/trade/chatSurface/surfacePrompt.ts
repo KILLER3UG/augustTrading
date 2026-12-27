@@ -17,6 +17,7 @@ import { getHarnessSettings, RISK_CONSTITUTION_MAX_CHARS } from '../../../utils/
 import { DEFAULT_CONTEXT_WINDOW_TOKENS } from '../../../utils/contextWindow';
 import { activeStrategiesBlock } from '../../learning/strategies/strategiesBlock';
 import { buildProfileMemoryIndex } from '../../learning/facts/factIndex';
+import { buildGlobalMemoryIndexSync } from '../../learning/scopedMemory';
 import { buildCuratedMemoryPromptBlock, getCachedCuratedMemorySnapshot } from '../../learning/curatedMemory/promptSnapshot';
 import { buildGoalsIndex, goalMatchesMessage, listGoals } from '../../goals/GoalService';
 import { PAPER_TRADING_PROMPT } from '../../analysis/deskToolShared';
@@ -121,7 +122,9 @@ export const surfacePromptWith = (mandate: string, where: string, opts: { sessio
     }
     let memoryBlock: string;
     try {
-        memoryBlock = memoryEnabled ? buildProfileMemoryIndex(undefined, budget.memory) : '';
+        memoryBlock = memoryEnabled
+            ? [buildProfileMemoryIndex(undefined, budget.memory), buildGlobalMemoryIndexSync()].filter(Boolean).join('\n\n')
+            : '';
     } catch {
         memoryBlock = '';
     }

@@ -55,7 +55,21 @@ export function useAppEventRoutes({
             setIsSettingsMenuVisible(false);
             setSurface('trade');
         };
+        const onNavigateSurface = (e: Event): void => {
+            const s = (e as CustomEvent<{ surface?: string }>).detail?.surface;
+            if (s === 'trade' || s === 'agents' || s === 'settings') {
+                setIsSettingsMenuVisible(s === 'settings');
+                setSurface(s);
+            }
+        };
+        const onCloseSettings = (): void => setIsSettingsMenuVisible(false);
         window.addEventListener('august:goto-workspace', onGotoWorkspace);
-        return () => window.removeEventListener('august:goto-workspace', onGotoWorkspace);
+        window.addEventListener('august:navigate-surface', onNavigateSurface);
+        window.addEventListener('august:close-settings', onCloseSettings);
+        return () => {
+            window.removeEventListener('august:goto-workspace', onGotoWorkspace);
+            window.removeEventListener('august:navigate-surface', onNavigateSurface);
+            window.removeEventListener('august:close-settings', onCloseSettings);
+        };
     }, [setSurface, setIsSettingsMenuVisible]);
 }

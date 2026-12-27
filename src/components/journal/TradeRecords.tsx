@@ -162,6 +162,7 @@ const Details: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'];
         <Words title="Evidence" text={r.evidence} postHoc={r.postHocFields.includes('evidence')} />
         <Words title="Cancel if" text={r.cancelIf} postHoc={r.postHocFields.includes('cancelIf')} />
         <dl className="grid grid-cols-2 gap-x-6 gap-y-3 sm:grid-cols-4">
+            {r.profileUsername && <Fact label="Profile" value={r.profileUsername} />}
             <Fact label="Strategy" value={r.strategy ?? NOT_RECORDED} postHoc={r.postHocFields.includes('strategy')} />
             <Fact label="Timeframe" value={r.timeframe ?? NOT_RECORDED} postHoc={r.postHocFields.includes('timeframe')} />
             <Fact label="Opened by" value={r.openedBy ?? NOT_RECORDED} />
@@ -231,6 +232,14 @@ const RecordRow: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'
             summary={(
                 <>
                     <span className="w-8 shrink-0 font-figure text-ui-xs text-zinc-500">#{r.number}</span>
+                    {r.profileUsername && (
+                        <span
+                            data-testid="trade-record-profile-badge"
+                            className="shrink-0 rounded-control border border-hairline bg-surface-page px-1.5 py-0.5 text-ui-2xs font-medium text-zinc-300"
+                        >
+                            {r.profileUsername}
+                        </span>
+                    )}
                     <Chip record={r} />
                     <span className="text-ui-sm font-medium text-zinc-100">{display(r.coin)}</span>
                     <span className="text-ui-xs text-zinc-400">{sideLabel(r)}{r.kind === 'real' ? ' · Real' : ''}</span>
@@ -251,8 +260,17 @@ const RecordRow: React.FC<{ record: TradeRecord; write: TradeRecordsView['write'
     );
 };
 
-const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] }> = ({ username, trades }) => {
-    const { records, loading, write } = useTradeRecords(username, trades);
+const TradeRecords: React.FC<{
+    username: string;
+    trades: readonly LoggedTrade[];
+    externalRecords?: TradeRecord[];
+    externalLoading?: boolean;
+    externalWrite?: TradeRecordsView['write'];
+}> = ({ username, trades, externalRecords, externalLoading, externalWrite }) => {
+    const own = useTradeRecords(username, externalRecords ? [] : trades, !externalRecords);
+    const records = externalRecords ?? own.records;
+    const loading = externalRecords ? Boolean(externalLoading) : own.loading;
+    const write = externalWrite ?? own.write;
     const [filter, setFilter] = useState<Filter>('all');
     const [overlays, setOverlays] = useState<Map<string, ArchiveOverlay>>(() => new Map());
     const [archivedCorpus, setArchivedCorpus] = useState<UnifiedTrainingRecord[]>([]);
@@ -350,7 +368,14 @@ const TradeRecords: React.FC<{ username: string; trades: readonly LoggedTrade[] 
                     </p>
                 ) : (
                     <div className="rounded-card border border-hairline">
-                        {shown.map(r => <RecordRow key={r.id} record={r} write={write} overlay={overlays.get(`${r.kind}:${r.id}`)} />)}
+                        {shown.map(r => (
+                            <RecordRow
+                                key={`${r.profileUsername ?? username}:${r.kind}:${r.id}`}
+                                record={r}
+                                write={write}
+                                overlay={!r.profileUsername || r.profileUsername === username ? overlays.get(`${r.kind}:${r.id}`) : undefined}
+                            />
+                        ))}
                     </div>
                 )}
             </div>

@@ -49,6 +49,7 @@ interface ShellRailProps {
     onOpenActivity?: () => void;
     onRunDoctor?: () => void;
     onSwitchProfile?: () => void;
+    onSelectProfile?: (username: string) => void;
     /** The dragged width of the conversation column; the whole rail is it. */
     width: number;
     isResizing: boolean;
@@ -72,7 +73,7 @@ const ShellRail: React.FC<ShellRailProps> = ({
     conversations, activeConversationId, onOpenConversation,
     onDeleteConversation, onClearConversation,
     activeUsername, onOpenSettings, onOpenCustomize, onOpenWatches, onOpenActivity,
-    onRunDoctor, onSwitchProfile,
+    onRunDoctor, onSwitchProfile, onSelectProfile,
     width, isResizing, onResizeStart, onResizeReset, onCollapse,
     saveStatus, overlay = false, onCloseOverlay, hideTopControls = false,
 }) => {
@@ -159,6 +160,7 @@ const ShellRail: React.FC<ShellRailProps> = ({
                         onNewChat={onNewChat}
                         onRunDoctor={onRunDoctor}
                         onSwitchProfile={onSwitchProfile}
+                        onSelectProfile={onSelectProfile}
                         saveStatus={saveStatus}
                     />
                     <div

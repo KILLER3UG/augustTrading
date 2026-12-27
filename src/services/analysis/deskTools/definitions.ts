@@ -25,6 +25,7 @@ import { ANALYSIS_TOOL_DEFINITIONS } from './toolSchemas/analysisToolSchemas';
 import { JOURNAL_TOOL_DEFINITIONS } from './toolSchemas/journalToolSchemas';
 import { SCAN_TOOL_DEFINITIONS } from './toolSchemas/scanToolSchemas';
 import { ACTION_TOOL_DEFINITIONS } from './toolSchemas/actionToolSchemas';
+import { PROFILE_TOOL_DEFINITIONS } from './toolSchemas/profileToolSchemas';
 
 export const DESK_TOOL_DEFINITIONS: DeskToolDefinition[] = [
     ...MEMORY_TOOL_DEFINITIONS,
@@ -34,6 +35,7 @@ export const DESK_TOOL_DEFINITIONS: DeskToolDefinition[] = [
     ...JOURNAL_TOOL_DEFINITIONS,
     ...SCAN_TOOL_DEFINITIONS,
     ...ACTION_TOOL_DEFINITIONS,
+    ...PROFILE_TOOL_DEFINITIONS,
 ];
 
 

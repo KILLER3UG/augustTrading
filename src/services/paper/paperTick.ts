@@ -6,7 +6,7 @@
  */
 import { computePaperExitFill } from '../tracking/paperExecution';
 import {
-    cloneAccount, dayRollover, isolatedLiquidationPrice, paperEquity, PAPER_STOP_SLIPPAGE_BPS,
+    cloneAccount, dayRollover, isolatedLiquidationPrice, paperEquity, PAPER_STOP_SLIPPAGE_BPS, utcDayKey,
     type PaperAccount, type PaperEvent, type PaperPendingOrder, type PaperPosition, type PaperSettledTrade,
 } from './paperCore';
 import { applyPartialManualClose, clearTriggeredEarlyExitRule, evaluateProfitFadeTrigger } from './paperEarlyExit';
@@ -23,6 +23,8 @@ export const PAPER_LIQUIDATION_SLIPPAGE_BPS = 10;
 export interface PaperTick {
     symbol: string;
     timestamp: number;
+    /** Set when a past candle is replayed: its open time. Anything opened or changed after that is skipped. */
+    barOpenMs?: number;
     price?: number;
     high?: number;
     low?: number;
@@ -57,6 +59,14 @@ interface TickRun extends PaperTickOutcome {
     /** The mark of every held coin, for equity. */
     marks: Record<string, number>;
 }
+
+/** False when a replayed candle began before this order or position, so it says nothing about it. */
+const isCovered = ({ tick, nowMs }: TickRun, sinceMs: number): boolean =>
+    sinceMs <= (finitePositive(tick.barOpenMs) ? tick.barOpenMs : nowMs);
+
+/** When the position, with its current stop and targets, began. */
+const lastChangedAt = (position: PaperPosition): number =>
+    Math.max(position.openedAt, ...(position.notes?.changes ?? []).map(change => change.at));
 
 const priceRange = (tick: PaperTick): TickRun['range'] => {
     const low = Number.isFinite(tick.low) ? tick.low : tick.price;
@@ -108,7 +118,7 @@ const fillRestingLimits = (run: TickRun): void => {
     const { account, tick, nowMs, range } = run;
     if (account.killSwitchActive || !range) return;
     for (const order of [...account.pendingOrders]) {
-        if (order.symbol !== tick.symbol) continue;
+        if (order.symbol !== tick.symbol || !isCovered(run, order.createdAt)) continue;
         const crossed = order.side === 'long' ? range.low < order.limitPrice : range.high > order.limitPrice;
         if (!crossed || account.positions.length >= account.config.maxConcurrentPositions) continue;
         const entryFeeUsd = order.qty * order.limitPrice * (account.config.makerFeeBps / 10_000);
@@ -191,7 +201,7 @@ const closeIfProfitFaded = (run: TickRun, position: PaperPosition): void => {
 const closeExits = (run: TickRun): void => {
     const { account, tick, nowMs, range } = run;
     for (const position of [...account.positions]) {
-        if (position.symbol !== tick.symbol) continue;
+        if (position.symbol !== tick.symbol || !isCovered(run, lastChangedAt(position))) continue;
         if (closeIfLiquidated(run, position) || !range) continue;
         // The update that filled a limit also covers prices from before the fill, so they cannot count as profit.
         const filledNow = position.openedAt === nowMs && finitePositive(tick.price);
@@ -209,7 +219,9 @@ const closeExits = (run: TickRun): void => {
 };
 
 /** Past the daily loss limit new entries stop. Exits always go through. */
-const checkDailyLoss = ({ account, marks }: TickRun): void => {
+const checkDailyLoss = ({ account, marks, nowMs }: TickRun): void => {
+    // A replayed candle from an earlier day says nothing about today's loss.
+    if (utcDayKey(nowMs) !== account.dayKey) return;
     const dayStart = account.dayStartEquityUsd;
     const lossPct = dayStart > 0 ? ((dayStart - paperEquity(account, marks)) / dayStart) * 100 : 0;
     if (lossPct >= account.config.dailyDrawdownKillSwitchPct) account.killSwitchActive = true;

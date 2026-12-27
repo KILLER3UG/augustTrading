@@ -10,6 +10,7 @@
 export const GIVE_WAY: Readonly<Record<string, readonly string[]>> = {
     paper_account: ['reasons', 'riskLimits', 'pendingOrders', 'openPositions'],
     paper_order: ['pendingOrders', 'openPositions', 'settlements'],
+    get_trade_log: ['simulatedView', 'rows'],
 };
 
 /** Fields this short cost as much to name in `_omitted` as to keep, and they
