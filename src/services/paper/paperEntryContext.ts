@@ -1,11 +1,11 @@
 /**
- * paperEntryContext — builds and sanitizes the zero-leakage entry-time
- * snapshot stored on a paper order/position/settlement for AI model training.
- * Pure: no network, no clock reads, no DOM.
+ * Records what was known when a paper order was placed or filled, for training. Nothing from after that moment
+ * may go in.
  */
 
 import type { PaperEntryContext, TradeIndicatorSnapshot } from '../../types/paper';
-import type { PaperOrderInput, PaperPendingOrder, PaperPosition, PaperQuote } from './paperCore';
+import type { PaperOrderInput, PaperPendingOrder, PaperPosition } from './paperCore';
+import type { PaperQuote } from './paperSizing';
 import { getCachedRegimesByTf, getCachedReplayStats, getCachedSpotVsPerp } from '../trade/marketReadCache';
 import { plannedRiskRewardSigned, targetsByDistance } from '../../utils/riskReward';
 import { sanitizeIndicatorSnapshot } from './paperIndicatorAttribution';
@@ -16,7 +16,7 @@ const finitePos = (n: unknown): n is number => finite(n) && n > 0;
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 const round4 = (n: number): number => Math.round(n * 10000) / 10000;
 
-/** Deterministic UTC trading session from an epoch-ms timestamp. */
+/** The trading session at a moment, in UTC. */
 export const utcSessionOf = (ms: number): PaperEntryContext['sessionUtc'] => {
     const h = new Date(ms).getUTCHours();
     if (h >= 12 && h <= 15) return 'overlap';
@@ -129,7 +129,7 @@ export const buildPaperEntryContext = (input: BuildPaperEntryContextInput): Pape
     };
 };
 
-/** Safe validator when reloading stored paper accounts from disk/Preferences. */
+/** Reads a saved record field by field, or undefined when its basics are missing. */
 export const sanitizeEntryContext = (raw: unknown): PaperEntryContext | undefined => {
     if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return undefined;
     const r = raw as Record<string, unknown>;
@@ -193,7 +193,7 @@ export const sanitizeEntryContext = (raw: unknown): PaperEntryContext | undefine
     };
 };
 
-/** Refresh fill-time fields when a resting limit order actually fills at `filledAt`. */
+/** A limit fills later than it was placed, so its record is brought up to the moment of the fill. */
 export const refreshEntryContextOnFill = (
     orderCtx: PaperEntryContext | undefined,
     params: {
@@ -250,7 +250,7 @@ export const refreshEntryContextOnFill = (
     return next;
 };
 
-/** Attach an entry-time context snapshot onto a freshly opened paper position or resting order. */
+/** Writes the record onto a new position or waiting order. */
 export const attachPaperEntryContext = (params: {
     input: PaperOrderInput;
     symbol: string;

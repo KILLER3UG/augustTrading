@@ -33,7 +33,10 @@ const sockets: FakeSocket[] = [];
 
 const streams = await import('../src/services/trade/futuresStreams');
 const broker = await import('../src/services/paper/PaperBrokerService');
-const core = await import('../src/services/paper/paperCore');
+const { startPaperTickMonitor } = await import('../src/services/paper/paperMonitor');
+const { createPaperAccount } = await import('../src/services/paper/paperCore');
+const { placePaperOrder } = await import('../src/services/paper/paperOrders');
+const { evaluatePaperTick } = await import('../src/services/paper/paperTick');
 const { getPreference, setPreference } = await import('../src/services/infrastructure/PreferencesService');
 const sleep = (ms: number): Promise<void> => new Promise(done => { setTimeout(done, ms); });
 
@@ -76,7 +79,7 @@ it('a minute candle adds only the range it gained since its last frame', () => {
 });
 
 it('a position is not stopped out by a low made before it was opened', async () => {
-    const stop = broker.startPaperTickMonitor(60_000);
+    const stop = startPaperTickMonitor(60_000);
     try {
         // The Trade screen is open on this coin with nothing at risk.
         streams.publishPaperKline('DIAUSDT', candle(1, 0.2, 0.2, 0.2));
@@ -96,7 +99,7 @@ it('a position is not stopped out by a low made before it was opened', async () 
 
 it("the broker's own socket listens on /market and stops a position from it", async () => {
     await openLong();
-    const stop = broker.startPaperTickMonitor(60_000);
+    const stop = startPaperTickMonitor(60_000);
     try {
         await sleep(100);
         assert.deepEqual(opened, [streams.marketStreamUrl('DIAUSDT')]);
@@ -114,7 +117,7 @@ const later = (ms: number): void => { const shift = Date.now() + ms - realNow();
 const account = () => broker.getPaperAccount();
 /** Run with the live monitor on, and put the clock back afterwards. */
 const watched = async (run: () => Promise<void>): Promise<void> => {
-    const stop = broker.startPaperTickMonitor(60_000);
+    const stop = startPaperTickMonitor(60_000);
     try { await run(); } finally { stop(); Date.now = realNow; }
 };
 
@@ -156,15 +159,15 @@ it('a minute already running when the order was placed is not counted whole', ()
 
 it('a limit order does not take profit at a high that may have come before its fill', () => {
     const now = Date.parse('2026-12-24T12:00:00Z');
-    const made = core.placePaperOrder({
-        account: core.createPaperAccount(null, now), quote: {}, nowMs: now, isKnownSymbol: () => true,
+    const made = placePaperOrder({
+        account: createPaperAccount(null, now), quote: {}, nowMs: now, isKnownSymbol: () => true,
         input: { action: 'open_limit', symbol: 'DIAUSDT', side: 'long', notional_usd: 1000, leverage: 2, entry_price: 0.195, stop_loss: 0.19, take_profits: [0.205] },
     });
     assert.equal(made.ok, true, JSON.stringify(made));
-    const filled = core.evaluatePaperTick(made.account!, { symbol: 'DIAUSDT', timestamp: now + 1000, price: 0.196, high: 0.21, low: 0.194 });
+    const filled = evaluatePaperTick(made.account!, { symbol: 'DIAUSDT', timestamp: now + 1000, price: 0.196, high: 0.21, low: 0.194 });
     assert.equal(filled.account.positions.length, 1);
     assert.equal(filled.settlements.length, 0);
-    const paid = core.evaluatePaperTick(filled.account, { symbol: 'DIAUSDT', timestamp: now + 2000, price: 0.206, high: 0.206, low: 0.196 });
+    const paid = evaluatePaperTick(filled.account, { symbol: 'DIAUSDT', timestamp: now + 2000, price: 0.206, high: 0.206, low: 0.196 });
     assert.equal(paid.settlements[0]?.exitReason, 'tp');
 });
 

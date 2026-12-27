@@ -1,12 +1,9 @@
 /**
- * preTradeHooksCore — deterministic Pre-Trade Hooks & BTC-beta Correlated Heat.
+ * The trader's rules that can block a new paper position: too much risk in one direction, a breakout in a market
+ * that is going sideways, and joining the crowded side when funding is extreme.
  *
- * Pure TypeScript: ZERO React, DOM, `window`, `localStorage`, or network
- * imports (`check:boundaries` enforces this).
- *
- * Enforced in `PaperBrokerService.submitPaperOrder` on open orders ONLY
- * (`open_market`, `open_limit`) — never blocking `close`, `cancel`, or
- * `modify_sl_tp`, and never blocking risk-reducing hedges.
+ * Only for opening. A close, a cancel or a moved stop is never blocked, and neither is a position that lowers
+ * the total risk.
  */
 
 export interface PreTradeHooksSettings {
@@ -51,7 +48,7 @@ const baseCoinOf = (symbol: string): string => {
     return clean.replace(/(?:USDT|USDC|BUSD|PERP)$/i, '');
 };
 
-/** Resolve deterministic BTC-beta multiplier for a symbol. */
+/** How strongly a coin moves with Bitcoin. */
 export const resolveBtcBeta = (
     symbol: string,
     betaOverrides?: Readonly<Record<string, number>>,
@@ -117,7 +114,8 @@ const positionRiskPct = (p: HeatPositionInput, equityUsd: number): number => {
     return 1.0;
 };
 
-/** Compute gross & signed net BTC-beta portfolio heat % and optional candidate projection. */
+/** The account's risk as if every position were Bitcoin, in percent of equity: in total, and with longs and shorts
+ *  set against each other. With a candidate, also what it would become. */
 export const computeCorrelatedPortfolioHeat = (
     input: CorrelatedPortfolioHeatInput,
 ): CorrelatedPortfolioHeatResult => {
@@ -211,7 +209,7 @@ interface EvaluatePreTradeHooksResult {
 const CHOP_REGIME_RE = /chop|range|sideways|tight/i;
 const RANGE_PLAY_RE = /fade|reclaim|sweep|mean|range/i;
 
-/** Evaluate all deterministic Pre-Trade Hooks against a candidate open order. */
+/** Runs every rule, and lists all that fail. */
 export const evaluatePreTradeHooks = (
     input: EvaluatePreTradeHooksInput,
 ): EvaluatePreTradeHooksResult => {
@@ -225,7 +223,6 @@ export const evaluatePreTradeHooks = (
 
     const violations: PreTradeHookViolation[] = [];
 
-    // 1. Correlated portfolio BTC-beta heat cap (risk-reducing hedges always allowed)
     if (
         hooks.blockCorrelatedHeat
         && !heat.reducesNetHeat
@@ -237,7 +234,6 @@ export const evaluatePreTradeHooks = (
         });
     }
 
-    // 2. Chop-regime breakout blocker (explicit range/fade/reclaim/sweep/mean plays allowed)
     if (hooks.blockChopBreakout && input.regime && CHOP_REGIME_RE.test(input.regime)) {
         const metaText = `${input.candidate.thesis ?? ''} ${input.candidate.skillSlug ?? ''}`;
         if (!RANGE_PLAY_RE.test(metaText)) {
@@ -248,7 +244,6 @@ export const evaluatePreTradeHooks = (
         }
     }
 
-    // 3. Extreme-funding crowded-side blocker (counter-trend side allowed)
     if (
         hooks.blockExtremeFunding
         && typeof input.fundingRate === 'number'

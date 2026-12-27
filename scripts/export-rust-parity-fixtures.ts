@@ -28,7 +28,10 @@ import * as tm from '../src/services/market/tradeMathCore';
 import * as der from '../src/services/market/derivativesCore';
 import * as vp from '../src/services/market/volumeProfileCore';
 import * as replay from '../src/services/market/setupReplayCore';
-import * as paper from '../src/services/paper/paperCore';
+import * as paperCore from '../src/services/paper/paperCore';
+import * as paperSizing from '../src/services/paper/paperSizing';
+import * as paperFunding from '../src/services/paper/paperFundingCharge';
+import * as paperTick from '../src/services/paper/paperTick';
 import * as csv from '../src/services/tracking/csvFillImportCore';
 import * as pe from '../src/services/tracking/paperExecution';
 import * as cb from '../src/services/learning/caseBook';
@@ -227,22 +230,22 @@ write('smc_structure.json', [1, 2, 5, -5, 13, 33, 47, 252].map(seed => {
 }));
 
 // ─── paper & CSV ─────────────────────────────────────────────────────────
-const kill = paper.createPaperAccount({ startingBalanceUsd: 10_000, dailyDrawdownKillSwitchPct: 3 }, T0);
-const killAfter: any = { ...kill, cashBalanceUsd: 9_700, dayStartEquityUsd: 10_000, dayKey: paper.utcDayKey(T0) };
-const killOutcome = paper.evaluatePaperTick(killAfter, { symbol: 'BTCUSDT', timestamp: T0, price: 100, markPrices: { BTCUSDT: 100 } });
+const kill = paperCore.createPaperAccount({ startingBalanceUsd: 10_000, dailyDrawdownKillSwitchPct: 3 }, T0);
+const killAfter: any = { ...kill, cashBalanceUsd: 9_700, dayStartEquityUsd: 10_000, dayKey: paperCore.utcDayKey(T0) };
+const killOutcome = paperTick.evaluatePaperTick(killAfter, { symbol: 'BTCUSDT', timestamp: T0, price: 100, markPrices: { BTCUSDT: 100 } });
 const binance = 'Symbol,Side,Realized Profit,Price,Qty,Fee,Date(UTC)\nBTCUSDT,BUY,125.50,64000,0.01,1.25,2026-11-03 14:21:07\nETHUSDT,SELL,-40.00,3100,0.20,0.60,2026-11-04 09:00:00';
 const generic = 'symbol,side,entry,exit,pnl,size,fee,timestamp,notes\nSOLUSDT,short,150,145,22.5,10,0.3,2026-11-07T12:00:00Z,"scaled out, two fills"';
 const bybitPosSide = 'symbol,side,posside,entry price,closed pnl,fee,time\nBTCUSDT,SELL,LONG,100,25,0.5,2024-01-01 00:00:00';
 write('paper_csv.json', [
-    { name: 'normalize-config-clamps', expected: paper.normalizePaperConfig({ startingBalanceUsd: 50, maxLeverage: 12.9, maxConcurrentPositions: NaN, makerFeeBps: 999, enabled: false } as any) },
-    { name: 'funding-slots-boundaries', input: [T0 + 27_000_000, T0 + 59_400_000], expected: paper.utcFundingSlotsBetween(T0 + 27_000_000, T0 + 59_400_000) },
-    { name: 'funding-slots-empty', input: [T0, T0], expected: paper.utcFundingSlotsBetween(T0, T0) },
-    { name: 'isolated-liquidation-long-10x', input: [100, 'long', 10], expected: paper.isolatedLiquidationPrice(100, 'long', 10) },
-    { name: 'isolated-liquidation-short-10x', input: [100, 'short', 10], expected: paper.isolatedLiquidationPrice(100, 'short', 10) },
-    { name: 'sizing-notional', input: { entryPrice: 100, stopLoss: 99, side: 'long', equityUsd: 10_000, freeMarginUsd: 10_000, notionalUsd: 500, leverage: 5, limits: paper.DEFAULT_PAPER_RISK_LIMITS }, expected: paper.resolvePaperSizing({ entryPrice: 100, stopLoss: 99, side: 'long', equityUsd: 10_000, freeMarginUsd: 10_000, notionalUsd: 500, leverage: 5, limits: paper.DEFAULT_PAPER_RISK_LIMITS } as any) },
-    { name: 'sizing-risk-exceeded', input: { riskPct: 5 }, expected: paper.resolvePaperSizing({ entryPrice: 100, stopLoss: 99, side: 'long', equityUsd: 10_000, freeMarginUsd: 10_000, leverage: 5, riskPct: 5, limits: paper.DEFAULT_PAPER_RISK_LIMITS } as any) },
-    { name: 'sizing-invalid-geometry', input: { stopLoss: 100 }, expected: paper.resolvePaperSizing({ entryPrice: 100, stopLoss: 100, side: 'long', equityUsd: 10_000, freeMarginUsd: 10_000, notionalUsd: 500, leverage: 5, limits: paper.DEFAULT_PAPER_RISK_LIMITS } as any) },
-    { name: 'fill-l2-walk', input: { notionalUsd: 500, quote: { depth: { asks: [{ price: 100.1, qty: 10 }], bids: [{ price: 99.9, qty: 10 }] } } }, expected: paper.resolveMarketFill('long', 500, { depth: { asks: [{ price: 100.1, qty: 10 }], bids: [{ price: 99.9, qty: 10 }] } } as any) },
+    { name: 'normalize-config-clamps', expected: paperCore.normalizePaperConfig({ startingBalanceUsd: 50, maxLeverage: 12.9, maxConcurrentPositions: NaN, makerFeeBps: 999, enabled: false } as any) },
+    { name: 'funding-slots-boundaries', input: [T0 + 27_000_000, T0 + 59_400_000], expected: paperFunding.utcFundingSlotsBetween(T0 + 27_000_000, T0 + 59_400_000) },
+    { name: 'funding-slots-empty', input: [T0, T0], expected: paperFunding.utcFundingSlotsBetween(T0, T0) },
+    { name: 'isolated-liquidation-long-10x', input: [100, 'long', 10], expected: paperCore.isolatedLiquidationPrice(100, 'long', 10) },
+    { name: 'isolated-liquidation-short-10x', input: [100, 'short', 10], expected: paperCore.isolatedLiquidationPrice(100, 'short', 10) },
+    { name: 'sizing-notional', input: { entryPrice: 100, stopLoss: 99, side: 'long', equityUsd: 10_000, freeMarginUsd: 10_000, notionalUsd: 500, leverage: 5, limits: paperCore.DEFAULT_PAPER_RISK_LIMITS }, expected: paperSizing.resolvePaperSizing({ entryPrice: 100, stopLoss: 99, side: 'long', equityUsd: 10_000, freeMarginUsd: 10_000, notionalUsd: 500, leverage: 5, limits: paperCore.DEFAULT_PAPER_RISK_LIMITS } as any) },
+    { name: 'sizing-risk-exceeded', input: { riskPct: 5 }, expected: paperSizing.resolvePaperSizing({ entryPrice: 100, stopLoss: 99, side: 'long', equityUsd: 10_000, freeMarginUsd: 10_000, leverage: 5, riskPct: 5, limits: paperCore.DEFAULT_PAPER_RISK_LIMITS } as any) },
+    { name: 'sizing-invalid-geometry', input: { stopLoss: 100 }, expected: paperSizing.resolvePaperSizing({ entryPrice: 100, stopLoss: 100, side: 'long', equityUsd: 10_000, freeMarginUsd: 10_000, notionalUsd: 500, leverage: 5, limits: paperCore.DEFAULT_PAPER_RISK_LIMITS } as any) },
+    { name: 'fill-l2-walk', input: { notionalUsd: 500, quote: { depth: { asks: [{ price: 100.1, qty: 10 }], bids: [{ price: 99.9, qty: 10 }] } } }, expected: paperSizing.resolveMarketFill('long', 500, { depth: { asks: [{ price: 100.1, qty: 10 }], bids: [{ price: 99.9, qty: 10 }] } } as any) },
     { name: 'kill-switch-arms-on-equity-drawdown', input: { account: killAfter }, expected: { active: killOutcome.account?.killSwitchActive, events: killOutcome.events?.length ?? 0 } },
     { name: 'csv-binance-two-rows', input: binance, expected: csv.parseExchangeFillsCsv(binance) },
     { name: 'csv-generic-quoted-notes', input: generic, expected: csv.parseExchangeFillsCsv(generic) },

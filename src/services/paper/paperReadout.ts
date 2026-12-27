@@ -1,10 +1,6 @@
 /**
- * paperReadout — what one paper trade is worth, the way an exchange shows it.
- *
- * ONE calculation for the chart marks and the positions panel, so the two can
- * never disagree. The percentage is ROE: profit over the MARGIN put in, which
- * is what OKX and Binance print beside a position (at 5x, a 1% move is 5%).
- * Pure: no store, no clock.
+ * What a paper trade is worth, for the chart and the positions panel alike. The percentage is profit over the
+ * margin, as OKX and Binance show it: at 5x, a 1% move is 5%.
  */
 import { paperUnrealizedPnl, type PaperAccount, type PaperPosition, type PaperSettledTrade } from './paperCore';
 import { fmtSignedR } from '../../utils/riskReward';
@@ -13,9 +9,9 @@ export type PaperOutcome = 'win' | 'loss' | 'even';
 
 export interface PaperReadout {
     usd: number;
-    /** Profit as a percentage of the margin; null when no margin is on record. */
+    /** Profit in percent of the margin, or null when the margin is not known. */
     roePct: number | null;
-    /** Profit in units of the planned risk; null when no risk is on record. */
+    /** Profit in units of the planned risk, or null when the risk is not known. */
     r: number | null;
     outcome: PaperOutcome;
 }
@@ -23,8 +19,7 @@ export interface PaperReadout {
 const outcomeOf = (usd: number): PaperOutcome => (Math.abs(usd) < 0.005 ? 'even' : usd > 0 ? 'win' : 'loss');
 const isPrice = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
-/** An open position at a live price. Null without one: an unknown profit is
- *  never shown as zero. */
+/** Null without a live price: an unknown profit must not show as zero. */
 export const openPaperReadout = (position: PaperPosition, mark: number | null | undefined): PaperReadout | null => {
     if (!isPrice(mark)) return null;
     const usd = paperUnrealizedPnl(position, mark);
@@ -39,7 +34,7 @@ export const openPaperReadout = (position: PaperPosition, mark: number | null | 
 const marginOf = (t: PaperSettledTrade): number =>
     (t.leverage > 0 ? ((t.closedQty ?? t.qty) * t.entryPrice) / t.leverage : 0);
 
-/** One finished exit, after its fees and funding. */
+/** One exit, after its fees and funding. */
 export const closedPaperReadout = (trade: PaperSettledTrade): PaperReadout => {
     const margin = marginOf(trade);
     return {
@@ -50,18 +45,17 @@ export const closedPaperReadout = (trade: PaperSettledTrade): PaperReadout => {
     };
 };
 
-/** One trade with every exit it had. A trade that takes profit at two targets
- *  settles as two rows in the ledger, but it is one trade and one result. */
+/** One trade with all its exits. Taking profit at two targets is two exits but one result. */
 export interface PaperTradeResult {
     positionId: string;
     /** Newest exit first. */
     exits: PaperSettledTrade[];
-    /** Part of it is still open, so it has no result yet. */
+    /** Part of it is still open, so there is no result yet. */
     stillOpen: boolean;
     usd: number;
     roePct: number | null;
     outcome: PaperOutcome;
-    /** The average price it was closed at. */
+    /** The average price of its exits. */
     exitPrice: number;
 }
 
@@ -87,8 +81,7 @@ export const paperTradeResults = (account: Pick<PaperAccount, 'positions' | 'clo
     });
 };
 
-/** How far price has travelled from the entry to the next target, 0-100. Null
- *  with no target ahead or no live price. */
+/** How far price is from the entry to the next target, 0 to 100. Null without a target or a live price. */
 export const progressToTarget = (position: PaperPosition, mark: number | null | undefined): number | null => {
     if (!isPrice(mark)) return null;
     const dir = position.side === 'long' ? 1 : -1;

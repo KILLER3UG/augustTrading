@@ -36,9 +36,12 @@ globalThis.fetch = (async (input: unknown) => {
 
 // After the stub: the market code binds `fetch` when it loads.
 const mds = await import('../src/services/analysis/MarketDataService');
-const { createPaperAccount, evaluatePaperTick, placePaperOrder } = await import('../src/services/paper/paperCore');
+const { createPaperAccount } = await import('../src/services/paper/paperCore');
+const { placePaperOrder } = await import('../src/services/paper/paperOrders');
+const { evaluatePaperTick } = await import('../src/services/paper/paperTick');
 const broker = await import('../src/services/paper/PaperBrokerService');
-const { livePaperQuote, livePaperTick } = broker;
+const { livePaperQuote, livePaperTick } = await import('../src/services/paper/paperQuotes');
+const { startPaperTickMonitor } = await import('../src/services/paper/paperMonitor');
 const streams = await import('../src/services/trade/futuresStreams');
 const funding = await import('../src/services/paper/paperFunding').catch(() => null);
 
@@ -138,7 +141,7 @@ it('a stop hit seconds after the hour still pays that hour', async () => {
     freshBroker();
     history = listNow;
     await at(hour0 + HOUR - 120_000, async () => { await openDia(); });
-    const stop = broker.startPaperTickMonitor(60_000);
+    const stop = startPaperTickMonitor(60_000);
     try {
         await at(hour0 + HOUR - 5_000, async () => { await livePaperTick('DIAUSDT'); await sleep(50); });
         await at(hour0 + HOUR + 10_000, async () => { liveStop(); await sleep(700); });
@@ -164,7 +167,7 @@ it('a list that hangs holds a stop back for seconds at most', async () => {
     freshBroker();
     history = () => new Promise(() => {}) as never;
     await openDia();
-    const stop = broker.startPaperTickMonitor(60_000);
+    const stop = startPaperTickMonitor(60_000);
     const started = realNow();
     try {
         while (realNow() - started < 8_000 && !(await closedDia())) { liveStop(); await sleep(200); }

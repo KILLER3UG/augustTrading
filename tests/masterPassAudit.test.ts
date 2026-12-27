@@ -24,7 +24,9 @@ const surfaceTurn = await import('../src/services/trade/chatSurface/surfacePromp
 const deskTools = await import('../src/services/analysis/DeskToolsService');
 const skillManage = await import('../src/services/learning/skillManage');
 const signalLedger = await import('../src/services/signals/signalLedger');
-const paperCore = await import('../src/services/paper/paperCore');
+const { createPaperAccount } = await import('../src/services/paper/paperCore');
+const { placePaperOrder } = await import('../src/services/paper/paperOrders');
+const { evaluatePaperTick } = await import('../src/services/paper/paperTick');
 const futuresStreams = await import('../src/services/trade/futuresStreams');
 const toolKinds = await import('../src/utils/toolKinds');
 const chartIntervals = await import('../src/utils/chartIntervals');
@@ -230,8 +232,8 @@ describe('5. Paper broker multi-symbol funding & kline wick envelope', () => {
 
     it('scopes accruePaperFunding strictly to the ticked symbol across concurrent multi-symbol positions', () => {
         const startMs = Date.parse('2026-11-22T07:00:00.000Z');
-        const btcOpen = paperCore.placePaperOrder({
-            account: paperCore.createPaperAccount(null, startMs),
+        const btcOpen = placePaperOrder({
+            account: createPaperAccount(null, startMs),
             input: { action: 'open_market', symbol: 'BTCUSDT', side: 'long', notional_usd: 500, leverage: 5, stop_loss: 99, entry_price: 100 },
             quote: { bestBid: 99.9, bestAsk: 100.1, last: 100 },
             nowMs: startMs,
@@ -240,7 +242,7 @@ describe('5. Paper broker multi-symbol funding & kline wick envelope', () => {
         });
         assert.equal(btcOpen.ok, true, JSON.stringify(btcOpen));
 
-        const bothOpen = paperCore.placePaperOrder({
+        const bothOpen = placePaperOrder({
             account: btcOpen.account!,
             input: { action: 'open_market', symbol: 'ETHUSDT', side: 'long', notional_usd: 500, leverage: 5, stop_loss: 99, entry_price: 100 },
             quote: { bestBid: 99.9, bestAsk: 100.1, last: 100 },
@@ -251,7 +253,7 @@ describe('5. Paper broker multi-symbol funding & kline wick envelope', () => {
         assert.equal(bothOpen.ok, true, JSON.stringify(bothOpen));
 
         const tickAt = Date.parse('2026-11-22T09:00:00.000Z');
-        const ticked = paperCore.evaluatePaperTick(bothOpen.account!, {
+        const ticked = evaluatePaperTick(bothOpen.account!, {
             symbol: 'BTCUSDT',
             timestamp: tickAt,
             price: 100,

@@ -1,7 +1,4 @@
-/**
- * paperExcursion — pure helpers for what price did during a paper trade and
- * why it ended the way it did. Zero network, zero clock reads, zero DOM.
- */
+/** How far price ran for and against a paper trade, and why the trade ended the way it did. Pure. */
 
 import type { Kline } from '../../types';
 import type { LoggedTrade, PaperTradeRecord } from '../../types/trade';
@@ -12,7 +9,7 @@ const finitePos = (n: unknown): n is number =>
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 
-/** Update running tick-observed price extremes on an open paper position. */
+/** Widens the position's recorded high and low with a new price range. */
 export const trackPaperExcursion = (
     current: { entryPrice: number; highPrice?: number; lowPrice?: number },
     low: number | undefined,
@@ -27,7 +24,7 @@ export const trackPaperExcursion = (
     return { highPrice: hi, lowPrice: lo };
 };
 
-/** Include the exit price in recorded extremes at settlement time. */
+/** The recorded high and low with the exit price included. */
 export const finalizeExcursion = (
     current: { entryPrice: number; highPrice?: number; lowPrice?: number },
     exitPrice: number,
@@ -42,15 +39,15 @@ export interface PaperExcursionSummary {
     lowPrice: number;
     bestPrice: number;
     worstPrice: number;
-    /** Unleveraged price move in favor (% of entry). */
+    /** Best move in favour, in percent of the entry price, without leverage. */
     mfePct: number;
-    /** Unleveraged price move against (% of entry). */
+    /** Worst move against, in percent of the entry price, without leverage. */
     maePct: number;
-    /** Best favorable move in R against planned stop; null if stop missing/invalid. */
+    /** Best move in units of the planned risk, or null without a usable stop. */
     mfeR: number | null;
-    /** Worst adverse move in R (positive magnitude); null if stop missing/invalid. */
+    /** Worst move in units of the planned risk, as a positive number, or null without a usable stop. */
     maeR: number | null;
-    /** True only for candle-backed reads where the opening or closing bar overlapped outside [openedAt, closedAt]. */
+    /** The first or last candle reaches outside the trade, so the high or low may be from before or after it. */
     boundaryBarsIncluded?: boolean;
     candlesUsed?: number;
     interval?: string;
@@ -88,8 +85,7 @@ const buildExcursionMetrics = (
     };
 };
 
-/** Compute tick-observed excursion metrics from a paper journal row. Returns
- *  `null` when the row predates tick tracking (no `highPrice`/`lowPrice`). */
+/** From prices recorded while the trade was open. Null for old trades that have none. */
 export const computePaperExcursion = (
     trade: Pick<LoggedTrade, 'paper' | 'paperExits'>,
 ): PaperExcursionSummary | null => {
@@ -113,7 +109,7 @@ export interface CandleWindowPlan {
     limit: number;
 }
 
-/** Pick the finest kline interval whose 500-bar window reaches back to `openedAt`. */
+/** The finest candle size for which 500 candles still reach back to `openedAt`. */
 export const selectCandleWindowInterval = (openedAt: number, nowMs: number = Date.now()): CandleWindowPlan | null => {
     if (!Number.isFinite(openedAt) || !Number.isFinite(nowMs)) return null;
     const ageMs = Math.max(0, nowMs - openedAt);
@@ -125,9 +121,10 @@ export const selectCandleWindowInterval = (openedAt: number, nowMs: number = Dat
     return null;
 };
 
-/** Measure price extremes from historical candles overlapping `[openedAt, closedAt]`.
- *  Always anchors entry and exit prices and discloses when boundary bars overlap
- *  outside the trade window so we never state a false negative bound. */
+/**
+ * From past candles that overlap the trade. The entry and exit prices always count, and the result says when a
+ * candle reaches outside the trade.
+ */
 export const measureCandleExcursion = (input: {
     side: 'long' | 'short';
     entryPrice: number;
@@ -204,7 +201,7 @@ export interface PaperOutcomeSummary {
     stillOpen: boolean;
 }
 
-/** Factual summary of how and why a paper trade reached its result. */
+/** One sentence of facts on how and why the trade got its result. */
 export const summarizePaperOutcome = (
     trade: Pick<LoggedTrade, 'paper' | 'paperExits' | 'paperStillOpen'>,
 ): PaperOutcomeSummary => {

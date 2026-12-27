@@ -26,13 +26,10 @@ const SLOTS = [
     Date.parse('2026-11-22T16:00:00.000Z'),
 ];
 
-const core = await import('../src/services/paper/paperCore');
-const {
-    createPaperAccount, placePaperOrder, evaluatePaperTick,
-    isolatedLiquidationPrice, PAPER_LIQUIDATION_SLIPPAGE_BPS,
-} = core as typeof import('../src/services/paper/paperCore') & {
-    PAPER_LIQUIDATION_SLIPPAGE_BPS: number;
-};
+const { createPaperAccount, isolatedLiquidationPrice } = await import('../src/services/paper/paperCore');
+const { placePaperOrder } = await import('../src/services/paper/paperOrders');
+const { evaluatePaperTick, PAPER_LIQUIDATION_SLIPPAGE_BPS } = await import('../src/services/paper/paperTick');
+const { livePaperTick } = await import('../src/services/paper/paperQuotes');
 type PaperAccount = import('../src/services/paper/paperCore').PaperAccount;
 
 const streams = await import('../src/services/trade/futuresStreams');
@@ -314,7 +311,7 @@ describe('pass4 · item 8 — fresh WS frames drive ticks with intra-window wick
         assert.ok(frame, 'a just-published frame is fresh');
         assert.equal(frame.high, 101.5);
         assert.equal(frame.low, 90, 'the intra-window wick is preserved (REST poll would synthesize low=last)');
-        const tick = await svc.livePaperTick(SYMBOL, at + 20);
+        const tick = await livePaperTick(SYMBOL, at + 20);
         assert.ok(tick, 'a fresh frame yields a tick');
         assert.equal(tick.high, 101.5);
         assert.equal(tick.low, 90);

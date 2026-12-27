@@ -50,8 +50,6 @@
   "src/services/learning/skillManage.ts": 896,
   "src/services/learning/trainingCapture.ts": 571,
   "src/services/market/setupReplayCore.ts": 457,
-  "src/services/paper/PaperBrokerService.ts": 847,
-  "src/services/paper/paperCore.ts": 1194,
   "src/services/providers/GenericAnalysisService.ts": 1109,
   "src/services/providers/GenericProviderService.ts": 2850,
   "src/services/providers/contextCompact.ts": 960,

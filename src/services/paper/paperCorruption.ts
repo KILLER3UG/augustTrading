@@ -1,17 +1,11 @@
-/**
- * A stored paper account that could not be trusted: the raw bytes are kept under
- * their own key, and the trader is told.
- */
+/** Keeps the original text of a paper account that could not be fully read, and warns the trader. */
 
 import { getAllKeysMatching, removePreference, setPreference } from '../infrastructure/PreferencesService';
 
-/** Distinct key for a preserved, untrusted raw payload. Never overwritten by
- *  the live account key, so a corrupt blob cannot be silently erased. */
+/** Apart from the live account's key, so the next save cannot overwrite the damaged copy. */
 const CORRUPT_KEY_PREFIX = 'paper_account_corrupt_v1_';
 
-/** The most recent corruption the loader refused, or null. Mirrors
- *  `MemoryFilesService.getNotebookWriteFailure()`: a sticky, user-visible
- *  surface for bytes that were NOT trusted. The UI must render this. */
+/** The last problem found. It stays until reset, because Settings has to show it. */
 export interface PaperCorruptionWarning {
     atMs: number;
     username: string;
@@ -20,7 +14,7 @@ export interface PaperCorruptionWarning {
     bytes: number;
 }
 let corruptionWarning: PaperCorruptionWarning | null = null;
-/** The bytes last flagged. They are re-read until the next write; once is enough. */
+/** The text last reported. It is read again until the next save, and one report is enough. */
 let flaggedBytes: string | null = null;
 export const getPaperCorruptionWarning = (): PaperCorruptionWarning | null => corruptionWarning;
 export const resetPaperCorruptionWarning = (): void => { corruptionWarning = null; flaggedBytes = null; };
@@ -39,15 +33,14 @@ export const flagCorrupt = async (raw: string, username: string, sourceKey: stri
             reason,
             raw,
         }));
-        // A repaired account is re-read until the next write; cap the
-        // sidecars so the warning never becomes an unbounded store leak.
+        // Keep the newest five, so the copies do not pile up.
         const keys = (await getAllKeysMatching(`${CORRUPT_KEY_PREFIX}${username}_`))
             .sort();
         for (const old of keys.slice(0, Math.max(0, keys.length - 5))) {
             await removePreference(old).catch(() => { /* best-effort */ });
         }
     } catch (e) {
-        // A sidecar is a second chance, never a reason to break boot.
+        // A failed copy must not stop the app from starting. The next read tries again.
         flaggedBytes = null; // the next read tries again
         console.warn('[PaperBroker] Could not preserve a corrupt paper account sidecar:', e);
     }

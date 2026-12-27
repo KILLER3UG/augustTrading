@@ -1,12 +1,8 @@
 /**
- * paperIndicatorSnapshot — computes zero-lookahead TradeIndicatorSnapshot from
- * closed OHLCV bars + derivatives/book reads, and enriches open positions and
- * closed settlements asynchronously without ever blocking paper order execution.
+ * Indicator readings for one moment, from closed candles and the derivatives market.
  *
- * ZERO-LOOKAHEAD GUARANTEE:
- *  Every bar with `k.time + barMs > asOfMs` is strictly discarded before any
- *  indicator runs. Neither forming bars nor future bars can ever enter an
- *  entry-time feature vector.
+ * No candle that closes after `asOfMs` may be used, not even the one still forming. Otherwise an entry record
+ * would contain the future.
  */
 
 import type { TradeIndicatorSnapshot } from '../../types/paper';
@@ -45,7 +41,7 @@ const round2 = (n: number): number => Math.round(n * 100) / 100;
 const round4 = (n: number): number => Math.round(n * 10000) / 10000;
 const round6 = (n: number): number => Math.round(n * 1_000_000) / 1_000_000;
 
-/** Keep ONLY bars whose close time is strictly <= `asOfMs` (zero lookahead). */
+/** The candles that had closed by `asOfMs`. */
 export const filterClosedKlines = (
     klines: readonly Kline[],
     interval: '15m' | '1h' | '4h',
@@ -65,7 +61,7 @@ const trendDirOf = (klines: readonly Kline[]): 'bullish' | 'bearish' | 'neutral'
         if (ind.trendStrength === 'strong_bearish' || ind.trendStrength === 'bearish') return 'bearish';
         return 'neutral';
     }
-    // Symmetric trend scoring when <200 bars exist (avoids ema200 fallback bearish bias)
+    // With under 200 candles there is no real EMA 200, and its stand-in would lean the score bearish.
     const price = ind.currentPrice;
     let score = 0;
     if (finitePos(ind.ema.ema20)) score += price > ind.ema.ema20 ? 1 : (price < ind.ema.ema20 ? -1 : 0);
@@ -108,10 +104,7 @@ export interface ComputeIndicatorSnapshotInput {
     };
 }
 
-/**
- * Pure, deterministic indicator snapshot builder. Returns `undefined` when
- * fewer than 20 closed candles exist at `asOfMs` (never fabricates readings).
- */
+/** Undefined with fewer than 20 closed candles: a reading from less would mean nothing. */
 export const computeIndicatorSnapshotFromKlines = (
     input: ComputeIndicatorSnapshotInput,
 ): TradeIndicatorSnapshot | undefined => {
@@ -187,13 +180,13 @@ export const computeIndicatorSnapshotFromKlines = (
     const hasRoc5 = closed.length > 5;
     const d = input.derivatives;
 
-    // Exchange-reported funding countdown (works for 1h, 4h, and 8h contracts — never hardcoded 8h)
+    // From the exchange's own next time, because coins settle every 1, 4 or 8 hours.
     const minutesToNextFunding = d?.nextFundingTime !== null && d?.nextFundingTime !== undefined
         && finitePos(d.nextFundingTime) && d.nextFundingTime > input.asOfMs
         ? Math.round((d.nextFundingTime - input.asOfMs) / 60_000)
         : undefined;
 
-    // OI x Price quadrant via canonical derivativesCore (strictly <= asOfMs)
+    // Open interest against price.
     const closed1h = input.htfKlines?.['1h']
         ? filterClosedKlines(input.htfKlines['1h'], '1h', input.asOfMs)
         : (interval === '1h' ? closed : []);
@@ -205,7 +198,7 @@ export const computeIndicatorSnapshotFromKlines = (
         ? oiPriceState(closed1h.map(k => ({ t: k.time, close: k.close })), closedOi)?.quadrant
         : undefined;
 
-    // BTC tide & return-based beta via canonical crossMarketCore (strictly <= asOfMs; omitted on BTCUSDT)
+    // How closely the coin follows Bitcoin. Left out for Bitcoin itself.
     const cleanSym = (input.symbol ?? '').trim().toUpperCase();
     const isBtc = cleanSym === 'BTCUSDT' || cleanSym === 'BTC';
     let btcTrend1h: 'bullish' | 'bearish' | 'neutral' | undefined;
@@ -326,19 +319,14 @@ const withTimeout = <T>(promise: Promise<T>, ms: number): Promise<T | null> => {
     });
 };
 
-/**
- * Best-effort live capture of full technical + volume + multi-timeframe +
- * derivatives indicator snapshot at entry or exit. Never throws and never
- * blocks order execution past CAPTURE_TIMEOUT_MS.
- */
+/** Reads the live market for one moment. Never throws, and gives up after `CAPTURE_TIMEOUT_MS`. */
 export const captureLiveIndicatorSnapshot: IndicatorSnapshotProvider = async (req) => {
     const symbol = req.symbol.trim().toUpperCase();
     if (!symbol) return undefined;
     const interval = req.interval ?? '15m';
     const isNearWallClock = Math.abs(Date.now() - req.asOfMs) <= LIVE_WALL_CLOCK_MAX_SKEW_MS;
     const isBtc = symbol === 'BTCUSDT' || symbol === 'BTC';
-    // Fetch the symbol's primary series first; if offline or unavailable, bail out
-    // cleanly without firing secondary derivatives or BTCUSDT context requests.
+    // The coin's own candles first. Without them the other requests are pointless.
     const k15 = await withTimeout(fetchFuturesOHLCV(symbol, interval, 220), CAPTURE_TIMEOUT_MS);
     if (!k15 || k15.length < MIN_BARS) return undefined;
     const [k1h, k4h, deriv, book, mark, oiHist, btc1h, btc4h, btcMark] = await Promise.all([

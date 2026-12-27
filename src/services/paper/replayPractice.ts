@@ -1,23 +1,9 @@
 /**
- * replayPractice — frozen-bar bar-by-bar replay practice engine with
- * anti-memorization anonymization for blind AI analysis.
+ * Practice on past candles, one at a time, with August's view of the same candles.
  *
- * ZERO-LOOKAHEAD GUARANTEE:
- *  - `visibleReplayBars(klines, cursorIndex)` slices strictly `[0..cursorIndex]`.
- *  - Entry/exit indicators run via `computeIndicatorSnapshotFromKlines` with
- *    `asOfMs = cursorBar.time + barMs`, so NO candle after `cursorIndex` can
- *    ever reach charts, indicators, or prompts.
- *  - Completed drills save to `trainingArchive` with `provenance.source =
- *    'replay_practice'` and `decision.replayPractice = true`, completely
- *    isolated from live and paper broker equity.
- *
- * ANTI-MEMORIZATION SHIELD:
- *  - `anonymizeReplaySeries` replaces the symbol with an alias (`ASSET_A`),
- *    shifts timestamps by an arbitrary offset, and multiplies every OHLC price
- *    by a positive constant `priceScale`. Every dimensionless indicator
- *    (RSI, ADX, BB %B, BB Bandwidth, ATR%, R:R, stopInAtr, VWAP dist%, RVOL)
- *    is mathematically invariant under positive linear price scaling, while
- *    LLM memorization of famous historical price/date moves is defeated.
+ * Nothing after the current candle may reach the chart, the indicators or a prompt. For blind practice the coin,
+ * the dates and the prices are disguised, because a model may remember a famous move; the indicators come out
+ * the same. Finished drills go to the training archive only, never to a paper or real account.
  */
 
 import type { TradeIndicatorSnapshot } from '../../types/paper';
@@ -35,14 +21,14 @@ export const REPLAY_INTERVAL_MS: Record<ReplayInterval, number> = {
     '4h': 4 * 60 * 60_000,
 };
 
-/** Default conservative round-trip cost (taker + slippage, both sides) in bps. */
+/** Fees and slippage of both sides together, in basis points. */
 export const REPLAY_ROUND_TRIP_COST_BPS = 12;
 
 const finitePos = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 const round2 = (n: number): number => Math.round(n * 100) / 100;
 const round4 = (n: number): number => Math.round(n * 10_000) / 10_000;
 
-/** Strictly slice ONLY bars at or before `cursorIndex` (zero lookahead). */
+/** The candles up to and including `cursorIndex`. */
 export const visibleReplayBars = (
     klines: readonly Kline[],
     cursorIndex: number,
@@ -59,22 +45,19 @@ export interface ReplayAnonymizationParams {
 }
 
 export const generateAnonymizationParams = (alias = 'ASSET_A', rng: () => number = Math.random): ReplayAnonymizationParams => {
-    // Pick a scale clearly away from 1.0 so raw prices are unrecognizable
+    // Far enough from 1 that the real price cannot be guessed.
     const lowRange = rng() < 0.5;
     const rawScale = lowRange ? 0.35 + rng() * 0.45 : 1.25 + rng() * 1.6;
     const priceScale = round4(rawScale);
-    // Shift forward 1–5 years into synthetic future timestamps
+    // One to five years into the future.
     const daysShift = 365 + Math.floor(rng() * 1460);
     const timeOffsetMs = daysShift * 24 * 60 * 60 * 1000;
     return { alias, priceScale, timeOffsetMs };
 };
 
 /**
- * Linearly scale all OHLC prices by `priceScale`, scale base volume inversely
- * (`volume / priceScale`, preserving notional volume & dimensionless RVOL/VWAP/OBV),
- * and shift timestamps by `timeOffsetMs`. Every dimensionless indicator (RSI,
- * ADX, %B, ATR%, RVOL, VWAP dist%, R:R) is preserved while raw coin/date/volume
- * fingerprinting is eliminated.
+ * Multiplies prices by `priceScale` and divides volume by it, so price × volume and every ratio stay the same.
+ * Times are shifted by `timeOffsetMs`.
  */
 export const anonymizeReplaySeries = (
     klines: readonly Kline[],
@@ -93,7 +76,7 @@ export const anonymizeReplaySeries = (
     }));
 };
 
-/** Compute zero-lookahead indicators at `cursorIndex` (optionally on anonymized bars). */
+/** Indicators as they stood when the candle at `cursorIndex` closed. */
 export const computeReplayIndicatorsAtCursor = (opts: {
     symbol: string;
     klines: readonly Kline[];
@@ -123,7 +106,7 @@ export const computeReplayIndicatorsAtCursor = (opts: {
     });
 };
 
-/** Build a blind analysis prompt strictly from bars <= cursorIndex (anonymized when enabled). */
+/** Uses only the candles up to `cursorIndex`, disguised when that is on. */
 export const buildReplayAnalysisPrompt = (opts: {
     symbol: string;
     klines: readonly Kline[];
@@ -322,7 +305,7 @@ const finalizeReplayPosition = (
     };
 };
 
-/** Advance an open replay position across one newly revealed bar (conservative stop-first). */
+/** Moves an open practice position one candle on. When a candle hits both stop and target, the stop counts. */
 export const stepReplayPosition = (
     pos: ReplayPosition,
     klines: readonly Kline[],
@@ -339,7 +322,7 @@ export const stepReplayPosition = (
     const closedAt = bar.time + barMs;
 
     if (hitStop && hitTarget) {
-        // Conservative stop-first rule: do NOT credit the ambiguous bar's favorable wick to MFE
+        // The order inside the candle is unknown, so its best price is not counted as profit reached.
         const gapStop = pos.side === 'long' ? Math.min(bar.open, pos.stopLoss) : Math.max(bar.open, pos.stopLoss);
         const stopPos: ReplayPosition = {
             ...pos,
@@ -379,7 +362,7 @@ export const closeReplayPositionManually = (
     return finalizeReplayPosition(pos, exitPrice, closedAt, reason, false, visible);
 };
 
-/** Convert a finished replay drill into a leak-free UnifiedTrainingRecord tagged `source: 'replay_practice'`. */
+/** The finished drill as a training record, marked as practice. */
 export const replayResultToTrainingRecord = (res: ReplayPracticeResult): UnifiedTrainingRecord => {
     const riskDist = Math.abs(res.entryPrice - res.stopLoss);
     const plannedRr = riskDist > 0 ? round4(Math.abs(res.takeProfit - res.entryPrice) / riskDist) : null;

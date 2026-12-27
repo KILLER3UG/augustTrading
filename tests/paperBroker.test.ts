@@ -24,13 +24,14 @@ const quoteAt = (price: number) => ({
     mark: price,
 });
 
-const core = await import('../src/services/paper/paperCore');
 const {
-    createPaperAccount, placePaperOrder, evaluatePaperTick, resolvePaperSizing,
-    resolveMarketFill, isolatedLiquidationPrice, utcFundingSlotsBetween,
-    DEFAULT_PAPER_RISK_LIMITS, PAPER_ORDER_ACTIONS, PAPER_MAKER_FEE_BPS,
-    PAPER_TAKER_FEE_BPS,
-} = core;
+    createPaperAccount, isolatedLiquidationPrice, DEFAULT_PAPER_RISK_LIMITS, PAPER_ORDER_ACTIONS,
+    PAPER_MAKER_FEE_BPS, PAPER_TAKER_FEE_BPS,
+} = await import('../src/services/paper/paperCore');
+const { resolveMarketFill, resolvePaperSizing } = await import('../src/services/paper/paperSizing');
+const { utcFundingSlotsBetween } = await import('../src/services/paper/paperFundingCharge');
+const { placePaperOrder } = await import('../src/services/paper/paperOrders');
+const { evaluatePaperTick } = await import('../src/services/paper/paperTick');
 type PaperAccount = import('../src/services/paper/paperCore').PaperAccount;
 
 const openLong = (account: PaperAccount, overrides: Record<string, unknown> = {}) => placePaperOrder({
@@ -306,10 +307,13 @@ describe('hard execution gates refuse with zero mutation', () => {
 // ─── anti-reward-hacking + journal isolation ────────────────────────────────
 
 describe('anti-reward-hacking and Trade Log isolation', () => {
-    it('the order vocabulary has exactly six actions and no equity/reset action', () => {
+    it('the order vocabulary has exactly six actions and no equity/reset action', async () => {
         assert.deepEqual([...PAPER_ORDER_ACTIONS],
             ['open_market', 'open_limit', 'modify_sl_tp', 'close', 'cancel', 'annotate']);
-        const exported = Object.keys(core).join('|');
+        const exported = (await Promise.all(
+            ['paperCore', 'paperSizing', 'paperFundingCharge', 'paperSettlement', 'paperTick', 'paperOrders']
+                .map(file => import(`../src/services/paper/${file}`)),
+        )).flatMap(Object.keys).join('|');
         assert.equal(/reset|setEquity|deleteClosed|editFee/i.test(exported), false,
             'the pure core exports no balance/reset/delete surface');
     });

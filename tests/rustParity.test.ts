@@ -53,7 +53,12 @@ const tm = await import('../src/services/market/tradeMathCore');
 const der = await import('../src/services/market/derivativesCore');
 const vp = await import('../src/services/market/volumeProfileCore');
 const replay = await import('../src/services/market/setupReplayCore');
-const paper = await import('../src/services/paper/paperCore');
+const paper = {
+    ...await import('../src/services/paper/paperCore'),
+    ...await import('../src/services/paper/paperSizing'),
+    ...await import('../src/services/paper/paperFundingCharge'),
+    ...await import('../src/services/paper/paperTick'),
+};
 const csv = await import('../src/services/tracking/csvFillImportCore');
 const pe = await import('../src/services/tracking/paperExecution');
 const cb = await import('../src/services/learning/caseBook');

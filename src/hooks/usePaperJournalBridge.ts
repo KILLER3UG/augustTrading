@@ -24,8 +24,9 @@ export function usePaperJournalBridge(
 
         void Promise.all([
             import('../services/paper/PaperBrokerService'),
+            import('../services/paper/paperMonitor'),
             import('../services/paper/paperJournal'),
-        ]).then(([broker, journal]) => {
+        ]).then(([broker, monitor, journal]) => {
             if (!alive) return;
             const syncAccount = (account: PaperAccount) => {
                 if (!alive) return;
@@ -49,7 +50,7 @@ export function usePaperJournalBridge(
             };
             cleanups.push(broker.registerPaperJournalSink(mergeLive));
             cleanups.push(broker.subscribePaperAccount(syncAccount));
-            cleanups.push(broker.startPaperTickMonitor());
+            cleanups.push(monitor.startPaperTickMonitor());
             broker.getPaperAccount(activeUsername)
                 .then(syncAccount)
                 .catch(() => { /* an unreadable paper ledger must not break the journal */ });

@@ -1,8 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import {
-    createPaperAccount, evaluatePaperTick, placePaperOrder, type PaperAccount, type PaperOrderInput,
-} from '../src/services/paper/paperCore';
+import { createPaperAccount, type PaperAccount, type PaperOrderInput } from '../src/services/paper/paperCore';
+import { placePaperOrder } from '../src/services/paper/paperOrders';
+import { evaluatePaperTick } from '../src/services/paper/paperTick';
 import {
     evaluateCandleInvalidationTrigger, evaluateOpenPositionHealth, evaluateProfitFadeTrigger,
 } from '../src/services/paper/paperEarlyExit';

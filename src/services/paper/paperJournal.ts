@@ -1,16 +1,10 @@
 /**
- * paperJournal — the one bridge from the broker's authoritative closed ledger
- * to the Trade Log.
+ * Turns closed paper trades into Trade Log rows.
  *
- * One broker position = ONE Trade Log row, even when it scales out across
- * multiple partial TP/SL slices. If part of a position is still open in the
- * broker, the row stays `PENDING` (`paperStillOpen: true`) so partial closes
- * never inflate the finished win/loss tally.
+ * One position is one row, however many targets it closed at. While part of it is open the row stays pending,
+ * so a partial close does not count as a win.
  *
- * The paper/live axis is the EXISTING `simulated?: boolean` field, read through
- * `isSimulatedTrade`. `TradeSource` stays what it means ('manual'|'imported'|
- * 'signal' — row provenance); overloading it with 'paper'|'live' would create
- * a second source of truth for the same distinction.
+ * Paper or real is read from `simulated`. `TradeSource` is about where a row came from, and is not used for it.
  */
 
 import type { LoggedTrade, PaperTradeRecord } from '../../types/trade';
@@ -28,15 +22,15 @@ import { formatEntryIndicatorsForMarketConditions } from './paperIndicatorAttrib
 
 export type PaperSource = 'paper' | 'live';
 
-/** Legacy placeholder strategy string written before skill-slug attribution. */
+/** What old rows have as their strategy when none was recorded. */
 export const LEGACY_PAPER_STRATEGY = 'paper_broker_simulation';
 
-/** The derived Paper|Live label. Legacy/human rows default to live. */
+/** Rows that do not say are real trades. */
 export const paperSourceOf = (
     trade: { simulated?: boolean; analysis?: { simulated?: boolean } | null } | null | undefined,
 ): PaperSource => isSimulatedTrade(trade) ? 'paper' : 'live';
 
-/** Kept as an explicit named export so a probe can pin the backward-compat rule. */
+/** For the contract check. */
 export const legacyRowsAreLive = (): PaperSource => paperSourceOf({});
 
 const round2 = (n: number): number => Math.round(n * 100) / 100;
@@ -44,8 +38,7 @@ const round4 = (n: number): number => Math.round(n * 10000) / 10000;
 const round6 = (n: number): number => Math.round(n * 1_000_000) / 1_000_000;
 const finitePos = (n: unknown): n is number => typeof n === 'number' && Number.isFinite(n) && n > 0;
 
-/** Planned R:R from the broker's own levels (nearest target ÷ stop). Returns
- *  `undefined` when stop/targets are absent or the stop sits on the profit side. */
+/** Reward to risk of the nearest target, or undefined without a target or with a stop on the profit side. */
 const paperPlannedRr = (
     settlement: Pick<PaperTradeRecord, 'side' | 'entryPrice' | 'stopLoss' | 'takeProfits'>,
 ): number | undefined => {
@@ -90,7 +83,7 @@ const outcomeForPaper = (netPnlUsd: number, stillOpen: boolean): TradeOutcome =>
     return netPnlUsd > 0 ? TradeOutcome.WIN : TradeOutcome.LOSS;
 };
 
-/** Aggregate one or more broker exit slices for ONE position into ONE journal row. */
+/** One row from all the exits of one position. */
 export const paperPositionToLoggedTrade = (
     rawExits: readonly SliceWithSymbol[],
     stillOpen: boolean = false,
@@ -119,10 +112,8 @@ export const paperPositionToLoggedTrade = (
         first.entryPrice,
         [...(entryContext?.initialTakeProfits ?? []), ...exits.flatMap(e => e.takeProfits ?? [])],
     );
-    // Use the broker's qty-weighted slice R as primary: `paperCore` measures
-    // each slice against original entry `riskUsd` (invariant across partial
-    // scale-outs and immune to later stop trails). Fall back to price-derived
-    // stop distance only when slices carry no risk-derived R and stop is valid.
+    // The broker's R comes first: it is measured against the risk planned at the start. The distance to the stop is
+    // only for exits without one, because the stop may have moved.
     const hasSliceR = exits.some(e => typeof e.rMultiple === 'number' && Number.isFinite(e.rMultiple) && e.rMultiple !== 0);
     const weightedSliceR = totalClosedQty > 0
         ? exits.reduce((sum, e) => sum + (Number.isFinite(e.rMultiple) ? e.rMultiple : 0) * (e.closedQty ?? e.qty), 0) / totalClosedQty
@@ -188,7 +179,7 @@ export const paperPositionToLoggedTrade = (
     const existingRows = fallback?.existingRows && fallback.existingRows.length > 0
         ? fallback.existingRows
         : (fallback?.existing ? [fallback.existing] : []);
-    // Preserve an explicit stored 0 (e.g. inverted SL); otherwise compute from levels.
+    // A saved 0 is a real answer (the stop was on the wrong side), so keep it.
     const existingRr = existingRows.find(r => typeof r.analysis?.rrRatio === 'number' && Number.isFinite(r.analysis.rrRatio))?.analysis?.rrRatio;
     const rrRatio = existingRr !== undefined ? existingRr : paperPlannedRr(combinedPaper);
 
@@ -198,8 +189,7 @@ export const paperPositionToLoggedTrade = (
         .find(s => Boolean(s && s !== LEGACY_PAPER_STRATEGY));
     const strategy = notedStrategy ?? skillSlug ?? existingStrategy ?? '';
 
-    // Preserve a genuine post-mortem written by a review on ANY collapsed row,
-    // while stripping the old legacy copy where `paperJournal` stuffed `thesis` into `postMortem`.
+    // Keep a real post-mortem from any of the rows, but not the entry reason that old versions stored there.
     const postMortemHost = existingRows.find(r =>
         Boolean(r.postMortem?.trim()
             && (r.postMortemCreatedAt || r.postMortemModel || r.postMortem.trim() !== thesis)),
@@ -212,8 +202,7 @@ export const paperPositionToLoggedTrade = (
     const durationMs = Math.max(0, closedAt - openedAt);
     const durationText = humanHoldingDuration(openedAt, closedAt);
 
-    // Spread all existing rows (oldest -> newest priority on primary) so user
-    // corrections, discipline tags, rootCauseClass, tradeType, etc. survive re-sync.
+    // Newer rows win, so the trader's corrections and tags survive.
     const preserved: Partial<LoggedTrade> = {};
     for (let i = existingRows.length - 1; i >= 0; i--) {
         Object.assign(preserved, existingRows[i]);
@@ -314,7 +303,7 @@ export const paperPositionToLoggedTrade = (
     return base;
 };
 
-/** One settled broker row → one journal row, with the broker's numbers verbatim. */
+/** One exit as one row, with the broker's numbers unchanged. */
 export const paperSettlementToLoggedTrade = (settlement: PaperSettledTrade): LoggedTrade =>
     paperPositionToLoggedTrade([settlement], false);
 
@@ -341,14 +330,11 @@ const paperRowEquivalent = (a: LoggedTrade, b: LoggedTrade): boolean => {
 };
 
 /**
- * Merge the broker's settled ledger into the journal list:
- *  - collapses partial exit slices sharing a `positionId` into ONE trade row;
- *  - keeps half-closed positions `PENDING` (`paperStillOpen: true`) while the
- *    broker still holds them open (and never turns them into a finished win on
- *    an account reset where `settlements` is empty);
- *  - backfills `analysis.rrRatio`, strips legacy `paper_broker_simulation`, and
- *    detaches entry `thesis` from `postMortem` on already-saved rows;
- *  - returns the exact original `trades` reference on a no-op replay.
+ * Brings the Trade Log up to date with the broker's closed trades. Returns the same list when nothing changed,
+ * so the screen does not redraw. It also repairs old rows: a missing reward to risk, the old strategy name, and
+ * an entry reason saved as a post-mortem.
+ *
+ * With no closed trades at all the account was probably reset, so a pending row must not become a win.
  */
 export const mergePaperSettlements = (
     trades: LoggedTrade[],
@@ -381,8 +367,7 @@ export const mergePaperSettlements = (
         const prevSlices: SliceWithSymbol[] = prevRows.flatMap(r =>
             r.paperExits && r.paperExits.length > 0 ? r.paperExits : (r.paper ? [r.paper] : []),
         );
-        // Authoritative broker slices come FIRST so richer fields (`highPrice`,
-        // `lowPrice`, `thesis`, `skillSlug`, `symbol`, `leverage`) win over stale saved slices.
+        // The broker's copy first, because it is more complete than the one saved in the log.
         const allSlices = [...incoming, ...prevSlices];
         if (allSlices.length === 0) continue;
 
@@ -390,9 +375,7 @@ export const mergePaperSettlements = (
         let stillOpen: boolean;
         if (openPositionIds !== undefined) {
             if (openPositionIds.has(pid)) stillOpen = true;
-            // Only mark a previously-open position closed when the broker still
-            // owns its ledger (i.e. `incoming.length > 0`), never because a
-            // paper-account reset wiped both `positions` and `closedTrades`.
+            // Only the broker can say that a position has closed. An empty list after a reset does not say it.
             else if (incoming.length > 0) stillOpen = false;
             else stillOpen = prevStillOpen;
         } else {

@@ -1,16 +1,9 @@
 /**
- * paperNotes — what a paper trade was and why, saved with the trade itself: the
- * strategy, the reason, the plan as first placed, every later change, how far
- * price ran each way, who opened/closed it, and the lesson.
+ * What a paper trade was and why, kept with the trade: setup, reason, first plan, later changes, how far price
+ * ran, who opened and closed it, and the lesson.
  *
- * Integrity rules:
- * - Pre-trade fields (`strategy`, `timeframe`, `evidence`, `cancelIf`, `thesis`)
- *   added via `annotate` AFTER any exit has closed are recorded in `postHocFields`
- *   so hindsight notes never masquerade as the original pre-trade plan.
- * - `annotate` only fills blanks (except `lesson`, which may be updated) and
- *   reports `changed: false` when nothing actually changed.
- * - Resetting the paper account archives only FINISHED trades (never partial
- *   slices of positions that were still open at reset time).
+ * The record must stay honest once the result is known. Notes only fill blanks, except the lesson, and a reason
+ * that is added after an exit is marked as such in `postHocFields`.
  */
 import type {
     PaperAccount,
@@ -19,7 +12,6 @@ import type {
     PaperPosition,
     PaperSettledTrade,
 } from './paperCore';
-import { sanitizeIndicatorSnapshot } from './paperIndicatorAttribution';
 
 export interface PaperTradePlan {
     entry: number;
@@ -32,10 +24,10 @@ export interface PaperTradePlan {
 export interface PaperPriceMove {
     high: number;
     low: number;
-    /** 'ticks' covers the full hold; 'candles' reflects complete bars inside [openedAt, closedAt]. */
+    /** 'ticks' covers the whole time it was open. 'candles' covers only the full candles inside that time. */
     source?: 'ticks' | 'candles';
     interval?: string;
-    /** True when boundary entry/exit bars were excluded from a candle-only read. */
+    /** The first and last candle were left out, because part of them is outside the trade. */
     partial?: boolean;
 }
 
@@ -52,7 +44,7 @@ export interface CandleInvalidationRule {
     direction: 'below' | 'above';
     price: number;
     closePct?: number;
-    /** Timestamp when this rule was armed; bars closing before `armedAt` never trigger it. */
+    /** When the rule was set. Candles that closed before this do not trigger it. */
     armedAt?: number;
 }
 
@@ -65,7 +57,7 @@ export interface PaperTradeNotes {
     /** The setup in plain words: "Trendline retest", "Sweep and reclaim". */
     strategy?: string;
     timeframe?: string;
-    /** What supported it and what spoke against it, with samples. */
+    /** What spoke for it and against it, with sample sizes. */
     evidence?: string;
     /** What would have called the trade off. */
     cancelIf?: string;
@@ -73,20 +65,20 @@ export interface PaperTradeNotes {
     lesson?: string;
     /** 'trader', 'August' or the outside agent's name. */
     openedBy?: string;
-    /** Who executed a manual/early close: 'trader', 'August', 'early_exit_rule', or an agent's name. */
+    /** 'trader', 'August', 'early_exit_rule' or the outside agent's name. */
     closedBy?: string;
-    /** Why a trade was closed early (profit fade, invalidation, etc.). */
+    /** Why it was closed early. */
     closeReason?: string;
     orderType?: 'market' | 'limit';
     placedAt?: number;
-    /** The plan as first placed: the live position forgets filled targets and old stops. */
+    /** The plan as first placed. The open position itself loses filled targets and old stops. */
     plan?: PaperTradePlan;
     changes?: Array<{ at: number; stopLoss: number; takeProfits: number[] }>;
     /** Highest and lowest price while it was open. */
     move?: PaperPriceMove;
-    /** Deterministic early-exit rules (profit-fade protection / closed-candle invalidation). */
+    /** Rules that close the trade early without anyone watching. */
     earlyExit?: PaperEarlyExitConfig;
-    /** Pre-trade fields filled via annotate AFTER a trade already had a closed exit. */
+    /** Pre-trade fields that were written only after an exit, so they may be hindsight. */
     postHocFields?: PostHocField[];
 }
 
@@ -137,7 +129,7 @@ export const readEarlyExitConfig = (raw: unknown): PaperEarlyExitConfig | undefi
     return out.profitFade || out.candleInvalidation ? out : undefined;
 };
 
-/** Read stored notes field by field: a damaged field is dropped, never the trade. */
+/** Reads saved notes field by field. A damaged field is dropped; the trade is kept. */
 export const readPaperNotes = (raw: unknown): { notes?: PaperTradeNotes } => {
     const r = rec(raw);
     if (!r) return {};
@@ -182,7 +174,7 @@ export const readPaperNotes = (raw: unknown): { notes?: PaperTradeNotes } => {
     return Object.keys(notes).length > 0 ? { notes } : {};
 };
 
-/** The notes, reason and playbook an order hands to the position and every exit. */
+/** What an order hands on to its position, and a position to each of its exits. */
 export const carryNotes = (
     from: { notes?: PaperTradeNotes; thesis?: string; skillSlug?: string },
 ): Pick<PaperPosition, 'notes' | 'thesis' | 'skillSlug'> => ({
@@ -191,7 +183,7 @@ export const carryNotes = (
     ...(from.notes ? { notes: from.notes } : {}),
 });
 
-/** The first page of a trade's record, written when the order is placed. */
+/** The first entry in a trade's record, written when the order is placed. */
 export const openingNotes = (
     input: PaperOrderInput,
     plan: PaperTradePlan,
@@ -208,7 +200,7 @@ export const openingNotes = (
     }),
 });
 
-/** A moved stop or target joins the record; the first plan stays as it was. */
+/** Adds a moved stop or target to the record. The first plan stays as it was. */
 export const withChange = (position: PaperPosition, nowMs: number): Pick<PaperPosition, 'notes'> => ({
     notes: {
         ...position.notes,
@@ -219,10 +211,7 @@ export const withChange = (position: PaperPosition, nowMs: number): Pick<PaperPo
     },
 });
 
-/**
- * Carry notes/lesson/thesis/closeReason sent alongside `modify_sl_tp` or `close`
- * onto the position so nothing the trader or agent wrote is silently dropped.
- */
+/** Adds the words sent along with a moved stop or a close to the position's record. */
 export const mergeActionNotes = (
     position: PaperPosition,
     input: PaperOrderInput,
@@ -281,11 +270,8 @@ export interface AnnotateResult {
 }
 
 /**
- * Add to the record of a waiting, open or finished trade. Words only, and only
- * into blanks: the reason a trade was taken cannot be rewritten once its result
- * is known, and any pre-trade field filled after an exit has closed is stamped
- * in `postHocFields` so it never looks like the original pre-trade plan.
- * `lesson` is the one text field that may be updated; `move` fills only when absent.
+ * Add words to the record of a waiting, open or finished trade. It fills blanks only: the reason for a trade
+ * cannot be rewritten once its result is known. The lesson is the one text that can be changed.
  */
 export const annotatePaperTrade = (account: PaperAccount, input: PaperOrderInput): AnnotateResult => {
     const added = readPaperNotes(input.notes).notes ?? {};
@@ -357,10 +343,8 @@ export const annotatePaperTrade = (account: PaperAccount, input: PaperOrderInput
 };
 
 /**
- * Archive ONLY fully finished trades when resetting a paper account.
- * Partial exits whose position was still open at reset time are NOT archived
- * as finished trades (preventing a reset from turning a half-sold open position
- * into a fake finished win).
+ * The finished trades to keep when the account is reset. Partial exits of a position that is still open are
+ * left out, because keeping them would turn half a trade into a finished win.
  */
 export const archiveFinishedTrades = (
     existing: Pick<PaperAccount, 'positions' | 'closedTrades' | 'pastTrades'>,
@@ -369,38 +353,6 @@ export const archiveFinishedTrades = (
     const finished = existing.closedTrades.filter(t => !stillOpen.has(t.positionId));
     return [...finished, ...(existing.pastTrades ?? [])];
 };
-
-/** Validate and normalize a persisted array of closed/past paper settlements. */
-export const readStoredClosedTrades = (
-    stored: unknown,
-    issues: string[],
-    helpers: {
-        isFiniteNum: (v: unknown) => v is number;
-        numOr: (v: unknown, fb: number, min?: number) => number;
-        tpList: (v: unknown, out: string[], label: string) => number[];
-        sanitizeEntryContext: (raw: unknown) => PaperSettledTrade['entryContext'];
-    },
-): PaperSettledTrade[] => ((Array.isArray(stored) ? stored : []) as Array<Record<string, unknown> | null>).flatMap(t => {
-    const ok = t && typeof t.positionId === 'string' && typeof t.symbol === 'string'
-        && (t.side === 'long' || t.side === 'short')
-        && [t.qty, t.entryPrice, t.exitPrice, t.grossPnlUsd, t.feesUsd, t.fundingPaidUsd,
-            t.netPnlUsd, t.rMultiple, t.openedAt, t.closedAt, t.leverage].every(helpers.isFiniteNum)
-        && ['sl', 'tp', 'manual_close', 'liquidation'].includes(String(t.exitReason));
-    if (!ok) { issues.push('a closed settlement failed validation and was dropped'); return []; }
-    const { entryContext: rawEntryCtx, indicatorsAtExit: rawExitInd, ...rawRest } = t as Record<string, unknown>;
-    const cleanClosedCtx = helpers.sanitizeEntryContext(rawEntryCtx);
-    const cleanExitInd = sanitizeIndicatorSnapshot(rawExitInd);
-    return [{
-        ...(rawRest as unknown as PaperSettledTrade),
-        ...readPaperNotes(t.notes),
-        closedQty: helpers.numOr(t.closedQty, t.qty as number, 0),
-        takeProfits: helpers.tpList(t.takeProfits, issues, `settlement ${String(t.positionId)} takeProfits`),
-        ...(helpers.isFiniteNum(t.highPrice) && t.highPrice > 0 ? { highPrice: t.highPrice } : {}),
-        ...(helpers.isFiniteNum(t.lowPrice) && t.lowPrice > 0 ? { lowPrice: t.lowPrice } : {}),
-        ...(cleanClosedCtx ? { entryContext: cleanClosedCtx } : {}),
-        ...(cleanExitInd ? { indicatorsAtExit: cleanExitInd } : {}),
-    }];
-});
 
 const TOOL_FIELDS: ReadonlyArray<readonly [string, typeof TEXT_FIELDS[number]]> = [
     ['strategy', 'strategy'],
@@ -414,7 +366,7 @@ const TOOL_FIELDS: ReadonlyArray<readonly [string, typeof TEXT_FIELDS[number]]> 
 const actorName = (sessionId?: string | null): string =>
     (sessionId?.startsWith('agent:') ? sessionId.slice('agent:'.length) : 'August');
 
-/** What an agent wrote about its trade, with who opened or closed it. */
+/** What an agent wrote about its trade, plus who opened or closed it. */
 export const notesFromTool = (args: Record<string, unknown>, sessionId?: string | null): { notes?: PaperTradeNotes } => {
     const opening = args.action === 'open_market' || args.action === 'open_limit';
     const closing = args.action === 'close';
@@ -432,8 +384,8 @@ export const notesFromTool = (args: Record<string, unknown>, sessionId?: string 
     });
 };
 
-/** An agent's order without a named strategy and a reason would leave a trade
- *  nobody can learn from, so it is refused before anything is placed. */
+/** Why an agent's order lacks the setup or the reason that its record needs, or null when it has both. Such an
+ *  order is refused, because nobody could learn from the trade. */
 export const undocumentedOrder = (
     args: Record<string, unknown>,
 ): { ok: false; error: string; reason: string; account?: undefined } | null => {

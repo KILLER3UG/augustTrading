@@ -1,5 +1,5 @@
-//! Port of `src/services/paper/paperCore.ts` — the deterministic core of the
-//! local Paper Trading Broker.
+//! Port of the pure files in `src/services/paper/` (`paperCore`, `paperSizing`, `paperFundingCharge`,
+//! `paperTick`): the deterministic core of the local Paper Trading Broker.
 //!
 //! August places no real orders and holds no exchange keys. Every number here
 //! is a SIMULATION of an execution, computed locally from public market data.

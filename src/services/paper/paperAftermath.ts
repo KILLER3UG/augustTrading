@@ -1,11 +1,8 @@
 /**
- * paperAftermath — measures what price did AFTER a trade or signal exited
- * (+1h, +4h, +12h, +24h), using ONLY closed candles strictly after `closedAt`.
+ * What price did 1, 4, 12 and 24 hours after a trade or signal closed, from closed candles only.
  *
- * STRICT LEAKAGE SEPARATION:
- *  Aftermath readings belong exclusively inside `outcome.aftermath` — never in
- *  `decision`. Horizons whose closing bar has not yet finished are omitted
- *  rather than estimated or zero-filled.
+ * This is hindsight. It belongs in `outcome.aftermath` and must never reach a record's `decision`. A period that
+ * is not over yet is left out, not estimated.
  */
 
 import type {
@@ -92,7 +89,7 @@ const classifyAftermath = (
         };
     }
 
-    // Target, manual close, or expiry exits
+    // Closed at a target, by hand or because it expired.
     if (peakFavR !== null) {
         if (peakFavR >= 1.0 && (peakAdvR === null || peakAdvR < 0.5)) {
             return {
@@ -124,10 +121,7 @@ const classifyAftermath = (
     };
 };
 
-/**
- * Pure post-exit aftermath calculator. Reads ONLY closed candles with
- * `k.time >= closedAt` and `k.time + barMs <= nowMs`.
- */
+/** Uses only candles that opened at or after the close and have themselves closed by `nowMs`. */
 export const computeTradeAftermath = (input: ComputeAftermathInput): TradeAftermath | null => {
     if (!finitePos(input.exitPrice) || !finitePos(input.closedAt)) return null;
     const interval = input.interval ?? '15m';
@@ -135,7 +129,6 @@ export const computeTradeAftermath = (input: ComputeAftermathInput): TradeAfterm
     const nowMs = input.nowMs ?? Date.now();
     const dir = input.side === 'long' ? 1 : -1;
 
-    // Strictly post-exit closed candles with valid OHLC prices only
     const postBars = input.candles
         .filter(k => finitePos(k.time) && finitePos(k.high) && finitePos(k.low) && finitePos(k.close)
             && k.time >= input.closedAt && k.time + barMs <= nowMs)
@@ -143,7 +136,7 @@ export const computeTradeAftermath = (input: ComputeAftermathInput): TradeAfterm
 
     if (postBars.length === 0) return null;
 
-    // Require stopLoss to sit strictly on the loss side of entryPrice before using it as 1R
+    // 1R is only known when the stop is on the losing side of the entry.
     const validLossStop = finitePos(input.entryPrice) && finitePos(input.stopLoss)
         && (input.side === 'long' ? input.stopLoss < input.entryPrice : input.stopLoss > input.entryPrice);
     const riskDist = validLossStop
@@ -154,11 +147,10 @@ export const computeTradeAftermath = (input: ComputeAftermathInput): TradeAfterm
     for (const h of HORIZONS) {
         const targetEnd = input.closedAt + h.ms;
         if (nowMs < targetEnd) continue;
-        // Closed bars inside [closedAt, targetEnd]
         const windowBars = postBars.filter(b => b.time + barMs <= targetEnd);
         if (windowBars.length === 0) continue;
         const lastBar = windowBars[windowBars.length - 1];
-        // Require the window to actually reach within 1 bar of the horizon
+        // The candles must reach the end of the period, give or take one.
         if (lastBar.time + barMs < targetEnd - barMs) continue;
 
         const movePct = round4(((lastBar.close - input.exitPrice) * dir / input.exitPrice) * 100);
@@ -243,10 +235,7 @@ export interface FetchAftermathRequest {
     fetchCandles?: typeof fetchFuturesOHLCVFromTime;
 }
 
-/**
- * Fetch post-exit closed candles and compute TradeAftermath.
- * Returns null if less than 1h has elapsed since close or candles are unavailable.
- */
+/** Null within the first hour after the close, or when there are no candles. */
 export const fetchTradeAftermath = async (req: FetchAftermathRequest): Promise<TradeAftermath | null> => {
     const nowMs = req.nowMs ?? Date.now();
     if (!finitePos(req.closedAt) || nowMs < req.closedAt + 3_600_000) return null;

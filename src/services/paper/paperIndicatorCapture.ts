@@ -1,17 +1,13 @@
 /**
- * paperIndicatorCapture — coordinates entry-time and exit-time indicator
- * capture for PaperBrokerService without blocking order fills or inflating
- * PaperBrokerService.ts past its file-size ceiling.
+ * Records indicator readings when a paper trade opens and closes, without holding up the order.
  *
- *  - When an explicit `indicatorProvider` is supplied (tests or callers with
- *    ready candles), snapshots are captured synchronously before persisting.
- *  - In live runtime (`liveCapture: true`), snapshots run asynchronously in
- *    the background and patch the persisted account under `withWriteLock`,
- *    re-emitting updated settlements so the Trade Log updates seamlessly.
+ * With a provider (tests) the readings are added before the account is saved. In the running app they are read
+ * in the background and added to the saved account afterwards.
  */
 
 import type { TradeIndicatorSnapshot } from '../../types/paper';
-import type { PaperAccount, PaperSettledTrade, PaperTickOutcome } from './paperCore';
+import type { PaperAccount, PaperSettledTrade } from './paperCore';
+import type { PaperTickOutcome } from './paperTick';
 import type {
     IndicatorCaptureRequest,
     IndicatorSnapshotProvider,
@@ -19,7 +15,7 @@ import type {
 
 export type { IndicatorCaptureRequest, IndicatorSnapshotProvider };
 
-/** Lazy-loaded so PaperBrokerService never drags TA calculators into the startup bundle. */
+/** Loaded only when needed, to keep the indicator library out of the startup file. */
 const liveCaptureLazy: IndicatorSnapshotProvider = async (req) => {
     const mod = await import('./paperIndicatorSnapshot');
     return mod.captureLiveIndicatorSnapshot(req);
@@ -36,7 +32,7 @@ export interface PaperIndicatorStoreOps {
 const sameSlice = (a: PaperSettledTrade, b: PaperSettledTrade): boolean =>
     a.positionId === b.positionId && a.closedAt === b.closedAt && a.exitReason === b.exitReason && a.exitPrice === b.exitPrice;
 
-/** Patch entry indicators onto a position, pending order, or already-settled trade. */
+/** Adds entry readings to the position, the waiting order, or the exits if it has closed meanwhile. */
 const patchEntryOnAccount = (
     account: PaperAccount,
     target: { positionId?: string; orderId?: string },
@@ -68,7 +64,7 @@ const patchEntryOnAccount = (
     return { changed, updatedSettlements };
 };
 
-/** Patch exit indicators onto matching closed settlement slices. */
+/** Adds exit readings to the matching closed trades. */
 const patchExitOnAccount = (
     account: PaperAccount,
     targets: readonly PaperSettledTrade[],
@@ -106,7 +102,6 @@ const runBackgroundPatch = (
         .catch(() => { /* best-effort enrichment never interrupts trading */ });
 };
 
-/** Capture and attach entry/exit indicators for an order receipt. */
 export const enrichOrderIndicators = async (params: {
     action: string;
     account: PaperAccount;
@@ -162,7 +157,7 @@ export const enrichOrderIndicators = async (params: {
     }
 };
 
-/** Capture and attach fill-time entry indicators + exit-time settlement indicators on tick events. */
+/** For limits that filled and positions that closed on a price update. */
 export const enrichTickIndicators = async (params: {
     outcome: PaperTickOutcome;
     timestamp: number;

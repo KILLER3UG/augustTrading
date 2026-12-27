@@ -1,15 +1,6 @@
 /**
- * paperEarlyExit — deterministic early-close mechanics for paper positions:
- *  1. Partial early close (`close_pct`, 1..100) with exact pro-rata fee,
- *     funding, margin, and risk accounting.
- *  2. Profit-fade auto-exit (`profitFade`: once peak unrealized move reaches
- *     `activateAtR`, close early if gain pulls back by `givebackPct`%).
- *  3. Completed-candle invalidation (`candleInvalidation`: e.g. "1h close
- *     below 1.2271"), evaluated ONLY on completed candles that close AFTER
- *     the position opened (and after the rule was armed).
- *  4. Break-even / trailing stop validation for `modify_sl_tp` when price is
- *     already in profit.
- *  5. Pure UI health readout for `PaperPositionsPanel`.
+ * Ways to close a paper position before its stop or target: by part, when profit fades, or when a candle closes
+ * past a price. Also the check on a moved stop, and the short health summary in the positions panel.
  */
 import type {
     PaperAccount,
@@ -34,7 +25,7 @@ const round6 = (n: number): number => Math.round(n * 1e6) / 1e6;
 const roundPrice = (p: number): string => (p >= 100 ? p.toFixed(2) : p >= 1 ? p.toFixed(4) : p.toFixed(6));
 const signedUsd = (n: number): string => `${n >= 0 ? '+' : '-'}$${Math.abs(n).toFixed(2)}`;
 
-/** Planned 1R price distance from original entry and initial stop. */
+/** What 1R was at the start, as a price distance. A moved stop does not change it. */
 export const initialStopDistance = (position: PaperPosition): number => {
     const initStop = position.notes?.plan?.stopLoss
         ?? position.entryContext?.initialStopLoss
@@ -45,11 +36,8 @@ export const initialStopDistance = (position: PaperPosition): number => {
 };
 
 /**
- * Validate a modified stop loss on an open position.
- * - When a live mark is IN PROFIT (long: mark > entry; short: mark < entry),
- *   the trader/agent may move the stop to break-even or trail in profit, as
- *   long as the stop stays on the safe side of the live mark.
- * - Otherwise, the stop must stay behind entry (never inverted through entry).
+ * A stop may move past the entry only while the position is in profit, and then must stay on the safe side of
+ * the current price. Otherwise it must stay behind the entry.
  */
 export const validateModifiedStop = (
     position: PaperPosition,
@@ -71,14 +59,14 @@ export const validateModifiedStop = (
     return { ok: true };
 };
 
-/** Normalize optional close percentage (1..100). Returns null if invalid. */
+/** The percentage to close, 100 when none is given, or null when it is not between 1 and 100. */
 export const normalizeClosePct = (raw: unknown): number | null => {
     if (raw === undefined || raw === null) return 100;
     if (typeof raw !== 'number' || !Number.isFinite(raw) || raw < 1 || raw > 100) return null;
     return raw;
 };
 
-/** Strip slice-only close attribution from a still-open remainder position. */
+/** Removes who closed the part and why, so the rest of the position does not carry it. */
 export const stripSliceCloseNotes = (notes: PaperTradeNotes | undefined): PaperTradeNotes | undefined => {
     if (!notes) return undefined;
     const { closedBy: _cb, closeReason: _cr, ...rest } = notes;
@@ -86,12 +74,8 @@ export const stripSliceCloseNotes = (notes: PaperTradeNotes | undefined): PaperT
 };
 
 /**
- * Close a percentage (1..99) of an open paper position at `exitPrice`,
- * keeping exact pro-rata accounting for fees, funding, margin, and risk.
- * Uses unrounded live qty (matching `applyPartialTp`) and strips slice-only
- * `closedBy`/`closeReason` from the remaining open position so later exits
- * never inherit stale metadata. Returns `null` when the slice would be dust
- * (`<= 1e-9`) or when remaining qty would be dust (caller promotes to full exit).
+ * Close a percentage of a position, with its share of the fees, funding, margin and risk. Returns null when the
+ * part or the rest would be too small to hold; the caller then closes everything.
  */
 export const applyPartialManualClose = (
     account: PaperAccount,
@@ -161,11 +145,7 @@ export interface EarlyExitTriggerHit {
     reason: string;
 }
 
-/**
- * Evaluate a position's `profitFade` rule against its observed peak and live mark.
- * Pure & deterministic: triggers only once peak favorable move >= `activateAtR`
- * and current gain has given back >= `givebackPct`% of that peak gain.
- */
+/** The rule fires once profit has reached `activateAtR` and then gives back `givebackPct` percent of its best. */
 export const evaluateProfitFadeTrigger = (
     position: PaperPosition,
     mark: number | undefined,
@@ -195,17 +175,12 @@ export const evaluateProfitFadeTrigger = (
 };
 
 export interface ClosedBarSample {
-    /** Bar open timestamp in ms. */
+    /** When the candle opened, in ms. */
     time: number;
     close: number;
 }
 
-/**
- * Evaluate a position's `candleInvalidation` rule against recent candles.
- * ONLY COMPLETED bars (`bar.time + intervalMs <= nowMs`) whose close occurred
- * AFTER the position opened (`bar.time + intervalMs > position.openedAt`) count —
- * never a forming candle and never a bar that closed before entry.
- */
+/** Only closed candles count, and only those that closed after the position opened and the rule was set. */
 export const evaluateCandleInvalidationTrigger = (
     position: PaperPosition,
     bars: readonly ClosedBarSample[],
@@ -239,7 +214,7 @@ export const evaluateCandleInvalidationTrigger = (
     return null;
 };
 
-/** Remove the triggered early-exit sub-rule after a partial close so it does not fire repeatedly. */
+/** Drops a rule that has fired, so a partial close does not trigger it again. */
 export const clearTriggeredEarlyExitRule = (
     notes: PaperTradeNotes | undefined,
     kind: EarlyExitTriggerHit['kind'],
@@ -259,11 +234,11 @@ export interface OpenPositionHealth {
     peakR: number | null;
     currentR: number | null;
     givebackPct: number | null;
-    /** True when trade reached >= +0.5R and has now given back >= 40% of its peak profit. */
+    /** Reached at least +0.5R and has since given back 40% or more of its best profit. */
     profitFading: boolean;
-    /** True when mark is safely in profit and current SL is still behind entry. */
+    /** In profit, with the stop still behind the entry. */
     canMoveToBreakEven: boolean;
-    /** Short human tags for any armed automatic early-exit rules. */
+    /** Short labels of the early-exit rules that are set. */
     armedRules: string[];
 }
 
