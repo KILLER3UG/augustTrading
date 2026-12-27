@@ -25,12 +25,7 @@ interface BacktestMatch {
     pattern: string;
     regime: string;
     outcome: 'WIN' | 'LOSS';
-    /** Leveraged ROE percent, or NULL when the trade has no measurable
-     *  magnitude (calculatePnlPercent returned null). Previously a `?? 0`
-     *  placeholder — and SetupMemoryService copied that 0 into the journal
-     *  summary the model reads, so unmeasured trades printed "WIN (0.0%)":
-     *  a fabricated number presented as evidence. Nulls must render as
-     *  "magnitude unmeasured" and stay out of any derived stats. */
+    /** Percent of the margin, leverage included. Null when the trade recorded no size: show it as unknown, never as 0. */
     pnlPercent: number | null;
     timestamp: string;
     confidence: string;

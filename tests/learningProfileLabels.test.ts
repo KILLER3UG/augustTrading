@@ -6,7 +6,7 @@
  */
 import { describe, it } from 'node:test';
 import assert from 'node:assert/strict';
-import { computeLearningProfile } from '../src/services/learning/SelfLearningService';
+import { computeLearningProfile } from '../src/services/learning/learningProfile/computeLearningProfile';
 import { createDefaultTradeAnalysis } from '../src/schemas/tradeAnalysis';
 import { TradeOutcome, type LoggedTrade } from '../src/types';
 

@@ -2,7 +2,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { LoggedTrade, TradeOutcome } from '../../../types';
 import { computeEvidenceQualityStats } from '../../../utils/analysisQuality';
-import { summarizeSimilarSetups, COLD_START_MIN } from '../../../services/learning/SetupMemoryService';
+import { summarizeSimilarSetups, COLD_START_MIN } from '../../../services/learning/trackRecord/similarSetups';
 import { decidedAtOf } from '../../../utils/journalAnalytics';
 import { REGIMES } from './shared';
 import { readingToneClass, toneClass } from '../../../utils/runStatus';

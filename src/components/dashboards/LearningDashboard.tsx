@@ -5,7 +5,7 @@ import { getActiveUsername } from '../../utils/activeUser';
 import { humanizeSkillTitle } from '../../utils/uiFormatting';
 import { fmtPercent } from '../../utils/formatters';
 import { fmtSignedR } from '../../utils/riskReward';
-import { computeLearningProfile } from '../../services/learning/SelfLearningService';
+import { computeLearningProfile } from '../../services/learning/learningProfile/computeLearningProfile';
 import { computeTopLessons } from '../../services/learning/notebook/tradeLessons';
 import { readSignals } from '../../services/signals/signalLedger';
 import { getPaperAccount, subscribePaperAccount } from '../../services/paper/PaperBrokerService';

@@ -1,16 +1,6 @@
 /**
- * NotebookWriterService — the AI half of the Trader Notebook.
- *
- * After every closed trade's post-mortem, the harness asks a model to decide
- * what the notebook needs. The model FIRST reads the current notebook index
- * (`getMemoryFilesIndex` — folders, files, excerpts) and then chooses:
- *   - "skip"    → the lesson is already covered or nothing new emerged —
- *                 nothing is written (the notebook never accumulates junk).
- *   - "append"  → an existing file already covers this topic — the note
- *                 becomes a NEW SECTION on that file.
- *   - "create"  → new topic: a new file; a new folder only when the topic
- *                 family has no home.
- * The user keeps full manual control of the notebook alongside.
+ * Saves something from the chat to the notebook when the trader asks. The model sees the notebook first, and then adds to a
+ * file, makes a new one, or skips what is already there.
  */
 
 import { ProviderConfig } from '../../types/provider';
@@ -20,9 +10,7 @@ import { extractAndParseJson } from '../../utils/jsonUtils';
 import { ModelNote } from './notebook/modelNotes';
 import { getMemoryFilesIndex } from './notebook/notebookMap';
 
-// Exported so `constants/promptRegistry.ts` can IMPORT the built-in default instead of
-// restating it: the registry's copy used to be shorter than the real prompt and was
-// missing the line that forbids writing into `skills/`.
+// Also the default in `constants/promptRegistry.ts`.
 export const CHAT_NOTE_FALLBACK = `The user asked you to save something to their trader notebook — markdown files the AI ensemble reads before EVERY future analysis. Decide what the notebook needs.
 
 The CURRENT NOTEBOOK block below lists every folder and file with a short excerpt. READ IT FIRST.
@@ -47,11 +35,7 @@ Output ONLY valid JSON with exactly these fields:
   "content": "markdown"
 }`;
 
-/**
- * Chat quick-save: the user asks mid-conversation ("save this to the
- * notebook") and the model decides skip/append/create against the real
- * current notebook. Returns null on skip or unparseable replies.
- */
+/** Null when the model skips it or answers with something else than the JSON it was asked for. */
 export const writeNotebookNoteFromRequest = async (
     request: string,
     context: string,
